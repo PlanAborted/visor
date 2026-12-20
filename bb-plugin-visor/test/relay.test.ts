@@ -9,7 +9,7 @@ import { taskSchema, type Task } from "../model/index.js";
 import { createGoals } from "../domains/goals/index.js";
 import type { Records } from "../domains/decisions/index.js";
 import { CHIEF_FIRST_PROMPT, userSaid, wordsKeeper } from "../kernel/said.js";
-import { startTask, waitsOnBackground } from "../domains/sessions/index.js";
+import { FolderGit, whereTaskRuns, startTask, waitsOnBackground } from "../domains/sessions/index.js";
 import { noticeVia } from "./support/host.js";
 
 const CHIEF = "thr_chief";
@@ -79,7 +79,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     holdsSetup: async () => false,
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
-    holdsGit: async () => true,
+    whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
     projectAt: async () => null,

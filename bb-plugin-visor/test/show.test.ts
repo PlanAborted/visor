@@ -10,7 +10,7 @@ import { createShow, SHOW_SWEEP_SERVICE } from "../domains/show/index.js";
 import { hostClient, hostContract, SHOW_KEEP_DAYS, SHOW_KEEP_MS, showDetail, showLines, shownApp, taskSchema, type ShowFolder, type ShowResult } from "../model/index.js";
 import plugin from "../server.js";
 import { applyIntent } from "../domains/intent/index.js";
-import { call, refusal, workHost } from "./support/host.js";
+import { aRepo, call, refusal, workHost } from "./support/host.js";
 import { tempDir } from "./support/repo.js";
 import { until } from "./support/until.js";
 
@@ -190,6 +190,7 @@ test("a show records into the thread's storage on its machine, named by the thre
     experimental_callHostRpc: ({ method, input, hostId }) => {
       calls.push({ method, input, hostId });
       if (method === "showStart") return showStart(input as never);
+      if (method === "repoRoot") return aRepo(input);
       if (method === "showWait") return showWait({ ...(input as { out: string }), waitMs: 0 });
       if (method === "showFrames") return showFrames(input as never);
       throw new Error(`no host method ${method} in this test`);
@@ -563,6 +564,7 @@ test("the chief starts a task from a show with the show in its ask and records i
       if (method === "showStarted") return showStarted(input as never);
       if (method === "showFolders") return showFolders(input as never);
       if (method === "showDelete") return showDelete(input as never);
+      if (method === "repoRoot") return aRepo(input);
       if (method === "missingFiles") {
         const { root, files } = input as { root: string; files: string[] };
         return { missing: root === SETUP ? [] : files };

@@ -9,7 +9,7 @@ import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF,
 import { AGREED_BY_CHIEF } from "../domains/intent/index.js";
 import { recordSchema } from "../model/index.js";
 import { wordsKeeper } from "../kernel/said.js";
-import { sentOnKey, startTask, waitsOnBackground } from "../domains/sessions/index.js";
+import { FolderGit, whereTaskRuns, sentOnKey, startTask, waitsOnBackground } from "../domains/sessions/index.js";
 import { onYouItem } from "../domains/tasks/notify.js";
 import { ON_YOU_REF } from "../domains/chief/tools/tasks.js";
 import { ASK_LIST, asksOf } from "../read/asks.js";
@@ -171,7 +171,7 @@ async function setUp({
     holdsSetup: async () => false,
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
-    holdsGit: async () => true,
+    whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
     projectAt: async () => null,

@@ -19,7 +19,7 @@ import type { Tasks } from "../tasks/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { builtOnPress } from "../tasks/index.js";
 import { landTitleBreaks } from "../../read/title.js";
-import type { TaskStart } from "../sessions/index.js";
+import type { TaskStart, WhereTaskRuns } from "../sessions/index.js";
 
 /** A report as a session gives it: How it flows is flow, and the Mermaid source a stored report may hold is no longer given. */
 export const reportedBuiltSchema = builtSchema.omit({ diagram: true }).extend({
@@ -48,6 +48,8 @@ export interface BuildDeps {
   projectAt: Settings["projectAt"];
   /** Start a task under the chief, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
+  /** Where a task starts in a project, or why it cannot (the sessions domain). */
+  whereTaskRuns: WhereTaskRuns;
 }
 
 /** The user accepted what was built. startsTurn is false when the Accept tells the session nothing, so no turn of it follows. */
@@ -68,7 +70,7 @@ const RETRY_PAUSE_MS = 5_000;
 type Outcome = { text: string; refused: boolean; replaced?: boolean; ran?: Ran[] };
 
 export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
-  const { host, said, tell, notice, openThreads, readTask, updateTask, requireTask, propose, closeTask, switchToChange, remember, reposOf, aheadOf, projectAt, startTask } = deps;
+  const { host, said, tell, notice, openThreads, readTask, updateTask, requireTask, propose, closeTask, switchToChange, remember, reposOf, aheadOf, projectAt, startTask, whereTaskRuns } = deps;
   const acceptedHandlers: ((accepted: Accepted) => void)[] = [];
   /** The answer tasks a Build this press starts a change task for now: a second press starts none. */
   const building = new Set<string>();
@@ -518,18 +520,22 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     building.add(threadId);
     try {
       const thread = await bb.sdk.threads.get({ threadId });
-      const project = (await bb.sdk.projects.list()).find((each) => each.id === thread.projectId);
-      for (const source of project?.sources ?? []) {
+      const projects = await bb.sdk.projects.list();
+      const project = projects.find((each) => each.id === thread.projectId);
+      if (!project) throw new Error(`The thread's bb project ${thread.projectId} is gone`);
+      for (const source of project.sources) {
         if (!("path" in source)) continue;
         const frozen = (await projectAt(source.path))?.frozen;
         if (frozen) throw new Error(frozenRefusal(source.path, frozen));
       }
+      const environment = await whereTaskRuns({ project, projects, kind: "change" });
+      if (typeof environment === "string") throw new Error(environment);
       const storage = (await bb.sdk.threads.storageLocation({ threadId })).storageRootPath;
       const started = await startTask({
         projectId: thread.projectId,
         kind: "change",
         tier: null,
-        environment: { type: "project-default" },
+        environment,
         ask: agreedAsk({ threadId, title: thread.title ?? threadId, answer, change, storage }),
       });
       const written = await updateTask(threadId, (latest) => ({ ...latest, answer: latest.answer && { ...latest.answer, buildThread: started } }));

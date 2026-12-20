@@ -8,7 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { PermissionMode } from "../model/index.js";
 import { createChief, type ChiefDeps } from "../domains/chief/index.js";
 import plugin from "../server.js";
-import { call, noticeVia, workHost } from "./support/host.js";
+import { aRepo, call, noticeVia, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const SETUP = "/code/visor";
@@ -34,8 +34,9 @@ async function host(t: TestContext) {
       },
     } as never,
     settings: { projects: JSON.stringify({ [SETUP]: { landing: "main", check: "none" }, [PRO]: { landing: "pull-request", permissionMode: "auto" } }) },
-    experimental_callHostRpc: ({ method }) => {
+    experimental_callHostRpc: ({ method, input }) => {
       if (method === "readFiles") return { files: [] };
+      if (method === "repoRoot") return aRepo(input);
       // Every folder reads as the setup's, so the chief starts a task in each with no quote.
       if (method === "missingFiles") return { missing: [] };
       throw new Error(`no host method ${method} in this test`);

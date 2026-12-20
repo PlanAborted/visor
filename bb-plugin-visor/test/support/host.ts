@@ -32,6 +32,12 @@ export const noticeVia =
       input: [noticePart(content, agentOnly)],
     }));
 
+/** What the host's repoRoot answers for a folder that is a repo's main checkout, on main. */
+export const aRepo = (input: unknown) => {
+  const { path } = input as { path: string };
+  return { root: path, checkout: path, name: path.split("/").pop() ?? path, branch: "main" };
+};
+
 /**
  * A fake host for the plugin "visor", disposed after the test, which removes its storage folder. Whether a
  * grounding's files are on the machine is answered by the real host entry, on the thread's storage machine,
@@ -51,6 +57,8 @@ export function workHost(t: TestContext, options: CreateFakePluginHostOptions = 
       if (call.method === "gateHolds") return { held: true };
       // No policy file names a work account: go.test.ts asks with its own.
       if (call.method === "workAccounts") return { accounts: [] };
+      // A test with no stub of its own starts its tasks in a git project: answer.test.ts reads the other folders.
+      if (!stub && call.method === "repoRoot") return aRepo(call.input);
       if (!stub) throw new Error(`fake plugin host has no experimental_callHostRpc stub for "${call.method}"`);
       return stub(call);
     },

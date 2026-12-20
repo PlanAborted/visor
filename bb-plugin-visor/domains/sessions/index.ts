@@ -21,6 +21,7 @@ import { sessionKindOf } from "../../read/tier.js";
 import { createBackgroundWatch } from "./background.js";
 export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
+export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
 import { restartForToolNames } from "./tool-names.js";
 
