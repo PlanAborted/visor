@@ -44,7 +44,7 @@ when its own `settings/local.json` names it.
 
 To undo it:
 
-1. `claude plugin uninstall guards@bb-setup`, then `claude plugin marketplace remove bb-setup`.
+1. `claude plugin uninstall guards@visor`, then `claude plugin marketplace remove visor`.
 2. `bb plugin uninstall visor`: it deletes the plugin's task records too.
 3. Remove the links visor made in `~/.claude/rules`, `~/.claude/agents`, `~/.bb/skills` and bb's theme folder, and
    the three `.md` files in `~/.claude`. Remove the key above from `~/.claude/settings.json`.

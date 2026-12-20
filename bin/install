@@ -182,10 +182,23 @@ done
 # 8. The guards: the hooks every session runs, a Claude Code plugin from this repo. Claude Code runs it from this
 #    folder once it is installed, so an edit needs no reinstall. A clone that moved leaves the plugin installed but
 #    read from nowhere: adding its marketplace again from the main checkout points it at this folder.
-GUARDS_FROM=$(claude plugin list --json 2> /dev/null | jq -r 'first(.[] | select(.id == "guards@bb-setup") | .readFromFolder // "nowhere") // empty')
-if [ "$GUARDS_FROM" = "$(cd "$CORE/claude/guards" && pwd -P)" ] || [ "$GUARDS_FROM" = "$CORE/claude/guards" ]; then
+#    Its marketplace was named bb-setup. Claude Code keys a marketplace by its folder, so the folder added again keeps
+#    the old name: the old id goes first, and the guards are off for the second the move takes.
+PLUGINS_JSON=$(claude plugin list --json 2> /dev/null)
+GUARDS_FROM=$(jq -r 'first(.[] | select(.id == "guards@visor") | .readFromFolder // "nowhere") // empty' <<< "$PLUGINS_JSON")
+OLD_GUARDS=$(jq -r 'first(.[] | select(.id == "guards@bb-setup") | .id) // empty' <<< "$PLUGINS_JSON") # name-check: stored text
+MAIN_CHECKOUT=false
+[ "$(git -C "$CORE" rev-parse --git-dir)" = "$(git -C "$CORE" rev-parse --git-common-dir)" ] && MAIN_CHECKOUT=true
+if [ -n "$OLD_GUARDS" ] && [ "$MAIN_CHECKOUT" = true ]; then
+    step "move the guards plugin to the id guards@visor" sh -c 'claude plugin uninstall "$2" --scope user > /dev/null &&
+        claude plugin marketplace remove "${2#guards@}" > /dev/null &&
+        claude plugin marketplace add "$1/claude" --scope user > /dev/null &&
+        claude plugin install guards@visor --scope user > /dev/null' _ "$CORE" "$OLD_GUARDS"
+elif [ -n "$OLD_GUARDS" ]; then
+    ok "The guards plugin is installed as $OLD_GUARDS (a worktree leaves it: the main checkout's run moves it)"
+elif [ "$GUARDS_FROM" = "$(cd "$CORE/claude/guards" && pwd -P)" ] || [ "$GUARDS_FROM" = "$CORE/claude/guards" ]; then
     ok "The guards plugin is installed"
-elif [ -n "$GUARDS_FROM" ] && [ "$(git -C "$CORE" rev-parse --git-dir)" = "$(git -C "$CORE" rev-parse --git-common-dir)" ]; then
+elif [ -n "$GUARDS_FROM" ] && [ "$MAIN_CHECKOUT" = true ]; then
     step "read the guards plugin from $CORE/claude/guards (it was read from $GUARDS_FROM)" \
         sh -c 'claude plugin marketplace add "$1/claude" --scope user > /dev/null' _ "$CORE"
 elif [ -n "$GUARDS_FROM" ]; then
@@ -193,7 +206,7 @@ elif [ -n "$GUARDS_FROM" ]; then
     ok "The guards plugin is installed, read from $GUARDS_FROM (a worktree leaves it there)"
 else
     step "install the guards plugin" sh -c 'claude plugin marketplace add "$1/claude" --scope user > /dev/null &&
-        claude plugin install guards@bb-setup --scope user > /dev/null' _ "$CORE"
+        claude plugin install guards@visor --scope user > /dev/null' _ "$CORE"
 fi
 
 # 9. The visor plugin: bin/setup-bb installs it from this repo, and a change of its files since the last build here

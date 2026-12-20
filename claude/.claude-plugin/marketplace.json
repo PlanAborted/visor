@@ -1,7 +1,7 @@
 {
-  "name": "bb-setup",
-  "description": "The bb setup's Claude Code plugins.",
-  "owner": { "name": "bb-setup" },
+  "name": "visor",
+  "description": "visor's Claude Code plugins.",
+  "owner": { "name": "visor" },
   "plugins": [
     {
       "name": "guards",
