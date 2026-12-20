@@ -153,6 +153,7 @@ export function registerStart(kit: ChiefToolKit): void {
         tier,
         environment,
         ask,
+        asked: { quote, ask: asked },
         named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
       });
       // The task exists by now, so a failed record never fails the start: a second start would make a second task.

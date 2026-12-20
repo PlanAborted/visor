@@ -98,6 +98,10 @@ export type Hold = z.infer<typeof holdSchema>;
 export const setupFailedSchema = z.object({ reason: z.string(), at: z.number(), told: z.boolean().default(false) });
 export type SetupFailed = z.infer<typeof setupFailedSchema>;
 
+/** What the chief started a task on: the user's own words (null for a fault the chief found under Automatic) and its ask. */
+export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string() });
+export type Asked = z.infer<typeof askedSchema>;
+
 /**
  * What a wait ends on. lands: the other task landed on main, its pull requests merged, or its accepted report
  * changed no repo. closes: the other task's thread is closed. rests: a thread with no task ends its turn.
@@ -157,6 +161,8 @@ export const taskSchema = z.object({
   cardSteps: cardStepsSchema.nullable().default(null),
   /** What is true for the product's user when the work is done. */
   intent: z.string().nullable().default(null),
+  /** What the chief started the task on; null for a task started another way, or before it was kept. */
+  asked: askedSchema.nullable().default(null),
   /** How the intent was found: the ask, its branches and the user's agreement; null for a task sized before interviews. */
   interview: interviewSchema.nullable().default(null),
   /** What the task is about, written once by the session after it grounds the task; null until then, and for a mechanic task. */
@@ -244,6 +250,7 @@ export const storedTaskSchema = z.object({
   cardText: cardTextSchema.nullable().catch(null),
   cardSteps: cardStepsSchema.nullable().catch(null),
   intent: z.string().nullable().catch(null),
+  asked: askedSchema.nullable().catch(null),
   interview: interviewSchema.nullable().catch(null),
   brief: briefSchema.nullable().catch(null),
   grounding: groundingSchema.nullable().catch(null),
