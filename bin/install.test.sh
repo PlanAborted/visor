@@ -28,8 +28,15 @@ case "\$*" in
 esac
 exit 0
 SH
-# The stand-in claude has the guards read from this repo.
-printf '#!/bin/sh\necho %s\n' "'[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]'" > "$HOME/.bb/bin/claude"
+# The stand-in claude lists the plugins $tmp/plugins holds, the guards read from this repo by default, and writes
+# every other plugin call to $tmp/claude-calls.
+echo "[{\"id\":\"guards@visor\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins"
+cat > "$HOME/.bb/bin/claude" <<SH
+#!/bin/sh
+[ "\$*" = "plugin list --json" ] && cat $tmp/plugins && exit 0
+[ "\$1" = plugin ] && echo "\$*" >> $tmp/claude-calls
+exit 0
+SH
 chmod +x "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$HOME/.bb/bin/bb" "$HOME/.bb/bin/claude"
 state="$HOME/.local/state/visor"
 head=$(git -C "$repo" rev-parse HEAD)
@@ -40,6 +47,20 @@ check() { # check <what> <test>...
     if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; failed=1; fi
 }
 apply() { "$repo/bin/install" --apply > "$tmp/out" 2>&1; }
+
+# A laptop whose guards are guards@bb-setup: the old id goes, then the marketplace is added again and installs visor.
+echo "[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins" # name-check: stored text
+"$repo/bin/install" --dry-run > "$tmp/out" 2>&1
+check "a dry run moves no guards" [ ! -e "$tmp/claude-calls" ]
+apply
+check "an apply moves the guards to guards@visor, the old id first" [ "$(cat "$tmp/claude-calls" 2> /dev/null)" = "$(printf '%s\n' \
+    "plugin uninstall guards@bb-setup --scope user" "plugin marketplace remove bb-setup" \
+    "plugin marketplace add $repo/claude --scope user" "plugin install guards@visor --scope user")" ] # name-check: stored text
+echo "[{\"id\":\"guards@visor\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins"
+rm -f "$tmp/claude-calls"
+apply
+check "guards@visor read from this repo changes nothing" [ ! -e "$tmp/claude-calls" ]
+rm -rf "$HOME/.local/state"
 
 # A laptop set up under the old name: its records move to the new folder once, and the old folder goes.
 old="$HOME/.local/state/bb-setup" # name-check: stored text
