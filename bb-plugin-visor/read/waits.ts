@@ -1,0 +1,109 @@
+// How a wait on another thread ends, read from that thread's state: one rule for a step's waitsOn and for a
+// wait a session tied with visor_wait. The plugin reads it when the target's state changes (its task written,
+// its thread resting, closed or deleted), and once at its start for a change it missed while not loaded.
+import { isUnlinkedWait, ticketAt, type Step, type Task, type TicketWait, type Wait } from "../model/index.js";
+import { allMerged, hasLanded, isWorking } from "./move.js";
+
+/** The thread waited on as bb lists it, and its task; thread is null once bb no longer lists it (deleted). */
+export interface WaitTarget {
+  thread: { archivedAt?: number | null; status?: string } | null;
+  task: Pick<Task, "kind" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
+}
+
+/** How a landed task landed, as the waiting session reads it. */
+function landedHow(task: NonNullable<WaitTarget["task"]>): string {
+  if (task.land?.state === "landed") return "landed its work on main";
+  if (allMerged(task)) return "merged its pull requests";
+  return "ended with nothing to land";
+}
+
+/** What the target's close says to a wait: whether its task landed first, for a task that lands. */
+function closedHow(task: WaitTarget["task"]): string {
+  if (!task || task.kind !== "change") return "is closed";
+  return hasLanded(task) ? `${landedHow(task)}, and is closed` : "is closed, without landing";
+}
+
+/**
+ * How the wait ended, in words that follow the thread's name ("landed its work on main"), or null while it holds.
+ * A closed or deleted target ends every wait.
+ */
+export function readWaitEnd({ until, step }: Pick<Wait, "until" | "step">, target: WaitTarget): string | null {
+  const { thread, task } = target;
+  if (!thread) return "is gone from bb";
+  if (thread.archivedAt != null) return closedHow(task);
+  if (until === "lands" && task && hasLanded(task)) return landedHow(task);
+  if (until === "rests" && !task && !isWorking({ status: thread.status ?? "" })) return "now rests";
+  if (until === "step" && task && step !== null) {
+    const found = task.steps.find((each) => each.title === step);
+    if (!found) return `dropped its step "${step}" from its plan`;
+    if (found.state === "done") return `marked its step "${step}" done`;
+  }
+  return null;
+}
+
+/** What a wait waits for, after "until": "it lands", or "its step "Deploy" is done". */
+export function untilText({ until, step }: Pick<Wait, "until" | "step">): string {
+  return until === "step" ? `its step "${step}" is done` : `it ${until}`;
+}
+
+/** What a step's waitsOn waits for: a task's landing, or a thread with no task resting. */
+export function waitOfStep(target: WaitTarget): Pick<Wait, "until" | "step"> {
+  return { until: target.task ? "lands" : "rests", step: null };
+}
+
+/** The steps of a task that wait on another thread, with their number. */
+export function stepWaits(task: Pick<Task, "steps">): { number: number; step: Step & { waitsOn: string } }[] {
+  return task.steps.flatMap((step, index) => (step.state === "waiting" && step.waitsOn ? [{ number: index + 1, step: step as Step & { waitsOn: string } }] : []));
+}
+
+/** The threads a task waits on, through its steps and its waits. */
+export function waitedOn(task: Pick<Task, "steps" | "waits">): Set<string> {
+  return new Set([...stepWaits(task).map(({ step }) => step.waitsOn), ...task.waits.map((wait) => wait.on)]);
+}
+
+/** The steps of a task that wait with no link (isUnlinkedWait), with their number. */
+export function unlinkedWaits(task: Pick<Task, "steps">): { number: number; step: Step }[] {
+  return task.steps.flatMap((step, index) => (isUnlinkedWait(step) ? [{ number: index + 1, step }] : []));
+}
+
+/** The steps of a task that wait on one of its tickets, with their number. */
+export function ticketWaits(task: Pick<Task, "steps">): { number: number; step: Step & { waitsOnTicket: TicketWait } }[] {
+  return task.steps.flatMap((step, index) => (step.state === "waiting" && step.waitsOnTicket ? [{ number: index + 1, step: step as Step & { waitsOnTicket: TicketWait } }] : []));
+}
+
+/** How a step's wait on a ticket ended ("SHOP-1 reads Ready for QA"), or null while the ticket as last read holds it. */
+export function readTicketWaitEnd(step: Pick<Step, "state" | "waitsOnTicket">, tickets: Task["tickets"]): string | null {
+  const wait = step.state === "waiting" ? step.waitsOnTicket : null;
+  const ticket = wait ? tickets.find((each) => each.key === wait.key) : undefined;
+  return wait && ticket && ticketAt(ticket.status, wait) ? `${ticket.key} reads ${ticket.status}` : null;
+}
+
+/** What a ticket wait waits for, after "until": "SHOP-1 reads Ready for QA or Done". */
+export function ticketUntilText(wait: TicketWait): string {
+  return `${wait.key} reads ${wait.statuses.join(" or ")}`;
+}
+
+/**
+ * The facts of a task that can end a wait: whether it landed and its steps' states end the waits on it, the
+ * release of its hold lets its own waits end, and its tickets' statuses end its own waits on them. A change of
+ * them settles both.
+ */
+export function waitFacts(task: Parameters<typeof hasLanded>[0] & Pick<Task, "steps" | "hold" | "tickets">): string {
+  return JSON.stringify({
+    landed: hasLanded(task),
+    steps: task.steps.map((step) => [step.title, step.state]),
+    held: task.hold !== null,
+    tickets: task.tickets.map((ticket) => [ticket.key, ticket.status]),
+  });
+}
+
+/** Where a wait's target stands, as the chief reads it beside the wait. */
+export const TARGET_STATES = ["open", "held", "landed", "closed", "gone"] as const;
+export type TargetState = (typeof TARGET_STATES)[number];
+export function targetStateOf({ thread, task }: WaitTarget): TargetState {
+  if (!thread) return "gone";
+  if (thread.archivedAt != null) return "closed";
+  if (task?.hold) return "held";
+  if (task && hasLanded(task)) return "landed";
+  return "open";
+}

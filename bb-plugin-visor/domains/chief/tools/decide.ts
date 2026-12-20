@@ -1,0 +1,232 @@
+// The chief's visor_chief_decide: what waits on a task, taken in the user's place. The checks every decision
+// shares run first; then each kind of what waits has its own handler: a plan or a Built report, the
+// intent interview, or a question.
+import { z } from "zod";
+import { taskRef } from "./tasks.js";
+import { CHIEF_CHANGED, itemKey, line, type Task } from "../../../model/index.js";
+import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, workIsUsers } from "../../../read/asks.js";
+import { awaitsAgreement, currentOf } from "../../../read/interview.js";
+import { chiefRunStopped, landingStopped, SETUP_REFUSAL } from "../../../read/move.js";
+import { chiefMayNot } from "../../../read/chief.js";
+import { messageOf, refuse } from "../../../kernel/index.js";
+import { automaticOf, TAKEN_BACK, type ChiefStore } from "../state.js";
+import type { ChiefDeps } from "../index.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, type ChiefToolKit } from "./kit.js";
+
+const parameters = z.object({
+  task: z.string().min(1),
+  decision: z.enum(["answer", "approve", "send-back"]).default("answer"),
+  question: z.string().min(1).nullable().default(null),
+  choice: z.number().int().min(0).nullable().default(null),
+  branch: z.string().min(1).nullable().default(null),
+  words: z.string().trim().min(1).nullable().default(null),
+  choices: z.array(z.number().int().min(0)).default([]),
+  note: z.string().trim().nullable().default(null),
+  precedent: z.string().min(1).nullable().default(null),
+  reason: line,
+  goal: goalNamedSchema,
+});
+
+const THEIRS = "It is in the user's queue already: brought to them, or taken back from you. It is theirs.";
+
+/** One visor_chief_decide call, once the checks every kind shares passed. */
+interface Deciding {
+  call: z.infer<typeof parameters>;
+  each: NonNullable<Awaited<ReturnType<ChiefStore["standingOrGone"]>>>;
+  task: Task;
+  /** Automatic is On and the task is the chief's child. */
+  onMine: boolean;
+  /** Whether the item is the user's for good: taken back, or brought under Automatic. */
+  theirs: (key: string) => boolean;
+  /** The user's own earlier decision named as precedent. */
+  earlier: Awaited<ReturnType<ChiefDeps["records"]["all"]>>[number] | undefined;
+}
+
+export function registerDecide(kit: ChiefToolKit): void {
+  const { deps, store, notChief, readGoal } = kit;
+  const { bb, records } = deps;
+  const { brought, standingOrGone } = store;
+
+  /** A plan or a Built report: approved or sent back, only under Automatic on the chief's child. */
+  async function decideArtifact({ call, task, onMine, theirs }: Deciding, item: { kind: "plan" | "built"; key: string; version: number }) {
+    const { task: id, decision: verdict, choices, note, reason } = call;
+    if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a plan or a report is theirs. Bring it with visor_chief_bring.");
+    const left = item.kind === "built" && task.built ? builtIsUsers(task.built.body) : null;
+    if (left) return refuse(`${left} Bring it with visor_chief_bring.`);
+    if (theirs(item.key)) return refuse(THEIRS);
+    if (verdict === "answer") return refuse(`A ${item.kind} takes approve or send-back.`);
+    if (verdict === "send-back" && !note) return refuse("To send it back, note says what to change.");
+    try {
+      await deps.asChief(reason, () =>
+        item.kind === "plan"
+          ? deps.handlers.plan_decide({ threadId: id, version: item.version, decision: verdict, choices, note })
+          : deps.handlers.built_decide({ threadId: id, version: item.version, decision: verdict, note }),
+      );
+    } catch (cause) {
+      return refuse(messageOf(cause));
+    }
+    bb.realtime.publish(CHIEF_CHANGED, {});
+    return `Done in the user's place, and recorded as your decision under their Automatic switch. Give the user the line ${taskRef(id)}, with your reason in one sentence.`;
+  }
+
+  /** The intent interview: a branch answered, or the intent written back agreed. */
+  async function decideIntent({ call, task, onMine, theirs }: Deciding) {
+    const { task: id, decision: verdict, branch, words, reason } = call;
+    if (!onMine) {
+      return refuse(`The session asks the user what they mean, in their own words, while their Automatic switch is Off or the task is not your child. Give them the task's line ${taskRef(id)}.`);
+    }
+    const interview = task.interview;
+    const current = currentOf(interview);
+    try {
+      if (verdict === "approve") {
+        if (!interview || !awaitsAgreement(interview) || interview.statedAt === null) {
+          return refuse(`The intent is not written back yet${current ? `: the interview asks ${current.id} first` : ""}.`);
+        }
+        if (theirs(agreeKey(interview.statedAt))) return refuse(THEIRS);
+        const statedAt = interview.statedAt;
+        await deps.asChief(reason, () => deps.handlers.intent_agree({ threadId: id, statedAt }));
+      } else if (verdict === "answer") {
+        // With no branch named, the answer is to the one the interview asks now.
+        const answered = branch ?? current?.id;
+        if (!answered) return refuse("The interview asks no branch now: name the branch you answer.");
+        const named = interview?.branches.find((one) => one.id === answered);
+        if (named && theirs(answerKey(named))) return refuse(THEIRS);
+        await deps.asChief(reason, () => deps.handlers.intent_answer({ threadId: id, id: answered, words }));
+      } else {
+        return refuse("The interview takes answer (a branch, with words or null to take the session's take) or approve (the intent written back).");
+      }
+    } catch (cause) {
+      return refuse(messageOf(cause));
+    }
+    bb.realtime.publish(CHIEF_CHANGED, {});
+    return verdict === "approve"
+      ? `Agreed the intent in the user's place, and recorded it. Give the user the line ${taskRef(id)}, with what the task will do in one sentence.`
+      : "Answered in the user's place, and recorded it. The session keeps the rest of the tree right; you are woken for its next question.";
+  }
+
+  /** A stopped landing: run again under Automatic on the chief's child, as the user's Land again press does. */
+  async function decideLanding({ call, task, onMine, theirs }: Deciding, key: string) {
+    const { task: id, decision: verdict, reason } = call;
+    if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a stopped landing is theirs. Bring it with visor_chief_bring.");
+    if (theirs(key)) return refuse(THEIRS);
+    if (chiefRunStopped(task)) return refuse("The landing you ran again stopped again: it is the user's. Bring it with visor_chief_bring.");
+    if (verdict !== "approve") return refuse("A stopped landing takes approve, which lands it again.");
+    try {
+      await deps.asChief(reason, () => deps.handlers.land_again({ threadId: id }));
+    } catch (cause) {
+      return refuse(messageOf(cause));
+    }
+    bb.realtime.publish(CHIEF_CHANGED, {});
+    return `The landing runs again, as the user's Land again press does. If it stops again, it goes to the user. Give the user the line ${taskRef(id)}, with why you ran it again in one sentence.`;
+  }
+
+  /** A session's question: answered from the user's earlier decision, or under Automatic on the chief's child. */
+  async function decideQuestion({ call, each, task, onMine, theirs, earlier }: Deciding) {
+    const { task: id, decision: verdict, question, choice, reason } = call;
+    const item = each.item;
+    if (!question) {
+      return refuse(`What waits on that task is "${each.move.text}". ${item?.kind === "question" ? "Name its question." : "It is the user's: bring it with visor_chief_bring."}`);
+    }
+    const decision = task.decisions.find((one) => one.id === question);
+    if (!decision) return refuse(`No question ${question} on thread ${id}. Use the id visor_chief_tasks gives for that task.`);
+    if (theirs(itemKey("question", question))) return refuse(THEIRS);
+    if (decision.status === "withdrawn") return refuse(`The session withdrew that question: ${decision.why ?? "no reason kept"}.`);
+    if (decision.status !== "waiting") return refuse("That question is already answered.");
+    if (verdict !== "answer" || choice === null) return refuse("A question takes decision answer, with choice.");
+    const mayNot = chiefMayNot(decision, onMine);
+    if (mayNot) return refuse(mayNot);
+    const option = decision.options[choice];
+    if (!option) return refuse(`No option ${choice + 1}.`);
+    if (!onMine) {
+      if (!earlier) return refuse("With the user's Automatic switch Off, answer only from their own earlier decision: give its id as precedent, or bring it.");
+      if (!["question", "plan-choice"].includes(earlier.kind)) {
+        return refuse(`A ${earlier.kind} decision is not precedent for a question. Bring it with visor_chief_bring.`);
+      }
+    }
+    await deps.notice(
+      id,
+      {
+        title: `The chief answered: ${decision.question}`,
+        lines: [
+          `The chief answered in the user's place: ${option.label}.`,
+          earlier
+            ? `It rests on the user's earlier decision ${earlier.id} ("${earlier.question}" -> ${earlier.choice}). ${reason}`
+            : `It decides under the user's Automatic switch: ${reason}`,
+        ],
+        next: "Go on with this answer. The user can take it back; if they do, you are told.",
+      },
+      { mode: "steer-if-active" },
+    );
+    await deps.updateTask(id, (latest) => ({
+      ...latest,
+      decisions: latest.decisions.map((one) =>
+        one.id === question
+          ? { ...one, status: "answered" as const, answeredBy: "chief" as const, choice, note: null, answeredAt: Date.now() }
+          : one,
+      ),
+    }));
+    await deps.remember(id, task, [
+      {
+        item: itemKey("question", question),
+        kind: "question",
+        question: decision.question,
+        options: decision.options.map((one) => one.label),
+        choice: option.label,
+        recommended: choice === 0,
+        reversible: decision.reversible,
+        by: "chief",
+        precedent: earlier?.id ?? null,
+        reason,
+      },
+    ]);
+    bb.realtime.publish(CHIEF_CHANGED, {});
+    return `Answered "${option.label}" and recorded it. Give the user the line ${taskRef(id, question)}, with your reason in one sentence${earlier ? ": the earlier question it rests on, by what it asked" : ""}.`;
+  }
+
+  bb.agents.registerTool({
+    name: "visor_chief_decide",
+    description:
+      "Take what waits on a task in the user's place. With their Automatic switch Off: only answer a question a revert undoes, with precedent, the id of the user's own decision in the record (visor_decisions) that answers the same question. With Automatic On: also the intent interview (answer with branch, or none for the branch it asks now, and words or null to take the session's take; approve to agree the intent written back), a question that changes no code, a plan (approve, with choices for its decisions, or send-back with note) a Built report (approve, or send-back with note naming each drift you reject; on a project that lands on main, approve lands it, and its land command may push that main), and a stopped landing (approve runs it again; it stays yours until a run you started stops, which is the user's), from the user's agreed intent and their record, precedent optional. Nothing of a task in a work folder, and a Go, an open, a post, a merge, a one-way question, a Built report that lists a real-system change not made, an answer task's answer and its switch to a change task (Build this) stay the user's: bring them. reason says in one line what in their intent or record decides it. An approve takes no note. The user sees each of these and can take it back. " +
+      GOAL_DESCRIPTION +
+      " The record keeps it beside your reason.",
+    presentation: { label: { pending: "Deciding in the user's place", completed: "Decided in the user's place" } },
+    parameters,
+    async execute(call, { threadId }) {
+      const { task: id, precedent } = call;
+      const denied = notChief(threadId);
+      if (denied) return denied;
+      if (call.decision === "approve" && call.note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
+      const each = await standingOrGone(id);
+      if (!each?.task) return refuse(`No task on thread ${id}.`);
+      if (each.held) return refuse(heldRefusal(each.held));
+      if (each.task.setupFailed) return refuse(SETUP_REFUSAL);
+      const work = workIsUsers(each.task);
+      if (work) return refuse(`What waits on this task is the user's: ${work}. Bring it with visor_chief_bring.`);
+      const automatic = await automaticOf(bb);
+      // Automatic reaches the chief's own children, the tasks it is woken for: another task's decisions stay the user's.
+      const onMine = automatic && each.thread.parentThreadId === store.id();
+      // What the user took back is theirs for good; under Automatic, so is what you brought them. Checked on the item decided.
+      const kept = await brought();
+      const theirs = (key: string) => {
+        const one = kept.find((each) => each.threadId === id && each.item === key);
+        return one !== undefined && (onMine || one.why === TAKEN_BACK);
+      };
+      const earlier = precedent ? (await records.all()).find((one) => one.id === precedent) : undefined;
+      if (precedent) {
+        if (!earlier) return refuse(`No decision ${precedent} in the record. Search with visor_decisions.`);
+        if (earlier.by !== "user" || earlier.overruled) {
+          return refuse("That decision is not one the user took themselves. Only their own decisions are precedent.");
+        }
+      }
+      const served = await readGoal(call.goal);
+      if (typeof served === "string") return refuse(served);
+      // The record keeps the goal the decision serves beside the chief's reason.
+      const deciding: Deciding = { call: { ...call, reason: `${call.reason} Goal: ${served.label}.` }, each, task: each.task, onMine, theirs, earlier };
+      const item = each.item;
+      if (item?.kind === "plan" || item?.kind === "built") return decideArtifact(deciding, { kind: item.kind, key: item.key, version: item.version });
+      if (item?.kind === "move" && each.move.ask === "answer") return decideIntent(deciding);
+      if (item?.kind === "move" && landingStopped(each.task)) return decideLanding(deciding, item.key);
+      return decideQuestion(deciding);
+    },
+  });
+}

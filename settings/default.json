@@ -1,0 +1,38 @@
+{
+  "contextFiles": {
+    "change": [
+      "{{CORE}}/claude/STANDARDS.md"
+    ],
+    "review": [
+      "{{CORE}}/claude/STANDARDS.md"
+    ],
+    "folders": {}
+  },
+  "sessions": {
+    "chief": {
+      "model": "claude-opus-5-5",
+      "reasoningLevel": "high"
+    },
+    "light": {
+      "model": "claude-opus-5-5",
+      "reasoningLevel": "medium"
+    },
+    "answer": {
+      "model": "claude-opus-5-5",
+      "reasoningLevel": "medium"
+    },
+    "medium": {
+      "model": "claude-opus-5-5",
+      "reasoningLevel": "medium"
+    },
+    "heavy": {
+      "model": "claude-opus-5-5",
+      "reasoningLevel": "medium"
+    }
+  },
+  "tools": {
+    "realSystemHook": "{{CORE}}/claude/guards/hooks/gate-real-systems.sh",
+    "heavySuite": "{{CORE}}/bin/heavy-suite",
+    "showTell": "~/.local/share/show-tell/.build/release/show-tell"
+  }
+}

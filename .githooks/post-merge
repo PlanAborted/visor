@@ -1,0 +1,10 @@
+#!/bin/sh
+# A merge that moves main (the visor plugin's landing fast-forwards it) applies it at once: bin/install --apply builds
+# and reloads a changed plugin and applies the settings, in the background, so the landing does not wait on it. Its
+# output goes to ~/.local/state/bb-setup/apply.log. A pull is left out: bin/install pulls and applies itself.
+# BB_SETUP_FROM_HOOK tells bin/bb-setup it runs inside a landing, so it only says what must wait for the user's run.
+case "$GIT_REFLOG_ACTION" in pull*) exit 0 ;; esac
+[ "$(git symbolic-ref -q --short HEAD)" = main ] || exit 0
+mkdir -p "$HOME/.local/state/bb-setup"
+BB_SETUP_FROM_HOOK=1 nohup "$(git rev-parse --show-toplevel)/bin/install" --apply > "$HOME/.local/state/bb-setup/apply.log" 2>&1 &
+exit 0

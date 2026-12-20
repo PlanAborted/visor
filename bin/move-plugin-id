@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""move-plugin-id - move everything bb keeps under the plugin id work to the id visor, once, on one laptop.
+
+bb files a plugin's records under its id (the package name minus bb-plugin-), and has no rename. The plugin's folder,
+package and command moved from work to visor in the repo; this moves what bb stored, so no task, decision, Go, wait,
+hold, priority or landing history is lost:
+
+  bb.db, in one transaction: plugin_kv (and the paths under the plugin's data folder its values hold), plugin_settings,
+  plugin_schedules, threads.origin_plugin_id, queued_thread_messages (its origin, and a wait on the plugin with its
+  holder), environments.held_by, pending_interactions.plugin_id and thread_plugin_metadata.
+  The data folder <data>/plugins/work, moved to <data>/plugins/visor, with each linked repo's worktree in it repaired
+  (git worktree repair) and the .claude/settings.local.json of each task's own worktree pointed at the new path.
+  bb itself, through its CLI: the plugin visor installed from the repo's bb-plugin-visor and work removed, each thread's
+  tabs and the sidebar's preferences that name work.
+
+  move-plugin-id [--data <dir>] [--bb <command>] [--plugin <folder>]           dry run: report, write nothing
+  move-plugin-id [--data <dir>] [--bb <command>] [--plugin <folder>] --apply   move
+
+--data is bb's data folder (default ~/.bb), --bb the command that runs bb's CLI on it (default bb; a practice bb:
+"bin/practice-bb bb"), --plugin the folder installed as visor (default this repo's bb-plugin-visor).
+
+It refuses while the chief or an open task's session runs a turn, or a landing runs, and exits 75 then. Each phase checks its own state
+first, so a second run after a stop goes on where the first stopped, and a run after the move changes nothing. It has
+no --limit: the ids move in one transaction, as a part move would split a task's records. Each run writes an NDJSON
+log of every item it changed, with the value it wrote, and a report, under <data>/move-plugin-id/.
+"""
+import argparse
+import json
+import os
+import shlex
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+OLD, NEW = "work", "visor"  # name-check: stored text
+REPO = Path(__file__).resolve().parent.parent
+BUSY_MS = 30_000
+# The tables whose plugin_id column moves whole, keyed by it with another column.
+KEYED = ["plugin_kv", "plugin_settings", "plugin_schedules"]
+# The columns that name the plugin of a row: they move where they hold the old id.
+NAMING = [("threads", "origin_plugin_id"), ("queued_thread_messages", "origin_plugin_id"),
+          ("pending_interactions", "plugin_id"), ("thread_plugin_metadata", "plugin_id")]
+# A thread's statuses while it runs a turn or waits to start one (the plugin's read/move.ts holds pending as in a turn).
+BUSY = ("pending", "starting", "active", "stopping")
+# A refusal while a thread runs: its words, and the exit status a caller (bin/bb-setup, bin/install, the sync job)
+# reads as "the move waits", the only failure it tries again (75: EX_TEMPFAIL, try again later).
+BUSY_REFUSAL = "Refused while a thread runs"
+WAITS = 75
+# The sidebar's preferences: the list's provider, and the rail's panels, each "<plugin id>/<name>".
+PREFS = ["sidebar.threadListProvider", "sidebar.pluginPanelOrder", "sidebar.visiblePluginPanels"]
+
+
+class Run:
+    def __init__(self, args):
+        self.apply = args.apply
+        # As given, never resolved: the records hold the folder's path as bb was given it.
+        self.data = Path(os.path.abspath(os.path.expanduser(args.data)))
+        self.bb = shlex.split(args.bb)
+        # Absolute, as the plugin's build runs in the plugin's folder.
+        self.bb[0] = shutil.which(self.bb[0]) or os.path.abspath(self.bb[0])
+        self.plugin = Path(args.plugin).resolve()
+        self.db_path = self.data / "bb.db"
+        self.old_dir, self.new_dir = self.data / "plugins" / OLD, self.data / "plugins" / NEW
+        self.started = time.time()
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        self.out = self.data / "move-plugin-id"
+        self.log_path = self.out / f"{stamp}-{'apply' if self.apply else 'dry'}.ndjson"
+        self.report_path = self.out / f"{stamp}-{'apply' if self.apply else 'dry'}.md"
+        self.lines = []
+        self.totals = {}
+        # The items of the open transaction, logged once it commits.
+        self.held = None
+
+    # Output: every phase announced, every changed item kept, one report per run.
+    def say(self, text):
+        print(text, flush=True)
+        self.lines.append(text)
+
+    def item(self, phase, **fields):
+        self.totals[phase] = self.totals.get(phase, 0) + 1
+        if not self.apply:
+            return
+        entry = {"phase": phase, "at": int(time.time() * 1000), **fields}
+        if self.held is not None:
+            self.held.append(entry)
+            return
+        self.log([entry])
+
+    def log(self, entries):
+        self.out.mkdir(parents=True, exist_ok=True)
+        with open(self.log_path, "a") as log:
+            log.writelines(json.dumps(entry) + "\n" for entry in entries)
+
+    def report(self, outcome):
+        self.say(f"\n{outcome}. Totals: {json.dumps(self.totals) if self.totals else 'nothing to move'}.")
+        if not self.apply:
+            return
+        self.out.mkdir(parents=True, exist_ok=True)
+        head = [f"# move-plugin-id, {'apply' if self.apply else 'dry run'}", "",
+                f"- data: {self.data}", f"- bb: {' '.join(self.bb)}", f"- plugin: {self.plugin}",
+                f"- took: {time.time() - self.started:.1f} s", f"- log: {self.log_path.name}", ""]
+        self.report_path.write_text("\n".join(head + self.lines) + "\n")
+        print(f"Report: {self.report_path}")
+
+    def cli(self, *args, read=False, cwd=None):
+        """Runs bb's CLI; a write runs only under --apply. It fails closed: a non-zero exit stops the run."""
+        command = self.bb + list(args)
+        if not read and not self.apply:
+            return ""
+        done = subprocess.run(command, capture_output=True, text=True, cwd=cwd)
+        if done.returncode != 0:
+            raise SystemExit(f"move-plugin-id: {' '.join(command)} failed ({done.returncode}): {done.stderr.strip() or done.stdout.strip()}")
+        return done.stdout
+
+    def connect(self):
+        db = sqlite3.connect(self.db_path, timeout=BUSY_MS / 1000, isolation_level=None)
+        db.execute(f"pragma busy_timeout = {BUSY_MS}")
+        return db
+
+    # Read phase: what bb holds under each id, and whether anything stops the move.
+    def counts(self, db):
+        found = {}
+        for table in KEYED:
+            for pid in (OLD, NEW):
+                found[f"{table}:{pid}"] = db.execute(f"select count(*) from {table} where plugin_id = ?", (pid,)).fetchone()[0]
+        for table, column in NAMING:
+            for pid in (OLD, NEW):
+                found[f"{table}.{column}:{pid}"] = db.execute(f"select count(*) from {table} where {column} = ?", (pid,)).fetchone()[0]
+        for pid in (OLD, NEW):
+            found[f"queued_thread_messages.waiting_on:{pid}"] = db.execute(
+                "select count(*) from queued_thread_messages where json_extract(waiting_on, '$.kind') = 'plugin' "
+                "and json_extract(waiting_on, '$.pluginId') = ?", (pid,)).fetchone()[0]
+            found[f"environments.held_by:{pid}"] = db.execute(
+                "select count(*) from environments where held_by = ?", (f"plugin:{pid}",)).fetchone()[0]
+            found[f"plugins:{pid}"] = db.execute("select count(*) from plugins where id = ?", (pid,)).fetchone()[0]
+        return found
+
+    def running(self, db):
+        """The chief and the open tasks' threads in a turn, and the tasks whose landing runs."""
+        pid = OLD if db.execute("select 1 from plugin_kv where plugin_id = ? limit 1", (OLD,)).fetchone() else NEW
+        kv = lambda key: json.loads((db.execute("select value from plugin_kv where plugin_id = ? and key = ?", (pid, key)).fetchone() or ["null"])[0])
+        chief = (kv("chief") or {}).get("threadId")
+        threads = [each for each in [chief, *(kv("index:open") or [])] if each]
+        busy = [f"{thread} is {status}" for thread, status in
+                db.execute(f"select id, status from threads where id in ({','.join('?' * len(threads))})", threads).fetchall()
+                if status in BUSY] if threads else []
+        tasks = {thread: kv(f"task:{thread}") or {} for thread in threads}
+        landing = [f"{thread} is landing" for thread, task in tasks.items() if (task.get("land") or {}).get("state") == "landing"]
+        checking = [f"{thread} runs its Built check" for thread, task in tasks.items() if (task.get("checking") or {}).get("state") == "running"]
+        return busy + landing + checking
+
+    def tabbed(self, db):
+        rows = db.execute("select thread_id, revision, tabs_json from thread_tabs where tabs_json like ? or tabs_json like ?",
+                          (f'%"pluginId":"{OLD}"%', f"%plugin-fixed:{OLD}:%")).fetchall()
+        return [(thread, revision, json.loads(tabs)) for thread, revision, tabs in rows]
+
+    def preferences(self, db):
+        wanted = {}
+        for key, value in db.execute(f"select key, value_json from ui_preferences where key in ({','.join('?' * len(PREFS))})", PREFS):
+            moved = moved_pref(json.loads(value))
+            if moved != json.loads(value):
+                wanted[key] = moved
+        return wanted
+
+    def worktrees(self, root):
+        tasks = root / "host-data" / "tasks"
+        return sorted(each for each in tasks.glob("*/*") if (each / ".git").is_file()) if tasks.is_dir() else []
+
+    def task_settings(self, db):
+        """The settings.local.json of each task's own worktree that names a path under the old data folder."""
+        found = []
+        for (path,) in db.execute("select distinct e.path from threads t join environments e on e.id = t.environment_id "
+                                  "where e.path is not null"):
+            file = Path(path) / ".claude" / "settings.local.json"
+            if file.is_file() and any(f"{self.old_dir}{end}" in file.read_text() for end in ("/", '"')):
+                found.append(file)
+        return found
+
+    # Write phases, each first reading whether it is still to do.
+    def backup(self):
+        target = self.data / f"bb.db.before-{NEW}-{time.strftime('%Y%m%d-%H%M%S')}"
+        self.say(f"Back up bb.db to {target.name}.")
+        if self.apply:
+            with self.connect() as db, sqlite3.connect(target) as copy:
+                db.backup(copy)
+            self.item("backup", path=str(target))
+
+    def move_rows(self, db):
+        self.say("Move the rows of bb.db, in one transaction.")
+        clash = [f"{table}:{key}" for table in KEYED for (key,) in db.execute(
+            f"select key from (select {'name' if table == 'plugin_schedules' else 'key'} as key, plugin_id from {table}) "
+            f"where plugin_id = ? and key in (select {'name' if table == 'plugin_schedules' else 'key'} from {table} where plugin_id = ?)",
+            (OLD, NEW))]
+        clash += [f"thread_plugin_metadata:{thread}" for (thread,) in db.execute(
+            "select thread_id from thread_plugin_metadata where plugin_id = ? and thread_id in "
+            "(select thread_id from thread_plugin_metadata where plugin_id = ?)", (OLD, NEW))]
+        if clash:
+            raise SystemExit(f"move-plugin-id: {NEW} already holds rows {OLD} holds, so moving would overwrite them: {', '.join(clash[:10])}")
+        if self.apply:
+            db.execute("begin immediate")
+            self.held = []
+        try:
+            for table in KEYED:
+                key = "name" if table == "plugin_schedules" else "key"
+                for (each,) in db.execute(f"select {key} from {table} where plugin_id = ?", (OLD,)).fetchall():
+                    self.item(table, key=each, plugin_id=NEW)
+                self.write(db, f"update {table} set plugin_id = ? where plugin_id = ?", (NEW, OLD))
+            for table, column in NAMING:
+                key = "rowid" if table == "thread_plugin_metadata" else "id"
+                for (each,) in db.execute(f"select {key} from {table} where {column} = ?", (OLD,)).fetchall():
+                    self.item(f"{table}.{column}", id=each, value=NEW)
+                self.write(db, f"update {table} set {column} = ? where {column} = ?", (NEW, OLD))
+            # A wait on the plugin and its holder change together: bb's check ties the one to the other.
+            waits = "json_extract(waiting_on, '$.kind') = 'plugin' and json_extract(waiting_on, '$.pluginId') = ?"
+            for (each,) in db.execute(f"select id from queued_thread_messages where {waits}", (OLD,)).fetchall():
+                self.item("queued_thread_messages.waiting_on", id=each, wait_holder=f"plugin:{NEW}")
+            self.write(db, f"update queued_thread_messages set waiting_on = json_set(waiting_on, '$.pluginId', ?), "
+                           f"wait_holder = ? where {waits}", (NEW, f"plugin:{NEW}", OLD))
+            for (each,) in db.execute("select id from environments where held_by = ?", (f"plugin:{OLD}",)).fetchall():
+                self.item("environments.held_by", id=each, value=f"plugin:{NEW}")
+            self.write(db, "update environments set held_by = ? where held_by = ?", (f"plugin:{NEW}", f"plugin:{OLD}"))
+            # The paths the records keep under the plugin's data folder, ended by a slash or the string's quote.
+            for end in ("/", '"'):
+                old, new = f"{self.old_dir}{end}", f"{self.new_dir}{end}"
+                for (each,) in db.execute("select key from plugin_kv where plugin_id in (?, ?) and instr(value, ?) > 0",
+                                          (OLD, NEW, old)).fetchall():
+                    self.item("plugin_kv.paths", key=each, replaced=old, by=new)
+                self.write(db, "update plugin_kv set value = replace(value, ?, ?) where plugin_id in (?, ?) and instr(value, ?) > 0",
+                           (old, new, OLD, NEW, old))
+            if self.apply:
+                db.execute("commit")
+                self.log(self.held)
+        except BaseException:
+            if self.apply and db.in_transaction:
+                db.execute("rollback")
+            raise
+        finally:
+            self.held = None
+
+    def write(self, db, sql, values):
+        if self.apply:
+            db.execute(sql, values)
+
+    def move_folder(self):
+        if not self.old_dir.exists():
+            self.say(f"The data folder: {self.old_dir} is gone, nothing to move.")
+            return
+        if self.new_dir.exists() and any(self.new_dir.iterdir()):
+            raise SystemExit(f"move-plugin-id: both {self.old_dir} and {self.new_dir} hold files: move them by hand")
+        self.say(f"Move {self.old_dir} to {self.new_dir}.")
+        if self.apply:
+            if self.new_dir.exists():
+                self.new_dir.rmdir()
+            self.old_dir.rename(self.new_dir)
+        self.item("folder", path=str(self.new_dir))
+
+    def repair_worktrees(self):
+        root = self.new_dir if self.apply or not self.old_dir.exists() else self.old_dir
+        trees = self.worktrees(root)
+        self.say(f"Repair the {len(trees)} linked repos' worktrees.")
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        for index, tree in enumerate(trees, 1):
+            target = self.new_dir / tree.relative_to(root)
+            # Only a worktree its repo records under this data folder's old path: a copy of the data (a practice bb)
+            # holds worktrees whose repo records the daily folder, and a repair there would point the real repo at it.
+            recorded = recorded_path(tree)
+            if same_path(recorded, target / ".git"):
+                continue
+            if not same_path(recorded, self.old_dir / tree.relative_to(root) / ".git"):
+                self.say(f"  Skip {target}: its repo records it at {recorded}, not in this data folder.")
+                continue
+            if self.apply:
+                done = subprocess.run(["git", "-C", str(target), "worktree", "repair"], capture_output=True, text=True, env=env)
+                if done.returncode != 0:
+                    raise SystemExit(f"move-plugin-id: git worktree repair in {target} failed: {done.stderr.strip()}")
+            self.item("worktree", path=str(target))
+            print(f"  [{index}/{len(trees)}] {target}", flush=True)
+
+    def point_settings(self, db):
+        files = self.task_settings(db)
+        self.say(f"Point {len(files)} task worktrees' settings.local.json at the new folder.")
+        for file in files:
+            if self.apply:
+                file.write_text(file.read_text().replace(f"{self.old_dir}/", f"{self.new_dir}/").replace(f'{self.old_dir}"', f'{self.new_dir}"'))
+            self.item("settings.local.json", path=str(file))
+
+    def install(self, found):
+        if found[f"plugins:{NEW}"]:
+            self.say(f"bb already has the plugin {NEW}: no install.")
+        else:
+            self.say(f"Install {self.plugin} as {NEW}.")
+            if self.apply:
+                ready = subprocess.run([str(REPO / "bin" / "npm-ready"), str(self.plugin)], capture_output=True, text=True)
+                if ready.returncode != 0:
+                    raise SystemExit(f"move-plugin-id: npm-ready {self.plugin} failed: {ready.stderr.strip()}")
+            self.cli("plugin", "build", cwd=self.plugin)
+            self.cli("plugin", "install", str(self.plugin), "--yes")
+            self.item("install", plugin=NEW, path=str(self.plugin))
+        if found[f"plugins:{OLD}"]:
+            self.say(f"Remove the plugin {OLD} (its records moved to {NEW} before).")
+            self.cli("plugin", "remove", OLD)
+            self.item("remove", plugin=OLD)
+
+    def move_tabs(self, db):
+        tabbed = self.tabbed(db)
+        self.say(f"Move the tabs of {len(tabbed)} threads.")
+        for index, (thread, revision, tabs) in enumerate(tabbed, 1):
+            moved = [moved_tab(tab) for tab in tabs]
+            self.cli("thread", "tabs", "set", thread, "--expected-revision", str(revision), "--tabs-json", json.dumps(moved, separators=(",", ":")))
+            self.item("thread_tabs", thread=thread, tabs=moved)
+            if index % 25 == 0 or index == len(tabbed):
+                print(f"  [{index}/{len(tabbed)}]", flush=True)
+
+    def move_preferences(self, db):
+        wanted = self.preferences(db)
+        self.say(f"Move {len(wanted)} sidebar preferences.")
+        for key, value in wanted.items():
+            self.cli("settings", "ui", "set", key, value if isinstance(value, str) else json.dumps(value, separators=(",", ":")))
+            self.item("ui_preferences", key=key, value=value)
+
+    def main(self):
+        if not self.db_path.is_file():
+            raise SystemExit(f"move-plugin-id: no bb.db in {self.data}")
+        self.say(f"move-plugin-id, {'apply' if self.apply else 'dry run (no write, add --apply to move)'}: {OLD} to {NEW} in {self.data}.")
+        db = self.connect()
+        before = self.counts(db)
+        self.say("Before: " + ", ".join(f"{key} {value}" for key, value in before.items() if value))
+        busy = self.running(db)
+        if busy:
+            self.say("Running: " + "; ".join(busy))
+            if self.apply:
+                self.report(f"{BUSY_REFUSAL}: wait until each rests")
+                return WAITS
+        if self.apply and before[f"plugins:{OLD}"]:
+            self.say(f"Disable the plugin {OLD}, so it writes nothing while its records move.")
+            self.cli("plugin", "disable", OLD)
+            self.item("disable", plugin=OLD)
+            # A turn a schedule started before the disable took effect.
+            busy = self.running(db)
+            if busy:
+                self.say("Running: " + "; ".join(busy))
+                self.cli("plugin", "enable", OLD)
+                self.item("enable", plugin=OLD)
+                self.report(f"{BUSY_REFUSAL} after the disable, which is undone: wait until each rests")
+                return WAITS
+        if self.apply and any(value for key, value in before.items() if key.endswith(f":{OLD}")):
+            self.backup()
+        self.move_rows(db)
+        self.move_folder()
+        self.repair_worktrees()
+        self.point_settings(db)
+        self.install(before)
+        self.move_tabs(db)
+        self.move_preferences(db)
+        if not self.apply:
+            self.report("Dry run done")
+            return 0
+        after = self.counts(db)
+        self.say("After: " + ", ".join(f"{key} {value}" for key, value in after.items() if value))
+        left = [key for key, value in after.items() if key.endswith(f":{OLD}") and value]
+        lost = [key for key in after if key.endswith(f":{NEW}") and not key.startswith("plugins:")
+                and after[key] != before[key] + before[key[: -len(NEW)] + OLD]]
+        left += [f"thread_tabs {thread}" for thread, _, _ in self.tabbed(db)] + [f"ui_preferences {key}" for key in self.preferences(db)]
+        left += [str(path) for path in [self.old_dir] if path.exists()]
+        if left or lost:
+            self.report(f"Failed: still under {OLD}: {', '.join(left) or 'none'}; counts that do not add up: {', '.join(lost) or 'none'}")
+            return 1
+        self.report("Moved")
+        return 0
+
+
+def recorded_path(tree):
+    """Where a linked worktree's repo records it: the gitdir file its .git file points to holds the path of its .git."""
+    pointer = (tree / ".git").read_text().strip()
+    if not pointer.startswith("gitdir: "):
+        return None
+    record = Path(pointer[len("gitdir: "):]) / "gitdir"
+    return Path(record.read_text().strip()) if record.is_file() else None
+
+
+def same_path(one, other):
+    return one is not None and os.path.realpath(one) == os.path.realpath(other)
+
+
+def moved_pref(value):
+    if isinstance(value, list):
+        return [moved_pref(each) for each in value]
+    if isinstance(value, str) and value.startswith(f"{OLD}/"):
+        return f"{NEW}/{value[len(OLD) + 1:]}"
+    return value
+
+
+def moved_tab(tab):
+    if not isinstance(tab, dict):
+        return tab
+    tab = dict(tab)
+    if tab.get("pluginId") == OLD:
+        tab["pluginId"] = NEW
+    if isinstance(tab.get("id"), str) and tab["id"].startswith(f"plugin-fixed:{OLD}:"):
+        tab["id"] = f"plugin-fixed:{NEW}:{tab['id'][len(f'plugin-fixed:{OLD}:'):]}"
+    return tab
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Move bb's records of the plugin id work to visor.")
+    parser.add_argument("--apply", action="store_true", help="move; without it, report and write nothing")
+    parser.add_argument("--data", default="~/.bb", help="bb's data folder")
+    parser.add_argument("--bb", default="bb", help="the command that runs bb's CLI on that data")
+    parser.add_argument("--plugin", default=str(REPO / "bb-plugin-visor"), help="the folder installed as visor")
+    sys.exit(Run(parser.parse_args()).main())

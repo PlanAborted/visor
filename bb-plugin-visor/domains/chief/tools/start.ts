@@ -1,0 +1,186 @@
+// The chief's visor_chief_start: a task the user asked for, or a fault in the setup under Automatic.
+import { basename } from "node:path";
+import { z } from "zod";
+import { BB_APP, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
+import { messageOf, refuse } from "../../../kernel/index.js";
+import { automaticOf } from "../state.js";
+import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
+import { frozenRefusal } from "../../settings/index.js";
+
+/** Whether two absolute folders are the same, whatever their trailing slash. */
+const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
+
+export function registerStart(kit: ChiefToolKit): void {
+  /** Whether a thread holds an open task: one archived, deleted or with no task owns nothing. */
+  async function isOpenTask(threadId: string): Promise<boolean> {
+    const thread = await kit.deps.bb.sdk.threads.get({ threadId }).catch(() => null);
+    return Boolean(thread && !thread.archivedAt && (await kit.deps.readTask(threadId)));
+  }
+
+  const { deps, notChief, saidByUser, readGoal } = kit;
+  const { bb } = deps;
+
+  /** Make a new repo and its bb project; the refusal's reason when the folder cannot take one. */
+  async function makeRepo({ path, github }: { path: string; github: boolean }): Promise<{ projectId: string; hostId: string } | string> {
+    const name = basename(path);
+    let origin: string | null = null;
+    if (github) {
+      const login = await deps.loginFor(path);
+      if (!login) return `No GitHub login is set for ${path} (the ghLogins setting): set one, or start with github false.`;
+      origin = `https://${login}@github.com/${login}/${name}.git`;
+    }
+    let hostId: string;
+    try {
+      ({ hostId } = await deps.createRepo({ path, origin }));
+    } catch (cause) {
+      return messageOf(cause);
+    }
+    const project = await bb.sdk.projects.create({ name, source: { type: "local_path", hostId, path } });
+    return { projectId: project.id, hostId };
+  }
+  const KIND_NEEDED =
+    "Name the task's kind, judged from the ask: mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft), answer when it writes no file outside the task's storage and something must be found (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, in a repo or a new one (newRepo). If your visor_chief_start shows no kind parameter, pass it anyway; if it is still refused, tell the user your session must restart.";
+  bb.agents.registerTool({
+    name: "visor_chief_start",
+    description:
+      "Start a task the user asked for: a new thread in the bb project, running /run-task with their ask. The ask is the session's only brief from you, and it has no length limit: put into it every fact, path, decision and constraint you hold on the work, with its evidence, so the session never finds again what you know. kind, judged from the ask before the task starts; only an answer task changes kind after, to change, on the user's word (visor_switch): mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft, a reply to someone), which runs at once with no intent, plan or steps, asks through Go and question cards, and closes itself on its report, unless the report leaves part of the ask undone, which brings it to you; anything else is answer or change. answer when it writes no file outside the task's storage (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, which it does on a fresh worktree. An ask that makes a new repo is change with newRepo, never mechanic. An answer or mechanic task in a git project runs on a fresh worktree of origin's default branch too, so it shows no pull request but its own and reads current code; in a folder with no git it runs in that folder. quick: true on a change task whose ask names the exact change in the user's own projects (such as an ask to make the ticket key in the thread list plain text), never in a work folder: it starts at the quick tier, with no grounding, brief or plan stage, and builds at once; when the change proves larger, it rises to light. quote is the user's own words asking for it, exactly as they wrote them, to you or to a session that passed them on to you. quote is null only for a fault you found in the setup, while the user's Automatic switch is On, in a project that holds bb-setup: the ask names the fault and what shows it. You never start work nobody asked for. " +
+      GOAL_DESCRIPTION +
+      " A limit fit on a goal whose limit an open task owns is refused: steer that owner task with visor_chief_tell to take the new scope in, and hold the overlap; otherCause says why this fault has another cause, when it has one. A limit fit on a limit no open task owns makes the new task its owner." +
+      " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
+      " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
+      " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. It creates nothing on GitHub: the task asks the user's Go for that." +
+      " model and reasoningLevel, only when the user named them for this task (claude-opus-5-5, xhigh): the task starts on them, and a pick the user makes later in bb wins over them.",
+    presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
+    parameters: z.object({
+      project: z.string().trim().min(1).optional(),
+      /** What goes after /run-task: the ticket key and the ask. */
+      ask: z.string().trim().min(3),
+      // No default: a call that names no kind, such as one from a chief whose tool list predates it, is refused, never started as a change.
+      kind: z.enum(taskKindSchema.options, { error: KIND_NEEDED }),
+      quote: quoteSchema.nullable().default(null),
+      goal: goalNamedSchema,
+      otherCause: line.nullable().default(null),
+      quick: z.boolean().default(false),
+      unblocks: z.array(z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.")).default([]),
+      model: z.string().trim().min(1).optional(),
+      reasoningLevel: z.string().trim().min(1).optional(),
+      show: z.string().regex(/^\d+$/, "A show's id is its number, as its detail names it.").optional(),
+      newRepo: z
+        .object({ path: z.string().trim().refine(isNormalFolder, "newRepo.path is an absolute folder, with no . or .. and no trailing slash."), github: z.boolean().default(false) })
+        .strict()
+        .optional(),
+    }),
+    async execute({ project, ask: asked, kind, quote, goal, otherCause, quick, unblocks, model, reasoningLevel, show, newRepo }, { threadId }) {
+      const denied = notChief(threadId);
+      if (denied) return denied;
+      if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
+      let shown: ShowResult | null = null;
+      if (show) {
+        try {
+          shown = await deps.sentShow(threadId, show);
+        } catch (error) {
+          return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const ask = shown ? `${asked}\n\n${showBrief(shown)}` : asked;
+      const projects = await bb.sdk.projects.list();
+      const holdsTheSetup = (each: (typeof projects)[number]) =>
+        anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
+      const listed = `The projects are: ${projects.map((each) => each.name).join(", ")}.`;
+      let found: (typeof projects)[number] | undefined;
+      if (newRepo) {
+        if (kind !== "change") return refuse(`newRepo starts only a change task: ${KIND_NAME[kind]} writes no repo.`);
+        if (project) return refuse("newRepo makes its own bb project: leave project out.");
+        if (!quote) return refuse("newRepo starts only on the user's quoted ask.");
+        const taken = projects.find((each) => each.sources.some((source) => "path" in source && sameFolder(source.path, newRepo.path)));
+        if (taken) return refuse(`The bb project ${taken.name} is at ${newRepo.path} already: start the task there with project, and no newRepo.`);
+      } else if (project) {
+        found = projects.find((each) => each.name.toLowerCase() === project.toLowerCase());
+        if (!found) return refuse(`No bb project named ${project}. ${listed}`);
+      } else {
+        if (!shown || shownApp(shown) !== BB_APP) return refuse(`Name the project: only a show whose pointing frames all lie over bb starts in the setup on its own. ${listed}`);
+        for (const each of projects) {
+          if (await holdsTheSetup(each)) {
+            found = each;
+            break;
+          }
+        }
+        if (!found) return refuse(`No bb project holds the setup (bb-plugin-visor/ in its folder): name the project. ${listed}`);
+      }
+      if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
+      for (const stuck of unblocks) {
+        if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
+      }
+      const folders = newRepo ? [newRepo.path] : (found?.sources ?? []).flatMap((source) => ("path" in source ? [source.path] : []));
+      for (const path of folders) {
+        const named = await deps.projectAt(path);
+        if (named?.frozen) return refuse(frozenRefusal(path, named.frozen));
+        // Every decision in a work folder is the user's: its tasks keep their whole flow.
+        if (quick && named?.work) return refuse(`${path} is a work folder: start the task with quick false.`);
+      }
+      if (!quote && found) {
+        if (!(await automaticOf(bb))) {
+          return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
+        }
+        if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
+      }
+      const served = await readGoal(goal);
+      if (typeof served === "string") return refuse(served);
+      const target = served.projectId ? await deps.goals.find(served.projectId) : null;
+      let owner: string | null = null;
+      if (served.fit === GOAL_FIT.limit) {
+        if (!target?.limit) return refuse("That goal names no limit yet: name it with visor_chief_goal first, as a limit fit removes it.");
+        owner = target.owner && (await isOpenTask(target.owner)) ? target.owner : null;
+        if (owner && !otherCause) {
+          return refuse(
+            `Task ${owner} owns this limit (${target.limit}). Steer it with visor_chief_tell to take this in, and hold the overlap with visor_chief_hold. Give otherCause only when this fault has another cause, and say which.`,
+          );
+        }
+      }
+      // An answer or mechanic task edits no repo. In a git project it still reads a worktree of its own, cut from origin's
+      // default branch, as a change task does: the project's checkout may sit on any branch, and bb shows that branch's
+      // pull request on every thread in it. A folder with no git is read where it is.
+      const source = kind === "change" || !found ? undefined : (found.sources.find((each) => each.isDefault) ?? found.sources[0]);
+      if (kind !== "change" && !source) return refuse(`The bb project ${found?.name} names no folder to start ${KIND_NAME[kind]} in.`);
+      const folder = source && "path" in source && !(await deps.holdsGit({ hostId: source.hostId, path: source.path })) ? source : null;
+      // A change task has no tier yet, and starts light, unless the chief flagged it quick.
+      const tier = quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
+      const made = newRepo ? await makeRepo(newRepo) : null;
+      if (typeof made === "string") return refuse(made);
+      const projectId = made?.projectId ?? found?.id;
+      if (!projectId) return refuse(`No bb project to start the task in. ${listed}`);
+      const worktreeOn = made ?? source;
+      const childId = await deps.startTask({
+        projectId,
+        kind,
+        tier,
+        environment: folder
+          ? { type: "host", hostId: folder.hostId, workspace: { type: "unmanaged", path: folder.path } }
+          : worktreeOn
+            ? { type: "host", hostId: worktreeOn.hostId, workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } }
+            : { type: "project-default" },
+        ask,
+        named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
+      });
+      // The task exists by now, so a failed record never fails the start: a second start would make a second task.
+      const unrecorded = show
+        ? await deps.showStarted(threadId, show, childId).then(
+            () => "",
+            (cause: unknown) => {
+              bb.log.warn(`show ${show} not recorded as starting ${childId}: ${String(cause)}`);
+              return ` Show ${show} is not recorded as starting it (${cause instanceof Error ? cause.message : String(cause)}): its files go ${SHOW_KEEP_DAYS} days after it was recorded, or are gone already.`;
+            },
+          )
+        : "";
+      await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
+      // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
+      // The new task has no key and no title yet: its visor_begin names this wait.
+      const wait = { on: childId, onName: null, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
+      for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
+      // A limit no open task owns gets the new task as its owner.
+      if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
+      const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
+      return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied} You are woken when it needs you.${unrecorded}`;
+    },
+  });
+}

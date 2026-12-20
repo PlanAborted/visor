@@ -1,0 +1,256 @@
+// A message to Slack in the user's name. The session drafts it (visor_propose_message); it waits in the task's Messages
+// tab, On you and the pane of the task's stage, where the user edits it, and the user writes their own on the Messages
+// page or tab; a draft goes out only on the user's two presses (outgoing_decide), one they type on their press of Send (outgoing_write, slack_write). It goes into a conversation the task holds, or as a new DM to a colleague of the
+// workspace, opened only when it is sent; the pane names where it goes from the plugin's record or from Slack, and the
+// thread it starts or answers is followed: its replies come back to the task.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { DraftTool, messageOf, refuse, unvoiced, VOICE_FIRST, waiting, WRITING_RULES, type Kernel } from "../../kernel/index.js";
+import { decidable } from "../../read/asks.js";
+import { homeOf, TASK_PANES } from "../../read/move.js";
+import { DIRECT_KINDS, lastLine, placeLabel, placeRefusal, slackTime, YOU } from "../../read/slack.js";
+import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
+import type { Decisions } from "../decisions/index.js";
+import type { Tasks } from "../tasks/index.js";
+import { threadKey } from "./count.js";
+
+export interface OutgoingDeps {
+  host: HostClient;
+  hostId(): Promise<string>;
+  readTask(threadId: string): Promise<Task | null>;
+  requireTask(threadId: string): Promise<Task>;
+  updateTask(threadId: string, change: (task: Task) => Task): Promise<Task>;
+  propose: Tasks["propose"];
+  remember: Decisions["remember"];
+  tell: Kernel["tell"];
+  outward: Kernel["outward"];
+  /** Follow the conversation a message went to. */
+  follow(threadId: string, message: { channel: string; kind: string; root: string; last: SlackLast; members: SlackMembers }): Promise<void>;
+  /** Know a message as the plugin's own post while it goes out: its own event, coming back, is the user's, already told. */
+  posting(channel: string, text: string): void;
+  /** The slack setting: whether the link runs on this laptop. */
+  setting(): Promise<SlackSetting>;
+  /** The user's people list, which labels a colleague with their role. */
+  people(): Promise<SlackColleague[]>;
+  /** A thread that went to no task, by its key, or null: the only thread a message with no task answers. */
+  chiefThread(key: string): Promise<ChiefThread | null>;
+  /** A conversation bb received, by its channel, or null: where a new message with no task can go. */
+  conversation(channel: string): Promise<{ kind: string; people: string[] } | null>;
+  /**
+   * The user wrote in a thread with no task: its replies count from now on and reach the chief, which keeps it with
+   * the user's post last.
+   */
+  wroteAtChief(key: string, thread: { kind: string; members: SlackMembers; ts: string }): Promise<void>;
+}
+
+/** What a sent message's replies do: only a reply in its own thread comes back; a plain answer goes to the chief to file. */
+const REPLIES_BACK = "Replies in its thread come back to this task. A colleague's answer posted right below it, outside the thread, comes back too within a day, while no one else, no other task and no post of the user's own sits between; any other answer outside the thread goes to the chief, which files it by subject. In a channel an answer counts only when it mentions the user.";
+/** Why no message is drafted or written on a laptop where the link does not run. */
+const SLACK_OFF = "Slack is off on this laptop (the slack setting): no message goes out from here, as no reply could come back.";
+/** Slack's channel_type of a 1:1 DM. */
+const DM_KIND = "im";
+/** How a new DM's place reads, before the person's name. */
+const NEW_DM = "a new DM with ";
+
+/** How long Slack may take to post: chat.postMessage answers in well under a second. */
+const POST_MS = 30_000;
+
+/** How long the host may take to open a DM and read the person's name: two Web API calls, each well under a second. */
+const OPEN_MS = 30_000;
+
+const parsed = (message: Outgoing): Outgoing => {
+  const checked = outgoingSchema.safeParse(message);
+  if (!checked.success) throw new Error(checked.error.issues.map((issue) => issue.message).join(" "));
+  return checked.data;
+};
+
+export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
+  /**
+   * A message with where it goes, named from the plugin's own record: a conversation the task holds, or a new DM with
+   * a person, which the host opens and names as Slack does.
+   */
+  /** A colleague as Slack names them, with their role from the people list: only a read, as the DM opens on the presses. */
+  /** who tells the person apart where a message goes; name is the name Slack shows, which their conversation keeps. */
+  async function whoIs(user: string): Promise<{ id: string; who: string; name: string }> {
+    const person = await deps.host.call("slackPerson", { user }, { hostId: await deps.hostId(), timeoutMs: OPEN_MS });
+    const listed = (await deps.people()).find((each) => each.id === person.id);
+    const real = person.realName && person.realName !== person.name ? `, ${person.realName}` : "";
+    return {
+      id: person.id,
+      who: `${person.name} (@${person.handle}${real}, ${listed ? listed.role : NOT_LISTED})`,
+      name: person.name,
+    };
+  }
+
+  /** A new DM's colleague, by Slack id, with the name Slack shows; none for a message into a conversation bb holds. */
+  async function colleagueOf(message: Outgoing): Promise<SlackMembers> {
+    if (!message.person) return {};
+    const { id, name } = await whoIs(message.person);
+    return { [id]: name };
+  }
+
+  async function placed(task: Task, draft: Draft): Promise<Outgoing> {
+    if (draft.person) {
+      const { id, who } = await whoIs(draft.person);
+      return parsed({ channel: null, thread: null, person: id, to: `${NEW_DM}${who}`, text: draft.text });
+    }
+    const place = { channel: draft.channel ?? "", thread: draft.thread };
+    const refusal = placeRefusal(task, place);
+    if (refusal) throw new Error(refusal);
+    return parsed({ ...place, person: null, to: placeLabel(task, place), text: draft.text });
+  }
+
+
+  bb.agents.registerTool({
+    name: DraftTool.Message,
+    description: `Draft a message to Slack in the user's name, in the task's Messages tab, in the conversation it answers. The user edits it or not and sends it with two presses; you never send. It goes into a conversation of a Slack thread this task holds (visor_show's fromSlack), or as a new DM to a colleague, and the pane names where it goes. ${VOICE_FIRST} Write in Slack's formatting, with @mentions as <@USER_ID>.\n\n${WRITING_RULES}\n- channel: the channel id, as in fromSlack's thread (C123:1700000000.000100 is channel C123); null for a new DM.\n- thread: the thread's root ts to reply in it, or null for a new message.\n- person: the colleague's Slack user id for a new DM (U0123ABCD), from the user's words or a thread; null otherwise.\n- text: the message, exactly as it goes out.`,
+    presentation: { label: { pending: "Drafting the message", completed: "Drafted the message" } },
+    parameters: draftSchema,
+    async execute(draft, { threadId }) {
+      const task = await deps.readTask(threadId);
+      if (!task) return refuse("This thread carries no task.");
+      if (!(await deps.setting()).enabled) return refuse(SLACK_OFF);
+      const unwritten = await unvoiced(bb, threadId, DraftTool.Message);
+      if (unwritten) return refuse(unwritten);
+      let message: Outgoing;
+      try {
+        message = await placed(task, draft);
+      } catch (cause) {
+        return refuse(cause instanceof Error ? cause.message : String(cause));
+      }
+      const version = await deps.propose(threadId, "outgoing", (current, next) => ({
+        ...current,
+        outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null },
+      }));
+      return waiting("The message", TASK_PANES[homeOf(task)], version);
+    },
+  });
+
+  /**
+   * Post a message as the user, opening a new DM first: the calls that leave the laptop, run only after the presses.
+   * target names, in the log of outward acts, the task it goes out for, or its place when it has none.
+   */
+  async function post(target: string, message: Outgoing): Promise<{ ts: string; channel: string }> {
+    return deps.outward("slackPost", target, async () => {
+      const hostId = await deps.hostId();
+      const channel = message.channel ?? (await deps.host.call("slackOpen", { user: message.person! }, { hostId, timeoutMs: OPEN_MS })).channel;
+      deps.posting(channel, message.text);
+      const { ts } = await deps.host.call("slackPost", { channel, thread: message.thread, text: message.text }, { hostId, timeoutMs: POST_MS });
+      return { ts, channel };
+    });
+  }
+
+  /** Follow the conversation a posted message went to, and keep it on its thread's note. */
+  async function kept(threadId: string, task: Task, message: Outgoing, { ts, channel }: { ts: string; channel: string }, colleague: SlackMembers): Promise<Task> {
+    const root = message.thread ?? ts;
+    const key = threadKey(channel, root);
+    const known = task.slack.find((note) => note.thread.startsWith(`${channel}:`));
+    const kind = message.person ? DM_KIND : (known?.kind ?? "channel");
+    const last: SlackLast = { author: YOU, text: lastLine(message.text), mine: true, ts };
+    // A new DM keeps its colleague, so its conversation shows who it is with before they answer.
+    await deps.follow(threadId, { channel, kind, root, last, members: colleague });
+    const line = `[${slackTime(ts)}] ${YOU}: ${JSON.stringify(message.text)}`;
+    return deps.updateTask(threadId, (latest) => {
+      const held = latest.slack.find((note) => note.thread === key);
+      const note: SlackNote = held
+        ? { ...held, text: `${held.text}\n${line}`, at: Date.now(), last }
+        : { thread: key, kind, people: message.person ? [message.to.replace(NEW_DM, "")] : (known?.people ?? []), authors: message.person ? [message.person] : (known?.authors ?? []), text: line, at: Date.now(), last };
+      return { ...latest, slack: [...latest.slack.filter((each) => each.thread !== key), note] };
+    });
+  }
+
+  /**
+   * A message the user writes on the Messages page with no task: into a thread that went to no task, as a new message
+   * in a conversation bb received, or as a new DM. It goes out in their name on their press of Send; its replies count
+   * and reach the chief, which can route them.
+   */
+  async function slack_write({ thread, channel: into, person, text }: RpcInput<"slack_write">): Promise<{ to: string }> {
+    if (!(await deps.setting()).enabled) throw new Error(SLACK_OFF);
+    if ([thread, into, person].filter((each) => each !== null).length !== 1)
+      throw new Error("Give thread, for a thread with no task, channel, for a new message in a conversation, or person, for a new DM: one of the three.");
+    let message: Outgoing;
+    // A conversation bb received keeps its people already: only a new DM brings one.
+    let at: { kind: string; members: SlackMembers };
+    if (into !== null) {
+      const known = await deps.conversation(into);
+      if (!known) throw new Error(`${into} is not a Slack conversation bb received.`);
+      const people = known.people.filter((each) => each !== YOU);
+      const direct = DIRECT_KINDS.has(known.kind);
+      const where = `a new message in ${direct ? `the ${known.kind === DM_KIND ? "DM" : "group DM"}` : "channel"} ${into}`;
+      message = parsed({ channel: into, thread: null, person: null, to: direct ? `${where}${people.length > 0 ? `, with ${people.join(", ")}` : ""}` : `${where}, which everyone in the channel reads`, text });
+      at = { kind: known.kind, members: {} };
+    } else if (thread !== null) {
+      const known = await deps.chiefThread(thread);
+      if (!known) throw new Error(`${thread} is not a Slack thread with no task: write into a task's thread through its task.`);
+      const [channel, root] = thread.split(":") as [string, string];
+      const people = known.people.filter((each) => each !== YOU);
+      message = parsed({ channel, thread: root, person: null, to: `the thread ${thread}${people.length > 0 ? `, with ${people.join(", ")}` : ""}`, text });
+      at = { kind: known.kind, members: {} };
+    } else {
+      const { id, who, name } = await whoIs(person!);
+      message = parsed({ channel: null, thread: null, person: id, to: `${NEW_DM}${who}`, text });
+      at = { kind: DM_KIND, members: { [id]: name } };
+    }
+    const sent = await post(message.to, message);
+    await deps.wroteAtChief(threadKey(sent.channel, message.thread ?? sent.ts), { ...at, ts: sent.ts });
+    return { to: message.to };
+  }
+
+  const handlers = {
+    slack_write,
+    outgoing_decide: async ({ threadId, version, decision, text, note }: RpcInput<"outgoing_decide">) => {
+      const task = await deps.requireTask(threadId);
+      const drafted = decidable(task, "outgoing", version, decision, note);
+      const record = (choice: string) =>
+        deps.remember(threadId, task, [
+          { item: itemKey("outgoing", version), kind: "outgoing", question: `Message v${version} to ${drafted.body.to}`, choice, recommended: choice === "Sent", note, reversible: false },
+        ]);
+      if (decision === "send-back") {
+        const written = await deps.updateTask(threadId, (latest) => ({ ...latest, outgoing: { ...drafted, status: "sent-back", note } }));
+        await record("Sent back");
+        await deps.tell(threadId, [`The message (v${version}) is sent back.`, `Change: ${note ?? "see the conversation"}`, "Revise it and propose it again with visor_propose_message."]);
+        return written;
+      }
+      // The place was named when it was drafted: the user's press sends to that place, with the text as they left it.
+      const message = parsed({ ...drafted.body, text });
+      // The colleague is named before the post: a failed read sends nothing, never a message the task does not follow.
+      const colleague = await colleagueOf(message);
+      // The draft is claimed before it leaves: a second press elsewhere, as on the phone and the desk at once, finds it decided.
+      await deps.updateTask(threadId, (latest) => {
+        if (latest.outgoing?.version !== version || latest.outgoing.status !== "waiting") throw new Error(`Message v${version} is already decided`);
+        return { ...latest, outgoing: { ...latest.outgoing, body: message, status: "approved", note: null } };
+      });
+      let sent: { ts: string; channel: string };
+      try {
+        sent = await post(threadId, message);
+      } catch (cause) {
+        // Only a post Slack refused gives the draft back, as the user edited it, and only while no newer draft replaced it.
+        // Any other failure, a timeout included, may have posted: the draft stays sent, and the user reads Slack first.
+        if (!messageOf(cause).includes(SLACK_REFUSED)) throw new Error(`Slack did not answer, so the message may be posted: read the conversation in Slack before you write it again. ${messageOf(cause)}`);
+        await deps.updateTask(threadId, (latest) =>
+          latest.outgoing?.version === version ? { ...latest, outgoing: { ...latest.outgoing, body: message, status: "waiting" } } : latest,
+        );
+        throw cause;
+      }
+      const written = await kept(threadId, task, message, sent, colleague);
+      await record("Sent");
+      const edited = message.text !== drafted.body.text;
+      await deps.tell(threadId, [`I sent the message to ${message.to}${edited ? ", as I edited it" : ""}:`, message.text, REPLIES_BACK]);
+      return written;
+    },
+    outgoing_write: async ({ threadId, channel, thread, person, text }: RpcInput<"outgoing_write">) => {
+      const task = await deps.requireTask(threadId);
+      if (!(await deps.setting()).enabled) throw new Error(SLACK_OFF);
+      const draft = draftSchema.safeParse({ channel, thread, person, text });
+      if (!draft.success) throw new Error(draft.error.issues.map((issue) => issue.message).join(" "));
+      const message = await placed(task, draft.data);
+      // The colleague is named before the post: a failed read sends nothing, never a message the task does not follow.
+      const colleague = await colleagueOf(message);
+      const written = await kept(threadId, task, message, await post(threadId, message), colleague);
+      await deps.remember(threadId, task, [{ kind: "outgoing", question: `A message the user wrote to ${message.to}`, choice: "Sent", recommended: null, note: null, reversible: false }]);
+      await deps.tell(threadId, [`I wrote to ${message.to} on Slack myself:`, message.text, REPLIES_BACK]);
+      return written;
+    },
+  };
+
+  return { handlers };
+}

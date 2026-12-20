@@ -1,0 +1,358 @@
+// The repos domain: where a task's repos are. The thread's own repo, the repos a session links with their
+// worktrees, the diff the Evaluate tab shows of each, which repos hold commits ahead of their base (aheadOf), what a
+// task's worktrees still hold (workLeft), which files hold a name a plan renames (namesIn), the linked worktrees given back and a stray REBASE_HEAD cleared once the task is archived, and
+// the bb visor commands that link a repo by hand.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { basename } from "node:path";
+import { repoSchema, rpcContract, type DiffRepo, type HostClient, type Left, type Task } from "../../model/index.js";
+import { messageOf, refuse, short, type Command } from "../../kernel/index.js";
+import type { Hits } from "../../read/plan.js";
+import { raised } from "../../read/tier.js";
+import { allMerged } from "../../read/move.js";
+import { findRanges, withRanges, type Place, type RangeReads } from "./ranges.js";
+import type { Tasks } from "../tasks/index.js";
+import { mechanicRefusal } from "../../read/mechanic.js";
+
+export interface ReposDeps {
+  host: HostClient;
+  readTask: Tasks["readTask"];
+  updateTask: Tasks["updateTask"];
+  allThreads: Tasks["allThreads"];
+  /** The gh command for a folder (the settings domain). */
+  ghFor: (path: string) => Promise<string>;
+}
+
+/** What a finished task put on a repo's base: from base to head, and the page that shows it, when the record names one. */
+type Range = { repo: string; base: string | null; head: string | null; link: string | null };
+
+export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
+  const { host, readTask, updateTask, allThreads, ghFor } = deps;
+
+  async function environmentOf(threadId: string) {
+    const thread = await bb.sdk.threads.get({ threadId });
+    return thread.environmentId ? bb.sdk.environments.get({ environmentId: thread.environmentId }) : null;
+  }
+  async function placeOf(threadId: string): Promise<{ hostId: string; path: string }> {
+    const environment = await environmentOf(threadId);
+    if (!environment) throw new Error("The thread has no environment");
+    if (!environment.path) throw new Error("The thread's environment has no folder");
+    return { hostId: environment.hostId, path: environment.path };
+  }
+  /** The thread's main checkout: its own folder, or for a worktree the checkout git shares it with; null when the thread has no folder. */
+  async function checkoutOf(threadId: string): Promise<string | null> {
+    const environment = await environmentOf(threadId);
+    if (!environment?.path) return null;
+    if (!environment.isWorktree) return environment.path;
+    return (await host.call("repoRoot", { path: environment.path }, { hostId: environment.hostId })).checkout;
+  }
+  /** Whether the thread runs in a project's git checkout itself, not a worktree: its commits would go on the checkout's branch. */
+  async function inCheckout(threadId: string): Promise<boolean> {
+    const environment = await environmentOf(threadId);
+    return Boolean(environment?.isGitRepo && !environment.isWorktree);
+  }
+  /** Each repo of the task by name: the thread's own first, then the linked ones. */
+  async function reposOf(threadId: string, task: Task) {
+    const place = await placeOf(threadId);
+    const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
+    return {
+      hostId: place.hostId,
+      repos: [
+        { name: own.name, path: own.root },
+        ...task.repos.map((repo) => ({ name: repo.name, path: repo.path })),
+      ],
+    };
+  }
+  /**
+   * A finished task's repos: each repo's main checkout, the bb project folder of its name, from the range's base to its
+   * head. A range whose base or head was not recorded, or whose checkout is no project folder (gone), has no diff to show.
+   */
+  async function rangeRepos(threadId: string, ranges: Range[]): Promise<{ hostId: string; repos: DiffRepo[] }> {
+    const checkoutOf = await checkouts();
+    let hostId = "";
+    const repos: DiffRepo[] = [];
+    for (const range of ranges) {
+      const place = checkoutOf(range.repo);
+      if (!range.base || !range.head || !place) {
+        const missing = range.base && range.head ? `No bb project folder named ${range.repo} holds its commits.` : "The plugin did not record what it changed on main.";
+        repos.push({ name: range.repo, path: "", base: "", head: null, link: null, missing });
+        continue;
+      }
+      hostId = place.hostId;
+      repos.push({ name: range.repo, path: place.path, base: range.base, head: range.head, link: range.link, missing: null });
+    }
+    return { hostId, repos };
+  }
+
+  /** Each repo's main checkout by its name: the bb project folder whose folder name it is. */
+  async function checkouts(): Promise<(repo: string) => Place | null> {
+    const places = (await bb.sdk.projects.list()).flatMap((project) =>
+      project.sources.flatMap((source) => (source.type === "local_path" && "path" in source ? [{ path: source.path, hostId: source.hostId }] : [])),
+    );
+    return (repo) => places.find((place) => basename(place.path) === repo) ?? null;
+  }
+
+  /** Fill the range each past landing or merged pull request lacks, and log each fill and each miss. */
+  async function fillPastRanges(): Promise<void> {
+    const checkoutOf = await checkouts();
+    const reads: RangeReads = {
+      checkoutOf,
+      landedBase: async (place, head, branch) => (await host.call("landedBase", { path: place.path, head, branch }, { hostId: place.hostId })).base,
+      mergeCommit: async (place, url) => (await host.call("pullMergeCommit", { path: place.path, gh: await ghFor(place.path), url }, { hostId: place.hostId })).commit,
+    };
+    for (const threadId of await allThreads()) {
+      const task = await readTask(threadId).catch((cause: unknown) => (bb.log.warn(`range not filled for ${threadId}: ${String(cause)}`), null));
+      if (!task) continue;
+      const found = await findRanges(task, reads);
+      for (const miss of found.missed) bb.log.warn(`range not filled for ${threadId}: ${miss}`);
+      if (found.bases.size === 0 && found.merges.size === 0) continue;
+      await updateTask(threadId, (latest) => withRanges(latest, found));
+      bb.log.info(`range filled for ${threadId}: ${found.bases.size} landed ${found.bases.size === 1 ? "base" : "bases"}, ${found.merges.size} merge ${found.merges.size === 1 ? "commit" : "commits"}`);
+    }
+  }
+  void fillPastRanges().catch((cause) => bb.log.warn(`past ranges not filled: ${String(cause)}`));
+
+  /**
+   * The repos whose diff a task shows: once landed, what the landing put on main; once every pull request merged, what
+   * each merge commit put on its base; else the thread's own first, against bb's default branch, then the linked ones.
+   */
+  async function diffRepos(threadId: string): Promise<{ hostId: string; repos: DiffRepo[] }> {
+    const task = await readTask(threadId);
+    // A task opened again shows its new work against its base, as before its first report.
+    if (task?.land?.state === "landed" && task.land.commits.length > 0 && !task.reopened) {
+      return rangeRepos(threadId, task.land.commits.map((landed) => ({ repo: landed.repo, base: landed.base, head: landed.commit, link: null })));
+    }
+    if (task && allMerged(task)) {
+      return rangeRepos(
+        threadId,
+        task.opened.map((pull) => ({ repo: pull.repo, base: pull.mergeCommit && `${pull.mergeCommit}^`, head: pull.mergeCommit, link: pull.url })),
+      );
+    }
+    const environment = await environmentOf(threadId);
+    const linked = (task?.repos ?? []).map((repo) => ({ ...repo, head: null, link: null, missing: null }));
+    if (!environment) return { hostId: "", repos: linked };
+    const base = environment.defaultBranch ?? environment.mergeBaseBranch;
+    const own =
+      environment.path && base
+        ? [{ name: (await host.call("repoRoot", { path: environment.path }, { hostId: environment.hostId })).name, path: environment.path, base, head: null, link: null, missing: null }]
+        : [];
+    return { hostId: environment.hostId, repos: [...own, ...linked] };
+  }
+
+  /** The files of the task's repos that hold each name, on their base branch: a linked repo's start with its name. */
+  async function namesIn(threadId: string, names: readonly string[]): Promise<Hits[]> {
+    const { hostId, repos: listed } = await diffRepos(threadId);
+    const repos = listed.filter((repo) => repo.missing === null);
+    if (repos.length === 0) throw new Error("The task has no repo with a base branch to search for the names it renames.");
+    const linked = new Set((await readTask(threadId))?.repos.map((repo) => repo.path));
+    return Promise.all(
+      names.map(async (name) => ({
+        name,
+        files: (
+          await Promise.all(
+            repos.map(async (repo) =>
+              (await host.call("namesIn", { path: repo.path, base: repo.base, name }, { hostId })).files.map((file) => (linked.has(repo.path) ? `${repo.name}/${file}` : file)),
+            ),
+          )
+        ).flat(),
+      })),
+    );
+  }
+
+  /**
+   * The repos of a task whose branch holds commits ahead of its base: the
+   * thread's own, against bb's default branch, then the linked ones. A repo
+   * that cannot be read counts as ahead, so a failed read never drops its work.
+   */
+  async function aheadOf(threadId: string, task: Task): Promise<string[]> {
+    const environment = await environmentOf(threadId);
+    if (!environment) throw new Error("The thread has no environment");
+    if (!environment.path) throw new Error("The thread's environment has no folder");
+    const own = await host.call("repoRoot", { path: environment.path }, { hostId: environment.hostId });
+    const repos = [{ name: own.name, path: own.root, base: environment.defaultBranch ?? environment.mergeBaseBranch ?? null }, ...task.repos];
+    const ahead: string[] = [];
+    for (const repo of repos) {
+      const commits = repo.base
+        ? await host.call("workLeft", { path: repo.path, base: repo.base }, { hostId: environment.hostId }).then(
+            (read) => read.commits,
+            (cause) => {
+              bb.log.warn(`commits of ${repo.name} not read for ${threadId}: ${String(cause)}`);
+              return null;
+            },
+          )
+        : null;
+      if (commits !== 0) ahead.push(repo.name);
+    }
+    return ahead;
+  }
+
+  /**
+   * What the worktrees of a task still hold when it is closed. The thread's
+   * own worktree counts when bb made it, since bb removes it once the thread
+   * is archived; a checkout stays. A linked repo's worktree always counts. A
+   * repo whose pull request merged has landed, whatever its branch says. A
+   * worktree that cannot be read counts as holding work.
+   */
+  async function workLeft(threadId: string, task: Task | null): Promise<Left[]> {
+    const environment = await environmentOf(threadId);
+    if (!environment) return [];
+    const worktrees = [
+      ...(environment.managed && environment.isWorktree && environment.path
+        ? [{ name: null, path: environment.path, base: environment.defaultBranch ?? environment.mergeBaseBranch }]
+        : []),
+      ...(task?.repos ?? []),
+    ];
+    const left: Left[] = [];
+    for (const worktree of worktrees) {
+      const name = worktree.name ?? worktree.path.split("/").at(-1) ?? worktree.path;
+      try {
+        if (!worktree.base) throw new Error("bb names no default branch for it");
+        const read = await host.call("workLeft", { path: worktree.path, base: worktree.base }, { hostId: environment.hostId });
+        const merged = task?.opened.some((pull) => pull.repo === name && pull.state === "merged") === true;
+        const commits = merged ? 0 : read.commits;
+        if (read.files > 0 || commits > 0) left.push({ ...read, repo: name, commits, problem: null });
+      } catch (cause) {
+        left.push({ repo: name, branch: "", base: worktree.base ?? "", files: 0, commits: 0, problem: `Not read: ${short(cause)}` });
+      }
+    }
+    return left;
+  }
+
+  /** Link a repo to the task by its main checkout: a worktree, its env files, and the leave to edit there. */
+  async function linkRepo(threadId: string, source: string): Promise<string> {
+    const place = await placeOf(threadId);
+    const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
+    const linked = await host.call(
+      "linkRepo",
+      { source, primary: own.root, branch: own.branch, threadId },
+      { hostId: place.hostId, timeoutMs: 120_000 },
+    );
+    if (linked.name === own.name) throw new Error(`${linked.name} is the thread's own repo`);
+    let rose = false;
+    const task = await updateTask(threadId, (task) => {
+      const repos = [
+        ...task.repos.filter((repo) => repo.name !== linked.name),
+        { name: linked.name, path: linked.path, base: linked.base },
+      ];
+      // A second repo makes the task medium at least: its light plan no longer covers it.
+      const tier = task.tier ? raised(task.tier, { level: "medium", why: `it changes ${1 + repos.length} repos` }) : null;
+      rose = task.tier?.level === "light" && tier?.level !== "light";
+      return { ...task, repos, tier };
+    });
+    return `${linked.name} is linked at ${linked.path}, on branch ${own.branch}, cut from ${linked.base}.${
+      linked.copied.length > 0 ? ` Copied: ${linked.copied.join(", ")}.` : ""
+    } Work and commit there as in your own repo. Its dependencies are not installed.${
+      rose && task.tier
+        ? ` The task is now ${task.tier.level}: ${task.tier.why}. Propose a plan with visor_propose_plan before you go on.`
+        : ""
+    }`;
+  }
+
+  bb.agents.registerTool({
+    name: "visor_link_repo",
+    description:
+      "Bring another repo into this task, by the name of its bb project. It gets a worktree on a branch named like yours, cut from its default branch, with its env files, and you can then edit and commit there. Use it when the task changes that repo.",
+    presentation: { label: { pending: "Linking a repo", completed: "Linked a repo" } },
+    parameters: z.object({ project: z.string().trim().min(1) }),
+    async execute({ project }, { threadId }) {
+      const mechanic = mechanicRefusal(await readTask(threadId));
+      if (mechanic) return refuse(mechanic);
+      if ((await readTask(threadId))?.kind === "answer") return refuse("An answer task changes no repo, so it links none: read the repo by its path.");
+      const { hostId } = await placeOf(threadId);
+      const projects = await bb.sdk.projects.list();
+      const names = projects.map((each) => each.name);
+      const found = projects.find((each) => each.name.toLowerCase() === project.toLowerCase());
+      const source = found?.sources.find((each) => each.type === "local_path" && each.hostId === hostId);
+      if (!found || !source || !("path" in source)) {
+        return refuse(`No bb project named ${project} on this machine. The projects are: ${names.join(", ")}.`);
+      }
+      try {
+        return await linkRepo(threadId, source.path);
+      } catch (cause) {
+        return refuse(messageOf(cause));
+      }
+    },
+  });
+
+  /**
+   * bb tears down an archived thread's worktree only when git shows no operation in progress. A worktree that still
+   * holds work keeps its REBASE_HEAD, so bb's teardown keeps the work too.
+   */
+  async function clearStrayRebase(threadId: string, task: Task | null): Promise<void> {
+    const environment = await environmentOf(threadId);
+    if (!environment?.managed || !environment.isWorktree || !environment.path) return;
+    const left = await workLeft(threadId, task ? { ...task, repos: [] } : null);
+    if (left.length > 0) {
+      bb.log.warn(`kept the git state of ${environment.path}: it holds work`);
+      return;
+    }
+    const { cleared } = await host.call("clearStrayRebase", { path: environment.path }, { hostId: environment.hostId });
+    if (cleared) bb.log.info(`cleared a stray REBASE_HEAD in ${environment.path}`);
+  }
+
+  // A task that is archived gives its linked worktrees back, unless one still holds work.
+  bb.events.on("thread.archived", ({ thread }) => {
+    void (async () => {
+      const task = await readTask(thread.id);
+      await clearStrayRebase(thread.id, task).catch((cause) => bb.log.warn(`REBASE_HEAD not cleared for ${thread.id}: ${String(cause)}`));
+      if (!task || task.repos.length === 0) return;
+      const { hostId } = await placeOf(thread.id);
+      const projects = await bb.sdk.projects.list();
+      for (const repo of task.repos) {
+        const source = projects
+          .flatMap((project) => project.sources)
+          .find((each) => each.type === "local_path" && "path" in each && each.path.endsWith(`/${repo.name}`));
+        if (!source || !("path" in source)) continue;
+        const result = await host.call("unlinkRepo", { source: source.path, path: repo.path }, { hostId });
+        if (!result.removed) bb.log.warn(`kept ${repo.path}: ${result.reason}`);
+      }
+    })().catch((cause) => bb.log.warn(`cleanup failed for ${thread.id}: ${String(cause)}`));
+  });
+
+  const handlers = {
+    // The range is the task's record, never the caller's: the caller names the repo by its path.
+    repo_changes: async ({ threadId, path }: z.output<(typeof rpcContract)["repo_changes"]["input"]>) => {
+      const { hostId, repos } = await diffRepos(threadId);
+      const repo = repos.find((each) => each.path === path && each.missing === null);
+      if (!repo) throw new Error("That repo is not one of this task's");
+      if (!repo.head) return host.call("repoChanges", { path, base: repo.base }, { hostId });
+      const changes = await host.call("landedChanges", { path, base: repo.base, head: repo.head }, { hostId });
+      return { ...changes, link: repo.link ?? changes.link };
+    },
+    task_repos: async ({ threadId }: z.output<(typeof rpcContract)["task_repos"]["input"]>) => (await diffRepos(threadId)).repos,
+  };
+
+  const commands: Command[] = [
+    {
+      name: "link",
+      usage: [
+        ["bb visor link <thread-id> <checkout>", "Link another repo to the task: makes its worktree"],
+        ["bb visor link <thread-id> <name> <path> <base>", "Record a worktree that already exists"],
+      ],
+      help: { summary: "Link another repo's worktree to a task", usage: "bb visor link <thread-id> <name> <path> <base>" },
+      reads: false,
+      thread: true,
+      async run([threadId, ...rest]) {
+        if (rest.length === 1 && rest[0]) {
+          try {
+            return { exitCode: 0, stdout: await linkRepo(threadId!, rest[0]) };
+          } catch (cause) {
+            return { exitCode: 1, stderr: messageOf(cause) };
+          }
+        }
+        if (rest.length !== 3) return null;
+        const repo = repoSchema.safeParse({ name: rest[0], path: rest[1], base: rest[2] });
+        if (!repo.success) return { exitCode: 1, stderr: repo.error.message };
+        await updateTask(threadId!, (task) => ({
+          ...task,
+          repos: [...task.repos.filter((each) => each.path !== repo.data.path), repo.data],
+        }));
+        return { exitCode: 0, stdout: "Linked." };
+      },
+    },
+  ];
+
+  return { placeOf, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, namesIn, handlers, commands };
+}
+
+export type Repos = ReturnType<typeof createRepos>;

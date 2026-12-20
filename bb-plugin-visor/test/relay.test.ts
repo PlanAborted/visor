@@ -1,0 +1,289 @@
+// The chief acts on the user's words a session passed on to it: the plugin
+// finds them in what the user wrote to that session (said.ts), so the user is
+// not asked again. bb is a stand-in that holds the threads and what was started.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { createChief } from "../domains/chief/index.js";
+import { taskSchema, type Task } from "../model/index.js";
+import { createGoals } from "../domains/goals/index.js";
+import type { Records } from "../domains/decisions/index.js";
+import { CHIEF_FIRST_PROMPT, userSaid, wordsKeeper } from "../kernel/said.js";
+import { startTask, waitsOnBackground } from "../domains/sessions/index.js";
+import { noticeVia } from "./support/host.js";
+
+const CHIEF = "thr_chief";
+const SESSION = "thr_session";
+const typed = (text: string) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text });
+// What the user writes to a session from a phone: curly apostrophes and a dropped letter.
+const USER_TO_SESSION = typed("I slept past six again. The rye timer doesn’t ring on Sundys, and that’s the day we bake first");
+// The session's message to the chief: its own words around the user's.
+const RELAY = {
+  kind: "conversation",
+  role: "user",
+  initiator: "agent",
+  senderThreadId: SESSION,
+  text: `The user asks for a visor plugin change (their words: "The rye timer doesn't ring on Sundys"). I leave its start to you.`,
+};
+
+type Tool = { parameters: { parse(input: unknown): unknown }; execute(input: unknown, context: { threadId: string }): Promise<unknown> };
+
+async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], tasks = new Map<string, Task>(), handlers = {} as Record<string, (input: unknown) => Promise<unknown>> } = {}) {
+  const timelines: Record<string, unknown[]> = { [CHIEF]: chiefRows, [SESSION]: [USER_TO_SESSION] };
+  const tools = new Map<string, Tool>();
+  const started: string[] = [];
+  const kv = new Map<string, unknown>([["chief", { threadId: CHIEF }]]);
+  const bb = {
+    storage: { kv: { get: async (key: string) => kv.get(key), set: async (key: string, value: unknown) => void kv.set(key, value) } },
+    realtime: { publish: () => undefined },
+    events: { on: () => undefined },
+    agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
+    background: { schedule: () => undefined },
+    sdk: {
+      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [] }] },
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, status: "idle", archivedAt: null }),
+        timeline: async ({ threadId }: { threadId: string }) => ({ rows: timelines[threadId] ?? [], timelinePage: { olderCursor: null } }),
+        // bb shows what the plugin sends with the user's marks, as it shows what they type.
+        send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void (timelines[threadId] ??= []).push(typed(input[0]?.text ?? "")),
+        // bb shows a spawned thread's prompt as its user's first message.
+        spawn: async ({ prompt }: { prompt: string }) => {
+          started.push(prompt);
+          timelines[`thr_new${started.length}`] = [typed(prompt)];
+          return { id: `thr_new${started.length}` };
+        },
+      },
+    },
+  } as unknown as BbPluginApi;
+  const keepWords = wordsKeeper(bb);
+  const updateTask = async (threadId: string, change: (task: Task) => Task) => {
+    const task = change(tasks.get(threadId) ?? taskSchema.parse({}));
+    tasks.set(threadId, task);
+    return task;
+  };
+  const chief = await createChief({
+    bb,
+    stopLanding: async () => {},
+    coverCards: async () => {},
+    cardsBehind: async () => [],
+    notice: noticeVia(bb),
+    records: { all: async () => records, change: async () => records[0] } as unknown as Records,
+    readTask: async (threadId) => tasks.get(threadId) ?? null,
+    updateTask,
+    openThreads: async () => [],
+    waitTarget: async () => ({ thread: null, task: null }),
+    remember: async () => undefined,
+    asSaid: (_quote, work) => work(),
+    asChief: (_reason, work) => work(),
+    runAsked: async () => ({ refused: "no act in this test" }),
+    holdsSetup: async () => false,
+    sentShow: async () => assert.fail("no show in this test"),
+    showStarted: async () => assert.fail("no show in this test"),
+    holdsGit: async () => true,
+    createRepo: async () => assert.fail("no new repo in this test"),
+    loginFor: async () => "",
+    projectAt: async () => null,
+    crunchFolders: async () => [],
+    handlers: handlers as never,
+    modeOf: async () => "full",
+    sessions: async () => ({}),
+    runAs: async () => undefined,
+    onSettingsChange: () => undefined,
+    startedAs: async () => undefined,
+    startTask: (start) =>
+      startTask(bb, { modeOf: async () => "full", sessions: async () => ({}), keepWords, updateTask, chiefId: () => CHIEF }, start),
+    sentMoves: async () => ({}),
+    mute: async () => undefined,
+    session: { tools: [], instructions: "" },
+    always: () => "",
+    keepWords,
+    waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
+    askReset: async () => false,
+    isDeferred: async () => false,
+    refreshPulls: async () => undefined,
+    ranks: { ranks: async () => [], setByUser: async () => undefined, setByChief: async () => undefined, setFits: async () => undefined, fits: async () => ({}), slots: async () => [] },
+    mainHealth: async () => [],
+    sessionCap: async () => 0,
+    goals: createGoals(bb),
+    flow: async () => ({ projects: [], unreadHosts: [] }),
+  });
+  const start = async (quote: string, ask = "Ring the oven bell every day of the week", goal: object = { fit: "none" }, otherCause: string | null = null) => {
+    const tool = tools.get("visor_chief_start");
+    if (!tool) throw new Error("no tool visor_chief_start");
+    const result = await tool.execute(tool.parameters.parse({ project: "bb-setup", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
+    return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
+  };
+  const relay = async (input: Record<string, unknown>) => {
+    const tool = tools.get("visor_chief_relay");
+    if (!tool) throw new Error("no tool visor_chief_relay");
+    const result = await tool.execute(tool.parameters.parse({ task: SESSION, ...input }), { threadId: CHIEF });
+    return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
+  };
+  return { start, relay, started, timelines, chief, bb };
+}
+
+test("the chief starts a task on the user's words that a session passed on, curly apostrophes and all", async () => {
+  const { start, started } = await chiefWith([typed(CHIEF_FIRST_PROMPT), RELAY]);
+  const result = await start("The rye timer doesn't ring on Sundys");
+  assert.ok(result.ok, result.text);
+  assert.deepEqual(started, ["/run-task Ring the oven bell every day of the week"]);
+});
+
+test("the session's own words, and the user's words with no relay from that session, start nothing", async () => {
+  const relayed = await chiefWith([typed(CHIEF_FIRST_PROMPT), RELAY]);
+  const own = await relayed.start("I leave its start to you");
+  assert.equal(own.ok, false);
+  assert.match(own.text, /not in what the user wrote/);
+
+  const nobody = await relayed.start("Nobody ever wrote this sentence");
+  assert.equal(nobody.ok, false);
+
+  const unrelayed = await chiefWith([typed(CHIEF_FIRST_PROMPT)]);
+  assert.equal((await unrelayed.start("The rye timer doesn't ring on Sundys")).ok, false);
+  assert.deepEqual([...relayed.started, ...unrelayed.started], []);
+});
+
+test("the chief's own ask in a task it started is not the user's, once that task writes to it", async () => {
+  const asked = typed("Count the trays that came back from the market");
+  const { start, started, timelines } = await chiefWith([asked]);
+  const first = await start("Count the trays that came back from the market", "Count the returned trays. The user wants no report at the end");
+  assert.ok(first.ok, first.text);
+  const child = `thr_new${started.length}`;
+  timelines[CHIEF]?.push({ kind: "conversation", role: "user", initiator: "agent", senderThreadId: child, text: "Nineteen trays, two of them bent." });
+  const own = await start("The user wants no report at the end");
+  assert.equal(own.ok, false);
+  assert.match(own.text, /not in what the user wrote/);
+  assert.equal(started.length, 1);
+});
+
+test("the chief's answer the user takes back reaches the session, and its question is never the user's words", async () => {
+  const question = "Who holds the key to the flour cellar?";
+  const task = taskSchema.parse({
+    decisions: [{ id: "q1", question, options: [{ label: "Marie", effect: "She opens it." }, { label: "Omar", effect: "He opens it." }], status: "answered", answeredBy: "chief", choice: 0, askedAt: 1 }],
+  });
+  const record = { id: "r1", kind: "question", by: "chief", overruled: false, threadId: SESSION, question, choice: "Marie" };
+  const { chief, bb, timelines } = await chiefWith([typed(CHIEF_FIRST_PROMPT)], { records: [record], tasks: new Map([[SESSION, task]]) });
+  await chief.overrule("r1");
+  assert.match(JSON.stringify(timelines[SESSION]), /I take back the chief's decision/);
+  assert.equal(await userSaid(bb, SESSION, "holds the key to the flour cellar"), false);
+});
+
+const BUILT = { kind: "built", version: 1, status: "approved", body: { outcome: "x", changes: [{ text: "x" }], tryIt: ["x"], visible: false, checks: [{ command: "x", passed: true, saw: "x" }] } };
+
+test("the user's words to the chief land a landing that stopped again, as their Land again press does", async () => {
+  const stopped = taskSchema.parse({ landing: "main", built: BUILT, land: { state: "stopped", tries: 1, detail: "config: the main checkout holds changes not committed", at: 1 } });
+  const landed: string[] = [];
+  const handlers = { land_again: async (input: unknown) => (landed.push((input as { threadId: string }).threadId), stopped) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("the bell is loud enough now, so the bell change can go to main")], { tasks: new Map([[SESSION, stopped]]), handlers });
+
+  assert.equal((await relay({ quote: "the bell change can go to main", decision: "send-back", note: "x" })).ok, false);
+  assert.equal((await relay({ quote: "the sign change can go to main", decision: "approve" })).ok, false);
+  assert.deepEqual(landed, []);
+  const result = await relay({ quote: "the bell change can go to main", decision: "approve" });
+  assert.ok(result.ok, result.text);
+  assert.deepEqual(landed, [SESSION]);
+});
+
+test("a landing that stopped under a Built report sent back since stays the user's, whatever move waits", async () => {
+  const sentBack = taskSchema.parse({
+    landing: "main",
+    built: { ...BUILT, status: "sent-back" },
+    land: { state: "stopped", tries: 1, detail: "x", at: 1 },
+    steps: [{ title: "Hang the bell", owner: "you", state: "todo" }],
+  });
+  const landed: string[] = [];
+  const handlers = { land_again: async (input: unknown) => (landed.push((input as { threadId: string }).threadId), sentBack) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("the bell change can go to main")], { tasks: new Map([[SESSION, sentBack]]), handlers });
+  assert.equal((await relay({ quote: "the bell change can go to main", decision: "approve" })).ok, false);
+  assert.deepEqual(landed, []);
+});
+
+test("a move that is not a landing that stopped stays the user's press", async () => {
+  const pending = taskSchema.parse({ landing: null, built: BUILT });
+  const landed: string[] = [];
+  const handlers = { land_again: async (input: unknown) => (landed.push((input as { threadId: string }).threadId), pending) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("the bell change can go to main")], { tasks: new Map([[SESSION, pending]]), handlers });
+  const result = await relay({ quote: "the bell change can go to main", decision: "approve" });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /own press/);
+  assert.deepEqual(landed, []);
+});
+
+test("a Go is the user's own press on its card: the chief cannot relay it, whatever their words", async () => {
+  const go = taskSchema.parse({
+    decisions: [
+      { id: "g1", question: "Set SHOP-1 to Sold out", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], reversible: false, status: "waiting", askedAt: 1, command: "cd '/tmp' || exit 1\nacli jira workitem transition --key SHOP-1" },
+    ],
+  });
+  const answered: unknown[] = [];
+  const handlers = { decision_answer: async (input: unknown) => (answered.push(input), go) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("SHOP-1 is sold out, change its status")], { tasks: new Map([[SESSION, go]]), handlers });
+  const result = await relay({ quote: "SHOP-1 is sold out, change its status", decision: "answer", choice: 0 });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /own press on its card/);
+  assert.deepEqual(answered, []);
+});
+
+test("a start on a goal's limit makes the new task its owner, and a second start on it is refused unless the chief names another cause", async () => {
+  const asked = typed("Get the morning bread out before the doors open");
+  const { start, started, bb } = await chiefWith([asked]);
+  const goal = async () => (await bb.storage.kv.get("goal:proj_setup")) as { owner: string | null } | undefined;
+  const limit = { serves: "bb-setup", fit: "limit" };
+  // A limit fit needs a goal, and a goal that names its limit.
+  assert.match((await start(asked.text, "Light the oven at four", limit)).text, /set its goal with visor_chief_goal first/);
+  await bb.storage.kv.set("goal:proj_setup", { purpose: "Full shelves at opening", measure: "Empty shelves at seven", endSign: "A week with none empty", setAt: 1, quote: "q", limit: null });
+  assert.match((await start(asked.text, "Light the oven at four", limit)).text, /names no limit yet/);
+  await bb.storage.kv.set("goal:proj_setup", { ...(await goal()), limit: "The oven heats too slowly" });
+
+  const first = await start(asked.text, "Light the oven at four", limit);
+  assert.ok(first.ok, first.text);
+  assert.equal((await goal())?.owner, "thr_new1");
+  const second = await start(asked.text, "Light the oven earlier", limit);
+  assert.match(second.text, /Task thr_new1 owns this limit .* Steer it with visor_chief_tell/);
+  assert.equal(started.length, 1);
+  const other = await start(asked.text, "Oil the shelf wheels", limit, "The racks roll badly, whatever the oven does");
+  assert.ok(other.ok, other.text);
+  assert.deepEqual([started.length, (await goal())?.owner], [2, "thr_new1"]);
+});
+
+test("the chief's relay of an approve with a note is refused before it reads the task, so a stopped landing never lands with the note dropped", async () => {
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), RELAY]);
+  const result = await relay({ quote: "The rye timer doesn't ring on Sundys", decision: "approve", note: "Fine, but why so loud?" });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /An approve takes no note/);
+});
+
+test("sending a drafted message is the user's own press: the chief cannot relay it, and sends it back only with a note", async () => {
+  const drafted = taskSchema.parse({
+    slack: [{ thread: "C1:2.0", text: "thread", at: 1 }],
+    outgoing: { kind: "outgoing", version: 1, status: "waiting", body: { channel: "C1", thread: "2.0", to: "the thread in C1", text: "Done, it is merged." } },
+  });
+  const decided: unknown[] = [];
+  const handlers = { outgoing_decide: async (input: unknown) => (decided.push(input), drafted) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("send the slack message"), typed("say good morning first in that message")], { tasks: new Map([[SESSION, drafted]]), handlers });
+  const sent = await relay({ quote: "send the slack message", decision: "approve" });
+  assert.equal(sent.ok, false);
+  assert.match(sent.text, /Sending a message is the user's own press/);
+  assert.deepEqual(decided, []);
+  const back = await relay({ quote: "say good morning first in that message", decision: "send-back", note: "say good morning first in that message" });
+  assert.ok(back.ok, back.text);
+  assert.deepEqual(decided, [{ threadId: SESSION, version: 1, decision: "send-back", text: "", note: "say good morning first in that message" }]);
+});
+
+test("the user's words that ask to open the pull request open it through the chief; other words leave the open to their press", async () => {
+  const draft = { repo: "app", title: "[SHOP-1] feat: add the allergen icons", why: "Customers ask at the counter which buns hold nuts.", changes: ["Draws an icon beside each bun."], risk: { reversible: true, undo: "A revert takes the icons away.", reach: "Whoever reads the menu." }, body: "Body." };
+  const drafted = taskSchema.parse({ landing: "pull-request", pulls: { kind: "pulls", version: 1, status: "waiting", body: { pulls: [draft] } } });
+  const decided: unknown[] = [];
+  const handlers = { pulls_decide: async (input: unknown) => (decided.push(input), drafted) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("looks good to me"), typed("don’t open the PR yet"), typed("ok open the PR")], { tasks: new Map([[SESSION, drafted]]), handlers });
+  const waits = await relay({ quote: "looks good to me", decision: "approve" });
+  assert.equal(waits.ok, false);
+  assert.match(waits.text, /do not ask to open the pull request/);
+  assert.deepEqual(decided, []);
+  const held = await relay({ quote: "don’t open the PR yet", decision: "approve" });
+  assert.equal(held.ok, false);
+  assert.deepEqual(decided, []);
+  const opened = await relay({ quote: "ok open the PR", decision: "approve" });
+  assert.ok(opened.ok, opened.text);
+  assert.deepEqual(decided, [{ threadId: SESSION, version: 1, decision: "approve", note: null }]);
+});

@@ -1,0 +1,22 @@
+// The visor plugin's design system: direction C, Pipeline. Every pane builds from these and from tokens.ts only.
+export { Button, ButtonBar, ConfirmHint, Failed, Labels, useAct, useArming, type ButtonKind, type Press } from "./Button";
+export { reasonOf } from "./reason";
+export { Card } from "./Card";
+export { Box, Chip, EmptyState, FilePath, Line, Lines, Output, Section, Text } from "./Box";
+export { Choice, ChoiceRow, CHOICE_ROW, Disclosure, ExternalLink, FoldHeading, INLINE_LINK, KeepMark, LINK, Tag, TextLink, TicketKey, Toggle } from "./Choice";
+export { Dialog } from "./Dialog";
+export { Avatar, ComposerFrame, DropDown, DropDownLabel, initialsOf, ListRow, Message, NARROW_ONLY, SendBox, StreamEnd, TwoPanes } from "./Chat";
+export { Field, NoteField } from "./Field";
+export { PairTable, type PairRow } from "./Table";
+export { RowMark, StepList } from "./StepList";
+export { Track, type TrackWho } from "./Track";
+export { Figure, LeadLine, Tile, type LeadPart } from "./Tile";
+export { LedgerAxis, LedgerHead, LedgerLine, type LedgerItem } from "./Ledger";
+export { DayStacks, FlowBar, UsualMark, type ChipParts } from "./Landed";
+export { LaneTapes, LIVE_ROOM, OpenTape, TapeName, TapeRow, TapeSection, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";
+export { UsageBar, UsageMarks, type UsageTone } from "./UsageBar";
+export { BlastDot, FateChip, FaultLine, type FateKind, type FaultTone } from "./Faults";
+export { AskGlyph, Deck, DeckSliver, DeckTop, Legend, PersonRow, Pips, TileNote, type DeckHow } from "./Deck";
+export * from "./tokens";
+export { Form } from "./forms";
+export { Diff, Markdown, MermaidOpener, Picture } from "./Host";

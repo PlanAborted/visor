@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# name-check - fail when a tracked file calls the plugin by an old name. In prose it is the visor plugin, never "the work
+# plugin" or "the `work` plugin". Its id, command, folder, skill and tools moved from work to visor: bb-plugin-work, bb
+# work, plugin <verb> work, /plugins/work/, data-bb-plugin="work", a plugin id of "work", work/tasks, plugin-fixed:work:,
+# the skill /work or skills/work, and the chief's tools chief_* (now visor_chief_*) fail too.
+#
+# It guards against honest mistakes (an old phrase written from habit or copied from an old doc), not deliberate
+# evasion: a spelling nobody types by accident passes.
+# It skips recorded real data (the replays, a recorded event stream, the gallery's real-size seeds), the move script
+# that must name the old id, and every line that holds the marker "name-check: stored text", for a text the plugin
+# must still match in stored records.
+#
+#   name-check [<repo> [<pathspec>...]]   check the repo's tracked files (default: this checkout), but those the
+#                                         pathspecs leave out (such as ':!notes/'); exit 1 and list each line found
+set -uo pipefail
+
+repo="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+skips=("${@:2}")
+MARK="name-check: stored text"
+git -C "$repo" rev-parse --git-dir > /dev/null 2>&1 || { echo "name-check: $repo is not a git checkout" >&2; exit 1; }
+
+# The files that hold the word at all, then each read whole, so a phrase a line break splits is found too: "work",
+# spaces or a line break with an optional comment mark (#, //, *) after it, then "plugin". git grep exits 1 when no
+# file holds the word, and above 1 when it cannot read the repo, which fails the check.
+files=$(mktemp)
+trap 'rm -f "$files"' EXIT
+git -C "$repo" grep -lzI -i -e 'work' -e 'chief_' -- . \
+    ':!bb-plugin-visor/test/replay/' \
+    ':!bb-plugin-visor/test/fixtures/now-events.json' \
+    ':!ui-gallery/seed/real.json' \
+    ':!bin/move-plugin-id' \
+    ':!bin/move-plugin-id.test.sh' \
+    ':!bin/name-check' \
+    ':!bin/name-check.test.sh' ${skips[@]+"${skips[@]}"} > "$files"
+status=$?
+[ "$status" -gt 1 ] && { echo "name-check: git grep failed in $repo (exit $status)" >&2; exit 1; }
+found=$(cd "$repo" && MARK="$MARK" xargs -0 perl -0777 -ne '
+        my $mark = $ENV{MARK};
+        while (/(?:`work`|\bwork)(?:[ \t]+|[ \t]*\n[ \t]*(?:#|\/\/|\*)?[ \t]*)plugin/gi) {
+            my ($from, $to) = ($-[0], $+[0]);
+            my $start = rindex($_, "\n", $from) + 1;
+            my $end = index($_, "\n", $to);
+            my $lines = substr($_, $start, ($end < 0 ? length : $end) - $start);
+            next if index($lines, $mark) >= 0;
+            my $line = 1 + (substr($_, 0, $from) =~ tr/\n//);
+            (my $shown = $lines) =~ s/\n/ \\n /g;
+            print "$ARGV:$line:$shown\n";
+        }
+        my $n = 0;
+        for my $text (split /\n/) {
+            $n++;
+            next if index($text, $mark) >= 0;
+            print "$ARGV:$n:$text\n" if $text =~ m{
+                bb-plugin-work\b
+              | (?:(?<![\w-])|(?<=\\n))bb[ ]work\b
+              | \$\{?\w*[Bb][Bb]\w*(?:\[@\])?\}?"?[ ]work\b
+              | \bplugin[ ](?:config|source|reload|run|logs|enable|disable|remove|install|build|rpc[ ]call)[ ]work\b
+              | plugins\\?/work\b
+              | data-bb-plugin="work"
+              | (?:pluginId|PLUGIN_ID|plugin_id|originPluginId)\W{1,6}["\x27]work["\x27]
+              | ^\s*name:[ ]"?work"?,?\s*$
+              | skills/work\b
+              | ["\x27]work["\x27],[ ]["\x27]grilling
+              | (?<![\w./~\\-])/work(?![\w/\x27-])
+              | \bwork/tasks\b | plugin-fixed:work:
+              | (?:(?<=__)|(?<![\w]))chief_(?:tasks|start|hold|decide|bring|relay|act|tell|carry_over|priority|goal|slack_route)\b
+            }x;
+        }' < "$files") || { echo "name-check: reading the files failed in $repo" >&2; exit 1; }
+
+if [ -n "$found" ]; then
+    echo "The plugin is the visor plugin (bb visor, /run-task, visor_chief_*): these lines call it by an old name." >&2
+    echo "$found" >&2
+    exit 1
+fi
+exit 0

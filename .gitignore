@@ -1,0 +1,25 @@
+# Installed or built
+node_modules
+dist/
+.DS_Store
+
+# Made on one laptop, about that laptop's work: never shared
+migration/
+shots/
+HANDOFF.md
+ledger.md
+
+# The practice repos are git repos of their own; only their stand-ins travel
+demo/*
+!demo/bin/
+
+# One laptop's own settings profile
+settings/local.json
+settings/*.local.json
+
+# The private layer this laptop links (bin/install --layer)
+/layer
+
+# A global ignore of the Claude files of a project must not drop the setup's own principles
+!/claude/ENGINEERING.md
+!/CLAUDE.md

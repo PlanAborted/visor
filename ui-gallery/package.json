@@ -1,0 +1,9 @@
+{
+  "name": "ui-gallery",
+  "private": true,
+  "type": "module",
+  "description": "Renders every visor plugin surface in every state at 1440 and 390 wide, and fails on overflow, a moved control, contrast order or a small touch target (bin/ui-gallery).",
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

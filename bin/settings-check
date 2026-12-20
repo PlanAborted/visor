@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# settings-check - whether this laptop's settings profile passes the visor plugin's settings as this tree
+# declares them: settings/default.json from this tree, the private layer's profile.json over it when the laptop
+# links a layer (layer/), and the laptop's own settings/local.json over both when it has one, layered as bb-setup
+# applies them (domains/settings/profile.ts).
+# bin/check runs it when a change reaches the plugin or the profiles, so a change of a setting's shape cannot
+# land while this laptop's profile fails it.
+#
+#   settings-check [--print] [<profile.json>...]
+#
+# It prints each fault as "<setting>: at <path>: <reason>" and exits 1. With --print it also prints the layered
+# profile on stdout, and the faults on stderr. It fails closed: a profile it is given that is missing is a fault.
+
+set -uo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+plugin="$here/bb-plugin-visor"
+print=false
+[ "${1:-}" = --print ] && { print=true; shift; }
+if [ -L "$here/layer" ] && [ ! -e "$here/layer" ]; then
+    echo "settings-check: the private layer link $here/layer points to nothing ($(readlink "$here/layer")): run bin/install --layer <folder>"
+    exit 1
+fi
+if [ $# -eq 0 ]; then
+    set -- "$here/settings/default.json"
+    [ -f "$here/layer/profile.json" ] && set -- "$@" "$here/layer/profile.json"
+    [ -f "$here/settings/local.json" ] && set -- "$@" "$here/settings/local.json"
+fi
+
+for file in "$@"; do
+    [ -f "$file" ] || { echo "settings-check: no $file"; exit 1; }
+done
+{ [ -d "$plugin/node_modules" ] || (cd "$plugin" && npm ci --silent); } || { echo "settings-check: the visor plugin's node_modules did not install"; exit 1; }
+check=(node --import "$plugin/test/support/ts-resolve.mjs" "$plugin/domains/settings/profile.ts")
+# The faults go to stdout, where bb-setup reads them; with --print the profile does, and the faults stay on stderr.
+if [ "$print" = true ]; then "${check[@]}" --print "$@"; else "${check[@]}" "$@" 2>&1; fi

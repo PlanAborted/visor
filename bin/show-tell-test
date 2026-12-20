@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# show-tell-test <sha> - run show-tell's Swift tests on a fresh clone of the public repo at <sha>.
+# bin/check runs it when show-tell.pin moves: the clone also proves the pin is on GitHub.
+set -euo pipefail
+export GIT_TERMINAL_PROMPT=0
+sha=$1
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "show-tell-test: $sha is no full commit id" >&2; exit 1; }
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+git clone -q --no-checkout https://github.com/PlanAborted/show-tell.git "$dir"
+git -C "$dir" checkout -q --detach "$sha"
+swift test --package-path "$dir"

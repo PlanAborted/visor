@@ -1,0 +1,7 @@
+{
+  "name": "guards",
+  "version": "0.1.0",
+  "description": "The hooks that hold a session to the workflow: real systems wait for the user's Go, outward writes are the user's, and the rules that kept breaking in prose refuse with the fix.",
+  "author": { "name": "bb-setup" },
+  "license": "UNLICENSED"
+}

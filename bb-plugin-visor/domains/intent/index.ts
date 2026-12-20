@@ -1,0 +1,328 @@
+// The intent domain: how a task's intent is found. The session maps the interview with visor_intent, and the user
+// answers its questions and agrees the intent in the Intent tab (intent_answer, intent_agree). What each writer
+// may change is in rules.ts; the reads of the interview are in read/interview.ts.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { briefInputSchema, changeRowSchema, criterionSchema, groundingInputSchema, type HostClient, INTENT_ITEM, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MIN_CHANGE_ROWS, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
+import { code, deciderOf, quoted, refuse, typedSince, type Kernel } from "../../kernel/index.js";
+import { isAgreed, nextOf } from "../../read/interview.js";
+import { writeAgain } from "../../read/withdraw.js";
+import type { Context } from "../context/index.js";
+import type { Decisions } from "../decisions/index.js";
+import type { Settings } from "../settings/index.js";
+import type { Tasks } from "../tasks/index.js";
+import type { Tickets } from "../tickets/index.js";
+import { AGREED_BY_CHIEF, AGREED_BY_USER, agreeInPane, answerInPane, applyIntent } from "./rules.js";
+import { mechanicRefusal } from "../../read/mechanic.js";
+import { briefRefusal } from "../../read/brief.js";
+import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "../../read/grounding.js";
+import { figmaFrames, figmaRefusal } from "../../read/figma.js";
+
+export { AGREED_BY_CHIEF, AGREED_BY_USER, agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
+
+/** The intent the user agreed, which a plan's or a step list's own line never replaces. */
+export const agreedIntent = (task: Task) => (isAgreed(task.interview) ? (task.interview?.understanding?.purpose ?? null) : null);
+
+/** How many parents up a ticket's epic can sit in Jira: a subtask's story, then the epic. */
+const EPIC_DEPTH = 2;
+
+export interface IntentDeps {
+  said: Kernel["said"];
+  notice: Kernel["notice"];
+  readTask: Tasks["readTask"];
+  updateTask: Tasks["updateTask"];
+  requireTask: Tasks["requireTask"];
+  interviewOf: Tasks["interviewOf"];
+  updateInterview: Tasks["updateInterview"];
+  remember: Decisions["remember"];
+  quotableTickets: Tickets["quotableTickets"];
+  storedReads: Tickets["storedReads"];
+  describeCard: Tickets["describeCard"];
+  host: HostClient;
+  wordsRefusalFor: Context["wordsRefusalFor"];
+  projectOf: Settings["projectOf"];
+}
+
+export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
+  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, remember, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
+
+  /**
+   * Whether one of a task's tickets sits under one of the epics, its parent or its parent's parent, or why the
+   * caller waits for a parent's read. called is the start of the tool call that asks.
+   */
+  async function underEpic(threadId: string, own: readonly Pick<Ticket, "links">[], epics: readonly string[], called: number): Promise<boolean | string> {
+    let level = own.map((ticket) => ticket.links);
+    for (let depth = 1; depth <= EPIC_DEPTH; depth++) {
+      const parents = level.flatMap((links) => links.find((link) => link.relation === PARENT)?.key ?? []);
+      if (parents.some((parent) => epics.includes(parent))) return true;
+      if (depth === EPIC_DEPTH || parents.length === 0) return false;
+      const reads = await storedReads(threadId, parents, parents, called);
+      if (typeof reads === "string") return reads;
+      level = parents.map((parent) => reads.get(parent)?.links ?? []);
+    }
+    return false;
+  }
+
+  /**
+   * Why a grounding in a project that sets figmaEpics cannot stand yet, or null when it holds or the project sets
+   * none: a task under one of those epics cites each Figma frame its tickets and their linked tickets link to.
+   * called is the start of the tool call that asks.
+   */
+  async function figmaGroundingRefusal(threadId: string, own: readonly Pick<Ticket, "key" | "links">[], sources: readonly GroundingSource[], called: number): Promise<string | null> {
+    const epics = (await projectOf(threadId))?.figmaEpics;
+    if (!epics) return null;
+    const under = await underEpic(threadId, own, epics, called);
+    if (under === false) return null;
+    if (typeof under === "string") return under;
+    const linked = own.flatMap((ticket) => ticket.links.filter((link) => link.relation !== PARENT).map((link) => link.key));
+    // Read again: a frame linked since the last read is one the grounding must cite.
+    const keys = [...own.map((ticket) => ticket.key), ...linked];
+    const reads = await storedReads(threadId, keys, keys, called);
+    if (typeof reads === "string") return reads;
+    const storage = await bb.sdk.threads.storageLocation({ threadId });
+    return figmaRefusal(figmaFrames([...reads.values()].flatMap((read) => read.urls)), sources, storage.storageRootPath);
+  }
+
+  bb.agents.registerTool({
+    name: "visor_ground",
+    description: `Record what the brief and every question rest on, before the brief, in any task: a change or an answer, in any repo or project. Never infer: open each source and look at it.\n- sources: each thing you opened, with what it shows (seen). A ticket by its key, read through the tracker. A file by its absolute path: code, config, a doc, a design export. A page by its web address, with image, the absolute path of a screenshot you took of it.\n- consumers: who or what uses the task's outcome (an app, a screen, a partner, a person, another ticket), how it reaches them (via), and the sources you opened for each. Follow every link and dependency both ways; use a sub-agent when the chain spans repos. The task's own ticket alone grounds no consumer.\n- facts: how it works today, end to end, each with its sources.\n- end: the person at the end of the chain, what they see or get today and after the task, with its sources.\n- dismissed: a ticket linked to the task's tickets (both ways, or its parent) that uses none of the outcome, with why. Every linked ticket is cited as a source or dismissed.\nCalled again, it replaces the grounding.`,
+    presentation: { label: { pending: "Recording what the brief rests on", completed: "Recorded what the brief rests on" } },
+    parameters: groundingInputSchema,
+    async execute(input, { threadId }) {
+      const task = await readTask(threadId);
+      const mechanic = mechanicRefusal(task);
+      if (mechanic) return refuse(mechanic);
+      if (!task) return refuse("No task yet. Name it with visor_begin first.");
+      // The task's own tickets are read again: a ticket linked since the last read is one the grounding must account for.
+      const called = Date.now();
+      const cited = input.sources.flatMap((source) => (source.kind === "ticket" ? [source.ref] : []));
+      const reads = await storedReads(threadId, [...task.keys, ...cited], task.keys, called);
+      if (typeof reads === "string") return refuse(reads);
+      const own = task.keys.map((key) => ({ key, links: reads.get(key)?.links ?? [] }));
+      const record = groundingRefusal(input, own);
+      if (record) return refuse(record);
+      const figma = await figmaGroundingRefusal(threadId, own, input.sources, called);
+      if (figma) return refuse(figma);
+      // A file source may be a folder the session opened; a page's screenshot is a file.
+      const files = input.sources.flatMap((source) => (source.kind === "file" ? [source.ref] : []));
+      const images = input.sources.flatMap((source) => (source.kind === "page" && source.image ? [source.image] : []));
+      if (files.length + images.length > 0) {
+        const storage = await bb.sdk.threads.storageLocation({ threadId });
+        const unseen = async (paths: string[], folders: boolean) => (paths.length > 0 ? (await host.call("unseenFiles", { paths, folders }, { hostId: storage.hostId })).missing : []);
+        const missing = [...(await unseen(files, true)), ...(await unseen(images, false))];
+        if (missing.length > 0) return refuse(`Not found, or empty, on the thread's machine: ${missing.join(", ")}. Cite a file or folder you opened, and save a page's screenshot before you cite it.`);
+      }
+      await updateTask(threadId, (latest) => ({ ...latest, grounding: { ...input, at: Date.now() } }));
+      return "The grounding is recorded. Write the brief with visor_brief: what the end person sees today and after, in the words its sources use.";
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "visor_brief",
+    description: `Write what the task is about, once, after you grounded the task with visor_ground and before any question: the user reads it at the top of every pane of the task, and the chief reads it to explain the task. Write it for a reader who knows nothing of the ticket, in the words a non-engineer follows (the /explain register).\n- problem: the problem as the person at the end of the chain sees it.\n- build: what the task builds or finds.\n- where: the epic, the screen with its Figma link, and the tickets before and after this one; leave out what the task has none of.\n- words: the words your questions use, each with a short meaning. Where the workspace keeps a CONTEXT.md, read it first: each word is one of its terms, and a name you found in code or in a ticket's title is none. The plugin refuses a word it lacks, and a word that looks like code in the brief.\n- links: the ticket, the epic, the designs.\n- revision: why you write it again, on a second call; null on the first.`,
+    presentation: { label: { pending: "Writing the brief", completed: "Wrote the brief" } },
+    parameters: briefInputSchema.extend({ revision: line.nullable().default(null) }),
+    async execute({ revision, ...input }, { threadId }) {
+      const task = await readTask(threadId);
+      const mechanic = mechanicRefusal(task);
+      if (mechanic) return refuse(mechanic);
+      if (!task) return refuse("No task yet. Name it with visor_begin first.");
+      if (!task.grounding) return refuse(NO_GROUNDING);
+      const words = await wordsRefusalFor(threadId, { words: input.words.map((each) => each.word), texts: [input.problem, input.build, ...input.words.map((each) => each.meaning)] });
+      if (words) return refuse(words);
+      if (task.brief && revision === null) {
+        return refuse(`The brief is written already (v${task.brief.version}). To write it again, say why in revision: the user sees it.`);
+      }
+      const written = await updateTask(threadId, (latest) => ({
+        ...latest,
+        brief: { ...input, version: (latest.brief?.version ?? 0) + 1, revision: latest.brief ? revision : null, at: Date.now() },
+      }));
+      const card = await describeCard(threadId);
+      return [`The brief v${written.brief?.version ?? 1} is at the top of the task's panes. Go on with the task.`, card].filter(Boolean).join("\n");
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "visor_intent",
+    description:
+      "Record how the task's intent is found, before the task is sized and whenever a question about what the user means opens later. The user answers the questions in the Intent tab, one after the other, while you keep the tree right: each answer reaches you as a notice. One call records any of these, applied in this order.\n- ask: the user's or the ticket's own words, word for word; for a long ticket, the sentences that ask. The first call gives it.\n- criteria: with an ask on a ticket, each acceptance criterion as you restate it (line), the ticket it comes from (key), the ticket's own words it restates (quote, found in the ticket as read), and the fields or things it asks for (terms). A line the ticket does not hold (from grooming, Figma or another ticket) is no criterion: map it as a question of the user's. A term the ticket's payload or scope leaves out, while they name its siblings, is a conflict: map it as a question of the user's with id conflict-<term>.\n- asStated: true when two careful readers of the ask would build the same thing. It holds no branch, and the task is sized at once.\n- branches: the decisions of the design tree, in the order the user should meet them. Each has an id, a title of a few words, its question, why you ask (what the answer decides), plain and changes on a question of the user's (the question in plain words a non-engineer follows, with the brief's words, and changes: one row per answer, { answer, effect: what it changes for the product's users or the teams building on it, rests: the ids among the question's rests of what shows this answer, such as its mock, isTake: true on the one row your take gives }, two to four), your take (worded so a yes accepts it), the branches it dependsOn, on a question of the user's the ids of the grounding's facts, consumers or sources it rests on (rests: what the user needs to answer it, and never what those facts answer already), and whose it is: user for a decision, session for a fact you find. A branch given again is rewritten: it opens again, and an answer it held is asked again.\n- keep: open questions whose take still holds after an answer in the user's own words, or a fact, given since you wrote it. Until you keep or rewrite it, the question is off in the pane, after the questions the user can answer now.\n- drop: open questions that no longer apply, each with why in one line; the user sees why.\n- settled: a fact you found, with where you read it. It settles a branch that is yours (whose: session), never a decision of the user's, which stays theirs for good.\n- answers: an answer the user typed in the thread instead of the pane, as you read it, with their words that say it as quote; the plugin checks them against what they wrote since the question was written. Answers given in the pane are recorded already.\n- understanding: the intent written back: its purpose, how the user judges it done, what they do not want, who else it touches. Write it after the last answer: one written before stands for nothing, as every answer changes the tree.\n- agreed: the user's own words saying the understanding is right, exactly as they typed them in the thread after it was written. A yes pressed in the pane is recorded already.\nThe answer says what to do next. A choice between named options of what the user means is a branch, its options the changes rows; every other decision of the user's is a visor_ask.",
+    presentation: { label: { pending: "Recording the intent", completed: "Recorded the intent" } },
+    parameters: z.object({
+      ask: z.string().trim().min(1).nullable().default(null),
+      criteria: z.array(criterionSchema).max(20).nullable().default(null),
+      asStated: z.boolean().default(false),
+      branches: z
+        .array(
+          mappedBranchSchema
+            .extend({ title: line, why: line, changes: z
+                .array(changeRowSchema)
+                .max(MAX_CHANGE_ROWS)
+                .nullable()
+                .default(null)
+                .describe(`One row per answer, { answer, effect, rests?, isTake? }: at least ${MIN_CHANGE_ROWS} rows and at most ${MAX_CHANGE_ROWS} rows.`),
+            })
+            .refine((branch) => branch.whose === "session" || (branch.plain !== null && branch.changes !== null), {
+              message: "A question of the user's gives plain (the question in plain words) and changes (what each answer changes for the product's users or the teams building on it).",
+            })
+            .refine((branch) => branch.changes === null || branch.changes.length >= MIN_CHANGE_ROWS, {
+              message: `changes holds one row per answer, { answer, effect: what it changes }, and at least ${MIN_CHANGE_ROWS} rows: a question with one outcome asks nothing.`,
+              path: ["changes"],
+            }),
+        )
+        .max(20)
+        .default([])
+        .describe(`The branches to map or map again, at most 20 a call: the task's whole tree holds at most ${MAX_BRANCHES} branches.`),
+      keep: z.array(z.string().trim().min(1)).max(20).default([]),
+      drop: z.array(z.object({ id: z.string().trim().min(1), why: line })).max(20).default([]),
+      settled: z.array(z.object({ id: z.string().trim().min(1), answer: z.string().trim().min(1) })).max(20).default([]),
+      answers: z
+        .array(z.object({ id: z.string().trim().min(1), answer: z.string().trim().min(1), quote: z.string().trim().min(2) }))
+        .max(20)
+        .default([]),
+      understanding: understandingSchema.nullable().default(null),
+      agreed: z.string().trim().min(1).nullable().default(null),
+    }),
+    async execute(input, { threadId }) {
+      const task = await readTask(threadId);
+      const mechanic = mechanicRefusal(task);
+      if (mechanic) return refuse(mechanic);
+      const noBrief = briefRefusal(task);
+      if (noBrief) return refuse(noBrief);
+      const shown = [
+        ...input.branches.flatMap((branch) => [branch.title, branch.plain, branch.question, branch.why, ...(branch.changes ?? []).flatMap((row) => [row.answer, row.effect]), branch.take]),
+        ...(input.understanding ? [input.understanding.purpose, ...input.understanding.done, ...input.understanding.notWanted, ...input.understanding.touches] : []),
+      ].filter((text): text is string => text !== null);
+      const words = await wordsRefusalFor(threadId, { texts: shown });
+      if (words) return refuse(words);
+      for (const branch of input.branches.filter((each) => each.whose === "user")) {
+        const unrested = restsRefusal(task?.grounding ?? null, branch.rests, `Question ${branch.id}`) ?? answersRefusal(task?.grounding ?? null, branch);
+        if (unrested) return refuse(unrested);
+      }
+      // Only what the user typed in this task's own thread, after a moment, answers what was written then.
+      // What they wrote to another thread, the chief's included, is about something else.
+      const before = await interviewOf(threadId);
+      for (const given of input.answers) {
+        const branch = before?.branches.find((each) => each.id === given.id);
+        // A question written in this same call was never in front of the user: nothing they typed answers it.
+        // One carried over from an older plugin has no time it was written: the user answers it in the pane.
+        if (!branch || branch.at === 0 || input.branches.some((mapped) => mapped.id === given.id)) {
+          return refuse(`Question ${given.id} was not written before this call: the user cannot have answered it. Map it, and let them answer.`);
+        }
+        if (!quoted(await typedSince(bb, threadId, branch.at), given.quote, true)) {
+          return refuse(`The quote for ${given.id} is not in what the user typed in this thread since that question was written. Quote their own words exactly; an answer they gave in the Intent tab is recorded already.`);
+        }
+      }
+      if (input.agreed && !(before?.statedAt != null && quoted(await typedSince(bb, threadId, before.statedAt), input.agreed, true))) {
+        return refuse("That quote is not in what the user typed in this thread after the understanding was written. Quote their own words exactly, or wait for them; a yes pressed in the pane is recorded already.");
+      }
+      // Quotes being written meet the ticket as read again now (storedReads); criteria held from before meet it as last read.
+      const writing = input.ask !== null || input.criteria !== null;
+      const tickets = task && (writing || (before?.criteria.length ?? 0) > 0) ? await quotableTickets(threadId, task, writing) : [];
+      if (typeof tickets === "string") return refuse(tickets);
+      type Reply = string | ReturnType<typeof refuse>;
+      let written = null as Interview | null;
+      const reply = await updateInterview<Reply>(threadId, (current) => {
+        // The quotes were checked against the interview as it stood a moment ago: a question rewritten since is not the one they answered.
+        const moved = input.answers.find((given) => current?.branches.find((each) => each.id === given.id)?.at !== before?.branches.find((each) => each.id === given.id)?.at);
+        if (moved) return { interview: null, out: refuse(`Question ${moved.id} changed while you recorded its answer: read the interview again with visor_show.`) };
+        if (input.agreed && (current?.statedAt ?? null) !== (before?.statedAt ?? null)) {
+          return { interview: null, out: refuse("The understanding was written again while you recorded the yes: it is not the one the user agreed.") };
+        }
+        const applied = applyIntent(current, input, Date.now(), tickets);
+        if (applied.refusal !== null) return { interview: null, out: refuse(applied.refusal) };
+        written = applied.interview;
+        return { interview: applied.interview, out: nextOf(applied.interview) };
+      });
+      // A question written again withdraws what waited from a later phase; an agreement asks for it to be written again.
+      const after = task && typeof reply === "string" ? await readTask(threadId) : null;
+      const again = task && after ? writeAgain(after, input.agreed ? null : task) : null;
+      const told = typeof reply === "string" && again ? `${reply}\n${again}` : reply;
+      // What the user said in the thread is their decision as much as a press in the pane.
+      if (written && task) {
+        const interview: Interview = written;
+        await remember(threadId, task, [
+          ...input.answers.map((given) => ({
+            item: itemKey("branch", given.id),
+            kind: "intent" as const,
+            question: interview.branches.find((each) => each.id === given.id)?.question ?? given.id,
+            choice: given.answer,
+            source: `Said in the task's thread: "${given.quote}"`,
+          })),
+          ...(input.agreed
+            ? [{ item: INTENT_ITEM, kind: "intent" as const, question: `The intent: ${interview.understanding?.purpose ?? ""}`, choice: "Agreed", source: `Said in the task's thread: "${input.agreed}"` }]
+            : []),
+        ]);
+        const card = await describeCard(threadId);
+        if (card && typeof told === "string") return `${told}\n${card}`;
+      }
+      return told;
+    },
+  });
+
+  const handlers = {
+    // The user's presses in the interview: recorded at once, so the pane moves on with no turn of the session,
+    // and told to the session in its running turn, so it keeps the rest of the tree right behind them.
+    intent_answer: async ({ threadId, id, words }: RpcInput<"intent_answer">) => {
+      const held = await readTask(threadId);
+      const { branch, resting } = await updateInterview(threadId, (current) => {
+        const applied = answerInPane(current, id, words, Date.now(), deciderOf(said));
+        if (applied.refusal !== null) throw new Error(applied.refusal);
+        // The questions an answer bears on: a changed answer can leave theirs, given for the old one, out of date.
+        const later = applied.interview.branches.filter((each) => each.dependsOn.includes(id) && each.state !== "dropped");
+        return { interview: applied.interview, out: { branch: applied.interview.branches.find((each) => each.id === id), resting: later } };
+      });
+      const byChief = said.getStore()?.chief;
+      if (branch) {
+        const task = await requireTask(threadId);
+        await remember(threadId, task, [{ item: itemKey("branch", branch.id), kind: "intent", question: branch.question, choice: branch.answer ?? "", recommended: words === null, note: words }]);
+      }
+      // An answer can open an agreed intent again: the card then shows the Done when the record holds now.
+      const card = await describeCard(threadId);
+      await notice(
+        threadId,
+        {
+          title: `${byChief !== undefined ? "The chief answered" : "Answered in the Intent tab"}: ${branch?.title ?? id}`,
+          lines: [
+            ...(byChief !== undefined ? [`The chief answered in the user's place, under their Automatic switch (${byChief}).`] : []),
+            `The answer: ${branch?.answer ?? ""}`,
+            ...(card ? [card] : []),
+            // A changed answer opens the intent again: what waited from a later phase is withdrawn.
+            ...[writeAgain((await readTask(threadId)) ?? taskSchema.parse({}), held)].filter((line) => line !== null),
+          ],
+          ...(resting.length > 0
+            ? { next: `It bears on ${resting.map((each) => `${code(each.id)} (${each.state})`).join(", ")}: keep, rewrite or drop each, and ask again an answer it changes.` }
+            : {}),
+        },
+        { mode: "steer-if-active" },
+      );
+      return (await readTask(threadId)) ?? taskSchema.parse({});
+    },
+    intent_agree: async ({ threadId, statedAt }: RpcInput<"intent_agree">) => {
+      const byChief = said.getStore()?.chief;
+      await updateInterview(threadId, (current) => {
+        const applied = agreeInPane(current, statedAt, Date.now(), byChief !== undefined ? AGREED_BY_CHIEF : AGREED_BY_USER);
+        if (applied.refusal !== null) throw new Error(applied.refusal);
+        return { interview: applied.interview, out: null };
+      });
+      const sized = await readTask(threadId);
+      // A plan or a later ask withdrawn while the intent was asked again is written again first.
+      const next = (sized && writeAgain(sized, null)) ?? (sized && (sized.steps.length > 0 || sized.plan) ? "Go on with the work, on the intent as it now stands." : "Size the task.");
+      if (sized) {
+        await remember(threadId, sized, [{ item: INTENT_ITEM, kind: "intent", question: `The intent: ${sized.interview?.understanding?.purpose ?? ""}`, choice: "Agreed" }]);
+      }
+      const card = await describeCard(threadId);
+      await notice(
+        threadId,
+        {
+          title: byChief !== undefined ? "The chief agreed the intent" : "The user agreed the intent",
+          lines: [...(byChief !== undefined ? [`The chief agreed it in the user's place, under their Automatic switch (${byChief}).`] : []), ...(card ? [card] : [])],
+          next,
+        },
+        { mode: "steer-if-active" },
+      );
+      return (await readTask(threadId)) ?? taskSchema.parse({});
+    },
+  };
+
+  return { handlers };
+}

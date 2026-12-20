@@ -1,0 +1,57 @@
+#!/bin/bash
+# A stand-in for gh, for the practice folder only: no network. Each repo's
+# pull request lives in a few files under demo/.gh, which a person can edit
+# to play a reviewer or a CI run.
+here="$(cd "$(dirname "$0")/.." && pwd)"
+name="$(basename "$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")")"
+s="$here/.gh/$name"
+case "$1 $2" in
+  "api user") echo "personal-login" ;;
+  "api graphql")
+    args="$*"
+    if [[ "$args" == *addPullRequestReviewThreadReply* ]]; then
+      thread=""; body=""
+      for a in "$@"; do case "$a" in thread=*) thread="${a#thread=}";; body=*) body="${a#body=}";; esac; done
+      echo "$thread" >> "$s.answered"; printf -- '--- reply to %s ---\n%s\n' "$thread" "$body" >> "$s.replies"
+      echo '{"data":{"addPullRequestReviewThreadReply":{"comment":{"url":"https://github.com/demo/reply"}}}}'
+    elif [[ "$args" == *resolveReviewThread* ]]; then
+      thread=""
+      for a in "$@"; do case "$a" in thread=*) thread="${a#thread=}";; esac; done
+      echo "$thread" >> "$s.resolved"
+      echo '{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}'
+    else
+      # The review threads, from a file a person can edit: [{id, path, line, author, body}].
+      python3 -I - "$s.threads.json" "$s.answered" "$s.resolved" <<'PY'
+import json, sys, os
+threads = json.load(open(sys.argv[1])) if os.path.exists(sys.argv[1]) else []
+answered = set(open(sys.argv[2]).read().split()) if os.path.exists(sys.argv[2]) else set()
+resolved = set(open(sys.argv[3]).read().split()) if os.path.exists(sys.argv[3]) else set()
+nodes = [{"id": t["id"], "isResolved": t["id"] in resolved, "path": t["path"], "line": t["line"],
+          "first": {"nodes": [{"author": {"login": t["author"]}, "body": t["body"], "url": "https://github.com/demo/thread/" + t["id"]}]},
+          "last": {"nodes": [{"author": {"login": "personal-login" if t["id"] in answered else t["author"]},
+                              "body": "Answered." if t["id"] in answered else t["body"]}]}} for t in threads]
+print(json.dumps({"data": {"viewer": {"login": "personal-login"}, "repository": {"pullRequest": {"reviewThreads": {"nodes": nodes}}}}}))
+PY
+    fi ;;
+  "pr create")
+    n=$(( $(cat "$here/.gh/last" 2>/dev/null || echo 100) + 1 )); echo "$n" > "$here/.gh/last"
+    echo "$n" > "$s.number"; echo OPEN > "$s.state"; echo REVIEW_REQUIRED > "$s.review"
+    echo '[{"status":"IN_PROGRESS"}]' > "$s.checks"; echo 0 > "$s.comments"
+    printf '%s\n' "$@" > "$s.create-args"
+    echo "https://github.com/demo/$name/pull/$n" ;;
+  "search prs") cat "$here/.gh/review-requests.json" 2>/dev/null || echo '[]' ;;
+  "pr diff") cat "$here/.gh/peer-${3##*/}.diff" ;;
+  "api --method")
+    # A review submitted on a colleague's pull request: kept in a file, sent nowhere.
+    n="$(echo "$4" | sed -E 's#.*/pulls/([0-9]+)/reviews#\1#')"; file=""
+    while [ $# -gt 0 ]; do [ "$1" = "--input" ] && file="$2"; shift; done
+    cp "$file" "$here/.gh/peer-$n.submitted.json"
+    echo "{\"html_url\":\"https://github.com/demo/$name/pull/$n#pullrequestreview-1\"}" ;;
+  "pr view")
+    case "$3" in http*) cat "$here/.gh/peer-${3##*/}.json"; exit 0 ;; esac
+    [ -f "$s.number" ] || { echo "no pull requests found for branch" >&2; exit 1; }
+    printf '{"number":%s,"url":"https://github.com/demo/%s/pull/%s","state":"%s","isDraft":false,"reviewDecision":"%s","statusCheckRollup":%s}\n' \
+      "$(cat "$s.number")" "$name" "$(cat "$s.number")" "$(cat "$s.state")" "$(cat "$s.review")" "$(cat "$s.checks")" ;;
+  "pr merge") echo MERGED > "$s.state"; echo "merged" ;;
+  *) echo "gh stand-in: unknown command $*" >&2; exit 2 ;;
+esac
