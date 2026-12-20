@@ -29,24 +29,32 @@ Everything else goes on without you, and shows in a pane when you want to look.
 
 1. **Decide less, at the right level.** You hold the intent and the design. Agents hold the plan and the code. A
    question goes to the lowest level that can answer it.
-2. **Asks come from one closed list.** You are asked only what the list names: the intent written back, a question
-   of yours, a plan that waits for you, a Built report or an answer, a Go on a real-system command, and an open, a
-   post, a message or a merge in your name. Each comes as a card, one short sentence per field.
+2. **Asks come from one closed list.** You are asked only what that list names, such as a plan that waits for you,
+   a Built report or a Go. Each comes as a card, with one short sentence per field.
 3. **Intent is the spine.** Every task carries your purpose, its end state and its limits. Agents pick the method.
-   A steer outside the intent is a change of intent, and you agree it again.
-4. **Code runs every rule that needs no judgment.** A hook, a check or the plugin holds a rule that must always
-   hold. Prose holds only judgment, because an agent skips prose.
-5. **Acceptance is deterministic.** Agent output is not, so tests, checks and proof decide when work is done, never
-   the agent's own word.
+   A steer outside the intent is a change of intent, and you agree it again
+   (`./claude/ENGINEERING.md#A steer outside the intent is a change of intent`).
+4. **A rule that must always hold moves into code.** A hook, a check or the plugin holds it, because an agent
+   skips prose. Prose keeps the judgment calls (`./claude/ENGINEERING.md#Enforce, don't instruct`).
+5. **Proof decides when work is done.** Agent output is not deterministic, so a step is done only when its check
+   ran and its proof was seen, never on the agent's word (`./claude/ENGINEERING.md#Run it before you claim it`).
+   The project's check gates every report and landing. Then you, or the chief under Automatic, accept the result.
 6. **Ceremony matches stakes.** The care a task gets follows what a revert can undo and how far a mistake reaches,
-   never its size.
+   never its size alone (`./claude/ENGINEERING.md#Ceremony matches stakes`).
 7. **A failure reaches a person.** A task that stops, fails or waits never waits unseen.
-8. **The setup learns.** Each friction gets one line in a log, and what recurs becomes a check, so the same
-   question is not asked twice.
+8. **The setup learns.** Each friction gets one line in a log, and what recurs becomes a check
+   (`./claude/rules/papercuts.md#Its value is frequency`).
+9. **Own no fragile path.** visor runs as a plugin on a maintained host, bb, and keeps only the workflow as its own
+   code. It never reaches into a tool by a way its makers do not support.
+10. **Rules and checks around free judgment.** An agent works with judgment inside rules and checks. visor does not
+   draw the workflow as a machine that must name every state.
+11. **One change of the base at a time.** A change to the system you work in every day lands beside it first, one
+   step at a time (`./claude/ENGINEERING.md#A daily system migrates beside itself`).
 
 ### How it got here
 
-visor is the eighth try at this. Each try failed in a way that taught one of the principles above.
+visor is the eighth try at this, counting the diff viewer that started it. Each try left a lesson, and the
+principles above gather them.
 
 | Try | What it was | What it taught |
 |---|---|---|
@@ -54,13 +62,13 @@ visor is the eighth try at this. Each try failed in a way that taught one of the
 | A kanban board | A web board: grill the brief, steps a person tests, send back with feedback | A kanban serves a team that schedules work, not one person who directs agents. The grilling, the testable steps and the send-back stayed |
 | A terminal tracker | One store for all the work, read by every session | Sessions that write with no rule fill a tracker with noise, and a board must see the sessions, not only the tasks |
 | A board inside one session | The same board, as a pane in Claude Code | A pane inside one session cannot drive many sessions |
-| Its own cockpit | An engine, a web screen, a chief of staff, limits in code | The chief and the limits in code worked. Owning every path into Claude Code broke on each release, and gates that treated every change alike cost about 3 hours a merge |
-| A rewrite on the Agent SDK | Sessions on a documented base, with layers and roles on top | The base held, the model on top did not: change one thing at a time. A chief that answered about 78 stops a day was overruled half the time, as questions came at the wrong level |
+| Its own cockpit | An engine, a web screen, a chief of staff, limits in code | The limits in code worked. The chief answered about 78 stops a day, and its answer was taken on under half of the stops it brought back. The first of four causes was questions at the wrong level. Owning every path into Claude Code broke on each release, and gates that treated every change alike cost about 3 hours a merge |
+| A rewrite on the Agent SDK | Sessions on a documented base, with layers and roles on top | The base held, the model on top did not: change one thing at a time |
 | A workflow engine | The workflow as a graph of blocks | A workflow drawn in every state is unreadable. Agents need rules and checks around free judgment, and a failure must reach a person |
 | bb with a plugin | A maintained cockpit, and visor as its plugin | Pick a host for its extension points: visor keeps only the workflow, and owns no fragile path |
 
-The tools changed six times. The loop that learns from friction stayed through all of them, and it is the part
-that compounds.
+From the tracker on, the tools changed six times. The loop that learns from friction stayed through all of them,
+and it is the part that compounds.
 
 ## 3. The words
 
@@ -116,9 +124,9 @@ request to open, a post and a merge stay yours either way. In a project you mark
 *Held by* `read/chief.ts#chiefMay`, `read/asks.ts#automaticTakes`.
 
 > **Why it works this way** (principles 1 and 2). Decisions grow with every task you run, and your attention does
-> not. An earlier version had a chief that answered about 78 stops a day, and it was overruled half the time,
-> because the questions came at the wrong level. So each decision now goes to the lowest level that can take it,
-> only a closed list of asks reaches you, and the rest goes on without you.
+> not. An earlier version had a chief that answered about 78 stops a day. Its answer was taken on under half of the
+> stops it brought back, and the first cause was questions at the wrong level. So each decision now goes to the lowest level that can take it.
+> Only a closed list of asks reaches you, and the rest goes on without you.
 
 ![The chief's On you list, with a message that waits for your press](img/chief-on-you.png)
 
@@ -152,8 +160,8 @@ you, as a list of "done when" lines, and you agree or correct it.
 > - *Open the sources first.* A ticket's text alone is often wrong about the code. A question built on it spends
 >   your attention on a wrong premise. So the session opens each source before it asks.
 > - *One question at a time, with an answer proposed.* Each question costs your attention, so the session asks only
->   what is yours, and proposes its own answer. Most answers then take one press, and a hard one gets your full
->   attention.
+>   what is yours, one at a time, and proposes its own answer. Most answers then take one press, and a hard one gets
+>   your full attention.
 > - *The intent before the plan.* Saying yes costs an agent nothing, so the scope grows unseen. The agreed intent
 >   is the line that each later change is measured against. A request outside it is a change of intent, and you
 >   agree it again.
@@ -236,9 +244,9 @@ flowchart TD
 | Review agents | 1 | 1, or 2 when it shows on a screen | 2 | 3 |
 | The project's check at hand-over and landing | yes | yes | yes | yes |
 
-> **Why it works this way** (principle 6). Ceremony costs your attention, so it goes where a mistake costs most. A one-line migration can destroy data. A 500-line refactor in one repo is reverted in
-> seconds. So the care a task gets follows what a revert can undo and how far a mistake reaches, never its size.
-> And only you lower it.
+> **Why it works this way** (principle 6). Ceremony costs your attention, so it goes where a mistake costs most.
+> A one-line migration can destroy data. A 500-line refactor in one repo is reverted in seconds. So the care a task
+> gets follows what a revert can undo and how far a mistake reaches, never its size alone. And only you lower it.
 
 ## 7. Real systems and the Go press
 
@@ -267,7 +275,7 @@ Your typed words also count as a yes, when they name the act and fix its command
 pull request". The plugin then runs it with no card, and shows you the command and what it read back. A one-way act
 keeps its card whatever your words say: a merge, a deploy to production, a delete, a message.
 
-> **Why it works this way** (principle 4).
+> **Why it works this way** (principles 4 and 5).
 > - *Enforced by hooks, not by prompts.* An agent can skip a sentence in its prompt. It cannot skip a hook. So a
 >   rule that must always hold lives in code.
 > - *Read back after each write.* A write can time out and still apply. A link can point the wrong way. So each
@@ -301,8 +309,8 @@ sequenceDiagram
 
 ![The task list: each task with whose move it is](img/task-list.png)
 
-> **Why it works this way** (principles 2 and 7). With many tasks running, a notice for each step buries the few that need you. One wake
-> per item, only when the chief can act, keeps your list short and true.
+> **Why it works this way** (principles 2 and 7). With many tasks running, a notice for each step buries the few
+> that need you. One wake per item, only when the chief can act, keeps your list short and true.
 
 ## 9. Reviews before you see a report
 
@@ -326,7 +334,7 @@ A quick task runs the first agent alone, on a screen too, and its session captur
 
 *Held by* `read/tier.ts#reviewAgents`.
 
-> **Why it works this way** (principle 5).
+> **Why it works this way** (principles 5 and 6).
 > - *No access to the session's reasoning.* An agent handed a conclusion tends to confirm it. A fresh reader sees
 >   what the author missed.
 > - *A review loop with a stop rule.* Each fix gives the next reviewer new text to doubt, so a loop that checks
@@ -354,9 +362,9 @@ Automatic on, or to you with it off.
 
 *Held by* `model/built.ts#LandStage`, `#LAND_TRIES`.
 
-> **Why it works this way** (principle 4). A session that merges by hand skips the check and the record. So the run-task skill
-> leaves the landing to the plugin. In visor's own repo, a git hook also refuses a session that moves the local
-> `main`.
+> **Why it works this way** (principle 4). A session that merges by hand skips the check and the record. So the
+> run-task skill leaves the landing to the plugin. In visor's own repo, a git hook also refuses a session that moves
+> the local `main`.
 
 ## 11. Away from your desk
 
@@ -373,7 +381,7 @@ reach you, you can take them wherever bb is reachable, and the work goes on mean
 
 > **Why it works this way** (principles 5, 7 and 8).
 > - *A failure reaches you.* An earlier version let failed runs wait more than two hours with nobody told. Now a
->   stop shows on the task's row and in the chief's On you.
+>   stop wakes the chief, and reaches your On you when it is yours.
 > - *No rerun loops.* A test that passes on its second run still hides its cause.
 > - *A time budget for checks.* The UI gallery grew to 8 minutes a run before anyone noticed
 >   (`./claude/ENGINEERING.md#the UI gallery reached 8 minutes a run`). Each check that runs
