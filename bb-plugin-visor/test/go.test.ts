@@ -26,6 +26,8 @@ const holds = (threadId: string, command: string, folder: string) => gateHolds({
 const workAccounts = async () => [{ org: "example-org", login: "work-login", folder: "/Users/me/code/work" }];
 
 const TASK = "thr_task";
+/** How often a test on the watcher's real clock looks for the end notice: a tenth of a read, so it adds little to the wait. */
+const GO_POLL_MS = GO_READ_MS / 10;
 const COMMAND = "aws s3 rm s3://bucket/key --profile prod";
 const FOLDER = "/repo/it's here";
 const ON_CARD = `cd '/repo/it'\\''s here' || exit 1\n${COMMAND}`;
@@ -59,8 +61,8 @@ async function hostWith(
 ) {
   const sent: string[] = [];
   /** Each message as bb gets it: its text, how it meets a running turn, and who sees it. */
-  const sends: { text: string; mode: string; visibility: string | undefined }[] = [];
-  const { harness, store } = await goHost(t, {
+  const sends: { text: string; mode: string; visibility: string | undefined; parts: number }[] = [];
+  const { harness, store, kernel } = await goHost(t, {
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, archivedAt: archivedAt() }),
@@ -69,7 +71,7 @@ async function hostWith(
         send: async ({ input, mode }: { input: { text: string; visibility?: string }[]; mode: string }) => {
           if (sendFails) throw new Error("the thread is gone");
           sent.push(input.map((each) => each.text).join("\n"));
-          sends.push({ text: input.map((each) => each.text).join("\n"), mode, visibility: input[0]?.visibility });
+          sends.push({ text: input.map((each) => each.text).join("\n"), mode, visibility: input[0]?.visibility, parts: input.length });
           return {};
         },
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
@@ -88,7 +90,7 @@ async function hostWith(
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0];
   assert.ok(card);
-  return { harness, sent, sends, taskNow, card, store };
+  return { harness, sent, sends, taskNow, card, store, kernel };
 }
 
 test("the user's press on Go runs the card's exact command in the thread's bb terminal, a go the chief cannot give", async (t) => {
@@ -152,6 +154,21 @@ test("a Go's end reaches its session once, in its running turn, for its eyes alo
   assert.equal(end?.mode, "steer-if-active");
   assert.equal(end?.visibility, "agent-only");
   assert.doesNotMatch(end?.text ?? "", /The user's Go/);
+});
+
+test("a Go pressed with a show ends with a notice that carries none of the show, so the user sees no card for it", async (t) => {
+  const { harness, sends, kernel, card } = await hostWith(t, async () => ({ id: "term_go00000009" }), false, ({ sinceSeq }) =>
+    sinceSeq === 0 ? { chunks: [{ dataBase64: Buffer.from("[Go finished: exit 0]\n").toString("base64") }], nextSeq: 1, status: "running" } : { chunks: [], nextSeq: sinceSeq, status: "running" },
+  );
+  // The user's press carries a frame they showed: the press's own notice carries it, the Go's end later must not.
+  await kernel.showing(TASK, [{ type: "localImage", path: "/tmp/shown-frame.png" }], [], () => harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }));
+  const end = () => sends.find((each) => each.text.includes("Go command ended: exit 0"));
+  // Real timers: a mocked timer runs its callback in the context of whoever ticks it, which hides what a real one carries.
+  const deadline = Date.now() + 2 * GO_READ_MS;
+  while (!end() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, GO_POLL_MS));
+  assert.equal(sends.find((each) => each.text.startsWith("**Answered in the Build tab:"))?.parts, 2, "the press's notice carries the show");
+  assert.equal(end()?.parts, 1, JSON.stringify(sends));
+  assert.equal(end()?.visibility, "agent-only");
 });
 
 test("a new Go closes the thread's earlier Go terminals that ended and wait for Enter, and no other terminal", async (t) => {
