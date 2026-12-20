@@ -160,6 +160,9 @@ test("the task page opens each running terminal it has not opened yet, a Go's la
   // A Go's terminal comes last, so it lands in front, and before bb lists it.
   assert.deepEqual(terminalsToOpen(["term_go", "term_a"], new Set(), "term_go", desk), ["term_a", "term_go"]);
   assert.deepEqual(terminalsToOpen([], new Set(), "term_go", desk), ["term_go"]);
+  // A terminal that starts while the Go runs opens behind it: the Go's comes to the front again.
+  assert.deepEqual(terminalsToOpen(["term_go", "term_a", "term_b"], new Set(["term_go", "term_a"]), "term_go", desk), ["term_b", "term_go"]);
+  assert.deepEqual(terminalsToOpen(["term_go", "term_a"], new Set(["term_go", "term_a"]), "term_go", desk), []);
   // On a phone the panel covers the page: nothing opens until the user opens it.
   assert.deepEqual(terminalsToOpen(["term_a"], new Set(), "term_go", phoneShut), []);
   assert.deepEqual(terminalsToOpen(["term_a"], new Set(), "term_go", phoneOpen), ["term_a", "term_go"]);
