@@ -2,6 +2,7 @@
 // or in the thread (decision_answer, visor_question), a Go's command run in the thread's bb terminal, and the
 // decision record every answer is kept in (records.ts), which visor_decisions searches and the bb visor commands
 // print and add to.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -79,6 +80,11 @@ const BEYOND_HOOK = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|t
 export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   const { said, outward, notice, readTask, updateTask, requireTask } = deps;
   const records = createRecords(bb);
+  /**
+   * Runs work in the plugin's start context, outside any press: a Go's watcher outlives the press that started it, so
+   * its end notice must carry none of the press's show or words, which reach every message made inside the press.
+   */
+  const outsidePress = AsyncLocalStorage.snapshot();
 
   /**
    * Keep what the user decided in a pane. The record never fails the decision
@@ -268,8 +274,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     // A closed task's thread is archived, and bb refuses a message to it and keeps it queued: the end stays on its Go.
     if ((await bb.sdk.threads.get({ threadId })).archivedAt) return;
     const read = code(`bb terminal wait ${terminalId} --from-start --regex 'Go finished: exit [0-9]+' --json`);
-    // The end steers the turn the session works in, so the session learns it there and answers once, and it is for the
-    // session alone: a card in the user's sight from the plugin would read as the user's own message.
+    // The end steers the turn the session works in, so the session learns it there and answers once. It is for the
+    // session alone: the user sent nothing, so the chat shows no card for it.
     await notice(
       threadId,
       end === 0
@@ -647,14 +653,14 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
             ...(terminal ? [`The user's Go runs the command in this thread's bb terminal ${code(terminal)}, which waits for the user's Enter after it ends. Do not run it, close it or type into it yourself.`] : []),
           ],
           ...(terminal
-            ? { next: "Wait for nothing: the plugin tells you once the command ends, with its exit code, and that notice is the one source of its outcome. Do not read the terminal or the system the command changes to learn it. End your turn now, or go on with work that does not need it." }
+            ? { next: "Wait for nothing: the plugin tells you once the command ends, with its exit code. Until that notice comes, do not read the terminal or the system the command changes to learn the outcome. End your turn now, or go on with work that does not need it." }
             : switchSays
               ? { next: switchSays }
               : {}),
         },
         { mode: "steer-if-active" },
       );
-      if (terminal) watchGo(threadId, id, terminal);
+      if (terminal) outsidePress(() => watchGo(threadId, id, terminal));
       await remember(threadId, task, [
         {
           item: itemKey("question", id),
