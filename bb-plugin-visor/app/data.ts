@@ -117,8 +117,11 @@ export function useThreadState(threadId: string): ThreadState {
 }
 
 /** Whether the task is closed: its thread is archived, and bb refuses any message to it (409 "Thread is archived").
- * Every control that sends to the session reads this, and hides on a closed task. */
-export const useTaskClosed = (threadId: string): boolean => useThreadState(threadId).archived === true;
+ * Every control that sends to the session reads this, and hides on a closed task. No thread (null) is no closed task. */
+export function useTaskClosed(threadId: string | null): boolean {
+  const { archived } = useThreadState(threadId ?? "");
+  return threadId !== null && archived === true;
+}
 
 export function useMove(threadId: string, task: Task | null | undefined): Move {
   const state = useThreadState(threadId);

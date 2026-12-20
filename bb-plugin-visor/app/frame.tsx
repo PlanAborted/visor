@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Read } from "./data";
 import { agoAt } from "../read/time";
 import { ShowBack } from "./ShowAction";
-import { Button, ButtonBar, ConfirmHint, EmptyState, ink, Line, line, Markdown, NoteField, radius, space, surface, tone, type, useAct } from "./ui";
+import { Button, ButtonBar, ConfirmHint, EmptyState, ink, Line, line, Markdown, NoteField, radius, space, surface, Text, tone, type, useAct } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -191,4 +191,9 @@ export function agoShort(at: number): string {
 
 export function EmptyPane({ children }: { children: ReactNode }) {
   return <EmptyState className={space.pane}>{children}</EmptyState>;
+}
+
+/** The quiet line drawn in place of what a closed task refuses: bb sends nothing to an archived thread. */
+export function ClosedLine({ className }: { className?: string }) {
+  return <Text as="p" role="label" ink={2} className={className}>This task is closed. Unarchive the thread to open it again.</Text>;
 }

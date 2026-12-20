@@ -13,8 +13,7 @@ import { BUILD_THIS, type AnswerArtifact, type Ticket } from "../model";
 import { answerShown, panesOf } from "../read/move";
 import { useIsChief } from "./chief";
 import { useRead, useTask, useTaskClosed } from "./data";
-import { ClosedLine } from "./StageParts";
-import { PaneFrame, DecideBar, EmptyPane, Reading } from "./frame";
+import { ClosedLine, PaneFrame, DecideBar, EmptyPane, Reading } from "./frame";
 import * as ui from "./ui";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
@@ -153,7 +152,7 @@ function AnswerPane({ brief, threadId, artifact, replaced, done, tickets }: { br
   // A closed task's session takes no decision: the answer stays to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = !replaced && closed && artifact.status === "waiting";
-  const waiting = !replaced && artifact.status === "waiting" && !refused;
+  const waiting = !replaced && artifact.status === "waiting" && !closed;
   const withdrawn = withdrawnLine(artifact);
   return (
     <PaneFrame>

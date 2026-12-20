@@ -15,7 +15,7 @@ import { awaitsAgreement, checkingOf, currentOf, interviewCounts, restsOn } from
 import { agreeInput, answerWords } from "../read/presses";
 import { questionKey, UNDERSTANDING_KEY } from "../read/workflow";
 import { useSay, useTaskClosed } from "./data";
-import { ClosedLine } from "./StageParts";
+import { ClosedLine } from "./frame";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { GroundedOn, picturedOf, SourceLines, SourcePicture } from "./Grounding";
 import type { Ask } from "./Pane";
@@ -557,7 +557,21 @@ export function useIntent(task: Task | null | undefined, threadId: string): Inte
   const toAgree = awaitsAgreement(interview);
   // A closed task's session takes no answer and no agreement: the intent stays to read, and one line says why nothing is asked.
   if (closed && (toAgree || current)) {
-    return { ask: null, status: <><ClosedLine /><IntentStatus interview={interview} current={current} dropped={dropped} error={error} /></> };
+    return {
+      ask: null,
+      status: (
+        <>
+          <ClosedLine />
+          {/* The open question stays to read, as the item of its row in the task's list. */}
+          {current && !toAgree ? (
+            <div data-item={questionKey(current.id)}>
+              <Text as="p" role="label" ink={2}>Left open: {current.plain ?? current.question}</Text>
+            </div>
+          ) : null}
+          <IntentStatus interview={interview} current={current} dropped={dropped} error={error} />
+        </>
+      ),
+    };
   }
   const ask: Ask | null = toAgree
     ? {

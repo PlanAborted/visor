@@ -10,8 +10,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { KeptDraft, Pull, PullsArtifact, RepliesArtifact, Task } from "../model";
 import { useConfig, useTask, useTaskClosed } from "./data";
-import { ClosedLine } from "./StageParts";
-import { ago, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
+import { ago, ClosedLine, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
 import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line, line, Lines, LINK, Markdown, radius, Section, space, surface, Text, type, useAct } from "./ui";
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
@@ -332,16 +331,19 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
       lines
       brief={briefOf(task)}
       status={
-        refused ? (
-          <ClosedLine />
-        ) : afterwards.length > 0 ? (
-          <Section label="What is left">
-            <Lines>
-              {afterwards.map((item, index) => (
-                <Line key={index}>{item}</Line>
-              ))}
-            </Lines>
-          </Section>
+        refused || afterwards.length > 0 ? (
+          <>
+            {refused ? <ClosedLine /> : null}
+            {afterwards.length > 0 ? (
+              <Section label="What is left">
+                <Lines>
+                  {afterwards.map((item, index) => (
+                    <Line key={index}>{item}</Line>
+                  ))}
+                </Lines>
+              </Section>
+            ) : null}
+          </>
         ) : null
       }
       notice={

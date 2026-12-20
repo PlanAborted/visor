@@ -16,7 +16,21 @@ def load():
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
-    return {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
+    seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
+    return {**seeds, **closed(seeds)}
+
+
+# The seeds drawn again as closed tasks, by the closed copy's name: each waits on the user in its own way (a plan, a
+# report, an answer, pull request drafts, replies, a Slack draft, a question), and a closed task's view draws no press
+# for any of them, as bb refuses every message to an archived thread.
+CLOSED = {"x-closed-plan": "heavy-plan", "x-closed-built": "built", "x-closed-answer": "answer", "x-closed-pulls": "pulls",
+          "x-closed-replies": "replies", "x-closed-message": "message", "x-closed-interview": "interview"}
+
+
+def closed(seeds):
+    """The closed copies of CLOSED: archived, at rest, with no priority (bb holds none for a closed task), and outside the word budget."""
+    return {name: {**{k: v for k, v in seeds[of].items() if k not in ("working", "realSize", "slotWait", "priority")}, "archive": True, "title": f"{seeds[of]['title']}, closed"}
+            for name, of in CLOSED.items()}
 
 
 # Epoch milliseconds from 2020 to 2040: a record's number in this range is a time.
