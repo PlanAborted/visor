@@ -397,6 +397,8 @@ seeds["go-text"] = ("shop", "Say why sync stops", base(
 # ── On you: a mechanic task's Go, with no intent, plan or steps ─────────────
 seeds["mechanic"] = ("shop", "SHOP-73 Block the sync ticket", base(
     kind="mechanic", keys=["SHOP-73"],
+    asked={"quote": "Passe SHOP-73 en Blocked, on attend toujours la clé API du partenaire.",
+           "ask": "Move SHOP-73 to Blocked: the partner sync waits on their production API key. Ask the user's Go before the transition."},
     decisions=[{"id": "q1", "question": "Move SHOP-73 to Blocked?",
                 "options": [{"label": "Go", "effect": "This exact command runs once, in this thread's bb terminal."},
                             {"label": "No", "effect": "The command does not run."}],
@@ -408,6 +410,11 @@ seeds["mechanic"] = ("shop", "SHOP-73 Block the sync ticket", base(
 # ── On you: a step of the user's ─────────────────────────────────────────
 seeds["your-step"] = ("shop", "Import old bookings", base(
     tier=LIGHT, intent="Last year's bookings show in the history of each customer.",
+    asked={"quote": "Quand un client de l'an dernier ouvre son historique, il voit rien avant janvier. J'aimerais qu'on importe les réservations de 2025 depuis l'ancien système, "
+                    "toutes, même celles annulées, parce que l'équipe s'en sert pour voir qui revient. Je peux te sortir l'export CSV de l'ancien outil, "
+                    "dis-moi juste quel format il te faut.\n\nEt fais attention aux numéros de téléphone, certains sont mal saisis.",
+           "ask": "Import last year's bookings from the old system into each customer's history, cancelled ones included (the team uses them to see who comes back). "
+                  "The user exports the CSV from the old tool: tell them the columns you need. Some phone numbers are badly typed: refuse those rows by line."},
     interview=interview("Import last year's bookings from the old system", "Last year's bookings show in the history of each customer.",
                         ["A customer from 2025 sees their 2025 bakes."], asStated=True),
     steps=[step("Write the CSV importer", check="The importer reads a sample file of 20 rows.", proof="node import.js sample.csv exited 0 and imported 20 rows into the local copy: 18 new customers, 2 updated by email, 0 rejected. A row with a bad phone (555-01) is refused with line 14 named, in test/import.test.ts (5 pass). The real export of 3 400 rows was not run (commit 2d81f6e)."),
@@ -417,6 +424,8 @@ seeds["your-step"] = ("shop", "Import old bookings", base(
 
 # ── On you: a held task ──────────────────────────────────────────────────
 seeds["paused"] = ("shop", "Drop old coupons", base(
+    asked={"quote": None,
+           "ask": "The nightly coupon job leaves expired codes in the staff app: 14 showed on the Coupons screen this morning, all past their end date. Make the app hide a code once it ends."},
     tier=LIGHT, intent="Expired coupon codes no longer show in the staff app.",
     interview=interview("Clean up the old coupon codes", "Expired coupon codes no longer show in the staff app.",
                         ["The coupon list shows only live codes."], asStated=True),
