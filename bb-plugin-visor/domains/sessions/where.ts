@@ -1,7 +1,8 @@
-// Where a new task runs: the one rule the chief's start and Build this share. A task reads and writes a fresh worktree
-// of a git project, cut from origin's default branch, so it shows no pull request but its own. A folder with no git takes
-// an answer or mechanic task in place, and refuses a change task, which could write no file there. A missing folder
-// takes no task.
+// Where a new task runs: the one rule the chief's start and Build this share. In a git project a change task starts on
+// the project's default environment, a worktree bb cuts from the project's own checkout, so it builds on local commits
+// not yet on origin; an answer or mechanic task reads a fresh worktree cut from origin's default branch, so it shows no
+// pull request but its own. A folder with no git takes an answer or mechanic task in place, and refuses a change task,
+// which could write no file there. A missing folder takes no task.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { KIND_NAME, type HostClient, type TaskKind } from "../../model/index.js";
 import { messageOf } from "../../kernel/index.js";
@@ -76,7 +77,7 @@ export async function whereTaskRuns({ project, projects, kind, gitOf }: TaskAt &
   const folder = { hostId: source.hostId, path: source.path };
   switch (await gitOf(folder)) {
     case FolderGit.repo:
-      return freshWorktree(folder.hostId);
+      return kind === "change" ? { type: "project-default" } : freshWorktree(folder.hostId);
     case FolderGit.plain:
       return kind === "change" ? plainRefusal(project, folder, projects) : { type: "host", hostId: folder.hostId, workspace: { type: "unmanaged", path: folder.path } };
     case FolderGit.missing:

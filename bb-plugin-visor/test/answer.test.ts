@@ -115,11 +115,12 @@ test("the chief starts no answer task when it cannot read whether the folder is 
   assert.deepEqual(spawned, [], "no thread starts in the checkout");
 });
 
-test("a change task starts on a fresh worktree of a git project", async (t) => {
+test("a change task in a git project starts on the project's default, a worktree of its own checkout", async (t) => {
   const { harness, spawned, show } = await host(t, "{}", "repo");
   const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.match(String(started), /Started a change task/);
-  assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
+  // bb cuts it from the checkout, so local commits not yet on origin, or a repo with no origin, still build.
+  assert.deepEqual(spawned[0]?.environment, { type: "project-default" });
   // bb wakes the chief only when its child fails, is interrupted or blocks on a card.
   assert.equal((spawned[0] as { parentNotifications?: string }).parentNotifications, "stuck");
   assert.equal((await show("thr_new1")).kind, "change");
@@ -326,7 +327,7 @@ test("Build this on an agreed answer starts one change task that carries the ans
   const before = spawned.length;
   await harness.callRpc("answer_build", { threadId: thread, version: 2 } as never);
   const started = spawned.slice(before) as { projectId: string; environment: unknown; prompt: string; parentThreadId: string }[];
-  assert.deepEqual(started.map((each) => [each.projectId, each.environment, each.parentThreadId]), [["proj_notes", { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } }, CHIEF]]);
+  assert.deepEqual(started.map((each) => [each.projectId, each.environment, each.parentThreadId]), [["proj_notes", { type: "project-default" }, CHIEF]]);
   assert.match(started[0]!.prompt, new RegExp(`^/run-task ${SWITCH.change}[\\s\\S]*${thread}[\\s\\S]*${ANSWER.answer}[\\s\\S]*/storage/drafts\\.md`));
   assert.match(started[0]!.prompt, /Its findings:\n- iOS signs in by email code only\. \(LoginViewModel\.swift:42\)/);
   assert.match(started[0]!.prompt, /Its mockups:\n- \/storage\/mock\/index\.html: The login screen\.\nIts pictures:\n- \/storage\/now\.png/);
