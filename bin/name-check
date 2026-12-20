@@ -2,7 +2,8 @@
 # name-check - fail when a tracked file calls the plugin by an old name. In prose it is the visor plugin, never "the work
 # plugin" or "the `work` plugin". Its id, command, folder, skill and tools moved from work to visor: bb-plugin-work, bb
 # work, plugin <verb> work, /plugins/work/, data-bb-plugin="work", a plugin id of "work", work/tasks, plugin-fixed:work:,
-# the skill /work or skills/work, and the chief's tools chief_* (now visor_chief_*) fail too.
+# the skill /work or skills/work, and the chief's tools chief_* (now visor_chief_*) fail too. The setup itself is visor:
+# its old name, bb-setup or "the bb setup" in any case, fails as well.
 #
 # It guards against honest mistakes (an old phrase written from habit or copied from an old doc), not deliberate
 # evasion: a spelling nobody types by accident passes.
@@ -24,7 +25,7 @@ git -C "$repo" rev-parse --git-dir > /dev/null 2>&1 || { echo "name-check: $repo
 # file holds the word, and above 1 when it cannot read the repo, which fails the check.
 files=$(mktemp)
 trap 'rm -f "$files"' EXIT
-git -C "$repo" grep -lzI -i -e 'work' -e 'chief_' -- . \
+git -C "$repo" grep -lzI -i -e 'work' -e 'chief_' -e 'setup' -- . \
     ':!bb-plugin-visor/test/replay/' \
     ':!bb-plugin-visor/test/fixtures/now-events.json' \
     ':!ui-gallery/seed/real.json' \
@@ -63,12 +64,13 @@ found=$(cd "$repo" && MARK="$MARK" xargs -0 perl -0777 -ne '
               | ["\x27]work["\x27],[ ]["\x27]grilling
               | (?<![\w./~\\-])/work(?![\w/\x27-])
               | \bwork/tasks\b | plugin-fixed:work:
+              | (?i:\bbb[ -]setup\b)
               | (?:(?<=__)|(?<![\w]))chief_(?:tasks|start|hold|decide|bring|relay|act|tell|carry_over|priority|goal|slack_route)\b
             }x;
         }' < "$files") || { echo "name-check: reading the files failed in $repo" >&2; exit 1; }
 
 if [ -n "$found" ]; then
-    echo "The plugin is the visor plugin (bb visor, /run-task, visor_chief_*): these lines call it by an old name." >&2
+    echo "The setup is visor and its plugin the visor plugin (bb visor, /run-task, visor_chief_*): these lines use an old name." >&2
     echo "$found" >&2
     exit 1
 fi

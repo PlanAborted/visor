@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # name-check fails a repo whose tracked file calls the plugin by its old name, in either form and any case, or names its
 # old id, command, folder, skill or chief tools, and passes the new names, a word or a path that only holds work, an
-# untracked file, the skipped recorded data and the move script, and a line marked as stored text.
+# untracked file, the skipped recorded data and the move script, and a line marked as stored text. The setup's old
+# name, bb-setup or the bb setup, fails the same way.
 # Each case is a fresh temp git repo.
 # Run: bin/name-check.test.sh
 set -uo pipefail
@@ -51,6 +52,13 @@ for new in 'cd bb-plugin-visor' 'bb visor show, /run-task and visor_chief_tasks.
     "plugin_id in ('visor', 'work')" 'name: "work", sources: []' 'the session works on chief_tasksx' 'row("thr_chief_start")'; do
     check "'$new' passes" passes "$(repo "$new" README.md)"
 done
+for old in 'Pull the bb setup.' 'The bb setup is in place.' 'run bin/install from bb-setup' 'cd ~/BB-Setup'; do
+    check "the setup's old name in '$old' fails" fails "$(repo "$old" README.md)"
+done
+for new in 'Pull visor.' 'run bin/setup-bb' 'the bb setups page' 'a bbsetup flag'; do
+    check "'$new' passes" passes "$(repo "$new" README.md)"
+done
+check "the setup's old name on a line marked as stored text passes" passes "$(repo 'OLD="$HOME/.local/state/bb-setup" # name-check: stored text' bin/install)"
 dir=$(repo 'Run bb work show.' notes/old.md)
 check "a file a given pathspec leaves out passes" "$name_check" "$dir" ':!notes/'
 check "without it, the same file fails" fails "$dir"
