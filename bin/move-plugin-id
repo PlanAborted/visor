@@ -49,6 +49,8 @@ BUSY = ("pending", "starting", "active", "stopping")
 # reads as "the move waits", the only failure it tries again (75: EX_TEMPFAIL, try again later).
 BUSY_REFUSAL = "Refused while a thread runs"
 WAITS = 75
+# bb's refusal of a tab set whose expected revision is not the stored one.
+STALE = "HTTP 409"
 # The sidebar's preferences: the list's provider, and the rail's panels, each "<plugin id>/<name>".
 PREFS = ["sidebar.threadListProvider", "sidebar.pluginPanelOrder", "sidebar.visiblePluginPanels"]
 
@@ -105,13 +107,16 @@ class Run:
         self.report_path.write_text("\n".join(head + self.lines) + "\n")
         print(f"Report: {self.report_path}")
 
-    def cli(self, *args, read=False, cwd=None):
-        """Runs bb's CLI; a write runs only under --apply. It fails closed: a non-zero exit stops the run."""
+    def cli(self, *args, read=False, cwd=None, stale_ok=False):
+        """Runs bb's CLI; a write runs only under --apply. It fails closed: a non-zero exit stops the run, except bb's
+        refusal of a stale revision under stale_ok, which returns None for the caller to read again."""
         command = self.bb + list(args)
         if not read and not self.apply:
             return ""
         done = subprocess.run(command, capture_output=True, text=True, cwd=cwd)
         if done.returncode != 0:
+            if stale_ok and STALE in done.stderr + done.stdout:
+                return None
             raise SystemExit(f"move-plugin-id: {' '.join(command)} failed ({done.returncode}): {done.stderr.strip() or done.stdout.strip()}")
         return done.stdout
 
@@ -152,9 +157,11 @@ class Run:
         checking = [f"{thread} runs its Built check" for thread, task in tasks.items() if (task.get("checking") or {}).get("state") == "running"]
         return busy + landing + checking
 
-    def tabbed(self, db):
-        rows = db.execute("select thread_id, revision, tabs_json from thread_tabs where tabs_json like ? or tabs_json like ?",
-                          (f'%"pluginId":"{OLD}"%', f"%plugin-fixed:{OLD}:%")).fetchall()
+    def tabbed(self, db, thread=None):
+        """The threads whose tabs name the old id, or only the given thread, read as bb holds it now."""
+        only = " and thread_id = ?" if thread else ""
+        rows = db.execute(f"select thread_id, revision, tabs_json from thread_tabs where (tabs_json like ? or tabs_json like ?){only}",
+                          (f'%"pluginId":"{OLD}"%', f"%plugin-fixed:{OLD}:%", *([thread] if thread else []))).fetchall()
         return [(thread, revision, json.loads(tabs)) for thread, revision, tabs in rows]
 
     def preferences(self, db):
@@ -308,11 +315,27 @@ class Run:
         tabbed = self.tabbed(db)
         self.say(f"Move the tabs of {len(tabbed)} threads.")
         for index, (thread, revision, tabs) in enumerate(tabbed, 1):
-            moved = [moved_tab(tab) for tab in tabs]
-            self.cli("thread", "tabs", "set", thread, "--expected-revision", str(revision), "--tabs-json", json.dumps(moved, separators=(",", ":")))
-            self.item("thread_tabs", thread=thread, tabs=moved)
+            self.move_thread_tabs(db, thread, revision, tabs)
             if index % 25 == 0 or index == len(tabbed):
                 print(f"  [{index}/{len(tabbed)}]", flush=True)
+
+    def move_thread_tabs(self, db, thread, revision, tabs):
+        """Sets one thread's moved tabs. The phase reads every thread's tabs at its start, and an open thread in bb can
+        change its tabs before its turn comes, so bb's refusal of a stale revision reads the thread once more and sets
+        on what it holds now. A second refusal stops the run: it is not this race, so a retry hides its cause."""
+        for attempt in (1, 2):
+            moved = [moved_tab(tab) for tab in tabs]
+            done = self.cli("thread", "tabs", "set", thread, "--expected-revision", str(revision),
+                            "--tabs-json", json.dumps(moved, separators=(",", ":")), stale_ok=attempt == 1)
+            if done is not None:
+                self.item("thread_tabs", thread=thread, tabs=moved)
+                return
+            now = self.tabbed(db, thread)
+            if not now:
+                self.say(f"  {thread}: its tabs changed and no longer name {OLD}, nothing to move.")
+                return
+            self.say(f"  {thread}: its tabs changed since revision {revision}, set again on revision {now[0][1]}.")
+            _, revision, tabs = now[0]
 
     def move_preferences(self, db):
         wanted = self.preferences(db)

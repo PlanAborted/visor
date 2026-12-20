@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # move-plugin-id moves a fixture bb data folder from the plugin id work to visor: every row, wait, hold, tab, preference
 # and path names visor, the linked repo's worktree works from its new folder, a second run changes nothing, a dry run
-# writes nothing, and a run refuses while a task's session runs a turn. bb's CLI is a stand-in that writes the
+# writes nothing, a run refuses while a task's session runs a turn, and a tab set bb refuses as stale reads the thread
+# once more. bb's CLI is a stand-in that writes the
 # fixture's bb.db as bb would, and logs each call.
 # Run: bin/move-plugin-id.test.sh
 set -uo pipefail
@@ -45,9 +46,16 @@ elif args[:2] == ["plugin", "enable"]:
     db.execute("update plugins set enabled = 1 where id = ?", (args[2],))
 elif args[:3] == ["thread", "tabs", "set"]:
     revision = int(args[args.index("--expected-revision") + 1])
+    # An open thread in bb that changes its tabs after the move read them, before its first set.
+    if os.environ.get("TABS_CHANGE") and open(os.environ["BB_CALLS"]).read().count("thread tabs set ") == 1:
+        db.executescript(os.environ["TABS_CHANGE"])
+    # A thread whose tabs change again before every set.
+    if os.environ.get("TABS_ALWAYS_CHANGE") == args[3]:
+        db.execute("update thread_tabs set revision = revision + 1 where thread_id = ?", (args[3],))
+        db.commit()
     stored = db.execute("select revision from thread_tabs where thread_id = ?", (args[3],)).fetchone()[0]
     if stored != revision:
-        sys.exit(f"revision {revision} is not {stored}")
+        sys.exit("Error: HTTP 409: Thread tabs changed on another client")
     db.execute("update thread_tabs set tabs_json = ?, revision = revision + 1 where thread_id = ?",
                (args[args.index("--tabs-json") + 1], args[3]))
 elif args[:3] == ["settings", "ui", "set"]:
@@ -164,6 +172,27 @@ run --apply
 check "the next run finishes the move" [ $? -eq 0 ] || cat "$tmp/out"
 check "it installed visor and removed work" same "$(q "select group_concat(id) from (select id from plugins order by id)")" "bb--git,visor"
 check "the tabs moved at the next run" same "$(q "select json_extract(tabs_json, '\$[1].pluginId') from thread_tabs where thread_id = 'thr_a'")" visor
+
+# An open thread changes its tabs between the move's read and its set: the set reads the thread once more.
+make_fixture
+TABS_CHANGE="update thread_tabs set revision = 5, tabs_json = json_insert(tabs_json, '\$[#]',
+    json('{\"id\":\"plugin-fixed:work:plan\",\"kind\":\"plugin-fixed\",\"pluginId\":\"work\",\"tabId\":\"plan\"}'))
+    where thread_id = 'thr_a'" run --apply
+check "a run whose tabs changed after its read exits 0" [ $? -eq 0 ] || cat "$tmp/out"
+check "it says it set the thread again on the new revision" grep -q "thr_a: its tabs changed since revision 3, set again on revision 5" "$tmp/out"
+check "the thread's tabs, the new one too, name visor" same "$(q "select revision || ' ' || json_extract(tabs_json, '\$[1].id') || ' ' || json_extract(tabs_json, '\$[2].id') from thread_tabs where thread_id = 'thr_a'")" "6 plugin-fixed:visor:chief plugin-fixed:visor:plan"
+
+make_fixture
+TABS_CHANGE="update thread_tabs set revision = 5, tabs_json = '[]' where thread_id = 'thr_a'" run --apply
+check "a run whose thread dropped the plugin's tabs exits 0" [ $? -eq 0 ] || cat "$tmp/out"
+check "it says there is nothing to move" grep -q "thr_a: its tabs changed and no longer name work" "$tmp/out"
+check "it leaves the thread's tabs as bb holds them" same "$(q "select revision || ' ' || tabs_json from thread_tabs where thread_id = 'thr_a'")" "5 []"
+
+make_fixture
+TABS_ALWAYS_CHANGE=thr_a run --apply
+check "a thread refused as stale twice fails the run" [ $? -ne 0 ]
+check "it names bb's refusal" grep -q "thr_a .*HTTP 409" "$tmp/out"
+check "it set the thread twice, never more" same "$(grep -c '^thread tabs set thr_a' "$tmp/calls")" 2
 
 make_fixture
 before=$(state)
