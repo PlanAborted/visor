@@ -56,6 +56,9 @@ elif args[:3] == ["thread", "tabs", "set"]:
     stored = db.execute("select revision from thread_tabs where thread_id = ?", (args[3],)).fetchone()[0]
     if stored != revision:
         sys.exit("Error: HTTP 409: Thread tabs changed on another client")
+    ids = [tab["id"] for tab in json.loads(args[args.index("--tabs-json") + 1])]
+    if len(ids) != len(set(ids)):
+        sys.exit("Error: Duplicate tab id")
     db.execute("update thread_tabs set tabs_json = ?, revision = revision + 1 where thread_id = ?",
                (args[args.index("--tabs-json") + 1], args[3]))
 elif args[:3] == ["settings", "ui", "set"]:
@@ -187,6 +190,13 @@ TABS_CHANGE="update thread_tabs set revision = 5, tabs_json = '[]' where thread_
 check "a run whose thread dropped the plugin's tabs exits 0" [ $? -eq 0 ] || cat "$tmp/out"
 check "it says there is nothing to move" grep -q "thr_a: its tabs changed and no longer name work" "$tmp/out"
 check "it leaves the thread's tabs as bb holds them" same "$(q "select revision || ' ' || tabs_json from thread_tabs where thread_id = 'thr_a'")" "5 []"
+
+# A thread that opened the plugin's tab under the new id beside the old one keeps one of them.
+make_fixture
+q "update thread_tabs set tabs_json = json_insert(tabs_json, '\$[#]', json('{\"id\":\"plugin-fixed:visor:chief\",\"kind\":\"plugin-fixed\",\"pluginId\":\"visor\",\"tabId\":\"chief\"}')) where thread_id = 'thr_a'"
+run --apply
+check "a thread holding a tab under both ids moves" [ $? -eq 0 ] || cat "$tmp/out"
+check "it keeps the tab once, in the old one's place" same "$(q "select group_concat(json_extract(value, '\$.id'), ' ') from thread_tabs, json_each(tabs_json) where thread_id = 'thr_a'")" "plugin-fixed:bb--git:diff plugin-fixed:visor:chief"
 
 make_fixture
 TABS_ALWAYS_CHANGE=thr_a run --apply
