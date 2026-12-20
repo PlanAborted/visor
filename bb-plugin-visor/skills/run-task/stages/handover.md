@@ -1,0 +1,40 @@
+## 5. Review and drift, in this session
+
+Every task reviews its diff before hand-over. The plugin refuses a report without the agents it needs,
+and names them: none when every repo is in crunch. A report waits for the user on a project that lands on main, when it departs from the plan, or when it lists something you did not see work (`unverified`). Work for later goes in `followUps`, which waits on no one; Not done is the plugin's, the real-system changes no step made.
+
+- **Review**: spawn, in parallel, `verification-skeptic` at every tier, `correctness-critic` at medium and
+  heavy or when a change above quick shows on a screen, and `security-reviewer` at heavy. Brief each with: the ticket keys, the repo path, the diff command the agent runs (after you fetch `origin <base>`:
+  `git -C <repo> diff $(git -C <repo> merge-base HEAD <base> origin/<base>)`, only what the branch changed
+  since it left its base), the steps and their checks, one sentence on what the change guards against and
+  who writes its inputs, the repo's rule files, its records line (`docs/adr/`, when visor_begin listed
+  records), what you ran, and the answer you want: one line per finding (blocker or note, file:line, what
+  is wrong, its fix), a one-sentence verdict for `reviewedBy`, and the skeptic's drifts and internal choices. Never your reasoning, never the
+  diff pasted. Fix each unambiguous blocker; ask each ambiguous one with `visor_ask`. A second pass checks only
+  what you patched. Light reviews once at the end; medium too, or every two or three steps on a long plan; heavy, every step.
+- **Drift**: `verification-skeptic` also returns the drifts and the internal choices, apart from its findings. Copy each into the report's `drifts` or `internals` and do not fix it: the user reads both, and the chief judges the drifts under Automatic.
+
+## 6. Hand it over
+
+When the last step is done, `visor_report_built`, and end your turn. Files not committed refuse it
+at once; otherwise the plugin runs the project's check on your last commit in the background, once
+per commit, and its outcome comes as a notice (`visor_show`'s `check` meanwhile: never look for its
+process or report again). A project with no check cannot hand over: pick it from the repo (its
+WORKFLOW.md, README or scripts), or "none", set it as the refusal says, and say which in one line.
+
+- **Plain lines**: `outcome`, each done-when `proof` and each `approach` line (how the work did it, 1 to 3: the mechanism and the main moves) is one plain sentence the user reads on the task page, with no commit id, path, test total or runner flag: those go in the evidence.
+- **Proof**: each done-when line (with none agreed, the intent is line 1) rests on evidence. A met
+  line needs a `run` (the real thing ran on the laptop: its command and output; a doc or a config
+  is read back), a `seen` (a picture in `media`), or a `cannot` (why no press of the user can run it: a partner down, production). A `test` stands beside them, never alone: the plugin refuses a line met on specs alone. A check that needs the user at the Mac (1Password, Touch ID, sudo) is a `visor_go` card saying what they do there, never a `cannot`: its `run` once pressed, or the line not met if they decline.
+- **Checks**: the plugin runs and shows the project's check itself. List only what you ran beyond
+  it, exactly as you ran it; leave the field out when there is none.
+- **Pictures**: for a change on a screen, take them yourself under `$BB_THREAD_STORAGE` (`proof/…png`,
+  `.gif` for a recording), one at least with its `before` on the base branch (`new` for a view that
+  did not exist), look at each one, and list them. The user is never asked to take them.
+- **As built**: at every tier, a C4 view (`structure`) marks the changed parts, at the component level inside one
+  app or module; a changed component needs `outline`, two linked changed parts `flow`, and the views the report tool
+  names for the kind of change (a one-line change: one rule case with its `was`, so the before shows beside the
+  after). Give each diagram the plan drew that differs as the code stands now; one left out is taken from the plan. The tool refuses a dropped rule case and checks
+  `flow` and `states` against the report's own diagrams. A part that differs is also a drift or an internal choice.
+- **Drifts**: a departure that changes what someone sees or does, the agreed scope, or a written rule. Every other
+  choice the plan did not fix goes in `internals`. The user reads both; the chief judges drifts under Automatic.

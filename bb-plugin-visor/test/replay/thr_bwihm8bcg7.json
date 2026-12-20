@@ -1,0 +1,258 @@
+{
+  "kind": "change",
+  "tier": {
+    "level": "light",
+    "why": "one repo that a revert undoes"
+  },
+  "interview": {
+    "ask": "Fix the shape: count only what the user did. That is their own typed prompts, and their presses and answers in a task's panes (the decision record, by user, with time), for that task's keys only. A ticket only named in someone else's text never counts. Prove it: the plan for Nov 23 before and after, and a test per source of text. The user's hedge \"I worked only on SHOP-2727 only I think\", then \"or 2733\", is unverified: show them what the evidence says per ticket. SHOP-2273 came from the Jira updatedBy path, not from prompts: find which change it was.",
+    "asStated": false,
+    "branches": [
+      {
+        "id": "shop-2273",
+        "title": "Where SHOP-2273 came from",
+        "plain": null,
+        "question": "Which change under the user's Jira account put SHOP-2273 in the Nov 23 note?",
+        "why": "It decides whether the Jira source counts the user's own acts.",
+        "changes": null,
+        "take": "A press of the user's, which the plugin then wrote to Jira.",
+        "dependsOn": [],
+        "whose": "session",
+        "state": "settled",
+        "answer": "The user pressed Merge on the SHOP-2273 pull request at 09:09 on Nov 23 (thr_npy6bpze9m); the plugin then moved it to MERGED in the user's name (bb work acts: mergePull, ticketMove at 14:09Z; Jira updated 09:09:18).",
+        "at": 1795554526896,
+        "takeAt": 1795554526896,
+        "settledAt": 1795554526896,
+        "answeredBy": null
+      },
+      {
+        "id": "typed-source",
+        "title": "Where typed words come from",
+        "plain": null,
+        "question": "Which source tells the user's typed words from the plugin's and the chief's in a bb session?",
+        "why": "A transcript shows the chief's first ask and pane presses as if the user typed them.",
+        "changes": null,
+        "take": "The plugin's own check of the user's words.",
+        "dependsOn": [],
+        "whose": "session",
+        "state": "settled",
+        "answer": "For sessions bb runs: kernel/said.ts typed, which drops send-ons and every text the plugin sent with the user's marks. Transcripts stay the source only for Claude sessions bb did not run.",
+        "at": 1795554526896,
+        "takeAt": 1795554526896,
+        "settledAt": 1795554526896,
+        "answeredBy": null
+      },
+      {
+        "id": "record-overflow",
+        "title": "Decision record stopped saving",
+        "plain": "Since Monday morning the plugin loses every answer the user gives in a pane, so the time report cannot see them.",
+        "question": "Does this task also fix the decision record, which saves nothing since Nov 23 09:45 because it outgrew the plugin's 256KB store?",
+        "why": "Presses and answers come from the record, so without the fix they count for nothing from Nov 23 on.",
+        "changes": "Yes: answers are kept again, and the 31 lost batches stay lost. No: the time report sees no press until another task fixes it.",
+        "take": "Yes: move the record to the plugin's database in this task, as its own commit.",
+        "dependsOn": [],
+        "whose": "user",
+        "state": "answered",
+        "answer": "No. The lost record breaks more than the time report: precedents, the Decisions page and Take back. The chief starts its own task now, which goes first. Build the time report on the record as it will be, and land after that fix.",
+        "at": 1795554526896,
+        "takeAt": 1795554526896,
+        "settledAt": 1795554558028,
+        "answeredBy": "chief"
+      },
+      {
+        "id": "jira-source",
+        "title": "Drop the Jira source",
+        "plain": "Today a ticket the plugin moved for the user shows in the note as if the user worked on it.",
+        "question": "Does the time report stop counting tickets changed in Jira under the user's account?",
+        "why": "The plugin and sessions write to Jira in the user's name, such as a ticket take at task start.",
+        "changes": "Yes: the note names only tickets the user typed about or pressed on. No: a ticket the plugin moved still shows in the note.",
+        "take": "Yes: drop it; the user's Merge press counts through the decision record instead.",
+        "dependsOn": [
+          "shop-2273"
+        ],
+        "whose": "user",
+        "state": "answered",
+        "answer": "Yes: drop it; the user's Merge press counts through the decision record instead.",
+        "at": 1795554526896,
+        "takeAt": 1795554526896,
+        "settledAt": 1795556170054,
+        "answeredBy": "user"
+      },
+      {
+        "id": "merge-press",
+        "title": "Record the Merge press",
+        "plain": "Merging a pull request is work on its ticket, but the plugin does not write it down today.",
+        "question": "Does a Merge press in the Pull requests pane go into the decision record, by the user, with its time?",
+        "why": "The record holds Open and Post but not Merge, so the SHOP-2273 merge would count for nothing once the Jira source is gone.",
+        "changes": "Yes: a merge counts for its task's tickets and shows on the Decisions page. No: a merge alone never reaches the note.",
+        "take": "Yes: record each Merge press as a pulls decision by the user.",
+        "dependsOn": [
+          "jira-source"
+        ],
+        "whose": "user",
+        "state": "answered",
+        "answer": "Yes. Record each Merge press in the decision record, by the user, with its time, like Open and Post. It counts for its task's tickets in the time report.",
+        "at": 1795554526896,
+        "takeAt": 1795556171358,
+        "settledAt": 1795556180182,
+        "answeredBy": "chief"
+      },
+      {
+        "id": "spaced-key",
+        "title": "A key typed with a space",
+        "plain": "The user often types a ticket number with a space, and the hours log misses it.",
+        "question": "Does a key typed with a space, such as shop 2990, count as SHOP-2990?",
+        "why": "On Nov 23 the user asked the chief about shop 2990 with a space, which the hours log does not read as a key today.",
+        "changes": "Yes: those words count for the ticket. No: only SHOP-2990 with a dash counts.",
+        "take": "Yes: read the project prefix, a space or a dash, and the number as the key.",
+        "dependsOn": [],
+        "whose": "user",
+        "state": "answered",
+        "answer": "Yes: read the project prefix, a space or a dash, and the number as the key.",
+        "at": 1795554526896,
+        "takeAt": 1795554526896,
+        "settledAt": 1795556183890,
+        "answeredBy": "user"
+      }
+    ],
+    "criteria": [],
+    "changedAt": 1795556183890,
+    "understanding": {
+      "purpose": "Each day's time report's note names only tickets the user worked on: what they typed, and what they pressed or answered in a task's panes.",
+      "done": [
+        "The plan for Nov 23 before and after shows every ticket only someone else named gone from the note.",
+        "One test per source of text: typed prompts, chief asks, plugin send-ons, pane presses, the Merge press, and keys typed with a space.",
+        "A Merge press is in the decision record by the user, with its time, and counts for its task's tickets.",
+        "The user sees, per Nov 23 ticket, what they did on it and when."
+      ],
+      "notWanted": [
+        "Tickets changed in Jira under the user's account count no longer.",
+        "A press the chief made under Automatic counts for nothing.",
+        "No fix of the decision record's overflow here: the chief's own task does it first."
+      ],
+      "touches": [
+        "The /report routine that posts the time report each weekday.",
+        "The work plugin's decision record and its Decisions page."
+      ]
+    },
+    "statedAt": 1795556188222,
+    "agreed": {
+      "quote": "Agreed by the chief under the user's Automatic switch",
+      "at": 1795556194727
+    }
+  },
+  "steps": [
+    {
+      "title": "Record each Merge press in the decision record",
+      "owner": "claude",
+      "repo": ".config",
+      "state": "done",
+      "check": "A plugin test merges a pull and reads a pulls record Merged by the user.",
+      "note": null,
+      "proof": "The new test merges a pull and reads one pulls record Merged by the user with its keys, fails without the code, and all 582 tests pass (commit 9983b30).",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Print the user's typed words of every bb thread since a time",
+      "owner": "claude",
+      "repo": ".config",
+      "state": "waiting",
+      "check": "bb work typed --since Nov 23 prints the chief's 09:43 words and no /work ask or send-on.",
+      "note": "Its Nov 23 check runs on the daily bb once this task lands (step 5), per the chief's answer.",
+      "proof": null,
+      "waitsOn": null,
+      "onUser": false,
+      "since": 1795556691363
+    },
+    {
+      "title": "Count only typed words and the user's decisions in the time report",
+      "owner": "claude",
+      "repo": ".config",
+      "state": "todo",
+      "check": "node --test passes one test per source of text, each red without its code.",
+      "note": null,
+      "proof": null,
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Show the Nov 23 plan before and after, with each ticket's evidence",
+      "owner": "claude",
+      "repo": ".config",
+      "state": "todo",
+      "check": "report-plan on master and on the branch, both printed for Nov 23.",
+      "note": null,
+      "proof": null,
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Land after the decision record fix lands",
+      "owner": "claude",
+      "repo": ".config",
+      "state": "todo",
+      "check": "thr_tnc3rkauyc's task closed, and bb work records still answers.",
+      "note": null,
+      "proof": null,
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    }
+  ],
+  "planned": [
+    {
+      "title": "Record each Merge press in the decision record",
+      "owner": "claude",
+      "repo": ".config",
+      "check": "A plugin test merges a pull and reads a pulls record Merged by the user.",
+      "serves": [
+        3
+      ]
+    },
+    {
+      "title": "Print the user's typed words of every bb thread since a time",
+      "owner": "claude",
+      "repo": ".config",
+      "check": "bb work typed --since Nov 23 prints the chief's 09:43 words and no /work ask or send-on.",
+      "serves": [
+        1,
+        2
+      ]
+    },
+    {
+      "title": "Count only typed words and the user's decisions in the time report",
+      "owner": "claude",
+      "repo": ".config",
+      "check": "node --test passes one test per source of text, each red without its code.",
+      "serves": [
+        1,
+        2
+      ]
+    },
+    {
+      "title": "Show the Nov 23 plan before and after, with each ticket's evidence",
+      "owner": "claude",
+      "repo": ".config",
+      "check": "report-plan on master and on the branch, both printed for Nov 23.",
+      "serves": [
+        1,
+        4
+      ]
+    },
+    {
+      "title": "Land after the decision record fix lands",
+      "owner": "claude",
+      "repo": ".config",
+      "check": "thr_tnc3rkauyc's task closed, and bb work records still answers.",
+      "serves": [
+        3
+      ]
+    }
+  ],
+  "land": null,
+  "opened": []
+}

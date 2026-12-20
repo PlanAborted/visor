@@ -1,0 +1,86 @@
+"""The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?}}, from base.py, extreme.py
+and the real-size records in real.json, anonymized and committed as they are. seed.py sets them on the practice bb;
+run as a script, it prints them, the decision records and the chief's own, as JSON, {seeds, records, chiefRecords},
+for the fast path, which sets them on a fake host. A seed marked working has a session that runs a turn now: the fast path lists its
+thread as active, and the practice bb, which cannot hold a thread busy, shows it at rest.
+
+    python3 -I seeds.py
+"""
+import json, os, runpy, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load():
+    # The seeds import their helpers from shapes.py; no bytecode folder is written beside them in the repo.
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    sys.dont_write_bytecode = True
+    return {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
+
+
+# Epoch milliseconds from 2020 to 2040: a record's number in this range is a time.
+TIME_RANGE = (1_577_836_800_000, 2_208_988_800_000)
+
+
+def real():
+    """The records in real.json, each time moved by the age of refreshedAt, the time they were taken, so a task reads
+    as old as it was then."""
+    with open(os.path.join(HERE, "real.json")) as f:
+        data = json.load(f)
+    ms = int(time.time() * 1000) - data["refreshedAt"]
+    return {name: dict(seed, task=shifted(seed["task"], ms)) for name, seed in data["seeds"].items()}
+
+
+def shifted(o, ms):
+    """o with every time in it, a number in TIME_RANGE at any depth, moved by ms."""
+    if isinstance(o, dict):
+        return {k: shifted(v, ms) for k, v in o.items()}
+    if isinstance(o, list):
+        return [shifted(v, ms) for v in o]
+    is_time = isinstance(o, int) and not isinstance(o, bool) and TIME_RANGE[0] <= o <= TIME_RANGE[1]
+    return o + ms if is_time else o
+
+
+def task_of(seed, thread_ids, seeds):
+    """The seed's task, with the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title."""
+    waits = seed.get("waits")
+    if not waits:
+        return seed["task"]
+    other = seeds[waits["on"]]
+    name = ", ".join(other["task"].get("keys") or []) or other["title"]
+    steps = [dict(step, waitsOn=thread_ids[waits["on"]], waitsOnName=name) if number == waits["step"] else step
+             for number, step in enumerate(seed["task"]["steps"], 1)]
+    return dict(seed["task"], steps=steps)
+
+
+def records(now):
+    """The decision records the Decisions page lists, as `bb visor record-import` takes them, aged from now (ms)."""
+    return [
+        {"at": now - 26 * 3600_000, "task": "SHOP-38 Refund a bake", "keys": ["SHOP-38"], "kind": "plan", "question": "Approve the plan to refund a cancelled bake?",
+         "choice": "Approve", "reversible": False},
+        {"at": now - 30 * 3600_000, "task": "Rename loyalty tiers", "keys": ["SHOP-52"], "kind": "question", "question": "Which names do the loyalty tiers take?",
+         "options": ["Bronze, Silver, Gold", "Bake, Shine, Detail"], "choice": "Bake, Shine, Detail", "recommended": False,
+         "note": "The metal names read like a bank."},
+        {"at": now - 50 * 3600_000, "task": "Export the price list as a PDF", "keys": ["SHOP-57"], "kind": "pulls", "question": "Open 1 pull request in your name?",
+         "choice": "Open"},
+        {"at": now - 2 * 3600_000, "task": "Show the bake queue on the TV", "keys": [], "kind": "intent",
+         "question": "The intent: The lobby TV shows each car's place in the bake queue.", "choice": "Agreed", "item": "intent"},
+    ]
+
+
+def chief_records(now):
+    """The chief's decisions, whole as the plugin keeps them: record-import takes only the user's, with no reason."""
+    return [
+        {"id": "chief001", "at": now - 20 * 60_000, "threadId": "thr_xchiefkept", "task": "Bay in booking email", "keys": [], "kind": "built",
+         "question": "Built v1: The booking email names the bay.", "choice": "Accepted", "by": "chief", "item": "built:1",
+         "reason": "Every done-when line has its proof, and the drift keeps to what you asked for the email."},
+        {"id": "chief002", "at": now - 3 * 3600_000, "threadId": "thr_built", "task": "Fix double bookings", "keys": ["SHOP-52"], "kind": "intent",
+         "question": "Does the staff calendar draw a midnight booking on both days?", "choice": "Yes, on both days", "by": "chief", "item": "intent",
+         "reason": "You asked for no double booking on either day, and staff read the calendar to see it."},
+    ]
+
+
+if __name__ == "__main__":
+    now = int(time.time() * 1000)
+    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now)}, sys.stdout)

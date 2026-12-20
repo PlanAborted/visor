@@ -1,0 +1,40 @@
+## 3. Set up
+
+- A fresh worktree has no untracked files (`.env.local`) and no installed dependencies. Copy them
+  from the main checkout and install. Before anything runs against a database or a cloud account,
+  confirm which one it reaches from the running config.
+- Name the branch by the team's convention before the first commit:
+  `<feat|fix|chore|doc>/<KEY>-<short-title>`.
+- When the task changes another repo, `visor_link_repo` with that repo's bb project name. Work and
+  commit there as in the thread's own repo. Install its dependencies yourself.
+
+## 4. Build, one step at a time
+
+- `visor_step` doing when you start a step; done once you saw it work, with `proof` in one plain sentence (what it did and what showed it: the user reads it on the task page) and the raw commands, totals, commit ids and paths in `detail`; waiting,
+  with who or what it waits on, and `onUser`: true when it waits on a word the user gives the
+  chief (the note says which word), false when it waits on anyone or anything else. A step of
+  the user's waits only on someone or something else. A choice between options is a `visor_ask`
+  instead, and an open question about what the user means is put to them (`stages/intent.md`). When
+  it waits on another task, or on a fact another bb thread makes true (its commits on main), give
+  that thread's id in `waitsOn` with `onUser` false: the plugin wakes you once its task lands or closes, or,
+  for a thread with no task, once it rests. When it waits on one of the task's own tickets reaching a status (Ready for QA), give `waitsOnTicket` with its key and the statuses that end it, with `onUser` false: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. A note that names another task without `waitsOn` is refused: nothing would wake it. A fact you can check yourself is never the user's word. An act that is not a step (the Built report, a landing) waits on another task through `visor_wait`, then you end your turn.
+- Go from one step to the next without stopping, unless a step is the user's or a question is.
+  A step of the user's is done when they say so, in the chat or through the chief: `visor_step`
+  done, with their own words saying it as `quote`. Never mark one done on your own judgment.
+- Run the typecheck, the lint and the tests of what you touched, by path, never the full suite:
+  the plugin runs the project's quick check at hand-over and its whole check at the landing, and neither in crunch mode. In a session, the dotfiles' `bin/check` and the plugin's `npm test` run only what the change reaches. Then run the real thing the step changed, the
+  way its user meets it: start the app or the server and call the path, run the script or the job
+  on local data, open the screen. Keep the command and its output, or the picture, for the report. A fix is proven by a test that forces its
+  cause once, never by rerunning. When two fixes resting on one premise fail the same check, stop,
+  write the premise in one sentence, and test it before a third.
+- A foreground command past 15 s moves to the background by itself. Start a long one (a test suite,
+  `bin/ui-gallery`, a build) with Bash's `run_in_background`: end your turn with one line, and its end starts your next turn. The plugin
+  sends you nothing while it runs, but it cannot see `&`, `nohup` or a bb terminal: wait on a bb
+  terminal with `bb terminal wait <id> --from-start --regex '<its end line>'` run that way.
+- Commit as you go, with only your own changes, then `git show --stat HEAD` to see every file
+  you meant is in it.
+- **Keep the plan true to the work.** When a steer or what you find changes it, propose it again
+  with `revision`, why in one line: it applies at once, and the steps keep their state. A heavy
+  task, or a new decision of the user's, waits for them. A steer for what the agreed intent
+  does not cover is a change of intent first (`stages/intent.md`).
+- A finding outside the task: fix it here if it is small and safe, or drop it and say so.

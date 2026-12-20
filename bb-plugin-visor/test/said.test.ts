@@ -1,0 +1,166 @@
+// The user's words are found on every page of a thread's timeline (said.ts).
+// bb gives a timeline a page at a time, newest first, so what the user wrote
+// before a long run of rows (a context clear, many task messages) is on an older page.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { CHIEF_FIRST_PROMPT, lastTalk, NOTICE_LABEL, ROUTINE_MARK, quoted, typedEverywhere, typedSince, userSaid, wordsKeeper } from "../kernel/said.js";
+import { noticeText } from "../kernel/notice.js";
+
+const CHIEF = "thr_chief";
+const SESSION = "thr_session";
+const typed = (text: string) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text });
+const fromAgent = (senderThreadId: string, text: string) => ({ kind: "conversation", role: "user", initiator: "agent", senderThreadId, text });
+const NOTE = "Note that we have two different bb instances on my two laptops so threads are not shared between them";
+
+/** bb as the SDK pages a timeline: each page names the anchor of the next older one, the oldest names none. */
+function pagedBb(pages: Record<string, unknown[][]>, read: string[] = []): BbPluginApi {
+  return {
+    storage: { kv: { get: async () => undefined, set: async () => undefined } },
+    sdk: {
+      threads: {
+        timeline: async ({ threadId, beforeAnchorId, beforeAnchorSeq }: { threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string }) => {
+          const all = pages[threadId] ?? [[]];
+          const index = beforeAnchorSeq === undefined ? 0 : Number(beforeAnchorSeq);
+          read.push(`${threadId}#${index}`);
+          assert.equal(beforeAnchorId, beforeAnchorSeq === undefined ? undefined : `anchor-${index}`);
+          const older = index + 1 < all.length ? { anchorId: `anchor-${index + 1}`, anchorSeq: index + 1 } : null;
+          return { rows: all[index], timelinePage: { olderCursor: older } };
+        },
+      },
+    },
+  } as unknown as BbPluginApi;
+}
+
+test("the user's words on an older page of the thread are theirs", async () => {
+  const bb = pagedBb({ [CHIEF]: [[typed("Close them")], [typed(NOTE)]] });
+  assert.equal(await userSaid(bb, CHIEF, NOTE), true);
+});
+
+test("a recent quote is found on the newest page, with no older page and no other thread read", async () => {
+  const read: string[] = [];
+  const older = Array.from({ length: 50 }, (_, index) => [typed(`Old note ${index}`), fromAgent(`thr_sender_${index}`, "Done.")]);
+  const bb = pagedBb({ [CHIEF]: [[typed("Close the three old tasks")], ...older] }, read);
+  assert.equal(await userSaid(bb, CHIEF, "close the three old tasks"), true);
+  assert.deepEqual(read, [`${CHIEF}#0`]);
+});
+
+test("a session's message on an older page leads to what the user wrote on the session's older page", async () => {
+  const bb = pagedBb({
+    [CHIEF]: [[typed("Close them")], [fromAgent(SESSION, "The user asks for a fix.")]],
+    [SESSION]: [[fromAgent(CHIEF, "Go on.")], [typed("Fix the quote check please")]],
+  });
+  assert.equal(await userSaid(bb, CHIEF, "Fix the quote check please"), true);
+});
+
+test("an agent's words and the plugin's notice on an older page are never the user's", async () => {
+  const bb = pagedBb({
+    [CHIEF]: [[typed("Close them")], [fromAgent(SESSION, "The French list is uploaded"), typed(`${NOTICE_LABEL} The Dutch list is uploaded`)]],
+  });
+  assert.equal(await userSaid(bb, CHIEF, "The French list is uploaded"), false);
+  assert.equal(await userSaid(bb, CHIEF, "The Dutch list is uploaded"), false);
+});
+
+test("a notice is never the user's words: an old one by its first line, a new one by the Visor plugin thread that sent it", async () => {
+  const notice = noticeText({ title: "The Dutch list is uploaded", lines: ["The French list is uploaded too."] });
+  const bb = pagedBb({
+    [CHIEF]: [[typed(`${NOTICE_LABEL} The German list is uploaded`), { ...fromAgent("thr_work_plugin", notice), initiator: "user" }, typed("The Swiss list is uploaded")]],
+  });
+  for (const quote of ["The German list is uploaded", "The Dutch list is uploaded", "The French list is uploaded"]) assert.equal(await userSaid(bb, CHIEF, quote), false, quote);
+  assert.equal(await userSaid(bb, CHIEF, "The Swiss list is uploaded"), true);
+  assert.deepEqual(await typedSince(bb, CHIEF, 0), ["The Swiss list is uploaded"]);
+});
+
+test("what the user typed in one thread after a moment is theirs for that thread, and never what they typed in another", async () => {
+  const at = (createdAt: number, text: string) => ({ ...typed(text), createdAt });
+  const bb = pagedBb({
+    [SESSION]: [[at(10, "Add an export, yes please"), fromAgent(CHIEF, "Go on."), at(30, "Yes"), at(40, "ok, go on with the CSV")]],
+    [CHIEF]: [[at(35, "Close the old tasks")]],
+  });
+  assert.deepEqual(await typedSince(bb, SESSION, 20), ["Yes", "ok, go on with the CSV"]);
+});
+
+test("what the user typed after a moment is read back only to the page that reaches the moment", async () => {
+  const at = (createdAt: number, text: string) => ({ ...typed(text), createdAt });
+  const read: string[] = [];
+  const bb = pagedBb({ [SESSION]: [[at(50, "ok, go on")], [at(10, "Add an export"), at(30, "Yes")], [at(5, "Hello")]] }, read);
+  assert.deepEqual(await typedSince(bb, SESSION, 20), ["Yes", "ok, go on"]);
+  assert.deepEqual(read, [`${SESSION}#0`, `${SESSION}#1`]);
+});
+
+test("a short yes counts only as a whole message, and only where the words answer one thing", () => {
+  const words = ["Yes", "ok, go on with the CSV"];
+  assert.equal(quoted(words, "go on with the CSV"), true);
+  assert.equal(quoted(words, "Add an export"), false);
+  // Three letters are inside almost any text: they count only as the whole message.
+  assert.equal(quoted(words, "yes", true), true);
+  assert.equal(quoted(words, "ok", true), false);
+  assert.equal(quoted(words, "yes"), false);
+});
+
+test("a short yes, ok or yep is the user's only as the whole of their latest message, in the thread or one whose message reached it", async () => {
+  const bb = pagedBb({
+    [CHIEF]: [[typed("Fix the failing calls"), fromAgent(SESSION, "Shall I start it?"), typed("Yep.")]],
+    [SESSION]: [[typed("ok"), typed("go on with the CSV"), fromAgent(CHIEF, "The user says yes.")]],
+  });
+  assert.equal(await userSaid(bb, CHIEF, "yep"), true);
+  // An older whole message, or a word inside a longer one, is not the answer to what was last asked.
+  assert.equal(await userSaid(bb, SESSION, "ok"), false);
+  assert.equal(await userSaid(bb, CHIEF, "Fix"), false);
+  // A session reads the chief's latest message once the chief's message reached it.
+  assert.equal(await userSaid(bb, SESSION, "Yep"), true);
+});
+
+test("what the user typed in every thread after a moment is listed oldest first, with no plugin text and no thread bb left unchanged since", async () => {
+  const at = (createdAt: number, text: string) => ({ ...typed(text), createdAt });
+  const kv = new Map<string, unknown>();
+  const timelines: Record<string, unknown[]> = {
+    [CHIEF]: [at(5, "Before the moment"), at(20, CHIEF_FIRST_PROMPT), at(20, CHIEF_FIRST_PROMPT.replace("visor_chief_tasks", "chief_tasks")), at(25, "what about shop 2990"), fromAgent(SESSION, "SHOP-2727 is merged")], // name-check: stored text
+    [SESSION]: [at(19, `/standup ${ROUTINE_MARK}`), at(21, "/run-task SHOP-2727 start it"), at(22, `${NOTICE_LABEL}\nCarry out step 1 of SHOP-2727`), at(30, "go again")],
+    thr_archived: [at(15, "Merge it for SHOP-2733")],
+  };
+  // The old thread's timeline is never read.
+  const listed: Record<string, { id: string; title: string | null; titleFallback: string | null; updatedAt: number }[]> = {
+    open: [
+      { id: CHIEF, title: "Chief", titleFallback: null, updatedAt: 40 },
+      { id: SESSION, title: null, titleFallback: "Fix SHOP-2727", updatedAt: 40 },
+      { id: "thr_old", title: "Old", titleFallback: null, updatedAt: 9 },
+    ],
+    archived: [{ id: "thr_archived", title: "Archived", titleFallback: null, updatedAt: 16 }],
+  };
+  const bb = {
+    storage: { kv: { get: async (key: string) => kv.get(key), set: async (key: string, value: unknown) => void kv.set(key, value) } },
+    sdk: {
+      threads: {
+        list: async ({ archived, includeHidden, limit, offset }: { archived: boolean; includeHidden: boolean; limit: number; offset: number }) => {
+          assert.equal(includeHidden, true);
+          return listed[archived ? "archived" : "open"]!.slice(offset, offset + limit);
+        },
+        timeline: async ({ threadId }: { threadId: string }) => {
+          const rows = timelines[threadId];
+          if (!rows) throw new Error(`${threadId} was read`);
+          return { rows, timelinePage: { olderCursor: null } };
+        },
+      },
+    },
+  } as unknown as BbPluginApi;
+  await wordsKeeper(bb)(SESSION, "/run-task SHOP-2727 start it");
+  assert.deepEqual(await typedEverywhere(bb, 10), [
+    { at: 15, text: "Merge it for SHOP-2733", threadId: "thr_archived", title: "Archived" },
+    { at: 25, text: "what about shop 2990", threadId: CHIEF, title: "Chief" },
+    { at: 30, text: "go again", threadId: SESSION, title: "Fix SHOP-2727" },
+  ]);
+});
+
+test("the chief's reply to a notice bb leaves out of the timeline is not part of its talk with the user", async () => {
+  const typedIn = (turnId: string | null, text: string) => ({ ...typed(text), turnId });
+  const reply = (turnId: string, text: string) => ({ kind: "conversation", role: "assistant", turnId, text });
+  // bb's rows of the chief: the user's first prompt has no turn, and the agent-only notice of turn t2 has no row.
+  const bb = pagedBb({
+    [CHIEF]: [[typedIn(null, "Where do things stand?"), reply("t1", "Two tasks wait on you."), reply("t2", "Accepted the report."), typedIn("t3", "Thanks"), reply("t3", "Noted.")]],
+  });
+  assert.deepEqual(
+    (await lastTalk(bb, CHIEF, 10)).map((line) => line.text),
+    ["Where do things stand?", "Two tasks wait on you.", "Thanks", "Noted."],
+  );
+});

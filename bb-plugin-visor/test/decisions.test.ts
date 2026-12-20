@@ -1,0 +1,186 @@
+// The decision record as a session and the user reach it: visor_decisions searches what the user decided,
+// and chief_overrule takes back a decision the chief took in the user's place. bb is the SDK's fake host.
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+
+import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
+import plugin from "../server.js";
+import { workHost } from "./support/host.js";
+
+const TASK = "thr_task";
+const QUESTION = "Should the export run every night or every hour?";
+
+const record = (fields: Partial<DecisionRecord> & Pick<DecisionRecord, "id" | "question" | "choice">) => ({
+  at: 1_000,
+  threadId: TASK,
+  task: "Nightly export",
+  kind: "question",
+  options: ["Every night", "Every hour"],
+  ...fields,
+});
+
+async function host(t: TestContext, stored: Record<string, unknown>) {
+  const sent: string[] = [];
+  const sentTo: { threadId: string; text: string }[] = [];
+  const pushed: { title: string; body: string; threadId?: string }[] = [];
+  const rows: unknown[] = [];
+  const { bb, harness } = workHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => {
+          const text = input.map((part) => part.text).join("");
+          sent.push(text);
+          sentTo.push({ threadId, text });
+        },
+        timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
+      projects: { list: async () => [] },
+      plugins: {
+        callRpc: async ({ pluginId, method, input }: { pluginId: string; method: string; input: { title: string; body: string } }) => {
+          assert.deepEqual([pluginId, method], ["push-notifications", "notifications.send"]);
+          pushed.push(input);
+          return { ok: true, channels: ["mobile"] };
+        },
+      },
+    } as never,
+  });
+  for (const [key, value] of Object.entries(stored)) await bb.storage.kv.set(key, value);
+  await plugin(bb);
+  const search = async (given: Record<string, unknown>) => {
+    const result = await harness.callAgentTool("visor_decisions", given, { threadId: TASK });
+    assert.equal(typeof result, "string");
+    return result as string;
+  };
+  const recordsNow = async () => (await harness.callRpc("records_all", null)) as DecisionRecord[];
+  const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
+  const userWrites = (text: string) => void rows.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: Date.now() });
+  return { bb, harness, search, recordsNow, taskNow, sent, sentTo, pushed, userWrites };
+}
+
+test("visor_decisions finds the user's decisions that match, best match first, and leaves out a taken-back one", async (t) => {
+  const { search } = await host(t, {
+    records: [
+      record({ id: "r1", at: 1_000, question: QUESTION, choice: "Every night", note: "Partners read it in the morning." }),
+      record({ id: "r2", at: 2_000, question: "Should the export run at night?", options: ["Yes", "No"], choice: "Yes" }),
+      record({ id: "r3", at: 3_000, question: QUESTION, choice: "Every hour", by: "chief", overruled: true }),
+      record({ id: "r4", at: 4_000, task: "Land button", question: "Which colour is the Land button?", options: ["Green", "Blue"], choice: "Green" }),
+    ],
+  });
+  const found = JSON.parse(await search({ query: "how often does the export run, every night or every hour?" })) as Record<string, unknown>[];
+  assert.deepEqual(found.map((each) => each.id), ["r1", "r2"]);
+  assert.deepEqual(found[0], {
+    id: "r1",
+    date: "1970-01-01",
+    task: "Nightly export",
+    kind: "question",
+    question: QUESTION,
+    options: ["Every night", "Every hour"],
+    choice: "Every night",
+    note: "Partners read it in the morning.",
+    by: "user",
+    reversible: null,
+  });
+});
+
+test("visor_decisions keeps to the kind and the limit it is given", async (t) => {
+  const { search } = await host(t, {
+    records: [
+      record({ id: "r1", at: 1_000, question: QUESTION, choice: "Every night" }),
+      record({ id: "r2", at: 2_000, kind: "plan", question: QUESTION, choice: "Approved" }),
+      record({ id: "r3", at: 3_000, question: QUESTION, choice: "Every hour" }),
+    ],
+  });
+  const ids = async (given: Record<string, unknown>) => (JSON.parse(await search({ query: QUESTION, ...given })) as { id: string }[]).map((each) => each.id);
+  assert.deepEqual(await ids({ kind: "plan" }), ["r2"]);
+  assert.deepEqual(await ids({ limit: 1 }), ["r3"]);
+});
+
+test("visor_decisions says the question is new when nothing matches", async (t) => {
+  const { search } = await host(t, { records: [record({ id: "r1", question: QUESTION, choice: "Every night" })] });
+  assert.match(await search({ query: "Which colour is the Land button?" }), /No earlier decision matches/);
+});
+
+test("chief_overrule takes back the chief's answer: the question waits on the user again and the session is told", async (t) => {
+  const asked = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: true, status: "answered", answeredBy: "chief", choice: 1, askedAt: 900, answeredAt: 1_000 };
+  const { harness, recordsNow, taskNow, sent } = await host(t, {
+    [`task:${TASK}`]: taskSchema.parse({ decisions: [asked] }),
+    records: [record({ id: "r1", question: QUESTION, choice: "Every hour", by: "chief", reason: "Precedent r0.", item: "question:q1" })],
+  });
+  assert.deepEqual(await harness.callRpc("chief_overrule", { recordId: "r1" }), { ok: true });
+  assert.equal((await recordsNow()).find((each) => each.id === "r1")?.overruled, true);
+  const reopened = (await taskNow()).decisions[0];
+  assert.equal(reopened?.status, "waiting");
+  assert.equal(reopened?.answeredBy, null);
+  assert.equal(reopened?.choice, null);
+  assert.ok(sent.some((text) => text.includes(`I take back the chief's decision: ${QUESTION}`)), sent.join("\n"));
+});
+
+test("chief_overrule refuses a decision the user took, and changes nothing", async (t) => {
+  const { harness, recordsNow } = await host(t, { records: [record({ id: "r1", question: QUESTION, choice: "Every night" })] });
+  await assert.rejects(harness.callRpc("chief_overrule", { recordId: "r1" }), /not a decision of the chief/);
+  assert.equal((await recordsNow())[0]?.overruled, false);
+});
+
+test("the record copies what the kv value held into the plugin database and keeps the kv value", async (t) => {
+  const held = [record({ id: "r1", at: 1_000, question: QUESTION, choice: "Every night" }), record({ id: "r2", at: 2_000, question: "Which colour?", choice: "Green" })];
+  const { bb, recordsNow } = await host(t, { records: held });
+  assert.deepEqual((await recordsNow()).map((each) => each.id), ["r2", "r1"]);
+  const rows = bb.storage.database().prepare("SELECT id, at, thread_id AS threadId, kind FROM decision_records ORDER BY at").all();
+  assert.deepEqual(rows, [
+    { id: "r1", at: 1_000, threadId: TASK, kind: "question" },
+    { id: "r2", at: 2_000, threadId: TASK, kind: "question" },
+  ]);
+  assert.equal(((await bb.storage.kv.get<unknown[]>("records")) ?? []).length, 2);
+});
+
+test("a decision added past the kv value's 256KB limit is kept and found", async (t) => {
+  const note = "x".repeat(1_000);
+  const held = Array.from({ length: 200 }, (_, index) => record({ id: `r${index}`, at: index, question: `Old question ${index}?`, choice: "Yes", note }));
+  const { harness, search, recordsNow } = await host(t, { records: held });
+  const added = [{ at: 1_000_000, task: "Nightly export", kind: "question", question: QUESTION, options: ["Every night", "Every hour"], choice: "Every hour", note: "y".repeat(40_000) }];
+  assert.deepEqual(await harness.runCli(["record-import", JSON.stringify(added)]), { exitCode: 0, stdout: "Added 1 of 1.", stderr: "" });
+  const all = await recordsNow();
+  assert.equal(all.length, 201);
+  assert.ok(Buffer.byteLength(JSON.stringify(all)) > 256 * 1024);
+  const found = JSON.parse(await search({ query: QUESTION })) as { choice: string }[];
+  assert.equal(found[0]?.choice, "Every hour");
+});
+
+test("a decision the record fails to save still lands, and reaches the chief and the phone once with what was lost", async (t) => {
+  const asked = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: true, status: "waiting", askedAt: 900 };
+  const { bb, harness, recordsNow, taskNow, sentTo, pushed } = await host(t, {
+    chief: { threadId: "thr_chief" },
+    [`task:${TASK}`]: taskSchema.parse({ decisions: [asked] }),
+  });
+  await recordsNow();
+  bb.storage.database().exec("DROP TABLE decision_records");
+  await harness.callRpc("decision_answer", { threadId: TASK, id: "q1", choice: 0, note: null });
+  assert.equal((await taskNow()).decisions[0]?.status, "answered");
+  const faults = sentTo.filter((each) => each.threadId === "thr_chief" && each.text.includes("The decision record did not save on task"));
+  assert.equal(faults.length, 1, sentTo.map((each) => each.text).join("\n"));
+  assert.match(faults[0]!.text, new RegExp(`${QUESTION.replace(/\?/g, "\\?")} -> Every night`));
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0]?.title, "Decision record not saved");
+  assert.match(pushed[0]!.body, /no such table: decision_records/);
+});
+
+test("a take-back of the chief's answer that the record fails still lands the user's answer, and reaches the chief and the phone", async (t) => {
+  const asked = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: true, status: "answered", answeredBy: "chief", choice: 1, askedAt: 900, answeredAt: 1_000 };
+  const { bb, harness, recordsNow, taskNow, sentTo, pushed, userWrites } = await host(t, {
+    chief: { threadId: "thr_chief" },
+    [`task:${TASK}`]: taskSchema.parse({ decisions: [asked] }),
+  });
+  await recordsNow();
+  userWrites("Every night, please");
+  bb.storage.database().exec("DROP TABLE decision_records");
+  const said = await harness.callAgentTool("visor_question", { id: "q1", answer: { quote: "Every night, please", choice: 0, note: null } }, { threadId: TASK });
+  assert.equal(typeof said, "string", JSON.stringify(said));
+  const answered = (await taskNow()).decisions[0];
+  assert.deepEqual([answered?.answeredBy, answered?.choice], ["user", 0]);
+  assert.ok(sentTo.some((each) => each.threadId === "thr_chief" && each.text.includes(`The chief's answer stands, not taken back: ${QUESTION}`)), sentTo.map((each) => each.text).join("\n"));
+  assert.equal(pushed.length, 2);
+});

@@ -1,0 +1,157 @@
+{
+ "kind": "change",
+ "landing": "main",
+ "tier": {
+  "level": "light",
+  "why": "one repo that a revert undoes"
+ },
+ "steps": [
+  {
+   "title": "Add the Messages page with the people list: add from a workspace search, set a role, remove, kept in the plugin's storage",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "done",
+   "check": "Tests prove add, role change and removal and that an author is labelled from the stored list; a fast ui-gallery capture of the new messages surface at phone and laptop width, opened and read.",
+   "note": null,
+   "proof": "test/slack.test.ts 36/36 (add, role change, remove, refusal, author labelled 'Sam (back-end dev)' from the stored list), 861/861 changed tests, bin/check green; bin/ui-gallery --fast messages task: 425 captures, 0 failures, stamped; opened phone and desktop captures of the list, the add search, empty and failed states. Commit 97e25247.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "List the conversations bb received, newest first, with a waits-on-you filter and a quiet count on the rail icon",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "done",
+   "check": "Tests prove the list holds open tasks' and the chief's conversations, newest first, and that waits-on-you counts only a last post not yours; a gallery capture shows the list and the badge.",
+   "note": null,
+   "proof": "test/slack.test.ts 37/37: open task's and chief's threads listed newest first, a chief record kept as a bare kind still reads, waits clears when the user writes last; 862/862 changed tests and bin/check green. Fast gallery (21 captures, 0 failures) shows the list, amber waits marks and the filter at 1440 and 390; full gallery on a practice bb shows the Messages rail icon with a count of 4. Commit 4aa77d98.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Open a conversation read live from Slack, authors labelled, with Add for a stranger",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "done",
+   "check": "A test proves the labels and the Add press; on this laptop a probe reads one real conversation through the host and prints its post count and author labels, no text.",
+   "note": null,
+   "proof": "test/slack.test.ts 39/39: slack_thread reads a listed conversation through the host stub, labels the user, a stranger (Add offered) and a bot (no Add), names mentions and links, relabels the stranger after Add, and refuses an unlisted thread; 864/864 changed tests, bin/check green; fast gallery 31 captures, 0 failures, opened conversation and stranger Add seen at 1440 and 390. The live probe on this laptop was refused by the hook (no session uses the Slack token); the live read is proven on the running bb in step 6. Commit 1afa6713.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Write from the page: through the task that holds the conversation, else in your name with replies reaching the chief, and new DMs",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "done",
+   "check": "Tests prove a task's conversation sends through its task and a chief's one or a new DM sends with no task and counts its replies for the chief; nothing sends without two presses.",
+   "note": null,
+   "proof": "test/slack.test.ts 42/42: slack_write into a chief's channel thread posts as the user, clears its wait, and a plain reply then counts (ThreadUserWrote) and reaches the chief, no task (red with the wroteIn line removed); a new DM opens only on the send, lists with the chief and its reply reaches the chief; refusals for an unknown thread, both or neither place, empty text and Slack off; task conversations send through outgoing_write (existing tests). 867/867 changed tests, bin/check green; fast gallery 37 captures, 0 failures, first press armed with no send for a reply and a new DM, seen at 1440 and 390. Commit 574d371c.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Add the @ tag for people in bb's composer, with the session's hidden text and how to draft",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "done",
+   "check": "Tests prove the search order (people list, then workspace) and the hidden text: Slack id, name, role or not in the list, tasks with a conversation, no message text; the chief's instructions say to file a tagged request with its task.",
+   "note": null,
+   "proof": "test/slack.test.ts 45/45 through the registered mention provider: empty @ offers the people list alone, a typed name the list's matches then the workspace's ('am' gives Sam (QA) then Amara, not in the people list); resolve gives Slack id, handle and real name, role or 'not in the people list', the open task holding a conversation with them (by the note's author ids), how to draft with visor_propose_message, that the chief cannot draft, and none of the thread's text; no one offered where Slack is off; CHIEF_INSTRUCTIONS tell the chief to pass a tagged request to its task with chief_tell. Full suite 899/899, bin/check green. Commit d332ab53. The pill in bb's real composer is seen in step 6.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Prove the page and the tag on the running bb, on the laptop and the phone, with your presses for one real send",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "waiting",
+   "check": "Screenshots of the page, an opened conversation and the people list at laptop and phone width; a tag in a task's message gives a draft to a colleague; one message you send on two presses reaches Slack.",
+   "note": "Your @-tag message and one real send",
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": true,
+   "since": 1796244868924,
+   "afterLanding": true
+  }
+ ],
+ "land": {
+  "state": "landed",
+  "tries": 3,
+  "detail": null,
+  "commits": [
+   {
+    "repo": ".config",
+    "commit": "082068d04962ebb62c3cfb36458096407f0f9416",
+    "base": "6be13ecd202be701c444987fb7b1a41f430a2b81"
+   }
+  ],
+  "ranBy": null,
+  "at": 1796244813543
+ },
+ "opened": [],
+ "built": {
+  "kind": "built",
+  "version": 1,
+  "status": "approved",
+  "by": "chief",
+  "note": null,
+  "ahead": [
+   ".config"
+  ],
+  "after": [
+   "Prove the page and the tag on the running bb, on the laptop and the phone, with your presses for one real send"
+  ],
+  "drifts": [],
+  "ran": [],
+  "body": {
+   "outcome": "You read, answer and start Slack conversations on a Messages page on bb's rail, keep your people list there, and tag a colleague with @ so a session knows exactly who you mean.",
+   "changes": [
+    {
+     "text": "A Messages page on bb's rail lists the Slack conversations bb received, newest first, with a Waits on you filter and a quiet count on its icon.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "A press opens a conversation, read whole from Slack at that moment, each author labelled from your people list, with Add for a stranger.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "You answer from the page on two presses: through the task that holds the conversation, else in your name with replies reaching the chief; New DM writes to any colleague.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "The people list moves from the settings file to the plugin's storage, and you add, change and remove people on the page.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "Typing @ in bb's message box offers your people list, then the workspace; the tag tells the session the Slack id, role and tasks with that person, and never any message text.",
+     "repo": "dotfiles"
+    }
+   ],
+   "tryIt": [],
+   "visible": false,
+   "doneWhen": [],
+   "drifts": [],
+   "checks": [],
+   "media": [],
+   "notDone": [],
+   "reviewedBy": []
+  }
+ }
+}

@@ -1,0 +1,622 @@
+// The sessions domain: how each session runs, and what moves a resting one.
+// - The model and the reasoning level each kind of session runs on, from the plugin's sessions setting
+//   (runAs, startedAs). The chief runs as its own kind; a task runs as its kind when it answers, and as its
+//   tier when it changes a repo, light until it has one. A kind the setting does not name keeps what bb gives
+//   it. A model or effort the user picks for a thread in bb, or names for a task the chief starts, wins over the setting.
+// - Resets: a full context is cleared, and the task's record is the session's memory.
+// - Send-on: a resting session whose move decides nothing is sent on (sendOn).
+// - Waits: a step that waits on another thread, or a wait tied with visor_wait, ends once that thread's state ends it
+//   (read/waits.ts), read when that state changes: its task written, its thread resting, closed or deleted.
+// - The user's stop holds a task, and their next word releases it.
+// - A turn the machine's sleep cut is resumed once after a full wake (sleep-cut.ts).
+// - A new task starts under the chief, running /run-task with its ask (startTask).
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
+import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
+import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
+import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
+import { readSetting } from "../../read/setting.js";
+import { sessionKindOf } from "../../read/tier.js";
+import { createBackgroundWatch } from "./background.js";
+export { BACKGROUND_WAIT_MS } from "./background.js";
+export { createNow } from "./now.js";
+import { createSleepCuts } from "./sleep-cut.js";
+import { restartForToolNames } from "./tool-names.js";
+
+/** Where bb starts a new thread, in the words of its spawn field. */
+export type SpawnEnvironment = Parameters<BbPluginApi["sdk"]["threads"]["spawn"]>[0]["environment"];
+
+/**
+ * A task to start: its bb project, its kind and tier from its first moment, where it runs, its ask after /run-task, and
+ * the model or effort the user named for it, if any.
+ */
+export interface TaskStart {
+  projectId: string;
+  kind: TaskKind;
+  tier: Tier | null;
+  environment: SpawnEnvironment;
+  ask: string;
+  named?: SessionRun;
+}
+
+/** What a session runs on, in the words of bb's spawn and update fields. */
+const runSchema = z.object({ model: z.string().min(1).optional(), reasoningLevel: z.string().min(1).optional() }).strict();
+export type SessionRun = z.infer<typeof runSchema>;
+
+export const sessionsSchema = z
+  .object({ chief: runSchema, light: runSchema, medium: runSchema, heavy: runSchema, answer: runSchema })
+  .partial()
+  .strict();
+export type Sessions = z.infer<typeof sessionsSchema>;
+export type SessionKind = keyof Sessions;
+
+/**
+ * The sessions setting, read; a value that cannot be read is an error, never a silent default. A key it no longer
+ * reads is dropped and handed to ignored, which tells the user.
+ */
+export function readSessions(text: string, ignored: (unknown: readonly string[]) => void): Sessions {
+  try {
+    const read = readSetting(text, sessionsSchema);
+    ignored(read.unknown);
+    return read.value;
+  } catch (cause) {
+    throw new Error(
+      `The visor plugin's sessions setting cannot be read (${messageOf(cause).split("\n")[0]}). \`bb plugin config visor\` shows it, and settings/README.md says its shape.`,
+    );
+  }
+}
+
+/** The move the plugin last sent a task's session on with: it sends each one once. */
+export const sentOnKey = (threadId: string) => `sent-on:${threadId}`;
+
+/** The waits the plugin sent a task's session to check with sendOnce, by key: it sends each one once. */
+const sentOnceKey = (threadId: string) => `sent-once:${threadId}`;
+
+/**
+ * Whether a session rests on background work of its own: a command or an agent it started that still runs.
+ * Claude Code starts the session's next turn when that work ends, so a session that waits on it is neither
+ * sent on nor brought to the chief. A bb terminal does not count: its API does not tell a command that runs in it
+ * from one that waits on the user's input.
+ */
+export async function waitsOnBackground(bb: BbPluginApi, threadId: string): Promise<boolean> {
+  const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
+  return (thread?.activity.activeBackgroundCommandCount ?? 0) + (thread?.activity.activeBackgroundAgentCount ?? 0) > 0;
+}
+
+/** Where the plugin keeps the values it last put a thread on. */
+export const runKey = (threadId: string) => `run:${threadId}`;
+
+/** Where the plugin marks a thread started on a model or effort the user named: runAs never moves it. */
+const namedKey = (threadId: string) => `run-named:${threadId}`;
+
+/** Record the values the plugin started a thread on, so a later pick in bb tells from them. */
+async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | undefined): Promise<void> {
+  if (run && (run.model || run.reasoningLevel)) await bb.storage.kv.set(runKey(threadId), run);
+}
+
+/** What startTask reads and writes beside bb. */
+export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
+
+/** Start a task under the chief, on its kind's model and effort, and answer its thread. */
+export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, ask, named }: TaskStart): Promise<string> {
+  const prompt = `${TASK_COMMAND} ${ask}`;
+  const run = (await deps.sessions())[sessionKindOf({ kind, tier })];
+  // A spawn's values set the first turn only, and later turns take the last turn's: the user's next pick in bb carries on.
+  const child = await bb.sdk.threads.spawn({
+    ...run,
+    ...named,
+    projectId,
+    permissionMode: await deps.modeOf(projectId),
+    parentThreadId: deps.chiefId() ?? undefined,
+    // bb wakes the chief only when the child fails, is interrupted or blocks on a card; the plugin wakes it when it can act (wakeFor).
+    parentNotifications: "stuck",
+    environment,
+    prompt,
+  });
+  if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);
+  else await recordRun(bb, child.id, run);
+  // The kind and the tier are the task's from its first moment: the session's visor_begin keeps them.
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier }));
+  // The ask is the plugin's wording, though bb shows it as the user's first message.
+  await deps.keepWords(child.id, prompt);
+  return child.id;
+}
+
+/** Two runs name the same model and effort. */
+export function sameRun(a: SessionRun, b: SessionRun): boolean {
+  return a.model === b.model && a.reasoningLevel === b.reasoningLevel;
+}
+
+/** A thread's next turn runs on a run's values: each value the run names is the turn's. */
+export function runsOn(next: { model: string; reasoningLevel: string }, run: SessionRun): boolean {
+  return (!run.model || run.model === next.model) && (!run.reasoningLevel || run.reasoningLevel === next.reasoningLevel);
+}
+
+/** How many of the user's last messages a reset keeps for the next context. */
+const LAST_WORDS = 3;
+/**
+ * How many of the last messages of the chief's talk with the user its reset keeps. A reset on 2026-12-10
+ * lost a talk of 4 (a question, its answer, a follow-up, its answer): this keeps that and one exchange more.
+ */
+const LAST_TALK = 6;
+
+export interface SessionsDeps {
+  /** The host: whether the machine is fully awake, for a turn its sleep cut. */
+  host: HostClient;
+  /** The plugin's settings: the sessions setting and the reset thresholds (the settings domain). */
+  settings(): Promise<{ sessions: string; resetAt: number; chiefResetTokens: number }>;
+  /** Tell the user of keys a JSON setting holds that the plugin no longer reads (the settings domain). */
+  ignored(name: string, unknown: readonly string[]): void;
+  notice: Kernel["notice"];
+  readTask(threadId: string): Promise<Task | null>;
+  updateTask(threadId: string, change: (task: Task) => Task): Promise<Task>;
+  /** The threads of the open tasks (the tasks domain). */
+  openThreads(): Promise<string[]>;
+  /** Tell the user's channels when a thread's move changed (the tasks domain). */
+  notify(threadId: string): void;
+  /** Drop what the context domain handed a thread, after its context was cleared. */
+  forget(threadId: string): Promise<void>;
+  /** The chief's thread (the chief domain), or null before it loads. */
+  chiefId(): string | null;
+  /** Keep the last messages of the chief's talk with the user for its next context (the chief domain). */
+  keepChiefTalk(talk: TalkLine[]): Promise<void>;
+  /** A thread a wait is on, as bb lists it now, and its task (the tasks domain). */
+  waitTarget(threadId: string): Promise<WaitTarget>;
+  /** Wake the chief for a thread's move (the chief domain); true when it was woken. */
+  wakeChief(threadId: string): Promise<boolean>;
+  /** Send the chief a notice about a task (the chief domain); it throws while there is no chief to tell. */
+  notifyChief(threadId: string, content: Notice): Promise<void>;
+  /** Refuse a message bb is about to send when the rule says so (the kernel). */
+  refuseSends(rule: SendRule): void;
+  /** Run a stopped landing again once the fix it waited on landed (the landing domain). */
+  landAfterFix(threadId: string): Promise<void>;
+  /** The permission mode a bb project's threads run in (the settings domain). */
+  modeOf(projectId: string): Promise<PermissionMode>;
+  keepWords: Kernel["keepWords"];
+}
+
+/** Where a move's message ends a sentence. */
+const SENTENCE_END = /(?<=\.)\s+/;
+/** A move's message as the notice that sends a session on: its first sentence the title, the rest the next move. */
+function sentOn(message: string): Notice {
+  const [first = message, ...rest] = message.split(SENTENCE_END);
+  return { title: first.replace(/\.$/, ""), ...(rest.length > 0 ? { next: rest.join(" ") } : {}) };
+}
+
+/** bb's runtime failure on a thread whose workspace setup failed: a message to it starts a new setup, never a turn. */
+const PROVISIONING = "provisioning";
+/** The environment status under which bb's status message says why the setup failed and how to recover it. */
+const ENVIRONMENT_ERROR = "error";
+
+/** A thread as the setup's failure reads it. */
+type SetupThread = { id: string; environmentId: string | null; runtime?: object };
+/** An environment's status message: bb 0.51 sends it, and the SDK's type does not name it yet. */
+type EnvironmentMessage = { status: string; statusMessage?: string | null };
+
+/** Whether bb could not set up a thread's workspace. bb 0.51 sends runtime.failure, and the SDK's type does not name it yet. */
+const setupFailedOn = (thread: SetupThread): boolean => (thread.runtime as { failure?: string | null } | undefined)?.failure === PROVISIONING;
+
+export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
+  const { notice, readTask, updateTask } = deps;
+  createSleepCuts(bb, deps);
+
+  /** The sessions setting, read. */
+  async function read(): Promise<Sessions> {
+    return readSessions((await deps.settings()).sessions, (unknown) => deps.ignored("sessions", unknown));
+  }
+  /** Record the values the plugin started a thread on, so a later pick in bb tells from them. */
+  async function startedAs(threadId: string, run: SessionRun | undefined): Promise<void> {
+    return recordRun(bb, threadId, run);
+  }
+  /**
+   * Put a thread on a kind's model and effort from its next turn, when they differ from what the plugin
+   * last put it on. A thread whose next turn runs on other values than those holds a pick the user made
+   * in bb, and keeps it.
+   */
+  async function runAs(threadId: string, kind: SessionKind): Promise<void> {
+    const run = (await read())[kind];
+    if (!run || !(run.model || run.reasoningLevel)) return;
+    if (await bb.storage.kv.get<boolean>(namedKey(threadId))) return;
+    const put = await bb.storage.kv.get<SessionRun>(runKey(threadId));
+    if (put) {
+      if (sameRun(put, run)) return;
+      const next = await bb.sdk.threads.defaultExecutionOptions({ threadId });
+      if (next && !runsOn(next, put)) return;
+    }
+    await bb.sdk.threads.update({ threadId, ...run });
+    await bb.storage.kv.set(runKey(threadId), run);
+  }
+
+  // ── Resets: the task's record is the memory, so a full context is cleared ──
+
+  const resetKey = (threadId: string) => `reset:${threadId}`;
+  /** Set once a task's build reset was asked: a task gets one, when its plan first comes into force. */
+  const buildResetKey = (threadId: string) => `build-reset:${threadId}`;
+
+  /**
+   * A change task's build starts in a fresh context: mark its reset asked, so the end of this turn clears
+   * the context and sends it on from visor_show. True when asked now; false when resets are off or the task
+   * had its build reset already.
+   */
+  async function askBuildReset(threadId: string): Promise<boolean> {
+    if (await bb.storage.kv.get<boolean>(buildResetKey(threadId))) return false;
+    if (!(await askReset(threadId))) return false;
+    await bb.storage.kv.set(buildResetKey(threadId), true);
+    return true;
+  }
+  /**
+   * Mark a session's reset asked inside its turn, so the end of this turn clears its context. False when resets
+   * are off.
+   */
+  async function askReset(threadId: string): Promise<boolean> {
+    const { resetAt } = await deps.settings();
+    if (!resetAt || resetAt <= 0) return false;
+    await bb.storage.kv.set(resetKey(threadId), "asked");
+    return true;
+  }
+  /** When the plugin asked a session for its notes before a reset. */
+  const askedAtKey = (threadId: string) => `reset-asked-at:${threadId}`;
+  /** What the plugin's ask for notes before a reset holds: the titled ask and the older labelled one both hold it. */
+  const RESET_MARK = "context is cleared at the end of this turn";
+
+  /**
+   * At a turn's end: when the context is past the threshold (for the chief, also
+   * past its token ceiling), ask the session
+   * for its notes; at the end of the turn that ask started, clear the context. A
+   * message queued before the ask runs its turn first, and that turn's end clears nothing. Whoever
+   * holds the move then sends the next message, and the session starts from
+   * visor_show. The chief keeps notes of the user's words the same way; its next
+   * context holds them in its instructions, and it waits for its next wake.
+   */
+  async function considerReset(threadId: string, working = false): Promise<void> {
+    const { resetAt, chiefResetTokens } = await deps.settings();
+    if (!resetAt || resetAt <= 0) return;
+    const isChief = threadId === deps.chiefId();
+    if (!isChief && !(await readTask(threadId))) return;
+    const asked = (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked";
+    // While the session works, it is only told; its context is cleared when its turn ends.
+    if (working && (asked || isChief)) return;
+    // A clear starts a fresh provider conversation: a command or an agent the session started would end into the
+    // old one. The clear waits for it, at the end of the turn its result starts.
+    if (asked && (await waitsOnBackground(bb, threadId))) return;
+    if (asked) {
+      // An ask sent as a message clears at the end of its own turn, never before it reached the session. A build
+      // reset asks inside the turn.
+      const askedAt = await bb.storage.kv.get<number>(askedAtKey(threadId));
+      if (askedAt !== undefined && !(await reachedWith(bb, threadId, askedAt, RESET_MARK))) return;
+      // The notes hold what the session chose to keep; the user's last words are kept as they wrote them,
+      // read before the clear so they never depend on what a clear leaves in the timeline.
+      // The chief keeps the last messages of its talk with the user as well, its replies with them, before
+      // the clear, so the first turn of its new context holds them.
+      const lastWords = isChief ? [] : (await typedSince(bb, threadId, 0)).slice(-LAST_WORDS);
+      if (isChief) await deps.keepChiefTalk(await lastTalk(bb, threadId, LAST_TALK));
+      // bb refuses the clear while a message queued behind the ask starts its turn: the reset stays asked,
+      // and the end of that turn clears.
+      await bb.sdk.threads.clearContext({ threadId });
+      await bb.storage.kv.set(resetKey(threadId), "");
+      await bb.storage.kv.delete(askedAtKey(threadId));
+      if (isChief) return;
+      await deps.forget(threadId);
+      const task = await updateTask(threadId, (current) => ({ ...current, resets: current.resets + 1, lastWords }));
+      // A session reset in the middle of its own work goes on by itself. One that had handed
+      // something over waits, as before, for whoever holds the move.
+      const next = moveOf(task, { working: false, pending: false });
+      if (next.action) {
+        await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
+        await notice(threadId, {
+          title: "Your context was cleared to keep it small, and the task goes on",
+          lines: [`Call ${code("visor_show")} first: it holds the task and your notes.`],
+          next: next.action.message,
+        });
+      }
+      return;
+    }
+    // A held task is asked for its notes after the user's word resumes it: asking now would send it on.
+    if (!isChief && (await readTask(threadId))?.hold) return;
+    const { usage } = await bb.sdk.threads.context({ threadId });
+    if (!usage || usage.modelContextWindow <= 0) return;
+    const share = Math.round((usage.usedTokens / usage.modelContextWindow) * 100);
+    const pastCeiling = isChief && chiefResetTokens > 0 && usage.usedTokens >= chiefResetTokens;
+    if (share < resetAt && !pastCeiling) return;
+    await bb.storage.kv.set(askedAtKey(threadId), Date.now());
+    await bb.storage.kv.set(resetKey(threadId), "asked");
+    const title = `Your ${RESET_MARK}`;
+    await notice(
+      threadId,
+      isChief
+        ? {
+            title,
+            lines: [
+              `It holds ${Math.round(usage.usedTokens / 1000)}k tokens, ${share}% of its window.`,
+              `The tasks, the decision record, your notes and the last messages of your talk with the user stay. Add with ${code("visor_chief_carry_over")} the short-lived state none of them holds and you would need, each with its end, and drop by number a note that no longer holds.`,
+            ],
+            next: "Do nothing else, and end your turn with one line.",
+          }
+        : {
+            title,
+            lines: [
+              `It is ${share}% full, and the task goes on in a fresh one.`,
+              `The task's record keeps the intent, the plan, the steps with their proof and every decision. Save only what it does not hold and you would need: ${code("visor_carry_over")}, in short notes.`,
+            ],
+            next: working
+              ? `Finish the step you are on and record it with ${code("visor_step")}. Then save the notes, start nothing new, and end your turn with one line: you are sent on again right after.`
+              : "Do nothing else, and end your turn with one line.",
+          },
+      { mode: working ? "steer-if-active" : "queue-if-active" },
+    );
+  }
+  bb.events.on("thread.idle", ({ thread }) => {
+    void (async () => {
+      // The plugin's own stop (its restart for the tools' new names) is no stop press of the user's, and the restart
+      // sends the session on itself: a move sent now starts a turn before bb confirms the stop, which then fails.
+      if (ownStops.delete(thread.id)) {
+        deps.notify(thread.id);
+        return;
+      }
+      await holdOwnStop(thread.id);
+      await considerReset(thread.id);
+      // The chief is woken only when it can act, and never for a move the plugin just sent.
+      if (!(await sendOn(thread.id))) {
+        await deps.wakeChief(thread.id).catch((cause) => bb.log.warn(`the chief is not woken for ${thread.id}: ${String(cause)}`));
+      }
+      await settleWaiters(thread.id);
+      deps.notify(thread.id);
+    })().catch((cause) => bb.log.warn(`idle work not done for ${thread.id}: ${String(cause)}`));
+  });
+  for (const event of ["thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => {
+      void settleWaiters(thread.id).catch((cause) => bb.log.warn(`waits not woken for ${thread.id}: ${String(cause)}`));
+    });
+  }
+
+  /** The threads the plugin stopped itself, until bb says each rests. */
+  const ownStops = new Set<string>();
+  /** Restart once each open task's session in a turn, for the tools' new names (tool-names.ts). */
+  const restartForNewNames = (threadIds: readonly string[]) =>
+    restartForToolNames(bb, threadIds, {
+      ownStop: (threadId) => (ownStops.add(threadId), () => void ownStops.delete(threadId)),
+      notice: deps.notice,
+      notifyChief: deps.notifyChief,
+    });
+
+  /** The user's stop press in a task's thread holds the task, as the chief's stop does: the plugin sends it on no more. */
+  async function holdOwnStop(threadId: string): Promise<void> {
+    const task = await readTask(threadId);
+    if (!task || task.hold || !(await stoppedLast(bb, threadId))) return;
+    await updateTask(threadId, (latest) =>
+      latest.hold ? latest : { ...latest, hold: { how: HoldHow.stopped, by: "user", why: "You stopped it in its thread.", at: Date.now(), resumes: "user", quote: null } },
+    );
+  }
+
+  /**
+   * A held task resumes once a message reaches it that is not the chief's own: the user's, or the plugin's on their press.
+   * A deferred one resumes on the user's own message alone: a notice or another thread's message never ends a deferral.
+   */
+  async function resumeOnWord(threadId: string): Promise<void> {
+    const task = await readTask(threadId);
+    if (!task?.hold) return;
+    const since = task.hold.at;
+    const reached = isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, deps.chiefId());
+    if (!reached) return;
+    const released = task.hold;
+    await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));
+  }
+  bb.events.on("thread.active", ({ thread }) => {
+    void resumeOnWord(thread.id).catch((cause) => bb.log.warn(`hold not released for ${thread.id}: ${String(cause)}`));
+  });
+
+  /**
+   * Keep a task's record of a failed workspace setup in step with bb's thread: the failure is recorded, and told to
+   * the chief once, with bb's reason; a thread no longer failed clears it. True while the setup has failed.
+   * A notice that does not reach the chief leaves the record untold, so the next read tells the chief again.
+   */
+  async function syncSetup(thread: SetupThread, error: string | null): Promise<boolean> {
+    const task = await readTask(thread.id);
+    if (!task) return false;
+    if (!setupFailedOn(thread)) {
+      if (task.setupFailed) await updateTask(thread.id, (latest) => ({ ...latest, setupFailed: null }));
+      return false;
+    }
+    if (task.setupFailed?.told) return true;
+    const environment: EnvironmentMessage | null = thread.environmentId ? await bb.sdk.environments.get({ environmentId: thread.environmentId }) : null;
+    const reason = (environment?.status === ENVIRONMENT_ERROR ? environment.statusMessage : null) || error || "bb gave no reason.";
+    // The write claims the notice, so two reads at once tell the chief once.
+    let claimed = false;
+    await updateTask(thread.id, (latest) =>
+      latest.setupFailed?.told ? latest : ((claimed = true), { ...latest, setupFailed: { reason, at: latest.setupFailed?.at ?? Date.now(), told: true } }),
+    );
+    if (!claimed) return true;
+    try {
+      await deps.notifyChief(thread.id, {
+        title: "bb could not set up this task's workspace",
+        lines: [`bb's full account: ${code(`bb thread log ${thread.id}`)}${thread.environmentId ? ` and ${code(`bb environment get ${thread.environmentId}`)}` : ""}.`],
+        data: { intro: "bb's reason", lines: [reason] },
+        next: "The plugin sends the task nothing, and bb refuses your messages to it, until a turn starts on it. Bring it to the user: recovering a workspace is their act.",
+      });
+    } catch (cause) {
+      await updateTask(thread.id, (latest) => (latest.setupFailed ? { ...latest, setupFailed: { ...latest.setupFailed, told: false } } : latest));
+      throw cause;
+    }
+    return true;
+  }
+  bb.events.on("thread.failed", ({ thread, error }) => {
+    void syncSetup(thread, error)
+      .then((failed) => failed && deps.notify(thread.id))
+      .catch((cause) => bb.log.warn(`setup failure not recorded for ${thread.id}: ${String(cause)}`));
+  });
+  // A message from the chief or the plugin to a task whose setup failed would only start a new setup that fails.
+  // A message with no sender thread and no plugin goes: the user's own, typed or pressed, or their words the chief
+  // passes on, as it may follow a recovery. visor_chief_decide refuses such a task by itself.
+  deps.refuseSends(async ({ thread, senderThreadId, originPluginId }) => {
+    if (!setupFailedOn(thread) || (senderThreadId === null && originPluginId === null)) return null;
+    return (await readTask(thread.id)) ? SETUP_REFUSAL : null;
+  });
+
+  /**
+   * Send a resting session on when its move only sends it on and decides
+   * nothing: the next step, the report, a plan, the pull request draft, failing
+   * checks, a review. Each move is sent once: a session that stops on the same
+   * move again stopped for a reason, and the move stays with the user.
+   */
+  async function sendOn(threadId: string): Promise<boolean> {
+    if (deps.chiefId() === threadId) return false;
+    const thread = await bb.sdk.threads.get({ threadId });
+    if (thread.archivedAt || isWorking(thread)) return false;
+    if (await syncSetup(thread, null)) return false;
+    if ((await bb.storage.kv.get<string>(resetKey(threadId))) === "asked") return false;
+    if (await waitsOnBackground(bb, threadId)) return false;
+    const task = await readTask(threadId);
+    if (!task) return false;
+    const next = moveOf(task, { working: false, pending: false });
+    if (next.group !== "needs-you" || !next.action) return false;
+    if (alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next)) return false;
+    await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
+    bb.realtime.publish(CHIEF_CHANGED, {});
+    await notice(threadId, sentOn(next.action.message));
+    return true;
+  }
+
+  /**
+   * Send a resting session a notice once per key: a wait that only the session can check, such as checks that
+   * waited on someone outside past an hour. A session that works or is held is not sent it, nor one that waits on its
+   * background work unless the notice is about that work.
+   */
+  async function sendOnce(threadId: string, key: string, content: Notice, { despiteBackground = false } = {}): Promise<boolean> {
+    if (deps.chiefId() === threadId) return false;
+    const thread = await bb.sdk.threads.get({ threadId });
+    if (thread.archivedAt || isWorking(thread)) return false;
+    if (await syncSetup(thread, null)) return false;
+    if ((await bb.storage.kv.get<string>(resetKey(threadId))) === "asked") return false;
+    if (!despiteBackground && (await waitsOnBackground(bb, threadId))) return false;
+    const task = await readTask(threadId);
+    if (!task || task.hold) return false;
+    const sent = (await bb.storage.kv.get<string[]>(sentOnceKey(threadId))) ?? [];
+    if (sent.includes(key)) return false;
+    await bb.storage.kv.set(sentOnceKey(threadId), [...sent, key]);
+    await notice(threadId, content);
+    return true;
+  }
+
+  const watchBackground = createBackgroundWatch(bb, { openThreads: deps.openThreads, readTask, chiefId: deps.chiefId, notifyChief: deps.notifyChief, sendOnce });
+
+  /** A move changed while the session rests: the plugin sends the session on, or else wakes the chief. */
+  async function moved(threadId: string): Promise<void> {
+    if (!(await sendOn(threadId))) await deps.wakeChief(threadId);
+  }
+  /** Forget the move the session was last sent on, so the same move later is sent again. */
+  async function forgetSent(threadId: string): Promise<void> {
+    await bb.storage.kv.set(sentOnKey(threadId), "");
+  }
+
+  /** The move the plugin last sent each task's session on, by thread. */
+  async function sentMoves(): Promise<Record<string, string>> {
+    const ids = await deps.openThreads();
+    const sent = await Promise.all(ids.map(async (id) => [id, (await bb.storage.kv.get<string>(sentOnKey(id))) ?? ""] as const));
+    return Object.fromEntries(sent.filter(([, text]) => text !== ""));
+  }
+
+  /**
+   * End each wait of a task that its target's state ends, and tell the session: a waiting step goes back to todo,
+   * a wait tied with visor_wait is dropped. A step's wait on a ticket ends on the task's tickets as last read. A
+   * held task keeps its waits until its hold is released. What ended is decided inside the task's write, so two
+   * settles at once tell the session once.
+   */
+  async function settle(waiterId: string): Promise<void> {
+    const task = await readTask(waiterId);
+    if (!task || task.hold) return;
+    const targets = new Map<string, WaitTarget>();
+    for (const on of waitedOn(task)) targets.set(on, await deps.waitTarget(on));
+    const name = (on: string, given: string | null) => `${given ?? UNNAMED_WAIT} (${code(on)})`;
+    const threadEnd = (step: Task["steps"][number]) => {
+      const target = step.state === "waiting" && step.waitsOn ? targets.get(step.waitsOn) : undefined;
+      return target ? readWaitEnd(waitOfStep(target), target) : null;
+    };
+    const waitEnd = (wait: Task["waits"][number]) => {
+      const target = targets.get(wait.on);
+      return target ? readWaitEnd(wait, target) : null;
+    };
+    // A task none of whose waits ended is not written: a write moves its On you and the chief's queue.
+    const anyStepEnds = task.steps.some((step) => threadEnd(step) || readTicketWaitEnd(step, task.tickets));
+    if (!anyStepEnds && !task.waits.some((wait) => waitEnd(wait))) return;
+    // on: the thread whose output tells what happened, or null for a ticket's status. landed: its target landed.
+    const ended: { on: string | null; step: boolean; landed: boolean; line: string }[] = [];
+    const settled = await updateTask(waiterId, (latest) => {
+      if (latest.hold) return latest;
+      ended.length = 0;
+      const steps = latest.steps.map((step, index) => {
+        const how = threadEnd(step);
+        const ticket = readTicketWaitEnd(step, latest.tickets);
+        if (how && step.waitsOn) ended.push({ on: step.waitsOn, step: true, landed: false, line: `Step ${index + 1} waited on ${name(step.waitsOn, step.waitsOnName)}, which ${how}.` });
+        else if (ticket && step.waitsOnTicket) ended.push({ on: null, step: true, landed: false, line: `Step ${index + 1} waited until ${ticketUntilText(step.waitsOnTicket)}: ${ticket}.` });
+        else return step;
+        return { ...step, ...NO_WAIT, state: "todo" as const };
+      });
+      const waits = latest.waits.filter((wait) => {
+        const how = waitEnd(wait);
+        const target = targets.get(wait.on)?.task;
+        if (how) ended.push({ on: wait.on, step: false, landed: target ? hasLanded(target) : false, line: `You waited on ${name(wait.on, wait.onName)} until ${untilText(wait)}, to ${wait.reason}: it ${how}.` });
+        return !how;
+      });
+      return ended.length === 0 ? latest : { ...latest, steps, waits };
+    });
+    if (ended.length === 0) return;
+    await forgetSent(waiterId);
+    // A stopped landing tied to a fix lands again by itself once every fix it waited on landed. The landing is what the
+    // session held back, so the session is not sent on: it stays at rest while the landing runs in its worktree.
+    if (landingStopped(settled) && settled.waits.length === 0 && ended.every((each) => each.landed)) return deps.landAfterFix(waiterId);
+    const ons = [...new Set(ended.flatMap((each) => (each.on ? [each.on] : [])))];
+    const then = [
+      ...(ended.some((each) => each.step) ? ["carry each step on with visor_step"] : []),
+      ...(ended.some((each) => !each.step) ? ["do what you held back, or say why it no longer holds"] : []),
+    ].join(", and ");
+    await notice(waiterId, {
+      title: ended.length === 1 ? "A wait of yours ended" : "Waits of yours ended",
+      lines: ended.map((each) => each.line),
+      next: ons.length > 0 ? `Read what it did with ${ons.map((on) => code(`bb thread output ${on}`)).join(" and ")}. Then ${then}.` : `${then[0]!.toUpperCase()}${then.slice(1)}.`,
+    });
+  }
+
+  /** A task's landing, its steps or its hold changed: settle its own waits, and each open task that waits on it. */
+  async function taskChanged(threadId: string): Promise<void> {
+    await settle(threadId);
+    await settleWaiters(threadId);
+  }
+
+  /** A thread's state changed: settle each open task that waits on it. */
+  async function settleWaiters(targetId: string): Promise<void> {
+    for (const threadId of await deps.openThreads()) {
+      if (threadId === targetId) continue;
+      const task = await readTask(threadId);
+      if (task && waitedOn(task).has(targetId)) await settle(threadId);
+    }
+  }
+
+  /** Settle each of these tasks once: a target's change that came while the plugin was not loaded sent no event. */
+  async function settleAll(threadIds: readonly string[]): Promise<void> {
+    for (const threadId of threadIds) {
+      await settle(threadId).catch((cause) => bb.log.warn(`waits not read at load for ${threadId}: ${String(cause)}`));
+    }
+  }
+  // A session that works for a long stretch never reaches a turn's end: look at it once a minute while it runs.
+  const lookedAt = new Map<string, number>();
+  bb.events.on("experimental_thread.events", ({ thread }) => {
+    if (thread.status !== "active") return;
+    const now = Date.now();
+    if (now - (lookedAt.get(thread.id) ?? 0) < 60_000) return;
+    lookedAt.set(thread.id, now);
+    void considerReset(thread.id, true).catch((cause) => bb.log.warn(`reset not asked for ${thread.id}: ${String(cause)}`));
+  });
+
+  /**
+   * Send on each of these threads with a move the plugin missed while it was not loaded (a reload, a send that
+   * threw): the chief no longer presses one, and a resting session would otherwise wait on nobody.
+   */
+  async function sendMissed(threadIds: readonly string[]): Promise<void> {
+    for (const threadId of threadIds) {
+      await sendOn(threadId).catch((cause) => bb.log.warn(`not sent on at load for ${threadId}: ${String(cause)}`));
+    }
+  }
+
+  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+}

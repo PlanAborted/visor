@@ -1,0 +1,472 @@
+// The visor plugin's backend. It keeps each thread's task (its steps, its
+// decisions, its artifacts, its pull requests), gives sessions the tools they
+// report through, and carries out what the user decides in the panes.
+//
+// Sessions draft; the user decides; the plugin acts. A session cannot push,
+// open or merge through it: those run only from the panes' calls.
+//
+// This file only composes (docs/adr/0001-domain-modules.md): it creates the kernel and each domain, and
+// serves the rpc contract, the tools per thread and the bb visor command line from what the domains return.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { hostClient, rpcContract, sleepAware } from "./model/index.js";
+import { createContext } from "./domains/context/index.js";
+import { createSettings } from "./domains/settings/index.js";
+import { createRepos } from "./domains/repos/index.js";
+import { createTickets } from "./domains/tickets/index.js";
+import { accountsOf, createDecisions, gateHeld } from "./domains/decisions/index.js";
+import { createTasks, SESSION_INSTRUCTIONS } from "./domains/tasks/index.js";
+import { createIntent } from "./domains/intent/index.js";
+import { createPlan } from "./domains/plan/index.js";
+import { createBuild } from "./domains/build/index.js";
+import { createLanding } from "./domains/landing/index.js";
+import { createMainHealth } from "./domains/mainhealth/index.js";
+import { createRanks } from "./domains/ranks/index.js";
+import { createPulls } from "./domains/pulls/index.js";
+import { createReviews, REVIEW_TOOLS } from "./domains/reviews/index.js";
+import { createNow, createSessions } from "./domains/sessions/index.js";
+import { createShow } from "./domains/show/index.js";
+import { createChief, gitHeld, setupHeld, type Chief } from "./domains/chief/index.js";
+import { createDeferrals } from "./domains/deferrals/index.js";
+import { createActs, onThreadHost } from "./domains/acts/index.js";
+import { createGoals } from "./domains/goals/index.js";
+import { createFlow } from "./domains/flow/index.js";
+import { createOverview } from "./domains/overview/index.js";
+import { createSlack } from "./domains/slack/index.js";
+import { createKernel, registerCli, serveRpc, type Notice } from "./kernel/index.js";
+
+export { rpcContract };
+
+export default async function plugin(bb: BbPluginApi) {
+  const host = sleepAware(hostClient(bb));
+  // Who takes a decision, how the plugin speaks to a session, and the log of outward acts (kernel/).
+  const kernel = createKernel(bb);
+  const { said, outward, tell, notice } = kernel;
+  const settings = createSettings(bb, { folderOf: (projectId) => context.folderOf(projectId) });
+  const context = createContext(bb, {
+    host,
+    contextFiles: async () => (await settings.get()).contextFiles,
+    onSettingsChange: settings.onChange,
+    ignored: settings.ignored,
+    readTask: (threadId) => readTask(threadId),
+    isReviewing: (threadId) => reviews.isReviewing(threadId),
+    placeOf: (threadId) => placeOf(threadId),
+    // A setting that cannot be read is told to the user by the settings domain, and reads as no crunch: the checks run.
+    inCrunch: (threadId) =>
+      settings.projectOf(threadId).then(
+        (project) => project?.crunch === true,
+        (cause) => {
+          bb.log.warn(`crunch mode not read for ${threadId}: ${String(cause)}`);
+          return false;
+        },
+      ),
+  });
+  const { loginFor, ghFor, projectOf, modeOf } = settings;
+  const { handContext, missingContext, brokenNow } = context;
+
+  let chief: Chief | null = null;
+  /** Tell the chief about a task; throws when no chief is there to tell. */
+  const notifyChief = async (threadId: string, content: Notice): Promise<void> => {
+    if (!chief?.id()) throw new Error("There is no chief yet to tell.");
+    await chief.notify(threadId, content);
+  };
+  // Each thread's task, the index, the tools a session moves its task with, and what notifies the user (domains/tasks/).
+  const tasks = createTasks(bb, {
+    projectOf,
+    projectAt: (folder) => settings.projectAt(folder),
+    // The repos domain is made below: visor_begin reads it only once a session calls it.
+    checkoutOf: (threadId) => repos.checkoutOf(threadId),
+    inCheckout: (threadId) => repos.inCheckout(threadId),
+    // The decisions domain is made below: a mechanic task's finish reads it only once a session calls a tool.
+    runningGoes: (task) => decisions.runningGoes(task),
+    runAs: (threadId, kind) => runAs(threadId, kind),
+    chief: () => chief,
+    chiefState: async () => (chief ? { ...(await chief.state()), sent: await sentMoves() } : null),
+    handContext,
+    missingContext,
+    brokenNow,
+    // The tickets domain is made below: a step's change reads it only once a session or the user changes a step.
+    mirrorSteps: (threadId) => tickets.mirrorSteps(threadId),
+    finishCards: (threadId) => tickets.finishCards(threadId),
+    notifyChief,
+    takeStale: (threadId) => tickets.takeStale(threadId),
+    // The landing domain is made below: a Defer press stops a landing only once the plugin runs.
+    stopLanding: (threadId) => landing.stopForHold(threadId),
+    tickets: (threadId, task) => tickets.startTickets(threadId, task),
+    workLeft: (threadId, task) => repos.workLeft(threadId, task),
+    tell,
+    notice,
+    isReviewing: (threadId) => reviews.isReviewing(threadId),
+    waitsOnBackground: (threadId) => sessions.waitsOnBackground(threadId),
+    // The deferrals domain is made below: the notifier reads it only once a task's On you is looked at.
+    isDeferred: (threadId) => deferrals.isDeferred(threadId),
+    // The sessions domain is made below: a task's first write that can end a wait comes once the plugin runs.
+    waitFactsChanged: (threadId) => sessions.taskChanged(threadId),
+    // The ranks and deferrals domains are made below: a task's write reaches them only after the plugin loaded.
+    changed: (threadId) => {
+      void ranks.republish();
+      if (threadId) void deferrals.outgrow(threadId);
+    },
+  });
+  const { readTask, updateTask, requireTask, interviewOf, updateInterview, openThreads, notifier, propose } = tasks;
+  // Where a task's repos are: the thread's own, the linked worktrees, and the diff of each, from the worktree or once finished from main (domains/repos/).
+  const repos = createRepos(bb, { host, readTask, updateTask, allThreads: tasks.allThreads, ghFor });
+  const { placeOf, reposOf, aheadOf } = repos;
+  // A task's tickets: read, taken, moved forward, and the QA plan posted once all merged (domains/tickets/).
+  const tickets = createTickets(bb, {
+    host,
+    projectOf,
+    ticketStatuses: async () => (await settings.get()).ticketStatuses,
+    hostOf: async (threadId) => (await bb.sdk.threads.storageLocation({ threadId })).hostId,
+    readTask,
+    openThreads,
+    updateTask,
+    requireTask,
+    outward,
+    notice,
+    chief: () => chief,
+    titleOf: async (threadId) => (await bb.sdk.threads.get({ threadId })).title ?? "",
+    retitle: async (threadId, title) => void (await bb.sdk.threads.update({ threadId, title })),
+  });
+  const { refreshTickets, moveTickets, afterMerge, statusesToMoveTo } = tickets;
+  // The questions put to the user, their answers, a Go's command, and the decision record (domains/decisions/).
+  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), workAccounts: accountsOf(bb, host) });
+  const { records, remember } = decisions;
+  // An act the user's typed words asked for, run with no press and read back (domains/acts/).
+  const acts = createActs(bb, { outward, readTask, ...onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook) });
+  // The interview that finds a task's intent, and the user's answers and yes in the Intent tab (domains/intent/).
+  const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, remember, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
+  // A task's plan and the tier it gives the task (domains/plan/).
+  const plan = createPlan(bb, {
+    said,
+    tell,
+    missingContext,
+    wordsRefusalFor: context.wordsRefusalFor,
+    readTask,
+    updateTask,
+    requireTask,
+    propose,
+    remember,
+    askBuildReset: (threadId) => sessions.askBuildReset(threadId),
+    namesIn: (threadId, names) => repos.namesIn(threadId, names),
+    describeCard: tickets.describeCard,
+    mirrorSteps: tickets.mirrorSteps,
+  });
+  // What a change task hands over, what an answer task answers, and each project's check (domains/build/).
+  const build = createBuild(bb, {
+    host,
+    said,
+    tell,
+    notice,
+    openThreads,
+    readTask,
+    updateTask,
+    requireTask,
+    propose,
+    closeTask: tasks.closeTask,
+    switchToChange: tasks.switchToChange,
+    remember,
+    reposOf,
+    aheadOf,
+    projectAt: (folder) => settings.projectAt(folder),
+    // The sessions domain is made below: a press starts a task only once the plugin runs.
+    startTask: (start) => sessions.startTask(start),
+  });
+  const { repoChecks, onAccepted } = build;
+
+  // An accepted task lands on main, and a finished task closes by itself (domains/landing/).
+  // Its thread.idle handler runs before the sessions' one: handlers of one event run in the order they were registered.
+  const landing = createLanding(bb, {
+    runningGoes: decisions.runningGoes,
+    host,
+    said,
+    outward,
+    notice,
+    readTask,
+    updateTask,
+    requireTask,
+    openThreads,
+    closeTask: tasks.closeTask,
+    finishCards: tickets.finishCards,
+    repoChecks,
+    onAccepted,
+    // The sessions domain is made below: a landing sends a session on only once the plugin runs.
+    moved: (threadId) => sessions.moved(threadId),
+    waitsOnBackground: (threadId) => sessions.waitsOnBackground(threadId),
+    notifyChief,
+    chiefLanded: async (threadId) => chief?.landed(threadId),
+  });
+  // The model and effort each session runs on, the resets, the send-on and the waits woken (domains/sessions/).
+  // Its thread.idle and thread.archived handlers run after the landing and the repos ones: handlers of one event run in the order they were registered.
+  const sessions = createSessions(bb, {
+    host,
+    settings: () => settings.get(),
+    ignored: settings.ignored,
+    notice,
+    readTask,
+    updateTask,
+    openThreads,
+    notify: (threadId) => notifier.schedule(threadId),
+    forget: (threadId) => context.forget(threadId),
+    chiefId: () => chief?.id() ?? null,
+    keepChiefTalk: async (talk) => chief?.keepTalk(talk),
+    waitTarget: tasks.waitTargetOf,
+    wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
+    notifyChief,
+    refuseSends: kernel.refuseSends,
+    landAfterFix: (threadId) => landing.landAfterFix(threadId),
+    modeOf,
+    keepWords: kernel.keepWords,
+  });
+  const { runAs, startedAs, sentMoves } = sessions;
+
+  // A task's pull requests, the replies to their reviews, and the schedule that reads them (domains/pulls/).
+  const pulls = createPulls(bb, {
+    host,
+    outward,
+    tell,
+    readTask,
+    updateTask,
+    requireTask,
+    propose,
+    openThreads,
+    remember,
+    reposOf,
+    loginFor,
+    projectAt: (folder) => settings.projectAt(folder),
+    ghFor,
+    refreshTickets,
+    moveTickets,
+    afterMerge,
+    statusesToMoveTo,
+    closeFinished: landing.closeFinished,
+    moved: sessions.moved,
+    sendOnce: sessions.sendOnce,
+    forgetSent: sessions.forgetSent,
+  });
+
+  // A colleague's pull request: the requests read on a schedule, the review drafted and submitted (domains/reviews/).
+  const reviews = createReviews(bb, {
+    hostId: context.localHostId,
+    sources: async () => (await settings.get()).reviewSources,
+    chiefId: () => chief?.id() ?? null,
+    missingContext: (threadId) => missingContext(threadId),
+    outward,
+    modeOf,
+    records: () => records.all(),
+    keepWords: kernel.keepWords,
+  });
+  // The threads the user set aside until a date, from a thread's right-click menu (domains/deferrals/).
+  const deferrals = createDeferrals(bb, {
+    readTask,
+    notify: (threadId) => notifier.schedule(threadId),
+    wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
+    forgetWake: async (threadId) => chief?.forgetWake(threadId),
+    chiefId: () => chief?.id() ?? null,
+  });
+  // The one order of open tasks, which the chief sets and the user moves (domains/ranks/).
+  // Whether main itself passes each repo's main check, and which open task fixes it (domains/mainhealth/).
+  const mainHealth = createMainHealth(bb, { host, readTask, openThreads, reposOf, projectAt: (folder) => settings.projectAt(folder), chiefId: () => chief?.id() ?? null, changed: () => void ranks.republish() });
+  const ranks = createRanks(bb, { readTask, openThreads, chiefId: () => chief?.id() ?? null, mainWaits: () => mainHealth.waits(), host, heavySuite: async () => (await settings.tools()).heavySuite, reposOf, changed: () => void chief?.enforceCap(), notifyChief: async (about, notice) => (about ? chief?.notify(about, notice) : chief?.inbox(notice)) });
+  // The slot read's 20-second clock also watches each resting session's background work (domains/sessions/background.ts).
+  ranks.watchSlots(sessions.watchBackground);
+  // Each project's goal for its current phase, which the chief ranks work against (domains/goals/).
+  const goals = createGoals(bb);
+  // Where each project's task time went over the last 14 days, for the chief's picture (domains/flow/).
+  const flow = createFlow(bb, { host, readTask, allThreads: tasks.allThreads });
+  // What the Overview page reads past the tasks: main's health, the slots and the usage limits (domains/overview/).
+  const overview = createOverview(bb, {
+    mains: () => mainHealth.all(),
+    slots: () => ranks.lastSlots(),
+    flow: async () => (await flow.read()).projects,
+    readTask,
+    allThreads: tasks.allThreads,
+    openThreads,
+  });
+  // The link to the user's Slack app, on the laptop whose slack setting turns it on, and the messages sent there (domains/slack/).
+  const slack = createSlack(bb, {
+    host,
+    setting: settings.slack,
+    legacyPeople: settings.legacyPeople,
+    onSettingsChange: settings.onChange,
+    hostId: context.localHostId,
+    chiefId: () => chief?.id() ?? null,
+    // The chief is made below: the link reaches it only once a message counts or the link fails.
+    inbox: async (content) => {
+      if (!chief) throw new Error("There is no chief yet");
+      await chief.inbox(content);
+    },
+    fault: async (text) => {
+      if (!chief) throw new Error("There is no chief yet");
+      await chief.fault(text);
+    },
+    notice,
+    tell,
+    outward,
+    openThreads,
+    readTask,
+    requireTask,
+    updateTask,
+    propose,
+    remember,
+    isDeferred: deferrals.isDeferred,
+  });
+  // What works on each thread the page looks at, folded from its events (domains/sessions/now.ts).
+  const now = createNow(bb);
+  // A show of the screen and the voice, recorded on the Mac, and its result as the user's message (domains/show/).
+  const show = createShow(bb, { host, tell, showing: kernel.showing, openThreads, chiefId: () => chief?.id() ?? null, showTell: async () => (await settings.tools()).showTell });
+  const handlers = {
+    ...tasks.handlers,
+    ...repos.handlers,
+    ...context.handlers,
+    ...tickets.handlers,
+    ...decisions.handlers,
+    ...intent.handlers,
+    ...plan.handlers,
+    ...build.handlers,
+    ...landing.handlers,
+    ...pulls.handlers,
+    ...reviews.handlers,
+    ...deferrals.handlers,
+    ...ranks.handlers,
+    ...slack.handlers,
+    ...overview.handlers,
+    ...now.handlers,
+    ...show.handlers,
+    // A decide bar's Send back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.
+    built_decide: show.withShow(build.handlers.built_decide, "note"),
+    answer_decide: show.withShow(build.handlers.answer_decide, "note"),
+    plan_decide: show.withShow(plan.handlers.plan_decide, "note"),
+    pulls_decide: show.withShow(pulls.handlers.pulls_decide, "note"),
+    replies_decide: show.withShow(pulls.handlers.replies_decide, "note"),
+    outgoing_decide: show.withShow(slack.handlers.outgoing_decide, "note"),
+    intent_answer: show.withShow(intent.handlers.intent_answer, "words"),
+    decision_answer: show.withShow(decisions.handlers.decision_answer, "note"),
+  };
+
+  // The chief: its tools, what it keeps, how it is woken, its pane's handlers, and the tools each thread gets (domains/chief/).
+  const theChief = await createChief({
+    bb,
+    records,
+    stopLanding: (threadId) => landing.stopForHold(threadId),
+    coverCards: (threadId, coveredBy, why) => tickets.finishCards(threadId, { by: coveredBy, why }),
+    cardsBehind: tickets.cardsBehind,
+    readTask,
+    updateTask,
+    openThreads,
+    waitTarget: tasks.waitTargetOf,
+    remember,
+    asSaid: (quote, work) => said.run({ quote }, work),
+    asChief: (reason, work) => said.run({ chief: reason }, work),
+    runAsked: acts.runAsked,
+    holdsSetup: setupHeld(host),
+    sentShow: show.sentResult,
+    showStarted: show.started,
+    holdsGit: gitHeld(host),
+    createRepo: async (repo) => {
+      const hostId = await context.localHostId();
+      await host.call("createRepo", repo, { hostId });
+      return { hostId };
+    },
+    loginFor: (folder) => settings.loginFor(folder),
+    projectAt: (folder) => settings.projectAt(folder),
+    crunchFolders: () => settings.crunchFolders(),
+    handlers,
+    modeOf,
+    sessions: sessions.read,
+    runAs,
+    onSettingsChange: settings.onChange,
+    startedAs,
+    startTask: sessions.startTask,
+    brought: (threadId) => notifier.schedule(threadId),
+    sentMoves,
+    mute: (threadIds) => notifier.mute(threadIds),
+    isDeferred: (threadId) => deferrals.isDeferred(threadId),
+    ranks,
+    mainHealth: () => mainHealth.all(),
+    sessionCap: async () => (await settings.get()).sessionCap,
+    goals,
+    flow: () => flow.read(),
+    session: {
+      tools: [
+        "visor_show",
+        "visor_begin",
+        "visor_ground",
+        "visor_brief",
+        "visor_intent",
+        "visor_step",
+        "visor_wait",
+        "visor_ask",
+        "visor_go",
+        "visor_act",
+        "visor_question",
+        "visor_link_repo",
+        "visor_propose_plan",
+        "visor_report_built",
+        "visor_report_answer",
+        "visor_finish",
+        "visor_propose_pulls",
+        "visor_review_comments",
+        "visor_propose_replies",
+        "visor_propose_message",
+        "visor_checks_wait",
+        "visor_decisions",
+        "visor_reopen",
+        "visor_switch",
+        "visor_carry_over",
+        "visor_context",
+        ...REVIEW_TOOLS,
+      ],
+      instructions: SESSION_INSTRUCTIONS,
+    },
+    always: () => context.always(),
+    keepWords: kernel.keepWords,
+    notice,
+    waitsOnBackground: sessions.waitsOnBackground,
+    askReset: sessions.askReset,
+    refreshPulls: async (threadId) => void (await pulls.refreshPulls(threadId, await requireTask(threadId))),
+  });
+  chief = theChief;
+  theChief.begin();
+
+  serveRpc(bb, rpcContract, { ...handlers, ...theChief.handlers });
+  registerCli(bb, {
+    name: "visor",
+    summary: "Tasks: a thread's steps, decisions, artifacts and pull requests",
+    commands: [
+      ...tasks.commands,
+      ...repos.commands,
+      ...plan.commands,
+      ...build.commands,
+      ...pulls.commands,
+      ...context.commands,
+      ...kernel.commands,
+      ...theChief.commands,
+      ...decisions.commands,
+      ...ranks.commands,
+      ...tickets.commands,
+      ...reviews.commands,
+      ...goals.commands,
+    ],
+  });
+
+  // The ranks heavy-suite reads are written at load, for what changed while the plugin was down.
+  void ranks.republish();
+  // A wait whose target was named while the plugin was not loaded takes its name now.
+  void tasks.nameUnnamedWaits().catch((cause: unknown) => bb.log.warn(`the waits stored with no name not named: ${String(cause)}`));
+  // A chief turn that ended while the plugin was down is handled once the sessions it missed are sent on: a session the
+  // plugin sends on is not the chief's to be woken for.
+  void openThreads()
+    .then(async (threadIds) => {
+      // A session or the chief that ran before the tools took new names restarts once, before any is sent on.
+      const chief = theChief.id();
+      await sessions.restartForNewNames(chief ? [chief, ...threadIds] : threadIds).catch((cause: unknown) =>
+        bb.log.error(`the sessions not restarted for the new tool names: ${String(cause)}`),
+      );
+      // The reads a session waits on start again: its task's record of the wait keeps it from being sent on meanwhile.
+      void tickets.resumeReads(threadIds).catch((cause: unknown) => bb.log.error(`the ticket reads sessions wait on not started again: ${String(cause)}`));
+      await sessions.sendMissed(threadIds);
+      // A wait whose target changed while the plugin was not loaded got no event: it is read once now.
+      await sessions.settleAll(threadIds);
+    })
+    .then(() => theChief.turnEnded("the plugin's start"));
+}

@@ -1,0 +1,92 @@
+// What the app knows of the chief: its thread, and each task's row, which
+// the queue of what waits on the user (read/queue.ts) orders.
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+  experimental_useSidebarThreads as useSidebarThreads,
+  useRealtime,
+  useRpc,
+  type PluginSidebarThread,
+} from "@get-bb/plugin-sdk/app";
+import type { rpcContract } from "../server";
+import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait } from "../model";
+import { moveOf, threadStateOf, type Move } from "../read/move";
+import { shownMoveOf, type Queued } from "../read/queue";
+import { isAside } from "../read/sidebar";
+import { createChiefCache, type ChiefCache } from "./cache";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useSlotWaits } from "./data";
+
+let chiefCache: ChiefCache | null = null;
+
+/** The window's one copy of the chief's state, made on the first read. */
+function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
+  chiefCache ??= createChiefCache(() => rpc.call("chief_get", null));
+  return chiefCache;
+}
+
+/** The chief's state, from the window's one copy: a probe that mounts knows the chief's thread at once once it was read. */
+export function useChief(): ChiefState | null {
+  const cache = chiefCacheOver(useRpc<typeof rpcContract>());
+  const chief = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => cache.read(), [cache]);
+  useRealtime(CHIEF_CHANGED, cache.changed);
+  return chief;
+}
+
+export function useIsChief(threadId: string): boolean {
+  return useChief()?.threadId === threadId;
+}
+
+/** A task's move as the task's list and the Track show it: one the chief's queue leaves to Claude reads as Claude's (shownMoveOf). */
+export function useShownMove(threadId: string, task: Task | null | undefined): Move {
+  const move = useMove(threadId, task);
+  const chief = useChief();
+  const { threads } = useSidebarThreads();
+  const thread = threads.find((each) => each.id === threadId);
+  return useMemo(
+    () =>
+      thread && task
+        ? shownMoveOf({ thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: thread.hasPendingInteraction, status: thread.status }, task, move }, chief)
+        : move,
+    [threadId, thread, task, move, chief],
+  );
+}
+
+export interface TaskRow {
+  thread: PluginSidebarThread;
+  task: Task | undefined;
+  move: Move;
+}
+
+export type QueueItem = Queued<TaskRow>;
+
+export function rowOf(thread: PluginSidebarThread, task: Task | undefined, slotWaits: ReadonlyMap<string, TaskSlotWait>): TaskRow {
+  return {
+    thread,
+    task,
+    move: moveOf(task, threadStateOf(thread, thread.isArchived, slotWaitOf(slotWaits, thread.id))),
+  };
+}
+
+/** Each visible thread as a row, once the tasks are read; a failed read is said, never drawn as threads with no task. */
+export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; retry: () => void } {
+  const { threads } = useSidebarThreads();
+  const { tasks, failed, retry } = useAllTasks();
+  const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
+  const now = useMinute();
+  const slotWaits = useSlotWaits().waits;
+  // A thread set aside asks nothing of the user until its date.
+  const rows = useMemo(
+    () =>
+      tasks === null || deferrals === null
+        ? null
+        : threads
+            .filter((thread) => !thread.isHidden && !thread.isArchived && !isAside(thread, { deferrals, now }))
+            .map((thread) => rowOf(thread, tasks[thread.id], slotWaits)),
+    [threads, tasks, deferrals, now, slotWaits],
+  );
+  const retryAll = useCallback(() => {
+    retry();
+    retryDeferrals();
+  }, [retry, retryDeferrals]);
+  return { rows, failed: failed ?? deferralsFailed, retry: retryAll };
+}

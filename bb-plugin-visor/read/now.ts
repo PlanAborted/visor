@@ -1,0 +1,164 @@
+// What works on a thread right now, folded from its events as bb stores them (`threads.events.list`, `bb thread log
+// --json`). The fold takes one event at a time, so the host keeps one per thread and feeds it each new page of events
+// (domains/sessions/now.ts); nowOf reads what it holds.
+import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task } from "../model/index.js";
+import { hasLanded, progressOf, type Move } from "./move.js";
+
+/** The fields of a stored thread event the fold reads. */
+export interface ThreadEvent {
+  seq: number;
+  type: string;
+  createdAt: number;
+  data?: {
+    item?: {
+      type: string;
+      id: string;
+      text?: string;
+      label?: string;
+      background?: boolean;
+      command?: string;
+      tool?: string;
+      description?: string;
+      taskType?: string;
+      path?: string;
+      parentToolCallId?: string | null;
+      presentation?: { label?: { pending?: string }; title?: string };
+    };
+  };
+}
+type Item = NonNullable<NonNullable<ThreadEvent["data"]>["item"]>;
+
+/** bb's event types the fold reads. */
+export const EventType = {
+  turnStarted: "turn/started",
+  turnCompleted: "turn/completed",
+  itemStarted: "item/started",
+  itemCompleted: "item/completed",
+  backgroundCompleted: "item/backgroundTask/completed",
+  delegationCompleted: "item/delegation/completed",
+} as const;
+/** bb's item types the fold names. */
+const ItemType = { command: "commandExecution", reasoning: "reasoning", message: "agentMessage", delegation: "delegation", tool: "toolCall", background: "backgroundTask" } as const;
+/** bb's task type of a background helper agent, beside a background command. */
+const HELPER_TASK = "local_agent";
+
+/** The most lines kept before the last one: the page shows a few and folds the rest. */
+const EARLIER_KEPT = 12;
+/** A description that is a shell command, not words: it holds what words do not. */
+const LOOKS_LIKE_CODE = /[|;&$<>=]|^\s*(cd|bin\/|npm|bun|node|git|python3?|sed|grep|cat|ls|cp|mkdir|timeout|for|until|while)\b|--\w/;
+
+/** What the fold holds between events: one per thread. */
+export interface Fold {
+  /** The last event folded, so the next read asks only for the events after it. */
+  seq: number;
+  turn: TurnState;
+  /** The last line said and the ones before it, oldest first. */
+  said: SaidLine[];
+  /** What the turn itself runs and the helper agents it waits on, by bb's item id, in the order it started. */
+  inTurn: Map<string, Running>;
+  /** The background work that still runs, by bb's item id. */
+  jobs: Map<string, Running>;
+  /** When the turn last said or did something: it thinks since then, across reasoning items. */
+  quietSince: number;
+}
+
+export function startFold(): Fold {
+  return { seq: 0, turn: TurnState.resting, said: [], inTurn: new Map(), jobs: new Map(), quietSince: 0 };
+}
+
+/** A message's first paragraph, on one line: a report's first sentence says what the rest holds. */
+function firstParagraph(text: string): string {
+  return (text.trim().split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ");
+}
+
+function runningOf(item: Item, since: number): Running {
+  if (item.type === ItemType.command) return { what: RunningWhat.command, label: "Runs a command", code: item.command ?? null, since };
+  if (item.type === ItemType.reasoning) return { what: RunningWhat.thinking, label: "Thinks", code: null, since };
+  if (item.type === ItemType.message) return { what: RunningWhat.writing, label: "Writes its next line", code: null, since };
+  if (item.type === ItemType.delegation) return { what: RunningWhat.helper, label: item.label ?? item.presentation?.title ?? item.description ?? "A helper agent", code: null, since };
+  if (item.type === ItemType.tool) return { what: RunningWhat.tool, label: "Calls a tool", code: item.tool ?? null, since };
+  const said = item.presentation?.label?.pending ?? "Works";
+  const title = item.presentation?.title ?? item.path ?? null;
+  return { what: RunningWhat.other, label: title ? `${said}: ${title}` : said, code: null, since };
+}
+
+function jobOf(item: Item, since: number): Running {
+  const described = (item.description ?? "").trim();
+  if (item.taskType === HELPER_TASK) return { what: RunningWhat.helper, label: described || "A helper agent", code: null, since };
+  return LOOKS_LIKE_CODE.test(described) ? { what: RunningWhat.command, label: "A command", code: described, since } : { what: RunningWhat.command, label: described || "A command", code: null, since };
+}
+
+/** Fold one event, in seq order, into what the fold holds. */
+export function foldEvent(fold: Fold, event: ThreadEvent): void {
+  fold.seq = Math.max(fold.seq, event.seq);
+  const item = event.data?.item;
+  if (event.type === EventType.turnStarted || event.type === EventType.turnCompleted) {
+    fold.turn = event.type === EventType.turnStarted ? TurnState.running : TurnState.resting;
+    fold.inTurn.clear();
+    fold.quietSince = event.createdAt;
+  } else if (event.type === EventType.itemStarted && item) {
+    if (item.type === ItemType.background) fold.jobs.set(item.id, jobOf(item, event.createdAt));
+    // A helper's own commands and reads are the helper's: the turn shows the helper. A helper sent to the background is
+    // its background task's, which bb starts beside it, and bb ends its delegation item with no item/completed.
+    else if (!item.parentToolCallId && !(item.type === ItemType.delegation && item.background)) fold.inTurn.set(item.id, runningOf(item, item.type === ItemType.reasoning ? fold.quietSince : event.createdAt));
+  } else if (event.type === EventType.backgroundCompleted && item) {
+    fold.jobs.delete(item.id);
+    if (fold.turn === TurnState.running) fold.quietSince = event.createdAt;
+  } else if ((event.type === EventType.itemCompleted || event.type === EventType.delegationCompleted) && item && !item.parentToolCallId) {
+    fold.inTurn.delete(item.id);
+    if (item.type !== ItemType.reasoning) fold.quietSince = event.createdAt;
+    if (item.type === ItemType.message && item.text?.trim()) {
+      fold.said.push({ text: firstParagraph(item.text), at: event.createdAt });
+      fold.said.splice(0, Math.max(0, fold.said.length - EARLIER_KEPT - 1));
+    }
+  }
+}
+
+/** Whether the view shows a row that runs, whose time counts in seconds. */
+export function showsRunning(now: Now): boolean {
+  return now.doing !== null || now.jobs.length > 0;
+}
+
+/** What works on the thread, from what the fold holds. */
+export function nowOf(fold: Fold): Now {
+  const inTurn = [...fold.inTurn.values()];
+  const isHelper = (each: Running) => each.what === RunningWhat.helper;
+  // Each helper agent has its own line beside what the session itself does, as background work has.
+  const helpers = inTurn.filter(isHelper);
+  const doing = inTurn.filter((each) => !isHelper(each)).at(-1) ?? null;
+  const saidLast = fold.said.at(-1)?.at === fold.quietSince;
+  const thinks: Running = { what: RunningWhat.thinking, label: "Thinks", code: null, since: fold.quietSince };
+  return {
+    turn: fold.turn,
+    said: fold.said.at(-1) ?? null,
+    // A turn with nothing of its own in flight thinks, unless it waits: on a helper it sent, or on its background work
+    // once its last act was to say a line, as "I continue when they report".
+    doing: fold.turn === TurnState.running ? (doing ?? (helpers.length > 0 || (fold.jobs.size > 0 && saidLast) ? null : thinks)) : null,
+    jobs: [...helpers, ...fold.jobs.values()],
+    earlier: fold.said.slice(0, -1).reverse(),
+  };
+}
+
+/** What worked on the thread at a moment: its events up to then, folded. */
+export function nowAt(events: readonly ThreadEvent[], at: number): Now {
+  const fold = startFold();
+  for (const event of events) {
+    if (event.createdAt > at) break;
+    foldEvent(fold, event);
+  }
+  return nowOf(fold);
+}
+
+/**
+ * How long one command of the turn runs before the sidebar row says so: over 2 minutes since Claude's last line, a
+ * stretch was mostly one command 68% of the time (227 stretches over 118 threads, measured 2026-12-17).
+ */
+export const LONG_COMMAND_MS = 2 * 60_000;
+
+/** A working row's move, told as one command when its turn has run that command for LONG_COMMAND_MS or more. */
+export function longCommandOf(move: Move, task: Task | undefined, now: Now | undefined, at: number): Move {
+  const doing = now?.doing;
+  if (!task || move.group !== "working" || doing?.what !== RunningWhat.command || at - doing.since < LONG_COMMAND_MS) return move;
+  const { next } = progressOf(task.steps, hasLanded(task));
+  return { ...move, text: next ? `Claude runs a command on step ${next.number}` : "Claude runs a command", since: doing.since, timed: null };
+}

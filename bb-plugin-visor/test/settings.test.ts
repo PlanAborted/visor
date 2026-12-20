@@ -1,0 +1,93 @@
+// The projects setting is a check that fails closed: while it cannot give a project's setup,
+// every session there loads no claude.ai connector, and the user is told once per fault.
+// bb is the SDK's fake host, with the settings domain alone, two project folders and a push plugin.
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { CONNECTORS_ENV, createSettings } from "../domains/settings/index.js";
+import { workHost } from "./support/host.js";
+import { CRUNCH_ENV } from "../model/index.js";
+
+const QUIET = "/code/quiet";
+const folders: Record<string, string> = { proj_quiet: QUIET, proj_loud: "/code/loud" };
+const OFF = [[CONNECTORS_ENV, "false"]];
+
+async function host(t: TestContext, projects: string) {
+  const notices: { title: string; body: string }[] = [];
+  const { bb, harness } = workHost(t, {
+    settings: { projects },
+    sdk: {
+      plugins: {
+        callRpc: async ({ pluginId, method, input }: { pluginId: string; method: string; input: { title: string; body: string } }) => {
+          assert.deepEqual([pluginId, method], ["push-notifications", "notifications.send"]);
+          notices.push(input);
+          return { ok: true, channels: ["web"] };
+        },
+      },
+    } as never,
+  });
+  const settings = createSettings(bb, { folderOf: async (projectId) => folders[projectId] });
+  assert.equal(harness.registrations.hooks["message.dispatch"], null, "no session is refused");
+  const env = async (projectId: string | null) => {
+    const resolved = await harness.resolveProviderEnv("claude-code", { threadId: null, projectId, hostId: "host_1" });
+    await new Promise((settled) => setImmediate(settled));
+    return resolved.map(({ name, value }) => [name, value]);
+  };
+  return { env, notices, settings, set: (value: string) => harness.setSettings({ projects: value }) };
+}
+
+test("an unreadable projects setting starts every session with no connector, and tells the user once", async (t) => {
+  const { env, notices } = await host(t, "{ not json");
+  assert.deepEqual(await env("proj_quiet"), OFF);
+  assert.deepEqual(await env("proj_loud"), OFF);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!.title, /Projects setting broken: sessions load no claude\.ai connector/);
+  assert.match(notices[0]!.body, /projects setting is not JSON/);
+});
+
+test("an invalid projects setting starts every session with no connector, and the notice names the bad entry", async (t) => {
+  const { env, notices } = await host(t, JSON.stringify({ [QUIET]: { connectors: "no" } }));
+  assert.deepEqual(await env("proj_loud"), OFF);
+  assert.deepEqual(await env("proj_quiet"), OFF);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!.body, /projects setting is invalid at \/code\/quiet\.connectors: /);
+});
+
+test("a valid projects setting turns off connectors only where a project uses none, and tells nothing", async (t) => {
+  const { env, notices } = await host(t, JSON.stringify({ [QUIET]: { connectors: false } }));
+  assert.deepEqual(await env("proj_quiet"), OFF);
+  assert.deepEqual(await env("proj_loud"), []);
+  // Model listing serves no project, so the setting is not read for it.
+  assert.deepEqual(await env(null), []);
+  assert.deepEqual(notices, []);
+});
+
+test("a setting fixed and broken again tells the user again", async (t) => {
+  const { env, notices, set } = await host(t, "{ not json");
+  await env("proj_loud");
+  await set("{}");
+  assert.deepEqual(await env("proj_loud"), []);
+  await set("{ not json");
+  assert.deepEqual(await env("proj_loud"), OFF);
+  assert.equal(notices.length, 2);
+});
+
+test("a slack setting that still holds the retired people list loads, and the user is told once what it ignores", async (t) => {
+  const notices: { title: string; body: string }[] = [];
+  const { bb } = workHost(t, {
+    settings: { slack: JSON.stringify({ enabled: true, mute: [], people: [{ id: "U0SAM", name: "Sam", role: "dev" }] }) },
+    sdk: { plugins: { callRpc: async ({ input }: { input: { title: string; body: string } }) => (notices.push(input), { ok: true, channels: ["web"] }) } } as never,
+  });
+  const settings = createSettings(bb, { folderOf: async () => undefined });
+  assert.deepEqual(await settings.slack(), { enabled: true, mute: [] });
+  assert.deepEqual(await settings.slack(), { enabled: true, mute: [] });
+  await new Promise((settled) => setImmediate(settled));
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!.body, /slack setting holds keys it no longer reads, and ignores them: people/);
+});
+
+test("a crunch project is listed in crunch mode and its sessions start with BB_CRUNCH=1, and the others are not", async (t) => {
+  const { env, settings } = await host(t, JSON.stringify({ [QUIET]: { crunch: true }, "/code/loud": { crunch: false } }));
+  assert.deepEqual(await settings.crunchFolders(), [QUIET]);
+  assert.deepEqual(await env("proj_quiet"), [[CRUNCH_ENV, "1"]]);
+  assert.deepEqual(await env("proj_loud"), []);
+});

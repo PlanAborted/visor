@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { actorSchema } from "./records.js";
+import { groundingId } from "./grounding.js";
+import { line, MAX_DONE_LINES } from "./line.js";
+
+// ── The interview: what the user means, found before the task is sized ───
+
+/** A branch id: a short slug the session gives, such as who-reads-it. */
+const branchId = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "A branch id is a short slug: lower-case letters, digits and hyphens.");
+
+/** At most this many grounding ids a question, or one of its answers, rests on: the pane draws each under it. */
+export const MAX_RESTS = 6;
+
+/** One row of what a question's answer changes: the answer, and its effect. */
+export const changeRowSchema = z.object({
+  answer: line,
+  effect: line,
+  /** The ids, among its question's rests, of what this answer shows (a mock of it): the pane draws each beside it. */
+  rests: z.array(groundingId).max(MAX_RESTS).default([]),
+  /** Whether this answer is the session's take: the pane marks it, and at most one row of a question is. */
+  isTake: z.boolean().default(false),
+});
+export type ChangeRow = z.infer<typeof changeRowSchema>;
+
+/** At most this many answers to compare: a two-column table stays readable on a phone. Decisions offer at most 3 options. */
+export const MAX_CHANGE_ROWS = 4;
+/** At least this many: a question with one outcome asks nothing. */
+export const MIN_CHANGE_ROWS = 2;
+
+/** One decision of the design tree, as a session maps it. */
+export const mappedBranchSchema = z.object({
+  id: branchId,
+  /** A few words that name the decision, as a list shows it. Null on a branch mapped before titles. */
+  title: line.nullable().default(null),
+  /** The question in plain words, as a reader who knows nothing of the code reads it, drawn above it. Null on a session's own branch, and on one mapped before it. */
+  plain: line.nullable().default(null),
+  /** The question, in one line. The thread may say more. */
+  question: line,
+  /** What the answer decides: why the session asks. Null on a branch mapped before it. */
+  why: line.nullable().default(null),
+  /**
+   * What each answer changes for the product's users or the teams building on it, one row per answer. A sentence on a
+   * branch mapped before the rows. Null on a session's own branch, and on one mapped before it.
+   */
+  changes: z.union([z.array(changeRowSchema).max(MAX_CHANGE_ROWS), line]).nullable().default(null),
+  /** The answer the session recommends: a yes accepts it. */
+  take: line,
+  /** The branches that must be settled before this one can be asked. */
+  dependsOn: z.array(branchId).max(8).default([]),
+  /** The ids of the grounding's facts, consumers or sources a question of the user's rests on; the pane draws them under it. */
+  rests: z.array(groundingId).max(MAX_RESTS).default([]),
+  /** user: a decision, put to the user. session: a fact the session finds in the code, never asked. */
+  whose: z.enum(["user", "session"]).default("user"),
+});
+export type MappedBranch = z.infer<typeof mappedBranchSchema>;
+
+export const branchSchema = mappedBranchSchema.extend({
+  /** open: not settled yet. answered: the user answered it. settled: the code answered it. dropped: the session took it out, and why is the answer. */
+  state: z.enum(["open", "answered", "settled", "dropped"]).default("open"),
+  /** The user's answer in their own words, the fact with where it was read, or why the question was dropped. */
+  answer: z.string().nullable().default(null),
+  /** When the session wrote this question: what the user typed in the thread after it can answer it. */
+  at: z.number().default(0),
+  /** When the session last wrote or kept its take: a take is stale once a prerequisite was settled after it. */
+  takeAt: z.number().nullable().default(null),
+  /** When it was answered, settled or dropped. */
+  settledAt: z.number().nullable().default(null),
+  /** Who answered it: the user, or the chief in their place under their Automatic switch. */
+  answeredBy: actorSchema.nullable().default(null),
+});
+export type Branch = z.infer<typeof branchSchema>;
+
+/** The most branches a task's tree holds: a larger one is split into tasks, each grilled on its own. */
+export const MAX_BRANCHES = 40;
+
+/** The fewest words a criterion's quote holds: fewer match by chance, and empty lines of the ticket around them. */
+export const QUOTE_WORDS = 3;
+
+/** One acceptance criterion as the session restates it in the ask, tied to the ticket sentence it comes from. */
+export const criterionSchema = z.object({
+  /** The criterion in the session's words. */
+  line: line,
+  /** The ticket it comes from. */
+  key: z.string().trim().min(1),
+  quote: z.string().trim().min(2).describe(`The ticket's own words it restates, as the ticket holds them: at least ${QUOTE_WORDS} words.`),
+  /** The fields or things it asks for, such as name, price and tax. */
+  terms: z.array(z.string().trim().min(1)).max(12).default([]),
+});
+export type Criterion = z.infer<typeof criterionSchema>;
+
+/** The intent as the session states it back. */
+export const understandingSchema = z.object({
+  /** What is true for the user when the work is done. Every pane opens on it. */
+  purpose: line,
+  /** How the user judges it done. */
+  done: z.array(line).min(1).max(MAX_DONE_LINES),
+  /** What the user does not want. */
+  notWanted: z.array(line).max(4).default([]),
+  /** Who and what else it touches. */
+  touches: z.array(line).max(4).default([]),
+});
+export type Understanding = z.infer<typeof understandingSchema>;
+
+export const interviewSchema = z.object({
+  /** The ask as the user or the ticket wrote it, word for word. */
+  ask: z.string(),
+  /** The ask is clear: two careful readers would build the same thing. It holds no branch. */
+  asStated: z.boolean().default(false),
+  branches: z.array(branchSchema).default([]),
+  /** The ticket's acceptance criteria as the session restates them, each with the ticket sentence it comes from. */
+  criteria: z.array(criterionSchema).default([]),
+  /** When the ask or the tree last changed: an understanding written before it is out of date, and so is a yes to it. */
+  changedAt: z.number().default(0),
+  /** The intent as the session writes it back, written again after the last answer: one written before stands for nothing. */
+  understanding: understandingSchema.nullable().default(null),
+  /** When the understanding was last written. */
+  statedAt: z.number().nullable().default(null),
+  /** The user's yes to the understanding: their own words, or their press in the Intent tab. */
+  agreed: z.object({ quote: z.string(), at: z.number() }).nullable().default(null),
+});
+export type Interview = z.infer<typeof interviewSchema>;

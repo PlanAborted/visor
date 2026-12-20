@@ -1,0 +1,645 @@
+#!/usr/bin/env bash
+# bb-setup - set bb and its visor plugin up on this laptop, when they are not.
+#
+# A laptop with the bb desktop app keeps it: the app runs and updates its own server. A laptop
+# without it (one the app does not support, or a server with no desktop session) gets bb as a service that starts at
+# login: the version pinned in bb-app, installed with `npm ci` from its lockfile, so
+# every package is the exact one recorded there, checked against its checksum, and nothing moves
+# to a newer version until that lockfile does. bb's own in-app updates are off there.
+#
+# Then, on either: build and install the plugin from this repo, apply the laptop's settings profile
+# (settings, with the private layer's and the laptop's own over it). On a laptop whose own profile names a tailnet
+# node, also put bb on the tailnet for the iPhone. Every step looks first and does nothing when it is already done,
+# so bin/install runs it on every run.
+#
+#   bb-setup              set up what is missing, and bring a pinned bb to the pinned version
+#   bb-setup --settings   also apply the settings profile again, over what the laptop has
+#   bb-setup --check      say what is missing, change nothing
+#
+# It exits 1 when a step failed (a step it stopped on, a setting refused), so its caller can
+# tell. With --check, a step that is only missing is reported and exits 0.
+
+set -uo pipefail
+
+# launchd and a fresh shell lack bb's own command (~/.bb/bin), fnm's Node and Homebrew.
+export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+export GIT_TERMINAL_PROMPT=0
+
+# This repo, wherever it is cloned, and through a link to this script too.
+REPO="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
+PLUGIN="$REPO/bb-plugin-visor"
+# The private layer, when the laptop links one (bin/install --layer): the user's own profile, routines and skills.
+LAYER="$REPO/layer"
+if [ -L "$LAYER" ] && [ ! -e "$LAYER" ]; then
+    echo "bb-setup: the private layer link $LAYER points to nothing ($(readlink "$LAYER")): run bin/install --layer <folder>" >&2
+    exit 1
+fi
+# The laptop's own profile, never committed, when it has one.
+OWN="$REPO/settings/local.json"
+[ -f "$OWN" ] || OWN=""
+SERVER="${BB_SERVER_URL:-http://127.0.0.1:38886}"
+DESKTOP_APP="${BB_DESKTOP_APP:-/Applications/bb.app}"
+PINNED="$HOME/.local/share/bb-app"
+# The pinned bb's login service: a profile can keep the label a laptop's service already has ("pinnedLabel").
+PROFILES=("$REPO/settings/default.json")
+[ -f "$LAYER/profile.json" ] && PROFILES+=("$LAYER/profile.json")
+[ -n "$OWN" ] && PROFILES+=("$OWN")
+LABEL=$(jq -rs 'map(.pinnedLabel // empty) | last // "dev.bb-setup.bb-app"' "${PROFILES[@]}") || { echo "bb-setup: a settings profile cannot be read" >&2; exit 1; }
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+STATE="$HOME/.local/state/bb-app"
+MODE="${1:-}"
+
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+ok() { echo -e "${GREEN}  ✓ $1${NC}"; }
+todo() { echo -e "${YELLOW}  $1${NC}"; }
+
+case "$MODE" in
+    ""|--settings|--check) ;;
+    *) echo "Usage: bb-setup [--settings | --check]"; exit 1 ;;
+esac
+CHECK=false
+[ "$MODE" = "--check" ] && CHECK=true
+
+answers() { curl --silent --output /dev/null --max-time 3 "$SERVER"; }
+
+# 1. This repo's own git hooks (.githooks): one refuses a move of main from a bb session's shell, so only the
+#    visor plugin's landing, the user's Go press and the user's terminal make it.
+if [ "$(git -C "$REPO" config --get core.hooksPath)" = ".githooks" ]; then
+    ok "bb-setup's git hooks are on (the guard on main)"
+elif [ "$CHECK" = true ]; then
+    todo "missing: bb-setup's git hooks (would set core.hooksPath to .githooks in $REPO)"
+else
+    git -C "$REPO" config core.hooksPath .githooks
+    ok "bb-setup's git hooks are now on (the guard on main)"
+fi
+
+# 2. bb itself.
+if [ -d "$DESKTOP_APP" ]; then
+    BB=(bb)
+    if ! answers; then
+        todo "The bb desktop app is installed but not running. Open it, then run $REPO/bin/bb-setup again."
+        exit 1
+    fi
+    ok "bb (the desktop app) answers at $SERVER"
+else
+    BB=("$PINNED/node_modules/.bin/bb")
+    NODE="$HOME/.local/share/fnm/aliases/default/bin/node"
+    [ -x "$NODE" ] || NODE="$(command -v node || true)"
+    if [ -z "$NODE" ]; then
+        todo "No Node: run brew bundle and set fnm's default, then run bb-setup again."
+        exit 1
+    fi
+
+    # Installed means: the lockfile it was installed from is the one in bb-setup.
+    if cmp -s "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.json" && [ -x "${BB[0]}" ]; then
+        ok "bb is installed at the pinned version ($(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json"))"
+        CHANGED=false
+    elif [ "$CHECK" = true ]; then
+        todo "missing: bb at the pinned version (would run npm ci in $PINNED)"
+        exit 0
+    else
+        todo "Installing bb $(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json") from its lockfile..."
+        mkdir -p "$PINNED"
+        # The lockfile is copied last: a failed install is tried again on the next run.
+        cp "$REPO/bb-app/package.json" "$PINNED/package.json"
+        cp "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.install"
+        if (cd "$PINNED" && cp package-lock.install package-lock.json && npm ci --no-audit --no-fund --silent); then
+            rm -f "$PINNED/package-lock.install"
+            ok "Installed bb in $PINNED"
+            CHANGED=true
+        else
+            rm -f "$PINNED/package-lock.json" "$PINNED/package-lock.install"
+            todo "npm ci failed in $PINNED. Run it there by hand to see why."
+            exit 1
+        fi
+    fi
+
+    # The service: bb at login, restarted if it stops, never updating itself.
+    if [ "$CHECK" != true ]; then
+        mkdir -p "$HOME/Library/LaunchAgents" "$STATE"
+        cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>$LABEL</string>
+    <key>ProgramArguments</key><array>
+        <string>$NODE</string>
+        <string>$PINNED/node_modules/bb-app/dist/bb-app.js</string>
+        <string>--no-in-app-updates</string>
+    </array>
+    <key>EnvironmentVariables</key><dict>
+        <key>PATH</key><string>$HOME/.local/bin:$(dirname "$NODE"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>WorkingDirectory</key><string>$HOME</string>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>StandardOutPath</key><string>$STATE/launchd.log</string>
+    <key>StandardErrorPath</key><string>$STATE/launchd.log</string>
+</dict>
+</plist>
+EOF
+        if launchctl print "gui/$(id -u)/$LABEL" &> /dev/null; then
+            # A new version takes effect when the running one is replaced.
+            [ "$CHANGED" = true ] && launchctl kickstart -k "gui/$(id -u)/$LABEL" && ok "Restarted bb on the new version"
+        else
+            launchctl bootstrap "gui/$(id -u)" "$PLIST" && ok "Loaded bb as a login service (log: $STATE/launchd.log)"
+        fi
+        for _ in $(seq 1 30); do answers && break; sleep 2; done
+    fi
+    if ! answers; then
+        todo "bb does not answer at $SERVER yet. See $STATE/launchd.log, then run bb-setup again."
+        exit 1
+    fi
+    ok "bb (the login service) answers at $SERVER"
+
+    # bb's page, patched so its header stays sharp in the iPhone's home-screen app and its fields do not zoom
+    # (bb-app/patch-page.mjs says why). Each install of a pin brings an unpatched page.
+    CHECK_FLAG=""
+    [ "$CHECK" = true ] && CHECK_FLAG=--check
+    if PAGE_SAID=$("$NODE" "$REPO/bb-app/patch-page.mjs" "$PINNED/node_modules/bb-app/app/dist" $CHECK_FLAG 2>&1); then
+        ok "$PAGE_SAID"
+    else
+        todo "$PAGE_SAID"
+    fi
+fi
+
+# The bb command for your own shell. bb links it into a folder on PATH itself; without that,
+# `bb` is found only inside bb's threads.
+if "${BB[@]}" settings cli-command show 2> /dev/null | grep -q "is installed at"; then
+    ok "The bb command is on PATH"
+elif [ "$CHECK" = true ]; then
+    todo "missing: the bb command on PATH (would run: bb settings cli-command install)"
+elif "${BB[@]}" settings cli-command install > /dev/null 2>&1; then
+    ok "Linked the bb command on PATH (open a new terminal to use it)"
+else
+    todo "bb could not link its command on PATH. Until then, call it by its path: ${BB[*]}"
+fi
+
+# 3. The plugin, built and installed from this repo. One installed from another folder is installed again from
+#    this one, which is how bb moves a local plugin.
+#    Its id moved from work to visor, and bb keeps a plugin's records under its id: a laptop that still has the plugin
+#    work moves them first (bin/move-plugin-id), never installs an empty visor beside them. The landing's own apply
+#    (the post-merge hook sets BB_SETUP_FROM_HOOK) only says the move waits: the move stops the plugin, and the
+#    landing runs inside it. The rest of the setup waits on the move.
+# A plugin list bb cannot give stops here: read as "no plugin work", it would install an empty visor beside its records.
+if ! PLUGINS=$("${BB[@]}" plugin list --json 2> /dev/null | jq -er '[.plugins[].id] | join(" ")'); then
+    todo "bb did not list its plugins, so this cannot tell whether the plugin's records still wait to move. Run $REPO/bin/bb-setup again."
+    exit 1
+fi
+if [[ " $PLUGINS " == *" work "* ]]; then # name-check: stored text
+    MOVE=("$REPO/bin/move-plugin-id" --bb "$(printf '%q ' "${BB[@]}")")
+    # A move that waits exits 75, as the move does while a thread runs: the caller applies again later.
+    if [ "$CHECK" = true ] || [ -n "${BB_SETUP_FROM_HOOK:-}" ]; then
+        todo "pending: the move of the plugin's records from the id work to visor. Run $REPO/bin/bb-setup once the chief and the open tasks rest (dry run: ${MOVE[0]}). The rest of the setup waits on it." # name-check: stored text
+        [ "$CHECK" = true ] && exit 0
+        exit 75
+    fi
+    todo "Moving the plugin's records from the id work to visor..." # name-check: stored text
+    "${MOVE[@]}" --apply
+    moved=$?
+    if [ "$moved" -eq 75 ]; then
+        todo "The move waits until no thread runs: the next apply runs it."
+        exit 75
+    elif [ "$moved" -ne 0 ]; then
+        todo "The move did not run or did not finish: its output above says why. Run $REPO/bin/bb-setup again once it is fixed."
+        exit 1
+    fi
+    ok "Moved the plugin's records to the id visor, and installed it from $PLUGIN"
+fi
+INSTALLED_NOW=false
+MOVED=false
+SOURCE=$("${BB[@]}" plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')
+if [ "$SOURCE" = "path:$PLUGIN" ]; then
+    ok "The visor plugin is installed from $PLUGIN"
+elif [ "$CHECK" = true ]; then
+    todo "missing: the visor plugin from $PLUGIN (would build and install it${SOURCE:+, over ${SOURCE#path:}})"
+else
+    todo "Building and installing the visor plugin from $PLUGIN..."
+    if (cd "$PLUGIN" && npm ci --include=dev --silent && "${BB[@]}" plugin build > /dev/null && "${BB[@]}" plugin install "$PLUGIN" --yes > /dev/null); then
+        if [ -n "$SOURCE" ]; then
+            MOVED=true
+            ok "Moved the visor plugin from ${SOURCE#path:} to $PLUGIN"
+        else
+            INSTALLED_NOW=true
+            ok "Installed the visor plugin"
+        fi
+    else
+        todo "The plugin did not build or install. Try by hand: cd $PLUGIN && npm ci --include=dev && bb plugin build && bb plugin install ."
+        exit 1
+    fi
+fi
+
+FAILED=0
+
+# show-tell, the utility behind the visor plugin's Show press, built where the desktop app runs: it
+# records the Mac's screen and brings bb back to the front. Its source is its own public repo, cloned
+# here and built at the commit show-tell.pin names, so one commit of this repo moves the plugin and
+# the utility together, and an apply of a new pin (bin/install --apply) builds it.
+SHOW_TELL="$HOME/.local/share/show-tell"
+SHOW_TELL_BIN="$SHOW_TELL/.build/release/show-tell"
+SHOW_TELL_REMOTE="https://github.com/PlanAborted/show-tell.git"
+# The commit the last good build came from, written only once the build passed.
+SHOW_TELL_BUILT="$SHOW_TELL/.build/built-pin"
+SHOW_TELL_PIN=$(<"$REPO/show-tell.pin")
+# Only a full commit id: a branch or a tag would build whatever GitHub holds there.
+[[ "$SHOW_TELL_PIN" =~ ^[0-9a-f]{40}$ ]] || { echo "bb-setup: show-tell.pin holds no full commit id: $SHOW_TELL_PIN" >&2; exit 1; }
+if [ ! -d "$DESKTOP_APP" ]; then
+    :
+elif [ -x "$SHOW_TELL_BIN" ] && [ "$(cat "$SHOW_TELL_BUILT" 2>/dev/null)" = "$SHOW_TELL_PIN" ]; then
+    ok "show-tell is built at its pin (${SHOW_TELL_PIN:0:7})"
+elif [ "$CHECK" = true ]; then
+    todo "missing: show-tell at its pin ${SHOW_TELL_PIN:0:7} (would fetch it into $SHOW_TELL and run swift build -c release)"
+elif built=$({ [ -d "$SHOW_TELL/.git" ] || git clone -q "$SHOW_TELL_REMOTE" "$SHOW_TELL"; } 2>&1 &&
+    git -C "$SHOW_TELL" fetch -q origin 2>&1 &&
+    git -C "$SHOW_TELL" checkout -q --detach "$SHOW_TELL_PIN" 2>&1 &&
+    swift build -c release --package-path "$SHOW_TELL" 2>&1); then
+    echo "$SHOW_TELL_PIN" > "$SHOW_TELL_BUILT"
+    ok "Built show-tell at its pin (${SHOW_TELL_PIN:0:7})"
+else
+    echo "$built" | tail -20
+    todo "show-tell did not build at its pin ${SHOW_TELL_PIN:0:7}, so the Show press fails. Try by hand in $SHOW_TELL: git fetch, git checkout --detach ${SHOW_TELL_PIN:0:7}, swift build -c release"
+    FAILED=1
+fi
+# The build of the copy this repo held before the public repo, left untracked once that copy went.
+OLD_SHOW_TELL="$REPO/show-tell"
+if [ -d "$OLD_SHOW_TELL/.build" ] && [ -z "$(ls -A "$OLD_SHOW_TELL" | grep -vx .build)" ]; then
+    if [ "$CHECK" = true ]; then
+        todo "stale: $OLD_SHOW_TELL, the old copy's build (would delete it)"
+    else
+        rm -rf "$OLD_SHOW_TELL" && ok "Deleted the old copy's build in $OLD_SHOW_TELL"
+    fi
+elif [ -d "$OLD_SHOW_TELL" ]; then
+    todo "$OLD_SHOW_TELL is left from the old copy of show-tell with more than its build: delete it by hand once nothing in it is needed"
+fi
+
+# 4. The laptop's settings profile. How the shared profile, the private layer's and the laptop's own
+#    combine, and when each is applied, is in bb-setup's settings/README.md. The plugin reads its
+#    settings each time it uses them, so no reload is needed, and none cuts a working thread short.
+SHARED="$REPO/settings/default.json"
+LAYERED=""
+[ -f "$LAYER/profile.json" ] && LAYERED="$LAYER/profile.json"
+NAMED="${SHARED#"$REPO"/}${LAYERED:+, layer/profile.json over it}${OWN:+, ${OWN#"$REPO"/} over both}"
+if [ "$CHECK" = true ]; then
+    ok "Settings profile for this laptop: $NAMED"
+elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settings" ]; then
+    # The plugin's own schema names the settings it knows. A key a profile holds beyond them is one
+    # a commit removed or renamed from the plugin: it can never be set, so it is dropped with a
+    # notice that names its value, and the other settings still apply. The laptop's own profile
+    # loses the key. default.json and the layer's profile.json are committed, so each keeps the key until a commit removes it.
+    # The tailnet, routines and pinnedLabel keys are bb-setup's own (steps 2, 5 and 6), never plugin settings.
+    stale() { jq -c --argjson known "$KNOWN" 'del(.tailnet, .routines, .pinnedLabel) | with_entries(select(.key | IN($known[]) | not))' "$1"; }
+    named() { jq -r 'to_entries | map("\(.key) (was \(.value | tojson))") | join(", ")' <<< "$1"; }
+    if ! KNOWN=$("${BB[@]}" plugin config visor --json | jq -ce '.schema | keys'); then
+        todo "No settings applied: bb does not answer with the visor plugin's settings."
+        FAILED=1
+    elif ! STALE_SHARED=$(stale "$SHARED") || ! STALE_LAYER=$(if [ -n "$LAYERED" ]; then stale "$LAYERED"; else echo '{}'; fi) ||
+        ! STALE_OWN=$(if [ -n "$OWN" ]; then stale "$OWN"; else echo '{}'; fi); then
+        todo "No settings applied: $NAMED cannot be read, or jq is missing."
+        FAILED=1
+    else
+        DROPPED=""
+        if [ "$STALE_OWN" != "{}" ]; then
+            if jq --argjson stale "$STALE_OWN" 'with_entries(select(.key | IN($stale | keys[]) | not))' "$OWN" > "$OWN.tmp" && mv "$OWN.tmp" "$OWN"; then
+                DROPPED="settings/local.json lost $(named "$STALE_OWN")."
+            else
+                rm -f "$OWN.tmp"
+                todo "Could not drop $(named "$STALE_OWN") from settings/local.json."
+                FAILED=1
+            fi
+        fi
+        if [ "$STALE_SHARED" != "{}" ]; then
+            DROPPED="${DROPPED:+$DROPPED }settings/default.json names $(named "$STALE_SHARED"): remove it there and commit."
+        fi
+        if [ "$STALE_LAYER" != "{}" ]; then
+            DROPPED="${DROPPED:+$DROPPED }layer/profile.json names $(named "$STALE_LAYER"): remove it there and commit."
+        fi
+        if [ -n "$DROPPED" ]; then
+            todo "Not applied, as the visor plugin no longer knows it: $DROPPED"
+            "${BB[@]}" push-notifications send --title "bb-setup dropped a setting on $(scutil --get LocalHostName)" --body "$DROPPED" > /dev/null ||
+                todo "The push notification of the dropped setting was not sent."
+        fi
+        # The profile against the settings this tree's plugin declares (bin/settings-check), which also lays the
+        # profiles over each other (projects merge by folder). While it fails, no setting applies: the plugin keeps the
+        # values it runs on, and the user is told.
+        FILES=("$SHARED")
+        [ -n "$LAYERED" ] && FILES+=("$LAYERED")
+        [ -n "$OWN" ] && FILES+=("$OWN")
+        if ! FAULTS=$("$REPO/bin/settings-check" "${FILES[@]}"); then
+            todo "No settings applied: $NAMED fails the visor plugin's settings: $FAULTS"
+            "${BB[@]}" push-notifications send --title "bb-setup applied no setting on $(scutil --get LocalHostName)" --body "$FAULTS" > /dev/null ||
+                todo "The push notification of the failing profile was not sent."
+            FAILED=1
+        elif ! PROFILE=$("$REPO/bin/settings-check" --print "${FILES[@]}" 2> /dev/null |
+            jq --argjson known "$KNOWN" 'with_entries(select(.key | IN($known[])))'); then
+            todo "No settings applied: $NAMED cannot be layered, or jq is missing."
+            FAILED=1
+        else
+            # A list or an object is written as the JSON text the plugin expects.
+            REFUSED=""
+            for key in $(jq -r 'keys[]' <<< "$PROFILE"); do
+                value=$(jq -r --arg key "$key" --arg home "$HOME" --arg core "$REPO" \
+                    '.[$key] | (if type == "string" then . else tojson end) | gsub("\\{\\{HOME\\}\\}"; $home) | gsub("\\{\\{CORE\\}\\}"; $core)' <<< "$PROFILE")
+                "${BB[@]}" plugin config visor set "$key" "$value" > /dev/null || REFUSED="$REFUSED $key"
+            done
+            if [ -n "$REFUSED" ]; then
+                todo "Settings refused from $NAMED:$REFUSED"
+                FAILED=1
+            else
+                ok "Applied the plugin's settings from $NAMED"
+            fi
+        fi
+    fi
+    if [ "$INSTALLED_NOW" = true ]; then
+        # bb's own settings the workflow rests on. Set once, at first install.
+        "${BB[@]}" settings general defaultProviderId claude-code > /dev/null
+        "${BB[@]}" settings general telemetryEnabled false > /dev/null
+        "${BB[@]}" settings general allowFastServiceTier false > /dev/null
+        "${BB[@]}" settings general keepHistoryAfterContextClear true > /dev/null
+        "${BB[@]}" settings ui set sidebar.threadListProvider visor/tasks > /dev/null
+        ok "Set bb's own settings: Claude Code, no telemetry, history kept after a clear, the task list as sidebar"
+    fi
+fi
+# bb's sandbox stays off, set on every run so a pull brings it to each laptop: the sessions run in
+# Full Access, which skips it, and a session in auto mode (a project's permissionMode) checks each command itself.
+if [ "$CHECK" != true ]; then
+    if "${BB[@]}" plugin config provider-claude-code set sandboxEnabled false > /dev/null; then
+        ok "Turned bb's sandbox off"
+    else
+        todo "bb refused sandboxEnabled false for the Claude Code provider."
+        FAILED=1
+    fi
+fi
+# bb notifies only for what is on the user, set on every run so a pull brings it to each laptop: a
+# thread with no task notifies on its cards and errors, never on a finished turn. The visor plugin
+# notifies for each task's On you and mutes bb's own notices of the chief and the tasks (notify.ts).
+if [ "$CHECK" != true ]; then
+    if "${BB[@]}" plugin config push-notifications set defaultLevel input-only > /dev/null; then
+        ok "Set bb's notifications to cards and errors for threads with no task"
+    else
+        todo "bb refused defaultLevel input-only for push notifications."
+        FAILED=1
+    fi
+fi
+
+# 5. bb on the iPhone, on the laptop whose own profile names a tailnet node and the port the
+#    tailnet policy opens to the iPhone alone (the policy lives in Tailscale's admin console):
+#    "tailnet": {"node": "<node>", "port": <port>}. Tailscale Serve puts bb's loopback listener
+#    at that address, and BB_APP_URL names it: bb refuses any other host name. A laptop whose
+#    own profile names no tailnet skips this.
+TAILNET=""
+if [ -n "$OWN" ] && ! TAILNET=$(jq -r '.tailnet // empty | "\(.node) \(.port)"' "$OWN"); then
+    todo "No tailnet step: ${OWN#"$REPO"/} cannot be read."
+    FAILED=1
+fi
+read -r TAILNET_NODE TAILNET_PORT <<< "$TAILNET"
+if [ -n "$TAILNET_NODE" ] && command -v tailscale > /dev/null; then
+    if ! NODE_NAME=$(tailscale status --json 2> /dev/null | jq -er '.Self.DNSName | rtrimstr(".")'); then
+        todo "Tailscale does not answer: open it and sign in, then run bb-setup again."
+    elif [ "${NODE_NAME%%.*}" = "$TAILNET_NODE" ]; then
+        URL="https://$NODE_NAME:$TAILNET_PORT"
+        BB_APP="$PINNED/node_modules/.bin/bb-app"
+        if [ "$(tailscale serve status --json 2> /dev/null | jq -r --arg key "$NODE_NAME:$TAILNET_PORT" '.Web[$key].Handlers["/"].Proxy // empty')" = "$SERVER" ]; then
+            ok "Tailscale Serve puts bb at $URL"
+        elif [ "$CHECK" = true ]; then
+            todo "missing: bb at $URL (would run: tailscale serve --bg --https=$TAILNET_PORT $SERVER)"
+        elif tailscale serve --bg --https="$TAILNET_PORT" "$SERVER" > /dev/null; then
+            ok "Tailscale Serve now puts bb at $URL"
+        else
+            todo "tailscale serve refused port $TAILNET_PORT. Run it by hand to see why."
+        fi
+        if [ ! -x "$BB_APP" ]; then
+            todo "No pinned bb-app at $BB_APP, so BB_APP_URL is not checked."
+        elif "$BB_APP" config list 2> /dev/null | grep -qx "BB_APP_URL=$URL"; then
+            ok "bb accepts $URL (BB_APP_URL)"
+        elif [ "$CHECK" = true ]; then
+            todo "missing: BB_APP_URL=$URL (would run: bb-app config set BB_APP_URL $URL)"
+        elif "$BB_APP" config set BB_APP_URL "$URL" > /dev/null; then
+            ok "bb now accepts $URL (BB_APP_URL)"
+        else
+            todo "bb-app refused BB_APP_URL. Run: $BB_APP config set BB_APP_URL $URL"
+        fi
+    fi
+fi
+
+# The skills, bb-setup's own and the private layer's, linked into bb's own user skills, which reach every bb
+# session (the chief included) whether or not the visor plugin loads. A layer skill of the same name as one of
+# bb-setup's replaces it: the layer is the user's own. A link this setup made (into one of those folders) to a
+# skill that left them goes, and one to another of them, or a link to nothing, is made again; anything else in
+# ~/.bb/skills is left alone.
+SKILL_DIRS=("$REPO/claude/skills" "$LAYER/skills")
+ours() {
+    local dir
+    for dir in "${SKILL_DIRS[@]}"; do [[ "$1" == "$dir/"* ]] && return 0; done
+    return 1
+}
+# A skill's folder by name, the layer's over bb-setup's; nothing when neither holds it.
+skill_of() {
+    local dir found=""
+    for dir in "${SKILL_DIRS[@]}"; do [ -d "$dir/$1" ] && found="$dir/$1"; done
+    printf '%s' "$found"
+}
+for link in "$HOME/.bb/skills"/*; do
+    [ -L "$link" ] && ours "$(readlink "$link")" && [ -z "$(skill_of "$(basename "$link")")" ] || continue
+    if [ "$CHECK" = true ]; then todo "stale: $link (would remove it)"; else rm "$link" && ok "Removed $(basename "$link"): it left the setup"; fi
+done
+for name in $(for dir in "${SKILL_DIRS[@]}"; do for skill in "$dir"/*/; do [ -d "$skill" ] && basename "$skill"; done; done | sort -u); do
+    skill=$(skill_of "$name")
+    if [ "$(readlink "$HOME/.bb/skills/$name")" = "$skill" ]; then
+        :
+    elif [ "$CHECK" = true ]; then
+        todo "missing: the $name skill in ~/.bb/skills (would link $skill)"
+    elif [ -L "$HOME/.bb/skills/$name" ] && { ours "$(readlink "$HOME/.bb/skills/$name")" || [ ! -e "$HOME/.bb/skills/$name" ]; }; then
+        ln -sfn "$skill" "$HOME/.bb/skills/$name" && ok "Linked the $name skill again, from $skill"
+    elif [ -e "$HOME/.bb/skills/$name" ] || [ -L "$HOME/.bb/skills/$name" ]; then
+        todo "~/.bb/skills/$name is something else; left alone."
+        FAILED=1
+    else
+        mkdir -p "$HOME/.bb/skills" && ln -s "$skill" "$HOME/.bb/skills/$name" && ok "Linked the $name skill for bb's sessions"
+    fi
+done
+
+# The themes, from theme/: each folder's files linked into a folder of the same name in
+# bb's theme dir (bb lists no theme for a linked folder), over any link already there. a person's own
+# theme picker picks which one bb shows; this sets catppuccin-vivid only when bb shows its default or the
+# retired everforest, whose folder it removes. It is set on every run, so a pull's edit of the CSS
+# reaches open windows: bb sends the CSS to them only when a theme is set.
+if ! THEMES=$("${BB[@]}" theme dir) || [ -z "$THEMES" ]; then
+    todo "No themes: bb did not say where its themes live."
+    FAILED=1
+else
+    for theme in "$REPO"/theme/*/; do
+        name=$(basename "$theme")
+        for file in "$theme"*; do
+            target="$THEMES/$name/$(basename "$file")"
+            if [ "$(readlink "$target")" = "$file" ]; then
+                :
+            elif [ "$CHECK" = true ]; then
+                todo "missing: $target (would link $file)"
+            elif [ -e "$target" ] && [ ! -L "$target" ]; then
+                todo "$target is something else; left alone."
+                FAILED=1
+            else
+                mkdir -p "$THEMES/$name" && ln -sfn "$file" "$target" && ok "Linked $(basename "$file") of the $name theme" || FAILED=1
+            fi
+        done
+    done
+    if ! ACTIVE_ID=$("${BB[@]}" theme show --json | jq -er '.themeId'); then
+        todo "bb did not say which theme it shows."
+        FAILED=1
+    elif [ "$ACTIVE_ID" != default ] && [ "$ACTIVE_ID" != everforest ]; then
+        if [ "$CHECK" != true ] && [ -d "$THEMES/$ACTIVE_ID" ] && ! "${BB[@]}" theme set "$ACTIVE_ID" > /dev/null; then
+            todo "bb refused to set the $ACTIVE_ID theme again."
+            FAILED=1
+        fi
+        ok "bb shows the $ACTIVE_ID theme"
+    elif [ "$CHECK" = true ]; then
+        todo "bb shows its $ACTIVE_ID theme (would set catppuccin-vivid)"
+    elif "${BB[@]}" theme set catppuccin-vivid > /dev/null; then
+        ok "Set bb's theme to catppuccin-vivid"
+    else
+        todo "bb refused the catppuccin-vivid theme."
+        FAILED=1
+    fi
+    if [ "$CHECK" != true ] && [ -d "$THEMES/everforest" ] && [ "$("${BB[@]}" theme show --json | jq -r '.themeId')" != everforest ]; then
+        rm -rf "$THEMES/everforest" && ok "Removed the retired everforest theme from bb"
+    fi
+fi
+
+# 6. The routines the laptop's own profile names, "routines": ["retro", ...], each a bb
+#    automation made from its definition in settings/routines.json: the project folder it runs
+#    in, its schedule in the laptop's time zone, and a prompt (an agent automation) or a script (a
+#    script automation). An agent routine runs on bb's default claude-code model, at its reasoning
+#    level, in the visor plugin's permission mode for the longest folder of the projects setting that
+#    holds it, else Full Access. Each run's row in bb's Runs list opens its thread, which the visor
+#    plugin keeps out of its list and mutes until its task asks the user something. Applied with
+#    the settings, so an automation changed by hand, or one on a model bb no longer gives by
+#    default, is made again from its definition then.
+if [ -n "$OWN" ] && { [ "$INSTALLED_NOW" = true ] || [ "$MODE" = "--settings" ] || [ "$CHECK" = true ]; }; then
+    # The routines bb-setup defines, with the private layer's over them.
+    DEFINED=("$REPO/settings/routines.json")
+    [ -f "$LAYER/routines.json" ] && DEFINED+=("$LAYER/routines.json")
+    ZONE=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')
+    if ! WANTED=$(jq -r '.routines // [] | .[]' "$OWN") || ! PROJECTS=$("${BB[@]}" project list --json); then
+        todo "No routines step: ${OWN#"$REPO"/} cannot be read, or bb does not answer."
+        FAILED=1
+        WANTED=""
+    fi
+    # Every routine's automation in every project, read once: a routine whose definition moved to another folder
+    # leaves its automation in the project it left, which goes below, so the routine never runs twice.
+    HELD=""
+    for held_project in $(jq -r '.[].id' <<< "${PROJECTS:-[]}"); do
+        if ! held_json=$("${BB[@]}" automation list --project "$held_project" --json) ||
+            ! held_list=$(jq -r --arg project "$held_project" '.[] | select(.name | startswith("routine: ")) | [$project, .id, (.name | ltrimstr("routine: "))] | @tsv' <<< "$held_json"); then
+            todo "Project $held_project's automations cannot be read, so a routine there that moved elsewhere may run twice."
+            FAILED=1
+            continue
+        fi
+        [ -n "$held_list" ] && HELD+="$held_list"$'\n'
+    done
+    # An agent routine's model and permission mode, read once, when the first agent routine needs them.
+    MODEL="" WORK=""
+    agent_values() {
+        [ -n "$MODEL" ] ||
+            MODEL=$("${BB[@]}" provider models claude-code --json | jq -re 'first(.[] | select(.isDefault) | .id)') &&
+            WORK=$("${BB[@]}" plugin config visor --json | jq -ce '.values.projects // "{}" | fromjson')
+    }
+    for name in $WANTED; do
+        if ! def=$(jq -sce --arg name "$name" --arg home "$HOME" --arg core "$REPO" 'add | .[$name] | walk(if type == "string" then gsub("\\{\\{HOME\\}\\}"; $home) | gsub("\\{\\{CORE\\}\\}"; $core) else . end)' "${DEFINED[@]}"); then
+            todo "Routine $name: neither settings/routines.json nor layer/routines.json defines it."
+            FAILED=1
+            continue
+        fi
+        folder=$(jq -r '.project' <<< "$def")
+        project=$(jq -r --arg folder "$folder" 'first(.[] | select(any(.sources[]; .path == $folder)) | .id) // empty' <<< "$PROJECTS")
+        if [ -z "$project" ]; then
+            todo "Routine $name: no bb project at $folder. Add it with: bb project create --name <name> --root $folder"
+            FAILED=1
+            continue
+        fi
+        while IFS=$'\t' read -r left stale held_name; do
+            [ -n "$stale" ] && [ "$held_name" = "$name" ] && [ "$left" != "$project" ] || continue
+            if [ "$CHECK" = true ]; then
+                todo "Routine $name: automation $stale stays in a project it left (would delete it)"
+            elif "${BB[@]}" automation delete "$stale" --project "$left" --yes > /dev/null; then
+                ok "Deleted routine $name's automation in the project it left"
+            else
+                todo "Routine $name: bb refused to delete automation $stale in the project it left."
+                FAILED=1
+            fi
+        done <<< "$HELD"
+        cron=$(jq -r '.cron' <<< "$def")
+        if jq -e 'has("script")' <<< "$def" > /dev/null; then
+            script=$(jq -r '.script' <<< "$def")
+            kind=script
+            run=(--script "$script" --interpreter bash --working-directory automation-storage)
+        else
+            if ! agent_values; then
+                todo "Routine $name: bb gives no default claude-code model, or the visor plugin's settings cannot be read."
+                FAILED=1
+                MODEL=""
+                continue
+            fi
+            prompt=$(jq -r '.prompt' <<< "$def")
+            reasoning=$(jq -r '.reasoning // "medium"' <<< "$def")
+            mode=$(jq -r --arg folder "$folder" '[to_entries[] | select(.key as $k | $folder == $k or ($folder | startswith($k + "/")))]
+                | max_by(.key | length) | .value.permissionMode // "full"' <<< "$WORK")
+            kind=agent
+            run=(--prompt "$prompt" --provider claude-code --model "$MODEL" --reasoning "$reasoning" --permission-mode "$mode" --environment "$folder")
+        fi
+        id=$("${BB[@]}" automation list --project "$project" --json | jq -r --arg name "routine: $name" 'first(.[] | select(.name == $name) | .id) // empty')
+        # bb holds the routine as defined, on its schedule in the laptop's time zone: a script one as a
+        # bash script in automation storage, stored under the name bb gives a new script, an agent one
+        # as its prompt on its model, reasoning, permission mode and folder. bb's update renames a
+        # script's file with one more UUID each time, until its temp file's name is too long to write,
+        # so a routine that differs is deleted and made again, never updated.
+        held=false
+        if [ -n "$id" ]; then
+            held=$("${BB[@]}" automation show "$id" --project "$project" --json | jq --arg cron "$cron" --arg zone "$ZONE" --arg kind "$kind" \
+                --arg script "${script:-}" --arg prompt "${prompt:-}" --arg model "$MODEL" --arg reasoning "${reasoning:-}" \
+                --arg mode "${mode:-}" --arg folder "$folder" '
+                .trigger.cron == $cron and .trigger.timezone == $zone and .execution.mode == $kind and
+                if $kind == "script" then
+                    .execution.script == $script and .execution.interpreter == "bash"
+                    and .execution.workingDirectory.type == "automation-storage"
+                    and (.execution.storedScriptPath | endswith("/script.sh"))
+                else
+                    .execution.prompt == $prompt and .execution.providerId == "claude-code" and .execution.model == $model
+                    and .execution.reasoningLevel == $reasoning and .execution.permissionMode == $mode
+                    and .execution.environment.workspace.path == $folder
+                end')
+        fi
+        if [ "$CHECK" = true ]; then
+            if [ -z "$id" ]; then
+                todo "missing: routine $name (would create its automation)"
+            elif [ "$held" != true ]; then
+                todo "Routine $name (automation $id) differs from its definition (would make it again)"
+            else
+                ok "Routine $name is $kind automation $id"
+            fi
+            continue
+        fi
+        if [ "$held" = true ]; then
+            verb="Kept"
+        else
+            verb="Made" && { [ -z "$id" ] || "${BB[@]}" automation delete "$id" --project "$project" --yes > /dev/null; } &&
+                "${BB[@]}" automation create --project "$project" --name "routine: $name" --cron "$cron" --timezone "$ZONE" "${run[@]}" > /dev/null &&
+                id=$("${BB[@]}" automation list --project "$project" --json | jq -r --arg name "routine: $name" 'first(.[] | select(.name == $name) | .id)')
+        fi &&
+            # A routine the profile names runs: one paused by hand is resumed. To stop it, drop it from the profile and delete it.
+            "${BB[@]}" automation resume "$id" --project "$project" > /dev/null &&
+            ok "$verb routine $name ($cron, $ZONE)" || { todo "Routine $name: bb refused its automation."; FAILED=1; }
+    done
+fi
+
+if [ "$INSTALLED_NOW" = true ]; then
+    echo ""
+    echo -e "${YELLOW}Left for you, since no script can:${NC}"
+    echo "  1. Open $SERVER in the browser."
+    echo "  2. Sign in: Claude Code, and gh as the account the profile names."
+    echo "  3. Add each repo you work in as a bb project."
+    echo "  4. Ask a bb session to start the chief once: it asks your Go for bb visor chief start <project>"
+fi
+exit "$FAILED"

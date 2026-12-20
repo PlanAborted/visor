@@ -1,0 +1,154 @@
+/*
+ * Catppuccin (https://catppuccin.com/palette) for bb: Mocha in dark mode and
+ * Latte in light mode. Every value is a named Catppuccin colour. Dark mode
+ * sits on Mocha's darkest tiers (crust for the canvas, mantle for raised
+ * surfaces) and draws its accents in mauve, blue and pink. The ANSI colours
+ * follow the catppuccin/kitty port.
+ */
+:root,
+.light {
+  --canvas: #eff1f5;
+  --ink: #4c4f69;
+  --primary: #8839ef;
+  --primary-foreground: #eff1f5;
+  --sidebar: #e6e9ef;
+  --secondary: #e6e9ef;
+  --accent: #ccd0da;
+  --sidebar-accent: #ccd0da;
+  --muted: #e6e9ef;
+  --surface-raised: #e6e9ef;
+  --surface-recessed: #dce0e8;
+  --border-seam: #dce0e8;
+  --border: #ccd0da;
+  --border-hairline: #ccd0da;
+  --sidebar-border: #ccd0da;
+  --input: #bcc0cc;
+  --pill-surface: linear-gradient(to bottom, #e6e9ef, #e6e9ef);
+  --pill-surface-selected: linear-gradient(to bottom, #ccd0da, #ccd0da);
+  --pill-surface-selected-border: #8839ef;
+  --sidebar-search-match: color-mix(in oklab, #df8e1d 25%, transparent);
+  --state-hover: color-mix(in oklab, #7287fd 12%, transparent);
+  --state-active: color-mix(in oklab, #8839ef 18%, transparent);
+  --muted-foreground: #5c5f77;
+  --readback-foreground: #5c5f77;
+  --subtle-foreground: #6c6f85;
+  --destructive: #d20f39;
+  --destructive-foreground: #eff1f5;
+  --destructive-text: #d20f39;
+  --warning: #fe640b;
+  --warning-text: #fe640b;
+  --attention: #df8e1d;
+  --success: #40a02b;
+  --success-foreground: #40a02b;
+  --diff-added: #40a02b;
+  --diff-removed: #d20f39;
+  --pr-merged: #8839ef;
+  --timeline-accent: #1e66f5;
+  --file-accent: var(--timeline-accent);
+
+  --ansi-0: #5c5f77;
+  --ansi-1: #d20f39;
+  --ansi-2: #40a02b;
+  --ansi-3: #df8e1d;
+  --ansi-4: #1e66f5;
+  --ansi-5: #ea76cb;
+  --ansi-6: #179299;
+  --ansi-7: #acb0be;
+  --ansi-8: #6c6f85;
+  --ansi-9: #d20f39;
+  --ansi-10: #40a02b;
+  --ansi-11: #df8e1d;
+  --ansi-12: #1e66f5;
+  --ansi-13: #ea76cb;
+  --ansi-14: #179299;
+  --ansi-15: #bcc0cc;
+  --ansi-bg-fg-0: #eff1f5;
+  --ansi-bg-fg-1: #eff1f5;
+  --ansi-bg-fg-2: #eff1f5;
+  --ansi-bg-fg-3: #eff1f5;
+  --ansi-bg-fg-4: #eff1f5;
+  --ansi-bg-fg-5: #eff1f5;
+  --ansi-bg-fg-6: #eff1f5;
+  --ansi-bg-fg-7: #4c4f69;
+  --ansi-bg-fg-8: #eff1f5;
+  --ansi-bg-fg-9: #eff1f5;
+  --ansi-bg-fg-10: #eff1f5;
+  --ansi-bg-fg-11: #eff1f5;
+  --ansi-bg-fg-12: #eff1f5;
+  --ansi-bg-fg-13: #eff1f5;
+  --ansi-bg-fg-14: #eff1f5;
+  --ansi-bg-fg-15: #4c4f69;
+}
+
+.dark {
+  --canvas: #11111b;
+  --ink: #cdd6f4;
+  --primary: #cba6f7;
+  --primary-foreground: #11111b;
+  --sidebar: #181825;
+  --secondary: #181825;
+  --accent: #313244;
+  --sidebar-accent: #313244;
+  --muted: #1e1e2e;
+  --surface-raised: #181825;
+  --surface-recessed: #11111b;
+  --border-seam: #1e1e2e;
+  --border: #313244;
+  --border-hairline: #313244;
+  --sidebar-border: #1e1e2e;
+  --input: #45475a;
+  --pill-surface: linear-gradient(to bottom, #1e1e2e, #1e1e2e);
+  --pill-surface-selected: linear-gradient(to bottom, #313244, #313244);
+  --pill-surface-selected-border: #cba6f7;
+  --sidebar-search-match: color-mix(in oklab, #f9e2af 25%, transparent);
+  --state-hover: color-mix(in oklab, #b4befe 10%, transparent);
+  --state-active: color-mix(in oklab, #cba6f7 18%, transparent);
+  --muted-foreground: #bac2de;
+  --readback-foreground: #bac2de;
+  --subtle-foreground: #a6adc8;
+  --destructive: #f38ba8;
+  --destructive-foreground: #11111b;
+  --destructive-text: #f38ba8;
+  --warning: #fab387;
+  --warning-text: #fab387;
+  --attention: #f9e2af;
+  --success: #a6e3a1;
+  --success-foreground: #a6e3a1;
+  --diff-added: #a6e3a1;
+  --diff-removed: #f38ba8;
+  --pr-merged: #cba6f7;
+  --timeline-accent: #89b4fa;
+
+  --ansi-0: #45475a;
+  --ansi-1: #f38ba8;
+  --ansi-2: #a6e3a1;
+  --ansi-3: #f9e2af;
+  --ansi-4: #89b4fa;
+  --ansi-5: #f5c2e7;
+  --ansi-6: #94e2d5;
+  --ansi-7: #bac2de;
+  --ansi-8: #585b70;
+  --ansi-9: #f38ba8;
+  --ansi-10: #a6e3a1;
+  --ansi-11: #f9e2af;
+  --ansi-12: #89b4fa;
+  --ansi-13: #f5c2e7;
+  --ansi-14: #94e2d5;
+  --ansi-15: #a6adc8;
+  --ansi-bg-fg-0: #cdd6f4;
+  --ansi-bg-fg-1: #11111b;
+  --ansi-bg-fg-2: #11111b;
+  --ansi-bg-fg-3: #11111b;
+  --ansi-bg-fg-4: #11111b;
+  --ansi-bg-fg-5: #11111b;
+  --ansi-bg-fg-6: #11111b;
+  --ansi-bg-fg-7: #11111b;
+  --ansi-bg-fg-8: #cdd6f4;
+  --ansi-bg-fg-9: #11111b;
+  --ansi-bg-fg-10: #11111b;
+  --ansi-bg-fg-11: #11111b;
+  --ansi-bg-fg-12: #11111b;
+  --ansi-bg-fg-13: #11111b;
+  --ansi-bg-fg-14: #11111b;
+  --ansi-bg-fg-15: #11111b;
+}

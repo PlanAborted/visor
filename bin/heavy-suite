@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# heavy-suite - run a test suite while no other heavy suite runs on this machine.
+#
+#   heavy-suite <command> [args...]
+#   heavy-suite --queue      print each slot's holder, then its waiters in the order they take it
+#
+# Parallel sessions' suites (a project's commit gate and browser tests among them) slowed each
+# other past their tests' timeouts on one laptop, so they take turns: one heavy slot per machine, held
+# for as long as the command runs. A command started inside a held slot runs at once, since its
+# parent already holds it. The slot also stays held while anything holds its lock open: a server
+# the run starts that may outlive it, such as a project's e2e stack (Playwright starts it in a
+# process group of its own, which a kill of the run does not reach), opens HEAVY_SUITE_LOCK and keeps
+# the slot until it has stopped. A slot whose process is gone and whose lock nothing holds open is
+# taken over; two runs taking over the same one at once can both run, slower.
+#
+# HEAVY_SUITE_SLOT=commit takes a second slot, for a project's commit gates, whose checks are scoped
+# to the commit: a commit waits only for other commits, never for a landing's recheck or a build
+# session's suite. HEAVY_SUITE_SLOT=gallery takes a third, for bin/ui-gallery's fast draw: about 1.7 of 11
+# cores for 144 s alone, and two draws at once both passed in 210 to 215 s (2026-12-04), so one fast draw
+# runs beside one heavy run, and a short resend of a visual change never waits for a full gallery or a
+# suite. The slots run at once; each holds one run.
+#
+# Waiters take the slot in turn: first a waiter of an urgent task, then a run an urgent one stopped,
+# then the rest, each group by the rank of the task whose worktree they run in. The visor plugin writes
+# each task's worktree folders, its rank, 1 first, and its level to bb-rank.tsv beside the lock, read
+# again at each look, so a new order counts at once. A folder no task holds ranks below every task. At
+# one rank, HEAVY_SUITE_PRIORITY=landing goes before the other waiters, and then waiters go in the
+# order they came. Each waiter holds a ticket file beside the lock, named by its priority, the time it came
+# and its pid, and holding its folder and command; a ticket whose process is gone, or is no longer a
+# heavy-suite (its pid taken by another process), is dropped.
+#
+# The lock line and each ticket end with the bb thread that started the run (BB_THREAD_ID, which a bb session's shell
+# carries, empty outside bb): the visor plugin names a holder by that thread's task wherever the run's folder is.
+#
+# The command runs in a process group of its own, and once it ends, or the run is stopped, the
+# rest of that group is stopped too (TERM, then KILL after 5 s): a check it started cannot run on
+# outside the slot. A run killed with SIGKILL runs no trap: a watchdog in a group of its own, which
+# a kill of the run's group does not reach, stops the command's group once the run is gone.
+#
+# SIGUSR1 to a run that holds its slot stops it for an urgent waiter, which the visor plugin sends
+# (domains/ranks/index.ts#yieldSlot): the run stops its command's group, waits until nothing holds the
+# lock open, queues again ahead of every run that is not urgent, and runs its command again from the
+# start once its turn comes. It then appends "<took the slot>\t<took it again>\t<its folder>" to
+# heavy-suite.stops beside the lock: the minutes between are the time the stop cost it.
+#
+# A run that waited for its slot appends "<started waiting>\t<got the slot>\t<its folder>" (epoch
+# seconds) to heavy-suite.waits beside the lock: the visor plugin reads it to count the time tasks
+# spent waiting on the slot (host/flow.ts#slotWaits).
+
+set -uo pipefail
+
+[[ $# -gt 0 ]] || { echo "usage: heavy-suite <command> [args...] | heavy-suite --queue" >&2; exit 2; }
+[[ -n "${HEAVY_SUITE_HELD:-}" && $1 != --queue ]] && exec "$@"
+
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+# Each task's worktree folder and its rank, tab-separated: the visor plugin writes it (domains/ranks/index.ts#publish).
+RANKS="$CACHE/bb-rank.tsv"
+WAITS="$CACHE/heavy-suite.waits"
+STOPS="$CACHE/heavy-suite.stops"
+# The ticket priority of a run an urgent one stopped: it goes before every waiter that is not urgent.
+STOPPED=s
+# The rank of a folder no task holds: below every task the plugin ranks.
+UNRANKED=999999
+SLOTS=(heavy commit gallery)
+
+lockOf() { # lockOf <slot>
+    case "$1" in
+        heavy) echo "$CACHE/heavy-suite.lock" ;;
+        commit) echo "$CACHE/heavy-suite-commit.lock" ;;
+        gallery) echo "$CACHE/heavy-suite-gallery.lock" ;;
+        *) return 1 ;;
+    esac
+}
+
+# The rank and the level of the task whose worktree holds a folder, tab-separated: the longest listed
+# folder that holds it wins. A folder no task holds is unranked, with no level.
+taskOf() { # taskOf <folder>
+    awk -F '\t' -v dir="$1" -v none="$UNRANKED" '
+        $2 ~ /^[0-9]+$/ && (dir == $1 || index(dir, $1 "/") == 1) && length($1) > best { best = length($1); rank = $2; level = $3 }
+        END { printf "%s\t%s\n", (best ? rank : none), (best ? level : "") }' "$RANKS" 2>/dev/null || printf '%s\t\n' "$UNRANKED"
+}
+rankOf() { # rankOf <folder>
+    local rank
+    IFS=$'\t' read -r rank _ < <(taskOf "$1")
+    echo "$rank"
+}
+
+# A waiter's place in line, as text that sorts in the order waiters take the slot: urgent first, then a run an
+# urgent one stopped, then the rest; then rank, priority, arrival, pid.
+placeOf() { # placeOf <ticket>
+    local rest="${1##*.q.}" folder rank level group=2
+    IFS=$'\t' read -r folder _ < "$1" 2>/dev/null || folder=
+    IFS=$'\t' read -r rank level < <(taskOf "$folder")
+    [[ ${rest%%.*} == "$STOPPED" ]] && group=1
+    [[ $level == urgent ]] && group=0
+    printf '%d.%010d.%s\n' "$group" "$rank" "$rest"
+}
+
+# The live waiters of a lock, first in line first; a ticket whose waiter is gone is dropped.
+waitersOf() { # waitersOf <lock>
+    local ticket pid
+    for ticket in "$1".q.*; do
+        [[ -e $ticket && $ticket != *.new ]] || continue
+        pid=$((10#${ticket##*.}))
+        if [[ $(ps -o command= -p "$pid" 2>/dev/null) == *heavy-suite* ]]; then
+            printf '%s %s\n' "$(placeOf "$ticket")" "$ticket"
+        else
+            rm -f "$ticket"
+        fi
+    done | sort | cut -d ' ' -f 2-
+}
+
+if [[ $1 == --queue ]]; then
+    # One line per run, tab-separated: slot, holds or waits, pid, since (epoch seconds), rank, folder, command, thread.
+    for slot in "${SLOTS[@]}"; do
+        lock="$(lockOf "$slot")"
+        if IFS=$'\t' read -r pid folder command thread 2>/dev/null < "$lock"; then
+            printf '%s\tholds\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$pid" "$(stat -f %m "$lock")" "$(rankOf "$folder")" "$folder" "$command" "$thread"
+        fi
+        while IFS= read -r ticket; do
+            rest="${ticket##*.q.}"
+            IFS=. read -r _ since pid <<< "$rest"
+            IFS=$'\t' read -r folder command thread < "$ticket" 2>/dev/null || { folder=; command=; thread=; }
+            printf '%s\twaits\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$((10#$pid))" "$since" "$(rankOf "$folder")" "$folder" "$command" "$thread"
+        done < <(waitersOf "$lock")
+    done
+    exit 0
+fi
+
+LOCK="$(lockOf "${HEAVY_SUITE_SLOT:-heavy}")" || { echo "heavy-suite: HEAVY_SUITE_SLOT is heavy, commit or gallery, not $HEAVY_SUITE_SLOT" >&2; exit 2; }
+mkdir -p "$(dirname "$LOCK")"
+MINE="$LOCK.$$"
+priority=1
+[[ ${HEAVY_SUITE_PRIORITY:-} == landing ]] && priority=0
+arrival=$(date +%s)
+TICKET=
+child=
+watchdog=
+heldOpen() { [[ -n "$(lsof -t "$LOCK" 2>/dev/null)" ]]; }
+release() {
+    IFS=$'\t' read -r pid _ < "$LOCK" 2>/dev/null && [[ $pid == "$$" ]] && ! heldOpen && rm -f "$LOCK"
+}
+stopGroup() {
+    kill -TERM -- "-$child" 2>/dev/null || return 0
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 -- "-$child" 2>/dev/null || return 0
+        sleep 0.5
+    done
+    kill -KILL -- "-$child" 2>/dev/null
+}
+# A run stopped while it waits (its landing stopped, its session ended) leaves no file behind, and one stopped while it
+# runs frees its slot.
+trap 'rm -f "$MINE" "$TICKET" "$TICKET.new"; [[ -n $watchdog ]] && kill "$watchdog" 2>/dev/null; release' EXIT
+trap 'exit 143' INT TERM HUP
+# An urgent waiter's stop counts only while the run holds its slot.
+yielded=
+trap 'yielded=1' USR1
+
+# True when no live waiter comes before this run.
+firstInLine() {
+    local first
+    first="$(waitersOf "$LOCK" | head -n 1)"
+    [[ -z $first || $first == "$TICKET" ]]
+}
+
+took=
+while :; do
+    # Written beside the lock, then linked to its name: the lock appears whole, or not at all.
+    printf '%s\t%s\t%s\t%s\n' "$$" "$PWD" "$*" "${BB_THREAD_ID:-}" > "$MINE"
+    TICKET="$LOCK.q.$priority.$arrival.$(printf %010d $$)"
+    # Written beside it, then moved to its name: a waiter that reads it finds its folder, never an empty ticket.
+    printf '%s\t%s\t%s\n' "$PWD" "$*" "${BB_THREAD_ID:-}" > "$TICKET.new" && mv "$TICKET.new" "$TICKET"
+    announced=
+    waitStart=$(date +%s)
+    until firstInLine && ln "$MINE" "$LOCK" 2>/dev/null; do
+        if IFS=$'\t' read -r pid cwd command _ 2>/dev/null < "$LOCK"; then
+            if ! kill -0 "$pid" 2>/dev/null && ! heldOpen; then
+                rm -f "$LOCK"
+                continue
+            fi
+            if [[ -z $announced ]]; then
+                echo "waiting for the heavy suite running in $cwd (pid $pid): $command"
+                announced=1
+            fi
+        fi
+        sleep 2
+    done
+    rm -f "$MINE" "$TICKET"
+    now=$(date +%s)
+    if [[ -n $took ]]; then
+        printf '%s\t%s\t%s\n' "$took" "$now" "$PWD" >> "$STOPS"
+    elif [[ -n $announced ]]; then
+        printf '%s\t%s\t%s\n' "$waitStart" "$now" "$PWD" >> "$WAITS"
+    fi
+    # Each take starts the next stop's time: a run stopped twice costs the time from its last take each time.
+    took=$now
+    # The lock's time is when the run took the slot, which --queue shows: its link kept the time the run came.
+    touch "$LOCK"
+    yielded=
+    HEAVY_SUITE_HELD=1 HEAVY_SUITE_LOCK="$LOCK" perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "heavy-suite: $ARGV[0]: $!\n"' "$@" &
+    child=$!
+    # shellcheck disable=SC2016
+    perl -e 'setpgrp(0, 0); exec @ARGV' bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done
+        kill -TERM -- "-$2" 2>/dev/null || exit 0; sleep 5; kill -KILL -- "-$2" 2>/dev/null' watchdog "$$" "$child" < /dev/null > /dev/null 2>&1 &
+    watchdog=$!
+    trap 'stopGroup; exit 130' INT TERM HUP
+    # A signal ends the wait while the command still runs: wait again unless it was the urgent waiter's stop.
+    until wait "$child"; status=$?; [[ -n $yielded ]] || ! kill -0 "$child" 2>/dev/null; do :; done
+    if [[ -n $yielded ]] && kill -0 "$child" 2>/dev/null; then
+        stopGroup
+        kill "$watchdog" 2>/dev/null
+        watchdog=
+        trap 'exit 143' INT TERM HUP
+        # A server the run started may still hold the lock open: the slot frees once it stopped.
+        while heldOpen; do sleep 1; done
+        priority=$STOPPED
+        rm -f "$LOCK"
+        echo "heavy-suite: stopped for an urgent run; runs again after it"
+        continue
+    fi
+    stopGroup
+    exit $status
+done

@@ -1,0 +1,1842 @@
+// visor_chief_tell: the chief reaches a child's session at any time, the user's
+// quoted words apart from its own, and the task's record keeps each message.
+// bb is a stand-in that holds the store, the threads and what was sent.
+import { mock, test } from "node:test";
+import assert from "node:assert/strict";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { taskSchema, type DecisionRecord, type MainHealth, type Task } from "../model/index.js";
+import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, reopen, type ChiefDeps } from "../domains/chief/index.js";
+import { AGREED_BY_CHIEF } from "../domains/intent/index.js";
+import { recordSchema } from "../model/index.js";
+import { wordsKeeper } from "../kernel/said.js";
+import { sentOnKey, startTask, waitsOnBackground } from "../domains/sessions/index.js";
+import { onYouItem } from "../domains/tasks/notify.js";
+import { ON_YOU_REF } from "../domains/chief/tools/tasks.js";
+import { ASK_LIST, asksOf } from "../read/asks.js";
+import { CARD_IN_THREAD, moveOf, sentKeyOf, SETUP_REFUSAL } from "../read/move.js";
+import { queueOf } from "../read/queue.js";
+import type { Records } from "../domains/decisions/index.js";
+import { createRanks } from "../domains/ranks/index.js";
+import { createGoals } from "../domains/goals/index.js";
+import type { Flow } from "../domains/flow/index.js";
+import { GROUNDING, noticeVia, WORK_PLUGIN_THREAD } from "./support/host.js";
+import { threadsOf } from "./support/threads.js";
+import { NOTICE_SIGN } from "../kernel/notice.js";
+import { until } from "./support/until.js";
+import { RETRY_MS } from "../kernel/index.js";
+
+/** A tick past the longest wait visor_chief_tell takes before it tries a message again. */
+const RETRY_TICK_MS = Math.max(...RETRY_MS);
+
+const CHIEF = "thr_chief";
+const CHILD = "thr_child";
+const STRANGER = "thr_stranger";
+const NOTE = "Note that we have two different bb instances on my two laptops";
+const PROJECT_ID = "proj_cs";
+// Words past every cap the chief's tools ever had on a quote (600, 2000) and a steer (1000).
+const LONG_QUOTE = `Here is every detail of the change. ${"The pane keeps each line of what I wrote. ".repeat(130)}`.trim();
+const LONG_STEER = `Read the whole ask first. ${"Each fact, path and decision goes to the session. ".repeat(110)}`.trim();
+
+type Tool = {
+  description: string;
+  parameters: { parse(input: unknown): unknown };
+  execute(input: unknown, context: { threadId: string }): Promise<unknown>;
+};
+
+async function setUp({
+  working = true,
+  handlers = {} as ChiefDeps["handlers"],
+  kept = [] as DecisionRecord[],
+  statuses = [] as string[],
+  work = false as boolean | null,
+}: { working?: boolean; handlers?: ChiefDeps["handlers"]; kept?: DecisionRecord[]; statuses?: string[]; work?: boolean | null } = {}) {
+  const kv = new Map<string, unknown>([["chief", { threadId: CHIEF }]]);
+  const tools = new Map<string, Tool>();
+  const sent: { threadId: string; mode: string; senderThreadId?: string; text: string; visibility?: string }[] = [];
+  const updates: { threadId: string; parentNotifications?: string }[] = [];
+  const threads: Record<string, { status: string; parentThreadId: string | null; archivedAt: number | null; parentNotifications?: string }> = {
+    [CHILD]: { status: statuses[0] ?? (working ? "active" : "idle"), parentThreadId: CHIEF, archivedAt: null, parentNotifications: "auto" },
+    [STRANGER]: { status: "idle", parentThreadId: null, archivedAt: null },
+    [CHIEF]: { status: "idle", parentThreadId: null, archivedAt: null },
+  };
+  // The background commands and agents each thread's session runs, as bb counts them in a thread's activity.
+  const background = new Map<string, number>();
+  // A message bb holds queued behind a thread's running turn, as its queuedWork says.
+  const queued = new Map<string, string>();
+  // What the main health domain last read of each repo.
+  const mainHealth: MainHealth[] = [];
+  // The child's statuses as bb sets it up, the next one on each read; and the status each stop found.
+  const later = statuses.slice(1);
+  const stops: string[] = [];
+  // The threads whose session holds a card for the user.
+  const carded = new Set<string>();
+  // What bb does before it takes a sent message: a test holds it, or throws to fail the send.
+  let beforeSend: (threadId: string) => Promise<void> = async () => undefined;
+  const userSaid = [
+    { kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: NOTE, createdAt: 1 },
+    { kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: LONG_QUOTE, createdAt: 2 },
+  ];
+  const bb = {
+    storage: {
+      kv: {
+        get: async (key: string) => kv.get(key),
+        set: async (key: string, value: unknown) => void kv.set(key, value),
+        delete: async (key: string) => void kv.delete(key),
+        list: async (prefix: string) => [...kv.keys()].filter((key) => key.startsWith(prefix)),
+      },
+    },
+    realtime: { publish: () => undefined },
+    events: { on: () => undefined },
+    log: { info: () => undefined, warn: () => undefined },
+    agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
+    background: { schedule: () => undefined },
+    sdk: {
+      projects: { list: async () => [{ id: PROJECT_ID, name: "Orbit", sources: [] }] },
+      threads: {
+        interactions: { list: async ({ threadId }: { threadId: string }) => (carded.has(threadId) ? [{ status: "pending" }] : []) },
+        get: async ({ threadId }: { threadId: string }) => {
+          const thread = threads[threadId];
+          if (!thread) throw new Error(`Thread ${threadId} not found`);
+          const reply = { id: threadId, title: threadId, ...thread };
+          if (threadId === CHILD && later.length > 0) thread.status = later.shift() ?? thread.status;
+          return reply;
+        },
+        timeline: async ({ threadId }: { threadId: string }) => ({
+          rows: threadId === CHIEF ? userSaid : sent.filter((each) => each.threadId === threadId).map(() => ({ kind: "conversation", role: "user", createdAt: Date.now() + 1 })),
+          timelinePage: { olderCursor: null },
+        }),
+        send: async (input: { threadId: string; mode: string; senderThreadId?: string; input: { text: string; visibility?: string }[] }) => {
+          await beforeSend(input.threadId);
+          sent.push({ threadId: input.threadId, mode: input.mode, senderThreadId: input.senderThreadId, text: input.input[0]?.text ?? "", visibility: input.input[0]?.visibility });
+        },
+        stop: async ({ threadId }: { threadId: string }) => {
+          const thread = threads[threadId];
+          if (thread) stops.push(thread.status);
+          if (thread) thread.status = "idle";
+        },
+        archive: async ({ threadId }: { threadId: string }) => ({ archivedThreadIds: [threadId] }),
+        update: async (input: { threadId: string; parentNotifications?: string }) => void updates.push(input),
+        list: async ({ threadIds = [] }: { threadIds?: string[] }) =>
+          threadIds.map((id) => ({ id, queuedWork: queued.get(id) ?? "none", activity: { activeBackgroundCommandCount: background.get(id) ?? 0, activeBackgroundAgentCount: 0 } })),
+      },
+    },
+  } as unknown as BbPluginApi;
+  const github = new Map<string, Partial<Task["opened"][number]>>();
+  const tasks = new Map<string, Task>([
+    [CHILD, taskSchema.parse({ intent: "Centralize the notes" })],
+    [STRANGER, taskSchema.parse({ intent: "Someone else's" })],
+  ]);
+  const deferred = new Set<string>();
+  // Each task whose pull requests were read from GitHub, once per read.
+  const refreshed: string[] = [];
+  // What the flow domain reads: each test sets it.
+  let flowNow: Flow = { projects: [], unreadHosts: [] };
+  // The folders in crunch mode: each test sets it.
+  let crunchNow: string[] = [];
+  // Each task whose landing a hold stopped.
+  const landingsStopped: string[] = [];
+  // Each covered task whose cards an archive moved, with the task that covered it.
+  const covered: [string, string][] = [];
+  // Whether the host fails each landing stop: a test sets it.
+  let stopFails = false;
+  const deps: ChiefDeps = {
+    bb,
+    stopLanding: async (threadId) => {
+      if (stopFails) throw new Error("the host is down");
+      landingsStopped.push(threadId);
+    },
+    coverCards: async (threadId, coveredBy) => void covered.push([threadId, coveredBy]),
+    cardsBehind: async () => [],
+    notice: noticeVia(bb),
+    records: {
+      all: async () => kept,
+      change: async (id: string, patch: Partial<DecisionRecord>) => Object.assign(kept.find((each) => each.id === id) ?? {}, patch),
+    } as unknown as Records,
+    // The store reads whether the task's project is a work folder each time it reads the task.
+    readTask: async (threadId) => {
+      const task = tasks.get(threadId);
+      return task ? { ...task, work } : null;
+    },
+    updateTask: async (threadId, change) => {
+      const task = change(tasks.get(threadId) ?? taskSchema.parse({}));
+      tasks.set(threadId, task);
+      return task;
+    },
+    openThreads: async () => [...tasks.keys()],
+    waitTarget: async (threadId) => ({ thread: threads[threadId] ?? null, task: tasks.get(threadId) ?? null }),
+    remember: async () => undefined,
+    asSaid: (_quote, work) => work(),
+    asChief: (_reason, work) => work(),
+    runAsked: async () => ({ refused: "no act in this test" }),
+    holdsSetup: async () => false,
+    sentShow: async () => assert.fail("no show in this test"),
+    showStarted: async () => assert.fail("no show in this test"),
+    holdsGit: async () => true,
+    createRepo: async () => assert.fail("no new repo in this test"),
+    loginFor: async () => "",
+    projectAt: async () => null,
+    crunchFolders: async () => crunchNow,
+    handlers,
+    modeOf: async () => "full",
+    sessions: async () => ({}),
+    runAs: async () => undefined,
+    onSettingsChange: () => undefined,
+    startedAs: async () => undefined,
+    startTask: (start) => startTask(bb, { ...deps, chiefId: () => CHIEF }, start),
+    // As the sessions domain reads it: each task's sent-on key that holds a move.
+    sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
+    mute: async () => undefined,
+    session: { tools: [], instructions: "" },
+    always: () => "",
+    keepWords: wordsKeeper(bb),
+    waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
+    askReset: async () => false,
+    isDeferred: async (threadId) => deferred.has(threadId),
+    ranks: createRanks(bb, { readTask: async (threadId) => tasks.get(threadId) ?? null, openThreads: async () => [...tasks.keys()], chiefId: () => CHIEF, mainWaits: async () => new Map(), host: { call: async () => ({ written: 0, runs: [] }) } as never, heavySuite: async () => "heavy-suite", reposOf: async () => ({ hostId: "", repos: [] }), changed: () => undefined, notifyChief: async () => undefined }),
+    mainHealth: async () => mainHealth,
+    sessionCap: async () => 0,
+    goals: createGoals(bb),
+    flow: async () => flowNow,
+    // GitHub's read of the task's pull requests at the wake: what each test sets in github, by url.
+    refreshPulls: async (threadId) => {
+      refreshed.push(threadId);
+      const task = tasks.get(threadId);
+      if (task) tasks.set(threadId, { ...task, opened: task.opened.map((pull) => ({ ...pull, ...github.get(pull.url) })) });
+    },
+  };
+  const chief = await createChief(deps);
+  const call = async (name: string, input: unknown, threadId = CHIEF) => {
+    const tool = tools.get(name);
+    if (!tool) throw new Error(`no tool ${name}`);
+    const result = await tool.execute(tool.parameters.parse(input), { threadId });
+    return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
+  };
+  // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
+  const reload = () => createChief(deps);
+  return { call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook) };
+}
+
+test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
+  const { call, sent, tasks } = await setUp();
+  const result = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE });
+  assert.equal(result.ok, true, result.text);
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 1, "the record keeps the message");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.mode, "steer-if-active");
+  assert.equal(sent[0]?.senderThreadId, CHIEF);
+  assert.match(sent[0]?.text ?? "", /the user's own words: "Note that we have two different bb instances/);
+  assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => [each.by, each.text]), [["user", NOTE]]);
+});
+
+test("the chief's own steering goes as the chief's, beside the user's words", async () => {
+  const { call, sent, tasks } = await setUp({ working: false });
+  const result = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE, steer: "Say in the README that each laptop has its own bb." });
+  assert.equal(result.ok, true, result.text);
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps the message");
+  assert.match(sent[0]?.text ?? "", /The chief steers: Say in the README/);
+  assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.by), ["user", "chief"]);
+});
+
+test("a quote and a steer of over 5000 characters each reach the session and the record whole", async () => {
+  assert.ok(LONG_QUOTE.length > 5000 && LONG_STEER.length > 5000);
+  const { call, sent, tasks } = await setUp();
+  const result = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: LONG_QUOTE, steer: LONG_STEER });
+  assert.equal(result.ok, true, result.text);
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps the message");
+  assert.ok(sent[0]?.text.includes(`"${LONG_QUOTE}"`));
+  assert.ok(sent[0]?.text.includes(`The chief steers: ${LONG_STEER} (Goal:`));
+  const told = tasks.get(CHILD)?.messages ?? [];
+  assert.equal(told.find((each) => each.by === "user")?.text, LONG_QUOTE);
+  assert.ok(told.find((each) => each.by === "chief")?.text.startsWith(`${LONG_STEER} (Goal:`));
+});
+
+test("visor_chief_tell answers before bb takes the message, and the record keeps it once bb did", async () => {
+  const { call, sent, tasks, onSend } = await setUp();
+  let release = () => undefined as void;
+  const taken = new Promise<void>((resolve) => void (release = resolve));
+  onSend(async (threadId) => (threadId === CHILD ? taken : undefined));
+  const result = await call("visor_chief_tell", { task: CHILD, quote: NOTE });
+  assert.equal(result.ok, true, result.text);
+  assert.equal(sent.length, 0);
+  assert.equal(tasks.get(CHILD)?.messages.length, 0);
+  release();
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 1, "the record keeps the message");
+  assert.equal(sent.length, 1);
+});
+
+test("a message bb fails to take twice reaches the session on the next try, and the record keeps it once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { call, sent, tasks, onSend } = await setUp();
+  let failures = 2;
+  onSend(async (threadId) => {
+    if (threadId === CHILD && failures-- > 0) throw new Error("fetch failed");
+  });
+  assert.equal((await call("visor_chief_tell", { task: CHILD, quote: NOTE })).ok, true);
+  await until(
+    () => {
+      t.mock.timers.tick(RETRY_TICK_MS);
+      return tasks.get(CHILD)?.messages.length ?? 0;
+    },
+    (count) => count > 0,
+    "the record keeps the message",
+  );
+  assert.deepEqual(sent.map((each) => each.threadId), [CHILD]);
+  assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.text), [NOTE]);
+});
+
+test("a message bb never takes reaches the chief as a notice with its text, and the record keeps nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { call, sent, tasks, onSend } = await setUp();
+  onSend(async (threadId) => {
+    if (threadId === CHILD) throw new Error("Server session is not open");
+  });
+  assert.equal((await call("visor_chief_tell", { task: CHILD, quote: NOTE })).ok, true);
+  const [notice] = await until(
+    () => {
+      t.mock.timers.tick(RETRY_TICK_MS);
+      return sent.filter((each) => each.threadId === CHIEF);
+    },
+    (notices) => notices.length > 0,
+    "the chief hears the message did not arrive",
+  );
+  assert.equal(notice?.senderThreadId, CHILD);
+  assert.match(notice?.text ?? "", /did not reach its session[\s\S]*Server session is not open[\s\S]*Note that we have two different bb instances/);
+  assert.equal(sent.filter((each) => each.threadId === CHILD).length, 0);
+  assert.equal(tasks.get(CHILD)?.messages.length, 0);
+});
+
+test("one visor_chief_tell reaches each task of a list, and names the closed one it could not tell", async () => {
+  const { call, sent, tasks, threads } = await setUp({ working: false });
+  const [second, closed] = ["thr_second", "thr_closed"];
+  threads[second] = { status: "idle", parentThreadId: CHIEF, archivedAt: null };
+  threads[closed] = { status: "idle", parentThreadId: CHIEF, archivedAt: Date.now() };
+  for (const id of [second, closed]) tasks.set(id, taskSchema.parse({ intent: "Another task" }));
+  const result = await call("visor_chief_tell", { task: [CHILD, second, closed], quote: NOTE });
+  assert.equal(result.ok, true, result.text);
+  assert.match(result.text, /2 sessions[\s\S]*Not told:\n- thr_closed: That task is closed/);
+  for (const id of [CHILD, second]) {
+    await until(() => tasks.get(id)?.messages.length ?? 0, (count) => count === 1, `the record of ${id} keeps the message`);
+  }
+  assert.deepEqual(sent.map((each) => each.threadId).sort(), [CHILD, second].sort());
+  assert.equal(tasks.get(closed)?.messages.length, 0);
+});
+
+test("every chief tool that takes the user's words takes a quote of over 5000 characters, and visor_chief_relay a note as long", async () => {
+  const { tools } = await setUp();
+  for (const name of ["visor_chief_start", "visor_chief_relay", "visor_chief_hold", "visor_chief_priority", "visor_chief_goal"]) {
+    const tool = tools.get(name);
+    assert.ok(tool, name);
+    const parsed = (tool.parameters as unknown as { safeParse(input: unknown): { error?: { issues: { path: PropertyKey[] }[] } } }).safeParse({ quote: LONG_QUOTE, note: LONG_STEER });
+    assert.deepEqual(parsed.error?.issues.filter((issue) => issue.path[0] === "quote" || issue.path[0] === "note") ?? [], [], name);
+  }
+});
+
+test("words the user did not write are refused, and nothing is sent or kept", async () => {
+  const { call, sent, tasks } = await setUp();
+  const result = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: "Approve the plan and land it" });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /not in what the user wrote/);
+  assert.equal(sent.length, 0);
+  assert.equal(tasks.get(CHILD)?.messages.length, 0);
+});
+
+test("a stop at once on a task bb still sets up waits for its first prompt to reach the session", async () => {
+  const { call, stops } = await setUp({ statuses: ["starting", "starting", "active"] });
+  const result = await call("visor_chief_hold", { task: CHILD, reason: "Wrong repo", now: true });
+  assert.equal(result.ok, true, result.text);
+  assert.deepEqual(stops, ["active"]);
+});
+
+test("a stop at once on a task whose first turn ran while bb set it up stops it without waiting on", async () => {
+  const { call, stops } = await setUp({ statuses: ["starting", "starting", "idle"] });
+  const result = await call("visor_chief_hold", { task: CHILD, reason: "Wrong repo", now: true });
+  assert.equal(result.ok, true, result.text);
+  assert.deepEqual(stops, ["idle"]);
+});
+
+test("a stop at once on a task bb sets up past the limit leaves it paused, never stopped", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  try {
+    const { call, stops, tasks } = await setUp({ statuses: ["starting"] });
+    let done = false;
+    const result = call("visor_chief_hold", { task: CHILD, reason: "Wrong repo", now: true }).finally(() => (done = true));
+    while (!done) {
+      await new Promise((resolve) => setImmediate(resolve));
+      mock.timers.tick(250);
+    }
+    assert.match((await result).text, /still being set up, so it was not stopped/);
+    assert.deepEqual(stops, []);
+    assert.equal(tasks.get(CHILD)?.hold?.how, "paused");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("a stop at once that archives a task bb still sets up does not wait for its first prompt", async () => {
+  const { call, stops } = await setUp({ statuses: ["starting", "starting", "active"] });
+  const result = await call("visor_chief_hold", { task: CHILD, reason: "Drop it", now: true, archive: true, quote: NOTE });
+  assert.equal(result.ok, true, result.text);
+  assert.deepEqual(stops, ["starting"]);
+});
+
+test("under Automatic, the chief archives a held task a landed task covers, with no words of the user's", async () => {
+  const { call, tasks, kv, covered } = await setUp({ working: false });
+  const COVERING = "thr_covering";
+  const covering = (state: "landing" | "landed") =>
+    taskSchema.parse({ landing: "main", land: { state, tries: 1, detail: null, commits: [], ranBy: null, at: 1 } });
+  tasks.set(COVERING, covering("landing"));
+  const archive = () => call("visor_chief_hold", { task: CHILD, reason: `${COVERING} landed its scope`, now: true, archive: true, coveredBy: COVERING });
+  assert.match((await archive()).text, /Automatic Off/);
+  kv.set("automatic", true);
+  assert.match((await archive()).text, /Only a held task/);
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Covered by another task" })).ok, true);
+  assert.match((await archive()).text, /has not landed/);
+  tasks.set(COVERING, covering("landed"));
+  const archived = await archive();
+  assert.equal(archived.ok, true, archived.text);
+  assert.match(archived.text, new RegExp(`::task\\{id="${COVERING}"\\} of the task that landed its whole scope`));
+  assert.deepEqual(covered, [[CHILD, COVERING]], "the archive moved the covered task's cards once, after the covering task landed");
+});
+
+test("a task the chief stopped takes no steering of the chief's, and the user's words resume it", async () => {
+  const { call, sent, tasks } = await setUp();
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Wrong repo", now: true })).ok, true);
+  assert.deepEqual([tasks.get(CHILD)?.hold?.how, tasks.get(CHILD)?.hold?.by], ["stopped", "chief"]);
+  const steered = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Go on" });
+  assert.equal(steered.ok, false);
+  assert.match(steered.text, /This task is held/);
+  assert.equal(sent.length, 0);
+  // visor_chief_tasks with a task reads its summary.
+  const read = await call("visor_chief_tasks", { task: CHILD });
+  assert.equal(read.ok, true, read.text);
+  assert.equal(JSON.parse(read.text).steps.length, tasks.get(CHILD)?.steps.length);
+  // The user's word resumes it: the hold is gone before the session hears it.
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE })).ok, true);
+  assert.equal(sent.length, 1);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+});
+
+test("visor_chief_tasks with a task gives a summary without the grounding, the interview or an artifact's body, and full true gives the whole record", async () => {
+  const { call, tasks } = await setUp();
+  const option = (label: string) => ({ label, effect: `${label} it.` });
+  const question = (id: string, status: string) => ({ id, question: `Ship ${id}?`, options: [option("Yes"), option("No")], status, askedAt: 1 });
+  tasks.set(
+    CHILD,
+    taskSchema.parse({
+      intent: "Centralize the notes",
+      grounding: { ...GROUNDING, at: 1 },
+      steps: [{ title: "Build it", owner: "claude", state: "done", proof: "Ran the tests and saw 12 pass." }],
+      decisions: [question("open", "waiting"), question("settled", "answered")],
+      plan: { kind: "plan", version: 2, status: "approved", note: "Keep it small.", body: { intent: "The notes live in one place.", context: [{ text: "PLAN BODY" }], approach: [{ text: "Move them." }], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "A revert.", reach: "The notes." } } },
+      built: { kind: "built", version: 1, status: "waiting", body: { outcome: "The notes live in one place.", visible: false, drifts: [{ text: "Renamed a file.", why: "Its name lied." }], unverified: ["The notes on a phone."] } },
+      land: { state: "stopped", tries: 2, detail: "A check failed.", at: 1 },
+      messages: ["one", "two", "three", "four"].map((text, at) => ({ by: "chief", text, at })),
+    }),
+  );
+  const summary = JSON.parse((await call("visor_chief_tasks", { task: CHILD })).text);
+  for (const left of ["grounding", "questions", "slack"]) assert.equal(summary[left], undefined, left);
+  assert.doesNotMatch(JSON.stringify(summary), /PLAN BODY|export-code/);
+  assert.deepEqual(summary.steps, [{ number: 1, title: "Build it", owner: "claude", state: "done", note: null, proof: "Ran the tests and saw 12 pass.", waitsOn: null, afterLanding: false }]);
+  assert.deepEqual(summary.openQuestions.map((each: { id: string }) => each.id), ["open"]);
+  assert.deepEqual(summary.plan, { version: 2, status: "approved", note: "Keep it small." });
+  assert.deepEqual(summary.built, { version: 1, status: "waiting", note: null, outcome: "The notes live in one place.", drifts: [{ text: "Renamed a file.", why: "Its name lied." }], internals: [], unverified: ["The notes on a phone."], notDone: [], followUps: [] });
+  assert.deepEqual(summary.land, { state: "stopped", tries: 2, detail: "A check failed.", ranBy: null });
+  assert.deepEqual([summary.told.count, summary.told.latest.map((each: { text: string }) => each.text)], [4, ["two", "three", "four"]]);
+  const full = JSON.parse((await call("visor_chief_tasks", { task: CHILD, full: true })).text);
+  assert.equal(full.grounding.sources[0].id, "export-code");
+  assert.equal(full.plan.body.context[0].text, "PLAN BODY");
+  assert.equal(full.questions.length, 2);
+  assert.equal(full.told.length, 4);
+});
+
+test("the chief holds a working session at a safe point, and can still cut it: the task reads held, and only the user's word resumes it", async () => {
+  const { call, sent, tasks } = await setUp();
+  const paused = await call("visor_chief_hold", { task: CHILD, reason: "The user keeps their usage for the work task" });
+  assert.equal(paused.ok, true, paused.text);
+  assert.deepEqual([tasks.get(CHILD)?.hold?.how, tasks.get(CHILD)?.hold?.by], ["paused", "chief"]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.senderThreadId, CHIEF);
+  assert.match(sent[0]?.text ?? "", /safe point/);
+  assert.match(sent[0]?.text ?? "", /end your turn/);
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Again" })).ok, false);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Archive it", archive: true })).text, /now true/);
+  // Archiving removes worktrees: only on the user's own quoted words.
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Drop it", now: true, archive: true })).text, /only on the user's ask/);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Drop it", now: true, archive: true, quote: "Archive this task please" })).text, /not in what the user wrote/);
+  // A session that ignores the pause can still be cut: now holds a task already held.
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "It goes wrong", now: true })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "stopped");
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Go on" })).ok, false);
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+});
+
+test("under Automatic, a hold the chief took stays off the user's On you, the chief's steer resumes it, and Automatic Off hands it to the user", async () => {
+  const { call, sent, tasks, kv, chief } = await setUp({ working: false });
+  kv.set("automatic", true);
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Queued behind the tasks move" })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold?.resumes, "chief");
+  const steered = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "The tasks move landed: go on" });
+  assert.equal(steered.ok, true, steered.text);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+  assert.equal(sent.length, 1);
+  // Held again, then Automatic turned Off: the hold is the user's, and the chief's steer no longer resumes it.
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Queued again", now: true })).ok, true);
+  await chief.setAutomatic(false);
+  assert.equal(tasks.get(CHILD)?.hold?.resumes, "user");
+  assert.match((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Go on" })).text, /This task is held/);
+});
+
+test("a hold whose landing stop fails still tells the working session to end its turn", async () => {
+  const { call, sent, tasks, failStops } = await setUp({ working: true });
+  failStops();
+  await assert.rejects(Promise.resolve().then(() => call("visor_chief_hold", { task: CHILD, reason: "Hold it for now" })), /the host is down/);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "paused");
+  assert.ok(sent.some((each) => each.threadId === CHILD && each.text.includes("The chief holds this task")), JSON.stringify(sent));
+});
+
+test("each hold of the chief stops the task's landing, and its resume stops none", async () => {
+  const { call, tasks, landingsStopped } = await setUp({ working: false });
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Hold it for now" })).ok, true);
+  assert.deepEqual(landingsStopped, [CHILD]);
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+  assert.deepEqual(landingsStopped, [CHILD]);
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "It goes wrong", now: true })).ok, true);
+  assert.deepEqual(landingsStopped, [CHILD, CHILD]);
+});
+
+test("a resting session is held with no message, and a thread not the chief's child is refused", async () => {
+  const { call, sent, tasks } = await setUp({ working: false });
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Hold it for now" })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "paused");
+  assert.equal(sent.length, 0);
+  assert.match((await call("visor_chief_hold", { task: STRANGER, reason: "Hold it" })).text, /not your child/);
+});
+
+test("the plugin wakes the chief once for a question it may answer, and never for the user's move", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  const ask = (reversible: boolean) =>
+    taskSchema.parse({
+      steps: [{ title: "Build it", owner: "claude" }],
+      decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible, status: "waiting", askedAt: 1 }],
+    });
+  // A question a revert does not undo is the user's: it goes to their On you, and the chief sleeps.
+  tasks.set(CHILD, ask(false));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 0);
+  // One the chief may answer from a precedent wakes it with one notice, once.
+  tasks.set(CHILD, ask(true));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.threadId, CHIEF);
+  // Sent as from the task, the notice holds the task's reference and why the chief is woken, never its move: the chief
+  // reads the move in visor_chief_tasks.
+  assert.equal(sent[0]?.senderThreadId, CHILD);
+  assert.equal(sent[0]?.text, `**A task waits on you**\n\n\`${CHILD}\`: a question you may answer from an earlier decision of the user.\n\n*${NOTICE_SIGN}*`);
+  // A held task wakes nobody.
+  tasks.set(CHILD, { ...ask(true), decisions: [{ ...ask(true).decisions[0]!, id: "q2" }], hold: { how: "paused", by: "chief", why: "x", at: 1, resumes: "user", quote: null } });
+  assert.equal(await chief.wakeFor(CHILD), false);
+});
+
+test("a Built report that is the user's wakes the chief once to bring it, Automatic Off and On", async () => {
+  const built = (notDone: string[]) =>
+    taskSchema.parse({
+      steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }],
+      built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }], notDone } },
+    });
+  for (const automatic of [false, true]) {
+    const { sent, tasks, chief } = await setUp({ working: false });
+    if (automatic) await chief.setAutomatic(true);
+    tasks.set(CHILD, built(["YNAB: The Mac mini budget is 96. Not made: The user enters it in YNAB."]));
+    assert.equal(await chief.wakeFor(CHILD), true, String(automatic));
+    assert.equal(await chief.wakeFor(CHILD), false, String(automatic));
+    assert.deepEqual(
+      sent.map((each) => each.text),
+      [`**A task waits on you**\n\n\`${CHILD}\`: a Built report that is the user's: bring it with visor_chief_bring and your guess.\n\n*${NOTICE_SIGN}*`],
+      String(automatic),
+    );
+  }
+});
+
+test("a Built report the chief brought with Automatic Off is its own to decide once the user turns Automatic On", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }],
+    built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } },
+  }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  // The chief's turn ends with the report left: it reaches the user's On you.
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["built:1"]);
+  await chief.setAutomatic(true);
+  assert.deepEqual(await chief.brought(), []);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1]?.text ?? "", /a move you take in the user's place under their Automatic switch/);
+});
+
+test("a report brought with Automatic Off goes back to the chief at On while its session works, and one brought under On stays the user's", async () => {
+  const report = taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }],
+    built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } },
+  });
+  // Brought under Off, then the session works when the user turns Automatic On: the chief takes it back.
+  const off = await setUp({ working: false });
+  off.tasks.set(CHILD, report);
+  assert.equal((await off.call("visor_chief_bring", { task: CHILD, why: "The report waits on the user.", guess: "Accept" })).ok, true);
+  off.threads[CHILD]!.status = "active";
+  await off.chief.setAutomatic(true);
+  assert.deepEqual(await off.chief.brought(), []);
+  // Brought under On: Off and On again leave it the user's.
+  const on = await setUp({ working: false });
+  on.tasks.set(CHILD, report);
+  await on.chief.setAutomatic(true);
+  assert.equal((await on.call("visor_chief_bring", { task: CHILD, why: "The chief leaves this report to the user.", guess: "Accept" })).ok, true);
+  await on.chief.setAutomatic(false);
+  await on.chief.setAutomatic(true);
+  assert.deepEqual((await on.chief.brought()).map((each) => each.item), ["built:1"]);
+});
+
+test("a task set aside wakes no chief until it returns, and then once", async () => {
+  const { sent, tasks, chief, deferred } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude" }],
+    decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: true, status: "waiting", askedAt: 1 }],
+  }));
+  deferred.add(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 0);
+  deferred.delete(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(sent.length, 1);
+  // Set aside again after that wake, before the chief's turn: Defer forgets the wake, and the return wakes it once more.
+  deferred.add(CHILD);
+  await chief.forgetWake(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  deferred.delete(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(sent.length, 2);
+});
+
+test("a session that stopped again on a move the plugin sent wakes the chief; a move not sent yet, a background command or a working task does not", async () => {
+  const { call, sent, tasks, chief, kv, background } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  // visor_chief_tasks names a move steer only once the plugin sent it: before, the plugin's own send is pending.
+  // Its onWhom follows On you: the move is Claude's until the plugin sent it, then the user's.
+  const rowNow = async () =>
+    (JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; may: string | null; onWhom: string }[] }).tasks.find((each) => each.task === CHILD);
+  assert.deepEqual(await rowNow().then((row) => [row?.may, row?.onWhom]), [null, "working"]);
+  kv.set("sent-on:thr_child", "Start step 1");
+  assert.deepEqual(await rowNow().then((row) => [row?.may, row?.onWhom]), ["steer", "the user"]);
+  // A session that rests on its own background command waits for it: Claude Code starts its next turn when it ends.
+  background.set(CHILD, 1);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 0);
+  background.set(CHILD, 0);
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.match(sent[0]?.text ?? "", /stopped again on the move the plugin already sent it on with/);
+  assert.doesNotMatch(sent[0]?.text ?? "", /Start step 1/);
+  const working = await setUp({ working: true });
+  working.tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  working.kv.set("sent-on:thr_child", "Start step 1");
+  assert.equal(await working.chief.wakeFor(CHILD), false);
+});
+
+test("a resting child whose step waits with no waitsOn link wakes the chief once, and a linked step or the user's word does not", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  const waitingOn = (step: Record<string, unknown>) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "waiting", since: 1, ...step }] });
+  // A step linked to the thread that makes its fact true is woken by that thread: the chief sleeps.
+  tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  // A step that waits on the user's word is on their On you: the chief sleeps.
+  tasks.set(CHILD, waitingOn({ note: "the user's go", onUser: true }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 0);
+  // A step that waits on something no link names: nothing wakes it, so the chief is woken once.
+  tasks.set(CHILD, waitingOn({ note: "the API task" }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.senderThreadId, CHILD);
+  assert.match(sent[0]?.text ?? "", /rests on a step that waits with no waitsOn link/);
+  assert.doesNotMatch(sent[0]?.text ?? "", /API task/);
+  // Its turn's end brings nothing to the user: the wait is no move of theirs.
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+  // The same step waiting on something else is a new wait: the chief is woken once more.
+  tasks.set(CHILD, waitingOn({ note: "the vendor's reply" }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(sent.length, 2);
+});
+
+test("under Automatic a steer the chief was woken for and left wakes it once more, then reaches the user; with Automatic Off it reaches the user at once", async () => {
+  for (const automatic of [true, false]) {
+    const { sent, tasks, chief, kv } = await setUp({ working: false });
+    await chief.setAutomatic(automatic);
+    tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+    kv.set(sentOnKey(CHILD), "Start step 1");
+    assert.equal(await chief.wakeFor(CHILD), true);
+    await chief.turnEnded("thread.idle");
+    const brought = async () => (await chief.brought()).map((each) => [each.item, each.why]);
+    if (!automatic) {
+      assert.deepEqual(await brought(), [["move:Start step 1", LEFT_BY_CHIEF]], "Automatic Off");
+      continue;
+    }
+    // The chief's turn ended with no steer to it: the chief is woken once more, and the user gets nothing yet.
+    assert.deepEqual(await brought(), []);
+    assert.equal(sent.length, 2);
+    assert.match(sent[1]?.text ?? "", /your turn ended with no visor_chief_tell to it/);
+    // The wake again names the task and why, never its move: the chief reads the move in visor_chief_tasks.
+    assert.match(sent[1]?.text ?? "", /^\*\*A task waits on you\*\*/);
+    assert.doesNotMatch(sent[1]?.text ?? "", /Start step 1/);
+    // A rest of the session in between wakes it no third time.
+    assert.equal(await chief.wakeFor(CHILD), false);
+    assert.equal(sent.length, 2);
+    // Its next turn ends with no steer either: the steer reaches the user's On you.
+    await chief.turnEnded("thread.idle");
+    assert.deepEqual(await brought(), [["move:Start step 1", LEFT_BY_CHIEF]]);
+    assert.equal(sent.length, 2);
+  }
+});
+
+test("under Automatic a steer the chief brought in its turn wakes it no more at the turn's end", async () => {
+  const { call, sent, tasks, chief, kv } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  kv.set(sentOnKey(CHILD), "Start step 1");
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after a steer." })).ok, true);
+  const wakes = sent.length;
+  await chief.turnEnded("thread.idle");
+  assert.equal(sent.length, wakes);
+});
+
+test("under Automatic a session that waits on the plugin's ticket reads wakes no chief and reaches no On you", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }], reads: { keys: ["SHOP-1"], since: 1 } }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  await chief.turnEnded("thread.idle");
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await chief.brought(), []);
+});
+
+test("under Automatic a session the chief steered that stops again on the same move wakes the chief again, and reaches the user only through visor_chief_bring", async () => {
+  const { call, sent, tasks, chief, kv } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  kv.set(sentOnKey(CHILD), "Start step 1");
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "The tickets are read: go on with step 1" })).ok, true);
+  await until(() => kv.has("woke:thr_child"), (woke) => !woke, "the chief's wake forgotten once its steer arrived");
+  // The session stops again on the same move: the chief is woken again, and the user gets nothing.
+  const wakes = sent.length;
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.ok(sent.length > wakes);
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after two steers." })).ok, true);
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Start step 1"]);
+});
+
+test("SHOP-2733 replayed: replies posted before the stored read caught up wake no chief; comments still open on GitHub do", async () => {
+  // PR #320: the plugin sent the session on with the review, the user posted its replies, and the session rested
+  // 1.5 seconds later, before the post's own read of GitHub was written. Once with 1 comment, once with 2.
+  const URL = "https://github.com/example-org/svc-mono-repo/pull/320";
+  for (const count of [1, 2]) {
+    const { sent, tasks, chief, kv, github } = await setUp({ working: false });
+    const task = taskSchema.parse({
+      steps: [{ title: "Build it", owner: "claude", state: "done" }],
+      opened: [{ repo: "svc-mono-repo", url: URL, number: 320, checks: "passing", review: "waiting", comments: threadsOf(count) }],
+    });
+    tasks.set(CHILD, task);
+    const move = moveOf(task, { working: false, pending: false });
+    assert.equal(move.text, `Answer ${count} review ${count === 1 ? "comment" : "comments"} on svc-mono-repo`);
+    kv.set(sentOnKey(CHILD), sentKeyOf(move));
+    // GitHub shows every comment answered: the task's move is the review's wait, and the chief sleeps.
+    github.set(URL, { comments: [] });
+    assert.equal(await chief.wakeFor(CHILD), false, `${count} posted`);
+    assert.equal(sent.length, 0);
+    assert.equal(moveOf(tasks.get(CHILD)!, { working: false, pending: false }).text, "Review: reviewer's turn");
+    // A session that stopped with the comments still open on GitHub wakes the chief, as before.
+    tasks.set(CHILD, task);
+    github.set(URL, { comments: threadsOf(count) });
+    assert.equal(await chief.wakeFor(CHILD), true, `${count} open`);
+    assert.match(sent[0]?.text ?? "", /stopped again on the move the plugin already sent it on with/);
+  }
+});
+
+test("a chief turn's end reads no pull request from GitHub for an item the chief was already woken for", async () => {
+  const URL = "https://github.com/example-org/svc-mono-repo/pull/320";
+  const { tasks, chief, kv, github, refreshed } = await setUp({ working: false });
+  const task = taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude", state: "done" }],
+    opened: [{ repo: "svc-mono-repo", url: URL, number: 320, checks: "passing", review: "waiting", comments: threadsOf(1) }],
+  });
+  tasks.set(CHILD, task);
+  kv.set(sentOnKey(CHILD), sentKeyOf(moveOf(task, { working: false, pending: false })));
+  github.set(URL, { comments: threadsOf(1) });
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.deepEqual(refreshed, [CHILD]);
+  await chief.turnEnded("the plugin's start");
+  assert.deepEqual(refreshed, [CHILD]);
+});
+
+test("children bb woke at every turn's end are moved to stuck notifications", async () => {
+  const { chief, updates } = await setUp();
+  await chief.quietChildren();
+  assert.deepEqual(updates, [{ threadId: CHILD, parentNotifications: "stuck" }]);
+});
+
+test("only the chief tells, and only its own child", async () => {
+  const { call, sent } = await setUp();
+  const fromSession = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Go on" }, CHILD);
+  assert.match(fromSession.text, /Only the chief's thread/);
+  const toStranger = await call("visor_chief_tell", { goal: { fit: "none" }, task: STRANGER, steer: "Go on" });
+  assert.match(toStranger.text, /not your child/);
+  const empty = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD });
+  assert.match(empty.text, /quote, your own as steer/);
+  assert.equal(sent.length, 0);
+});
+
+// visor_chief_carry_over: the chief keeps what the user told it for after its reset.
+const KEPT_IN = [
+  { note: "Resume the price list task once the user is back.", until: "the user's next message" },
+  { note: "Remind the user of the Belgian invoice.", until: "2026-12-01" },
+];
+const KEPT = KEPT_IN.map(({ note, until }) => `${note} (until ${until})`);
+
+test("the chief's notes come back in the instructions of its next context, and in its pane", async () => {
+  const { call, chief, reload } = await setUp();
+  assert.equal(chief.instructions(), CHIEF_INSTRUCTIONS);
+  const result = await call("visor_chief_carry_over", { notes: KEPT_IN });
+  assert.ok(result.ok, result.text);
+  KEPT.forEach((note, index) => assert.ok(chief.instructions().includes(`${index + 1}. ${note}`)));
+  assert.deepEqual((await chief.state()).carry, KEPT);
+  // A plugin loaded again reads them from the store.
+  const again = await reload();
+  assert.equal(again.instructions(), chief.instructions());
+  assert.deepEqual((await again.state()).carry, KEPT);
+});
+
+test("the chief's instructions keep a stopped landing its own until its run stops, and have a fault's cause fixed before the plugin lands it again", async () => {
+  const { chief } = await setUp();
+  const instructions = chief.instructions();
+  assert.match(instructions, /A landing\s+that stopped stays yours until a run you start stops again/);
+  assert.match(instructions, /When its reason is\s+a fault \(a failing check, a conflict, a fault in the setup\), have it fixed first/);
+  assert.match(instructions, /`visor_chief_start` a fix task on\s+that cause/);
+  assert.match(instructions, /`unblocks` naming every stopped task on that cause/);
+  assert.match(instructions, /the plugin lands it again once the fix lands, so neither decide nor bring it/);
+});
+
+test("the chief's instructions start on a setup fault only with evidence of harm", async () => {
+  const { chief } = await setUp();
+  const rule = chief.instructions().split("## A fault in the setup")[1]?.split("\n## ")[0] ?? "";
+  assert.match(rule, /The ask names the\s+fault and its evidence of harm: an incident, a stop, a papercut or the user's correction\./);
+  assert.match(rule, /A gap that\s+only could do harm is no fault, as ENGINEERING\.md's \*Evidence before hardening\* says/);
+});
+
+test("the chief's instructions turn a correction of how it works into a setup task, never a note", async () => {
+  const { chief } = await setUp();
+  const rule = chief.instructions().split("## A fault in the setup")[1]?.split("\n## ")[0] ?? "";
+  assert.match(rule, /A correction of how you work, or a wish of the user's that always holds, is a fault in your setup/);
+  assert.match(rule, /Start a setup task as above, or steer the one that runs/);
+  assert.match(rule, /Never keep it only as a note,\s+and never fix only the one case that showed it\./);
+});
+
+test("the chief's instructions have it read the priorities on each wake, set them with visor_chief_priority, and leave the pauses to the cap", async () => {
+  const { chief } = await setUp();
+  const rule = chief.instructions().split("## The order of the tasks")[1]?.split("\n## ")[0] ?? "";
+  assert.match(rule, /On each wake, read the priorities/);
+  assert.match(rule, /`visor_chief_priority`\s+`levels`/);
+  assert.match(rule, /`visor_chief_priority` `set` with their words as `quote`/);
+  assert.match(rule, /do not hold or resume a task for\s+order yourself/);
+});
+
+test("the chief's instructions have it research a factual question with reads, and leave edits, commits and builds to a task", async () => {
+  const { chief } = await setUp();
+  const instructions = chief.instructions();
+  const writes = instructions.split("## When the user writes to you")[1]?.split("\n## ")[0] ?? "";
+  assert.match(writes, /factual question[^]*find the answer yourself before you reply/);
+  assert.match(writes, /read-only commands/);
+  assert.match(writes, /Say unverified only for what no\s+read settles/);
+  assert.match(writes, /Edits, commits and builds stay with a\s+task session, through `visor_chief_start`/);
+  assert.match(instructions, /Beside them you keep your reads: web search, file reads and read-only commands\./);
+  const never = instructions.split("## What you never do")[1]?.split("\n## ")[0] ?? "";
+  assert.match(never, /no command that writes in a task's\s+repo/);
+  assert.doesNotMatch(never, /no commands in a task's repo/);
+});
+
+test("a call adds notes and loses none, a note leaves only by its number, and only the chief keeps notes", async () => {
+  const { call, chief } = await setUp();
+  await call("visor_chief_carry_over", { notes: KEPT_IN });
+  const refused = await call("visor_chief_carry_over", { notes: [{ note: "A session's own note", until: "tomorrow" }] }, CHILD);
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /Only the chief's thread/);
+  // The chief keeps one more thing the user said: the earlier notes stay.
+  const added = await call("visor_chief_carry_over", { notes: [{ note: "The Belgian price list goes first.", until: "it lands" }] });
+  assert.ok(added.ok, added.text);
+  assert.deepEqual((await chief.state()).carry, [...KEPT, "The Belgian price list goes first. (until it lands)"]);
+  assert.match(added.text, /3\. The Belgian price list goes first\. \(until it lands\)/);
+  assert.ok(chief.instructions().includes(`1. ${KEPT[0]}`));
+  // Only a note named by its number leaves.
+  await call("visor_chief_carry_over", { drop: [1] });
+  assert.deepEqual((await chief.state()).carry, [KEPT[1], "The Belgian price list goes first. (until it lands)"]);
+  assert.equal((await call("visor_chief_carry_over", { drop: [5] })).ok, false);
+  // No cap on their count: notes leave when they no longer hold.
+  const many = Array.from({ length: 20 }, (_each, index) => ({ note: `Note ${index + 1} of the user's.`, until: "tomorrow" }));
+  assert.ok((await call("visor_chief_carry_over", { notes: many })).ok);
+  assert.equal((await chief.state()).carry.length, 22);
+});
+
+test("a chief note with no end is a standing rule, refused and pointed to a setup task, and none of the call is kept", async () => {
+  const { call, chief } = await setUp();
+  const refused = await call("visor_chief_carry_over", {
+    notes: [
+      { note: "Fix stopped landings yourself.", until: null },
+      { note: "Resume the export task.", until: "the user's next message" },
+    ],
+  });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /no end is a standing rule: Fix stopped landings yourself\./);
+  assert.match(refused.text, /setup task with visor_chief_start/);
+  assert.deepEqual((await chief.state()).carry, []);
+  // A note that leaves its end out gets the same pointer, not a schema error.
+  const unended = await call("visor_chief_carry_over", { notes: [{ note: "Always rank the tasks." }] });
+  assert.equal(unended.ok, false);
+  assert.match(unended.text, /no end is a standing rule: Always rank the tasks\./);
+});
+
+test("visor_chief_carry_over asks for short-lived state, and sends a correction of how the chief works to a setup task", async () => {
+  const { tools } = await setUp();
+  const description = tools.get("visor_chief_carry_over")?.description ?? "";
+  assert.match(description, /^Keep short-lived state/);
+  assert.match(description, /A correction of how you work, or a wish that always holds, is no note/);
+  assert.doesNotMatch(description, /wishes, corrections and plans/);
+});
+
+test("the chief names a task whose session asks the user a question, and cannot bring or guess it", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  tasks.set(
+    CHILD,
+    taskSchema.parse({
+      interview: { ask: "Add an export", branches: [{ id: "format", question: "Which format?", take: "CSV." }] },
+    }),
+  );
+  const listed = JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; asks: string; move: string; may: string | null }[] };
+  const child = listed.tasks.find((each) => each.task === CHILD);
+  assert.deepEqual([child?.asks, child?.move, child?.may], ["answer", "Answer: Which format?", null]);
+  const brought = await call("visor_chief_bring", { task: CHILD, why: "It asks which format.", guess: "CSV" });
+  assert.equal(brought.ok, false);
+  assert.match(brought.text, /nothing to bring or guess/);
+});
+
+test("visor_chief_tasks names what On you shows first now: a task that closed is no longer named", async () => {
+  const { call, carded, tasks, threads } = await setUp({ working: false });
+  const asking = (question: string) => taskSchema.parse({ interview: { ask: "Add an export", branches: [{ id: "format", question, take: "CSV." }] } });
+  tasks.set(CHILD, asking("Which format?"));
+  tasks.set(STRANGER, asking("Which folder?"));
+  const onYou = async () => (JSON.parse((await call("visor_chief_tasks", {})).text) as { onYou: { first: { task: string; move: string } | null; waiting: number; ref: string } }).onYou;
+  const before = await onYou();
+  assert.deepEqual([before.first?.task, before.first?.move, before.waiting, before.ref], [CHILD, "Answer: Which format?", 2, ON_YOU_REF]);
+  threads[CHILD]!.archivedAt = Date.now();
+  const after = await onYou();
+  assert.deepEqual([after.first?.task, after.first?.move, after.waiting], [STRANGER, "Answer: Which folder?", 1]);
+  threads[STRANGER]!.archivedAt = Date.now();
+  assert.deepEqual(await onYou(), { first: null, waiting: 0, ref: ON_YOU_REF });
+  // A card the session holds in its thread is On you's item, though the task asks nothing.
+  threads[STRANGER]!.archivedAt = null;
+  tasks.set(STRANGER, taskSchema.parse({ intent: "Someone else's" }));
+  carded.add(STRANGER);
+  assert.equal((await onYou()).first?.move, CARD_IN_THREAD);
+});
+
+test("visor_chief_tasks gives the chief references to write, never a line of state, and its instructions say the one rule", async () => {
+  const { call, tasks, tools } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build", owner: "claude", state: "doing" }] }));
+  const picture = JSON.parse((await call("visor_chief_tasks", {})).text) as { onYou: Record<string, unknown>; tasks: { task: string; ref: string }[] };
+  assert.equal(picture.onYou.ref, "::on-you");
+  assert.equal("line" in picture.onYou, false);
+  assert.equal(picture.tasks.find((row) => row.task === CHILD)?.ref, `::task{id="${CHILD}"}`);
+  assert.match(CHIEF_INSTRUCTIONS, /Put a task's `ref` from `visor_chief_tasks`/);
+  assert.match(CHIEF_INSTRUCTIONS, /Name a task only by its line/);
+  assert.match(CHIEF_INSTRUCTIONS, /Never write a task's state in prose/);
+  // bb's own notice of a child shows as a card the user sees: the chief's reply adds no second one.
+  assert.match(CHIEF_INSTRUCTIONS, /bb's own notice of a child[\s\S]*never add the task's `::task` line/);
+  assert.match(tools.get("visor_chief_tasks")?.description ?? "", /bb draws its status line from its record/);
+});
+
+test("visor_chief_bring refuses a why that states the task's state by hand", async () => {
+  const { call } = await setUp({ working: false });
+  const refused = await call("visor_chief_bring", { task: CHILD, why: "The session is on step 3, and the chief decided the format." });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /states the task's state by hand .*step 3.*the chief decided/);
+  // A why says why the item is the user's: that it needs them, or what failed.
+  for (const why of ["It needs your call on the API shape.", "This is yours: the landing script failed."]) {
+    assert.doesNotMatch((await call("visor_chief_bring", { task: CHILD, why })).text, /state by hand/, why);
+  }
+});
+
+test("the chief's tasks and state name the folders in crunch mode", async () => {
+  const { call, chief, setCrunch } = await setUp({ working: false });
+  setCrunch(["/code/shop"]);
+  assert.deepEqual((JSON.parse((await call("visor_chief_tasks", {})).text) as { crunch: string[] }).crunch, ["/code/shop"]);
+  assert.deepEqual((await chief.state()).crunch, ["/code/shop"]);
+});
+
+test("a fault the setup reports reaches the chief as the plugin's notice, never as the user's word", async () => {
+  const { chief, sent } = await setUp();
+  await chief.fault("the visor plugin's build failed");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.threadId, CHIEF);
+  assert.equal(sent[0]?.senderThreadId, WORK_PLUGIN_THREAD);
+  const text = sent[0]?.text ?? "";
+  assert.equal(text.split("\n")[0], `**${FAULT_TITLE}**`);
+  assert.match(text, /\n> `the visor plugin's build failed`\n/);
+  assert.match(text, new RegExp(`\\*\\*Next:\\*\\* ${FAULT_ASK}`));
+});
+
+test("the Automatic switch starts Off, and the user's press is kept across a reload of the plugin", async () => {
+  const { chief, reload } = await setUp();
+  assert.equal((await chief.state()).automatic, false);
+  await chief.setAutomatic(true);
+  assert.equal((await (await reload()).state()).automatic, true);
+  await chief.setAutomatic(false);
+  assert.equal((await (await reload()).state()).automatic, false);
+});
+
+const planWaiting = () =>
+  ({ ...taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }), plan: { kind: "plan", version: 2, status: "waiting" } }) as unknown as Task;
+const card = (reversible: boolean | null, command: string | null = null) =>
+  taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude" }],
+    decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible, status: "waiting", askedAt: 1, command }],
+  });
+
+test("Off, the chief may not approve a plan; On, it approves it through the pane's own decision, as its own", async () => {
+  const called: unknown[] = [];
+  const handlers = { plan_decide: async (input: unknown) => (called.push(input), taskSchema.parse({})) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, handlers });
+  tasks.set(CHILD, planWaiting());
+  const off = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It serves the agreed intent." });
+  assert.equal(off.ok, false);
+  assert.match(off.text, /Automatic switch is Off/);
+  assert.equal(called.length, 0);
+  await chief.setAutomatic(true);
+  const on = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", choices: [1], reason: "It serves the agreed intent." });
+  assert.equal(on.ok, true, on.text);
+  assert.deepEqual(called, [{ threadId: CHILD, version: 2, decision: "approve", choices: [1], note: null }]);
+});
+
+test("under Automatic the chief decides nothing on a task whose workspace bb could not set up, and reads bb's reason", async () => {
+  const called: unknown[] = [];
+  const handlers = { plan_decide: async (input: unknown) => (called.push(input), taskSchema.parse({})) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, handlers });
+  const reason = "An earlier setup has an unknown outcome. Archive its threads, inspect the workspace, then run bb environment cleanup env_1 --recover.";
+  tasks.set(CHILD, { ...planWaiting(), setupFailed: { reason, at: 1, told: true } });
+  await chief.setAutomatic(true);
+  const decided = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", choices: [1], reason: "It serves the agreed intent." });
+  assert.equal(decided.ok, false);
+  assert.ok(decided.text.includes(SETUP_REFUSAL), decided.text);
+  assert.equal(called.length, 0);
+  assert.ok((await call("visor_chief_tasks", {})).text.includes(reason));
+});
+
+test("the chief's approve with a note is refused before it decides anything, so the note is never dropped", async () => {
+  const called: unknown[] = [];
+  const handlers = { plan_decide: async (input: unknown) => (called.push(input), taskSchema.parse({})), land_again: async (input: unknown) => (called.push(input), taskSchema.parse({})) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, handlers });
+  tasks.set(CHILD, planWaiting());
+  await chief.setAutomatic(true);
+  const noted = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", note: "Why this way?", reason: "It serves the agreed intent." });
+  assert.equal(noted.ok, false);
+  assert.match(noted.text, /An approve takes no note/);
+  assert.equal(called.length, 0);
+});
+
+test("the chief's answer to a card reaches the session as the plugin's notice, never as a message in the user's name", async () => {
+  const { call, tasks, chief, sent } = await setUp({ working: false });
+  tasks.set(CHILD, card(null));
+  await chief.setAutomatic(true);
+  const before = sent.length;
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "The intent says the short copy." })).ok, true);
+  const told = sent.slice(before).filter((each) => each.threadId === CHILD);
+  assert.equal(told.length, 1, JSON.stringify(told));
+  assert.equal(told[0]?.mode, "steer-if-active");
+  assert.equal(told[0]?.senderThreadId, WORK_PLUGIN_THREAD);
+  assert.match(told[0]?.text ?? "", /^\*\*The chief answered: Which copy\?\*\*/);
+  assert.match(told[0]?.text ?? "", /The chief answered in the user's place: A\./);
+  assert.doesNotMatch(told[0]?.text ?? "", /You asked/);
+});
+
+test("every plugin notice to the chief is the chief's alone, out of the user's view, and a notice to a session stays in view", async () => {
+  const { call, tasks, chief, sent } = await setUp({ working: false });
+  tasks.set(CHILD, planWaiting());
+  await chief.setAutomatic(true);
+  await chief.fault("the visor plugin's build failed");
+  tasks.set(CHILD, card(null));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  const toChief = sent.filter((each) => each.threadId === CHIEF);
+  assert.deepEqual(
+    toChief.map((each) => [each.text.split("\n")[0], each.visibility]),
+    [
+      ["**These wait on tasks now**", "agent-only"],
+      [`**${FAULT_TITLE}**`, "agent-only"],
+      ["**A task waits on you**", "agent-only"],
+    ],
+  );
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "The intent says the short copy." })).ok, true);
+  const toSession = sent.filter((each) => each.threadId === CHILD);
+  assert.equal(toSession.length, 1);
+  assert.equal(toSession[0]?.visibility, undefined);
+});
+
+test("On, the chief answers a question about meaning with no precedent; a one-way question and a Go stay the user's", async () => {
+  const { call, tasks, chief } = await setUp({ working: false });
+  tasks.set(CHILD, card(null));
+  const off = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "The intent says the short copy." });
+  assert.equal(off.ok, false);
+  assert.match(off.text, /meaning or scope/);
+  await chief.setAutomatic(true);
+  const on = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "The intent says the short copy." });
+  assert.equal(on.ok, true, on.text);
+  assert.deepEqual([tasks.get(CHILD)?.decisions[0]?.status, tasks.get(CHILD)?.decisions[0]?.answeredBy], ["answered", "chief"]);
+  for (const [task, refusal] of [
+    [card(false), /revert does not undo/],
+    [card(true, "npm run backfill"), /Go on a real system/],
+  ] as const) {
+    tasks.set(CHILD, task);
+    const result = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "Any." });
+    assert.equal(result.ok, false);
+    assert.match(result.text, refusal);
+  }
+});
+
+test("On, open, post and an answer task's answer stay the user's: the chief cannot take them", async () => {
+  const { call, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({}), ...artifact }) as unknown as Task;
+  for (const task of [
+    waits({ pulls: { status: "waiting", version: 1, body: { pulls: [{}] } } }),
+    waits({ replies: { status: "waiting", version: 1, body: { replies: [{}] } } }),
+    waits({ kind: "answer", answer: { status: "waiting", version: 1, body: { change: null } } }),
+  ]) {
+    tasks.set(CHILD, task);
+    const result = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "Any." });
+    assert.equal(result.ok, false);
+    assert.match(result.text, /the user's: bring it/);
+  }
+});
+
+test("turning Automatic On wakes the chief once with what already waits, and again only for a new item", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  tasks.set(CHILD, planWaiting());
+  // Off, a plan is the user's: the chief sleeps.
+  assert.equal(await chief.wakeFor(CHILD), false);
+  await chief.setAutomatic(true);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]?.text ?? "", /turned their Automatic switch On[\s\S]*thr_child[\s\S]*a move you take in the user's place/);
+  assert.doesNotMatch(sent[0]?.text ?? "", /Approve or send back the plan/);
+  // A closed card shows one short line: the title alone, the switch in the body.
+  assert.equal(sent[0]?.text.split("\n")[0], "**These wait on tasks now**");
+  assert.equal(await chief.wakeFor(CHILD), false);
+  await chief.setAutomatic(false);
+  await chief.setAutomatic(true);
+  assert.equal(sent.length, 1);
+});
+
+const interviewing = (stated: boolean) =>
+  taskSchema.parse({
+    interview: {
+      ask: "Add an export",
+      branches: [{ id: "format", title: "Format", question: "Which format?", why: "It sets the file.", take: "CSV.", state: stated ? "answered" : "open", answer: stated ? "CSV." : null, at: 1, takeAt: 1 }],
+      understanding: stated ? { purpose: "Export the entries as CSV.", done: ["A CSV downloads."] } : null,
+      statedAt: stated ? 5 : null,
+      changedAt: 2,
+    },
+  });
+
+test("On, the chief answers the interview's question and agrees the intent through the pane's own presses; Off, both stay the user's", async () => {
+  const called: [string, unknown][] = [];
+  const handlers = {
+    intent_answer: async (input: unknown) => (called.push(["answer", input]), taskSchema.parse({})),
+    intent_agree: async (input: unknown) => (called.push(["agree", input]), taskSchema.parse({})),
+  } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, handlers });
+  tasks.set(CHILD, interviewing(false));
+  const off = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch: "format", reason: "The record keeps CSV." });
+  assert.equal(off.ok, false);
+  assert.match(off.text, /own words, while their Automatic switch is Off/);
+  await chief.setAutomatic(true);
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch: "format", reason: "The record keeps CSV." })).ok, true);
+  // With no branch named, the answer goes to the one the interview asks now.
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, words: "CSV, with a header row.", reason: "The user said so." })).ok, true);
+  // The intent is not written back yet: there is nothing to agree.
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches the ask." })).ok, false);
+  tasks.set(CHILD, interviewing(true));
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches the ask." })).ok, true);
+  assert.deepEqual(called, [
+    ["answer", { threadId: CHILD, id: "format", words: null }],
+    ["answer", { threadId: CHILD, id: "format", words: "CSV, with a header row." }],
+    ["agree", { threadId: CHILD, statedAt: 5 }],
+  ]);
+});
+
+test("an intent written back again is a new item: the chief wakes for it again", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewing(true));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  // The session corrects the intent on the chief's steer: the same move text, a new statement.
+  const rewritten = interviewing(true);
+  tasks.set(CHILD, { ...rewritten, interview: { ...rewritten.interview!, statedAt: 1795460981438 } });
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal(sent.length, 2);
+});
+
+test("a chief turn that ends with the item it was woken for still waiting brings that item to the user", async () => {
+  const { call, tasks, chief, threads } = await setUp({ working: false, handlers: { intent_agree: async () => taskSchema.parse({}) } as unknown as ChiefDeps["handlers"] });
+  await chief.setAutomatic(true);
+  const rewritten = interviewing(true);
+  tasks.set(CHILD, { ...rewritten, interview: { ...rewritten.interview!, statedAt: 1795460981438 } });
+  assert.equal(await chief.wakeFor(CHILD), true);
+  // A turn still running has not read the notice yet: nothing is brought.
+  threads[CHIEF]!.status = "active";
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+  threads[CHIEF]!.status = "idle";
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(
+    (await chief.brought()).map((each) => [each.threadId, each.item, each.why]),
+    [[CHILD, "move:Agree or correct the intent@1795460981438", LEFT_BY_CHIEF]],
+  );
+  // It is the user's now: the chief may not take it, and no second turn end brings it twice.
+  assert.match((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches." })).text, /It is theirs/);
+  await chief.turnEnded("thread.idle");
+  assert.equal((await chief.brought()).length, 1);
+});
+
+test("an item the chief left while the plugin was down reaches the user at the plugin's start, with no schedule", async () => {
+  const { tasks, chief, threads, reload } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  const rewritten = interviewing(true);
+  tasks.set(CHILD, { ...rewritten, interview: { ...rewritten.interview!, statedAt: 1795460981438 } });
+  assert.equal(await chief.wakeFor(CHILD), true);
+  // The chief's turn ends while the plugin is down: no thread.idle reaches it, and nothing is brought.
+  threads[CHIEF]!.status = "idle";
+  assert.deepEqual(await chief.brought(), []);
+  const again = await reload();
+  await again.turnEnded("the plugin's start");
+  assert.deepEqual(
+    (await again.brought()).map((each) => [each.threadId, each.item, each.why]),
+    [[CHILD, "move:Agree or correct the intent@1795460981438", LEFT_BY_CHIEF]],
+  );
+});
+
+test("a session the chief steered that rests after the chief's turn on the same item brings it to the user", async () => {
+  const { tasks, chief, threads } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewing(true));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  // The chief steers the session and its turn ends while the session works: nothing is brought yet.
+  threads[CHILD]!.status = "active";
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+  // The session rests on the same intent: the chief is not woken twice, and the user gets it.
+  threads[CHILD]!.status = "idle";
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Agree or correct the intent@5"]);
+});
+
+test("a chief turn that fails with the woken item waiting brings it to the user too", async () => {
+  const { tasks, chief, threads } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewing(true));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  threads[CHIEF]!.status = "error";
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Agree or correct the intent@5"]);
+});
+
+test("a chief turn that ends with nothing woken, or with the woken item decided, brings nothing", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewing(true));
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+  // The item came to wait while the chief worked: its turn's end wakes it for it.
+  assert.deepEqual(sent.map((each) => each.text.split("\n")[0]), ["**These wait on tasks now**"]);
+  // The chief agreed the intent: the task moved on, and its item is another.
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual(await chief.brought(), []);
+});
+
+// thr_avabbawuyv: the chief answered the interview's branches one after another in one turn, and each branch the
+// session rested on while that turn ran queued a notice that started a later turn for a branch already answered.
+const BRANCHES = ["unknown-sender", "no-open-task", "in-task"];
+const interviewAt = (answered: number, stated: boolean) =>
+  taskSchema.parse({
+    interview: {
+      ask: "Route the user's messages",
+      branches: BRANCHES.map((id, at) => ({
+        id,
+        title: id,
+        question: `What happens on ${id}?`,
+        why: "It sets the route.",
+        take: "Drop it.",
+        state: at < answered ? "answered" : "open",
+        answer: at < answered ? "Drop it." : null,
+        at: 1,
+        takeAt: 1,
+      })),
+      understanding: stated ? { purpose: "Route each message.", done: ["Each message reaches its task."] } : null,
+      statedAt: stated ? 5 : null,
+      changedAt: 2,
+    },
+  });
+
+test("a chief that answers several branches of one task in one turn is woken after it only for what still waits", async () => {
+  let answered = 0;
+  const handlers = {
+    intent_answer: async () => (answered += 1, tasks.set(CHILD, interviewAt(answered, false)), interviewAt(answered, false)),
+  } as unknown as ChiefDeps["handlers"];
+  const { call, sent, tasks, chief, threads } = await setUp({ working: false, handlers });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewAt(0, false));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  const first = sent.length;
+  // The chief's turn runs: it answers each branch, and the session rests on the next one meanwhile.
+  threads[CHIEF]!.status = "active";
+  for (const branch of BRANCHES) {
+    assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch, reason: "The record drops it." })).ok, true);
+    await chief.wakeFor(CHILD);
+  }
+  // The session wrote the intent back and rested on it before the chief's turn ended.
+  tasks.set(CHILD, interviewAt(BRANCHES.length, true));
+  await chief.wakeFor(CHILD);
+  threads[CHIEF]!.status = "idle";
+  await chief.turnEnded("thread.idle");
+  const later = sent.slice(first).filter((each) => each.threadId === CHIEF).map((each) => each.text);
+  for (const branch of BRANCHES) assert.ok(!later.some((text) => text.includes(branch)), `a notice for the answered branch ${branch}: ${later.join(" | ")}`);
+  assert.equal(later.length, 1, later.join(" | "));
+  assert.match(later[0] ?? "", /`thr_child`: a move you take in the user's place under their Automatic switch/);
+  assert.deepEqual(await chief.brought(), []);
+});
+
+test("a notice held while the chief worked reaches it once after the plugin reloads, and only once", async () => {
+  const { sent, tasks, chief, threads, reload } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  threads[CHIEF]!.status = "active";
+  tasks.set(CHILD, interviewing(true));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  // The chief's turn ends while the plugin is down: no thread.idle reaches it.
+  threads[CHIEF]!.status = "idle";
+  assert.equal(sent.length, 0);
+  const again = await reload();
+  await again.turnEnded("the plugin's start");
+  assert.deepEqual(sent.map((each) => [each.threadId, each.text.split("\n")[0]]), [[CHIEF, "**These wait on tasks now**"]]);
+  await again.turnEnded("the plugin's start");
+  assert.equal(sent.length, 1);
+});
+
+const chiefRecord = (kind: string, question: string, choice: string, item: string | null = null) =>
+  recordSchema.parse({ id: "r1", at: 1, threadId: CHILD, kind, question, choice, item, by: "chief", reason: "From the intent." });
+
+test("Take it back reopens a question, a plan, a report, an interview answer and an agreed intent; a landing stays", () => {
+  const question = { ...card(true), decisions: card(true).decisions.map((each) => ({ ...each, status: "answered" as const, answeredBy: "chief" as const, choice: 0 })) };
+  assert.equal(reopen(question, chiefRecord("question", "Which copy?", "A")).task?.decisions[0]?.status, "waiting");
+  const plan = { ...planWaiting(), plan: { ...planWaiting().plan, status: "approved", by: "chief" } } as unknown as Task;
+  assert.deepEqual([reopen(plan, chiefRecord("plan", "Plan v2: x", "Approved", "plan:2")).task?.plan?.status, reopen(plan, chiefRecord("plan", "Plan v2: x", "Approved", "plan:2")).task?.plan?.by], ["waiting", "user"]);
+  // A newer plan than the one the chief decided is not reopened by taking the older back.
+  assert.equal(reopen(plan, chiefRecord("plan", "Plan v1: x", "Sent back", "plan:1")).task, null);
+  const accepted = { ...taskSchema.parse({}), built: { kind: "built", version: 1, status: "approved", by: "chief" } } as unknown as Task;
+  assert.equal(reopen(accepted, chiefRecord("built", "Built v1: x", "Accepted", "built:1")).task?.built?.status, "waiting");
+  const landed = { ...accepted, land: { state: "landed", tries: 1, detail: null, commits: [], at: 1 } } as unknown as Task;
+  assert.match(reopen(landed, chiefRecord("built", "Built v1: x", "Accepted", "built:1")).refusal ?? "", /cannot take a landing back/);
+  const agreed = interviewing(true);
+  const withYes = { ...agreed, interview: { ...agreed.interview!, agreed: { quote: AGREED_BY_CHIEF, at: 9 } } };
+  assert.equal(reopen(withYes, chiefRecord("intent", "The intent: Export the entries as CSV.", "Agreed", "intent")).task?.interview?.agreed, null);
+  const byChief = { ...withYes, interview: { ...withYes.interview!, branches: withYes.interview!.branches.map((each) => ({ ...each, answeredBy: "chief" as const })) } };
+  const answer = reopen(byChief, chiefRecord("intent", "Which format?", "CSV.", "branch:format")).task?.interview;
+  assert.deepEqual([answer?.branches[0]?.state, answer?.agreed], ["open", null]);
+  // An answer the user gave since is theirs: taking the chief's back leaves it.
+  assert.equal(reopen(withYes, chiefRecord("intent", "Which format?", "CSV.", "branch:format")).task, null);
+  // A plan the user approved is not the chief's to give back.
+  const yours = { ...plan, plan: { ...plan.plan!, by: "user" } } as Task;
+  assert.equal(reopen(yours, chiefRecord("plan", "Plan v2: x", "Approved", "plan:2")).task, null);
+});
+
+test("a decision the user took back is brought to them, and the chief may not take it again, Automatic or not", async () => {
+  const kept = [chiefRecord("plan", "Plan v2: x", "Approved", "plan:2")];
+  const handlers = { plan_decide: async () => taskSchema.parse({}) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief, sent } = await setUp({ working: false, handlers, kept });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, { ...planWaiting(), plan: { ...planWaiting().plan, status: "approved", by: "chief" } } as unknown as Task);
+  await chief.overrule("r1");
+  assert.equal(tasks.get(CHILD)?.plan?.status, "waiting");
+  assert.equal(kept[0]?.overruled, true);
+  assert.match(sent.at(-1)?.text ?? "", /I take back the chief's decision: Plan v2[\s\S]*waits on me again in the Build tab/);
+  assert.deepEqual((await chief.brought()).map((each) => [each.threadId, each.item]), [[CHILD, "plan:2"]]);
+  const again = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "Still matches." });
+  assert.equal(again.ok, false);
+  assert.match(again.text, /It is theirs/);
+  assert.equal(await chief.wakeFor(CHILD), false);
+});
+
+test("On reaches only the chief's own children: another task's plan stays the user's", async () => {
+  const handlers = { plan_decide: async () => taskSchema.parse({}) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, handlers });
+  await chief.setAutomatic(true);
+  tasks.set(STRANGER, planWaiting());
+  const result = await call("visor_chief_decide", { goal: { fit: "none" }, task: STRANGER, decision: "approve", reason: "It serves the intent." });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /not your child/);
+});
+
+test("Off, a question the chief brought may still be answered from the user's own earlier decision", async () => {
+  const kept = [recordSchema.parse({ id: "p1", at: 1, threadId: "thr_other", kind: "question", question: "Which copy?", choice: "A", by: "user" })];
+  const { call, tasks, chief } = await setUp({ working: false, kept });
+  tasks.set(CHILD, card(true));
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "Unsure at first." })).ok, true);
+  const answered = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, precedent: "p1", reason: "Same question." });
+  assert.equal(answered.ok, true, answered.text);
+  assert.equal((await chief.brought()).length, 1);
+});
+
+test("Take it back marks the item it reopened, not the first that waits, and refuses a task that moved on", async () => {
+  const two = taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude" }],
+    decisions: [
+      { id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: true, status: "waiting", askedAt: 1 },
+      { id: "q2", question: "Which colour?", options: [{ label: "Red", effect: "a" }, { label: "Blue", effect: "b" }], reversible: true, status: "answered", answeredBy: "chief", choice: 0, askedAt: 1 },
+    ],
+  });
+  const kept = [recordSchema.parse({ id: "r2", at: 1, threadId: CHILD, kind: "question", question: "Which colour?", choice: "Red", item: "question:q2", by: "chief" })];
+  const { call, tasks, chief } = await setUp({ working: false, kept });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, two);
+  await chief.overrule("r2");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["question:q2"]);
+  // q1 is still the chief's to answer; q2 is the user's for good.
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q2", choice: 1, reason: "Any." })).ok, false);
+  assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "Short copy." })).ok, true);
+  // Nothing waits there to take back once it moved on: the press says so, and the record stands.
+  kept.push(recordSchema.parse({ id: "r3", at: 2, threadId: CHILD, kind: "plan", question: "Plan v1: x", choice: "Approved", item: "plan:1", by: "chief" }));
+  await assert.rejects(chief.overrule("r3"), /moved on/);
+  assert.equal(kept[1]?.overruled, false);
+});
+
+test("Take it back on the chief's interview answer or its yes brings that move to the user, and the chief may not take it again", async () => {
+  const answered = interviewing(true);
+  const byChief = {
+    ...answered,
+    interview: { ...answered.interview!, agreed: { quote: AGREED_BY_CHIEF, at: 9 }, branches: answered.interview!.branches.map((each) => ({ ...each, answeredBy: "chief" as const })) },
+  };
+  const yes = recordSchema.parse({ id: "y1", at: 1, threadId: CHILD, kind: "intent", question: "The intent: Export the entries as CSV.", choice: "Agreed", item: "intent", by: "chief" });
+  const answer = recordSchema.parse({ id: "a1", at: 2, threadId: CHILD, kind: "intent", question: "Which format?", choice: "CSV.", item: "branch:format", by: "chief" });
+  const handlers = { intent_answer: async () => taskSchema.parse({}), intent_agree: async () => taskSchema.parse({}) } as unknown as ChiefDeps["handlers"];
+  const { call, tasks, chief } = await setUp({ working: false, kept: [yes, answer], handlers });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, byChief);
+  await chief.overrule("y1");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Agree or correct the intent@5"]);
+  const agreeAgain = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "Still matches." });
+  assert.match(agreeAgain.text, /It is theirs/);
+  await chief.overrule("a1");
+  assert.ok((await chief.brought()).some((each) => each.item === "move:Answer: Which format?@1"));
+  const answerAgain = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch: "format", reason: "CSV again." });
+  assert.match(answerAgain.text, /It is theirs/);
+});
+
+test("under Automatic the chief's list offers another task's plan only to bring", async () => {
+  const { call, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(STRANGER, planWaiting());
+  const listed = JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; may: string | null }[] };
+  assert.equal(listed.tasks.find((each) => each.task === STRANGER)?.may, "bring");
+});
+
+test("a task whose read fails is named as an error, and only a thread gone from bb reads as no task", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  // thr_gone is in the index, but bb no longer holds its thread.
+  tasks.set("thr_gone", taskSchema.parse({ intent: "Gone" }));
+  const read = tasks.get.bind(tasks);
+  tasks.get = (threadId: string) => {
+    if (threadId === CHILD) throw new Error("the store is down");
+    return read(threadId);
+  };
+  const listed = JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; error?: string }[] };
+  assert.deepEqual(listed.tasks.find((each) => each.task === CHILD)?.error, "This task could not be read: the store is down");
+  assert.equal(listed.tasks.some((each) => each.task === "thr_gone"), false);
+  await assert.rejects(call("visor_chief_tasks", { task: CHILD }), /the store is down/);
+  await assert.rejects(call("visor_chief_bring", { task: CHILD, why: "Yours.", guess: null }), /the store is down/);
+  assert.match((await call("visor_chief_tasks", { task: "thr_gone" })).text, /No task on thread thr_gone/);
+});
+
+test("a task in a work folder, or one whose folder cannot be read, wakes the chief only to bring its report, and visor_chief_decide refuses it", async () => {
+  const built = taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude" }],
+    built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } },
+  });
+  const items = { question: card(true), meaning: card(null), interview: interviewing(false), plan: planWaiting(), built };
+  for (const work of [true, null]) {
+    for (const [name, task] of Object.entries(items)) {
+      const { call, sent, tasks, chief } = await setUp({ working: false, work });
+      tasks.set(CHILD, task);
+      // A Built report that waits on the user wakes the chief once, to bring it with its guess.
+      const brings = name === "built";
+      assert.equal(await chief.wakeFor(CHILD), brings, `${name}, Off`);
+      // Turning Automatic On wakes the chief with what already waits: a work task's item is not among it.
+      await chief.setAutomatic(true);
+      assert.equal(await chief.wakeFor(CHILD), false, `${name}, On`);
+      assert.equal(sent.length, brings ? 1 : 0, name);
+      const decided = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: name === "plan" || name === "built" ? "approve" : "answer", choice: 0, question: "q1", branch: "format", reason: "Any." });
+      assert.equal(decided.ok, false, name);
+      assert.match(decided.text, /the user's: the task/, name);
+    }
+  }
+  // The same question on a personal task wakes the chief: the rule is the folder's.
+  const { tasks, chief } = await setUp({ working: false, work: false });
+  tasks.set(CHILD, card(true));
+  assert.equal(await chief.wakeFor(CHILD), true);
+});
+
+/** What the plugin sent each session on with, as the server adds it to the chief's state. */
+const sentOn = (kv: Map<string, unknown>): Record<string, string> => {
+  const text = kv.get(sentOnKey(CHILD));
+  return typeof text === "string" ? { [CHILD]: text } : {};
+};
+
+test("every item kind reaches the chief or the user, Automatic Off and On, and once the chief's turn ends only a steer under Automatic stays the chief's", async () => {
+  const built = { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }], drifts: [], notDone: [] } };
+  const pull = { repo: "kit", url: "u", number: 1, state: "open", checks: "passing", comments: [] };
+  const steps = { steps: [{ title: "Build it", owner: "claude" }] };
+  const items: Record<string, Task> = {
+    "question, a revert undoes": card(true),
+    "question, a revert does not undo": card(false),
+    "question, its meaning": card(null),
+    go: card(false, "git push"),
+    answer: interviewing(false),
+    intent: interviewing(true),
+    plan: planWaiting(),
+    built: { ...taskSchema.parse(steps), built } as unknown as Task,
+    agree: { ...taskSchema.parse({ kind: "answer" }), answer: { status: "waiting", version: 1, body: { change: null } } } as unknown as Task,
+    open: { ...taskSchema.parse(steps), pulls: { status: "waiting", version: 1, body: { pulls: [{}] } } } as unknown as Task,
+    post: { ...taskSchema.parse(steps), replies: { status: "waiting", version: 1, body: { replies: [{}] } } } as unknown as Task,
+    send: { ...taskSchema.parse(steps), outgoing: { status: "waiting", version: 1, body: { to: "C1" } } } as unknown as Task,
+    merge: taskSchema.parse({ opened: [{ ...pull, review: "approved" }] }),
+    "a step sent on that stopped again": taskSchema.parse(steps),
+    "a step of the user's": taskSchema.parse({ steps: [{ title: "Sign the form", owner: "you" }] }),
+  };
+  // Every kind of ask the On you knows is walked: a new kind makes this test grow.
+  const walked = new Set(Object.values(items).flatMap((task) => asksOf(task).map((each) => each.entry.kind)));
+  assert.deepEqual([...walked].sort(), ASK_LIST.map((entry) => entry.kind).sort());
+  for (const automatic of [false, true]) {
+    for (const [name, task] of Object.entries(items)) {
+      const label = `${name}, Automatic ${automatic ? "On" : "Off"}`;
+      const { tasks, chief, kv } = await setUp({ working: false });
+      if (automatic) await chief.setAutomatic(true);
+      tasks.set(CHILD, task);
+      const move = moveOf(task, { working: false, pending: false });
+      assert.equal(move.group, "needs-you", label);
+      if (name === "a step sent on that stopped again") kv.set(sentOnKey(CHILD), move.text);
+      const row = async () => onYouItem({ thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "idle" }, task: { ...task, work: false }, move }, { ...(await chief.state()), sent: sentOn(kv) });
+      const woke = await chief.wakeFor(CHILD);
+      assert.ok(woke || (await row()) !== null, `${label}: neither the chief nor the user`);
+      // The chief's turn ends with the item undecided: it is on the user now, but for a steer under Automatic, which
+      // stays the chief's until it brings it.
+      await chief.turnEnded("thread.idle");
+      if (automatic && name === "a step sent on that stopped again") {
+        assert.ok(woke, `${label}: the chief is not woken for its steer`);
+        assert.equal(await row(), null, `${label}: on the user without the chief's bring`);
+        continue;
+      }
+      assert.notEqual(await row(), null, `${label}: waits on nobody after the chief's turn`);
+    }
+  }
+});
+
+test("visor_chief_tasks lists the tasks first in the order first with their priority and rule, and visor_chief_priority sets one in the user's name on their quoted word only", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  // The stranger has its steps and the child none yet: nearer to done goes first.
+  tasks.set(STRANGER, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  const listed = async () =>
+    (JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; rank: number; priority: string; priorityRule: string }[] }).tasks.map((each) => [
+      each.task,
+      each.rank,
+      each.priority,
+      each.priorityRule,
+    ]);
+  assert.deepEqual(await listed(), [[STRANGER, 1, "normal", "no one set it"], [CHILD, 2, "normal", "no one set it"]]);
+
+  assert.equal((await call("visor_chief_priority", { levels: [{ task: CHILD, level: "urgent" }] })).ok, true);
+  assert.deepEqual(await listed(), [[CHILD, 1, "urgent", "your choice"], [STRANGER, 2, "normal", "no one set it"]]);
+
+  // A level in the user's name is their word: refused with no quote or words they did not write, kept with theirs.
+  const later = { task: CHILD, level: "later" };
+  assert.match((await call("visor_chief_priority", { set: later })).text, /quote/);
+  assert.match((await call("visor_chief_priority", { set: later, quote: "Put the notes last" })).text, /not in what the user wrote/);
+  assert.equal((await call("visor_chief_priority", { set: later, quote: NOTE })).ok, true);
+  assert.deepEqual(await listed(), [[STRANGER, 1, "normal", "no one set it"], [CHILD, 2, "later", "the user's choice"]]);
+  // The user's choice wins: the chief's own level after it changes nothing.
+  assert.equal((await call("visor_chief_priority", { levels: [{ task: CHILD, level: "urgent" }] })).ok, true);
+  assert.deepEqual(await listed(), [[STRANGER, 1, "normal", "no one set it"], [CHILD, 2, "later", "the user's choice"]]);
+  assert.match((await call("visor_chief_priority", { levels: [{ task: "thr_gone", level: "later" }] })).text, /No open task/);
+  // The chief's level replaces only its level for the tasks it names: setting the stranger leaves the child's.
+  assert.equal((await call("visor_chief_priority", { levels: [{ task: STRANGER, level: "later" }] })).ok, true);
+  assert.equal((await call("visor_chief_priority", { levels: [{ task: CHILD, level: "normal" }] })).ok, true);
+  assert.deepEqual(await listed(), [[STRANGER, 1, "later", "your choice"], [CHILD, 2, "later", "the user's choice"]]);
+});
+
+test("a chief turn that ends with the wake's notice still queued behind it brings nothing: the chief reads it next", async () => {
+  const { call, sent, tasks, chief, threads, queued } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, interviewing(true));
+  // The child rests on a question while the chief's turn runs: its notice waits for that turn's end.
+  threads[CHIEF]!.status = "active";
+  assert.equal(await chief.wakeFor(CHILD), false);
+  assert.equal(sent.length, 0);
+  threads[CHIEF]!.status = "idle";
+  await chief.turnEnded("thread.idle");
+  assert.equal(sent.length, 1);
+  // bb has not started the queued notice yet: the chief reads idle with it still queued, and a turn's end read then
+  // neither brings the item nor sends it again.
+  queued.set(CHIEF, "waiting");
+  await chief.turnEnded("the plugin's start");
+  assert.deepEqual(await chief.brought(), []);
+  assert.equal(sent.length, 1);
+  // The notice's own turn: the item is still the chief's to decide.
+  queued.delete(CHIEF);
+  assert.doesNotMatch((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches." })).text, /It is theirs/);
+});
+
+test("under Automatic a stopped landing the chief's own run left is the user's: visor_chief_decide refuses to run it again", async () => {
+  const { call, tasks, chief } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  const built = { kind: "built", version: 1, status: "approved", body: { outcome: "x", changes: [{ text: "x" }], tryIt: ["x"], visible: false, checks: [{ command: "x", passed: true, saw: "x" }] } };
+  const stoppedBy = (ranBy: "user" | "chief" | null) =>
+    taskSchema.parse({ landing: "main", built, land: { state: "stopped", tries: 1, detail: "shop: its land command failed", ranBy, at: 1 } });
+  // A stop on a run the user or an Accept started is the chief's to run again.
+  tasks.set(CHILD, stoppedBy(null));
+  assert.doesNotMatch((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "send-back", reason: "It is fixed." })).text, /stopped again/);
+  tasks.set(CHILD, stoppedBy("chief"));
+  const refused = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It may pass now." });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /The landing you ran again stopped again: it is the user's/);
+});
+
+test("visor_chief_goal sets a project's goal only on the user's words, and its limit and owner task on the chief's read", async () => {
+  const { call, kv, threads, goals } = await setUp({ working: false });
+  const goal = () => kv.get(`goal:${PROJECT_ID}`) as Record<string, unknown> | undefined;
+  const words = { project: "orbit", purpose: "Port legacy features fast", measure: "Time from start to landing", endSign: "Feature parity with legacy" };
+
+  // What the goal is belongs to the user: no quote, or words they did not write, are refused, and nothing is kept.
+  assert.match((await call("visor_chief_goal", words)).text, /their own words/);
+  assert.match((await call("visor_chief_goal", { ...words, quote: "Port everything by Friday" })).text, /not in what the user wrote/);
+  assert.equal(goal(), undefined);
+  assert.match((await call("visor_chief_goal", { project: "orbit", limit: "Setup issues" })).text, /has no goal yet/);
+  assert.match((await call("visor_chief_goal", { ...words, project: "elsewhere", quote: NOTE })).text, /No bb project elsewhere/);
+
+  const set = await call("visor_chief_goal", { ...words, quote: NOTE });
+  assert.equal(set.ok, true, set.text);
+  assert.deepEqual([goal()?.purpose, goal()?.quote, goal()?.limit, goal()?.owner], [words.purpose, NOTE, null, null]);
+  const setAt = goal()?.setAt;
+
+  // The limit and its owner are the chief's read: no quote, and the goal's date stays.
+  assert.match((await call("visor_chief_goal", { project: "Orbit", owner: CHILD })).text, /give limit with it/);
+  assert.match((await call("visor_chief_goal", { project: "Orbit", limit: "Setup issues", owner: "thr_gone" })).text, /No open task on thr_gone/);
+  const owned = await call("visor_chief_goal", { project: "Orbit", limit: "Setup issues", owner: CHILD });
+  assert.equal(owned.ok, true, owned.text);
+  assert.deepEqual([goal()?.limit, goal()?.owner, goal()?.setAt], ["Setup issues", CHILD, setAt]);
+  // bb visor goals prints it under the project's name, with the day it was set.
+  const printed = (await goals.commands[0]!.run([], undefined))?.stdout ?? "";
+  assert.match(printed, new RegExp(`^Orbit \\(set ${new Date(setAt as number).toISOString().slice(0, 10)}\\)`));
+  assert.match(printed, /Purpose: Port legacy features fast[\s\S]*End sign: Feature parity with legacy[\s\S]*Limit: Setup issues, owned by thr_child/);
+
+  // An archived task owns nothing; a limit cleared clears its owner.
+  threads[CHILD]!.archivedAt = 1;
+  assert.match((await call("visor_chief_goal", { project: "Orbit", limit: "Setup issues", owner: CHILD })).text, /No open task/);
+  await call("visor_chief_goal", { project: "Orbit", limit: null });
+  assert.deepEqual([goal()?.limit, goal()?.owner], [null, null]);
+
+  // The chief records that it asked about the end sign, once.
+  await call("visor_chief_goal", { project: "Orbit", endAsked: true });
+  assert.equal(typeof goal()?.endAskedAt, "number");
+});
+
+test("visor_chief_priority takes the chief's goal fit of a task only against a project with a goal, and the fit then orders it within its level", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  tasks.set(STRANGER, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  const listed = async () =>
+    (JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; fit: string | null }[] }).tasks.map((each) => [each.task, each.fit]);
+  assert.deepEqual(await listed(), [[STRANGER, null], [CHILD, null]]);
+
+  // A limit or a goal fit needs a project with a goal; none and off need none.
+  assert.match((await call("visor_chief_priority", { fits: [{ task: CHILD, serves: "Orbit", fit: "limit" }] })).text, /set its goal with visor_chief_goal first/);
+  assert.match((await call("visor_chief_priority", { fits: [{ task: CHILD, serves: "elsewhere", fit: "goal" }] })).text, /No bb project elsewhere/);
+  assert.match((await call("visor_chief_priority", { fits: [{ task: CHILD, fit: "limit" }] })).text, /set its goal with visor_chief_goal first/);
+  const words = { project: "Orbit", purpose: "Port legacy features fast", measure: "Time to landing", endSign: "Feature parity" };
+  assert.equal((await call("visor_chief_goal", { ...words, quote: NOTE })).ok, true);
+
+  const fitted = await call("visor_chief_priority", { fits: [{ task: CHILD, serves: "Orbit", fit: "limit" }, { task: STRANGER, fit: "off", why: "The user asked for it" }] });
+  assert.equal(fitted.ok, true, fitted.text);
+  // The child is less done, but its limit fit puts it first in the level both share.
+  assert.deepEqual(await listed(), [[CHILD, "limit"], [STRANGER, "off"]]);
+  // A level in the user's name is their word alone: it takes no fits beside it.
+  assert.match((await call("visor_chief_priority", { set: { task: CHILD, level: "later" }, quote: NOTE, fits: [{ task: CHILD, fit: "none" }] })).text, /set with quote alone/);
+});
+
+test("a steer names the goal it serves, and the session and the record get it; the user's words alone need none", async () => {
+  const { call, sent, tasks } = await setUp({ working: false });
+  const tell = (input: Record<string, unknown>) => call("visor_chief_tell", { task: CHILD, ...input });
+  assert.match((await tell({ steer: "Keep the README short." })).text, /names the goal it serves/);
+  assert.match((await tell({ steer: "Keep the README short.", goal: { fit: "off" } })).text, /says why/);
+  assert.equal((await tell({ quote: NOTE })).ok, true);
+  const steered = await tell({ steer: "Keep the README short.", goal: { fit: "none" } });
+  assert.equal(steered.ok, true, steered.text);
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps the message");
+  assert.match(sent.at(-1)?.text ?? "", /The chief steers: Keep the README short\. \(Goal: no goal covers it\.\)/);
+  assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.text), [NOTE, "Keep the README short. (Goal: no goal covers it.)"]);
+});
+
+test("visor_chief_tasks opens on the picture: each goal with its limit and owner, the flow per project, and each stale wait, then the tasks with their fit", async () => {
+  const { call, tasks, setFlow } = await setUp({ working: false });
+  const words = { project: "Orbit", purpose: "Port legacy features fast", measure: "Time to landing", endSign: "Feature parity" };
+  assert.equal((await call("visor_chief_goal", { ...words, quote: NOTE })).ok, true);
+  assert.equal((await call("visor_chief_goal", { project: "Orbit", limit: "Setup issues", owner: CHILD })).ok, true);
+  assert.equal((await call("visor_chief_priority", { fits: [{ task: CHILD, serves: "Orbit", fit: "limit" }] })).ok, true);
+  setFlow({
+    projects: [{ projectId: PROJECT_ID, tasks: 2, median: 90 * 60_000, parts: { building: 60 * 60_000, user: 30 * 60_000, others: 15 * 60_000, slot: 20 * 60_000, landing: 10 * 60_000, stops: 0 } }],
+    unreadHosts: ["host_2"],
+  });
+  // A step that waits on the other task named only in its note: nothing wakes it.
+  tasks.set(STRANGER, taskSchema.parse({ steps: [{ title: "Land after the fix", owner: "claude", state: "waiting", note: "Waits on thr_child landing", onUser: false, since: 5 }] }));
+
+  const read = JSON.parse((await call("visor_chief_tasks", {})).text) as Record<string, unknown> & { tasks: { task: string; fit: string | null; serves: string | null }[] };
+  assert.deepEqual(Object.keys(read).slice(0, 5), ["automatic", "crunch", "goals", "flow", "staleWaits"]);
+  assert.deepEqual(read.goals, [
+    { project: "Orbit", purpose: words.purpose, measure: words.measure, endSign: words.endSign, set: new Date().toISOString().slice(0, 10), limit: "Setup issues", owner: CHILD, ownerName: CHILD, endAsked: null },
+  ]);
+  assert.deepEqual(read.flow, {
+    projects: [{ project: "Orbit", landed: 2, medianMinutes: 90, minutes: { building: 60, user: 30, others: 15, slot: 20, landing: 10, stops: 0 } }],
+    slotUnreadOn: ["host_2"],
+  });
+  assert.deepEqual(read.staleWaits, [{ task: STRANGER, name: STRANGER, step: 1, note: "Waits on thr_child landing", since: new Date(5).toISOString() }]);
+  assert.deepEqual(read.tasks.map((each) => [each.task, each.fit, each.serves]), [[CHILD, "limit", "Orbit"], [STRANGER, null, null]]);
+});
+
+test("visor_chief_tasks lists every open wait, a step's and one tied with visor_wait, with where its target stands", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  const stepWait = { title: "Build on the notes", owner: "claude", state: "waiting", note: "The notes move", onUser: false, waitsOn: CHILD, waitsOnName: "Notes", since: 5 };
+  const tied = { on: CHILD, onName: "Notes", until: "step", step: "Move the notes", reason: "read the moved notes", since: 6 };
+  tasks.set(STRANGER, taskSchema.parse({ steps: [stepWait], waits: [tied] }));
+  tasks.set(CHILD, taskSchema.parse({ intent: "Centralize the notes", hold: { how: "paused", by: "chief", why: "Slot is busy", at: 1, resumes: "chief" } }));
+  const read = JSON.parse((await call("visor_chief_tasks", {})).text) as { openWaits: unknown[] };
+  assert.deepEqual(read.openWaits, [
+    { task: STRANGER, name: STRANGER, step: 1, on: CHILD, onName: "Notes", until: "it lands", reason: "The notes move", since: new Date(5).toISOString(), target: "held" },
+    { task: STRANGER, name: STRANGER, step: null, on: CHILD, onName: "Notes", until: 'its step "Move the notes" is done', reason: "read the moved notes", since: new Date(6).toISOString(), target: "held" },
+  ]);
+});
+
+test("visor_chief_tell refuses a steer that promises to tell the session later, and points at visor_wait", async () => {
+  const { call } = await setUp({ working: false });
+  const refused = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Hold the report. You are told when it lands." });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /visor_wait/);
+});
+
+test("a start or a decide with no goal, as from a chief whose tools predate it, is told how to name one", async () => {
+  const { tools } = await setUp({ working: false });
+  for (const name of ["visor_chief_start", "visor_chief_decide"]) {
+    const parsed = tools.get(name)!.parameters as unknown as { safeParse(input: unknown): { success: boolean; error?: { issues: { message: string }[] } } };
+    const result = parsed.safeParse(name === "visor_chief_start" ? { project: "x", ask: "Fix it", kind: "change" } : { task: CHILD, reason: "It fits." });
+    assert.equal(result.success, false);
+    assert.match(result.error?.issues[0]?.message ?? "", /Name the goal the act serves in goal/, name);
+  }
+});
+
+test("the user's deferral through the chief: the task reads Deferred, off On you, the chief's steer cannot resume it, and the user's word brings it back", async () => {
+  const { call, sent, tasks, chief, kv, userSaid, stops, landingsStopped } = await setUp({ working: false });
+  // Automatic On: a deferral is still the user's to bring back.
+  kv.set("automatic", true);
+  // A task that waits on the user: a question a revert does not undo.
+  tasks.set(CHILD, taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude" }],
+    decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: false, status: "waiting", askedAt: 1 }],
+  }));
+  const rest = { working: false, pending: false };
+  assert.equal(queueOf([{ thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "idle" }, task: tasks.get(CHILD), move: moveOf(tasks.get(CHILD), rest) }], null).length, 1);
+  // Only on the user's own words.
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Later", defer: true })).text, /Only the user defers/);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Later", defer: true, quote: "Put it off for now please" })).text, /not in what the user wrote/);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Later", defer: true, now: true, quote: NOTE })).text, /now false/);
+  const deferred = await call("visor_chief_hold", { task: CHILD, reason: "The user puts it off", defer: true, quote: NOTE });
+  assert.equal(deferred.ok, true, deferred.text);
+  assert.deepEqual(landingsStopped, [CHILD], "a deferral stops the landing as a hold does");
+  assert.equal(sent.length, 0, "a resting session gets no message");
+  assert.deepEqual(
+    { how: tasks.get(CHILD)?.hold?.how, resumes: tasks.get(CHILD)?.hold?.resumes, quote: tasks.get(CHILD)?.hold?.quote },
+    { how: "deferred", resumes: "user", quote: NOTE },
+  );
+  // visor_chief_tasks reads it deferred, with when and the user's words, and waiting on nobody's decision.
+  const listed = JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: Record<string, unknown>[] };
+  const row = listed.tasks.find((each) => each.task === CHILD)!;
+  assert.deepEqual(
+    { move: row.move, onWhom: row.onWhom, held: row.held, may: row.may, deferred: row.deferred },
+    { move: "Deferred", onWhom: "waiting", held: "deferred", may: null, deferred: { at: new Date(tasks.get(CHILD)!.hold!.at).toISOString(), quote: NOTE, by: "chief" } },
+  );
+  // Out of On you, and the chief is not woken for it.
+  const move = moveOf(tasks.get(CHILD), rest);
+  assert.equal(move.group, "waiting");
+  assert.deepEqual(queueOf([{ thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "idle" }, task: tasks.get(CHILD), move }], null), []);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  // The chief's steer, its pause and its stop do not end it, Automatic or not.
+  assert.match((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: "Go on" })).text, /deferred this task/);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Pause" })).text, /deferred this task/);
+  assert.match((await call("visor_chief_hold", { task: CHILD, reason: "Again", defer: true, quote: NOTE })).text, /deferred this task/);
+  // A stop cuts the session's turn and leaves the deferral.
+  const stopped = await call("visor_chief_hold", { task: CHILD, reason: "Stop", now: true });
+  assert.match(stopped.text, /stays deferred/);
+  assert.equal(stops.length, 1);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "deferred");
+  // Words the user wrote before the deferral, the deferring words included, cannot end it.
+  assert.match((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE })).text, /deferred this task/);
+  assert.match((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: LONG_QUOTE })).text, /deferred this task/);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "deferred");
+  // A short word since, the whole of their latest message, brings it back too.
+  const saved = tasks.get(CHILD)!;
+  userSaid.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: "Yes.", createdAt: Date.now() + 500 });
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: "yes" })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+  tasks.set(CHILD, saved);
+  // Their word since, passed on with visor_chief_tell quote, brings it back: it waits on them again.
+  const back = "ok bring the loyalty receipts back now";
+  userSaid.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: back, createdAt: Date.now() + 1000 });
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: back })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+  assert.equal(moveOf(tasks.get(CHILD), rest).group, "needs-you");
+});
+
+test("the chief's deferral of a working session asks it to end its turn, and an archive still reaches a deferred task", async () => {
+  const { call, sent, tasks } = await setUp();
+  const deferred = await call("visor_chief_hold", { task: CHILD, reason: "The user puts it off", defer: true, quote: NOTE });
+  assert.match(deferred.text, /Told the session to end its turn/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.senderThreadId, CHIEF);
+  assert.match(sent[0]?.text ?? "", /end your turn/);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "deferred");
+  // A deferral replaces a pause the chief took.
+  tasks.set(CHILD, { ...tasks.get(CHILD)!, hold: { how: "paused", by: "chief", why: "x", at: 1, resumes: "chief", quote: null } });
+  assert.equal((await call("visor_chief_hold", { task: CHILD, reason: "Put off", defer: true, quote: NOTE })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "deferred");
+  // On the user's ask, an archive closes a deferred task.
+  const archived = await call("visor_chief_hold", { task: CHILD, reason: "Drop it", now: true, archive: true, quote: NOTE });
+  assert.match(archived.text, /Stopped thread/);
+  // A thread with no task takes no deferral.
+  assert.match((await call("visor_chief_hold", { task: STRANGER, reason: "x", defer: true, quote: NOTE })).text, /not your child/);
+});

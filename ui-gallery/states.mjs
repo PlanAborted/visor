@@ -1,0 +1,308 @@
+// The states the gallery draws that the seeds do not hold, made by answering the plugin's reads in the browser
+// (Playwright routes on bb's rpc URLs, /api/v1/plugins/visor/rpc/<method>), and the two-press acts it presses. Both paths
+// use them: the full gallery on a practice bb (gallery.mjs), and the fast one (fast.mjs), whose page reads the same
+// URLs. `threads` is each seed's thread id, by the seed's name.
+import { overviewFixture, peopleFixture, talkFixture, talksFixture, taskTalkFixture, threadFixture, recordsFixture, reviewsFixture, workspaceFixture } from './fixtures.mjs';
+
+const RPC = (methods) => new RegExp(`/api/v1/plugins/visor/rpc/(${methods.join('|')})`);
+const nameOf = (route) => route.request().url().match(/rpc\/(\w+)/)[1];
+/**
+ * A route's read of the server behind the page, sent on a socket of its own and closed after it. Playwright's request
+ * agent keeps sockets alive, and bb closes one idle for 5 s: a read sent on it as it closes fails with ECONNRESET, which
+ * Node never retries for a POST.
+ * A read that fails (the server resets it, refuses it or does not answer in time) is a crashed line in `failures`, and
+ * the page's request is aborted: it gives back null, and the run goes on to write its report. A route handler that
+ * throws instead ends the whole run with no report. A read cut by its page's close still throws: closeBrowser has
+ * Playwright drop that error, and it is no failure of the server.
+ */
+export async function fetchFresh(route, failures) {
+  try {
+    return await route.fetch({ headers: { ...(await route.request().allHeaders()), connection: 'close' } });
+  } catch (error) {
+    if (route.request().frame().page().isClosed()) throw error;
+    failures.push(`crashed: the ${new URL(route.request().url()).pathname} read failed: ${error.message.split('\n')[0]}`);
+    await route.abort().catch(() => {});
+    return null;
+  }
+}
+/**
+ * Closes the browser. A unit that throws leaves its context open, with its routes' reads perhaps in flight: they are
+ * unrouted first, so a read the close cuts is dropped instead of ending the run before its report is written.
+ */
+export async function closeBrowser(browser) {
+  await Promise.all(browser.contexts().map((ctx) => ctx.unrouteAll({ behavior: 'ignoreErrors' })));
+  await browser.close();
+}
+const NO_TASK = { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: null }) };
+const REFUSED = { status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'The plugin host did not answer.' } }) };
+
+/** The seeds the light pass draws on their panes: a few of every pane, at desk width. */
+export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', 'x-replies-sent', 'message', 'x-message-sent', 'x-message-intent', 'x-steps-40q', 'heavy-plan', 'x-plan-medium', 'x-plan-revised', 'x-plan-withdrawn', 'x-plan-sweep', 'pulls', 'x-pulls-opened', 'x-pulls-withdrawn', 'merged', 'answer', 'x-answer-draft', 'x-answer-agreed', 'x-answer-buildable', 'x-answer-built', 'x-answer-replied', 'x-answer-switch', 'x-answer-replaced'];
+
+// The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
+export const TWO_PRESS = [
+  { seed: 'replies', pane: 'land', label: /^Post \d+ repl/ },
+  { seed: 'message', pane: 'build', label: /^SendConfirm/ },
+  { seed: 'x-message-intent', pane: 'intent', label: /^SendConfirm/, file: 'message-intent' },
+  { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
+  { seed: 'x-pulls-opened', pane: 'land', label: /^Merge/ },
+  { seed: 'x-pulls-differs', pane: 'land', label: /^Update the pull request/, file: 'differs' },
+  // A question picks its option first (an option row's name holds its effect too: Go, then what Go does), then Answer arms.
+  { seed: 'go', pane: 'build', pick: /^GoThe script/, label: /^AnswerConfirm/ },
+  { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
+  // A line not met makes Accept a two-press act.
+  { seed: 'built', pane: 'built', label: /^Accept/ },
+  { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
+];
+
+// The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
+export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
+
+// The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
+// then sending, as the show ends sent and its send (send, the read the press sends it by) never answers.
+export const SHOWING = [
+  { seed: 'built', pane: 'built', kind: 'tab', file: 'showing', send: 'built_decide' },
+  { seed: 'built', pane: 'task', kind: 'page', file: 'page-showing', send: 'show_send' },
+];
+
+// The two-press acts of the Reviews page, on the fixtures: the first drafted review comments, the second approves.
+export const PAGE_PRESS = [
+  { label: /^CommentConfirm/, file: 'review-comment' },
+  { label: /^ApproveConfirm/, file: 'review-approve' },
+];
+
+/** The list read each page draws from: the loading capture holds it. */
+export const PAGE_READ = { overview: 'tasks_all', reviews: 'reviews_list', messages: 'people_list', decisions: 'records_all' };
+/** The pages on bb's rail, as surfaces. */
+export const PAGES = Object.keys(PAGE_READ);
+
+/**
+ * The Overview's next decision, its one-way act unfolded in place by the top card's press, which only shows the act's
+ * own card: nothing leaves the laptop. Gives back a failure line, or null. shot() captures; settle waits for the page.
+ * The fast path's seeds always put an act on top (required); a practice bb's queue may put a read there, with no act.
+ */
+export async function unfoldTop(page, shot, settle = async () => {}, required = true) {
+  const press = page.locator('[data-bb-plugin="visor"] button[data-deck-press][aria-expanded="false"]').first();
+  if (!(await press.count())) return required ? 'no capture: top-open--overview: the top card holds no act to unfold' : null;
+  await press.click(); await settle();
+  await shot();
+  return null;
+}
+
+/** Answers the plugin's list reads in the browser: slow, failed, or empty; quiet: every notification channel off; crunch: a project in crunch mode. A read of the server that fails goes in `failures`. */
+export function stub(ctx, how, failures) {
+  return ctx.route(RPC(['tasks_all', 'chief_get', 'reviews_list', 'slack_talks', 'people_list', 'records_all', 'notifications_get', 'overview_get']), async (route) => {
+    const name = nameOf(route);
+    if (name === 'notifications_get') return how === 'quiet' ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: { on: false } }) }) : route.continue();
+    if (how === 'crunch' && name === 'chief_get') {
+      const res = await fetchFresh(route, failures); if (!res) return;
+      const json = await res.json();
+      return route.fulfill({ response: res, json: { ...json, result: { ...json.result, crunch: ['/code/perso/orbit'] } } });
+    }
+    if (how === 'loading' && name === 'tasks_all') { await new Promise((r) => setTimeout(r, 8000)); return route.continue().catch(() => {}); }
+    if (how === 'failed' && name !== 'chief_get') return route.fulfill(REFUSED);
+    if (how === 'empty') {
+      const res = await fetchFresh(route, failures); if (!res) return;
+      const json = await res.json();
+      if (name === 'tasks_all') json.result = {};
+      else if (Array.isArray(json.result)) json.result = [];
+      else if (json.result && typeof json.result === 'object') for (const k of Object.keys(json.result)) if (Array.isArray(json.result[k])) json.result[k] = [];
+      return route.fulfill({ response: res, json });
+    }
+    return route.continue();
+  });
+}
+
+/** The sidebar's sections, each opened before the page loads, so a capture draws every row the seed holds. */
+const SECTIONS = ['work:on-you-open', 'work:working-open', 'work:waiting-open', 'work:deferred-open', 'work:resting-open', 'work:other-threads-open'];
+
+/** The page setup both paths give every context: the sidebar's sections open. */
+export async function openSections(ctx) {
+  await ctx.addInitScript((keys) => {
+    for (const k of keys) if (localStorage.getItem(k) === null) localStorage.setItem(k, '1');
+  }, SECTIONS);
+}
+
+/**
+ * The chief pane's states the seed does not hold, drawn by answering the chief's reads in the browser: 1 and 5 items
+ * on the user (the task list holds only those seeds' tasks), the one item whose four ticket keys make the longest keys
+ * line, Automatic On, and decisions the chief took in the user's
+ * place, one still open and one taken back, with a Take it back that fails. The light passes add the whole seeded
+ * queue and the empty, failed and loading reads. No seeded task is the chief's child, so Automatic On changes only
+ * the switch, never the queue.
+ */
+export const CHIEF_ONE = ['built'];
+export const CHIEF_FIVE = ['built', 'heavy-plan', 'question', 'go', 'pulls'];
+/** The seed whose task holds four ticket keys: On you draws its keys line at its longest. */
+export const CHIEF_KEYED = ['x-long'];
+/** The seeds with Gos, two commands and one with words to post: On you draws each as its own card. */
+export const CHIEF_GOS = ['go', 'go-text', 'mechanic'];
+/** The seeds whose open, post and merge each wait in On you as a card of their own. */
+export const CHIEF_ACTS = ['pulls', 'replies', 'x-merge-ready'];
+/** The first press of each act card, which arms it and sends nothing. */
+const ACT_PRESS = /^(Open (the |\d+ )?pull request|Post \d+ repl|Merge)/;
+
+/** The chief pane's states, at each width: the light passes add the whole queue and the read states. */
+export const chiefStateList = (kind) => [
+  { name: 'on-you-count-1', only: CHIEF_ONE },
+  { name: 'on-you-count-5', only: CHIEF_FIVE },
+  { name: 'on-you-keyed', only: CHIEF_KEYED },
+  { name: 'on-you-gos', only: CHIEF_GOS, gos: true },
+  { name: 'on-you-acts', only: CHIEF_ACTS, acts: true },
+  { name: 'automatic-on', automatic: true },
+  { name: 'take-it-back', records: true },
+  ...(kind.startsWith('light') ? [{ name: 'on-you-all' }, { name: 'state-empty', read: 'empty' }, { name: 'state-failed', read: 'failed' }, { name: 'state-loading', read: 'loading' }] : []),
+];
+
+/** The chief pane on CHIEF_ACTS: each card, then each armed by its first press. shot(suffix) captures; settle waits for the pane. */
+export async function shootActs(page, shot, settle = async () => {}) {
+  const pane = page.locator('[data-bb-plugin="visor"]');
+  for (let i = 1; i <= CHIEF_ACTS.length; i++) {
+    await shot(`-${i}`);
+    await pane.locator('button').filter({ hasText: ACT_PRESS }).first().click(); await settle();
+    await shot(`-${i}-armed`);
+    await pane.locator('button[aria-label="Next"]').first().click(); await settle();
+  }
+}
+
+/**
+ * The chief pane on CHIEF_GOS, where each Go is its own card: every card in turn, then the card with words to post,
+ * with Go picked and Answer armed (a first press sends nothing). shot(suffix) captures; settle waits for the pane.
+ */
+export async function shootGos(page, shot, settle = async () => {}) {
+  const pane = page.locator('[data-bb-plugin="visor"]');
+  const next = async () => { await pane.locator('button[aria-label="Next"]').first().click(); await settle(); };
+  await shot('');
+  for (let i = 1; i < CHIEF_GOS.length; i++) { await next(); await shot(`-next-${i}`); }
+  for (let i = 0; i < CHIEF_GOS.length && !(await pane.getByText('Posts these words, exactly').count()); i++) await next();
+  await pane.locator('button').filter({ hasText: /^GoThis exact command/ }).first().click();
+  await pane.locator('button').filter({ hasText: /^AnswerConfirm/ }).first().click(); await settle();
+  await shot('-armed');
+}
+/**
+ * The chief pane's first interview item, reached by its "to answer" link: it opens on the Intent tab, which the pane
+ * marks on the box that holds it (data-chief-pane). shot() captures; settle waits for the pane. Gives back a failure
+ * line, or null.
+ */
+export async function shootAnswer(page, shot, settle = async () => {}) {
+  const pane = page.locator('[data-bb-plugin="visor"]');
+  const link = pane.locator('button').filter({ hasText: /\d+ to answer$/ }).first();
+  if (!(await link.count())) return 'no capture: on-you-answer--chief: the pane draws no "to answer" link';
+  await link.click(); await settle();
+  await shot();
+  const shown = pane.locator('[data-chief-pane]').first();
+  const name = (await shown.count()) ? await shown.getAttribute('data-chief-pane') : 'no';
+  return name === 'intent' ? null : `on you: on-you-answer--chief opens the ${name} pane, not the intent pane`;
+}
+function chiefRecords(threads) {
+  const record = (id, seed, question, choice, overruled) => ({
+    id, at: Date.now() - 3_600_000, threadId: threads[seed], task: seed, keys: [], kind: 'question', question,
+    options: [choice, 'The other one'], choice, recommended: true, note: null, reversible: true, by: 'chief', precedent: null,
+    reason: 'You chose the same for the email receipt last week.', guess: null, overruled, item: 'question:gallery', source: null,
+  });
+  return [
+    record('gallery-chief-open', 'question', 'Which names do the loyalty tiers take on the receipt?', 'Bake, Shine, Detail', false),
+    record('gallery-chief-back', 'go', 'Does the backfill skip bookings older than two years?', 'Skip them', true),
+    // A title that starts with its keys, as visor_begin writes it, and too long for one line at phone width.
+    { ...record('gallery-chief-keyed', 'x-long', 'Does the account page list partner bookings first?', 'Yes, first', false),
+      task: 'SHOP-1042 SHOP-1043 PARTNER-88 OPS-2211 Let a customer who booked through the partner app still see the booking', keys: ['SHOP-1042', 'SHOP-1043', 'PARTNER-88', 'OPS-2211'] },
+  ];
+}
+/**
+ * The window's task list holds what tasks_all answers and every task_get that lands, and bb has every page read a task
+ * again with task_get when it changes (a Land tab that opens on another page refreshes its task): so `only`
+ * trims both, and a task_get of a thread outside it answers no task. A read of the server that fails goes in `failures`.
+ */
+export function stubChief(ctx, state, threads, failures) {
+  const kept = new Set((state.only ?? []).map((n) => threads[n]));
+  return ctx.route(RPC(['tasks_all', 'task_get', 'chief_get', 'records_all', 'chief_overrule']), async (route) => {
+    const name = nameOf(route);
+    if (name === 'chief_overrule') return route.fulfill(REFUSED);
+    if (name === 'task_get') return state.only && !kept.has(route.request().postDataJSON().threadId) ? route.fulfill(NO_TASK) : route.continue();
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    if (name === 'tasks_all' && state.only) json.result = Object.fromEntries(Object.entries(json.result).filter(([id]) => kept.has(id)));
+    if (name === 'chief_get' && state.automatic) json.result = { ...json.result, automatic: true };
+    if (name === 'records_all' && state.records) json.result = [...chiefRecords(threads), ...json.result];
+    return route.fulfill({ response: res, json });
+  });
+}
+
+/** The Overview's tiles below its first screen, each scrolled into view for a capture of its own, by its file name. */
+export const LOWER_TILES = { timeline: 'Timeline', landed: 'Recently landed' };
+
+/**
+ * The Overview scrolled to one of its tiles, by its title, so a capture holds a tile below the first screen. Gives back
+ * a failure line, or null. shot() captures; settle waits for the page.
+ */
+export async function scrollToTile(page, title, shot, settle = async () => {}) {
+  const tile = page.locator(`[data-bb-plugin="visor"] section[aria-label="${title}"]`).first();
+  if (!(await tile.count())) return `no capture: the overview draws no ${title} tile`;
+  await tile.evaluate((element) => element.scrollIntoView({ block: 'start' })); await settle();
+  await shot();
+  await tile.evaluate((element) => element.closest('.overflow-y-auto')?.scrollTo({ top: 0 }));
+  return null;
+}
+
+/**
+ * The seeded tasks with a history: the store stamps each seed's first phase as the fixture host writes it, so every
+ * tape would start now. Each task gets a start from 2 to 40 hours back, by its place in the list, then its time on the
+ * user, on others and building, ending on its own phase. A read of the server that fails goes in `failures`.
+ */
+export function withPhases(ctx, failures) {
+  const H = 3600_000;
+  return ctx.route(RPC(['tasks_all']), async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    const now = Date.now();
+    Object.values(json.result).forEach((task, i) => {
+      const start = now - (2 + ((i * 7) % 39)) * H;
+      const at = (share) => Math.round(start + share * (now - start));
+      const last = task.phases?.at(-1) ?? { phase: 'building' };
+      task.phases = [
+        { phase: 'building', at: start },
+        { phase: 'user', at: at(0.3) },
+        { phase: 'building', at: at(0.45) },
+        ...(i % 3 === 0 ? [{ phase: 'building', at: at(0.6), on: 'others' }] : []),
+        { ...last, at: at(0.8) },
+      ];
+    });
+    return route.fulfill({ response: res, json });
+  });
+}
+
+/** Answers the pages' reads with the fixtures, an opened conversation's mark as seen and a message sent, which reaches no Slack: every review state, many conversations, a long people list, the workspace a search reads, every record kind and a busy day's faults and usage. */
+export function withFixtures(ctx, threads) {
+  const ids = Object.values(threads);
+  const fixtures = { reviews_list: () => reviewsFixture(ids), people_list: peopleFixture, slack_people: workspaceFixture, slack_task_conversation: taskTalkFixture, slack_talks: () => talksFixture(ids), slack_conversation: (input) => talkFixture(ids, input.channel), slack_seen: () => ({}), slack_write: () => ({ to: 'Alex Tran' }), slack_thread: threadFixture, records_all: () => recordsFixture(ids, threads['heavy-plan']), overview_get: () => overviewFixture(ids) };
+  return ctx.route(RPC(Object.keys(fixtures)), (route) => {
+    const result = fixtures[nameOf(route)](route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
+  });
+}
+
+// The decide bars, by a seed that shows each, and their primary press: a note goes only with Send back or Reply, so
+// a note typed in the bar turns the primary press off.
+export const NOTE_TYPED = [
+  { seed: 'answer', pane: 'answer', label: /^Agree/ },
+  { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
+  { seed: 'built', pane: 'built', label: /^Accept/ },
+  { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
+  { seed: 'replies', pane: 'land', label: /^Post \d+ repl/ },
+];
+
+/** Types a note in the shown pane's decide bar, then clears it. Gives back a failure line when the primary press stays on, or null. shot() captures. */
+export async function typeNote(page, act, shot, within = '[data-bb-plugin="visor"]') {
+  const at = `note typed: ${act.seed} ${act.pane}`;
+  // Where the pane is drawn: on the task page, the view beside the list, as the box under the list has a Send of its own.
+  const pane = page.locator(within);
+  const note = pane.locator('textarea[aria-label="Note"]').first();
+  const button = pane.locator('button').filter({ hasText: act.label }).first();
+  if (!(await note.count()) || !(await button.count())) return `${at}: the decide bar is not on the pane`;
+  if (await button.isDisabled()) return `${at}: the primary press is off before a note is typed, so the check proves nothing`;
+  await note.fill('Why this way?'); await page.waitForTimeout(300);
+  await shot();
+  const on = !(await button.isDisabled());
+  await note.fill('');
+  return on ? `${at}: "${(await button.innerText()).trim()}" stays on with a note typed, so the note would reach no session` : null;
+}

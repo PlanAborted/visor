@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+# ui-gallery - render every visor plugin surface in every state at 1440 and 390 wide (each thread pane at 700 too, and 844 for a phone held sideways), and fail on a layout fault.
+#
+# It runs its own practice bb (bin/practice-bb, on a port it claims) with the visor plugin of the worktree it is
+# given, seeds it with one task per state (ui-gallery/seed), captures every pane and page in headless
+# Chrome, then removes that bb and its folders. Each render holds a heavy-suite slot (bin/heavy-suite) only while it
+# draws, so parallel sessions' draws and suites take turns on the CPU they share: a full draw (gallery.mjs) the heavy
+# slot, a fast one (fast.mjs) the gallery slot, which runs beside it. Its installs, prune, seeded template, practice
+# bb and its seeded copy run outside the slots. The checks are in
+# ui-gallery/checks.mjs and gallery.mjs: overflow, a control that moves on a first press, empty text brighter than its
+# heading, a touch target under 44 px at 390 wide, a phone field with text under 16 px (390 wide, or 844 held sideways), a failed read that a page does not say, text a draft cuts or a
+# draft's heading larger than its body, an element that spills past bb's renderer, two lines of tabs for the same panes on a
+# phone, a pane heading that reads quieter than the body under it, diagram text drawn under 11 px at 390 wide, a decide
+# bar whose primary press stays on with a note typed, an Evaluate tab that loses a report's picture with its folds open or
+# draws it twice, a picture source shown with no picture, a question whose answers have no press each, and a read
+# that never lands
+# (a capture waits for the plugin's reads to land and for bb to mark the asked pane as shown, and takes no picture when
+# either does not happen).
+# The fast path's report also lists each real-size seed's pane over its open-word budget, which fails nothing.
+# A run visits only the seeded threads that show a pane it asks for.
+# The repo's rule .claude/rules/plugin-ui.md has a task run it before hand-over when the change touches the plugin's
+# app/ or components/, and bin/check holds that rule: a fresh run, fast or full, that passes, or fails only where
+# main's cached baseline fails, writes a stamp named by the hash of the checkout's change since main to the plugin
+# (but its docs, skills and tests) and to ui-gallery, and bin/check fails a change of app/ or components/ that no
+# stamp matches. A hand-over run also holds no failure on a surface the task moved onto the design system (app/ui).
+# A fast run's budget is a minute for one surface and five for all thirteen, counted from the end of its wait for the
+# gallery slot, and a run over it is a finding. The full gallery also draws what the fast path does not: each task's
+# panes on its task page, the task page's title bar, the chief thread's header, bb's icons, bb's tab bar around the
+# chief's pane (two tab lines on a phone fail there alone) and the sidebar's closed threads.
+#
+#   ui-gallery [--worktree <path>] [--keep] [--sharp] [surface ...]   surfaces: task intent build built answer land chief sidebar overview reviews messages decisions
+#   ui-gallery [--worktree <path>] --fast [--sharp] [surface ...]     the same captures and checks on fixtures, with no practice bb
+#                                                   (--fast also takes messages-tab, a task's Messages tab: the full
+#                                                   gallery's practice bb runs with Slack off, where the tab never shows)
+#   ui-gallery [--worktree <path>] --fast [--sharp] --seeds <file> [surface ...]   the fast path on the seeds a file holds
+#                                                   (seeds.py's JSON, kept outside the repo); such a run stamps nothing
+#   ui-gallery [--worktree <path>] --reuse [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
+#   ui-gallery [--worktree <path>] --drop                   remove the bb --keep left
+#   ui-gallery --baseline                          every surface on main's plugin, rendered once per main plugin
+#   ui-gallery --stamped                           exit 0 when a stamp matches this checkout's change to the UI
+#   ui-gallery --prune                             only delete the old runs, templates, baselines and kept bbs
+#   ui-gallery --help                              print this usage
+#
+# A run captures at device scale 1, which the checks need. --sharp captures at 2, for the pictures a person reads,
+# such as a --fast --sharp run of the touched surfaces for the Built report.
+# --fast draws the plugin of the worktree from the seeds on its own server in a plain browser, as bb Desktop on the
+# Mac at every width but a phone's (ui-gallery/fast.mjs):
+# the full run's captures and checks in a few minutes for every surface, seconds for one, with no bb, thread or turn.
+# Its run folder is ~/.cache/ui-gallery/<time>-fast-<pid>, and it stamps as a full run does.
+# Every run, fast or full, also draws seed/real.json: real-size task records, anonymized and committed as fixed seeds.
+#
+# --keep leaves the run's bb up, seeded, for --reuse, which skips the claim, the copy and the start. A kept bb
+# keeps the layout the last run's presses left and its seeded times age, so a --reuse run writes no stamp: the
+# hand-over run is a fresh one. One bb is kept per worktree, and a kept bb no run used for a day goes at the next prune.
+#
+# A run writes its captures and report.md to ~/.cache/ui-gallery/<time>-<port>, and exits 1 when a check fails. A
+# setup step that fails (the template, its copy, the bb's start, the gallery's install) ends the run with a
+# report whose crashed line names the step and its last error line.
+# Each run first deletes the runs past the newest 5, except a run still in progress (its pid file names a live
+# process), a run changed in the last hour (a session can still be comparing it), and a run a task record in bb
+# cites by path. It also deletes every seeded template except the one of this checkout's seed, the one of main's
+# seed, one a run in progress names in its seed file and one a kept bb's threads use, every baseline of a plugin
+# tree that is no longer main's, and every kept bb no run used for a day.
+# Building the template runs a turn per seeded thread on a stub agent that runs no model (seed/stub-agent.mjs), and
+# every other provider is off in that bb. As the turns and the sets take minutes, the first run of a seed folder
+# builds a template bb whose data folder is ~/.cache/ui-gallery/seeded-<template key>: seed/template.py makes its
+# threads, tasks and chief, and seed/seed.py sets each seed's task, priority, files and records on it, with
+# seeded.json and the end of that pass in .seeded. Every run starts its bb from a copy of it, beside the seed's repos
+# in seeded-<key>-repos, with every time the visor plugin holds moved by the template's age (seed/age.py), so a task
+# reads as old as it was when it was set. The key (template_key) hashes the whole seed folder and the files of the
+# run's plugin that store the seeds: the writers of a task, its interview, its priority and the decision records
+# (domains/tasks/store.ts, domains/ranks/index.ts, domains/decisions/records.ts) with every plugin file they import,
+# the task model among them (seed/write-path.py). An edit of a seed or of that code builds a new template, and a
+# change of the panes alone (app/, components/) reuses it.
+# The baseline lives in ~/.cache/ui-gallery/baseline-<tree hash of main's plugin>-<hash of ui-gallery>,
+# as the checks come from this checkout and main's plugin from git: a main commit that leaves the plugin as it
+# was renders nothing again. A call with a baseline already rendered prints that folder and renders nothing. A
+# baseline renders in a run folder, which becomes the baseline once it holds a report. One that wrote no report, or
+# whose report names a crashed capture, stays a run folder, with its report and bb's logs, and a new main plugin's
+# baseline makes the old ones go at the next prune. A run whose report names a crashed capture stamps nothing.
+
+set -uo pipefail
+export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+worktree="$here"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/ui-gallery"
+keep=5
+mkdir -p "$cache"
+
+# The usage is the header's block from its first "ui-gallery" line to the next bare "#".
+usage() { sed -n '/^#   ui-gallery/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //'; }
+
+# The flags are read here, in the order the usage gives: --help and a refused flag answer at once. What is left is the surfaces, so an argument there that starts with - is a flag out of its place.
+for arg; do [ "$arg" = --help ] && { usage; exit 0; }; done
+mode=render
+case "${1:-}" in
+    --prune | --stamped | --baseline) mode="${1#--}"; shift ;;
+    *)
+        if [ "${1:-}" = --worktree ]; then
+            worktree="$(cd "${2:?usage: ui-gallery [--worktree <path>] [surface ...]}" && pwd)" || exit 1
+            shift 2
+        fi
+        case "${1:-}" in --fast | --keep | --reuse | --drop) mode="${1#--}"; shift ;; esac
+        [ "${1:-}" = --sharp ] && { export UI_GALLERY_SCALE=2; shift; }
+        if [ "$mode" = fast ] && [ "${1:-}" = --seeds ]; then
+            [ -f "${2:-}" ] || { echo "ui-gallery: --seeds needs a file of seeds" >&2; exit 1; }
+            export UI_GALLERY_SEEDS="$2"
+            shift 2
+        fi
+        ;;
+esac
+for arg; do
+    case "$arg" in -*) echo "ui-gallery: $arg is not a flag in this place" >&2; usage >&2; exit 2 ;; esac
+done
+
+# A draw takes the machine's heavy-suite slot for as long as it runs: the CPU it needs is what parallel draws and
+# suites share. Under a held slot (HEAVY_SUITE_HELD) heavy-suite runs it at once.
+draw() { "$here/bin/heavy-suite" "$@"; }
+
+# The cited runs come from the visor plugin's task records; when they cannot be read, nothing is deleted.
+prune_runs() {
+    local cited run
+    cited="$(sqlite3 -readonly "$HOME/.bb/bb.db" "select value from plugin_kv where plugin_id = 'visor'" 2> /dev/null)" ||
+        { echo "ui-gallery: cannot read the task records in ~/.bb/bb.db, so no old run is deleted" >&2; return; }
+    for run in $(ls -1d "$cache"/[0-9]*-[0-9]* 2> /dev/null | sort -r | tail -n +$((keep + 1))); do
+        [ -f "$run/pid" ] && kill -0 "$(cat "$run/pid")" 2> /dev/null && continue
+        [ -n "$(find "$run" -mmin -60 -print -quit)" ] && continue
+        grep -qF "ui-gallery/$(basename "$run")" <<< "$cited" && continue
+        rm -rf "$run"
+    done
+}
+
+hash_of() { (cd "$1" && find . -name node_modules -prune -o -type f -print | LC_ALL=C sort | xargs cat | shasum | cut -c1-12); }
+
+# The template's name, from a seed folder and the visor plugin that seeds it: a hash of every file of the seed folder,
+# as the template holds what each of them sets, and of the plugin's files that store it (seed/write-path.py).
+template_key() {
+    local files
+    files="$(python3 -I "$1/write-path.py" "$2")" || return 1
+    {
+        (cd "$1" && find . -name __pycache__ -prune -o -type f -print | LC_ALL=C sort | xargs cat)
+        (cd "$2" && xargs cat <<< "$files")
+    } | shasum | cut -c1-12
+}
+
+live() { [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2> /dev/null; }
+
+# Installs a folder's packages from its lockfile when they are missing or older than the lock, dev packages included.
+installed() { "$here/bin/npm-ready" "$1" > /dev/null || { echo "ui-gallery: npm-ready failed in $1" >&2; return 1; }; }
+
+prune_templates() {
+    local main_seed keep_seeds dir old
+    main_seed="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-seed.XXXXXX")"
+    git -C "$here" archive main ui-gallery/seed bb-plugin-visor | tar -x -C "$main_seed" ||
+        { echo "ui-gallery: cannot read main's seed, so no old template is deleted" >&2; rm -rf "$main_seed"; return; }
+    keep_seeds="$seed $(template_key "$main_seed/ui-gallery/seed" "$main_seed/bb-plugin-visor")"
+    rm -rf "$main_seed"
+    for dir in "$cache"/*/; do live "$dir" && [ -f "$dir/seed" ] && keep_seeds+=" $(cat "$dir/seed")"; done
+    # A kept bb's threads point into its seed's repos folder.
+    for dir in "$cache"/kept-*/; do [ -f "$dir/seed" ] && keep_seeds+=" $(cat "$dir/seed")"; done
+    for old in "$cache"/seeded-*; do
+        [[ " $keep_seeds " == *" $(basename "$old" | cut -c8-19) "* ]] || rm -rf "$old"
+    done
+}
+
+main_plugin() { git -C "$here" rev-parse "${1:-main}:bb-plugin-visor"; }
+
+prune_baselines() {
+    local tree old
+    tree="$(main_plugin)" || return
+    for old in "$cache"/baseline-*; do
+        [[ "$old" == "$cache/baseline-$tree"* ]] || rm -rf "$old"
+    done
+}
+
+# What a stamp is named by: the checkout's change since main to the plugin (but its docs, skills and tests, which
+# draw nothing) and to the gallery, its new files included. A rebase keeps the stamp while main changed none of
+# the files the change touches; an edit of the change, or a main that changed one of its files, asks for a new
+# run. The stamp holds the run's folder and the surfaces it captured, which --stamped prints.
+# The diff runs on a temporary index that holds the working tree, so a file hashes the same untracked, staged or
+# committed.
+stamp_key() {
+    local base index diff status plugin=bb-plugin-visor
+    local paths=("$plugin" ":(exclude)$plugin/docs" ":(exclude)$plugin/skills" ":(exclude)$plugin/test" ui-gallery)
+    base="$(git -C "$1" merge-base HEAD main)" || return 1
+    index="$(mktemp "${TMPDIR:-/tmp}/ui-gallery-index.XXXXXX")" || return 1
+    diff="$(export GIT_INDEX_FILE="$index"
+        git -C "$1" read-tree HEAD && git -C "$1" add -A -- "${paths[@]}" &&
+        git -C "$1" diff --cached --no-ext-diff --binary "$base" -- "${paths[@]}" | shasum | cut -c1-12)"
+    status=$?
+    rm -f "$index"
+    [ "$status" = 0 ] && echo "$diff"
+}
+
+# The bb --keep left for a worktree: its folder holds the bb's port and the seeded.json of the run that seeded it,
+# and the bb's data folder names that folder in .kept-by. A port freed by practice-bb's prune can go to another run,
+# so a kept folder acts on its port only while the data folder there still names it.
+kept_of() { echo "$cache/kept-$(echo "$1" | shasum | cut -c1-12)"; }
+kept_data() { PRACTICE_PORT="$(cat "$1/port")" "$here/bin/practice-bb" data; }
+still_kept() { [ -f "$1/port" ] && [ "$(cat "$(kept_data "$1")/.kept-by" 2> /dev/null)" = "$1" ]; }
+drop_kept() {
+    still_kept "$1" && PRACTICE_PORT="$(cat "$1/port")" "$here/bin/practice-bb" remove
+    rm -rf "$1"
+}
+prune_kept() {
+    local dir
+    for dir in "$cache"/kept-*; do
+        [ -d "$dir" ] && [ -z "$(find "$dir" -maxdepth 0 -mtime -1)" ] && drop_kept "$dir"
+    done
+}
+
+baseline_dir() {
+    local tree
+    tree="$(main_plugin "${1:-main}")" || return 1
+    echo "$cache/baseline-$tree-$(hash_of "$here/ui-gallery")"
+}
+
+# Failures as checks.mjs tells two apart (its distinct key), so a run's lines compare with the baseline's. A line
+# leaves out its capture and its size: a failure the baseline holds on any capture, at any size, does not block.
+crashed() { grep -q '^- crashed: ' "$1" 2> /dev/null; }
+failures() { grep '^- ' "$1" | sed -E 's/ \([^()]*\)$//; s/[0-9]+ px/N px/g; s/\([0-9.]+:1\)//g' | sort -u; }
+
+# stamp <status> <out> <rendered> [surface ...]: a run that passed, or failed only where main's baseline fails,
+# stamps the change it rendered, unless the change moved during the run. A fast run and a full one stamp alike: both
+# draw the same captures with the same checks.
+stamp() {
+    local status="$1" out="$2" rendered="$3" main_holds
+    shift 3
+    main_holds="$(baseline_dir)/report.md" || main_holds=/nonexistent
+    # A capture that crashed checked nothing after its throw, so its run stamps nothing, whatever the baseline holds.
+    if crashed "$out/report.md"; then
+        echo "Not stamped: a capture crashed, so the captures after it were not checked." >&2
+    elif [ "$status" = 0 ] || { [ -f "$out/report.md" ] && [ -f "$main_holds" ] && [ -z "$(comm -23 <(failures "$out/report.md") <(failures "$main_holds"))" ]; }; then
+        if [ -n "$rendered" ] && [ "$(stamp_key "$worktree")" = "$rendered" ]; then
+            mkdir -p "$cache/stamps" && echo "$out, surfaces: ${*:-all}" > "$cache/stamps/$rendered" &&
+                echo "Stamped: bin/check takes this run for this change's UI."
+        else
+            echo "Not stamped: the change moved during the run, or its diff since main cannot be read." >&2
+        fi
+    elif [ ! -f "$main_holds" ]; then
+        echo "Not stamped: the run failed and main's baseline is not rendered (ui-gallery --baseline) to compare." >&2
+    else
+        echo "Not stamped: the run fails where main's baseline does not." >&2
+    fi
+}
+
+baseline=""
+keep_bb=false
+reuse=false
+if [ "$mode" = prune ]; then
+    seed="$(template_key "$here/ui-gallery/seed" "$here/bb-plugin-visor")" || exit 1
+    prune_runs
+    prune_templates
+    prune_baselines
+    prune_kept
+    exit 0
+elif [ "$mode" = stamped ]; then
+    key="$(stamp_key "$here")" || { echo "ui-gallery: cannot read this checkout's change since main" >&2; exit 1; }
+    [ -f "$cache/stamps/$key" ] && { echo "A gallery run passed on this UI: $(cat "$cache/stamps/$key")"; exit 0; }
+    echo "No gallery run passed on this UI (stamp $key): run bin/ui-gallery --fast <surfaces the change touches>" >&2
+    exit 1
+elif [ "$mode" = baseline ]; then
+    [ $# = 0 ] || { echo "usage: ui-gallery --baseline (it renders every surface)" >&2; exit 1; }
+    sha="$(git -C "$here" rev-parse main)" || exit 1
+    baseline="$(baseline_dir "$sha")" || exit 1
+    if [ -f "$baseline/report.md" ]; then
+        echo "Cached baseline of main's plugin: $baseline"
+        exit "$(cat "$baseline/status")"
+    fi
+    worktree="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-main.XXXXXX")"
+    git -C "$here" archive "$sha" bb-plugin-visor ui-gallery | tar -x -C "$worktree" || exit 1
+else
+    kept="$(kept_of "$worktree")"
+    case "$mode" in
+        fast)
+            out="$cache/$(date +%Y%m%d-%H%M%S)-fast-$$"
+            mkdir -p "$out" && echo $$ > "$out/pid"
+            prune_runs
+            plugin="$worktree/bb-plugin-visor"
+            # The page loads React and the SDK from the plugin's packages, and Playwright from the gallery's.
+            installed "$plugin" && installed "$here/ui-gallery" || exit 1
+            rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
+            # The fast draw takes the gallery slot: it waits for another fast draw, never for a full one or a suite.
+            HEAVY_SUITE_SLOT=gallery draw node --import "$plugin/test/support/ts-resolve.mjs" "$here/ui-gallery/fast.mjs" "$plugin" "$out" "$@"
+            status=$?
+            rm -f "$out/pid"
+            # Seeds from a file are not the repo's: the run says nothing of the change's UI on them.
+            if [ -n "${UI_GALLERY_SEEDS:-}" ]; then echo "Not stamped: the run drew the seeds of $UI_GALLERY_SEEDS."; else stamp "$status" "$out" "$rendered" "$@"; fi
+            echo "Captures and report: $out"
+            exit "$status"
+            ;;
+        keep) keep_bb=true ;;
+        reuse) reuse=true ;;
+        drop) drop_kept "$kept"; exit 0 ;;
+    esac
+fi
+
+# The template's seeds come from this checkout, and its plugin from the worktree the run draws.
+seed="$(template_key "$here/ui-gallery/seed" "$worktree/bb-plugin-visor")" || exit 1
+seeded="$cache/seeded-$seed"
+repos="$seeded-repos"
+gallery="$here/ui-gallery"
+
+# A reuse captures on the kept bb with the plugin of the worktree rebuilt, and leaves that bb up.
+if [ "$reuse" = true ]; then
+    still_kept "$kept" ||
+        { echo "ui-gallery: no kept bb for $worktree: run ui-gallery --keep first" >&2; exit 1; }
+    PRACTICE_PORT="$(cat "$kept/port")" "$here/bin/practice-bb" start "$worktree" ||
+        { echo "ui-gallery: the kept bb did not start, or the plugin did not install on it" >&2; exit 1; }
+    touch "$kept"
+    out="$cache/$(date +%Y%m%d-%H%M%S)-$(cat "$kept/port")"
+    mkdir -p "$out"
+    draw node "$gallery/gallery.mjs" "http://127.0.0.1:$(cat "$kept/port")" "$kept/seeded.json" "$out" "$@"
+    status=$?
+    echo "Captures and report (on the kept bb, so no stamp): $out"
+    exit "$status"
+fi
+
+[ "$keep_bb" = true ] && [ -d "$kept" ] && drop_kept "$kept"
+port="$("$here/bin/practice-bb" claim)" || exit 1
+export PRACTICE_PORT="$port"
+url="http://127.0.0.1:$port"
+out="$cache/$(date +%Y%m%d-%H%M%S)-$port"
+mkdir -p "$out"
+echo $$ > "$out/pid"
+echo "$seed" > "$out/seed"
+# The prune comes once this run's pid and seed files exist, so a prune running beside it keeps its template.
+prune_runs
+prune_templates
+prune_baselines
+prune_kept
+mkdir -p "$repos"
+
+# The practice bb's logs (event-loop stalls among them) stay in the run folder once its data folder is removed.
+cleanup() {
+    local logs
+    logs="$("$here/bin/practice-bb" data)/logs"
+    [ -d "$logs" ] && [ -d "$out" ] && [ ! -e "$out/bb-logs" ] && cp -R "$logs" "$out/bb-logs"
+    [ "$keep_bb" = true ] && [ -f "$kept/port" ] || "$here/bin/practice-bb" remove
+    rm -f "$out/pid"
+    [ -n "$baseline" ] && rm -rf "$worktree"
+}
+trap cleanup EXIT
+
+# The template bb runs on this run's port before the run's own bb. Its data folder is the template's final place,
+# as bb stores paths inside it (the chief's worktree). The lock lets one run of a seed make it while others wait.
+build_template() {
+    [ -f "$seeded/.seeded" ] && return 0
+    rm -rf "$seeded"
+    PRACTICE_DATA="$seeded" "$here/bin/practice-bb" start "$worktree" || return 1
+    python3 -I "$gallery/seed/template.py" "$port" "$repos" &&
+        python3 -I "$gallery/seed/seed.py" "$port" "$seeded/seeded.json" "$seeded/thread-storage"
+    local seeded_ok=$?
+    # The pass's end, rounded up to the second: every time the pass or the plugin wrote lies before it, so no aged
+    # time reads as later than its run's now.
+    local seeded_at=$((($(date +%s) + 1) * 1000))
+    PRACTICE_DATA="$seeded" "$here/bin/practice-bb" stop > /dev/null
+    [ "$seeded_ok" = 0 ] && { python3 -I "$gallery/seed/strips.py" "$seeded/bb.db"; seeded_ok=$?; }
+    if [ "$seeded_ok" = 0 ]; then echo "$seeded_at" > "$seeded/.seeded"; else rm -rf "$seeded"; return 1; fi
+}
+export -f build_template
+export here worktree gallery port repos seeded
+# The stamp names what the run renders: the change as it stands before the plugin is built.
+rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
+# setup <step> <command ...>: run a step before the draw. One that fails writes the run's report, a crashed line that
+# names the step and its last error line, and ends the run.
+setup() {
+    local step="$1" status=0
+    shift
+    { "$@" 2>&1 1>&3 3>&- | tee "$out/setup.err" >&2; } 3>&1 || status=$?
+    [ "$status" = 0 ] && return 0
+    printf '# UI gallery\n\n- crashed: the %s failed: %s\n' "$step" "$(grep . "$out/setup.err" | tail -1)" > "$out/report.md"
+    echo "Captures and report: $out"
+    exit 1
+}
+# The copy is made and aged before the start, which then finds its data folder full and copies nothing.
+copy_template() {
+    local data
+    data="$("$here/bin/practice-bb" data)"
+    cp -R "$seeded/." "$data/" && cp "$seeded/seeded.json" "$out/seeded.json" &&
+        python3 -I "$gallery/seed/age.py" "$data/bb.db" "$(cat "$seeded/.seeded")"
+}
+setup "seeded template" lockf "$seeded.lock" bash -c build_template
+setup "template's copy" copy_template
+setup "practice bb's start" "$here/bin/practice-bb" start "$worktree" "$seeded"
+setup "gallery's install" installed "$gallery"
+if [ "$keep_bb" = true ]; then
+    mkdir -p "$kept" && cp "$out/seeded.json" "$out/seed" "$kept/" && echo "$port" > "$kept/port" &&
+        echo "$kept" > "$(kept_data "$kept")/.kept-by"
+fi
+draw node "$gallery/gallery.mjs" "$url" "$out/seeded.json" "$out" "$@"
+status=$?
+if [ -z "$baseline" ]; then
+    stamp "$status" "$out" "$rendered" "$@"
+fi
+if [ -n "$baseline" ]; then
+    echo "$status" > "$out/status"
+    rm -f "$out/pid"
+    # Of two baseline runs at one key, the first to finish keeps its folder.
+    if crashed "$out/report.md"; then
+        echo "ui-gallery: a capture of the baseline run crashed, so it is not kept" >&2
+    elif [ -f "$out/report.md" ]; then
+        [ -e "$baseline" ] || mv "$out" "$baseline"
+        out="$baseline"
+    else
+        echo "ui-gallery: the baseline run wrote no report, so it is not kept" >&2
+    fi
+fi
+echo "Captures and report: $out"
+exit "$status"

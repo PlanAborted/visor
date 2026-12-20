@@ -1,0 +1,149 @@
+// Show in bb's composer, in every thread the chief's included: a button in the composer's action row and a command
+// with its own shortcut. Only bb Desktop on the Mac records the screen, so neither shows on the phone or in a browser.
+import { useEffect } from "react";
+import {
+  experimental_showErrorToast,
+  experimental_useServers,
+  useBbContext,
+  useBbNavigate,
+  useComposer,
+  useRpc,
+  type ExperimentalComposerCommandRegistration,
+  type PluginComposerApi,
+  type PluginRpcClient,
+} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@/components/ui/icon";
+import type { rpcContract } from "../server";
+import { runShow, ShowPhase, useShow } from "./show";
+import { cn } from "@/lib/utils";
+import { Button, fill, Labels, radius } from "./ui";
+
+/** What a press needs from bb, kept by ShowContext, which is always mounted: a command runs outside any component. */
+let live: { rpc: PluginRpcClient<typeof rpcContract>; navigate: ReturnType<typeof useBbNavigate>; shown: string | null; onMac: boolean } | null = null;
+
+/** Whether this client is bb Desktop on its own Mac, whose screen show-tell records. */
+function useOnMac(): boolean {
+  return experimental_useServers()?.servers.some((server) => server.active && server.kind === "local") ?? false;
+}
+
+/** Keeps what a press needs from bb as it changes: the rpc, navigation, the thread bb shows, and whether this is the Mac. */
+export function ShowContext() {
+  const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
+  const shown = useBbContext().threadId ?? null;
+  const onMac = useOnMac();
+  useEffect(() => {
+    live = { rpc, navigate, shown, onMac };
+  }, [rpc, navigate, shown, onMac]);
+  return null;
+}
+
+/** The toast a show that failed raises: the utility's own reason. */
+const failedToast = (error: string) => experimental_showErrorToast({ error: new Error(error), fallbackMessage: "The show failed." });
+
+function press(composer: PluginComposerApi): void {
+  if (!live || composer.scope.kind !== "thread") return;
+  const { rpc } = live;
+  void runShow(composer.scope.threadId, {
+    start: (threadId) => rpc.call("show_start", { threadId }),
+    wait: (threadId, showId) => rpc.call("show_wait", { threadId, showId }),
+    send: (threadId, showId, note) => rpc.call("show_send", { threadId, showId, note }),
+    draft: { text: () => composer.text, clear: () => composer.replace({ text: "", mentions: [] }) },
+    shownThread: () => live?.shown ?? null,
+    openThread: (threadId) => live?.navigate.toThread(threadId),
+    failed: failedToast,
+  });
+}
+
+const LABEL = { idle: "Show what to change", [ShowPhase.recording]: "Showing: press Escape to send", [ShowPhase.sending]: "Sending the show" };
+
+export function ShowAction() {
+  const composer = useComposer();
+  const show = useShow();
+  const onMac = useOnMac();
+  if (!onMac || composer.scope.kind !== "thread") return null;
+  const label = LABEL[show?.phase ?? "idle"];
+  return (
+    <Button kind="quiet" iconOnly aria-label={label} title={label} disabled={show !== null} onClick={() => press(composer)}>
+      <ShowMark phase={show?.phase ?? null} />
+    </Button>
+  );
+}
+
+/** A show press's mark: an eye at rest, a red dot while it records, a turning spinner while it sends. */
+function ShowMark({ phase }: { phase: ShowPhase | null }) {
+  if (phase === ShowPhase.sending) return <Icon name="Spinner" aria-hidden="true" className="size-3.5 animate-spin" />;
+  if (phase === ShowPhase.recording) return <span aria-hidden="true" className={cn("size-2.5 shrink-0", radius.dot, fill.bad)} />;
+  return <Icon name="Eye" aria-hidden="true" className="size-3.5" />;
+}
+
+export const showCommand: ExperimentalComposerCommandRegistration = {
+  id: "show",
+  title: "Show what to change",
+  scopes: ["thread"],
+  defaultShortcut: { key: "s", mod: true, alt: true },
+  isAvailable: () => live?.onMac ?? false,
+  run: ({ composer }) => press(composer),
+};
+
+/** Send a show to a thread as the user's message, after the words typed with it (domains/show/'s show_send). */
+export function useShowSend(threadId: string): (note: string | null, showId: string) => Promise<unknown> {
+  const rpc = useRpc<typeof rpcContract>();
+  return (note, showId) => rpc.call("show_send", { threadId, showId, note });
+}
+
+/** A row's show press reads one short word for each state; its tooltip carries the long one. */
+const SHORT = { idle: "Show", [ShowPhase.recording]: "Showing", [ShowPhase.sending]: "Sending" };
+/** The states in the order a row's press lays their labels, each its mark and its word, so the shown one centres. */
+const PHASES = [null, ShowPhase.recording, ShowPhase.sending] as const;
+const ROW_LABELS = PHASES.map((phase) => (
+  <>
+    <ShowMark phase={phase} />
+    {SHORT[phase ?? "idle"]}
+  </>
+));
+const HINT = { ...LABEL, idle: "Show what to change: record the screen and your voice, then press Escape to send it back" };
+
+/**
+ * Show beside a decide bar's Send back: it records a show for the task's thread, then sends back with the bar's note and
+ * the show (domains/show/ adds its words and frames). The pane stays where it was: bb comes back to it on its own. In a
+ * row it is a labelled press the width of its neighbours; given `square`, the class of a composer's Send, it is a mark
+ * alone in that square.
+ */
+export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square }: {
+  threadId: string;
+  note: string;
+  clearNote: () => void;
+  sendBack: (note: string | null, showId: string) => Promise<unknown>;
+  disabled: boolean;
+  square?: string;
+}) {
+  const rpc = useRpc<typeof rpcContract>();
+  const show = useShow();
+  const onMac = useOnMac();
+  if (!onMac) return null;
+  const phase = show?.phase ?? null;
+  const hint = HINT[phase ?? "idle"];
+  return (
+    <Button
+      iconOnly={square !== undefined}
+      className={square}
+      aria-label={hint}
+      title={hint}
+      disabled={disabled || show !== null}
+      onClick={() =>
+        void runShow(threadId, {
+          start: (id) => rpc.call("show_start", { threadId: id }),
+          wait: (id, showId) => rpc.call("show_wait", { threadId: id, showId }),
+          send: async (_id, showId, typed) => (await sendBack(typed, showId), null),
+          draft: { text: () => note, clear: clearNote },
+          shownThread: () => threadId,
+          openThread: () => {},
+          failed: failedToast,
+        })
+      }
+    >
+      {square === undefined ? <Labels items={ROW_LABELS} shown={PHASES.indexOf(phase)} /> : <ShowMark phase={phase} />}
+    </Button>
+  );
+}

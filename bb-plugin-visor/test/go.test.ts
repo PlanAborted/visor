@@ -1,0 +1,461 @@
+// A go card: visor_go puts one exact command in the Build tab, and the user's press on Go runs that
+// command in the thread's bb terminal. The session never runs it, and the user never types it. The decisions
+// domain runs alone here, on a task seeded with its brief.
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { decisionSchema, holdSchema, type Task } from "../model/index.js";
+import { chiefMayNot } from "../read/chief.js";
+import { createDecisions, GO_READ_MS } from "../domains/decisions/index.js";
+import { call, refusal } from "./support/tools.js";
+import { BRIEFED, domainHost } from "./support/domain.js";
+import type { Row } from "../kernel/said.js";
+import { toolRow, VOICED } from "./support/voice.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// The real-system hook of this checkout, asked through the host's own call: HOME points at an empty folder, which holds
+// no AWS login, so the laptop's own logins decide nothing.
+const home = mkdtempSync(join(tmpdir(), "go-home-"));
+process.env.HOME = home;
+const { gateHolds } = await import("../host/gate.js");
+const hook = fileURLToPath(new URL("../../claude/guards/hooks/gate-real-systems.sh", import.meta.url));
+const holds = (threadId: string, command: string, folder: string) => gateHolds({ threadId, command, folder, hook });
+/** The work accounts a policy file names: writes on example-org, or under /Users/me/code/work, run as work-login. */
+const workAccounts = async () => [{ org: "example-org", login: "work-login", folder: "/Users/me/code/work" }];
+
+const TASK = "thr_task";
+const COMMAND = "aws s3 rm s3://bucket/key --profile prod";
+const FOLDER = "/repo/it's here";
+const ON_CARD = `cd '/repo/it'\\''s here' || exit 1\n${COMMAND}`;
+
+type Created = { scope: unknown; start: unknown; title: string };
+
+/** The decisions domain on its own test host, its rpc and commands served, and a briefed task in TASK. */
+async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1], gateHolds = holds) {
+  const host = domainHost(t, options);
+  const { bb, kernel, store } = host;
+  const { said, outward, notice } = kernel;
+  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, workAccounts });
+  host.serve({ handlers: decisions.handlers, commands: decisions.commands });
+  await host.seedTask(TASK, { brief: BRIEFED });
+  return host;
+}
+
+type Output = { chunks: { dataBase64: string }[]; nextSeq: number; status: string };
+
+type Session = { id: string; status: string };
+/** The thread's terminals as bb lists them, and the closes the plugin asks for. */
+type Terminals = { list?: () => Promise<{ sessions: Session[] }>; close?: (args: { terminalId: string; mode: string }) => Promise<unknown> };
+
+async function hostWith(
+  t: TestContext,
+  create: (args: Created) => Promise<{ id: string }>,
+  sendFails = false,
+  output?: (args: { sinceSeq: number }) => Output,
+  archivedAt: () => number | null = () => null,
+  terminals: Terminals = {},
+) {
+  const sent: string[] = [];
+  const { harness, store } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, archivedAt: archivedAt() }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async ({ input }: { input: { text: string }[] }) => {
+          if (sendFails) throw new Error("the thread is gone");
+          sent.push(input.map((each) => each.text).join("\n"));
+          return {};
+        },
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
+      projects: { list: async () => [] },
+      terminals: {
+        create,
+        output: output ?? (async () => ({ chunks: [], nextSeq: 0, status: "running" })),
+        list: terminals.list ?? (async () => ({ sessions: [] })),
+        close: terminals.close ?? (async () => ({})),
+      },
+    } as never,
+  });
+  await call(harness, "visor_go", { command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
+  const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
+  const card = (await taskNow()).decisions[0];
+  assert.ok(card);
+  return { harness, sent, taskNow, card, store };
+}
+
+test("the user's press on Go runs the card's exact command in the thread's bb terminal, a go the chief cannot give", async (t) => {
+  const created: Created[] = [];
+  const { harness, sent, taskNow, card } = await hostWith(t, async (args) => {
+    created.push(args);
+    return { id: "term_go00000001" };
+  });
+  assert.equal(card.command, ON_CARD);
+  assert.equal(card.reversible, false);
+  assert.deepEqual(card.options.map((each) => each.label), ["Go", "No"]);
+  assert.ok(chiefMayNot(card));
+  assert.equal(created.length, 0, "asking runs nothing");
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0]?.scope, { kind: "thread", threadId: TASK });
+  const started = created[0]?.start as { mode: string; command: string } | undefined;
+  assert.equal(started?.mode, "command");
+  // The card's command runs whole in a subshell, then the terminal says its exit code and waits for the user's Enter.
+  assert.ok(started?.command.startsWith(`(\n${ON_CARD}\n)\n`), started?.command);
+  assert.match(started?.command ?? "", /\[Go finished: exit %s\]/);
+  assert.match(started?.command ?? "", /\nsudo -k 2>\/dev\/null\nprintf 'Press Enter to close this terminal\.'\nread -r \w+$/, "the terminal ends on Enter, with no sudo password kept");
+  assert.doesNotMatch(started?.command ?? "", /exec /, "no shell stays open after the command");
+  assert.match((await harness.runCli(["acts"])).stdout ?? "", /go {2}cd [^]* {2}done/);
+  const answered = (await taskNow()).decisions[0];
+  assert.equal(answered?.answeredBy, "user");
+  assert.equal(answered?.options[answered.choice ?? -1]?.label, "Go");
+  assert.equal(answered?.terminal, "term_go00000001");
+  // The answer and its terminal are one notice: the terminal reaches the turn the answer starts.
+  const answer = sent.filter((text) => text.startsWith("**Answered in the Build tab:"));
+  assert.equal(answer.length, 1, sent.join("\n---\n"));
+  assert.match(answer[0] ?? "", /The answer: Go\.\n.*terminal `term_go00000001`/);
+  assert.match(answer[0] ?? "", /\*\*Next:\*\* Wait for nothing: the plugin tells you once the command ends/);
+  assert.ok(!sent.some((text) => text.includes("You asked")), sent.join("\n---\n"));
+});
+
+test("a Go's end reaches its session once, with its exit code, from an end line two reads split", async (t) => {
+  const printed = ["deploying\n[Go fin", "ished: exit 3]\n% "];
+  let reads = 0;
+  const { harness, sent, taskNow, card } = await hostWith(t, async () => ({ id: "term_go00000002" }), false, ({ sinceSeq }) => {
+    reads += 1;
+    // The first part comes at once, the rest only at a later read, as a command still running prints it.
+    const part = sinceSeq === 0 ? printed[0] : reads > 2 && sinceSeq === 1 ? printed[1] : undefined;
+    return { chunks: part ? [{ dataBase64: Buffer.from(part).toString("base64") }] : [], nextSeq: part ? sinceSeq + 1 : sinceSeq, status: "running" };
+  });
+  // The watcher's clock is the test's: each read comes at a tick, never after a real wait.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  const ended = () => sent.filter((text) => text.includes("Go command failed: exit 3"));
+  const settle = async () => {
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+  for (let read = 0; ended().length === 0 && read < 3; read += 1) {
+    t.mock.timers.tick(GO_READ_MS);
+    await settle();
+  }
+  assert.equal(ended().length, 1, sent.join("\n---\n"));
+  assert.equal((await taskNow()).decisions[0]?.goEnd, 3);
+});
+
+test("a new Go closes the thread's earlier Go terminals that ended and wait for Enter, and no other terminal", async (t) => {
+  const events: string[] = [];
+  const { harness, taskNow, card, store } = await hostWith(
+    t,
+    async () => (events.push("create"), { id: `term_go${events.length}` }),
+    false,
+    undefined,
+    undefined,
+    {
+      // term_done ended and waits for Enter, term_run still runs, term_left ended and exited on Enter, term_mine is no Go.
+      list: async () => ({
+        sessions: [
+          { id: "term_done", status: "running" },
+          { id: "term_run", status: "running" },
+          { id: "term_left", status: "exited" },
+          { id: "term_mine", status: "running" },
+        ],
+      }),
+      close: async ({ terminalId, mode }) => (events.push(`close ${terminalId} ${mode}`), {}),
+    },
+  );
+  const earlier = (terminal: string, goEnd: number | "closed" | null) => ({ ...card, id: `d_${terminal}`, status: "answered" as const, terminal, goEnd });
+  const now = await taskNow();
+  await store.replaceTask(TASK, { ...now, decisions: [...now.decisions, earlier("term_done", 0), earlier("term_run", null), earlier("term_left", 2)] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  assert.deepEqual(events, ["close term_done force", "create"]);
+});
+
+test("a Go runs its command even when the thread's terminals cannot be read to close the finished ones", async (t) => {
+  const created: Created[] = [];
+  const { harness, taskNow, card } = await hostWith(t, async (args) => (created.push(args), { id: "term_go00000005" }), false, undefined, undefined, {
+    list: async () => {
+      throw new Error("bb did not answer");
+    },
+  });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  assert.equal(created.length, 1);
+  assert.equal((await taskNow()).decisions[0]?.terminal, "term_go00000005");
+});
+
+test("a held task's Go end is kept on its Go and sent to no one: the session reads it once the user resumes it", async (t) => {
+  const { harness, sent, taskNow, card, store } = await hostWith(t, async () => ({ id: "term_go00000003" }), false, ({ sinceSeq }) =>
+    sinceSeq === 0 ? { chunks: [{ dataBase64: Buffer.from("[Go finished: exit 0]\n").toString("base64") }], nextSeq: 1, status: "running" } : { chunks: [], nextSeq: sinceSeq, status: "running" },
+  );
+  await store.replaceTask(TASK, { ...(await taskNow()), hold: holdSchema.parse({ how: "paused", by: "user", why: "The user held it.", at: 1 }) });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  const told = sent.length;
+  for (let read = 0; (await taskNow()).decisions[0]?.goEnd === null && read < 3; read += 1) {
+    t.mock.timers.tick(GO_READ_MS);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal((await taskNow()).decisions[0]?.goEnd, 0);
+  assert.deepEqual(sent.slice(told).filter((text) => text.includes("Go command ended")), []);
+});
+
+test("a Go ending on a closed task queues no message: its end stays recorded on its Go", async (t) => {
+  let archivedAt: number | null = null;
+  const { harness, sent, taskNow, card } = await hostWith(
+    t,
+    async () => ({ id: "term_go00000004" }),
+    false,
+    ({ sinceSeq }) => (sinceSeq === 0 ? { chunks: [{ dataBase64: Buffer.from("[Go finished: exit 0]\n").toString("base64") }], nextSeq: 1, status: "running" } : { chunks: [], nextSeq: sinceSeq, status: "running" }),
+    () => archivedAt,
+  );
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  // The task closes, which archives its thread, before the watcher reads the end line.
+  archivedAt = 1;
+  const told = sent.length;
+  for (let read = 0; (await taskNow()).decisions[0]?.goEnd === null && read < 3; read += 1) {
+    t.mock.timers.tick(GO_READ_MS);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal((await taskNow()).decisions[0]?.goEnd, 0);
+  assert.deepEqual(sent.slice(told), []);
+});
+
+test("a Go stored before the plugin followed its end reads as told, so a restart wakes no session for it", () => {
+  const stored = decisionSchema.parse({ id: "d_old", question: "Run it?", options: [{ label: "Go", effect: "Runs it." }, { label: "Not now", effect: "Runs nothing." }], status: "answered", askedAt: 1, terminal: "term_old" });
+  assert.equal(stored.goEnd, "closed");
+});
+
+test("a command that names a variable of the session's own shell is refused, since the bb terminal carries none", async (t) => {
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  for (const command of ['bb visor keys "$BB_THREAD_ID" PRAC-1', "cat ${BB_THREAD_STORAGE}/plan.sql | psql", "ls $CLAUDE_JOB_DIR"]) {
+    assert.match(await refusal(harness, "visor_go", { command, folder: "/repo", why: "Set the key." }, { threadId: TASK }), /does not carry, so it would run empty there/, command);
+  }
+  assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task | null)?.decisions.length ?? 0, 0);
+});
+
+test("a press on No runs nothing", async (t) => {
+  const created: Created[] = [];
+  const { harness, taskNow, card } = await hostWith(t, async (args) => {
+    created.push(args);
+    return { id: "term_go00000002" };
+  });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 1, note: null });
+  assert.equal(created.length, 0);
+  assert.equal((await taskNow()).decisions[0]?.terminal, null);
+});
+
+test("a command that does not start fails the press, and the card stays waiting", async (t) => {
+  const { harness, sent, taskNow, card } = await hostWith(t, async () => {
+    throw new Error("the host is offline");
+  });
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /did not start in a bb terminal: the host is offline/);
+  const after = (await taskNow()).decisions[0];
+  assert.equal(after?.status, "waiting");
+  assert.equal(after?.answeredBy, null);
+  assert.ok(!sent.some((text) => text.includes("My answer")), "the session hears no answer");
+});
+
+test("two presses at once run the command once", async (t) => {
+  const created: Created[] = [];
+  const { harness, card } = await hostWith(t, async (args) => {
+    created.push(args);
+    return { id: `term_go0000000${created.length}` };
+  });
+  const presses = await Promise.allSettled([0, 1].map(() => harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null })));
+  assert.equal(created.length, 1);
+  assert.equal(presses.filter((each) => each.status === "fulfilled").length, 1);
+});
+
+test("a press whose message fails after the command started is not run again by a second press", async (t) => {
+  const created: Created[] = [];
+  const { harness, taskNow, card } = await hostWith(t, async (args) => {
+    created.push(args);
+    return { id: "term_go00000003" };
+  }, true);
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }));
+  assert.equal((await taskNow()).decisions[0]?.status, "answered");
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /already answered/);
+  assert.equal(created.length, 1);
+});
+
+test("a command that started keeps its answer when the act log fails, so a second press runs nothing", async (t) => {
+  const created: Created[] = [];
+  const { bb, harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+      terminals: {
+        create: async (args: Created) => {
+          created.push(args);
+          return { id: "term_go00000009" };
+        },
+      },
+    } as never,
+  });
+  await call(harness, "visor_go", { command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
+  const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
+  const card = (await taskNow()).decisions[0];
+  assert.ok(card);
+  const set = bb.storage.kv.set.bind(bb.storage.kv);
+  bb.storage.kv.set = (async (key: string, value: unknown) => {
+    if (created.length > 0 && JSON.stringify(value).includes('"done"')) throw new Error("kv write failed");
+    return set(key, value as never);
+  }) as typeof bb.storage.kv.set;
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /kv write failed/);
+  bb.storage.kv.set = set;
+  const after = (await taskNow()).decisions[0];
+  assert.equal(after?.status, "answered");
+  assert.equal(after?.terminal, "term_go00000009");
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /already answered/);
+  assert.equal(created.length, 1);
+});
+
+test("a card with text posts exactly its words: the press writes them to the file $GO_TEXT names, and the command reads it", async (t) => {
+  const created: Created[] = [];
+  const timeline: Row[] = [];
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: timeline, timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+      terminals: { create: async (args: Created) => (created.push(args), { id: "term_go00000009" }) },
+    } as never,
+    // The card's cat stands for a post, which the hook holds: the test runs its command in a real shell.
+  }, async () => true);
+  // Quotes, a dollar sign, a backtick, the heredoc's own end word and a blank line all land as written.
+  const text = "Blocked: waits on the partner's API key.\n\nCost: $40 a month, `prod` only.\nGO_TEXT_END";
+  const why = "Post the blocked reason on SHOP-1.";
+  const posts = 'cat "$GO_TEXT"';
+  // Words with no command that reads them, and a command that reads words the card does not hold, are refused.
+  assert.match(await refusal(harness, "visor_go", { command: "acli jira workitem comment create --key SHOP-1 --body x", folder: "/tmp", why, text }, { threadId: TASK }), /posts no words from "\$GO_TEXT"/);
+  assert.match(await refusal(harness, "visor_go", { command: posts, folder: "/tmp", why }, { threadId: TASK }), /only a card with text writes/);
+  // Words in the user's name wait for the voice skill.
+  assert.match(await refusal(harness, "visor_go", { command: posts, folder: "/tmp", why, text }, { threadId: TASK }), /Write this draft with the draft-copy skill first/);
+  timeline.push(VOICED);
+  await call(harness, "visor_go", { command: posts, folder: "/tmp", why, text }, { threadId: TASK });
+  const card = ((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions[0];
+  assert.ok(card);
+  assert.equal(card.text, text);
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  const started = created[0]?.start as { command: string } | undefined;
+  assert.ok(started);
+  const script = started.command;
+  // The part the Go runs in its subshell, run in a real shell: what the command reads is the card's text.
+  const body = script.slice(2, script.indexOf("\n)\n"));
+  const { execFileSync } = await import("node:child_process");
+  assert.equal(execFileSync("/bin/zsh", ["-c", body], { encoding: "utf8" }), `${text}\n`);
+});
+
+test("a pull request's open or merge is refused on a Go: it is a card of the Land tab", async (t) => {
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  for (const command of ["gh pr create --title x --body-file b.md", "GH_TOKEN=t gh pr merge 12 --squash"]) {
+    assert.match(await refusal(harness, "visor_go", { command, folder: "/repo", why: "Open the pull request." }, { threadId: TASK }), /never on a Go: draft it with visor_propose_pulls/, command);
+  }
+  assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task | null)?.decisions.length ?? 0, 0);
+});
+
+test("a Go's words need draft-copy after the last Go that held words, and a Go with no words needs none", async (t) => {
+  const timeline: Row[] = [];
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: timeline, timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  const on = { threadId: TASK };
+  const posts = { command: 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"', folder: "/repo", why: "Post the comment on SHOP-1.", text: "Bloqué : on attend la clé." };
+  await call(harness, "visor_go", { command: COMMAND, folder: "/repo", why: "Delete the key." }, on);
+  timeline.push(VOICED, toolRow("bb:visor_go", { command: COMMAND, text: null }));
+  await call(harness, "visor_go", posts, on);
+  timeline.push(toolRow("bb:visor_go", posts));
+  assert.match(await refusal(harness, "visor_go", posts, on), /draft-copy skill has not run since the last draft in the user's name/);
+});
+
+test("a Go refuses words with an em dash, and a gh write in a work folder that does not name the work account", async (t) => {
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+        update: async () => ({}),
+        list: async () => [],
+        send: async () => ({}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  const why = "Post the comment on SHOP-1.";
+  const on = { threadId: TASK };
+  assert.match(await refusal(harness, "visor_go", { command: 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"', folder: "/repo", why, text: "Blocked — waits on the key." }, on), /em dash/);
+  assert.match(await refusal(harness, "visor_go", { command: "gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on), /not work-login\. Prefix the gh command with GH_TOKEN=\$\(gh auth token --user work-login\)/);
+  assert.match(await refusal(harness, "visor_go", { command: "gh pr comment 4 --body hi -R example-org/api", folder: "/repo", why }, on), /on example-org acts as gh's active account/);
+  await call(harness, "visor_go", { command: "GH_TOKEN=$(gh auth token --user work-login) gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on);
+  assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions.length, 1);
+});
+
+test("a Go card is refused for a command the real-system hook passes, and kept for one it holds or cannot read", async (t) => {
+  const { harness } = await hostWith(t, async () => ({ id: "term_go00000001" }));
+  const why = "Read the stack's state.";
+  // A describe call only reads: the session runs it itself, with no press.
+  const describe = "aws cloudformation describe-stacks --stack-name Acme --profile acme-prod-viewer";
+  assert.match(await refusal(harness, "visor_go", { command: describe, folder: "/repo", why }, { threadId: TASK }), /passes this command, so it needs no Go: run it yourself/);
+  const asked = async (command: string) => (await call(harness, "visor_go", { command, folder: "/repo", why }, { threadId: TASK }), command);
+  // A deploy on prod waits for the user's Go: the hook holds it.
+  assert.ok(await asked("aws ecs update-service --profile acme-prod-admin --cluster c --service s --force-new-deployment"));
+  // A move of bb-setup's main keeps its card: the hook passes it, and the guard on main holds it.
+  assert.ok(await asked("git -C /Users/me/.config merge --ff-only bb/fix"));
+  // A script file the hook cannot read keeps its card, and so does sudo, which asks the user's password.
+  assert.ok(await asked("./scripts/read-logs.sh prod"));
+  assert.ok(await asked("infra/accounts/deploy-prod.sh --apply"));
+  assert.ok(await asked("node tools/report.mjs"));
+  assert.ok(await asked("sudo port install jq"));
+});

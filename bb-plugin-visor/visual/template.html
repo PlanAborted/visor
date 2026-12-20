@@ -1,0 +1,61 @@
+<!-- The visual page a session shows in its reply: chips switch the cases, each case shows its pictures side by
+     side, one column per label, stacked on a phone. Built by page.mjs, which fills the data block below.
+     bb's inline-vis frame gives the theme as CSS variables; the fallbacks are bb's dark theme. -->
+<style>
+  .pv { font: 13px/1.45 var(--font-sans, system-ui, sans-serif); color: var(--foreground, #e4e4e4); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .chip { font: inherit; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border, #444); background: transparent; color: var(--muted-foreground, #a8a8a8); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--secondary, #2e2e2e); color: var(--foreground, #fff); border-color: var(--muted-foreground, #888); }
+  .cols { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 560px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+  .col h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+  .shot { border: 1px solid var(--border, #444); border-radius: var(--radius, 8px); overflow: hidden auto; max-height: 560px; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .note { color: var(--muted-foreground, #a8a8a8); font-size: 12px; margin: 10px 0 0; }
+</style>
+<div class="pv">
+  <div class="chips" id="chips" role="group" aria-label="Cases"></div>
+  <div class="cols" id="cols"></div>
+  <p class="note" id="note"></p>
+</div>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+  const { columns, cases, start } = JSON.parse(document.getElementById("data").textContent);
+  const chips = document.getElementById("chips");
+  const cols = document.getElementById("cols");
+  const note = document.getElementById("note");
+  cols.style.setProperty("--count", columns.length);
+  const images = columns.map((label) => {
+    const col = document.createElement("div");
+    col.className = "col";
+    const title = document.createElement("h4");
+    title.textContent = label;
+    const frame = document.createElement("div");
+    frame.className = "shot";
+    const image = document.createElement("img");
+    frame.append(image);
+    col.append(title, frame);
+    cols.append(col);
+    return image;
+  });
+  function show(index) {
+    const each = cases[index];
+    [...chips.children].forEach((chip, at) => chip.setAttribute("aria-pressed", String(at === index)));
+    images.forEach((image, at) => {
+      image.src = each.shots[at];
+      image.alt = `${each.chip}: ${columns[at]}`;
+      image.parentElement.scrollTop = 0;
+    });
+    note.textContent = each.note ?? "";
+    note.hidden = !each.note;
+  }
+  cases.forEach((each, index) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = each.chip;
+    chip.addEventListener("click", () => show(index));
+    chips.append(chip);
+  });
+  show(start);
+</script>

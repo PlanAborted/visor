@@ -1,0 +1,40 @@
+import { z } from "zod";
+
+// ── The chief ────────────────────────────────────────────────────────────
+
+/** Something of a task the chief brought to the user, with what it would have chosen. */
+export const broughtSchema = z.object({
+  threadId: z.string(),
+  /** The item, as itemOf names it: question:<id>, plan:<version>, move:<text>. */
+  item: z.string(),
+  /** What the chief would choose, said before the user answers. Kept out of the pane until then. */
+  guess: z.string().nullable().default(null),
+  /** Why this one is the user's, in one line. */
+  why: z.string(),
+  at: z.number(),
+  /** Whether the user's Automatic switch was On when it was brought; absent on an entry kept before this was. */
+  automatic: z.boolean().optional(),
+});
+export type Brought = z.infer<typeof broughtSchema>;
+
+/** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
+export const permissionModeSchema = z.enum(["full", "auto"]);
+export type PermissionMode = z.infer<typeof permissionModeSchema>;
+export const chiefStateSchema = z.object({
+  threadId: z.string().nullable(),
+  brought: z.array(broughtSchema),
+  /** What the chief kept of the user's words for after its context reset. */
+  carry: z.array(z.string()).default([]),
+  /** The move the plugin already sent each task's session on, by thread. Once the session stops on it again, the chief steers it or brings it. */
+  sent: z.record(z.string(), z.string()).default({}),
+  /**
+   * The user's attention switch. Off: the chief brings the user their decisions. On: the chief
+   * takes every decision a revert undoes in their place, on its own children, and the Accept that
+   * lands on main, which a project's land command may push; a Go, an open, a post, a push and a
+   * merge stay theirs.
+   */
+  automatic: z.boolean().default(false),
+  /** The folders in crunch mode, on the user's word: their reports and landings run no check (the projects setting). */
+  crunch: z.array(z.string()).default([]),
+});
+export type ChiefState = z.infer<typeof chiefStateSchema>;

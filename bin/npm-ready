@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# npm-ready <dir> - install a folder's packages from its lockfile when its install is missing or older than the lock.
+#
+# Fresh means node_modules/.package-lock.json, which npm writes at the end of an install, is not older than
+# package-lock.json: then it does nothing. Otherwise it runs npm ci. npm ci deletes node_modules first, so it refuses
+# while a process whose command line names the folder runs (a local server, a test watcher) and names that process.
+# A node_modules that is a link is removed first, as npm ci deletes through it: the folder it points to keeps its files.
+# The dev packages always come: the bb server runs with NODE_ENV=production, which its jobs inherit and npm ci reads
+# as "skip them". A lock per folder makes a second call wait for the first one's install, then find it fresh.
+#
+# It exits 0 when the install is fresh or npm ci passed, and 1 otherwise, with the reason on stderr.
+
+set -uo pipefail
+
+[ $# -eq 1 ] || { echo "usage: npm-ready <dir>" >&2; exit 1; }
+dir="$(cd "$1" 2> /dev/null && pwd)" || { echo "npm-ready: no folder $1" >&2; exit 1; }
+[ -f "$dir/package-lock.json" ] || { echo "npm-ready: $dir has no package-lock.json" >&2; exit 1; }
+if [ "${NPM_READY_LOCKED:-}" != "$dir" ]; then
+    lock="${TMPDIR:-/tmp}/npm-ready.$(printf '%s' "$dir" | shasum | cut -c1-12).lock"
+    NPM_READY_LOCKED="$dir" exec lockf -k "$lock" "$0" "$dir"
+fi
+
+installed="$dir/node_modules/.package-lock.json"
+[ -f "$installed" ] && ! [ "$dir/package-lock.json" -nt "$installed" ] && exit 0
+
+running="$(pgrep -fl "$dir/" | grep -v "^$$ \|^$PPID ")"
+if [ -n "$running" ]; then
+    echo "npm-ready: $dir needs npm ci, which deletes its node_modules, and these processes run there:" >&2
+    echo "$running" >&2
+    exit 1
+fi
+if [ -L "$dir/node_modules" ]; then
+    echo "npm-ready: $dir/node_modules links to $(readlink "$dir/node_modules"); npm ci would empty that folder, so it drops the link" >&2
+    rm "$dir/node_modules"
+fi
+cd "$dir" && npm ci --prefer-offline --include=dev --no-audit --no-fund ||
+    { echo "npm-ready: npm ci failed in $dir" >&2; exit 1; }

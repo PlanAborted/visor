@@ -1,0 +1,328 @@
+// What the app reads and sends: each thread's task, kept current by the
+// server's signal; the thread's own state; the decision record; and the user's word to a thread.
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
+import {
+  experimental_useSidebarThreads as useSidebarThreads,
+  useRealtime,
+  useRpc,
+  useSdk,
+} from "@get-bb/plugin-sdk/app";
+import type { rpcContract } from "../server";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, type DecisionRecord, type Deferral, type Now, type Ranked, type Task, type TaskSlotWait } from "../model";
+import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { clockStep } from "../read/time";
+import { createRanksCache, createSlotWaitsCache, createTaskCache, type RanksCache, type SlotWaitsCache, type SlotWaitsState, type TaskCache } from "./cache";
+import { reasonOf } from "./ui/reason.js";
+
+type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
+let taskCache: TaskCache | null = null;
+
+/** The window's one copy of the tasks, made on the first read: every pane, probe and list draws from it. */
+function taskCacheOver(rpc: Rpc): TaskCache {
+  taskCache ??= createTaskCache({ one: (threadId) => rpc.call("task_get", { threadId }), all: () => rpc.call("tasks_all", null) });
+  return taskCache;
+}
+
+function useTaskCache(): TaskCache {
+  return taskCacheOver(useRpc<typeof rpcContract>());
+}
+
+/** A task changed on the server: its thread's copy is read again. */
+function useTaskChanges(cache: TaskCache): void {
+  useRealtime(TASKS_CHANGED, (payload) => cache.changed((payload as { threadId: string }).threadId));
+}
+
+/**
+ * The thread's task, from the window's copy: a pane, the task's list and a tab's visibility probe that mount draw at once
+ * from what the window read before, and the thread is read again in case an event was missed.
+ */
+export function useTask(threadId: string): Task | null | undefined {
+  const cache = useTaskCache();
+  // The read of every task holds the open ones: a thread the sidebar does not list as open yet is known by its own read.
+  const { threads, status } = useSidebarThreads();
+  const open = status === "ready" && threads.some((each) => each.id === threadId);
+  const task = useSyncExternalStore(cache.subscribe, () => cache.get(threadId, !open));
+  useEffect(() => {
+    cache.readAll();
+    cache.read(threadId);
+  }, [cache, threadId]);
+  useTaskChanges(cache);
+  return task;
+}
+
+/**
+ * Every open task by thread, and each closed one read on its own, null until the first read answers; a read that
+ * fails says why, and is never read as no task.
+ */
+export interface AllTasks {
+  tasks: Record<string, Task> | null;
+  failed: string | null;
+  retry: () => void;
+  /** Read a closed thread's task, unless the window holds what it has or `again` (a retry). */
+  readClosed: (threadId: string, again?: boolean) => void;
+  /** Why the last read of a thread's task failed, or null. */
+  failedOf: (threadId: string) => string | null;
+}
+
+export function useAllTasks(): AllTasks {
+  const cache = useTaskCache();
+  const tasks = useSyncExternalStore(cache.subscribe, cache.all);
+  const failed = useSyncExternalStore(cache.subscribe, cache.failed);
+  // A list that mounts reads every task again: a change missed while the window was away shows.
+  useEffect(() => cache.readAll(true), [cache]);
+  useTaskChanges(cache);
+  const retry = useCallback(() => cache.readAll(true), [cache]);
+  const readClosed = useCallback((threadId: string, again = false) => {
+    if (again || cache.get(threadId, true) === undefined) cache.read(threadId);
+  }, [cache]);
+  return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
+}
+
+let slotWaitsCache: SlotWaitsCache | null = null;
+
+/** The window's one copy of the slot waits, made on the first read. */
+function slotWaitsCacheOver(rpc: Rpc): SlotWaitsCache {
+  slotWaitsCache ??= createSlotWaitsCache(() => rpc.call("slot_waits", null));
+  return slotWaitsCache;
+}
+
+/** Each task that waits for a heavy-suite slot, from the window's one copy, read again when the server's read finds other waits. */
+export function useSlotWaits(): SlotWaitsState & { retry: () => void } {
+  const cache = slotWaitsCacheOver(useRpc<typeof rpcContract>());
+  const state = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => cache.read(), [cache]);
+  useRealtime(SLOTS_CHANGED, cache.changed);
+  const retry = useCallback(() => cache.read(true), [cache]);
+  return useMemo(() => ({ ...state, retry }), [state, retry]);
+}
+
+/** A task's slot wait as the thread's state holds it, or null. */
+export const slotWaitOf = (waits: ReadonlyMap<string, TaskSlotWait>, threadId: string): ThreadState["slotWait"] => {
+  const wait = waits.get(threadId);
+  return wait ? { holder: wait.holder, since: wait.since } : null;
+};
+
+export function useThreadState(threadId: string): ThreadState {
+  const { threads, status } = useSidebarThreads();
+  const thread = threads.find((each) => each.id === threadId);
+  const slotWait = slotWaitOf(useSlotWaits().waits, threadId);
+  // The sidebar holds the threads that are not archived: one it does not hold is.
+  const { working, pending, archived, background, starting } = threadStateOf(thread, status === "ready" && thread === undefined);
+  const holder = slotWait?.holder;
+  const since = slotWait?.since;
+  return useMemo(
+    () => ({ working, pending, archived, background, starting, slotWait: holder !== undefined && since !== undefined ? { holder, since } : null }),
+    [working, pending, archived, background, starting, holder, since],
+  );
+}
+
+export function useMove(threadId: string, task: Task | null | undefined): Move {
+  const state = useThreadState(threadId);
+  return useMemo(() => moveOf(task, state), [task, state]);
+}
+
+export interface Config {
+  openedStatus: string;
+  mergedStatus: string;
+}
+
+/** A read a pane makes once, and again when what it reads changes: under way, failed with why and a retry, or its data. */
+export type Read<T> = { at: "loading" } | { at: "failed"; why: string; retry: () => void } | { at: "ready"; data: T };
+
+/**
+ * Read once, and again when a value in deps changes, as useEffect does: the lint checks deps against the call
+ * (.oxlintrc.json). An answer that arrives after deps changed, or after the pane closed, is dropped.
+ */
+export function useRead<T>(call: () => Promise<T>, deps: DependencyList): Read<T> {
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, checked at each call
+  const read$ = useCallback(call, deps);
+  const [attempt, setAttempt] = useState(0);
+  const [read, setRead] = useState<{ at: "loading" } | { at: "failed"; why: string } | { at: "ready"; data: T }>({ at: "loading" });
+  useEffect(() => {
+    let live = true;
+    read$().then(
+      (data) => live && setRead({ at: "ready", data }),
+      (cause: unknown) => live && setRead({ at: "failed", why: reasonOf(cause) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [read$, attempt]);
+  const retry = useCallback(() => {
+    setRead({ at: "loading" });
+    setAttempt((count) => count + 1);
+  }, []);
+  return read.at === "failed" ? { ...read, retry } : read;
+}
+
+/** What the panes say before an act that also moves a task's tickets. Read once per pane; without it, a pane says less. */
+export function useConfig(threadId: string): Config | null {
+  const rpc = useRpc<typeof rpcContract>();
+  const read = useRead(() => rpc.call("config", { threadId }), [rpc, threadId]);
+  return read.at === "ready" ? read.data : null;
+}
+
+/** The machine a thread runs on, null until bb answers: a path its session cites is a path there. */
+export function useThreadHost(threadId: string): string | null {
+  const sdk = useSdk();
+  const read = useRead(async () => (await sdk.threads.storageLocation({ threadId })).hostId, [sdk, threadId]);
+  return read.at === "ready" ? read.data : null;
+}
+
+/** Send the user's word into a thread: what a button in a pane stands for. */
+export function useSay(threadId: string): (message: string) => Promise<void> {
+  const sdk = useSdk();
+  return useCallback(
+    async (message: string) => {
+      await sdk.threads.send({
+        threadId,
+        mode: "queue-if-active",
+        input: [{ type: "text", text: message, mentions: [] }],
+      });
+    },
+    [sdk, threadId],
+  );
+}
+
+/** Lines added and removed in one file's patch. */
+export function countsOf(patch: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) added += 1;
+    else if (line.startsWith("-") && !line.startsWith("---")) removed += 1;
+  }
+  return { added, removed };
+}
+
+/** Every decision record, null until the first read answers; a read that fails says why, and is never read as no record. */
+export interface RecordsRead {
+  records: DecisionRecord[] | null;
+  failed: string | null;
+  retry: () => void;
+}
+
+export function useRecords(): RecordsRead {
+  const rpc = useRpc<typeof rpcContract>();
+  const [records, setRecords] = useState<DecisionRecord[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const refetch = useCallback(() => {
+    rpc.call("records_all", null).then(
+      (result) => {
+        setRecords(result);
+        setFailed(null);
+      },
+      (cause) => setFailed(reasonOf(cause)),
+    );
+  }, [rpc]);
+  useEffect(refetch, [refetch]);
+  useRealtime(RECORDS_CHANGED, refetch);
+  return useMemo(() => ({ records, failed, retry: refetch }), [records, failed, refetch]);
+}
+
+/** What works on a thread now, as the host folds it: null until the first read answers, and while `reads` is false. */
+export interface NowRead {
+  now: Now | null;
+  failed: string | null;
+}
+
+/** What works on a thread now, read while `reads` holds and again each time the host says it changed. */
+export function useNow(threadId: string, reads: boolean): NowRead {
+  const rpc = useRpc<typeof rpcContract>();
+  const [read, setRead] = useState<NowRead>({ now: null, failed: null });
+  const load = useCallback(() => {
+    if (!reads) return;
+    rpc.call("sessions_now", { threadIds: [threadId] }).then(
+      (nows) => setRead({ now: nows[threadId] ?? null, failed: null }),
+      (cause: unknown) => setRead((before) => ({ now: before.now, failed: reasonOf(cause) })),
+    );
+  }, [rpc, threadId, reads]);
+  useEffect(load, [load]);
+  useRealtime(NOW_CHANGED, (payload) => {
+    if ((payload as { threadId?: string } | null)?.threadId === threadId) load();
+  });
+  return reads ? read : { now: null, failed: null };
+}
+
+/**
+ * What works now on each of these threads, read again when the set changes and at each `at`: the sidebar's line on a
+ * long command is coarse to the minute, so it follows no push. A read that fails leaves the last one, else none.
+ */
+export function useNows(threadIds: readonly string[], at: number): Record<string, Now> {
+  const rpc = useRpc<typeof rpcContract>();
+  const [nows, setNows] = useState<Record<string, Now>>({});
+  const key = threadIds.join(" ");
+  useEffect(() => {
+    const asked = key.split(" ").filter(Boolean);
+    if (asked.length === 0) return;
+    rpc.call("sessions_now", { threadIds: asked }).then(setNows, () => undefined);
+  }, [rpc, key, at]);
+  return nows;
+}
+
+/** Every deferral, null until the first read answers; a read that fails says why, and is never read as none. */
+export interface DeferralsRead {
+  deferrals: Record<string, Deferral> | null;
+  failed: string | null;
+  retry: () => void;
+}
+
+/** Every deferral, read again when the server says one changed. */
+export function useDeferrals(): DeferralsRead {
+  const rpc = useRpc<typeof rpcContract>();
+  const [deferrals, setDeferrals] = useState<Record<string, Deferral> | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const read = useCallback(() => {
+    rpc.call("deferrals_all", null).then(
+      (result) => {
+        setDeferrals(result);
+        setFailed(null);
+      },
+      (cause: unknown) => setFailed(reasonOf(cause)),
+    );
+  }, [rpc]);
+  useEffect(read, [read]);
+  useRealtime(DEFERRALS_CHANGED, read);
+  return useMemo(() => ({ deferrals, failed, retry: read }), [deferrals, failed, read]);
+}
+
+/** Each open task's level and place, by its thread: null until the first read answers; a read that fails says why. */
+export interface RanksRead {
+  ranks: Map<string, Ranked> | null;
+  failed: string | null;
+  retry: () => void;
+}
+
+let ranksCache: RanksCache | null = null;
+
+/** The window's one copy of the order, made on the first read: the task list and each priority action draw from it. */
+function ranksCacheOver(rpc: Rpc): RanksCache {
+  ranksCache ??= createRanksCache(() => rpc.call("ranks_all", null));
+  return ranksCache;
+}
+
+/** The order of open tasks, from the window's one copy, read again when it changes: a level set, or a task's stage or waits. */
+export function useRanks(): RanksRead {
+  const cache = ranksCacheOver(useRpc<typeof rpcContract>());
+  const { ranks, failed } = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => cache.read(), [cache]);
+  useRealtime(RANKS_CHANGED, cache.changed);
+  useRealtime(TASKS_CHANGED, cache.changed);
+  const retry = useCallback(() => cache.read(true), [cache]);
+  return useMemo(() => ({ ranks, failed, retry }), [ranks, failed, retry]);
+}
+
+/** The time, read again every `stepMs`. */
+export function useClock(stepMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), stepMs);
+    return () => clearInterval(timer);
+  }, [stepMs]);
+  return now;
+}
+
+/** The time, read again each minute: a list that sets threads aside until a date sees the date pass. */
+export function useMinute(): number {
+  return useClock(clockStep(false));
+}

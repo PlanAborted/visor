@@ -1,0 +1,40 @@
+{
+    "display_information": {
+        "name": "bb Work Slack Connector",
+        "description": "Brings Slack messages meant for its user into bb, and posts their replies from bb on their press."
+    },
+    "oauth_config": {
+        "scopes": {
+            "user": [
+                "channels:history",
+                "chat:write",
+                "groups:history",
+                "im:history",
+                "im:write",
+                "mpim:history",
+                "search:read",
+                "usergroups:read",
+                "users:read"
+            ]
+        },
+        "pkce_enabled": false
+    },
+    "settings": {
+        "event_subscriptions": {
+            "user_events": [
+                "message.channels",
+                "message.groups",
+                "message.im",
+                "message.mpim"
+            ]
+        },
+        "interactivity": {
+            "is_enabled": false
+        },
+        "org_deploy_enabled": true,
+        "socket_mode_enabled": true,
+        "is_mcp_enabled": false,
+        "token_rotation_enabled": false,
+        "app_level_token_rotation_enabled": false
+    }
+}

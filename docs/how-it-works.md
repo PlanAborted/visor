@@ -1,0 +1,338 @@
+# How visor works
+
+This guide is for people. It explains what visor does, in what order, and why each part works the way it does.
+[WORKFLOW.md](../WORKFLOW.md) is the reference for agents: it holds each rule in detail, with the code that enforces it.
+Where this guide states a rule the code fixes, a *Held by* line names that code, as `read/tier.ts#tierOf`: a file in
+[bb-plugin-visor/](../bb-plugin-visor/) and a name in it. A test fails when that name moves, so the guide is read
+again when the rule changes.
+
+## 1. visor in one minute
+
+1. You say what you want.
+2. A session finds the intent, plans, builds and proves it.
+3. The chief keeps the tasks moving and brings you only your decisions.
+4. A command the guards know, on a real system or posted in your name, waits for your press, your typed words or a
+   standing yes you set.
+
+## 2. The words
+
+| Word | What it means |
+|---|---|
+| **Task** | One piece of work, from your ask to its landing. Each task lives in one bb thread. |
+| **Session** | The Claude Code agent that works on one task. |
+| **Chief** | One thread that starts and steers the tasks for you, and brings you only your decisions. |
+| **On you** | The chief's list of what waits on you: questions, plans, reports and commands, one card each. |
+| **Go** | Your press on a card that lets one command on a real system run. |
+| **Built report** | What a session hands you when the work is done: what changed, and the proof for each line of the intent. |
+| **Tier** | How much care a task gets: quick, light, medium or heavy. It follows the stakes. |
+| **Landing** | The last stage: the work reaches `main`, or a pull request you open. |
+
+## 3. Who decides what
+
+You decide what only you can decide: what the work means, and anything that leaves your Mac.
+The chief decides what you let it decide. The session does the work. The plugin enforces the rules in code.
+
+```mermaid
+flowchart LR
+  subgraph You
+    Y1[Ask]
+    Y2[Answer questions of meaning]
+    Y3[Approve a heavy plan]
+    Y4[Accept a Built report]
+    Y5[Press Go on a real-system command]
+    Y6[Open, post, merge]
+  end
+  subgraph Chief
+    C1[Start and steer tasks]
+    C2[Bring you only your decisions]
+    C3[With Automatic on: decide in your place]
+  end
+  subgraph Session
+    S1[Find the intent]
+    S2[Plan and build with proof]
+    S3[Run reviews and report]
+  end
+  subgraph Plugin
+    P1[Set the tier]
+    P2[Run the check]
+    P3[Land on main]
+  end
+  You --> Chief --> Session --> Plugin
+```
+
+**The Automatic switch.** With Automatic off, the chief answers only a question that a revert undoes, and only from
+a decision you already took. With Automatic on, it decides every decision that a revert undoes, on its own tasks.
+It shows each one in *Decided for you*, with its reason, and you can take it back. A Go, a one-way question, a pull
+request to open, a post and a merge stay yours either way. In a project you mark as work, everything stays yours.
+
+*Held by* `read/chief.ts#chiefMay`, `read/asks.ts#automaticTakes`.
+
+> **Why it works this way.** You run many tasks at once, often from your phone. Your attention is the scarce thing.
+> So each decision goes to the one who must make it, and the rest goes on without you.
+
+![The chief's On you list, with a message that waits for your press](img/chief-on-you.png)
+
+## 4. The life of a task
+
+Each change task walks the same four stages: Intent, Build, Evaluate, Land. The task page shows where it stands.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Intent: you ask
+  Intent --> Plan: you agree the intent, or the ask is clear
+  Plan --> Build: a plan below heavy with no choice of yours goes on at once
+  Plan --> Plan: a heavy plan waits for your yes
+  Build --> Evaluate: every step done, with proof
+  Evaluate --> Build: you send it back with a note
+  Evaluate --> Land: you accept the Built report
+  Land --> [*]: on main, or pull requests merged
+```
+
+### Intent
+
+The session first opens what the work touches: the ticket, the code, the designs, the screens. Then it asks you
+only what is yours, one question at a time, with its own answer marked. At the end it writes the intent back to
+you, as a list of "done when" lines, and you agree or correct it.
+
+![A question in the intent interview, with the session's answer marked](img/interview.png)
+
+![The intent written back for your yes](img/intent-written-back.png)
+
+> **Why it works this way.**
+> - *Open the sources first.* A ticket's text alone is often wrong about the code. A question built on it wastes
+>   your answer. So the session opens each source before it asks.
+> - *One question at a time, with an answer proposed.* You often answer from a phone. One short question with a
+>   marked answer takes seconds. A list of ten needs a desk.
+> - *The intent before the plan.* Saying yes costs an agent nothing, so the scope grows unseen. The agreed intent
+>   is the line that each later change is measured against. A request outside it is a change of intent, and you
+>   agree it again.
+
+### Build
+
+The session plans the work as thin steps. Each step changes something you can test, and carries the check that
+proves it. A heavy plan waits for your yes. A lighter plan waits only when it holds a choice of yours.
+
+![A heavy plan: two choices of yours, then the plan for your approval](img/plan-approval.png)
+
+> **Why it works this way.**
+> - *Thin steps.* A task built as one step passes or fails as a whole, and nobody can see where it went wrong.
+> - *Run it before you claim it.* A step is done only when its check ran and the session saw the result: the
+>   output, a screenshot or a recording. What it could not run, it names.
+
+### Evaluate
+
+Before you see anything, review agents read the diff (section 8) and the project's check runs. Then the session
+hands you the Built report: what changed, each "done when" line with its proof, and what departs from the plan.
+You accept it, or send it back with a note.
+
+![A Built report: what was built, each done-when line, and one departure from the plan](img/built-report.png)
+
+### Land
+
+Once you accept, the plugin lands the work (section 9). A step that can run only after the landing, such as a
+check on the live system, comes last.
+
+![A landing, stage by stage](img/landing.png)
+
+## 5. Kinds of task, and how big a task is
+
+**Three kinds of task:**
+
+| Kind | What it is | What it skips |
+|---|---|---|
+| **Change** | Changes a repo: code, docs, config. | Nothing. |
+| **Answer** | Changes no repo: research, a question, a draft, a review. It ends on an answer you agree to. | The check, the review agents, the Built report and the landing. |
+| **Mechanic** | Your words name every act: move this ticket, post this comment. | The intent, the plan and the steps. It runs at once. |
+
+![An answer task: the research steps, then the answer for you to agree](img/answer-task.png)
+
+**What decides the tier.** The plugin sets it by a fixed rule, in this order:
+
+1. A revert does not undo it (a migration, a script on a real system, a contract other apps call): **heavy**.
+2. The whole approach is still open: **heavy**.
+3. A mistake reaches every client, partners or money: **heavy**.
+4. It changes two repos or more: **medium**.
+5. The ask names the exact change, in one of your own projects (never a work project): **quick**.
+6. Anything else, in one repo that a revert undoes: **light**.
+
+A tier only rises. When a light task turns out to touch a second repo, it becomes medium and plans again.
+
+*Held by* `read/tier.ts#tierOf`, `#reviewAgents`, `read/asks.ts#planWaits`.
+
+```mermaid
+flowchart TD
+  A[A change task] --> R{Can a revert undo it?}
+  R -- no --> H[Heavy]
+  R -- yes --> O{Is the approach still open?}
+  O -- yes --> H
+  O -- no --> W{Does a mistake reach every client, partners or money?}
+  W -- yes --> H
+  W -- no --> M{Two repos or more?}
+  M -- yes --> MD[Medium]
+  M -- no --> N{Does the ask name the exact change, in your own project?}
+  N -- yes --> Q[Quick]
+  N -- no --> L[Light]
+```
+
+**What each tier adds:**
+
+| | Quick | Light | Medium | Heavy |
+|---|---|---|---|---|
+| Sources opened and a brief written | no | yes | yes | yes |
+| Intent interview, when the ask is not clear | no | yes | yes | yes |
+| Plan | the intent and one step | plus a C4 view of the parts it changes | plus every view the report will draw | plus a doubt pass on its decisions |
+| The plan waits for your yes | no | only with a choice of yours | only with a choice of yours | always |
+| Review agents | 1 | 1, or 2 when it shows on a screen | 2 | 3 |
+| The project's check at hand-over and landing | yes | yes | yes | yes |
+
+> **Why it works this way.** A one-line migration can destroy data. A 500-line refactor in one repo is reverted in
+> seconds. So the care a task gets follows what a revert can undo and how far a mistake reaches, never its size.
+> And only you lower it.
+
+## 6. Real systems and the Go press
+
+A session does not run a command the guards know acts on a real system: an `aws` write, a deploy, a migration on
+prod, a post in your name through `gh`. A hook holds it when the session types it at the shell. The README's
+[safety model](../README.md#the-safety-model) lists what the guards hold and what they let through. The session puts the exact command on a card instead, and only your press runs it.
+
+```mermaid
+sequenceDiagram
+  participant S as Session
+  participant G as Guards
+  participant P as Plugin
+  participant Y as You
+  S->>G: runs "deploy to staging"
+  G-->>S: refused: this waits for your Go
+  S->>P: puts the exact command on a Go card
+  P->>Y: the card in On you, on desk and phone
+  Y->>P: pick Go, then press Answer twice
+  P->>P: runs it in a terminal you can watch
+  P-->>S: the output, for its proof
+```
+
+![A Go card on the phone: pick Go, then press Answer twice](img/go-card-phone.png)
+
+Your typed words also count as a yes, when they name the act and fix its command: "post this comment on the
+pull request". The plugin then runs it with no card, and shows you the command and what it read back. A one-way act
+keeps its card whatever your words say: a merge, a deploy to production, a delete, a message.
+
+> **Why it works this way.**
+> - *Enforced by hooks, not by prompts.* An agent can skip a sentence in its prompt. It cannot skip a hook. So a
+>   rule that must always hold lives in code.
+> - *Read back after each write.* A write can time out and still apply. A link can point the wrong way. So each
+>   write is read again from the system it went to.
+> - *Guardrails, not walls.* The hooks stop an agent's honest mistakes. They are pattern rules, and a determined
+>   agent can word a command past them. Your accounts' own permissions are the hard limit.
+
+## 7. The chief, and how it wakes
+
+The chief does not watch every step. The plugin wakes it once for each item that it can act on: a plan, a question,
+a Built report, a task that stopped. It decides what Automatic lets it decide, and puts the rest in your On you.
+
+*Held by* `domains/chief/wake.ts#wakeFor`.
+
+```mermaid
+sequenceDiagram
+  participant T as A task
+  participant P as Plugin
+  participant C as Chief
+  participant Y as You
+  T->>P: rests on a plan, a report or a question
+  P->>C: wakes it once for this item
+  alt Automatic on, and the chief may decide it
+    C->>T: decides, with its reason
+    C->>Y: shows it in Decided for you
+  else It is yours
+    C->>Y: puts it in On you
+  end
+  Y->>T: your answer goes on to the session
+```
+
+![The task list: each task with whose move it is](img/task-list.png)
+
+> **Why it works this way.** With many tasks running, a notice for each step buries the few that need you. One wake
+> per item, only when the chief can act, keeps your list short and true.
+
+## 8. Reviews before you see a report
+
+Fresh agents read the diff before you do. They get the diff and the intent, never the session's reasoning.
+
+```mermaid
+flowchart TD
+  D[The task's diff] --> V[verification-skeptic: does it meet each done-when line?]
+  D --> Q{Medium or heavy, or above quick and on a screen?}
+  Q -- yes --> K[correctness-critic: the standards and the design system]
+  D --> H{Heavy?}
+  H -- yes --> R[security-reviewer]
+  V --> F[The session fixes what they find]
+  K --> F
+  R --> F
+  F --> CK[The plugin runs the project's check on the last commit]
+  CK --> BR[The Built report, for you]
+```
+
+A quick task runs the first agent alone, on a screen too, and its session captures the screen it changed.
+
+*Held by* `read/tier.ts#reviewAgents`.
+
+> **Why it works this way.**
+> - *No access to the session's reasoning.* An agent handed a conclusion tends to confirm it. A fresh reader sees
+>   what the author missed.
+> - *A review loop with a stop rule.* Each fix gives the next reviewer new text to doubt, so a loop that checks
+>   everything again never ends. After the first pass, only findings that change behaviour or security go round again.
+
+## 9. Landing
+
+```mermaid
+sequenceDiagram
+  participant Y as You
+  participant P as Plugin
+  participant M as main
+  Y->>P: accept the Built report
+  P->>P: wait for the session to rest, then for the repo's turn
+  P->>P: rebase the task's branch on main
+  P->>P: run the project's check again
+  P->>M: fast-forward main
+  Note over P,M: or pull requests you open, as the project's settings say
+  P->>P: run the after-landing steps, then close the task
+```
+
+A project's settings say how its work lands: on main, or as pull requests that you open with a press and its
+confirm. A conflict or a failing check goes back to the session, three tries at most. Then it goes to the chief with
+Automatic on, or to you with it off.
+
+*Held by* `model/built.ts#LandStage`, `#LAND_TRIES`.
+
+> **Why it works this way.** A session that merges by hand skips the check and the record. So the run-task skill
+> leaves the landing to the plugin. In visor's own repo, a git hook also refuses a session that moves the local
+> `main`.
+
+## 10. On your phone
+
+Every pane works at phone width: the task list, a task's page, the chief and its On you. You can run the whole flow
+from the phone, as long as bb is reachable from it (for example through Tailscale).
+
+## 11. When something goes wrong
+
+- **A check fails.** The session sees the output and fixes the cause. It never runs a test again and again until it
+  passes: a flaky test is fixed at its cause, and the fix is proven by forcing that cause once.
+- **A landing stops.** The task page shows the stage it stopped in, with the last lines of its output.
+- **A task needs to wait.** Hold it, or defer it with a word, from its page or through the chief. Only your word
+  brings a deferred task back.
+
+> **Why it works this way.**
+> - *No rerun loops.* A test that passes on its second run still hides its cause.
+> - *A time budget for checks.* The UI gallery grew to 8 minutes a run before anyone noticed
+>   (`./claude/ENGINEERING.md#the UI gallery reached 8 minutes a run`). Each check that runs
+>   at every step now has a budget, and a run over it is a finding.
+> - *One slot for heavy test suites.* Parallel sessions' suites queue for a slot on the Mac, instead of slowing each
+>   other past their timeouts.
+
+## 12. Make it yours
+
+Your own projects, accounts and rules stay out of visor, in a folder of yours that `bin/install --layer <folder>`
+links. The [README](../README.md#your-own-layer) lists what it can hold, for example:
+
+- your projects and your GitHub logins,
+- scheduled sessions of your own, such as a weekly review of your pull requests,
+- what the guards may let through for you, such as deploys to a dev account you name.

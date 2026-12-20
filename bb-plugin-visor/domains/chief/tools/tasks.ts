@@ -1,0 +1,310 @@
+// The chief's visor_chief_tasks: every task as the chief reads it, or one task as a summary or in full.
+import { z } from "zod";
+import { awaitsAgreement, currentOf } from "../../../read/interview.js";
+import { messageOf, refuse } from "../../../kernel/index.js";
+import { NOT_READ, RANK_RULE, type Ranked } from "../../../model/index.js";
+import { isDeferredHold, isWorking, moveOf } from "../../../read/move.js";
+import { automaticOf } from "../state.js";
+import { queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
+import { minutesSince } from "../../ranks/index.js";
+import type { ChiefToolKit } from "./kit.js";
+import type { Task } from "../../../model/index.js";
+import { stepWaits, targetStateOf, ticketUntilText, ticketWaits, unlinkedWaits, untilText, waitOfStep } from "../../../read/waits.js";
+
+/** How visor_chief_tasks names a wait on the plugin's background ticket reads, which no thread ends. */
+const READS_END = "the plugin's background ticket reads end";
+const READS_REASON = "The session was told to wait for these tickets' reads, and the plugin wakes it once they end.";
+/** A commit's short name: git's own default abbreviation. */
+const SHORT_COMMIT = 7;
+const MS_PER_SECOND = 1000;
+/** The flow's times read in minutes: a task's parts run from minutes to days. */
+const MS_PER_MINUTE = 60_000;
+const minutes = (ms: number) => Math.round(ms / MS_PER_MINUTE);
+/** A day's date in ISO form, YYYY-MM-DD: its first ten characters. */
+const ISO_DAY_LENGTH = 10;
+/** The line the chief writes for what waits on the user: bb draws it from On you when the user reads the message. */
+export const ON_YOU_REF = "::on-you";
+/** The line the chief writes for a task, or one of its questions: bb draws its status line from its record when the user reads it. */
+export const taskRef = (threadId: string, decision: string | null = null) => `::task{id="${threadId}"${decision === null ? "" : ` decision="${decision}"`}}`;
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, ISO_DAY_LENGTH);
+/** How many of the chief's latest messages to a task a summary keeps: the steer in force and the two before it. */
+const TOLD_SHOWN = 3;
+
+/** Where an artifact stands: its version, its status and the user's note, without its body. */
+const standing = (artifact: { version: number; status: string; note: string | null } | null) =>
+  artifact ? { version: artifact.version, status: artifact.status, note: artifact.note } : null;
+
+/**
+ * One task as the chief decides on it most often: its move, steps, open questions, where each artifact stands, the
+ * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
+ * SHOP-13's whole record passed 100,000 characters (2026-12-08), more than the chief's tool output holds.
+ */
+function summaryOf(task: Task) {
+  return {
+    kind: task.kind,
+    keys: task.keys,
+    // Comments and attachments are counted here and given whole on full true, as the summary stays small.
+    tickets: task.tickets.map((ticket) => ({
+      key: ticket.key,
+      summary: ticket.summary,
+      status: ticket.status,
+      problem: ticket.problem,
+      notTaken: ticket.notTaken,
+      comments: ticket.comments.length,
+      attachments: ticket.attachments.length,
+    })),
+    intent: task.intent,
+    brief: task.brief,
+    interview: task.interview ? { current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview) } : null,
+    steps: task.steps.map((step, index) => ({ number: index + 1, title: step.title, owner: step.owner, state: step.state, note: step.note, proof: step.proof, waitsOn: step.waitsOn, afterLanding: step.afterLanding })),
+    openQuestions: task.decisions.filter((decision) => decision.status === "waiting"),
+    plan: standing(task.plan),
+    built: task.built
+      ? {
+          ...standing(task.built),
+          outcome: task.built.body.outcome,
+          drifts: task.built.body.drifts,
+          internals: task.built.body.internals,
+          unverified: task.built.body.unverified,
+          notDone: task.built.body.notDone,
+          followUps: task.built.body.followUps,
+        }
+      : null,
+    // A stopped or blocked landing's detail is its reason and the land command's last lines.
+    land: task.land ? { state: task.land.state, tries: task.land.tries, detail: task.land.detail, ranBy: task.land.ranBy } : null,
+    answer: task.answer ? { ...standing(task.answer), answer: task.answer.body.answer } : null,
+    pulls: standing(task.pulls),
+    replies: standing(task.replies),
+    outgoing: standing(task.outgoing),
+    opened: task.opened,
+    told: { count: task.messages.length, latest: task.messages.slice(-TOLD_SHOWN) },
+  };
+}
+
+/** The whole record of one task, as the user sees it in its panes. */
+function fullOf(task: Task) {
+  return {
+    kind: task.kind,
+    keys: task.keys,
+    tickets: task.tickets,
+    intent: task.intent,
+    brief: task.brief,
+    // What the brief rests on: the ids each question's rests names.
+    grounding: task.grounding,
+    interview: task.interview ? { ...task.interview, current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview) } : null,
+    steps: task.steps.map((step, index) => ({ number: index + 1, ...step })),
+    questions: task.decisions,
+    plan: task.plan,
+    built: task.built,
+    // A stopped or blocked landing's detail is its reason and the land command's last lines.
+    land: task.land,
+    answer: task.answer,
+    replaced: task.replaced,
+    pulls: task.pulls,
+    replies: task.replies,
+    outgoing: task.outgoing,
+    slack: task.slack,
+    opened: task.opened,
+    told: task.messages,
+  };
+}
+
+/** The rule that set a task's level, as the chief reads it. */
+function ruleText(place: Ranked): string {
+  switch (place.rule) {
+    case RANK_RULE.blocks:
+      return `urgent while others wait on it: ${place.blocks} waits on it`;
+    case RANK_RULE.user:
+      return "the user's choice";
+    case RANK_RULE.chief:
+      return "your choice";
+    case RANK_RULE.default:
+      return "no one set it";
+  }
+}
+
+export function registerTasks(kit: ChiefToolKit): void {
+  const { deps, store, notChief } = kit;
+  const { bb } = deps;
+  const { brought, standingOrGone, mayOf } = store;
+  bb.agents.registerTool({
+    name: "visor_chief_tasks",
+    description:
+      "Open on the whole picture, then list every task. The picture: each project's goal (purpose, measure, end sign, the date the user set it, what limits it today and the task that owns that limit; endAsked once you asked whether the end sign shows), the time from start to landing over the last 14 days per project in minutes (building, waiting on the user, waiting on others such as a review, checks, another task or a ticket, waiting on the test slot, landing, stops, with the median), and each stale wait: a step that waits on someone or something with no waitsOn link, so nothing wakes it. Read the picture before you act on any one item: an act that serves no goal, or a second task on a limit another owns, is the first thing to question. heard lists what happened to your tasks since your last read of this list, oldest first, each given once: a task that landed on main, merged (every pull request), closed (bb archived its thread) or restarted (a turn started after a failed one). None of these starts a turn of yours: read them here, and say them to the user only when they ask or something waits on them. Then every task, first in the order first: its thread, its name, its priority (urgent, normal or later) and the rule that set it (visor_chief_priority sets it), its goal fit and the project it serves, its rank in the order that level, goal fit, nearness to done and age give, each test slot's holder and waiters by task in the order they take it, each with the minutes it has held or waited, and per repo whether main passes its main check, why not, and which task's last commit fixes it (the tasks there wait on it, so it is urgent unless the user chose its level), whose move it is, what waits, and what you may do with it, and whether the user's Automatic switch is On. onYou is what the user's On you shows now: the first item (its task, name, asks and move), how many items wait, and ref, the line you write in a message for what waits on the user, which bb draws from On you when the user reads it. Each task's ref is the line you write for that task (add decision=\"<id>\" for one of its questions): bb draws its status line from its record, so the move and the state here are for your reasoning, never for your words. With task, read that one task instead, as a summary: its intent and brief, steps with proof, open questions with their options, where the plan, the Built report, the answer, the pull request drafts and the replies stand (version, status, the user's note), the report's outcome, drifts, internal choices, what it did not see work (unverified, which you judge like a drift), the real-system changes not made (notDone) and its work for later (followUps), the landing on main (its state, its tries, and on a stop its reason with the land command's last lines), and the latest of your messages to it; read it before you decide, bring or relay anything on it. With full true as well, read the whole record: the grounding, the interview, every question, and the bodies of the plan, the report and the drafts; read it before you decide a plan or a report in the user's place, or when the summary does not answer what you need. may is steer (the plugin sent the session on with this move and it stopped on it again: read why, then steer it with visor_chief_tell or bring it), decide (take it in the user's place with visor_chief_decide, or bring it), or bring (the user's: bring it with visor_chief_bring). asks says what a move on the user asks of them: decide (a press in a pane), answer (their own words to a session's question, given in the Intent tab or the task's thread), or do (an act of their own, or a word they give you). cardsBehind lists each own card of a task whose work landed that is not in the board's done list, with the list it is in: a move that missed, or one that waits for another open task on the card; read why before you bring it. held says a held task is stopped, paused or deferred; deferred gives when the user put it off and their words: leave such a task be, never as waiting on them, until their word brings it back; its ::task line says it is deferred. Call it when you are woken and before you answer the user about the tasks.",
+    presentation: { label: { pending: "Reading the tasks", completed: "Read the tasks" } },
+    parameters: z.object({ task: z.string().min(1).nullable().default(null), full: z.boolean().default(false) }),
+    async execute({ task: one, full }, { threadId }) {
+      const denied = notChief(threadId);
+      if (denied) return denied;
+      if (one) {
+        const each = await standingOrGone(one);
+        if (!each?.task) return refuse(`No task on thread ${one}.`);
+        const { task } = each;
+        return JSON.stringify(
+          { name: each.thread.title, move: each.move.text, waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(task) : summaryOf(task)) },
+          null,
+          1,
+        );
+      }
+      const already = await brought();
+      const fits = await deps.ranks.fits();
+      const projectNames = new Map((await bb.sdk.projects.list()).map((project) => [project.id, project.name] as const));
+      const ranked = new Map((await deps.ranks.ranks()).map((each) => [each.threadId, each] as const));
+      const rows = [];
+      // A step that waits with no waitsOn link: nothing wakes it when what it waits on happens.
+      const staleWaits = [];
+      // Every wait the plugin ends by itself, a step's waitsOn or one tied with visor_wait, with where its target stands.
+      const openWaits = [];
+      // Each open task as the user's On you reads it, so onYou names what On you shows first now.
+      const queueRows: (QueueRow & { name: string })[] = [];
+      // The chief's queue as On you reads it: a move the plugin still sends Claude on with is Claude's, not the user's.
+      const chief = { ...(await store.state()), sent: await deps.sentMoves() };
+      // Top of the order first: a task the order could not read goes last.
+      const ids = [...(await deps.openThreads())].sort((a, b) => (ranked.get(a)?.rank ?? Infinity) - (ranked.get(b)?.rank ?? Infinity));
+      for (const id of ids) {
+        try {
+          const each = await standingOrGone(id);
+          // A thread that is gone is no task.
+          if (!each || each.thread.archivedAt || id === store.id()) continue;
+          const place = ranked.get(id);
+          const taskName = each.thread.title ?? each.task?.keys.join(" ") ?? "(unnamed)";
+          // A card the session holds in its thread is On you's item, as the sidebar reads it (domains/tasks/notify).
+          const pending = (await bb.sdk.threads.interactions.list({ threadId: id })).some((card) => card.status === "pending");
+          const queueRow = {
+            thread: { id, parentThreadId: each.thread.parentThreadId ?? null, hasPendingInteraction: pending, status: each.thread.status },
+            task: each.task ?? undefined,
+            move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : each.move,
+            name: taskName,
+          };
+          queueRows.push(queueRow);
+          const shownGroup = shownMoveOf(queueRow, chief).group;
+          rows.push({
+            task: id,
+            ref: taskRef(id),
+            name: taskName,
+            priority: place?.level ?? null,
+            priorityRule: place ? ruleText(place) : null,
+            rank: place?.rank ?? null,
+            fit: fits[id]?.fit ?? null,
+            serves: fits[id]?.serves ? (projectNames.get(fits[id].serves) ?? fits[id].serves) : null,
+            yourChild: each.thread.parentThreadId === store.id(),
+            onWhom: shownGroup === "needs-you" ? "the user" : shownGroup,
+            asks: each.move.ask,
+            move: each.move.text,
+            waits: each.item?.key ?? null,
+            may: await mayOf(id, each),
+            held: each.held,
+            resumes: each.task?.hold?.resumes ?? null,
+            // The sidebar's move says only "Held by the chief": the reason stays the chief's to read here.
+            heldWhy: each.task?.hold?.why ?? null,
+            // bb could not set up the task's workspace: bb's reason, which the user needs to recover it.
+            setupFailed: each.task?.setupFailed?.reason ?? null,
+            // The user's deferral: when, and their words, or null for their press.
+            deferred: isDeferredHold(each.task?.hold) ? { at: new Date(each.task.hold.at).toISOString(), quote: each.task.hold.quote, by: each.task.hold.by } : null,
+            brought: already.some((one) => one.threadId === id && one.item === each.item?.key),
+            cardsBehind: await deps.cardsBehind(id),
+          });
+          for (const { number, step } of each.task ? unlinkedWaits(each.task) : []) {
+            staleWaits.push({ task: id, name: each.thread.title ?? null, step: number, note: step.note, since: step.since ? new Date(step.since).toISOString() : null });
+          }
+          const name = each.thread.title ?? null;
+          for (const { number, step } of stepWaits(each.task ?? { steps: [] })) {
+            const target = await deps.waitTarget(step.waitsOn);
+            openWaits.push({ task: id, name, step: number, on: step.waitsOn, onName: step.waitsOnName, until: untilText(waitOfStep(target)), reason: step.note, since: step.since ? new Date(step.since).toISOString() : null, target: targetStateOf(target) });
+          }
+          for (const { number, step } of ticketWaits(each.task ?? { steps: [] })) {
+            const ticket = each.task?.tickets.find((one) => one.key === step.waitsOnTicket.key);
+            openWaits.push({
+              task: id,
+              name,
+              step: number,
+              on: null,
+              onName: step.waitsOnName,
+              until: ticketUntilText(step.waitsOnTicket),
+              reason: step.note,
+              since: step.since ? new Date(step.since).toISOString() : null,
+              target: null,
+              // Where the ticket stands as last read, and why the latest read failed: a failed read is no silent wait.
+              ticket: { key: step.waitsOnTicket.key, stands: ticket?.status || null, readAt: ticket?.readAt ? new Date(ticket.readAt).toISOString() : null, failed: ticket?.problem?.startsWith(NOT_READ) ? ticket.problem : null },
+            });
+          }
+          for (const wait of each.task?.waits ?? []) {
+            const target = await deps.waitTarget(wait.on);
+            openWaits.push({ task: id, name, step: null, on: wait.on, onName: wait.onName, until: untilText(wait), reason: wait.reason, since: new Date(wait.since).toISOString(), target: targetStateOf(target) });
+          }
+          const reads = each.task?.reads;
+          if (reads) {
+            openWaits.push({ task: id, name, step: null, on: null, onName: reads.keys.join(", "), until: READS_END, reason: READS_REASON, since: new Date(reads.since).toISOString(), target: null });
+          }
+        } catch (cause) {
+          rows.push({ task: id, error: `This task could not be read: ${messageOf(cause)}` });
+        }
+      }
+      const names = new Map(rows.flatMap((row) => ("name" in row ? [[row.task, row.name] as const] : [])));
+      // Each repo whose project names a main check: whether main passes it, why not, and which open task's commit does.
+      const mains = (await deps.mainHealth()).map((health) => ({
+        repo: health.name,
+        checkout: health.checkout,
+        main: health.commit.slice(0, SHORT_COMMIT),
+        passes: health.passed,
+        failing: health.passed ? null : health.output,
+        fixedBy: health.fixes.filter((fix) => fix.passed).map((fix) => ({ task: fix.threadId, name: names.get(fix.threadId) ?? null, commit: fix.commit.slice(0, SHORT_COMMIT) })),
+        readAt: new Date(health.at).toISOString(),
+      }));
+      // Each heavy-suite slot: who holds it and who waits, in the order they take it, by task.
+      const slots = (await deps.ranks.slots().catch((cause) => {
+        bb.log.warn(`the slots are not read for visor_chief_tasks: ${messageOf(cause)}`);
+        return null;
+      }))?.map((run) => ({
+        slot: run.slot,
+        state: run.state,
+        task: run.task,
+        name: run.name,
+        // A run no task holds also shows its folder.
+        folder: run.task ? null : run.folder,
+        rank: run.task ? (ranked.get(run.task)?.rank ?? null) : null,
+        runs: run.command,
+        since: new Date(run.since * MS_PER_SECOND).toISOString(),
+        // How long it has held the slot, or waited for it.
+        minutes: minutesSince(run.since),
+      })) ?? "not read: see the plugin's log";
+      const goals = Object.entries(await deps.goals.all()).map(([projectId, goal]) => ({
+        project: projectNames.get(projectId) ?? projectId,
+        purpose: goal.purpose,
+        measure: goal.measure,
+        endSign: goal.endSign,
+        set: dayOf(goal.setAt),
+        limit: goal.limit,
+        owner: goal.owner,
+        ownerName: goal.owner ? (names.get(goal.owner) ?? "closed: no open task owns the limit") : null,
+        endAsked: goal.endAskedAt ? dayOf(goal.endAskedAt) : null,
+      }));
+      const flow = await deps.flow().catch((cause) => {
+        bb.log.warn(`the flow is not read for visor_chief_tasks: ${messageOf(cause)}`);
+        return null;
+      });
+      const flows = flow
+        ? {
+            projects: flow.projects.map((each) => ({
+              project: projectNames.get(each.projectId) ?? each.projectId,
+              landed: each.tasks,
+              medianMinutes: minutes(each.median),
+              minutes: Object.fromEntries(Object.entries(each.parts).map(([part, ms]) => [part, minutes(ms)])),
+            })),
+            slotUnreadOn: flow.unreadHosts,
+          }
+        : "not read: see the plugin's log";
+      const queued = queueOf(queueRows, chief);
+      const first = queued[0];
+      const onYou = {
+        first: first ? { task: first.thread.id, name: first.name, asks: first.move.ask ?? "do", move: first.move.text } : null,
+        waiting: queued.length,
+        // The line the chief writes about what waits on the user: bb draws it live, so it never holds a copy that ages.
+        ref: ON_YOU_REF,
+      };
+      // What happened to the tasks since the last read, given once: none of it started a turn of the chief.
+      const heard = (await store.takeHeard()).map((each) => ({ task: each.threadId, ref: taskRef(each.threadId), event: each.event, at: new Date(each.at).toISOString() }));
+      return JSON.stringify({ automatic: await automaticOf(bb), crunch: await deps.crunchFolders().catch((cause) => `not read: ${messageOf(cause)}`), goals, flow: flows, staleWaits, openWaits, mains, slots, heard, onYou, tasks: rows }, null, 1);
+    },
+  });
+}

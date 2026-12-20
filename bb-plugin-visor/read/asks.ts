@@ -1,0 +1,338 @@
+// What asks the user, as one closed list (research/workflow-redesign.md, the
+// fourth line of the design): a heavy plan, the one-way acts, a question
+// that is theirs, and an answer task's answer. Everything else proceeds, then presents. One entry per ask
+// kind: an iteration of what asks the user is one edit here, with one test.
+import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
+import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
+import { mergeRefusal } from "./merge.js";
+
+export type AskKind = "question" | "go" | "answer" | "plan" | "built" | "agree" | "open" | "post" | "send" | "merge";
+
+/** A one-way act's presses: the first arms it, the second sends it (WORKFLOW.md, What leaves the laptop). */
+const TWO_PRESSES = 2;
+
+export interface AskEntry {
+  kind: AskKind;
+  /** The line of the closed list it falls under. */
+  is: "a question of yours" | "a heavy plan" | "a one-way act" | "an answer of yours";
+  /** The pane it is taken in. */
+  pane: "intent" | "task" | "plan" | "built" | "answer" | "pulls";
+  /** The most presses it takes: two when it can act in the user's name on the text shown, or a revert does not undo it. */
+  presses: 1 | 2;
+  /**
+   * Whether the chief takes it in the user's place while their Automatic switch is On. Of the
+   * one-way acts, only the Accept that lands on main is the chief's then, as the user let it be;
+   * a Go, an open, a post, a push, a merge and an answer task's answer stay theirs either way, and
+   * so does a question a revert does not undo (chiefMayNot in chief.ts).
+   */
+  automatic: boolean;
+  /**
+   * Whether it shows while the session works: an act on what the session may still change waits until it rests, and
+   * so does a plan, a report or an intent it may be replacing.
+   */
+  whileWorking: boolean;
+  /** What the move asks of the user: a decision, an answer in their own words, or an act of their own. */
+  act: "decide" | "answer" | "do";
+  /** The move's text while it waits on the user, or null when it does not; working says the session works now. */
+  waits(task: Task, working?: boolean): string | null;
+}
+
+const waitingQuestions = (task: Task, go: boolean) =>
+  task.decisions.filter((decision) => decision.status === "waiting" && (decision.command !== null) === go);
+/** Whether a pull request is still open, as a draft or for review: not merged, not closed. */
+export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
+/** The drafts still to open: a draft leaves the pane once its pull request exists. */
+export function draftsLeft(task: Pick<Task, "pulls" | "opened">): KeptDraft[] {
+  return (task.pulls?.body.pulls ?? []).filter((draft) => !task.opened.some((pull) => pull.repo === draft.repo));
+}
+
+export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
+/** How many of a pull request's unresolved review conversations wait on the user's word: someone else spoke last. */
+export const commentsOnYou = (pull: Pick<Pull, "comments">): number => pull.comments.filter((thread) => thread.waitsOn === WaitsOn.user).length;
+
+/** A pull request the On you asks the user to merge: approved and allowed by mergeRefusal, with nothing failing, commented, conflicting, asked to change or left for the plugin to push on any of the task's. */
+export function mergeable(task: Task): Pull | null {
+  const live = livePulls(task);
+  if (live.some((pull) => pull.checks === "failing" || commentsOnYou(pull) > 0 || pull.conflict || pull.changesAsked || pull.push)) return null;
+  return live.find((pull) => pull.review === "approved" && !mergeRefusal(pull)) ?? null;
+}
+
+/** The interview's moves on the user: its question, and the intent written back for their yes. */
+export const answerMove = (question: string) => `Answer: ${question}`;
+/** The move of one go card: each waits in On you as its own item (queueOf). */
+export const goMove = (question: string) => `Go or no: ${question}`;
+export const AGREE_MOVE = "Agree or correct the intent";
+/** The move of a drafted message: the ask of the pane of the task's stage, and the task's Messages tab, take it. */
+export const SEND_MOVE = "Send or send back the message";
+/** The On you item of an interview question, by its version: a rewritten question is a new item. */
+export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
+/** The On you item of the intent written back, by its version: an intent stated again is a new item. */
+export const agreeKey = (statedAt: number | null) => itemKey("move", `${AGREE_MOVE}@${statedAt}`);
+
+export const ASK_LIST: readonly AskEntry[] = [
+  {
+    kind: "question",
+    automatic: true,
+    is: "a question of yours",
+    pane: "task",
+    presses: TWO_PRESSES,
+    whileWorking: true,
+    act: "decide",
+    waits: (task) => {
+      const open = waitingQuestions(task, false);
+      return open.length === 0 ? null : open.length === 1 ? `Decide: ${open[0]?.plain ?? open[0]?.question}` : `Decide ${open.length} questions`;
+    },
+  },
+  {
+    // A command on a real system: the hook runs it once after the Go.
+    kind: "go",
+    automatic: false,
+    is: "a one-way act",
+    pane: "task",
+    presses: TWO_PRESSES,
+    whileWorking: true,
+    act: "decide",
+    waits: (task) => {
+      const open = waitingQuestions(task, true);
+      return open.length === 0 ? null : open.length === 1 ? goMove(open[0]?.question ?? "") : `Go or no on ${open.length} commands`;
+    },
+  },
+  {
+    // What the user means: the interview's next question, or the intent written back for their yes.
+    kind: "answer",
+    automatic: true,
+    is: "a question of yours",
+    pane: "intent",
+    presses: 1,
+    whileWorking: true,
+    act: "answer",
+    // The interview's question shows while the session works; the intent written back waits until it rests, as the
+    // session may be writing it again.
+    waits: (task, working = false) => {
+      const interview = task.interview;
+      if (!interviewRuns(interview)) return null;
+      const current = currentOf(interview);
+      if (current) return answerMove(current.plain ?? current.question);
+      return awaitsAgreement(interview) && !working ? AGREE_MOVE : null;
+    },
+  },
+  {
+    kind: "plan",
+    automatic: true,
+    // A heavy plan, or a plan that holds a decision of the user's: planWaits says which.
+    is: "a heavy plan",
+    pane: "plan",
+    // Approve takes a second press on a heavy plan, or one a revert does not undo (planConfirm).
+    presses: TWO_PRESSES,
+    whileWorking: false,
+    act: "decide",
+    waits: (task) => (task.plan?.status === "waiting" ? "Approve or send back the plan" : null),
+  },
+  {
+    // On a project that lands on main the Accept lands it, and a job of the user's that pushes main or the project's land command may push it.
+    kind: "built",
+    automatic: true,
+    is: "a one-way act",
+    pane: "built",
+    // Accept takes a second press when it lands on main or accepts a line not met (acceptConfirm).
+    presses: TWO_PRESSES,
+    whileWorking: false,
+    act: "decide",
+    waits: (task) =>
+      task.built?.status !== "waiting"
+        ? null
+        : `${task.landing === "main" ? "Accept and land, or send back" : "Accept or send back"} what was built`,
+  },
+  {
+    // An answer task ends on what it found or drafted: Agree closes it, a reply sends it back, Build this builds the change it names.
+    kind: "agree",
+    automatic: false,
+    is: "an answer of yours",
+    pane: "answer",
+    presses: 1,
+    whileWorking: false,
+    act: "decide",
+    waits: (task) => (task.answer?.status !== "waiting" ? null : task.answer.body.change ? "Agree with the answer, build it, or reply" : "Agree with the answer, or reply"),
+  },
+  {
+    kind: "open",
+    automatic: false,
+    is: "a one-way act",
+    pane: "pulls",
+    presses: TWO_PRESSES,
+    whileWorking: true,
+    act: "decide",
+    waits: (task) => {
+      if (task.pulls?.status !== "waiting") return null;
+      const count = task.pulls.body.pulls.length;
+      return count === 1 ? "Open or send back the PR draft" : `Open or send back ${count} PR drafts`;
+    },
+  },
+  {
+    // A post resolves each conversation whose reply asks nothing back.
+    kind: "post",
+    automatic: false,
+    is: "a one-way act",
+    pane: "pulls",
+    presses: TWO_PRESSES,
+    whileWorking: true,
+    act: "decide",
+    waits: (task) => {
+      if (task.replies?.status !== "waiting") return null;
+      const count = task.replies.body.replies.length;
+      return count === 1 ? "Post or send back the reply" : `Post or send back ${count} replies`;
+    },
+  },
+  {
+    // A message to Slack goes out in the user's name, as the pane shows it, only on this press.
+    kind: "send",
+    automatic: false,
+    is: "a one-way act",
+    pane: "task",
+    presses: TWO_PRESSES,
+    whileWorking: true,
+    act: "decide",
+    waits: (task) => (task.outgoing?.status === "waiting" ? SEND_MOVE : null),
+  },
+  {
+    kind: "merge",
+    automatic: false,
+    is: "a one-way act",
+    pane: "pulls",
+    presses: TWO_PRESSES,
+    whileWorking: false,
+    act: "do",
+    waits: (task) => {
+      const ready = mergeable(task);
+      return ready ? `Merge ${ready.repo}` : null;
+    },
+  },
+];
+
+/** Whether the chief takes an ask of this kind in the user's place while Automatic is On. */
+export function automaticTakes(kind: AskKind): boolean {
+  return ASK_LIST.some((entry) => entry.kind === kind && entry.automatic);
+}
+
+/** The asks a task raises now, in the order the user takes them. */
+export function asksOf(task: Task, working = false): { entry: AskEntry; text: string }[] {
+  return ASK_LIST.flatMap((entry) => {
+    if (working && !entry.whileWorking) return [];
+    const text = entry.waits(task, working);
+    return text === null ? [] : [{ entry, text }];
+  });
+}
+
+/** The option the user took on a decision of the new plan, by the label they chose; null when they took none there. */
+function takenIn(current: PlanArtifact | null, decision: Plan["decisions"][number]): number | null {
+  // Only a plan in force holds choices the user took: one waiting or sent back holds none yet.
+  if (current?.status !== "approved") return null;
+  const at = current.body.decisions.findIndex((each) => each.question === decision.question);
+  if (at < 0) return null;
+  const label = current.body.decisions[at]?.options[current.choices[at] ?? 0]?.label;
+  const index = decision.options.findIndex((option) => option.label === label);
+  return index < 0 ? null : index;
+}
+
+/**
+ * Why a plan waits on the user, or null when it proceeds. The agreed intent
+ * replaces the plan's approval: only a heavy plan, or a decision in it the
+ * user did not take yet, is theirs.
+ */
+export function planWaits(current: PlanArtifact | null, next: Plan, level: TierLevel): string | null {
+  if (level === "heavy") return "the task is heavy, and a heavy plan waits for approval";
+  // A plan the user sent back is theirs to see again.
+  if (current?.status === "sent-back") return "the user sent the last plan back";
+  // A decision is the user's taken one only when its question and the option they chose are both still there.
+  const untaken = next.decisions.find((decision) => takenIn(current, decision) === null);
+  return untaken ? `it holds a decision the user did not take: ${untaken.question}` : null;
+}
+
+/** The user's choices carried to a revised plan, by the question and the label they chose. */
+export function carriedChoices(current: PlanArtifact | null, next: Plan): number[] {
+  return next.decisions.map((decision) => takenIn(current, decision) ?? 0);
+}
+
+/**
+ * Whether a report waits on the user. On main the Accept lands it, a one-way
+ * act. A departure from the plan, a done-when line not met, something the
+ * session did not see work, or a real-system change not done is a question of
+ * theirs. Otherwise a report on a project that lands by pull request proceeds
+ * to the drafts, whose Open is the user's. Work for later waits on no one.
+ */
+export function builtWaits(task: Pick<Task, "landing">, built: Pick<Built, "drifts" | "doneWhen" | "notDone" | "unverified">): boolean {
+  return task.landing !== "pull-request" || built.drifts.length > 0 || built.doneWhen.some((answer) => !answer.met) || built.unverified.length > 0 || built.notDone.length > 0;
+}
+
+/**
+ * Why a Built report is the user's even under Automatic, or null when the chief may take it: a real-system change no
+ * step made is theirs to accept or send back.
+ */
+export function builtIsUsers(built: Pick<Built, "notDone">): string | null {
+  return built.notDone.length > 0 ? `The report leaves ${count(built.notDone.length, "real-system change")} not made, which only the user accepts.` : null;
+}
+
+/**
+ * Why a task's decisions are the user's, Automatic or not, or null when the chief may take them: a work folder's,
+ * and one whose folder could not be read.
+ */
+export function workIsUsers(task: Pick<Task, "work">): string | null {
+  if (task.work === false) return null;
+  return task.work ? "the task is in a work folder" : "the task's project setting could not be read";
+}
+
+/**
+ * What the second press of a plan's Approve commits to, or null when one press approves it: a heavy plan, or one
+ * a revert does not undo, takes two, as a Go does. The options the user picked stay marked above it.
+ */
+export function planConfirm(plan: Pick<Plan, "decisions" | "risk">, tier: TierLevel | null): string | null {
+  if (tier !== "heavy" && plan.risk.reversible) return null;
+  const n = plan.decisions.length;
+  return n === 0 ? "Press Confirm to approve this plan." : `Press Confirm to approve this plan with the ${n === 1 ? "option" : `${n} options`} you picked.`;
+}
+
+/**
+ * What the second press of Accept commits to, or null when one press accepts: landing on main may reach GitHub, by
+ * a job of the user's that pushes main or the project's land command, and a revert does not undo a push; and accepting a line not met accepts
+ * a gap the user named.
+ */
+export function acceptConfirm(landsOnMain: boolean, unmet: number): string | null {
+  const gap = unmet > 0 ? `${unmet} done-when ${unmet === 1 ? "line is" : "lines are"} not met. ` : "";
+  if (landsOnMain) return `${gap}Press Confirm to land on main: once pushed, a revert does not undo it.`;
+  return gap === "" ? null : `${gap}Press Confirm to accept it as it is.`;
+}
+
+/** The kinds of pane artifact the user decides, and how a refusal names each. */
+const DECIDED: Record<DecidedKind, { none: string; now: string; one: string; is: "is" | "are" }> = {
+  plan: { none: "This task has no plan", now: "The plan is now", one: "Plan", is: "is" },
+  built: { none: "Nothing was reported as built", now: "The report is now", one: "Report", is: "is" },
+  answer: { none: "No answer was reported", now: "The answer is now", one: "Answer", is: "is" },
+  pulls: { none: "No pull request is drafted", now: "The drafts are now", one: "Drafts", is: "are" },
+  replies: { none: "No reply is drafted", now: "The replies are now", one: "Replies", is: "are" },
+  outgoing: { none: "No message is drafted", now: "The message is now", one: "Message", is: "is" },
+};
+
+/** Why an approve never carries a note: an approve acts or closes at once, so no session would read it. */
+export const APPROVE_TAKES_NO_NOTE = "A note goes back to the session with Send back or Reply: clear it to approve.";
+/** The same rule as the chief's tools say it: they refuse an approve with a note before they act on anything. */
+export const CHIEF_APPROVE_TAKES_NO_NOTE = "An approve takes no note, as no session reads it: send it back with the note, or answer the user's question yourself and approve with none.";
+
+/**
+ * The artifact a press decides: the one the pane showed (version), still waiting. Throws, for the pane to show,
+ * when an approve carries a note, there is none, a newer one replaced it, or it was already decided.
+ */
+export function decidable<Kind extends DecidedKind>(
+  task: Task,
+  kind: Kind,
+  version: number,
+  decision: "approve" | "send-back",
+  note: string | null,
+): NonNullable<Task[Kind]> {
+  if (decision === "approve" && note) throw new Error(APPROVE_TAKES_NO_NOTE);
+  const artifact = task[kind];
+  const words = DECIDED[kind];
+  if (!artifact) throw new Error(words.none);
+  if (artifact.version !== version) throw new Error(`${words.now} v${artifact.version}; read ${words.is === "are" ? "them" : "it"} again`);
+  if (artifact.status !== "waiting") throw new Error(`${words.one} v${version} ${words.is} already ${artifact.status}`);
+  return artifact as NonNullable<Task[Kind]>;
+}

@@ -1,0 +1,26 @@
+{
+  "thread": {
+    "id": "thr_6t8qyywe8t",
+    "projectId": "proj_w5hk2dxd2a",
+    "environmentId": "env_ddpvxhrvyp",
+    "providerId": "claude-code",
+    "title": null,
+    "status": "error",
+    "parentThreadId": "thr_bu9gwjew79",
+    "originPluginId": "work",
+    "parentNotifications": "stuck",
+    "archivedAt": null,
+    "runtime": { "displayStatus": "error", "failure": "provisioning" },
+    "activeBackgroundAgentCount": 0
+  },
+  "environment": {
+    "id": "env_ddpvxhrvyp",
+    "projectId": "proj_w5hk2dxd2a",
+    "hostId": "host_9rpbyibpyq",
+    "path": null,
+    "status": "error",
+    "statusMessage": "An earlier setup has an unknown outcome. Archive its threads, inspect the workspace, then run bb environment cleanup env_ddpvxhrvyp --recover.",
+    "environmentProviderId": "git-worktree"
+  },
+  "error": "Provisioning thread failed"
+}

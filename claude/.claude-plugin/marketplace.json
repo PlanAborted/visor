@@ -1,0 +1,12 @@
+{
+  "name": "bb-setup",
+  "description": "The bb setup's Claude Code plugins.",
+  "owner": { "name": "bb-setup" },
+  "plugins": [
+    {
+      "name": "guards",
+      "source": "./guards",
+      "description": "The hooks that hold a session to the workflow: real systems wait for the user's Go, outward writes are the user's, and the rules that kept breaking in prose refuse with the fix."
+    }
+  ]
+}

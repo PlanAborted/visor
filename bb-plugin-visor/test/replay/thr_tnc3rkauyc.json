@@ -1,0 +1,204 @@
+{
+  "kind": "change",
+  "tier": {
+    "level": "light",
+    "why": "one repo that a revert undoes"
+  },
+  "interview": {
+    "ask": "Fault: the work plugin's decision record saves nothing since Nov 23 09:45. It lives in one plugin kv value (bb-plugin-work domains/decisions/records.ts:64 and :76 write the whole array to RECORDS_KEY), and it outgrew the plugin store's 256KB limit, so each write since fails. Found by thr_bwihm8bcg7 (31 lost batches). visor_decisions shows nothing after 2026-11-21 for the chief, so precedents, the Decisions page, the chief's kept drift with Take back, and the hours log all miss every decision since. Fix the shape: move the record to storage with no size cap (the plugin's database, or one kv entry per record), migrate the records that exist, and make a failed write fail loudly, never silently. Recover what can be recovered of the lost batches from each task's own record (questions, plans, Built reports with by and time). Prove it: a write past 256KB succeeds, visor_decisions finds a Nov 23 user decision (SHOP-2733's plan-key answer), and a test fails on a silent write failure. This fix goes first: thr_bwihm8bcg7 (hours log) lands after it.",
+    "asStated": false,
+    "branches": [
+      {
+        "id": "user-intent",
+        "title": "Record your interview answers",
+        "plain": "The record never kept your own answers to a task's opening questions, such as SHOP-2733's plan-key.",
+        "question": "Does the decision record also keep the user's own answers to the intent interview, so SHOP-2733's plan-key answer becomes findable?",
+        "why": "The plugin records only the chief's interview answers (intent/index.ts intent_answer), so plan-key was never in the record and no recovery can find it.",
+        "changes": "Yes: sessions, the chief and the hours log find those answers too. No: the proof uses SHOP-2733's lost question of Nov 23 16:57 instead.",
+        "take": "Yes: record the user's interview answers and agreements too, and recover them from each task's interview.",
+        "dependsOn": [],
+        "whose": "user",
+        "state": "answered",
+        "answer": "Yes: record the user's interview answers and agreements too, and recover them from each task's interview.",
+        "at": 1795554728909,
+        "takeAt": 1795554728909,
+        "settledAt": 1795554735644,
+        "answeredBy": "chief"
+      },
+      {
+        "id": "loud",
+        "title": "How a failed save shows",
+        "plain": null,
+        "question": "How does a failed save of the decision record reach the user?",
+        "why": "The press itself must still land, so the failure needs a channel other than an error in the pane.",
+        "changes": null,
+        "take": "The press still lands, and the failure brings the chief a fault and sends a phone notification, once per failure.",
+        "dependsOn": [],
+        "whose": "session",
+        "state": "settled",
+        "answer": "The press lands, and the failure goes to the chief as a setup fault (chief/wake.ts fault) and to the phone (kernel/push.ts), as settings/index.ts does for a broken setting.",
+        "at": 1795554728909,
+        "takeAt": 1795554728909,
+        "settledAt": 1795554728909,
+        "answeredBy": null
+      }
+    ],
+    "criteria": [],
+    "changedAt": 1795554735644,
+    "understanding": {
+      "purpose": "Every decision the user or the chief takes lands in the decision record again, with no size limit, and none is lost silently.",
+      "done": [
+        "The record lives in the plugin database, holds all 431 existing records, and a write past 256KB succeeds.",
+        "The record keeps the user's own interview answers and agreements, and visor_decisions finds SHOP-2733's plan-key answer of Nov 23.",
+        "Each lost batch since Nov 23 09:45 is recovered from its task's record, with its actor and time.",
+        "A failed record write reaches the chief and the phone, and a test fails when a write fails silently."
+      ],
+      "notWanted": [
+        "A failed record write never blocks the user's press in a pane."
+      ],
+      "touches": [
+        "The time report task thr_bwihm8bcg7 lands after this fix."
+      ]
+    },
+    "statedAt": 1795554738962,
+    "agreed": {
+      "quote": "Agreed by the chief under the user's Automatic switch",
+      "at": 1795554744061
+    }
+  },
+  "steps": [
+    {
+      "title": "Move the decision record to the plugin database",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "state": "done",
+      "check": "A test writes a record past 256KB, and a test finds the kv records in the table after load.",
+      "note": null,
+      "proof": "New tests (a write past 256KB saved and found, kv records in decision_records after load) pass and fail on old code; npm test 583/583 and bin/check pass (75c8b67).",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Bring a failed save to the chief and the phone",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "state": "done",
+      "check": "A test makes the database write throw and sees the fault and the push; with the old warning it fails.",
+      "note": null,
+      "proof": "Test drops the table, answers a question: the answer lands, chief gets one fault, phone one push; red with the old warning; 584/584 and bin/check pass (df84082).",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Record the user's own interview answers and agreements",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "state": "done",
+      "check": "A test answers a branch in the pane as the user and finds it with visor_decisions.",
+      "note": null,
+      "proof": "New intent test answers a branch and agrees as the user; visor_decisions finds both, by user; red without the change; 585/585 and bin/check pass (4985903).",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Rebuild the lost records from the task records and the plugin log",
+      "owner": "claude",
+      "repo": null,
+      "state": "done",
+      "check": "The script's dry run lists each of the 32 lost batches with its records, or why none can be rebuilt.",
+      "note": null,
+      "proof": "rebuild.py dry run lists all 34 logged failed saves, each rebuilt (74 records), plus 102 user intent records, SHOP-2733 plan-key included; report in thread storage runs/.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Prove the whole record on a copy of the real data",
+      "owner": "claude",
+      "repo": null,
+      "state": "done",
+      "check": "The plugin in the SDK's fake host, on a copy of bb.db and the rebuilt rows, finds SHOP-2733's plan-key answer.",
+      "note": null,
+      "proof": "proof/prove.ts on a bb.db copy: load keeps 431 records, rebuild.py --apply adds 176 (607, 375KB), visor_decisions finds SHOP-2733's plan-key answer by user; second apply adds 0.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Write the rebuilt records into the plugin database",
+      "owner": "claude",
+      "repo": null,
+      "state": "waiting",
+      "check": "On the user's Go the script inserts the rows, and a read of data.db counts them.",
+      "note": "Waits on this branch landing and bb loading the plugin, which creates decision_records; then apply on the user's Go.",
+      "proof": null,
+      "waitsOn": null,
+      "onUser": false,
+      "since": 1795555620869
+    }
+  ],
+  "planned": [
+    {
+      "title": "Move the decision record to the plugin database",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "check": "A test writes a record past 256KB, and a test finds the kv records in the table after load.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Bring a failed save to the chief and the phone",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "check": "A test makes the database write throw and sees the fault and the push; with the old warning it fails.",
+      "serves": [
+        4
+      ]
+    },
+    {
+      "title": "Record the user's own interview answers and agreements",
+      "owner": "claude",
+      "repo": "dotfiles",
+      "check": "A test answers a branch in the pane as the user and finds it with visor_decisions.",
+      "serves": [
+        2
+      ]
+    },
+    {
+      "title": "Rebuild the lost records from the task records and the plugin log",
+      "owner": "claude",
+      "repo": null,
+      "check": "The script's dry run lists each of the 32 lost batches with its records, or why none can be rebuilt.",
+      "serves": [
+        2,
+        3
+      ]
+    },
+    {
+      "title": "Prove the whole record on a copy of the real data",
+      "owner": "claude",
+      "repo": null,
+      "check": "The plugin in the SDK's fake host, on a copy of bb.db and the rebuilt rows, finds SHOP-2733's plan-key answer.",
+      "serves": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "title": "Write the rebuilt records into the plugin database",
+      "owner": "claude",
+      "repo": null,
+      "check": "On the user's Go the script inserts the rows, and a read of data.db counts them.",
+      "serves": [
+        3
+      ]
+    }
+  ],
+  "land": null,
+  "opened": []
+}

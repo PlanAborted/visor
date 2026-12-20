@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# check - the repo's own check: the visor plugin runs it before it hands a task over or lands it,
+# and anyone can run it before a commit.
+#
+# The shell scripts' syntax, the hooks' tests and the node tests of bin/, bb-app and ui-gallery run
+# every time, outside --quick. The visor plugin's check (type check, lint, tests) takes about 20 seconds
+# and needs its node_modules, so it runs only when the change touches bb-plugin-visor:
+# the commits since main, plus what is not committed yet. When main cannot be read, it runs.
+# A change of the plugin's app/ or components/ also needs a gallery run that passed on that UI (bin/ui-gallery
+# writes the stamp, and --stamped reads it): the gallery takes minutes, so check runs none itself.
+# A quick change (the visor plugin's quick tier) runs --quick: each suite only when the change reaches
+# its files, and the plugin's tests only those whose imports or reads reach a changed file
+# (bb-plugin-visor/test/support/select.mjs). A suite the change cannot reach has nothing to find.
+#
+#   check          check what the change touches
+#   check --quick  check only the suites the change reaches
+#   check --all    check everything
+#
+# In a Claude Code session (CLAUDECODE set), check runs --quick and refuses --all: the whole check
+# runs at the landing, which bb's plugin host starts with no CLAUDECODE. A run states its time, and
+# each suite its seconds and the slowest tests it names on lines starting "slowest:", so a slow check
+# is traced to the test that makes it slow and fixed there, never tuned to a fixed budget.
+#
+# A change that reaches the plugin or the settings profiles also runs bin/settings-check on this laptop's profile.
+#
+# Each suite prints its seconds. The first suite that fails ends check: it prints that suite's output, runs no suite
+# after it, and exits 1. It exits 2 on a refused --all.
+
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+ALL=false
+QUICK=false
+case "${1:-}" in
+    "") ;;
+    --all) ALL=true ;;
+    --quick) QUICK=true ;;
+    *) echo "Usage: check [--quick | --all]"; exit 1 ;;
+esac
+if [ -n "${CLAUDECODE:-}" ]; then
+    if [ "$ALL" = true ]; then
+        echo "check --all is refused in a session: the landing runs the whole check. Run check, which runs --quick here." >&2
+        exit 2
+    fi
+    [ "$QUICK" = false ] && echo "In a session, check runs --quick: the landing runs the whole check."
+    QUICK=true
+fi
+run() {
+    local name=$1 out started=$SECONDS
+    shift
+    if out=$("$@" 2>&1); then
+        echo "  ✓ $name ($((SECONDS - started)) s)"
+        grep '^slowest:' <<< "$out" | sed 's/^/    /'
+    else
+        echo "  ✗ $name ($((SECONDS - started)) s)"
+        echo "$out"
+        echo "check stopped at its first failure: no suite after $name ran."
+        exit 1
+    fi
+}
+
+touches() {
+    [ "$ALL" = true ] && return 0
+    changed "$1"
+}
+
+# Whether a suite runs: always, but under --quick only when the change reaches one of its paths.
+reaches() {
+    [ "$QUICK" = false ] && return 0
+    local path
+    for path in "$@"; do changed "$path" && return 0; done
+    return 1
+}
+
+changed() {
+    local base
+    base=$(git merge-base HEAD main 2> /dev/null) || return 0
+    ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]
+}
+
+# Each shell script's syntax, by the shell its first line names. -n checks only its first file:
+# the others would be that script's arguments. JavaScript is checked by its tests below.
+for script in bin/* .githooks/* .bb-env-setup.sh claude/guards/hooks/*.sh; do
+    case "$(head -1 "$script")" in
+        *zsh*) run "zsh syntax of $script" zsh -n "$script" ;;
+        *bash* | *sh) run "shell syntax of $script" bash -n "$script" ;;
+    esac
+done
+if reaches claude/guards; then
+    for test in claude/guards/hooks/test/*.test.sh; do
+        [ -e "$test" ] || continue
+        run "hook tests $(basename "$test" .test.sh)" bash "$test"
+    done
+fi
+{ touches bin/check || touches bin/check.test.sh; } && run "check tests" bash bin/check.test.sh
+reaches bin/bb-setup bin/bb-setup.test.sh && run "bb-setup tests" bash bin/bb-setup.test.sh
+reaches bin/install bin/install.test.sh && run "install tests" bash bin/install.test.sh
+reaches bin/heavy-suite bin/heavy-suite.test.sh && run "heavy-suite tests" bash bin/heavy-suite.test.sh
+reaches bin/npm-ready bin/npm-ready.test.sh && run "npm-ready tests" bash bin/npm-ready.test.sh
+reaches bin/practice-bb bin/practice-bb.test.sh && run "practice-bb tests" bash bin/practice-bb.test.sh
+reaches bin/papercut bin/papercut.test.sh && run "papercut tests" bash bin/papercut.test.sh
+# The plugin's name, over every tracked file, at every run: one git grep, under a second.
+run "the plugin's name" bin/name-check
+reaches bin/move-plugin-id bin/move-plugin-id.test.sh bin/npm-ready && run "move-plugin-id tests" bash bin/move-plugin-id.test.sh
+reaches bin/name-check bin/name-check.test.sh && run "name-check tests" bash bin/name-check.test.sh
+reaches bin/settings-check bin/settings-check.test.sh && run "settings-check tests" bash bin/settings-check.test.sh
+reaches bin/ui-gallery bin/ui-gallery.test.sh bin/heavy-suite bin/npm-ready ui-gallery && run "ui-gallery tests" bash bin/ui-gallery.test.sh
+reaches ui-gallery && run "gallery node tests" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
+reaches bin/ui-gallery-nightly bin/ui-gallery-nightly.test.sh && run "ui-gallery-nightly tests" bash bin/ui-gallery-nightly.test.sh
+reaches bb-app && run "bb-app tests" node --test bb-app/patch-page.test.mjs
+if touches bb-plugin-visor; then
+    tests=test
+    [ "$QUICK" = true ] && tests=test:changed
+    run "visor plugin" bash -c 'bin/npm-ready bb-plugin-visor && cd bb-plugin-visor &&
+        bun check && npm run lint && npm run "$1"' _ "$tests"
+else
+    echo "  - visor plugin: untouched since main, so not checked"
+fi
+# A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
+if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
+    run "this laptop's settings profile" bin/settings-check
+fi
+# Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
+if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
+    run "a gallery run passed on this UI" bin/ui-gallery --stamped
+fi
+# show-tell's Swift tests run on a fresh clone of the commit show-tell.pin names, about a minute, so they run only
+# when the change moves the pin; a pin not on GitHub fails them.
+touches show-tell.pin && run "show-tell tests at its pin" bin/show-tell-test "$(<show-tell.pin)"
+echo "check took ${SECONDS} s"
+exit 0

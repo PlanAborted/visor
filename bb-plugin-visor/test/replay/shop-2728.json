@@ -1,0 +1,123 @@
+{
+  "source": "thr_dzkp9m4vz9 events: the first visor_brief at seq 349, the first visor_intent at seq 407 (its two questions of the user's). Each field over today's word limits is cut to its limit, from the front: the limits came after. Each question's changes, one sentence then, is split into its Yes row and a No row, the shape visor_intent takes since 2026-11-30.",
+  "brief": {
+    "problem": "A Client holds a bakery plan or a single bake coupon, but some stores cannot take it (for example, a store with no Deluxe bake). Today the app sends the Client to such a store with no warning.",
+    "build": "Our API tells the app, per store, whether each plan or coupon works there, gives a notice with the lowest bake price, and lists that store's single bakes and subscription price.",
+    "where": {
+      "epic": "SHOP-2616 Bakery revamp: Bake flow",
+      "screen": {
+        "name": "Confirm location and Bakes at this counter",
+        "figma": "https://www.figma.com/design/Ab12Cd34Ef56Gh78Ij90Kl/Shop-design?node-id=3703-79635"
+      },
+      "before": [
+        {
+          "key": "SHOP-2727",
+          "what": "Shop offers priced at one store (merged, PR 248)"
+        },
+        {
+          "key": "SHOP-2733",
+          "what": "Upgrades: the app names a plan by its bake code"
+        }
+      ],
+      "after": [
+        {
+          "key": "SHOP-2767",
+          "what": "Mobile screens T28 and T29, iOS and Android"
+        }
+      ]
+    },
+    "words": [
+      {
+        "word": "Holding",
+        "meaning": "A plan or a single bake coupon the Client holds at TillPoint."
+      },
+      {
+        "word": "Honoured",
+        "meaning": "The store can bake with that holding."
+      },
+      {
+        "word": "Bake tier",
+        "meaning": "One level of bake quality: Budget, Standard, Premium, Deluxe, Deluxe+."
+      },
+      {
+        "word": "Notice",
+        "meaning": "The line on a store: your plan is not available here, other bakes from a price."
+      },
+      {
+        "word": "Bake code",
+        "meaning": "The code of a plan or coupon that the app already sends to start a bake."
+      },
+      {
+        "word": "Store flags",
+        "meaning": "Our CMS switches per store: Deluxe and Deluxe+ sold or not."
+      },
+      {
+        "word": "ValidForStore",
+        "meaning": "A TillPoint field on each holding; what it holds is not known yet."
+      }
+    ],
+    "links": [
+      {
+        "label": "SHOP-2728",
+        "url": "https://example.atlassian.net/browse/SHOP-2728"
+      },
+      {
+        "label": "Epic SHOP-2616",
+        "url": "https://example.atlassian.net/browse/SHOP-2616"
+      },
+      {
+        "label": "SHOP-2767 (mobile)",
+        "url": "https://example.atlassian.net/browse/SHOP-2767"
+      },
+      {
+        "label": "Figma T29 Bakes at this counter",
+        "url": "https://www.figma.com/design/Ab12Cd34Ef56Gh78Ij90Kl/Shop-design?node-id=2174-34615"
+      }
+    ]
+  },
+  "branches": [
+    {
+      "id": "which-bake",
+      "title": "How the app names the bake",
+      "question": "Does the app send the bake code of the plan or coupon the Client starts with, and does each store list every holding with an honoured flag?",
+      "plain": "The app must tell our API which plan or coupon the Client wants to bake with. SHOP-2733 already settled that",
+      "changes": [
+        {
+          "answer": "Yes",
+          "effect": "the mobile team sends one more parameter they already hold, and the store list says yes or no for each holding. No code sent"
+        },
+        {
+          "answer": "No",
+          "effect": "The store list stays as it is, and the Client learns at the machine."
+        }
+      ],
+      "why": "AC1 asks for every holding per store, and AC2 and AC3 need to know which holding is 'the client's bake'.",
+      "take": "Yes: the store list takes an optional `code` (the bake code, as on POST /start/bake-code and SHOP-2733). Each store carries `holdings: [{ code, honoured }]` for every usable holding, and",
+      "whose": "user"
+    },
+    {
+      "id": "routes",
+      "title": "Which routes serve it",
+      "question": "Do the notice and the holdings go on GET /bakery/stores, and do the bakes at one store come from a new GET /bakery/shop/bakes?storeNumber&code in the ticket's payload?",
+      "plain": "Confirm location already loads its stores from GET /bakery/stores. Bakes at this counter has no route yet.",
+      "changes": [
+        {
+          "answer": "Yes",
+          "effect": "Confirm location keeps its one call; Bakes at this counter gets one new call shaped as the ticket's proposed payload."
+        },
+        {
+          "answer": "No",
+          "effect": "Both screens keep the calls they make today."
+        }
+      ],
+      "why": "It decides the contract the mobile team builds SHOP-2767 on.",
+      "take": "Yes. GET /bakery/stores?code= adds `holdings` and `notice` per store. A new GET /bakery/shop/bakes?storeNumber=&code= returns { notice, similarTiers: [{ tier, name, price }], subscriptions: { startingAt, period } }, priced by",
+      "dependsOn": [
+        "which-bake"
+      ],
+      "whose": "user"
+    }
+  ],
+  "glossary": "# Shop\n\nAn excerpt of the workspace's CONTEXT.md: the terms SHOP-2728's first brief could use. It holds no Holding, the word the user corrected three times.\n\n## Language\n\n**Client**:\nA user of the mobile app. ([notes](CONTEXT-NOTES.md#client))\n_Avoid_: member, customer, account\n\n**TillPoint**:\nThe bakery platform: subscriptions, bake codes and shop-basket transactions. It issues its own user id and stores our [[#CRM]] customer id against it as a foreign id, so the two are genuinely distinct identities and only the CRM one is ever a lookup key. ([notes](CONTEXT-NOTES.md#tillpoint))\n_Avoid_: treating the PH id as an echo of the CRM id, loyalty integration, promo integration\n\n**Bake tier**:\nOne level of bake quality (Budget, Standard, Premium, Deluxe, Deluxe+), each including a set of services and locking those of higher tiers. The served catalogue decides which tiers exist, so a tier drawn in a design may not be sold.\n_Avoid_: level, bake type\n\n**Bake code**:\nThe code issued to a Client to start a bake at the machine.\n_Avoid_: activation code, bakery code\n\n**Single bake coupon**:\nA one-time bake bought in the bakery shop and held at [[#TillPoint]] until the Client uses it. Not a [[#Grant]]: it never appears in the promotion grants, whose only bakery entry is a store coupon given after a bake.\n_Avoid_: coupon, grant, bakery coupon\n\n**Group plan**:\nA Family or Business bakery subscription covering several members, priced from a starting member count plus a fixed amount per additional member, within a member range. ([notes](CONTEXT-NOTES.md#group-plan))\n_Avoid_: family plan (for both kinds), shared subscription\n",
+  "ask": "SHOP-2728, acceptance criteria, word for word:"
+}

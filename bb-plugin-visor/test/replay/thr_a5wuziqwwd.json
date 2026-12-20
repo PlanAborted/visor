@@ -1,0 +1,178 @@
+{
+ "kind": "change",
+ "steps": [
+  {
+   "title": "Prove a Claude Code plugin from a local folder runs its hooks, agents and skills, and that a rules file loads",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Write the missing tests for the owner's hook rules",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Move the user's hook rules into a policy file and owner hooks",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Combine settings from the core, the layer and the laptop, with projects merged per folder and routines from both",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Make the work plugin read every path and owner fact from settings, and rewrite its fixtures and prose with neutral names",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Ship the hooks, agents and generic skills as a Claude Code plugin, and split CLAUDE.md into a generic rules file and the user's own",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Create the core repo with fresh history and its one install script",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Add the leak check to the layer and to the core project's check on this laptop",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Run the install step in a clean macOS virtual machine up to its sign-in stop",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Create the private GitHub repo and push the core on the user's Go",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Switch the dotfiles to install the core with the layer, and drop the moved files",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Point the dotfiles' install and README at the new repo",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Rename the old repo to its legacy name on the user's Go",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Rename bb-core to visor in the dotfiles, with install.sh moving an existing clone to its own folder",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Create owner/visor as a private repo and push the clean main on the user's Go",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Delete the old repo owner/bb-core and the local backup refs on the user's Go",
+   "owner": "claude",
+   "state": "doing",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Rename the plugin's tools from work_ to visor_ in the core and the private layer",
+   "owner": "claude",
+   "state": "doing",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Check both laptops run the core plus the layer with nothing lost",
+   "owner": "claude",
+   "state": "todo",
+   "afterLanding": true,
+   "note": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "615eda94",
+   "question": "Deletes the old GitHub repo owner/bb-core with the client text, drops the four local backup refs of the old history, and points the clone at owner/visor.",
+   "options": [
+    {
+     "label": "Go",
+     "effect": "Go"
+    },
+    {
+     "label": "No",
+     "effect": "No"
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "user",
+   "choice": 0,
+   "askedAt": 1797691581499,
+   "answeredAt": 1797693409241,
+   "command": "gh repo delete"
+  },
+  {
+   "id": "da5fe32f",
+   "question": "Is the rename of the plugin's tools and commands from work to visor its own task after this one lands, instead of a part of this task?",
+   "options": [
+    {
+     "label": "Its own task after this one lands",
+     "effect": "Its own task after this one lands"
+    },
+    {
+     "label": "Fold it into this task now",
+     "effect": "Fold it into this task now"
+    },
+    {
+     "label": "Keep the work names",
+     "effect": "Keep the work names"
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "user",
+   "choice": 1,
+   "askedAt": 1797691599623,
+   "answeredAt": 1797693432686,
+   "command": null
+  }
+ ],
+ "landing": "main"
+}

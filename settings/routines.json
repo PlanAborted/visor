@@ -1,0 +1,13 @@
+{
+  "retro": {
+    "project": "{{CORE}}",
+    "cron": "0 15 * * 5",
+    "prompt": "/retro",
+    "reasoning": "medium"
+  },
+  "ui-gallery-nightly": {
+    "project": "{{CORE}}",
+    "cron": "0 22 * * *",
+    "script": "exec \"{{CORE}}/bin/ui-gallery-nightly\" --detach"
+  }
+}

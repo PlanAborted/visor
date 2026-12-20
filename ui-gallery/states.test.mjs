@@ -1,0 +1,88 @@
+// fetchFresh: a route's read reaches the server on a socket no read used before, so a server that closes an idle
+// keep-alive socket as a read arrives on it (bb closes one after 5 s) never resets that read, and a read the server
+// fails is a crashed line in the run's failures and an aborted request, never a thrown handler that ends the run. closeBrowser: a route read
+// still in flight in a context a failed unit left open is dropped when the browser closes, instead of ending the run.
+// Run: node --test ui-gallery/states.test.mjs (it needs the gallery's node_modules and Chrome).
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { closeBrowser, fetchFresh } from './states.mjs';
+
+test('a route read on a socket the server closes as the read arrives still lands', async (t) => {
+  // The race, forced: a socket's first request is answered and kept alive, and a second request on it finds the socket closed.
+  const used = new WeakSet();
+  const server = http.createServer((req, res) => {
+    if (used.has(req.socket)) return req.socket.destroy();
+    used.add(req.socket);
+    req.resume().on('end', () => res.end(JSON.stringify({ ok: true })));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const page = await browser.newPage();
+  await page.route(`${url}/rpc`, async (route) => {
+    const res = await fetchFresh(route, []);
+    return route.fulfill({ response: res, json: await res.json() });
+  });
+  // An origin of the server's own, so the page's reads are same-origin and the route answers each.
+  await page.route(`${url}/`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>gallery</p>' }));
+  await page.goto(`${url}/`);
+  const read = () => page.evaluate((at) => fetch(at, { method: 'POST', body: '{}' }).then((r) => r.json()), `${url}/rpc`);
+  assert.deepEqual(await read(), { ok: true });
+  assert.deepEqual(await read(), { ok: true });
+});
+
+test('closing the browser while a route read is in flight in a context left open does not end the run', async (t) => {
+  // The race, forced: the server never answers, so the read is in flight when the browser closes.
+  const server = http.createServer(() => {});
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.closeAllConnections() || server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const ctx = await browser.newContext();
+  const failures = [];
+  const asked = new Promise((resolve) => ctx.route(`${url}/rpc`, async (route) => { resolve(); await fetchFresh(route, failures); }));
+  await ctx.route(`${url}/`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>gallery</p>' }));
+  const page = await ctx.newPage();
+  await page.goto(`${url}/`);
+  page.evaluate((at) => { fetch(at, { method: 'POST', body: '{}' }); }, `${url}/rpc`);
+  await asked;
+  await closeBrowser(browser);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepEqual(unhandled.map(String), []);
+  assert.deepEqual(failures, []);
+});
+
+test('a route read the server fails is a crashed line and an aborted request, and the run goes on', async (t) => {
+  // The failure, forced: the server drops every read's socket, as a stalled or busy bb does.
+  const server = http.createServer((req) => req.socket.destroy());
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const failures = [];
+  await page.route(`${url}/rpc/chief_get`, async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    return route.fulfill({ response: res });
+  });
+  await page.route(`${url}/`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>gallery</p>' }));
+  await page.goto(`${url}/`);
+  const read = await page.evaluate((at) => fetch(at, { method: 'POST', body: '{}' }).then(() => 'answered', () => 'aborted'), `${url}/rpc/chief_get`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(read, 'aborted');
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /^crashed: the \/rpc\/chief_get read failed: /);
+  assert.deepEqual(unhandled.map(String), []);
+});

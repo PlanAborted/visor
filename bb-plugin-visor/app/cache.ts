@@ -1,0 +1,280 @@
+// What the window knows of the tasks, their order and the chief, read once and shared by every pane, probe and list: a pane
+// or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
+import type { ChiefState, Ranked, Task, TaskSlotWait } from "../model";
+import { reasonOf } from "./ui/reason.js";
+
+/**
+ * Reads of one key, joined: a read asked while one runs joins it. A change asked while one runs reads again
+ * once it ends, as that read may have started before the change. Every change asked in one turn of the event
+ * loop (each pane's handler of one realtime event) reads once.
+ */
+function joinedReads(run: (key: string) => Promise<void>) {
+  const running = new Set<string>();
+  const again = new Set<string>();
+  const asked = new Set<string>();
+  function read(key: string): void {
+    if (running.has(key)) return;
+    running.add(key);
+    void run(key).finally(() => {
+      running.delete(key);
+      if (again.delete(key)) read(key);
+    });
+  }
+  function changed(key: string): void {
+    if (asked.has(key)) return;
+    asked.add(key);
+    queueMicrotask(() => {
+      asked.delete(key);
+      if (running.has(key)) again.add(key);
+      else read(key);
+    });
+  }
+  return { read, changed };
+}
+
+export interface TaskReads {
+  one: (threadId: string) => Promise<Task | null>;
+  all: () => Promise<Record<string, Task>>;
+}
+
+export interface TaskCache {
+  /**
+   * The thread's task: undefined until a read of it landed, null when it has none. The read of every task holds
+   * every open task, so once it landed an open thread it lacks has none; a closed one is known only by its own read.
+   */
+  get: (threadId: string, closed?: boolean) => Task | null | undefined;
+  /** Every task held by thread, null until the first read of every task landed. The same object until a task changes. */
+  all: () => Record<string, Task> | null;
+  /** Why a read failed since the last one of every task or of that thread landed, or null. */
+  failed: () => string | null;
+  /** Why the last read of the thread failed, or null once a read of it, or a read of every task that holds it, landed. */
+  failedOf: (threadId: string) => string | null;
+  subscribe: (listener: () => void) => () => void;
+  /** Read the thread's task, unless a read of it runs already. */
+  read: (threadId: string) => void;
+  /** Read every open task, once in the window's life unless `again` (a list that mounts, a retry). */
+  readAll: (again?: boolean) => void;
+  /** The thread's task changed: read it again. */
+  changed: (threadId: string) => void;
+}
+
+const ALL = "\u0000all";
+
+export function createTaskCache(reads: TaskReads): TaskCache {
+  const tasks = new Map<string, Task | null>();
+  const listeners = new Set<() => void>();
+  // Every read takes the next number: an answer older than the one drawn for a thread is dropped.
+  let next = 0;
+  const drawn = new Map<string, number>();
+  let allDrawn = 0;
+  let allStarted = false;
+  /** Why a read failed, by what it read: a thread, or every task. */
+  const failures = new Map<string, string>();
+  let allCopy: Record<string, Task> | null = null;
+
+  function publish(): void {
+    allCopy = null;
+    for (const listener of listeners) listener();
+  }
+
+  function land(threadId: string, read: number, task: Task | null): void {
+    if (read < (drawn.get(threadId) ?? 0)) return;
+    drawn.set(threadId, read);
+    tasks.set(threadId, task);
+  }
+
+  const joined = joinedReads(async (key) => {
+    const read = ++next;
+    if (key === ALL) {
+      try {
+        const result = await reads.all();
+        allDrawn = read;
+        failures.delete(ALL);
+        // The read of every task holds only the open ones: a closed thread's failure stays until a read of it lands.
+        for (const [threadId, task] of Object.entries(result)) {
+          failures.delete(threadId);
+          land(threadId, read, task);
+        }
+      } catch (cause) {
+        failures.set(ALL, reasonOf(cause));
+      }
+      publish();
+      return;
+    }
+    try {
+      const task = await reads.one(key);
+      failures.delete(key);
+      land(key, read, task);
+    } catch (cause) {
+      failures.set(key, reasonOf(cause));
+      // A failed read keeps the copy drawn. It reads as no task only when nothing of the thread landed, and takes
+      // no number, so any read that lands later replaces it.
+      if (!tasks.has(key)) tasks.set(key, null);
+    }
+    publish();
+  });
+
+  function get(threadId: string, closed = false): Task | null | undefined {
+    if (tasks.has(threadId)) return tasks.get(threadId);
+    return allDrawn > 0 && !closed ? null : undefined;
+  }
+
+  return {
+    get,
+    all() {
+      if (allDrawn === 0) return null;
+      if (allCopy === null) {
+        allCopy = {};
+        for (const [threadId, task] of tasks) if (task) allCopy[threadId] = task;
+      }
+      return allCopy;
+    },
+    failed: () => failures.values().next().value ?? null,
+    failedOf: (threadId) => failures.get(threadId) ?? null,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read: (threadId) => joined.read(threadId),
+    readAll(again = false) {
+      if (allStarted && !again) return;
+      allStarted = true;
+      joined.read(ALL);
+    },
+    changed: (threadId) => joined.changed(threadId),
+  };
+}
+
+/** The order of open tasks as the window holds it: null until a read landed; a read that failed says why. */
+export interface RanksState {
+  ranks: Map<string, Ranked> | null;
+  failed: string | null;
+}
+
+export interface RanksCache {
+  /** The same object until a read lands or fails. */
+  get: () => RanksState;
+  subscribe: (listener: () => void) => () => void;
+  /** Read the order, once in the window's life unless `again` (a retry). */
+  read: (again?: boolean) => void;
+  /** The order may have moved: read it again. */
+  changed: () => void;
+}
+
+const RANKS = "ranks";
+
+/**
+ * The window's one copy of the order: the task list and each priority action read it from here. The server reads
+ * every open task to answer, and its answers queue behind each other: a read per reader would hold the page's other
+ * reads behind them.
+ */
+export function createRanksCache(readRanks: () => Promise<Ranked[]>): RanksCache {
+  let state: RanksState = { ranks: null, failed: null };
+  let started = false;
+  const listeners = new Set<() => void>();
+  const joined = joinedReads(async () => {
+    try {
+      const result = await readRanks();
+      state = { ranks: new Map(result.map((each) => [each.threadId, each] as const)), failed: null };
+    } catch (cause) {
+      state = { ...state, failed: reasonOf(cause) };
+    }
+    for (const listener of listeners) listener();
+  });
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read(again = false) {
+      if (started && !again) return;
+      started = true;
+      joined.read(RANKS);
+    },
+    changed: () => joined.changed(RANKS),
+  };
+}
+
+export interface SlotWaitsState {
+  /** Each task that waits for a heavy-suite slot, by its thread: the last read that landed, empty before the first. */
+  waits: ReadonlyMap<string, TaskSlotWait>;
+  failed: string | null;
+}
+
+export interface SlotWaitsCache {
+  get: () => SlotWaitsState;
+  subscribe: (listener: () => void) => () => void;
+  /** Read the waits, once in the window's life unless `again` (a retry). */
+  read: (again?: boolean) => void;
+  /** The waits changed on the server: read them again. */
+  changed: () => void;
+}
+
+const SLOT_WAITS = "slot-waits";
+
+/**
+ * The window's one copy of the slot waits: every row and pane reads it from here. The server reads every open task's
+ * folders to answer, as it does for the order: a read per reader would hold the page's other reads behind them. A read
+ * that fails keeps the waits read before, and says why.
+ */
+export function createSlotWaitsCache(readWaits: () => Promise<TaskSlotWait[]>): SlotWaitsCache {
+  let state: SlotWaitsState = { waits: new Map(), failed: null };
+  let started = false;
+  const listeners = new Set<() => void>();
+  const joined = joinedReads(async () => {
+    try {
+      const result = await readWaits();
+      state = { waits: new Map(result.map((each) => [each.threadId, each] as const)), failed: null };
+    } catch (cause) {
+      state = { ...state, failed: reasonOf(cause) };
+    }
+    for (const listener of listeners) listener();
+  });
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read(again = false) {
+      if (started && !again) return;
+      started = true;
+      joined.read(SLOT_WAITS);
+    },
+    changed: () => joined.changed(SLOT_WAITS),
+  };
+}
+
+export interface ChiefCache {
+  /** The chief's state, null until a read of it landed. */
+  get: () => ChiefState | null;
+  subscribe: (listener: () => void) => () => void;
+  read: () => void;
+  changed: () => void;
+}
+
+const CHIEF = "chief";
+
+export function createChiefCache(readChief: () => Promise<ChiefState>): ChiefCache {
+  let chief: ChiefState | null = null;
+  const listeners = new Set<() => void>();
+  const joined = joinedReads(async () => {
+    try {
+      chief = await readChief();
+    } catch {
+      // A failed read keeps the copy drawn.
+      return;
+    }
+    for (const listener of listeners) listener();
+  });
+  return {
+    get: () => chief,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read: () => joined.read(CHIEF),
+    changed: () => joined.changed(CHIEF),
+  };
+}

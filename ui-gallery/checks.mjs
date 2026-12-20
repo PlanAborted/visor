@@ -1,0 +1,457 @@
+// The gallery's checks on what the browser drew, read from the DOM of the visor plugin's own regions. Both paths use
+// them: the full gallery on a practice bb (gallery.mjs) and the fast one on panes drawn from fixtures.
+//
+// The checks guard against honest layout mistakes:
+// - overflow: an element spills 2 px or more out of its parent's box, or past the viewport;
+// - moved: a first press of a two-press control moves it, or any other control, by more than 1 px;
+// - contrast order: empty text (an EmptyState, data-empty, or a line that starts "Nothing") is brighter than the
+//   heading over it;
+// - target: at 390 wide, a control is under 44 px tall (an inline link in prose is exempt).
+// - cut: inside a draft (data-draft: a review's draft), a box clips its text; a name that must show whole
+//   (data-whole: a sidebar row's name) clips its text, as one that spills out of its row is an overflow; or a pull
+//   request on a task row (data-pull) runs past its line (data-pulls), which shows what fits whole and counts the rest.
+// - heading: inside a document bb renders, a heading is larger than the document's body text.
+// - order: in a pane or a page, a heading of the plugin's own (h1 to h4, or role heading) is smaller, lighter or of
+//   lower contrast than the first body text after it, so it reads quieter than what it heads. The sidebar is not a
+//   pane: its group headings (On you's Decide, Answer, Do) are a third level the pane type scale does not set yet.
+//   A heading is read from its longest text (not a number or a count beside it). Body text is plain prose: no
+//   heading, control or link holds it, and it is not bold (a title under its label is not body).
+// - doubled: one region shows the same working line (a spinner and its text) twice.
+// - host: inside bb's own renderer (data-host-component), an element spills 2 px or more past the renderer's box with
+//   no box between them that clips it (a wide table that runs out of its pane).
+// - zoom: on a phone (390 wide, or 844 wide held sideways), a field (an input or a textarea) has text under 16 px,
+//   which makes the iPhone zoom in when it gets the cursor.
+// - folded: as first seen, a seed's Build tab, once it draws the steps (data-step), shows fewer than the seed holds: a fold hides some.
+// - picture: with its folds open, a seed's Evaluate tab shows a number of pictures (data-picture) other than its report
+//   holds: one is lost, or drawn twice; as first seen, a seed's Intent tab that names its count
+//   (intentPictures) shows another number, so a mock is hidden or drawn twice. And on any pane, a picture source's line in view (the
+//   grounding's "Page: " line, or a "File: " line whose path is an image) holds no picture (data-picture) in view
+//   under it, nor says it shows beside its answer (data-picture-elsewhere): the screenshot or the mock is hidden.
+// - unpressed: a question draws its fixed answers as a table (headed "If you answer") instead of one pick per answer.
+// - scrolled: a pane's bar (the chief pane's Pane switch) sits inside a box scrolled from its top,
+//   so it scrolls away with the content; scrollToEnd() scrolls the boxes a 'scrolled' capture reads.
+// - wrapped: at 390 wide, a sidebar row's move line (data-move-line)
+//   takes more than one line or is cut: it says a verb and its object, or who a wait is on, in a few words. A row's
+//   step count (data-row-count) takes a line of its own, or its stage bar (data-row-track) stands off the name's line.
+// - cut: a row's stage bar or step count runs past the row's edge, or a wait line is cut before the first word of who
+//   it waits on.
+// - lines: on a phone, a Pane switch of the plugin shows under bb's tab bar and offers panes that bb's bar shows too,
+//   so the page draws two lines of tabs for the same panes. The chief's switch offers another task's panes: it passes.
+// - off centre: a press that centres its content (justify-content center) draws its shown label, text, icons and
+//   marks together, more than 1 px left or right of its centre: a label of a two-press act laid beside its hidden Confirm and Working….
+// - diagram text: at 390 wide, a diagram drawn in the pane (bb's Mermaid, its SVG) shows text under 11 px: the plugin
+//   draws it too small to read in place, where it must open it full screen instead.
+// bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
+// by every check but heading, which reads the type scale the plugin sets on a Markdown document, host, which reads
+// the box the plugin gives the renderer, and diagram text, which reads the size the plugin's box draws a diagram at.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const MIN_TARGET = 44;
+/** The iPhone zooms in on a field that gets the cursor when its text is under this size, in px. */
+export const FOCUS_ZOOM_BELOW = 16;
+/** A phone held sideways (an iPhone's long side): the zoom check reads each phone full capture again this wide. */
+export const SIDEWAYS_WIDTH = 844;
+/** The smallest text a phone shows, in px: Apple's Human Interface Guidelines set Caption 2, their smallest, at 11 pt. */
+export const MIN_DIAGRAM_TEXT = 11;
+/** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
+const DIAGRAM_TEXT_ROUNDING = 0.05;
+
+/** The bar a pane keeps at its top while its content scrolls: the switch between the task's panes in the chief's pane. */
+const BARS = '[role="radiogroup"][aria-label="Pane"]';
+
+/**
+ * Scrolls to its end every box that scrolls inside a region of the plugin that holds a bar, or around it (the padding
+ * bb's panel scrolls in); gives back how many it scrolled.
+ */
+export function scrollToEnd(page) {
+  return page.evaluate((bars) => {
+    const scrolls = (el) => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+    const boxes = new Set();
+    for (const bar of document.querySelectorAll(`[data-bb-plugin="visor"] :is(${bars})`)) {
+      const root = bar.closest('[data-bb-plugin-root]') ?? bar.closest('[data-bb-plugin="visor"]');
+      for (const el of root.querySelectorAll('*')) if (scrolls(el)) boxes.add(el);
+      for (let e = root.parentElement; e && e !== document.body; e = e.parentElement) if (scrolls(e)) boxes.add(e);
+    }
+    for (const box of boxes) box.scrollTop = box.scrollHeight;
+    return boxes.size;
+  }, BARS);
+}
+
+/**
+ * The words a pane shows open, as first seen: the visible text of the plugin's regions, less its bars and what bb
+ * draws as code or a drawing (a pre, an svg: Mermaid's source and its picture).
+ */
+export function openWords(page) {
+  return page.evaluate((bars) => {
+    const skip = `${bars}, pre, svg`;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    let words = 0;
+    for (const root of document.querySelectorAll('[data-bb-plugin="visor"]')) {
+      if (root.parentElement.closest('[data-bb-plugin="visor"]')) continue;
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const el = walk.currentNode.parentElement;
+        if (!el.closest(skip) && shown(el)) words += walk.currentNode.textContent.split(/\s+/).filter(Boolean).length;
+      }
+    }
+    return words;
+  }, BARS);
+}
+
+/** Scrolls every box in the page back to its top. */
+export function scrollToTop(page) {
+  return page.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollTop > 0) el.scrollTop = 0; });
+}
+
+/** Opens the sidebar's Done group and scrolls it to the top of its list; gives back whether the list holds it. */
+export function showDone(page) {
+  return page.evaluate(async () => {
+    const heading = [...document.querySelectorAll('[data-bb-plugin="visor"] h2')].find((h2) => [...h2.querySelectorAll('button span')].some((span) => span.textContent === 'Done'));
+    if (!heading) return false;
+    const fold = heading.querySelector('button');
+    if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+    // The rows draw on the next frames: scrolled before them, the heading stays at the list's end.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    heading.scrollIntoView({ block: 'start' });
+    return true;
+  });
+}
+
+/** Opens every closed disclosure inside the plugin's regions, one level deep; gives back how many it opened. */
+export function openDisclosures(page) {
+  return page.evaluate(() => {
+    let n = 0;
+    for (const root of document.querySelectorAll('[data-bb-plugin="visor"]')) {
+      for (const d of root.querySelectorAll('details:not([open])')) { d.open = true; n++; }
+      for (const b of root.querySelectorAll('button[aria-expanded="false"]')) { if (!b.closest('h2')) { b.click(); n++; } }
+    }
+    return n;
+  });
+}
+
+/**
+ * The diagram text a phone shows in the plugin's regions under MIN_DIAGRAM_TEXT, as drawn: an SVG's text at its font
+ * size times the scale the SVG is drawn at. A drawing held hidden (aria-hidden: one a row opens full screen) is skipped.
+ */
+export function diagramText(page) {
+  return page.evaluate(({ least, rounding }) => {
+    const small = [];
+    for (const svg of document.querySelectorAll('[data-bb-plugin="visor"] [data-host-component] svg')) {
+      if (svg.closest('[aria-hidden="true"]') || svg.parentElement.closest('svg')) continue;
+      const texts = [...svg.querySelectorAll('text, foreignObject *')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+      for (const el of texts) {
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) continue;
+        const m = (el.closest('foreignObject') ?? el).getScreenCTM();
+        const px = parseFloat(getComputedStyle(el).fontSize) * Math.hypot(m.a, m.b);
+        if (px < least - rounding) { small.push({ label: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), px: +px.toFixed(1) }); break; }
+      }
+    }
+    return small;
+  }, { least: MIN_DIAGRAM_TEXT, rounding: DIAGRAM_TEXT_ROUNDING });
+}
+
+/** What the checks read from the page, in the plugin's own regions; touch says the page is a phone's. */
+export async function collect(page, minTarget, touch = minTarget > 0) {
+  // Diagram text is read on a phone held upright, where minTarget is set: sideways, a phone is as wide as a desk.
+  const small = minTarget > 0 ? await diagramText(page) : [];
+  const read = await page.evaluate(({ minTarget, touch, zoomBelow, bars }) => {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const rgba = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const [r, gg, b, a] = g.getImageData(0, 0, 1, 1).data; return [r, gg, b, a / 255]; };
+    const lum = ([r, gg, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
+    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0.5) return c; } return [24, 24, 24, 1]; };
+    const opacityOf = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+    const effective = (el) => { const fg = rgba(getComputedStyle(el).color); const bg = bgOf(el); const a = fg[3] * opacityOf(el); return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a))); };
+    const contrast = (el) => { const L1 = lum(effective(el)), L2 = lum(bgOf(el)); return +((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)).toFixed(2); };
+    const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const where = (el) => { const parts = []; for (let e = el; e && parts.length < 4 && !e.matches('[data-bb-plugin="visor"]'); e = e.parentElement) parts.unshift(e.tagName.toLowerCase() + (e.getAttribute('role') ? `[${e.getAttribute('role')}]` : '')); return parts.join('>'); };
+    const label = (el) => (el.getAttribute('aria-label') || el.textContent || el.value || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    // An ancestor that clips its overflow and ends inside the viewport hides what lies past it (a truncated title).
+    const clippedInView = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible' && e.getBoundingClientRect().right <= innerWidth + 2) return true; return false; };
+    const isControl = (el) => { const tag = el.tagName.toLowerCase(); const role = el.getAttribute('role'); return ['button', 'input', 'textarea', 'select', 'summary'].includes(tag) || ['button', 'radio', 'checkbox', 'switch', 'tab'].includes(role) || (tag === 'a' && el.hasAttribute('href')); };
+    const HEADS = 'h1,h2,h3,h4,[role=heading]';
+    // A control or a field: its text has its own size (a field's is 16 px under a finger), so it is not body text.
+    const CONTROLS = 'a, button, label, input, textarea, select, [role=button], [role=radio], [role=checkbox], [role=tab], [role=switch]';
+    // Tailwind's font-semibold: text this bold is a title or a heading, not the body under one.
+    const BOLD = 600;
+    // A text size within half a pixel, or a contrast within 0.05:1, is the same: subpixel sizes and colour rounding.
+    const SAME_SIZE = 0.5;
+    const SAME_CONTRAST = 0.05;
+    // Chrome lays text out in 1/64 px units and ends a line in an ellipsis when its text passes the box by any of them;
+    // scrollWidth and clientWidth round to whole px, so they miss a clip of under a pixel. The text's own box does not.
+    const LAYOUT_UNIT = 1 / 64;
+    // A phone's width, where the sidebar is narrowest; a box taller than one line and a half holds a second line.
+    const PHONE_WIDTH = 390;
+    const ONE_LINE = 1.5;
+    // A source's line that shows a picture: a page (its screenshot) or a file whose path is an image. The line's text
+    // (a Line's second box) holds the kind, then the path, then what Claude saw.
+    const pictured = (li) => li.textContent.startsWith('Page: ') || (li.textContent.startsWith('File: ') && /\.(png|jpe?g|gif|webp)$/i.test(li.children[1]?.children[1]?.textContent.trim() ?? ''));
+    // The head of the table a question draws its fixed answers in, when it offers no press per answer.
+    const ANSWERS_HEAD = 'If you answer';
+    // A row's step count shares its line with other text of the row: alone, it spends a line the row does not need.
+    const aloneOnExtraLine = (el) => {
+      const row = el.closest('[data-task-row]');
+      if (!row) return false;
+      const box = el.getBoundingClientRect();
+      const texts = [...row.querySelectorAll('*')].filter((e) => !el.contains(e) && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())).map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+      return !texts.some((r) => r.top < box.bottom && r.bottom > box.top);
+    };
+    // A row's stage bar stands on the name's line, beside it: its middle falls within the name's first line.
+    const offNameLine = (el) => {
+      const row = el.closest('[data-task-row]');
+      if (!row) return false;
+      const name = row.querySelector('[data-row-name]');
+      if (!name) return true;
+      const box = el.getBoundingClientRect();
+      const top = name.getBoundingClientRect().top;
+      const middle = (box.top + box.bottom) / 2;
+      return middle < top || middle > top + parseFloat(getComputedStyle(name).lineHeight);
+    };
+    // A row's stage bar and step count end inside the row: past its edge they are clipped by the list.
+    const clippedTrack = (el) => { const row = el.closest('[data-task-row]'); return !!row && el.getBoundingClientRect().right > row.getBoundingClientRect().right + LAYOUT_UNIT; };
+    // A wait line shows at least its verb and the first word of who: the text up to that word fits the line's box.
+    // A wait's line may hold its time between "waits" and "on" ("CI waits 3 min on GitHub"), and its words may stand
+    // in parts that each cut their own text: the head ends in the part that holds it, which clips it.
+    const WAIT_HEAD = /^.*?waits\b.*?\son\s\S+/i;
+    const hidesWho = (el) => {
+      const head = WAIT_HEAD.exec(el.textContent)?.[0];
+      if (!head) return false;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let left = head.length;
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (node.length < left) { left -= node.length; continue; }
+        const range = document.createRange();
+        range.setStart(node, 0);
+        range.setEnd(node, left);
+        const clip = Math.min(el.getBoundingClientRect().right, node.parentElement.getBoundingClientRect().right);
+        return range.getBoundingClientRect().right > clip + LAYOUT_UNIT;
+      }
+      return false;
+    };
+    const wider = (el) => { const text = document.createRange(); text.selectNodeContents(el); const box = el.getBoundingClientRect(); const cs = getComputedStyle(el); return text.getBoundingClientRect().width > box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + LAYOUT_UNIT; };
+    // A press's shown label: its text, icons and marks outside a label laid out hidden (visibility hidden). An icon
+    // hidden from a screen reader (aria-hidden) still draws.
+    // A label within a pixel of its centre is centred: text boxes land on subpixels.
+    const OFF_CENTRE = 1;
+    const offCentre = (el) => {
+      const cs = getComputedStyle(el);
+      if (!/flex|grid/.test(cs.display) || cs.justifyContent !== 'center') return null;
+      const hidden = (e) => getComputedStyle(e).visibility === 'hidden';
+      const rects = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        if (!walk.currentNode.textContent.trim() || hidden(walk.currentNode.parentElement)) continue;
+        const range = document.createRange(); range.selectNodeContents(walk.currentNode);
+        rects.push(...range.getClientRects());
+      }
+      // An icon, or an empty box drawn as a mark (a dot), is part of the label too.
+      for (const mark of el.querySelectorAll('svg, img, :empty')) if (!hidden(mark) && !mark.parentElement.closest('svg')) rects.push(mark.getBoundingClientRect());
+      const drawn = rects.filter((r) => r.width > 0);
+      if (drawn.length === 0) return null;
+      const r = el.getBoundingClientRect();
+      const middle = (r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) + r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight)) / 2;
+      const by = (Math.min(...drawn.map((d) => d.left)) + Math.max(...drawn.map((d) => d.right))) / 2 - middle;
+      return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
+    };
+    const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
+    const out = { overflow: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions: 0 };
+    // bb names each tab of its bar "Show <pane> panel", and a Pane switch names each option by the pane alone.
+    const inBar = new Set([...document.querySelectorAll('[role="toolbar"][aria-label="Right panel views"] [data-tab-pill] > button')].filter(visible)
+      .map((b) => /^Show (.+) panel$/.exec(b.getAttribute('aria-label') || '')?.[1]).filter(Boolean));
+    for (const sw of touch ? document.querySelectorAll('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="Pane"]') : []) {
+      const twice = [...sw.querySelectorAll('button')].filter(visible).map((b) => b.getAttribute('aria-label') || '').filter((name) => inBar.has(name.toLowerCase()));
+      if (visible(sw) && twice.length > 0) out.lines.push({ panes: twice.join(', ') });
+    }
+    for (const bar of document.querySelectorAll(`[data-bb-plugin="visor"] :is(${bars})`)) {
+      for (let e = bar.parentElement; e && e !== document.body; e = e.parentElement) if (e.scrollTop > 0) { out.scrolled.push({ label: 'the Pane switch', by: Math.round(e.scrollTop) }); break; }
+    }
+    for (const root of roots) {
+      // A region drawn off screen (the phone's closed sidebar) is read where it opens, not here.
+      // A region can be display: contents, with no box of its own: its children's boxes say where it is.
+      const boxes = [root, ...root.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      const left = Math.min(...boxes.map((r) => r.left));
+      const right = Math.max(...boxes.map((r) => r.right));
+      if (boxes.length === 0 || right <= 1 || left >= innerWidth - 1) continue;
+      out.regions++;
+      // A working line is the nearest box around a spinner that holds text: a region says what Claude does once.
+      const lines = [...root.querySelectorAll('.animate-spin')].filter(visible).map((spin) => { let e = spin.parentElement; while (e !== root && !e.textContent.trim()) e = e.parentElement; return label(e); });
+      for (const text of new Set(lines.filter((text, i) => lines.indexOf(text) !== i))) out.doubled.push({ label: text });
+      out.steps += [...root.querySelectorAll('[data-step]')].filter(visible).length;
+      out.pictures += [...root.querySelectorAll('[data-picture]')].filter(visible).length;
+      for (const li of root.querySelectorAll('li')) {
+        if (visible(li) && pictured(li) && ![...li.querySelectorAll('[data-picture], [data-picture-elsewhere]')].some(visible)) out.unpictured.push({ label: label(li) });
+      }
+      for (const th of root.querySelectorAll('th')) if (visible(th) && th.textContent.trim() === ANSWERS_HEAD) out.unpressed.push({ label: label(th.closest('table')) });
+      const texts = [];
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+      while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
+      for (const h of root.querySelectorAll(HEADS)) {
+        if (!visible(h) || h.closest('[data-host-component], [data-sidebar]')) continue;
+        const inside = texts.filter((e) => h.contains(e));
+        if (inside.length === 0) continue;
+        const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
+        const body = texts.slice(texts.indexOf(inside[inside.length - 1]) + 1).find((e) => !e.closest(HEADS) && !e.closest(CONTROLS) && Number(getComputedStyle(e).fontWeight) < BOLD);
+        if (!body) continue;
+        const [hs, bs] = [getComputedStyle(own), getComputedStyle(body)];
+        const read = { label: label(h), size: parseFloat(hs.fontSize), weight: Number(hs.fontWeight), contrast: contrast(own), body: label(body).slice(0, 40), bodySize: parseFloat(bs.fontSize), bodyWeight: Number(bs.fontWeight), bodyContrast: contrast(body) };
+        if (read.size < read.bodySize - SAME_SIZE || read.weight < read.bodyWeight || read.contrast < read.bodyContrast - SAME_CONTRAST) out.order.push(read);
+      }
+      for (const el of root.querySelectorAll('*')) {
+        if (!visible(el)) continue;
+        // A draft is read in full: no box inside one clips its text. A document's heading never outranks its body.
+        const host = el.closest('[data-host-component]');
+        if (el.closest('[data-draft]') && !host) {
+          const cs = getComputedStyle(el);
+          const clips = (axis) => ['hidden', 'clip'].includes(cs[axis]);
+          if (el.textContent.trim() && ((clips('overflowX') && el.scrollWidth > el.clientWidth + 1) || (clips('overflowY') && el.scrollHeight > el.clientHeight + 1))) out.cut.push({ what: where(el), label: label(el) });
+        }
+        const twoLines = () => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * ONE_LINE;
+        if (el.matches('[data-move-line]') && innerWidth <= PHONE_WIDTH && (twoLines() || wider(el))) out.wrapped.push({ label: label(el), where: 'the move line', says: 'takes more than one line, or is cut,', at: 'at 390 wide' });
+        // A count that wrapped out of its one-line box is not drawn: a row drops it when the move leaves no room.
+        const dropped = el.matches('[data-row-count]') && el.getBoundingClientRect().top >= el.parentElement.getBoundingClientRect().bottom - LAYOUT_UNIT;
+        if (el.matches('[data-row-track], [data-row-count]') && !dropped && clippedTrack(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a row\'s stage bar or step count, past the row\'s edge' });
+        if (el.matches('[data-move-line]') && hidesWho(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a wait line, before the first word of who it waits on' });
+        if (el.matches('[data-row-count]') && !dropped && aloneOnExtraLine(el)) out.wrapped.push({ label: label(el), where: 'a row\'s step count', says: 'takes a line of its own', at: `at ${innerWidth} wide` });
+        if (el.matches('[data-row-track]') && offNameLine(el)) out.wrapped.push({ label: label(el), where: 'a row\'s stage bar', says: 'stands off the line of the task\'s name', at: `at ${innerWidth} wide` });
+        if (el.matches('[data-whole]') && wider(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a name that shows whole' });
+        const pulls = el.matches('[data-pull]') ? el.closest('[data-pulls]') : null;
+        if (pulls && el.getBoundingClientRect().right > pulls.getBoundingClientRect().right + 0.5) out.cut.push({ what: where(el), label: label(el), where: 'on a task row' });
+        const body = host && /^H[1-6]$/.test(el.tagName) ? host.querySelector('p, li') : null;
+        if (body && parseFloat(getComputedStyle(el).fontSize) > parseFloat(getComputedStyle(body).fontSize) + 0.5) out.heading.push({ label: label(el), size: getComputedStyle(el).fontSize, body: getComputedStyle(body).fontSize });
+        // bb's own renderers (Markdown, Mermaid, a diff) draw and size their controls: the plugin cannot. It owns the
+        // box it gives them, so the outermost element that spills past that box with nothing clipping it is reported.
+        if (host) {
+          const spills = (e) => { const r = e.getBoundingClientRect(), hr = host.getBoundingClientRect(); return Math.round(Math.max(r.right - hr.right, hr.left - r.left)); };
+          if (el !== host && getComputedStyle(host).overflowX === 'visible' && spills(el) >= 2) {
+            let held = false;
+            for (let e = el.parentElement; e !== host; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible' || spills(e) >= 2) { held = true; break; }
+            if (!held) out.hostSpill.push({ what: where(el), label: label(el), by: spills(el) });
+          }
+          continue;
+        }
+        const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+        const p = el.parentElement;
+        if (p && cs.position !== 'absolute' && cs.position !== 'fixed' && parseFloat(cs.marginLeft) >= 0 && parseFloat(cs.marginRight) >= 0) {
+          const pr = p.getBoundingClientRect();
+          const by = Math.round(Math.max(r.right - pr.right, pr.left - r.left));
+          if (pr.width > 0 && by >= 2 && getComputedStyle(p).overflowX === 'visible') out.overflow.push({ what: where(el), label: label(el), by });
+        }
+        const off = el.matches('button, [role=button]') ? offCentre(el) : null;
+        if (off !== null) out.offCentre.push({ what: where(el), label: label(el), by: off });
+        if (r.right > innerWidth + 2 && cs.position !== 'fixed' && !clippedInView(el)) out.overflow.push({ what: where(el), label: label(el), by: Math.round(r.right - innerWidth), offViewport: true });
+        if (minTarget && isControl(el) && cs.display !== 'inline' && r.height < minTarget - 0.5) out.small.push({ what: where(el), label: label(el), height: Math.round(r.height) });
+        if (touch && el.matches('input:not([type=checkbox]):not([type=radio]), textarea') && parseFloat(cs.fontSize) < zoomBelow) out.zoom.push({ what: where(el), label: label(el), size: cs.fontSize });
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if ((el.hasAttribute('data-empty') && el.textContent.trim()) || (own && /^Nothing\b/.test(el.textContent.trim()))) {
+          const heads = [...root.querySelectorAll(HEADS)].filter((h) => h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING && visible(h));
+          const h = heads[heads.length - 1];
+          if (h) out.emptyContrast.push({ empty: el.textContent.trim().slice(0, 50), emptyContrast: contrast(el), heading: h.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), headingContrast: contrast(h.querySelector('button') || h) });
+        }
+      }
+    }
+    return out;
+  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, bars: BARS });
+  return { ...read, diagramText: small };
+}
+
+/**
+ * The zoom check on a phone held sideways, on a page its caller set to SIDEWAYS_WIDTH wide: the other checks hold the
+ * portrait layout only.
+ * Gives back a read with the zoom findings and the regions in view.
+ */
+export async function collectSideways(page) {
+  const { zoom, regions } = await collect(page, 0, true);
+  return { overflow: [], emptyContrast: [], small: [], zoom, cut: [], heading: [], order: [], doubled: [], hostSpill: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions };
+}
+
+/**
+ * Presses a control once, captures the page to <out>/<file>, and returns whether it, or any other control of the
+ * plugin, moved, and the presses drawn off centre once it is armed: { at, shifted, offCentre, file }.
+ */
+export async function measurePress(page, button, at, out, file) {
+  await button.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+  const boxes = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] button, [data-bb-plugin="visor"] textarea, [data-bb-plugin="visor"] input')]
+    .map((el) => { const r = el.getBoundingClientRect(); return { label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40), box: [r.x, r.y, r.width, r.height].map(Math.round) }; }));
+  const before = await boxes();
+  const pressed = await button.boundingBox();
+  await button.click(); await page.waitForTimeout(450);
+  const after = await boxes();
+  const pressedAfter = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getBoundingClientRect().toJSON() ?? null, { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 });
+  const shifted = [];
+  if (!pressedAfter) shifted.push({ label: at, problem: 'no control is left under the finger' });
+  else if (['x', 'y', 'width', 'height'].some((k) => Math.abs(pressedAfter[k] - pressed[k]) > 1)) shifted.push({ label: at, from: pressed, to: pressedAfter });
+  // Controls keep their order in the DOM, so the i-th control before and after is the same one.
+  if (before.length === after.length) before.forEach((b, i) => { if (b.box.some((v, k) => Math.abs(v - after[i].box[k]) > 1) && i !== before.findIndex((x) => x.box.join() === [pressed.x, pressed.y, pressed.width, pressed.height].map(Math.round).join())) shifted.push({ label: b.label, from: b.box, to: after[i].box }); });
+  else shifted.push({ problem: `the press changed the number of controls from ${before.length} to ${after.length}` });
+  const { offCentre } = await collect(page, 0, false);
+  await page.screenshot({ path: path.join(out, file) });
+  return { at, shifted, offCentre, file };
+}
+
+/**
+ * The failure lines of what collect() read on each capture and of each first press; seeded holds each seed's step
+ * count (steps), the pictures its Built report holds (pictures), and for a seed that names it, the pictures its
+ * Intent tab shows (intentPictures).
+ */
+export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf, intentPictures = {} }) {
+  const lines = [];
+  for (const c of captures) {
+    const at = `${c.file}`;
+    for (const o of c.read.overflow) lines.push(`overflow: ${o.what} "${o.label}" spills ${o.by} px${o.offViewport ? ' past the viewport' : ''} (${at})`);
+    for (const e of c.read.emptyContrast) if (e.emptyContrast > e.headingContrast) lines.push(`contrast order: "${e.empty}" (${e.emptyContrast}:1) is brighter than its heading "${e.heading}" (${e.headingContrast}:1) (${at})`);
+    for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
+    for (const z of c.read.zoom) lines.push(`zoom: ${z.what} "${z.label}" has ${z.size} text, under ${FOCUS_ZOOM_BELOW} px, so the iPhone zooms in on it (${at})`);
+    for (const k of c.read.cut) lines.push(`cut: ${k.what} "${k.label}" clips its text ${k.where ?? 'inside a draft'} (${at})`);
+    for (const d of c.read.doubled) lines.push(`doubled: the working line "${d.label}" shows twice (${at})`);
+    for (const o of c.read.hostSpill) lines.push(`host: ${o.what} "${o.label}" spills ${o.by} px past bb's renderer (${at})`);
+    if (c.surface === 'build' && c.variant === 'seen' && c.read.steps > 0 && c.read.steps < stepsOf[c.name]) lines.push(`folded: the Build tab shows ${c.read.steps} of the seed's ${stepsOf[c.name]} steps (${at})`);
+    if (c.surface === 'built' && c.variant === 'full' && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate tab shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
+    if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent tab shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
+    for (const u of c.read.unpictured ?? []) lines.push(`picture: the source "${u.label}" shows no picture under its line (${at})`);
+    for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
+    for (const b of c.read.scrolled ?? []) lines.push(`scrolled: ${b.label} scrolls ${b.by} px away with its pane (${at})`);
+    for (const w of c.read.wrapped ?? []) lines.push(`wrapped: ${w.where} "${w.label}" ${w.says ?? 'takes more than one line'} ${w.at} (${at})`);
+    for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);
+    for (const l of c.read.lines ?? []) lines.push(`lines: the plugin's Pane switch shows ${l.panes} under bb's tab bar, which shows them too (${at})`);
+    for (const h of c.read.order) lines.push(`order: the heading "${h.label}" at ${h.size} px, weight ${h.weight} (${h.contrast}:1) reads quieter than "${h.body}" under it at ${h.bodySize} px, weight ${h.bodyWeight} (${h.bodyContrast}:1) (${at})`);
+    for (const d of c.read.diagramText ?? []) lines.push(`diagram text: "${d.label}" draws at ${d.px} px, under ${MIN_DIAGRAM_TEXT} px (${at})`);
+    for (const h of c.read.heading) lines.push(`heading: "${h.label}" is ${h.size}, larger than its document's body at ${h.body} (${at})`);
+  }
+  for (const m of moves) {
+    if (m.problem) lines.push(`moved: ${m.at}: ${m.problem}`);
+    for (const o of m.offCentre ?? []) lines.push(`off centre: ${m.at}: once pressed, ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${m.file})`);
+    for (const s of m.shifted ?? []) lines.push(`moved: ${m.at}: "${s.label ?? ''}" ${s.problem ?? `moves from ${JSON.stringify(s.from)} to ${JSON.stringify(s.to)}`} (${m.file})`);
+  }
+  return lines;
+}
+
+/**
+ * Runs the steps of one capture, or of one unit of captures, named by label. A step that throws (a press that times
+ * out) adds a 'crashed' failure naming the label, the error's first line and the element it waited for, and the run
+ * goes on to its report.
+ */
+export async function guarded(failures, label, run) {
+  try {
+    return await run();
+  } catch (error) {
+    const lines = String(error?.message ?? error).split('\n');
+    const waited = lines.find((line) => line.includes('waiting for'))?.trim().replace(/^- /, '');
+    failures.push(`crashed: ${label}: ${lines[0]}${waited ? `, ${waited}` : ''}`);
+  }
+}
+
+/**
+ * Writes <out>/report.md and <out>/captures.json, prints the report's head, and returns the distinct failures: the
+ * same problem on 30 captures is one line, with its first capture. The notes, lines of markdown, close the report.
+ */
+export function writeReport(out, captures, moves, failures, notes = []) {
+  const distinct = [...new Map(failures.map((f) => [f.replace(/ \([^()]*\)$/, '').replace(/\d+ px/g, 'N px').replace(/\([\d.]+:1\)/g, ''), f])).values()];
+  const report = [`# UI gallery`, '', `${captures.length} captures, ${moves.length} first presses, ${distinct.length} distinct failures (${failures.length} in all).`, '', ...distinct.map((f) => `- ${f}`), '', ...notes, ...(notes.length ? [''] : [])].join('\n');
+  fs.writeFileSync(path.join(out, 'report.md'), report);
+  fs.writeFileSync(path.join(out, 'captures.json'), JSON.stringify({ captures, moves }, null, 1));
+  console.log(report.split('\n').slice(0, 60).join('\n'));
+  if (distinct.length > 60) console.log(`... ${distinct.length - 60} more in ${path.join(out, 'report.md')}`);
+  return distinct;
+}

@@ -1,0 +1,993 @@
+// The gallery's fast path: every surface of the visor plugin drawn from fixtures in a plain browser, with no practice
+// bb, then the checks of checks.mjs on what the browser drew. The fixtures are the seeds and records of seed/seeds.py,
+// set on the plugin's own server through its taskSchema (fast/host.mjs); the page draws the plugin's built app on the
+// SDK's test runtime, in bb's frames and stylesheet (fast/entry.jsx), and reads the plugin at bb's rpc URLs, so the
+// full gallery's states (states.mjs) apply to it as they are. It draws as bb Desktop on the Mac, at every width but
+// a phone's, which has no Show press.
+//
+// It draws what the full gallery draws: each seed on each pane its task shows (by the pane's own useVisible), drawn as
+// a pane alone where the full gallery draws it on the task's page, and each task's page once, the chief pane and its states (an interview item included), the sidebar's task list and its Done group, the Overview, Reviews and Decisions pages and their
+// fixtures (the Overview's top card unfolded, and each lower tile scrolled into view), the read states (loading, failed, empty, and the sidebar with every notification channel off), the first presses of the two-press acts, the show press held recording and held sending, and a pane whose task
+// read lags; at 1440 and 390 wide and in light (each thread pane 700 wide too: bb's phone layout and text on a
+// window wider than a phone), as seen, scrolled to the end of each box around a pane's bars, and in
+// full (every fold open, a tall window). Each phone full
+// capture is read again 844 wide for the zoom check alone: the plugin's frame keeps its phone layout, and the window's
+// width and pointer decide a field's text size.
+//
+//   node --import <plugin>/test/support/ts-resolve.mjs fast.mjs <plugin dir> <out dir> [surface ...]
+//
+// What the page cannot be: bb's own frame around a pane (its tab bar) is not drawn, so the full gallery's check on
+// that bar (lines) runs there alone; bb's icons are the test
+// runtime's, an empty span with the icon's classes, so an icon's own
+// drawing is not checked; and the sidebar's list of closed threads is empty, as the test runtime gives one thread list
+// to every caller, and that list holds the open threads the task's lists read.
+//
+// It builds the plugin (bb plugin build) and the page (Bun), writes <out>/report.md with the time each surface took
+// and each real-size seed's pane over its open-word budget (BUDGET, a report and never a failure), and exits 1 when a
+// check fails. Its own failures:
+// - still loading: a read of the plugin is still in flight, or draws a Loading spinner, 15 s on: nothing is captured.
+// - no capture: the page could not draw the surface, or drew no region of the plugin.
+// - read failed: a page whose list read failed draws no alert saying so.
+// - crashed: a capture, or a surface, threw (a press that timed out): the line names it and what it waited for;
+//   or a read of the plugin failed (states.mjs, fetchFresh): the line names the read and its error.
+// - on you: the chief pane's first interview item, opened by its "to answer" link, shows a pane other than Intent.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
+import { taskTalkFixture, threadFixture } from './fixtures.mjs';
+import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHOWING, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const [pluginDir, OUT, ...only] = process.argv.slice(2);
+/** The thread panes by the gallery's surface name and the plugin's pane id. */
+const PANES = { intent: 'intent', task: 'task', build: 'build', built: 'built', answer: 'answer', land: 'land', 'messages-tab': 'messages' };
+const SURFACES = [...Object.keys(PANES), 'chief', 'sidebar', ...PAGES];
+const unknown = only.filter((name) => !SURFACES.includes(name));
+if (unknown.length > 0) {
+  console.error(`fast: no surface ${unknown.join(', ')}; the surfaces are ${SURFACES.join(', ')}`);
+  process.exit(2);
+}
+const wanted = SURFACES.filter((surface) => only.length === 0 || only.includes(surface));
+const VIEWPORTS = {
+  desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, colorScheme: 'dark' },
+  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' },
+  light: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, colorScheme: 'light' },
+  // The chief pane's states in light, on a phone.
+  'light-phone': { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light' },
+  mid: { viewport: { width: 700, height: 900 }, isMobile: false, hasTouch: false, colorScheme: 'dark' },
+};
+const KINDS = ['desktop', 'phone', 'light'];
+const TALL = { desktop: 2600, phone: 2400, light: 2600, 'light-phone': 2400, mid: 2600 };
+/** A thread pane is also drawn mid: a window under 768 px wide (bb's phone layout and text) that is not a phone. */
+const PANE_KINDS = [...KINDS, 'mid'];
+const DRAW_MS = 15000;
+/**
+ * The words a pane may show open, as first seen at a desk, on a seed of real size: the user's budget (2026-11-30), 150
+ * for a question on Intent and 300 for a plan or a Built report. A pane over it is reported, never failed.
+ */
+const BUDGET = { intent: 150, build: 300, built: 300 };
+/** A seed counts when it is of real size: marked so in seeds.py, or every seed of a file of real records. */
+const realSize = (name) => Boolean(process.env.UI_GALLERY_SEEDS) || Boolean(host.seeds[name].realSize);
+/** The Intent tab asks a question while the interview has branches and its understanding is not agreed yet. */
+const asks = (name) => { const interview = host.seeds[name].task.interview; return Boolean(interview?.branches?.length) && !interview.agreed; };
+/** Whether a capture's open words count: a pane with a budget, as first seen at a desk, on Intent only for a question. */
+const counted = (kind, surface, name, variant) => variant === 'seen' && kind === 'desktop' && Boolean(BUDGET[surface]) && realSize(name) && (surface !== 'intent' || asks(name));
+// The checks read the page, never the pictures: scale 1 is enough for them, and bin/ui-gallery --sharp asks for 2.
+const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
+/** Pages of one viewport that draw a surface's seeds side by side. */
+const LANES = 3;
+/** bb's stylesheet and fonts, from the bb this laptop runs: the pinned install, else the desktop app, as bin/practice-bb picks. */
+const BB_APP = [
+  path.join(os.homedir(), '.local/share/bb-app/node_modules/bb-app'),
+  '/Applications/bb.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app',
+].find((app) => fs.existsSync(path.join(app, 'dist/bb-app.js')));
+if (!BB_APP) throw new Error('fast: no bb on this laptop (run bin/bb-setup first)');
+const BB_ASSETS = path.join(BB_APP, 'app/dist/assets');
+
+fs.mkdirSync(path.join(OUT, 'www'), { recursive: true });
+const started = Date.now();
+execFileSync('bb', ['plugin', 'build', pluginDir], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync('bun', [path.join(HERE, 'fast/build.mjs'), pluginDir, path.join(OUT, 'www/entry.js')], { stdio: 'inherit' });
+const bbCss = fs.readdirSync(BB_ASSETS).find((name) => /^index-.*\.css$/.test(name));
+if (!bbCss) throw new Error(`fast: no bb stylesheet in ${BB_ASSETS}`);
+const host = await startFixtureHost(pluginDir);
+/** Each seed's thread by its name, and the chief's, as states.mjs reads them. */
+const THREADS = { ...host.threads, chief: CHIEF };
+const built = Date.now();
+
+const FILES = {
+  '/': path.join(HERE, 'fast/index.html'),
+  '/entry.js': path.join(OUT, 'www/entry.js'),
+  '/app.js': path.join(pluginDir, 'dist/app.js'),
+  '/app.css': path.join(pluginDir, 'dist/app.css'),
+  '/bb.css': path.join(BB_ASSETS, bbCss),
+};
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const RPC = '/api/v1/plugins/visor/rpc/';
+const server = http.createServer(async (req, res) => {
+  const url = req.url.split('?')[0];
+  if (req.method === 'POST' && url.startsWith(RPC)) {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const answer = await host.rpc(url.slice(RPC.length), JSON.parse(body || 'null')).then((result) => ({ ok: true, result }), (error) => ({ ok: false, error: { message: error.message } }));
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify(answer));
+  }
+  if (url === '/sidebar') {
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({ threads: host.sidebar, all: Object.values(THREADS), projects: host.projects, projectOf: Object.fromEntries(Object.values(THREADS).map((id) => [id, host.projectOf(id)])) }));
+  }
+  const file = FILES[url] ?? (url.startsWith('/assets/') ? path.join(BB_ASSETS, path.basename(url)) : null);
+  if (!file || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
+  res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+  res.end(fs.readFileSync(file));
+});
+await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+const BASE = `http://127.0.0.1:${server.address().port}`;
+
+const captures = [];
+const moves = [];
+const failures = [];
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+
+async function context(kind) {
+  const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
+  ctx.setDefaultTimeout(DRAW_MS);
+  await openSections(ctx);
+  // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
+  // the page does not depend on the moment it ran.
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const still = document.createElement('style');
+    still.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+    document.head.append(still);
+  }));
+  return ctx;
+}
+
+/** A page of the context with the plugin's app loaded, ready to show a surface; Node polls, as drawn() says why. */
+async function newPage(ctx) {
+  const page = await ctx.newPage();
+  await page.goto(BASE);
+  for (const until = Date.now() + DRAW_MS; Date.now() < until; await new Promise((r) => setTimeout(r, 50))) {
+    const { ready, failed } = await page.evaluate(() => ({ ready: window.ready === true, failed: window.failed ?? null }));
+    if (failed) throw new Error(`fast: the page did not load: ${failed}`);
+    if (ready) return page;
+  }
+  throw new Error(`fast: the page did not load in ${DRAW_MS / 1000} s`);
+}
+
+/**
+ * Waits until the surface drew a box (the probe draws none), no read of the plugin is in flight but the one held on
+ * purpose, and no Loading spinner of the plugin is left (unless a read is held), all of it at two reads of the page
+ * 50 ms apart; gives back why not when that does not happen within DRAW_MS. Node polls: the page's own timers are
+ * clamped in a headless window, a 100 ms one firing after 250 ms or more.
+ */
+async function drawn(page, held = null) {
+  const until = Date.now() + DRAW_MS;
+  let quiet = 0;
+  let state = null;
+  while (Date.now() < until) {
+    state = await page.evaluate((held) => ({
+      failed: window.failed ?? null,
+      pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
+      drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
+      spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]')),
+    }), held);
+    if (state.failed) return `the page failed: ${state.failed}`;
+    quiet = state.pending.length || !state.drew || state.spinning ? 0 : quiet + 1;
+    if (quiet >= 2) return null;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : [])].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
+}
+
+/** Shows a surface in the page: a thread's pane ('tab'), the sidebar's list ('list') or a page ('page'). */
+const show = (page, kind, id, threadId = null) => page.evaluate(([kind, id, threadId]) => window.show(kind, id, threadId), [kind, id, threadId]);
+
+async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
+  const file = `${kind}/${name}--${surface}${variant === 'seen' ? '' : '--' + variant}.png`;
+  const why = await drawn(page, held);
+  if (why) { failures.push(`${why.startsWith('the page failed') ? 'no capture' : 'still loading'}: ${file}: ${why}, so nothing was captured`); return; }
+  const read = await collect(page, VIEWPORTS[kind].isMobile ? MIN_TARGET : 0);
+  if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
+  if (counted(kind, surface, name, variant)) read.words = await openWords(page);
+  fs.mkdirSync(path.join(OUT, kind), { recursive: true });
+  await page.locator('#frame').screenshot({ path: path.join(OUT, file) });
+  captures.push({ kind, surface, name, variant, file, read });
+}
+
+/** The full capture: every fold open, in a tall window; the window is back to its size after. */
+async function shootFull(page, kind, surface, name) {
+  for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
+  await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
+  await shoot(page, kind, surface, name, 'full');
+  if (VIEWPORTS[kind].isMobile) await shootSideways(page, kind, surface, name);
+  await page.setViewportSize(VIEWPORTS[kind].viewport);
+}
+
+/** The full capture read again on a phone held sideways, for the zoom check alone: no picture, as no one reads it. */
+async function shootSideways(page, kind, surface, name) {
+  const file = `${kind}/${name}--${surface}--full.png at ${SIDEWAYS_WIDTH} wide`;
+  await page.setViewportSize({ width: SIDEWAYS_WIDTH, height: TALL[kind] });
+  const why = await drawn(page);
+  if (why) { failures.push(`still loading: ${file}: ${why}, so nothing was captured`); return; }
+  const read = await collectSideways(page);
+  if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
+  captures.push({ kind, surface, name, variant: 'sideways', file, read });
+}
+
+/** The pane as seen, scrolled to its end, when a box around its bars scrolls: the bars must stay at its top. Scrolls back after. */
+async function shootScrolled(page, kind, surface, name) {
+  if (await scrollToEnd(page)) await shoot(page, kind, surface, name, 'scrolled');
+  await scrollToTop(page);
+}
+
+/** The panes each seed's thread shows, by each pane's own useVisible, once the probe's reads landed. */
+async function visiblePanes() {
+  const ctx = await context('desktop'); const page = await newPage(ctx);
+  await page.evaluate(() => window.probe());
+  const why = await drawn(page);
+  if (why) throw new Error(`fast: the probe of the panes each seed shows did not draw: ${why}`);
+  const visible = await page.evaluate(() => window.visible);
+  await ctx.close();
+  return visible;
+}
+
+/** Each seed whose task shows the pane, as seen and in full, in LANES pages of each viewport; in light, the light seeds. */
+async function panes(surface, visible) {
+  const seeds = Object.keys(host.seeds).filter((name) => visible[threadOf(name)].includes(PANES[surface]));
+  await Promise.all(PANE_KINDS.map(async (kind) => {
+    const ctx = await context(kind);
+    const ofKind = kind === 'light' ? seeds.filter((name) => LIGHT_SEEDS.includes(name)) : seeds;
+    await Promise.all(Array.from({ length: LANES }, (_, lane) => ofKind.filter((_, i) => i % LANES === lane)).filter((l) => l.length).map(async (names) => {
+      const page = await newPage(ctx);
+      for (const name of names) {
+        await guarded(failures, `${kind}/${name}--${surface}`, async () => {
+          await show(page, 'tab', PANES[surface], threadOf(name));
+          await shoot(page, kind, surface, name);
+          await shootScrolled(page, kind, surface, name);
+          await shootFull(page, kind, surface, name);
+          // The Evaluate row pressed on the task's page: the outcome, the chief's decision, how it was done, then the proof.
+          if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
+            await show(page, 'page', 'task', threadOf(name));
+            if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
+            const row = page.locator(`[data-bb-plugin="visor"] button[data-opens="${surface}"]`).first();
+            if (!(await row.count())) failures.push(`no capture: ${kind}/${name}--page-row: no ${surface} row`);
+            else {
+              await row.click(); await page.waitForTimeout(500);
+              await shoot(page, kind, surface, name, 'page-row');
+              const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
+              // Where it is listed the landing stages a second time, beside the list that holds them.
+              const gone = ['Try it', 'Check passed', 'For reference', 'What this task is about', 'Where it is'].filter((word) => text.includes(word));
+              if (gone.length) failures.push(`${kind}/${name}--page-row: shows ${gone.join(', ')}`);
+              const missing = PAGE_WORDS[`${surface}/${name}`].filter((word) => !text.includes(word));
+              if (missing.length) failures.push(`${kind}/${name}--page-row: lacks ${missing.join(', ')}`);
+              // With the full report open, each heading the view draws above it shows once.
+              if (surface === 'built') {
+                for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
+                const heads = await page.evaluate((labels) => {
+                  const leaves = [...document.querySelectorAll('[data-bb-plugin="visor"] [data-task-page-shows] *')].filter((el) => el.children.length === 0);
+                  return labels.map((label) => [label, leaves.filter((el) => el.textContent.trim() === label).length]);
+                }, ONCE_ON_PAGE);
+                const twice = heads.filter(([, count]) => count !== 1).map(([label, count]) => `${label} ${count} times`);
+                if (twice.length) failures.push(`${kind}/${name}--page-row: with the full report open, shows ${twice.join(', ')}`);
+                const [how, know] = ['How it did it', 'How you know'].map((word) => text.indexOf(word));
+                if (how < 0 || (know >= 0 && know < how)) failures.push(`${kind}/${name}--page-row: How it did it is not right under the outcome`);
+              }
+            }
+          }
+          // The task's page draws the same list, as it opens: beside its first stage at a desk, alone on a phone.
+          if (surface === 'task' && PAGE_KINDS.includes(kind)) {
+            await show(page, 'page', 'task', threadOf(name));
+            await shoot(page, kind, surface, name, 'page');
+            // A seed with a live thread's events: each row at work pressed opens with what works on it now.
+            if (host.seeds[name].events) {
+              const atWork = page.locator('[data-bb-plugin="visor"] button[data-state="working"]');
+              const count = await atWork.count();
+              if (!count) failures.push(`no capture: ${kind}/${name}--page-now: no row at work`);
+              for (let nth = 0; nth < count; nth += 1) {
+                if (kind === 'phone' && nth > 0) { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
+                await atWork.nth(nth).click(); await page.waitForTimeout(500);
+                await shoot(page, kind, surface, name, `page-now-${nth + 1}`);
+                const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
+                if (!NOW_HEADS.some((head) => text.includes(head))) failures.push(`${kind}/${name}--page-now-${nth + 1}: lacks ${NOW_HEADS.join(' or ')}`);
+              }
+              // The captures after these press from the list: a phone's page shows it again.
+              if (kind === 'phone' && count) { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
+            }
+            // Each kind of row pressed: the row marked in the list, and its item marked and scrolled to in its stage's view.
+            for (const pick of SELECTS.filter((each) => each.seed === name)) {
+              const shot = `page-selected${pick.tag ? `-${pick.tag}` : ''}`;
+              const rows = page.locator(`[data-bb-plugin="visor"] ol ol button[data-opens="${pick.opens}"]`);
+              const row = pick.text ? rows.filter({ hasText: pick.text }).first() : pick.nth < 0 ? rows.last() : rows.nth(pick.nth);
+              if (!(await row.count())) { failures.push(`no capture: ${kind}/${name}--${shot}: no ${pick.opens} row to press`); continue; }
+              await row.click(); await page.waitForTimeout(300);
+              // A first press marks the item and does not flash it.
+              const firstFlashes = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-selected]')?.getAnimations().length ?? 0);
+              if (firstFlashes > 0) failures.push(`${kind}/${name}--${shot}: a first press flashed the item`);
+              await shoot(page, kind, surface, name, shot);
+              // A pressed landing stage shows what runs now, then what the stage did.
+              if (pick.words) {
+                const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
+                const missing = pick.words.filter((word) => !text.includes(word));
+                if (missing.length) failures.push(`${kind}/${name}--${shot}: lacks ${missing.join(', ')}`);
+              }
+              // An answered question's Change, opened with a word typed: the field and its send press under the answer.
+              if (pick.change) {
+                const item = page.locator('[data-bb-plugin="visor"] [data-selected]');
+                await item.getByRole('button', { name: /^Change/ }).click();
+                await item.getByRole('textbox').fill(pick.change); await page.waitForTimeout(200);
+                await shoot(page, kind, surface, name, `${shot}-change`);
+              }
+              // One row marked in the list, one item marked in the view, and that item in sight.
+              const marked = await page.evaluate(() => {
+                const item = document.querySelectorAll('[data-bb-plugin="visor"] [data-selected]');
+                const box = item[0]?.getBoundingClientRect();
+                return { rows: document.querySelectorAll('[data-bb-plugin="visor"] [aria-current="true"]').length, items: item.length, seen: Boolean(box && box.top >= 0 && box.top < window.innerHeight) };
+              });
+              if (marked.rows !== 1 || marked.items !== 1 || !marked.seen) failures.push(`${kind}/${name}--${shot}: ${marked.rows} rows and ${marked.items} items marked, the item ${marked.seen ? 'in' : 'out of'} sight`);
+              // The mark's tint keeps air around the item's content: its text never touches the tint's edge.
+              const clear = await page.evaluate(() => {
+                const item = document.querySelector('[data-bb-plugin="visor"] [data-selected]');
+                if (!item) return null;
+                const range = document.createRange(); range.selectNodeContents(item);
+                const lefts = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.left);
+                return lefts.length ? Math.round(Math.min(...lefts) - item.getBoundingClientRect().left) : null;
+              });
+              if (clear !== null && clear < MARK_CLEAR_PX) failures.push(`${kind}/${name}--${shot}: the item's text touches the mark's edge (${clear} px clear, ${MARK_CLEAR_PX} needed)`);
+              // A second press on the same row flashes the item's mark.
+              if (kind !== 'phone') {
+                await row.click();
+                const flashes = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-selected]')?.getAnimations().length ?? 0);
+                if (flashes === 0) failures.push(`${kind}/${name}--${shot}: a second press did not flash the item`);
+              }
+              // On a phone the view hides the list: its Task press shows the row marked there.
+              if (kind === 'phone') {
+                await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300);
+                await shoot(page, kind, surface, name, `${shot}-list`);
+                const inSight = await page.evaluate(() => { const box = document.querySelector('[data-bb-plugin="visor"] [aria-current="true"]')?.getBoundingClientRect(); return Boolean(box && box.top >= 0 && box.bottom <= window.innerHeight); });
+                if (!inSight) failures.push(`${kind}/${name}--${shot}-list: the list came back without the selected row in sight`);
+              }
+            }
+            // A fold pressed: it opens in the list, in place of the fold row, and the view stays as it was.
+            if (name === FOLD_SEED) {
+              const fold = page.locator('[data-bb-plugin="visor"] button[data-fold]').first();
+              if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
+              if (!(await fold.count())) failures.push(`no capture: ${kind}/${name}--page-fold: no fold row to press`);
+              else {
+                const before = await page.locator('[data-bb-plugin="visor"] ol ol > li').count();
+                await fold.click(); await page.waitForTimeout(300);
+                await shoot(page, kind, surface, name, 'page-fold');
+                const after = await page.locator('[data-bb-plugin="visor"] ol ol > li').count();
+                if (after <= before) failures.push(`${kind}/${name}--page-fold: the fold showed no rows (${before} rows before, ${after} after)`);
+              }
+            }
+            // Every pressed step opens alone, with no other step in the view: a done one says what it did, with its raw
+            // detail on a press, a todo one what proves it done, and Show diff shows only when its plan names files.
+            for (const [title, shot, files, done] of [[ALONE_STEP, 'page-step-alone', true, true], [NO_FILE_STEP, 'page-step-no-files', false, true], [TODO_STEP, 'page-step-todo', false, false]]) {
+              if (name !== FOLD_SEED) break;
+              if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
+              const alone = page.locator('[data-bb-plugin="visor"] ol ol button[data-opens="build"]', { hasText: title });
+              if (!(await alone.count())) { failures.push(`no capture: ${kind}/${name}--${shot}: no row ${title}`); continue; }
+              await alone.first().click(); await page.waitForTimeout(300);
+              const diff = page.locator('[data-bb-plugin="visor"] [data-task-page-shows] button', { hasText: 'Show diff' });
+              if (files && (await diff.count())) { await diff.first().click(); await page.waitForTimeout(500); }
+              await shoot(page, kind, surface, name, shot);
+              const view = await page.evaluate((done) => {
+                const open = document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]');
+                const text = open?.textContent ?? '';
+                return { steps: open?.querySelectorAll('[data-step]').length ?? -1, did: text.includes(done ? 'What it did' : 'Done when'), raw: text.includes('Raw detail'), diff: text.includes('Show diff'), chips: text.includes('Changed files') };
+              }, done);
+              if (view.steps !== 0 || !view.did || view.raw !== done || view.diff !== files || view.chips) failures.push(`${kind}/${name}--${shot}: ${view.steps} other steps, its line ${view.did}, Raw detail ${view.raw}, Show diff ${view.diff}, file list ${view.chips}`);
+            }
+            // Every row under a stage has its item (spec section 9): pressed, it marks one element of its own key in its view.
+            if (kind === ANCHOR_KIND) {
+              // The rows a fold holds are rows too: open each fold first.
+              while (await page.locator('[data-bb-plugin="visor"] button[data-fold]').count()) await page.locator('[data-bb-plugin="visor"] button[data-fold]').first().click();
+              const keys = await page.locator('[data-bb-plugin="visor"] ol ol button[data-row]').evaluateAll((rows) => rows.map((row) => row.dataset.row));
+              for (const key of keys) {
+                await page.locator(`[data-bb-plugin="visor"] button[data-row="${key}"]`).click();
+                const found = await page.locator(`[data-bb-plugin="visor"] [data-item="${key}"][data-selected]`).first().waitFor({ timeout: ANCHOR_WAIT_MS }).then(() => true, () => false);
+                if (!found) failures.push(`${kind}/${name}--page: the row ${key} has no item in its view`);
+              }
+            }
+            // The box that tells the session, with a word typed, once a width: the press it turns on.
+            const tell = page.locator('[data-bb-plugin="visor"] textarea[aria-label="Tell the session"]');
+            if (!toldAt.has(kind)) {
+              toldAt.add(kind);
+              if (!(await tell.count())) { toldAt.delete(kind); return; }
+              await tell.fill('test');
+              await shoot(page, kind, surface, name, 'page-typed');
+              await tell.fill('');
+            }
+          }
+        });
+      }
+    }));
+    await ctx.close();
+  }));
+  return seeds.length;
+}
+
+/** The rows pressed on the task page, one of each kind: the seed, the stage the row opens, its place under it (-1 the last) or its words, the capture's tag, and what the view must then say. */
+const SELECTS = [
+  { seed: 'x-steps-40q', opens: 'build', nth: 2, tag: '' },
+  { seed: 'interview-briefed', opens: 'intent', nth: 0, tag: 'brief' },
+  { seed: 'interview-briefed', opens: 'intent', nth: 1, tag: 'question' },
+  { seed: 'understanding', opens: 'intent', nth: -1, tag: 'criteria' },
+  { seed: 'understanding', opens: 'intent', text: 'Cancel from the text', tag: 'answered', change: 'Nah' },
+  { seed: 'built', opens: 'built', nth: 0, tag: 'done-when' },
+  { seed: 'built', opens: 'built', nth: -1, tag: 'check' },
+  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Now: it stopped after 3 tries', 'Rebase on main: it stopped', 'conflicts in src/staff/routes.ts'] },
+  { seed: 'x-landing', opens: 'land', text: 'Rebase on main', tag: 'stage-done', words: ['Now: run the whole check', 'npm run check', 'Rebased 3 commits onto main at 4f2a9c1'] },
+];
+/** The room the selected item's content keeps left of its tint's edge: mark.item pads 6 px (app/ui/tokens.ts), and 4 px is the least that reads as air. */
+const MARK_CLEAR_PX = 4;
+/** The seed whose steps fold, whose fold row is pressed on the task page. */
+const FOLD_SEED = 'x-steps-40q';
+/** The width the anchor check runs at: a row's item is the same at every width. */
+const ANCHOR_KIND = 'desktop';
+/** How long a pressed row's item has to show, marked: a render takes tens of milliseconds. */
+const ANCHOR_WAIT_MS = 2000;
+/** The step of FOLD_SEED whose plan names its files: its press opens it alone, with their diff. */
+const ALONE_STEP = 'Test the loyalty staff screens';
+/** A done step of FOLD_SEED that changed no file: its press opens it alone too, with no diff. */
+const NO_FILE_STEP = 'Build the loyalty staff screens';
+/** A step of FOLD_SEED not started: its press opens it alone, with what proves it done. */
+const TODO_STEP = 'Model the loyalty reports';
+/**
+ * The seeds whose stage row the task's page presses, by surface: Evaluate on a report waiting with its proofs, on
+ * one the chief accepted and on a real record, Intent beside what was built, Land on main and through a pull request.
+ */
+const PAGE_ROWS = {
+  built: ['built', 'x-chief-kept', 'real-asked-acts-skip-go'],
+  intent: ['built'],
+  // Land through a pull request, and a landing on main in each of its states.
+  land: ['waiting-review', 'x-land-rest', 'x-land-queued', 'x-land-rebasing', 'x-land-conflict', 'x-landing', 'x-land-check-failed', 'x-land-ff', 'x-land-landed', 'land-stopped', 'x-land-held'],
+};
+/** The headings the Evaluate view draws above its folded full report, which the full report does not repeat. */
+const ONCE_ON_PAGE = ['How it did it'];
+/** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
+const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
+/** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
+const PAGE_WORDS = {
+  'built/built': ['How you know', 'Not verified', 'Not done', 'Decided on its own', 'How it did it', 'Show diff', 'The full report'],
+  'built/x-chief-kept': ['Decided on its own', 'The chief, for you: Accepted', 'Take it back', 'How it did it'],
+  // A real record stored before the plain lines: its log sentences read as raw detail.
+  'built/real-asked-acts-skip-go': ['How you know', 'Raw detail', 'Decided on its own', 'How it did it'],
+  'intent/built': ['Your words', 'What was built', 'Done when', 'The chief, for you', 'All the intent rests on'],
+  'land/x-land-rest': ['Now: wait for Claude to rest', 'What is left'],
+  'land/x-land-queued': ["Now: wait for the repo's turn, behind Bake time on receipts"],
+  'land/x-land-rebasing': ['Now: rebase on main'],
+  'land/x-land-conflict': ['Now: Claude fixes what stopped the landing (try 1 of 3)', 'The plugin runs the landing again once Claude rests', 'Rebase on main: it stopped', 'src/receipt/print.ts'],
+  'land/x-landing': ['Now: run the whole check', 'types: 0 errors (31 s)', 'unit tests: 412 passed, 3 running', 'What is left'],
+  'land/x-land-check-failed': ['Now: Claude fixes what stopped the landing (try 2 of 3)', 'Run the whole check: it stopped', 'exit 1', '1 failed, 414 passed'],
+  'land/x-land-ff': ['Now: fast-forward main'],
+  'land/x-land-landed': ['Now: landed on main', 'Landed on main: kit 9e1d0b2'],
+  'land/land-stopped': ['Now: it stopped after 3 tries', 'Land again', 'Rebase on main: it stopped'],
+  'land/x-land-held': ['Now: stopped on purpose', 'you paused it until the receipt printer firmware ships', 'It lands again once the hold ends'],
+  'land/waiting-review': ['Pull requests'],
+};
+/** The widths the task's page is drawn at: the desk and the phone. */
+const PAGE_KINDS = ['desktop', 'phone'];
+/** The widths whose task page was captured with a word typed in the box that tells the session. */
+const toldAt = new Set();
+
+/** A context of the kind, its reads answered as `route` sets, with one page ready; closed once `draw` ends. */
+async function withPage(kind, route, draw) {
+  const ctx = await context(kind);
+  if (route) await route(ctx);
+  const page = await newPage(ctx);
+  await draw(page);
+  await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+  await ctx.close();
+}
+
+/** Shows a surface whose list read the stub holds: the capture waits until that read is asked. */
+async function showHeld(page, kind, id, threadId, read) {
+  const asked = page.waitForRequest(new RegExp(`rpc/${read}`), { timeout: DRAW_MS }).catch(() => null);
+  await show(page, kind, id, threadId);
+  await asked;
+}
+
+/**
+ * The chief's message with the status lines bb draws in it: ::on-you, a ::task line for each open seed and one closed
+ * seed, one with the question it answered, and references that draw no task (a thread with no task, text that is no
+ * thread, a question id that is none). Prose paragraphs sit between them as bb draws them (a p with mb-2 last:mb-0,
+ * the directives in a paragraph's place with no spacing of their own), and the task lines run back to back.
+ */
+function chiefMessage() {
+  const open = Object.keys(host.seeds).filter((name) => !host.seeds[name].archive);
+  const closed = Object.keys(host.seeds).filter((name) => host.seeds[name].archive).slice(0, 1);
+  const asked = open.find((name) => (host.seeds[name].task.decisions ?? []).some((each) => each.status === 'answered'));
+  const answered = asked ? host.seeds[asked].task.decisions.find((each) => each.status === 'answered') : null;
+  return [
+    { prose: 'Here is what waits on you.' },
+    { id: 'on-you', attributes: {} },
+    { prose: 'The tasks that moved since your last look:' },
+    ...[...open, ...closed].map((name) => ({ id: 'task', attributes: { id: THREADS[name] } })),
+    { prose: 'One question you answered earlier:' },
+    ...(answered ? [{ id: 'task', attributes: { id: THREADS[asked], decision: answered.id } }] : []),
+    { prose: 'References that draw no task:' },
+    { id: 'task', attributes: { id: 'thr_notask' } },
+    { id: 'task', attributes: { id: 'not a thread' } },
+    { id: 'task', attributes: { id: THREADS[open[0]], decision: 'not an id!' } },
+    { prose: 'Tell me which one to move first.' },
+  ];
+}
+
+/** The status lines of the chief's message that still read their task once it is drawn: each must draw a state. */
+async function unreadLines(page, kind) {
+  const unread = await page.locator('#frame').getByText(/^Reading (the task|what waits on you)…$/).count();
+  if (unread > 0) failures.push(`still loading: ${kind}/message--chief: ${unread} status lines still read their task`);
+}
+
+/** The chief pane: its queue, each Next, Decided for you; the states the seed does not hold; the read states. */
+async function chief() {
+  await Promise.all(['desktop', 'phone'].map((kind) => withPage(kind, null, async (page) => {
+    await show(page, 'tab', 'chief', CHIEF);
+    await shoot(page, kind, 'chief', 'on-you-1');
+    await shootScrolled(page, kind, 'chief', 'on-you-1');
+    for (let i = 0; i < 5; i++) {
+      const next = page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]');
+      if (!(await next.count())) break;
+      await next.first().click();
+      await shoot(page, kind, 'chief', `on-you-next-${i + 1}`);
+    }
+    const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'));
+    if (answer) failures.push(`${answer} (${kind})`);
+    const decided = page.locator('[role="radiogroup"][aria-label="View"] button').nth(1);
+    if (await decided.count()) { await decided.click(); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
+    await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
+    await shoot(page, kind, 'chief', 'message');
+    await unreadLines(page, kind);
+    await shootFull(page, kind, 'chief', 'message');
+  })));
+  // The chief's message in light mode, at both widths: its status lines sit on bb's light theme too.
+  await Promise.all(['light', 'light-phone'].map((kind) => withPage(kind, null, async (page) => {
+    await show(page, 'tab', 'chief', CHIEF);
+    await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
+    await shoot(page, kind, 'chief', 'message');
+    await unreadLines(page, kind);
+  })));
+  await Promise.all(['desktop', 'phone', 'light', 'light-phone'].map(async (kind) => {
+    for (const state of chiefStateList(kind)) {
+      await guarded(failures, `${kind}/${state.name}--chief`, () => withPage(kind, (ctx) => (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, THREADS, failures)), async (page) => {
+        const held = state.read === 'loading' ? 'tasks_all' : null;
+        if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
+        if (state.gos) return shootGos(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`));
+        if (state.acts) return shootActs(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`));
+        if (!state.records) return shoot(page, kind, 'chief', state.name, 'seen', held);
+        await drawn(page);
+        await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="View"] button').nth(1).click();
+        await shoot(page, kind, 'chief', state.name);
+        const back = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: /^Take it back/ }).first();
+        if (!(await back.count())) return failures.push(`no capture: ${kind}/${state.name}-failed--chief: no Take it back on the pane`);
+        const refused = page.waitForResponse(/rpc\/chief_overrule/, { timeout: DRAW_MS }).catch(() => null);
+        await back.click(); await refused;
+        await shoot(page, kind, 'chief', `${state.name}-failed`);
+      }));
+    }
+  }));
+  // The read states at desk width and on a phone; the light passes drew theirs above.
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty'].map((how) => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+    const held = how === 'loading' ? 'tasks_all' : null;
+    if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
+    await shoot(page, kind, 'chief', `state-${how}`, 'seen', held);
+  }))));
+}
+
+/** The room the plugin refuses a task's name by (nameRefusal): the gallery measures it, and fails when the file differs. */
+const NAME_ROOM_FILE = path.join(pluginDir, 'domains/tasks/name-room.json');
+/** Room is kept to 1/100 px, rounded down, so a name the file lets through always fits the measured room. */
+const ROOM_STEP = 100;
+
+/**
+ * The room a task row gives its name at each width the sidebar is drawn at: the narrowest on the list, an indented
+ * row's, and the text's size there. A room that differs from name-room.json is written to it, and the run
+ * fails until the file is committed: the refusal and the rows it guards then hold the same room.
+ */
+function checkNameRoom(measured) {
+  const rooms = Object.values(measured).sort((a, b) => b.width - a.width);
+  const json = `${JSON.stringify(rooms, null, 2)}\n`;
+  const held = fs.existsSync(NAME_ROOM_FILE) ? fs.readFileSync(NAME_ROOM_FILE, 'utf8') : null;
+  if (held === json) return;
+  fs.writeFileSync(NAME_ROOM_FILE, json);
+  failures.push(`name room: the sidebar gives a task's name other room than ${path.relative(pluginDir, NAME_ROOM_FILE)} holds, so visor_begin refuses by the wrong measure. The run wrote what it measured: commit it.`);
+}
+
+/**
+ * bb's sidebar widths on a desk, as its drag clamps them (bb's app bundle: bb.sidebar.width, from 240 to 460, 320 at
+ * first), and what its 48 px rail and 1 px seam take of each: the list is drawn at the narrowest and the widest too.
+ */
+const SIDEBAR_WIDTHS = [240, 460];
+const SIDEBAR_DEFAULT = 320;
+const SIDEBAR_RAIL = 49;
+/** The cut check's word for a task's name that does not show whole. */
+const NAME_WHOLE = 'on a name that shows whole';
+
+/** The sidebar's task list, as seen and in full, and its Done group, at 1440, 700 and 390 wide, and on a desk at bb's narrowest and widest sidebar; and its read states. */
+async function sidebar() {
+  const rooms = {};
+  await Promise.all(['desktop', 'mid', 'phone'].map((kind) => withPage(kind, null, async (page) => {
+    await show(page, 'list', 'tasks');
+    // Measured once the list is drawn, which the capture waits for.
+    await shoot(page, kind, 'sidebar', 'list');
+    // A name's room runs from its start to its line's end, less the stage bar at its narrowest and the gap before it:
+    // the bar narrows before the name is cut.
+    const names = await page.$$eval('[data-row-name]', (els) => els.map((el) => {
+      const line = el.parentElement;
+      const bar = line.querySelector('[data-row-track]');
+      const taken = bar ? parseFloat(getComputedStyle(line).columnGap) + parseFloat(getComputedStyle(bar).minWidth) : 0;
+      return { room: line.getBoundingClientRect().right - el.getBoundingClientRect().left - taken, px: parseFloat(getComputedStyle(el).fontSize) };
+    }));
+    if (names.length === 0) failures.push(`name room: the sidebar draws no task row at ${kind}, so the room of a name was not measured`);
+    else {
+      const least = names.reduce((a, b) => (b.room < a.room ? b : a));
+      rooms[kind] = { width: VIEWPORTS[kind].viewport.width, px: least.px, room: Math.floor(least.room * ROOM_STEP) / ROOM_STEP };
+    }
+    if (kind === 'desktop') {
+      for (const width of SIDEBAR_WIDTHS) {
+        await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, width - SIDEBAR_RAIL);
+        await shoot(page, kind, 'sidebar', `list-${width}`);
+        // A task's name shows whole at bb's first sidebar width, the room visor_begin holds it to: a narrower one cuts it.
+        const shot = captures.at(-1);
+        if (shot?.name === `list-${width}`) shot.read.cut = shot.read.cut.filter((cut) => cut.where !== NAME_WHOLE);
+      }
+      await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, SIDEBAR_DEFAULT - SIDEBAR_RAIL);
+    }
+    await shootFull(page, kind, 'sidebar', 'list');
+    if (await showDone(page)) await shoot(page, kind, 'sidebar', 'done');
+    else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
+  })));
+  // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+    const held = how === 'loading' ? 'tasks_all' : null;
+    if (held) await showHeld(page, 'list', 'tasks', null, held); else await show(page, 'list', 'tasks');
+    await shoot(page, kind, 'sidebar', `state-${how}`, 'seen', held);
+  }))));
+  if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
+}
+
+/**
+ * A page (overview, reviews, messages, decisions): on the host's reads, on the fixtures (in light too), failed, empty, and while its list
+ * read is held.
+ */
+async function navPage(p) {
+  // The Messages page is also drawn mid, at 700 px, where its two panes give way to one.
+  await Promise.all((p === 'messages' ? [...KINDS, 'mid'] : KINDS).map(async (kind) => {
+    if (kind !== 'light') {
+      await withPage(kind, null, async (page) => {
+        await show(page, 'page', p);
+        await shoot(page, kind, p, 'page');
+        await shootFull(page, kind, p, 'page');
+      });
+    }
+    await withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), p === 'overview' ? withPhases(ctx, failures) : null]), async (page) => {
+      await show(page, 'page', p);
+      await shoot(page, kind, p, 'many');
+      // Before the full capture, which opens every fold, the top card's press among them.
+      if (p === 'overview' && kind !== 'light') {
+        const why = await unfoldTop(page, () => shoot(page, kind, p, 'top-open'), () => drawn(page));
+        if (why) failures.push(`${why} (${kind})`);
+        for (const [file, title] of Object.entries(LOWER_TILES)) {
+          const lower = await scrollToTile(page, title, () => shoot(page, kind, p, file), () => drawn(page));
+          if (lower) failures.push(`${lower} (${kind})`);
+        }
+      }
+      await shootFull(page, kind, p, 'many');
+    });
+    // The people list's add: a search of the workspace typed, one colleague chosen, the field for their role shown.
+    if (p === 'messages') {
+      const W = '[data-bb-plugin="visor"]';
+      /** Press the first of the plugin's buttons that holds text, once it draws; false when it never does. */
+      const press = async (page, text) => {
+        const button = page.locator(`${W} button`).filter({ hasText: text }).first();
+        await button.waitFor({ timeout: DRAW_MS }).catch(() => {});
+        if (!(await button.count())) return false;
+        await button.click(); await page.waitForTimeout(300);
+        return true;
+      };
+      // The people list, and a colleague found in the workspace to add, with the field for their role.
+      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+        await show(page, 'page', p);
+        if (!(await press(page, /^People/))) return failures.push(`no capture: ${kind}/people--messages.png: the page offers no People view`);
+        await shoot(page, kind, p, 'people');
+        if (!(await press(page, 'Add someone from Slack'))) return failures.push(`no capture: ${kind}/add--messages.png: the People view offers no add`);
+        await page.locator(`${W} input[aria-label="A colleague\'s name"]`).fill('ma');
+        await shoot(page, kind, p, 'add-search');
+        if (!(await press(page, 'Marc-Antoine'))) return failures.push(`no capture: ${kind}/add--messages.png: the search shows no match`);
+        await shoot(page, kind, p, 'add');
+      });
+      // Alex's DM opened from the list, whole, each routed post labelled: the move list of a label, a thread folded
+      // open, Add pressed on its stranger, and a new message typed.
+      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+        await show(page, 'page', p);
+        if (!(await press(page, 'Alex Tran'))) return failures.push(`no capture: ${kind}/opened--messages.png: the list shows no conversation to open`);
+        await shoot(page, kind, p, 'opened');
+        const label = page.locator(`${W} button[aria-label^="Went to: SHOP-44"]`).nth(1);
+        await label.waitFor({ timeout: DRAW_MS }).catch(() => {});
+        if (!(await label.count())) return failures.push(`no capture: ${kind}/move--messages.png: no post of the conversation is labelled with its task`);
+        await label.click(); await page.waitForTimeout(300);
+        if (!(await page.locator(`${W} button`).filter({ hasText: /^No task$/ }).count())) failures.push(`move list: ${kind}/move--messages.png offers no "No task"`);
+        await shoot(page, kind, p, 'move');
+        await label.click(); await page.waitForTimeout(300);
+        if (!(await press(page, '2 replies'))) return failures.push(`no capture: ${kind}/thread--messages.png: the conversation folds no thread`);
+        await shoot(page, kind, p, 'thread');
+        await press(page, 'Fold the 2 replies');
+        if (!(await press(page, '+ Add to people'))) return failures.push(`no capture: ${kind}/stranger--messages.png: the conversation offers no Add for its stranger`);
+        await shoot(page, kind, p, 'stranger');
+        // A message typed says where Send posts it, and one press sends it: the composer empties.
+        const typed = page.locator(`${W} textarea[aria-label="Your message in the conversation"]`);
+        await typed.fill('Thursday works for the two pilot stores.');
+        await shoot(page, kind, p, 'reply-typed');
+        // Send is an icon: its name is its label, never text.
+        await page.locator(`${W} button[aria-label="Send"]`).click();
+        await page.waitForTimeout(300);
+        if ((await typed.inputValue()) !== '') failures.push(`one press: ${kind}/reply-sent--messages.png keeps the message after one press of Send`);
+        await shoot(page, kind, p, 'reply-sent');
+      });
+      // A channel opened: only the posts that reached the user, each with where it went.
+      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+        await show(page, 'page', p);
+        if (!(await press(page, 'Hannah'))) return failures.push(`no capture: ${kind}/channel--messages.png: the list shows no channel to open`);
+        await page.locator(`${W} button[aria-label^="Went to:"]`).first().waitFor({ timeout: DRAW_MS }).catch(() => {});
+        await shoot(page, kind, p, 'channel');
+      });
+      // A new message: a colleague found for To, and a message typed, which says where Send posts it.
+      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+        await show(page, 'page', p);
+        const open = page.locator(`${W} button[aria-label="New message"]`);
+        await open.waitFor({ timeout: DRAW_MS }).catch(() => {});
+        if (!(await open.count())) return failures.push(`no capture: ${kind}/dm-typed--messages.png: the page offers no New message`);
+        await open.click();
+        await page.locator(`${W} input[aria-label="A colleague\'s name"]`).fill('ma');
+        await shoot(page, kind, p, 'to');
+        await press(page, 'Marc-Antoine');
+        await page.locator(`${W} textarea[aria-label="Your message"]`).fill('Lunch Thursday?');
+        await shoot(page, kind, p, 'dm-typed');
+      });
+      // A task's Messages tab reads Slack through the plugin, which has no link here: its reads answer with fixtures.
+      const tabReads = (ctx) => Promise.all([
+        ctx.route(/rpc\/slack_thread/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: threadFixture() }) })),
+        ctx.route(/rpc\/slack_task_conversation/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: taskTalkFixture() }) })),
+      ]);
+      // A task's Messages tab: a conversation opened, only the task's posts, each under the posts before it, greyed.
+      await withPage(kind, tabReads, async (page) => {
+        await show(page, 'tab', 'messages', threadOf('x-message-sent'));
+        if (!(await press(page, 'Marie'))) return failures.push(`no capture: ${kind}/conversation--messages-tab.png: the tab lists no conversation`);
+        const link = page.locator(`${W} button`).filter({ hasText: 'Open the whole conversation' }).first();
+        await link.waitFor({ timeout: DRAW_MS }).catch(() => {});
+        if (!(await link.count())) failures.push(`whole conversation: ${kind}/conversation--messages-tab.png offers no press to the whole conversation`);
+        if (!(await page.locator(`${W} ul[aria-label="The posts before it"]`).count())) failures.push(`context: ${kind}/conversation--messages-tab.png draws no posts before the task's post`);
+        await shoot(page, kind, 'messages-tab', 'conversation');
+      });
+      // A task's Messages tab: the session's draft opened in the conversation it answers, read from Slack.
+      await withPage(kind, tabReads, async (page) => {
+        await show(page, 'tab', 'messages', threadOf('message'));
+        if (!(await press(page, 'Draft to'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the tab shows no draft`);
+        await page.locator(`${W} textarea[aria-label="The message"]`).waitFor({ timeout: DRAW_MS }).catch(() => {});
+        await shoot(page, kind, 'messages-tab', 'draft-open');
+        // A pane that narrows after it drew wraps its text again: every note field must still show all it holds, up to
+        // its own max-height, past which it scrolls by design. 360 px is a phone's narrowest width; 400 ms lets the
+        // resize observers run and the layout settle, as the other presses here wait 300.
+        const NARROWED = 360;
+        const SETTLE_MS = 400;
+        /** Each note field with text, and whether it hides part of it below its own max-height. */
+        const notesCut = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] textarea')]
+          .filter((field) => field.value)
+          .map((field) => ({ label: field.getAttribute('aria-label'), cut: field.offsetHeight < parseFloat(getComputedStyle(field).maxHeight) && field.scrollHeight > field.clientHeight + 1 })));
+        for (const when of ['as drawn', `narrowed to ${NARROWED} px`]) {
+          if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await page.waitForTimeout(SETTLE_MS); }
+          const notes = await notesCut();
+          // Nothing measured is a failure: the check never passes on a draft that did not draw.
+          if (notes.length === 0) failures.push(`note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
+          const cut = notes.filter((note) => note.cut).map((note) => note.label);
+          if (cut.length > 0) failures.push(`note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
+        }
+      });
+    }
+  }));
+  await Promise.all(['desktop', 'phone'].map(async (kind) => {
+    for (const how of ['failed', 'empty']) {
+      await withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+        await show(page, 'page', p);
+        await shoot(page, kind, p, `state-${how}`);
+        if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) failures.push(`read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
+      });
+    }
+    // The loading capture holds the page's own list read until the capture is taken, and answers every other read.
+    let release; const shot = new Promise((r) => (release = r));
+    await withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${PAGE_READ[p]}`), async (route) => { await shot; return route.continue().catch(() => {}); }), async (page) => {
+      await showHeld(page, 'page', p, null, PAGE_READ[p]);
+      await shoot(page, kind, p, 'state-loading', 'seen', PAGE_READ[p]);
+      release();
+    });
+  }));
+}
+
+/** Presses each two-press act once and measures every control in the plugin's regions before and after. */
+async function firstPresses(surfaces) {
+  await withPage('desktop', null, async (page) => {
+    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane))) {
+      const at = `${act.seed} ${act.pane} ${act.label}`;
+      await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+      if (await drawn(page)) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
+      if (act.pick) {
+        const option = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: act.pick }).first();
+        if (!(await option.count())) { moves.push({ at, problem: 'the option to pick is not on the pane' }); continue; }
+        await option.click(); await page.waitForTimeout(300);
+      }
+      const button = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: act.label }).first();
+      if (!(await button.count())) { moves.push({ at, problem: 'the control is not on the pane' }); continue; }
+      moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
+    }
+  });
+  if (!surfaces.includes('reviews')) return;
+  for (const kind of ['desktop', 'phone']) {
+    for (const act of PAGE_PRESS) {
+      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+        const at = `reviews page ${kind} ${act.label}`;
+        await show(page, 'page', 'reviews');
+        if (await drawn(page)) return moves.push({ at, problem: 'the Reviews page did not draw' });
+        const button = page.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
+        if (!(await button.count())) return moves.push({ at, problem: 'the control is not on the page' });
+        moves.push(await measurePress(page, button, at, OUT, `press-${act.file}-${kind}.png`));
+      });
+    }
+  }
+}
+
+/** Each decide bar of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */
+async function pendingPresses(surfaces) {
+  for (const kind of ['desktop', 'phone']) {
+    for (const act of PENDING.filter((a) => surfaces.includes(a.pane))) {
+      // The decide read is held while the captures run, then refused: answered, it would decide the seed for every capture after.
+      let release; const held = new Promise((r) => (release = r));
+      await withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${act.rpc}`), async (route) => { await held; return route.abort().catch(() => {}); }), async (page) => {
+        await guarded(failures, `${kind}/${act.seed}--${act.pane}--pending`, async () => {
+          await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+          if (await drawn(page)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the pane did not draw`);
+          const button = page.locator('[data-bb-plugin="visor"] button:visible').filter({ hasText: act.label }).first();
+          await button.scrollIntoViewIfNeeded();
+          await button.click();
+          if (!(await button.getByText('Confirm', { exact: true }).isVisible())) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--armed: the first press did not arm`);
+          await shoot(page, kind, act.pane, act.seed, 'armed');
+          const asked = page.waitForRequest(new RegExp(`${RPC}${act.rpc}`), { timeout: DRAW_MS }).catch(() => null);
+          await button.click();
+          if (!(await asked)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the second press asked no ${act.rpc}`);
+          await shoot(page, kind, act.pane, act.seed, 'pending', act.rpc);
+        });
+        release();
+      });
+    }
+  }
+}
+
+/**
+ * Each show press of SHOWING at desk width and in bb Desktop's narrow window (a phone has no Show): pressed and held
+ * recording, its start held, then pressed again held sending, the show ended sent and its send held. Each held read is
+ * refused after.
+ */
+async function showingPresses(surfaces) {
+  const answer = (result) => (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
+  for (const kind of ['desktop', 'mid']) {
+    for (const act of SHOWING.filter((a) => surfaces.includes(a.pane) && a.seed in host.seeds)) {
+      for (const phase of ['recording', 'sending']) {
+        const variant = `${act.file}${phase === 'sending' ? '-sending' : ''}`;
+        const at = `${kind}/${act.seed}--${act.pane}--${variant}`;
+        const held = phase === 'recording' ? 'show_start' : act.send;
+        let release; const holding = new Promise((r) => (release = r));
+        await withPage(kind, async (ctx) => {
+          if (phase === 'sending') {
+            await ctx.route(new RegExp(`${RPC}show_start`), answer({ showId: 'gallery' }));
+            await ctx.route(new RegExp(`${RPC}show_wait`), answer({ result: { status: 'sent' } }));
+          }
+          await ctx.route(new RegExp(`${RPC}${held}`), async (route) => { await holding; return route.abort().catch(() => {}); });
+        }, async (page) => {
+          await guarded(failures, at, async () => {
+            await show(page, act.kind, PANES[act.pane], threadOf(act.seed));
+            if (await drawn(page)) return failures.push(`no capture: ${at}: the ${act.pane} ${act.kind} did not draw`);
+            const button = page.locator('[data-bb-plugin="visor"] button[title^="Show what to change"]:visible').first();
+            if (!(await button.count())) return failures.push(`no capture: ${at}: no show press`);
+            await button.scrollIntoViewIfNeeded();
+            const asked = page.waitForRequest(new RegExp(`${RPC}${held}`), { timeout: DRAW_MS }).catch(() => null);
+            await button.click();
+            if (!(await asked)) return failures.push(`no capture: ${at}: the press asked no ${held}`);
+            await shoot(page, kind, act.pane, act.seed, variant, held);
+          });
+          release();
+        });
+      }
+    }
+  }
+}
+
+/** The popup Defer's Pick a date opens, over the app, at desk width and on a phone. */
+async function deferDialog() {
+  for (const kind of ['desktop', 'phone']) {
+    await withPage(kind, null, async (page) => {
+      await guarded(failures, `${kind}/defer-date--sidebar`, async () => {
+        await show(page, 'overlay', 'defer-date');
+        await page.evaluate((threadId) => window.pickDate(threadId), threadOf('built'));
+        await shoot(page, kind, 'sidebar', 'defer-date');
+      });
+    });
+  }
+}
+
+/** Types a note in each decide bar: its primary press must turn off. */
+async function notesTyped(surfaces) {
+  await withPage('desktop', null, async (page) => {
+    for (const act of NOTE_TYPED.filter((a) => surfaces.includes(a.pane))) {
+      await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+      if (await drawn(page)) { failures.push(`note typed: ${act.seed} ${act.pane}: the pane did not draw`); continue; }
+      const failure = await typeNote(page, act, () => page.locator('#frame').screenshot({ path: path.join(OUT, `note-${act.seed}.png`) }));
+      if (failure) failures.push(failure);
+    }
+  });
+}
+
+/**
+ * A task's tab draws even while a later read of the task lags. Once the task's list drew, each read of the task waits
+ * 6 s; the Land tab is read 2 s after it shows.
+ */
+async function tabWhileReadLags() {
+  let lag = false;
+  await withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
+    if (lag) await new Promise((r) => setTimeout(r, 6000));
+    return route.continue().catch(() => {});
+  }), async (page) => {
+    await show(page, 'tab', 'task', threadOf('pulls')); await drawn(page);
+    lag = true;
+    await show(page, 'tab', 'land', threadOf('pulls'));
+    await page.waitForTimeout(2000);
+    const file = 'desktop/read-lags--land.png';
+    await page.locator('#frame').screenshot({ path: path.join(OUT, file) });
+    const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
+    if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
+  });
+}
+
+const spent = {};
+// A surface that throws is named in the report as 'crashed', and the surfaces after it still run.
+const timed = async (surface, draw) => { const at = Date.now(); const count = await guarded(failures, surface, draw); spent[surface] = { ms: Date.now() - at, seeds: count ?? '' }; };
+const visible = await visiblePanes();
+for (const surface of wanted) {
+  if (surface in PANES) await timed(surface, () => panes(surface, visible));
+  else if (surface === 'chief') await timed(surface, chief);
+  else if (surface === 'sidebar') { await timed(surface, sidebar); await timed('defer dialog', deferDialog); }
+  else await timed(surface, () => navPage(surface));
+}
+await timed('first presses', () => firstPresses(wanted));
+await timed('notes typed', () => notesTyped(wanted));
+await timed('pending presses', () => pendingPresses(wanted));
+await timed('show presses', () => showingPresses(wanted));
+if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
+await closeBrowser(browser);
+server.close();
+await host.dispose();
+captures.sort((a, b) => a.file.localeCompare(b.file));
+
+const ofSeeds = (count) => Object.fromEntries(Object.entries(host.seeds).map(([name, seed]) => [name, count(seed.task)]));
+const intentPictures = Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures]));
+failures.push(...findings(captures, moves, { steps: ofSeeds((task) => task.steps?.length ?? 0), pictures: ofSeeds((task) => task.built?.body.media.length ?? 0), intentPictures }));
+if (captures.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
+const seconds = (ms) => (ms / 1000).toFixed(1);
+const over = captures.filter((c) => c.read.words > BUDGET[c.surface]);
+writeReport(OUT, captures, moves, failures, [
+  ...(over.length ? ['## Over the word budget', '', ...over.map((c) => `- ${c.name} on ${c.surface}: ${c.read.words} words open, over ${BUDGET[c.surface]} (${c.file})`), ''] : []),
+  '## Time per surface',
+  '',
+  `Build and fixture host: ${seconds(built - started)} s. In all: ${seconds(Date.now() - started)} s.`,
+  '',
+  '| surface | seeds | captures | seconds |',
+  '|---|---|---|---|',
+  ...Object.entries(spent).map(([surface, { ms, seeds }]) => `| ${surface} | ${seeds} | ${captures.filter((c) => c.surface === surface).length} | ${seconds(ms)} |`),
+]);
+process.exit(failures.length ? 1 : 0);

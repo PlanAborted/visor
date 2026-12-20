@@ -1,0 +1,134 @@
+// The fast path's fixture host: the visor plugin's own server (server.ts) on the SDK's fake host, every seed of
+// seed/seeds.py set through the plugin's `bb visor set`, which parses it with the plugin's taskSchema, its decision
+// records imported through `bb visor record-import`, the chief's own (which that import refuses) set where the plugin
+// reads records kept before its database, and a chief thread kept where the plugin keeps it. So the panes
+// read tasks the plugin itself made, with no practice bb, no thread and no model turn.
+//
+// It runs in a Node started with the plugin's TypeScript resolver: node --import <plugin>/test/support/ts-resolve.mjs.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const CREATED = Date.UTC(2026, 0, 1);
+
+/** A seed's thread id: thr_ and its name's letters and digits (seeds.py names stay distinct that way). */
+export const threadOf = (name) => `thr_${name.replace(/[^a-z0-9]/g, '')}`;
+/** The chief's thread: no seed is named chief. */
+export const CHIEF = threadOf('chief');
+
+/** A seed's task, with the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title. */
+function waiting(seed, seeds) {
+  const { waits, task } = seed;
+  if (!waits) return task;
+  const other = seeds[waits.on];
+  const waitsOnName = other.task.keys?.join(', ') || other.title;
+  return { ...task, steps: task.steps.map((step, index) => (index + 1 === waits.step ? { ...step, waitsOn: threadOf(waits.on), waitsOnName } : step)) };
+}
+
+/** A seed's project id: proj_ and its project's name. */
+const projectOf = (name) => `proj_${name.replace(/[^a-z0-9]/g, '')}`;
+
+/** A thread as bb's sidebar lists it: read, with no work in the background, at rest or, when working, running a turn. */
+function listed(id, title, projectId, working) {
+  const status = working ? 'active' : 'idle';
+  return {
+    id, projectId, title, titleFallback: null, displayTitle: title, parentThreadId: null, lifecycleOwnerThreadId: null,
+    parentNotifications: 'auto', sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null, providerId: 'acp-stub',
+    status, runtimeStatus: status, queuedWork: 'none', hasPendingInteraction: false,
+    activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 }, indicator: working ? 'runtime' : 'none', indicatorLabel: working ? 'Thread working' : null,
+    isUnread: false, isPinned: false, pinnedAt: null, pinSortKey: null, isArchived: false, archivedAt: null,
+    href: `/projects/${projectId}/threads/${id}`, isHidden: false, environment: null, host: null,
+    createdAt: CREATED, updatedAt: CREATED, lastReadAt: CREATED, latestAttentionAt: CREATED,
+  };
+}
+
+/**
+ * Starts the plugin on a fake host and sets every seed. Gives back the seeds, each seed's thread by its name, the
+ * projects as bb's sidebar lists them and each thread's project, the threads the sidebar lists (a seed marked archive
+ * is not listed, as bb lists no archived thread; the chief is), the plugin's rpc as bb's server answers it, and
+ * dispose. A seed or record the plugin refuses throws.
+ */
+export async function startFixtureHost(pluginDir) {
+  // UI_GALLERY_SEEDS names a file of seeds and records in seeds.py's shape, kept outside the repo (a real task's record).
+  const given = process.env.UI_GALLERY_SEEDS;
+  const { seeds, records, chiefRecords = [] } = JSON.parse(given ? fs.readFileSync(given, 'utf8') : execFileSync('python3', ['-I', path.join(HERE, '../seed/seeds.py')], { encoding: 'utf8' }));
+  const { createFakePluginHost } = await import(pathToFileURL(path.join(pluginDir, 'node_modules/@get-bb/plugin-sdk/dist/testing/index.js')));
+  const plugin = (await import(pathToFileURL(path.join(pluginDir, 'server.ts')))).default;
+  const names = Object.keys(seeds);
+  const titleOf = { ...Object.fromEntries(names.map((name) => [threadOf(name), seeds[name].title])), [CHIEF]: 'Chief' };
+  // The chief runs in the shop project, as the practice bb's does.
+  const projectIdOf = { ...Object.fromEntries(names.map((name) => [threadOf(name), projectOf(seeds[name].project)])), [CHIEF]: projectOf('shop') };
+  const projects = [...new Set(Object.values(projectIdOf))];
+  const open = [...names.filter((name) => !seeds[name].archive).map(threadOf), CHIEF];
+  // A task's landing is its project's, read from the projects setting by the project's folder: a project lands as
+  // its seeds name it (seeds.py's landing), so a Evaluate tab on one that lands on main reads Accept and land.
+  const folderOf = (projectId) => `/practice/${projectId.slice('proj_'.length)}`;
+  const landingOf = Object.fromEntries(names.filter((name) => seeds[name].task.landing).map((name) => [folderOf(projectOf(seeds[name].project)), { landing: seeds[name].task.landing }]));
+  const channels = { mobileEnabled: true, webEnabled: true, desktopEnabled: true };
+  const working = new Set(names.filter((name) => seeds[name].working).map(threadOf));
+  // A seed's stored thread events (a real thread's, as `bb thread log --json` gives them) up to its moment `eventsAt`,
+  // moved to end now: the plugin's host folds them into what Claude does now, as it folds a live thread's.
+  const eventsOf = Object.fromEntries(names.filter((name) => seeds[name].events).map((name) => {
+    const moved = Date.now() - seeds[name].eventsAt;
+    return [threadOf(name), seeds[name].events.filter((event) => event.createdAt <= seeds[name].eventsAt).map((event) => ({ ...event, createdAt: event.createdAt + moved }))];
+  }));
+  const eventsPage = ({ threadId, afterSeq, beforeSeq, order = 'asc', limit = 100 }) => {
+    const kept = (eventsOf[threadId] ?? []).filter((event) => (afterSeq === undefined || event.seq > afterSeq) && (beforeSeq === undefined || event.seq < beforeSeq));
+    return (order === 'desc' ? kept.reverse() : kept).slice(0, limit);
+  };
+  const { bb, harness } = createFakePluginHost({
+    pluginId: 'visor',
+    // Slack on, as on the laptop whose link runs, so Messages draws; the fake host runs no service, so no link opens.
+    settings: { slack: JSON.stringify({ enabled: true, mute: [] }), projects: JSON.stringify(landingOf) },
+    sdk: {
+      threads: {
+        get: async ({ threadId }) => ({ id: threadId, projectId: projectIdOf[threadId], environmentId: null, title: titleOf[threadId] ?? threadId, status: working.has(threadId) ? 'active' : 'idle', archivedAt: open.includes(threadId) ? null : CREATED, parentThreadId: null }),
+        list: async ({ threadIds = open } = {}) => threadIds.filter((id) => open.includes(id)).map((id) => ({ id, archivedAt: null, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } })),
+        update: async () => ({}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+        context: async () => ({ usage: null }),
+        events: { list: async (args) => eventsPage(args) },
+        // Each thread's storage folder, where a Built report's pictures live: the pane draws them from it.
+        storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }),
+      },
+      // bb's read of the providers' usage, as `bb settings usage --json` printed it on 2026-12-15: no window spent.
+      system: { usageLimits: async () => ({ 'claude-code': { status: 'ok', planLabel: 'Team', windows: [{ label: 'Current session', usedPercent: 36, resetsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), kind: 'five-hour' }, { label: 'Weekly limit', usedPercent: 65, resetsAt: new Date(Date.now() + 46 * 3_600_000).toISOString(), kind: 'weekly' }] } }) },
+      projects: { list: async () => projects.map((id) => ({ id, sources: [{ type: 'local_path', hostId: 'host_1', path: folderOf(id) }] })) },
+      // bb's push-notifications settings, which the notifications switch beside Automatic reads and flips.
+      plugins: { getSettings: async () => ({ ok: true, schema: {}, values: channels }), updateSettings: async ({ values }) => (Object.assign(channels, values), { ok: true, schema: {}, values: channels }) },
+    },
+  });
+  await bb.storage.kv.set('chief', { threadId: CHIEF });
+  // The people list the seeds' Slack threads label their authors from (seed/base.py: Marie (PO)).
+  await bb.storage.kv.set('slack:people', [{ id: 'U0MARIE', name: 'Marie', role: 'PO', github: 'marie-dev' }, { id: 'U0SAM', name: 'Sam', role: 'back-end dev' }]);
+  // A DM brought to the chief that no task took: the plugin keeps who wrote last, never its text.
+  const sebAt = ((Date.now() - 5 * 60_000) / 1000).toFixed(6);
+  await bb.storage.kv.set('slack:atChief', { [`D0SAM:${sebAt}`]: { kind: 'im', people: ['Sam (back-end dev)'], last: { author: 'Sam (back-end dev)', text: null, mine: false, ts: sebAt } } });
+  // The chief's decisions, with their reasons, where the plugin reads records kept before its database.
+  await bb.storage.kv.set('records', chiefRecords);
+  await plugin(bb);
+  const run = async (argv, what) => {
+    const ran = await harness.runCli(argv);
+    if (ran.exitCode !== 0) throw new Error(`fixture host: the plugin refuses ${what}: ${ran.stderr}`);
+  };
+  for (const name of names) {
+    await run(['set', threadOf(name), JSON.stringify(waiting(seeds[name], seeds))], `the seed ${name}`);
+    if (seeds[name].priority) await run(['priority', threadOf(name), seeds[name].priority], `the priority of ${name}`);
+  }
+  await run(['record-import', JSON.stringify(records)], 'the decision records');
+  const slotWaits = names
+    .filter((name) => seeds[name].slotWait)
+    .map((name) => ({ threadId: threadOf(name), since: Date.now() - seeds[name].slotWait.minutes * 60_000, holder: seeds[seeds[name].slotWait.holder].title }));
+  return {
+    seeds,
+    projects: projects.map((id) => ({ id, name: id.slice('proj_'.length), isPersonal: false, href: `/projects/${id}`, settingsHref: `/projects/${id}/settings` })),
+    projectOf: (threadId) => projectIdOf[threadId],
+    threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
+    sidebar: open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id))),
+    // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
+    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : harness.callRpc(method, input)),
+    dispose: () => harness.dispose(),
+  };
+}

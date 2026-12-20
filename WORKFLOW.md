@@ -1,0 +1,732 @@
+# The bb workflow
+
+1. You say what you want.
+2. A session finds the intent, plans, builds and proves it.
+3. The chief keeps the tasks moving and brings you only your decisions.
+4. Nothing leaves the laptop without your press or your word.
+
+Each part of the visor plugin (`bb-plugin-visor/`) serves one of these lines, and each of its words
+is defined once, in [GLOSSARY.md](bb-plugin-visor/GLOSSARY.md). Each laptop runs its own bb, with
+its own tasks, chief and decision record: only the plugin's code and the settings profiles travel,
+in this repo, which `bin/install` puts on each laptop and updates (README.md).
+
+This file holds what no code holds: who does what, the path of a task with the code that holds each
+stage, what the plugin cannot close, and what leaves the laptop. A citation names a file and a
+symbol in it, as `domains/decisions/index.ts#runGo`; a symbol after a bare `#` is in the file cited
+last. A path that does not start at `~/` is in `bb-plugin-visor/`. `test/workflow.test.ts` resolves
+each citation on every run.
+The plugin's structure, and where new code goes, are in
+[docs/adr/0001-domain-modules.md](bb-plugin-visor/docs/adr/0001-domain-modules.md).
+
+## Who does what
+
+| Who | Does | Never does |
+|---|---|---|
+| **You** | Ask, agree the intent, approve a heavy plan, answer a question, accept, open, post, merge (`read/asks.ts#AskKind`). An act your typed words name and fix runs on them, with no press (`domains/acts/index.ts#runAsked`) | |
+| **The chief** | Starts, holds and steers tasks, and brings you your decisions (`domains/chief/tools/index.ts#registerTools`). Runs an act your typed words name and fix, with no task (`domains/chief/tools/act.ts#visor_chief_act`), and opens a task's pull request on your words that ask for it (`domains/chief/tools/relay.ts#asksToOpen`) | A task's work; a push, merge, post or Go, or an open your words did not ask for (`domains/chief/tools/relay.ts#visor_chief_relay`; `read/chief.ts#chiefMayNot`) |
+| **A session** | Finds the intent, plans, builds with proof, reports, drafts pull requests and replies (the `visor_` tools, `domains/*/index.ts`) | Open or merge a pull request (`./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge`). Post, comment or move a ticket from its shell: an acli, gh or trelly write waits for the user's Go or runs as an asked act through `visor_act` (`domains/acts/index.ts#visor_act`), but a comment, an attachment, a move, `bb visor describe-card` or `bb visor card-steps` on its task's own card where `createTicket` is set (`./claude/guards/hooks/gate-real-systems.sh#What posts in the name of the user`), and a connector write is refused (`./claude/guards/hooks/gate-rules.sh#A connector write posts in the name of the user`). A push by hand is refused by the run-task skill's word alone (`skills/run-task/SKILL.md`) |
+| **The plugin** | Keeps the records, sets the tier, runs the check, lands, pushes a resting session's commits to its own pull request, closes, sends a session on (`server.ts`, ADR 0001; `domains/pulls/live.ts#pushFixes`) | Decide what no setting of yours covers |
+
+## How a task runs
+
+The run-task skill (`skills/run-task/SKILL.md`) tells a session what to do at each stage, and the files in
+`skills/run-task/stages/` the detail. The plugin enforces each stage in the domain named here.
+You work a task on its page (`app/TaskPage.tsx#TaskPage`): a sidebar row links to it, and a thread view of a task
+sends itself on to it (`app/route.ts#useOpenOnPage`). bb's side panel on the page holds the task's terminals, Info,
+Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
+
+1. **Intent.**
+   - The chief starts a task on your quoted ask, with its kind, and refuses a start with no kind
+     (`domains/chief/tools/start.ts#visor_chief_start`, `#KIND_NEEDED`). Your own `/run-task` names the task with `visor_begin`,
+     and the plugin puts a thread with no parent under the chief (`domains/tasks/index.ts#visor_begin`).
+   - The chief can flag a change task quick when its ask names the exact change in your own projects: it
+     starts at the quick tier, with no grounding or brief (`read/brief.ts#briefRefusal`), and `visor_chief_start`
+     refuses the flag in a work folder (`domains/chief/tools/start.ts#visor_chief_start`).
+   - No task begins in a frozen repo: a folder whose `projects` entry sets `frozen`, which names the live
+     folder (`domains/settings/index.ts#frozenRefusal`). `visor_chief_start` refuses a bb project whose folder lies
+     under it (`domains/chief/tools/start.ts#visor_chief_start`), and `visor_begin` refuses a thread with no task
+     whose main checkout lies under it (`domains/tasks/index.ts#visor_begin`). A plain thread with no task is not stopped.
+   - A task's name fits on one line of the sidebar: `visor_begin` refuses a name wider than the room a row
+     gives it at 1440, 700 or 390 wide, read in bb's font (`domains/tasks/name.ts#createNameCheck`). The fast
+     gallery measures that room on the rows it draws and fails when `name-room.json` holds another
+     (`./ui-gallery/fast.mjs#checkNameRoom`).
+   - A task takes only the tickets its ask (the thread's first message) or the user in its thread names:
+     `visor_begin` refuses any other key, such as one found through a link, and keeps a key the task holds,
+     such as its created card's (`domains/tasks/index.ts#unaskedKeys`, `kernel/said.ts#askWords`). The chief's
+     steer is left out, as it can name a ticket to drop.
+   - In a folder whose `projects` entry sets `takeTicket` (`domains/settings/index.ts#takeTicket`), each
+     ticket a change task names becomes yours and moves to in progress, with no press
+     (`domains/tickets/index.ts#takeTickets`, the host's `host/tickets.ts#ticketTake`). A ticket that still
+     reads to do when the task starts a step, as a task begun before the folder set `takeTicket` leaves it,
+     is taken then (`domains/tickets/index.ts#takeStale`). Which
+     folders set it is each laptop's own profile (`./settings/README.md#this laptop's own profile`).
+   - `visor_begin` answers once the tickets are read: the card's create and the takes run after it, in the
+     background, one run per task at a time (`domains/tickets/index.ts#startTickets`). A take or a read the
+     tracker fails is tried again after 5 s, 30 s and 2 min (`kernel/index.ts#RETRY_MS`). A create is not tried again,
+     as one that timed out may have made the card. What never happens reaches the session and the chief in a
+     notice (`domains/tickets/index.ts#startFailed`). A second `visor_begin` with no keys keeps the task's keys,
+     so it makes no second card.
+   - A tool call waits on a ticket's read for 15 s at most. A key it still needs then is read in the background,
+     and the session is told to call again on the notice that the reads ended (`domains/tickets/index.ts#storedReads`).
+     The task records the wait (`domains/tickets/index.ts#waitOnReads`), so its move reads "Waits on ticket reads"
+     and asks nothing of you or the chief (`read/move.ts#TICKET_READS_WAIT`), and `visor_chief_tasks` lists it in its open
+     waits. A reload of the plugin starts those reads again (`domains/tickets/index.ts#resumeReads`).
+   - In a folder whose `projects` entry sets `createTicket` (`domains/settings/index.ts#createTicket`), on a
+     Trello tracker with a `prefix`, a change task that starts on no ticket gets its card at once, with no press:
+     your standing yes covers this create (`domains/tickets/index.ts#startTickets`). The plugin creates the card in
+     the board's first list, names it `[<prefix>-<number>] <title>`, and makes its key the task's ticket, taken as above where the folder also sets `takeTicket` (`domains/tickets/index.ts#createCard`, the host's `host/tickets.ts#ticketCreate`).
+     The same standing yes lets its session comment on, attach files to and move the task's own card from its
+     shell, with no press: `bb visor own-card` names that card (`domains/tickets/index.ts#ownCards`), and the
+     hook passes these three trelly writes on it alone (`./claude/guards/hooks/gate-real-systems.sh#own_cards`).
+     It also covers the card's description, which the plugin writes from the task's record: what the task builds (the
+     agreed purpose once you agreed the intent), the problem, a bold Done when sentence once you agreed the intent,
+     and the cards it starts after (`read/card.ts#cardTextOf`). The plugin writes it when it creates the card and each
+     time the brief or the intent is written, and `bb visor describe-card <thread>` writes it again by hand. It never
+     writes over a description it did not write (`domains/tickets/index.ts#describeCard`, the host's `host/tickets.ts#ticketDescribe`).
+     It also covers the card's Steps checklist, which mirrors the task's steps one way: one item per step, by its
+     title, ticked when the step is done. The plugin writes it when a plan comes into force and each time a step
+     changes, and `bb visor card-steps <thread>` writes it again by hand. It never adopts a checklist someone else
+     wrote: when the one it wrote is gone, it creates a new Steps (`domains/tickets/index.ts#mirrorSteps`, the host's
+     `host/tickets.ts#ticketChecklist`).
+     It also covers any further card a session files there, such as a spec's build card or a Later card:
+     `bb visor card <thread> --new <title> [--list <list>] [--desc <text>]` creates it in the list named, or the
+     first, names it with its key, and leaves the task's own ticket as it is (`domains/tickets/index.ts#createNewCard`).
+     It also covers the move of the task's own card to the board's done list, named by `done` in the Trello tracker
+     (`model/tickets.ts#trackerSchema`), once the task ended: it landed on main, all its pull requests
+     merged, it changed no repo, it finished as a mechanic task with nothing left, or every step is done (`read/move.ts#hasEnded`).
+     The plugin moves the card at the landing on main, at the merge, at a mechanic task's `visor_finish` with nothing left, and on
+     bb's archive event, which every close sends, so a landed task that stays open still moves it
+     (`domains/tickets/index.ts#finishCards`, the host's `host/tickets.ts#ticketDone`). A card that another open
+     task still works on, and that task has not ended, waits for the last of them to end. The card only moves
+     forward, so a card in a later list stays. A task closed before it ended moves no card. `visor_chief_tasks` lists,
+     as `cardsBehind`, each own card of an open task whose work landed that is not in the done list, so a
+     move that missed shows to the chief (`domains/tickets/index.ts#cardsBehind`). A tracker with no `done`, or a name the board lacks, fails the move: the
+     problem shows on the ticket and reaches the chief as a fault.
+     The act log records each create. A write to another card, an edit, a delete and an archive still wait for your Go.
+     An answer or mechanic task gets no card: it changes no repo, and its question is often about a card that exists.
+   - `visor_begin` hands the session its standing context (`domains/tasks/index.ts#visor_begin`), and the
+     plugin refuses its plan and its steps until it holds the files (`domains/context/index.ts#missingContext`).
+   - Before the brief, in any task, the session records its grounding (`domains/intent/index.ts#visor_ground`):
+     who uses the outcome, the sources it opened for each, how it works today, and what the person at
+     the end of the chain sees today and after. The plugin refuses a source not on the machine, a
+     consumer on the task's own ticket alone, and a ticket linked to the task's, both ways or as its
+     parent (`host/tickets.ts#jiraLinks`), that is neither cited nor dismissed (`read/grounding.ts#groundingRefusal`).
+     In a folder whose project setting lists `figmaEpics`, a task under one of those epics also cites, as a
+     page with a screenshot in its thread's storage, each Figma frame its tickets and their linked tickets
+     link to (`read/figma.ts#figmaRefusal`); every other folder grounds without it.
+   - Where the workspace keeps a `CONTEXT.md` among its standing files, the plugin holds the brief's
+     words to its terms, and refuses a word that looks like code in the brief, the intent and the plan
+     (`read/glossary.ts#wordsRefusal`). Each question of yours names the grounding's facts it rests
+     on (`read/grounding.ts#restsRefusal`), and the Intent tab draws them in the question's fold and the
+     grounding whole (`app/Grounding.tsx#groundingOf`), folded while a question waits.
+   - The session writes the brief once it grounded the task (`domains/intent/index.ts#visor_brief`):
+     what the task is about, in plain words, open on the Intent tab once no question waits (`app/IntentTab.tsx#IntentTab`),
+     under For reference on the Build, Evaluate, Answer and Land tabs (`app/Brief.tsx#briefOf`), and folded after the ask on each card in On you
+     (`app/Brief.tsx#BriefFold`), open there until the intent is settled. The plugin refuses a question
+     until the task has one (`read/brief.ts#briefRefusal`), and the chief reads it to explain the task.
+     Each question of yours shows in plain words with Claude's take first, its answers beside what each changes, the take marked, each mock it shows beside it, and Claude's wording in its fold: a press picks an answer, a field takes details or your own words, and Answer sends them (`app/Intent.tsx#AnswerForm`).
+   - The session records what you mean (`domains/intent/index.ts#visor_intent`). The Intent tab,
+     first in a task's panes, asks the first question you can answer now (`read/interview.ts#currentOf`), and stays open from one question to the next until you agree the intent (`read/workflow.ts#decidedTabs`). A question that rests on an answer Claude has not read yet goes after the others, off until Claude keeps or rewrites it (`read/interview.ts#checkingOf`). On a ticket,
+     each criterion the session restates quotes the ticket's own words, found in its text as read
+     (`host/tickets.ts#adfText`), and a field the rest of the ticket leaves out, while it names its
+     siblings, becomes your question (`domains/intent/criteria.ts#criteriaRefusal`). The Intent tab shows each criterion over
+     its quote (`app/Intent.tsx#CriteriaList`). A step of
+     Claude's is refused while a question is open or the intent waits for your yes
+     (`domains/tasks/rules.ts#stepRefusal`). A steer outside the agreed intent is a change of intent
+     (`./claude/ENGINEERING.md#A steer outside the intent is a change of intent`).
+2. **Plan**, the Build stage's draft. The plugin sets the tier from the stakes and the repos (`read/tier.ts#tierOf`),
+   and a tier only rises (`#raised`). The quick tier is a named change in one repo of your own
+   projects, never a work folder's: it builds at once in the session's context, with no context reset
+   and `verification-skeptic` alone (`#reviewAgents`), and hands over a short
+   Built report that you or the chief accept. At every tier, the report runs the project's
+   `quickCheck` and the landing its whole `check` (`domains/build/index.ts#repoChecks`): for this repo,
+   `bin/check --quick`, the suites its change reaches, then `bin/check`. A project in crunch mode, `crunch` on its
+   folder, set only on your word, runs neither (`domains/build/index.ts#repoChecks`): its land command and its sessions get
+   `BB_CRUNCH=1` (`model/host-contract.ts#CRUNCH_ENV`), so its own commit gate and recheck can skip too, and its
+   main check still runs on each new main commit. The chief's row and `visor_chief_tasks` name each folder in it (`domains/settings/index.ts#crunchFolders`). A task above light builds only on a plan proposed at
+   its tier (`read/tier.ts#planCovers`). The plan waits for you only when it is heavy or holds a
+   decision of yours (`read/asks.ts#planWaits`). A light plan draws a C4 view of the parts it changes, and a medium or heavy plan every view its report draws (`read/plan.ts#planViewsRefusal`). When a plan renames what you or an agent see, one
+   step names every file of the task's repos that holds the old name, or the plan keeps the
+   file with why (`read/plan.ts#sweepRefusal`). Each change the work makes to what a real system
+   holds (a budget, a transfer, a ticket, a deploy) is in the plan's `realSystems`, with the step that proposes
+   it on a Go card or why no step does (`read/plan.ts#realSystemsRefusal`), and the plan's Risk shows each.
+   One with no step joins the Built report's not-done list (`read/plan.ts#realLeftOf`). A step of yours needs you in person and says why: a
+   sign-in the browser lacks, a payment, a signature, a judgement only you give, an outside person,
+   or your hands on a device. A command step, even on a real system, is the session's, with each
+   real-system write on a Go card or, when your words fix it, run as an asked act (`read/plan.ts#inPersonRefusal`). The session proves its own work:
+   a step of yours names no proof, and a step of either owner that rests on your word or your
+   presses is refused (`read/plan.ts#proofOnUserRefusal`). A fault you find after the task is done reopens it. Until
+   its intent is found and its steps are in force, a change task edits no repo: the edit hook asks
+   the plugin (`bb visor edits`, `domains/tasks/index.ts#edits`).
+3. **Build.** A step is done only with proof, one plain line you read on the task page with its raw detail apart (`domains/tasks/rules.ts#stepRefusal`, `read/plain.ts#logProse`). An act your typed words
+   name and fix runs with no card: `visor_act` checks your quote, the hook's class (`gate-real-systems.sh --asked`),
+   and that each value comes from your words, the task's tickets or pull requests, or a read it ran first
+   (`domains/acts/trace.ts#untraced`, `domains/acts/trace.ts#namesAct`), then runs it on the thread's host and reads it
+   back, both logged as outward acts (`domains/acts/index.ts#runAsked`). A one-way act keeps its card. Your Go
+   runs a card's command in the task's bb terminal (`domains/decisions/index.ts#runGo`), and the
+   plugin records its end on the card and tells the session, with its exit code, unless the task is held or closed (`domains/decisions/index.ts#watchGo`).
+   The terminal then waits for your Enter, and your next Go in the thread closes it (`domains/decisions/index.ts#closeFinishedGoes`).
+   While its command runs, no session closes, restarts or types into it (`./claude/guards/hooks/gate-real-systems.sh#def go_running`). A
+   step that waits on another thread wakes when that thread's task lands or closes, or its thread rests
+   (`domains/sessions/index.ts#settleWaiters`), and only through `waitsOn`. A step that waits on one of its
+   task's own tickets reaching a status gives `waitsOnTicket`: the pulls schedule's ticket read, every 30 minutes
+   (`kernel/index.ts#SLOW_READ_CRON`), ends it, also on a task merged and moved on (`domains/pulls/live.ts#follow`). An act that is not a step
+   (the Built report, a landing) is held with `visor_wait` until another task lands, closes or marks
+   one of its steps done (`domains/tasks/index.ts#visor_wait`). Until then the plugin sends the
+   session on with no move: the task reads as waiting (`read/move.ts#movePlaced`). One rule ends both kinds (`read/waits.ts#readWaitEnd`): the
+   plugin reads it when a task's landing, steps or hold is written, a thread rests, closes or is deleted, and
+   once at its start, never on a timer. A closed or deleted target ends every wait, and the
+   session hears whether it landed first. A waiting note that names
+   another task by its thread or its ticket key is refused without it (`domains/tasks/rules.ts#namedTask`).
+   A step never waits on its own task's landing: a step
+   that runs only after it is marked `afterLanding` and last in the plan (`read/plan.ts#planShapeRefusal`),
+   and a wait on the landing is refused (`domains/tasks/rules.ts#LANDING`).
+4. **Evaluate.** The session runs its tier's review agents on its diff (`read/tier.ts#reviewAgents`); `verification-skeptic` also returns the drifts and the internal choices, which you read and never press. A task whose every repo is in crunch mode runs none (`domains/build/index.ts#repoChecks`). The plugin runs the
+   check that the projects setting names for each repo's main checkout (git's, not the thread's bb project folder) on the last commit, as a host job that outlives the host worker, one per worktree and commit (`host/build.ts#checkStart`), and refuses files not committed (`domains/build/index.ts#startChecks`), a met done-when line on a test alone (`read/plan.ts#provenRefusal`), log in the outcome, a done-when proof or an approach line, or no approach (`read/plan.ts#plainRefusal`), a report that drops a rule case it planned (`read/plan.ts#asBuiltRefusal`), a report, at every tier, with no C4 view that marks a part the work changed, with no outline for a changed component, or with no flow between two linked changed parts (`read/plan.ts#viewsRefusal`, `read/plan.ts#DIAGRAM_FLOOR`), a flow that names a part no C4 element or outline unit has (`read/plan.ts#flowRefusal`), a rule case on a done-when line the task lacks (`read/plan.ts#rulesRefusal`), a state the ER field does not hold (`read/plan.ts#statesRefusal`), and a visible report with no picture paired with its before or marked new (`read/plan.ts#pairRefusal`), every such problem in one answer (`read/plan.ts#builtProblems`), as a plan's (`read/plan.ts#planProblems`). What a plan's or a report's own diagrams already say, the plugin fills in before it checks (`read/derive.ts#derived`): a diagram the report leaves out is the plan's as built (`read/derive.ts#derivedBuilt`), a changed link or cross-domain call the flow lacks is a message, a changed field of a closed set with no states gets its values as states, and a rule case that names what it was is changed. A project with no check is refused until its session sets one
+   (`domains/build/index.ts#repoChecks`). The report call answers at once, never after bb's 300 s cut of a tool call
+   (`domains/build/index.ts#checkTaken`): the task keeps the report and its commits while the check runs, the plugin records it once the check passes,
+   and waits on the same job again after a reload of the plugin (`domains/build/index.ts#settle`). The session hears the outcome as a notice, and reads the check's commits, start and outcome
+   in `visor_show` (`domains/tasks/index.ts#visor_show`); the user sees them in the Build tab's Check section (`app/sections.ts#TASK_SECTIONS`), and the Evaluate row of the task's list says the check runs (`read/workflow.ts#workflowOf`).
+5. **Land.** By the project's `landing`.
+   - *pull-request*: one draft per repo ahead of its base (`domains/repos/index.ts#aheadOf`),
+     on the repo's template (`domains/pulls/drafts.ts#visor_propose_pulls`), with a title of at most 72 characters
+     (`model/drafts.ts#pullDraftSchema`). Once the session rests, the plugin pushes what it committed, a rebase too, with a lease on GitHub's head
+     (`domains/pulls/live.ts#pushFixes`, `host/pulls.ts#pushPull`).
+     Once the last one merges, the tickets move and get the QA plan, once
+     (`domains/tickets/index.ts#afterMerge`). A ticket moves only from a status the plugin knows comes
+     before the target, so one moved on by hand stays (`domains/tickets/index.ts#moveTickets`). After that one
+     move, the plugin reads the task's pull requests and tickets no more (`read/move.ts#mergeOver`).
+   - *main*: your Accept lands it. A project's land command may push its own main, never by force. A project whose `landTitle` rule names the squash title's types and
+     length takes that title from the Built report's `landTitle`: the plugin refuses a broken one
+     when the session reports (`read/title.ts#landTitleBreaks`), and the host sets it as git config
+     `branch.<branch>.landTitle` in the worktree before the land command runs (`host/landing.ts#landingHandlers`). A conflict or a failing check goes to the session, three tries
+     at most (`domains/landing/index.ts#landTask`). A landing, the Accept's or a later try, starts only once the session
+     rests with no command of its own running, such as a commit's checks, so it never finds the worktree dirty from a
+     commit still in flight; a background command still running after 45 minutes no longer holds it. A worktree still dirty then stops it (`read/move.ts#awaitsLanding`).
+     A held task, paused, stopped or deferred, starts none, and a hold stops its landing, queued or running, with every
+     command it started (`domains/landing/index.ts#stopForHold`). The stop costs no try, the session is told it was on
+     purpose and to change no code, and the first rest after the resume lands it (`domains/landing/index.ts#endHeld`). The host runs the landing as a job, one at a time
+     per main checkout. When a checkout frees, the job of the task first in the order of priority that waits for
+     it starts, the earlier one at one place, by the places heavy-suite reads (`host/landing.ts#nextTurns`). A job landed by its
+     project's land command takes up to three jobs queued behind it on its checkout, in that order, as a batch: their worktrees go to the command in
+     `BB_LAND_WORKTREES`, each one main then holds ends landed, the first not landed stops, and a later
+     one keeps its own turn (`host/landing.ts#landJob`). The plugin waits on a job for as long as it runs,
+     past the host call's 30-minute cap, with a budget of the repos' timeouts, or the longer one a batch's
+     command has, that counts from the job's turn (`domains/landing/index.ts#watchLanding`). A check or land command runs in a process
+     group of its own: its timeout, or a landing the plugin stops past its budget, ends every process
+     it started, and so frees the heavy-suite slot it holds (`host/run.ts#stopGroup`). A stop waits
+     up to 5 minutes while a git runs in the group, so it does not cut a fast-forward halfway, and a land
+     command a signal ended after its fast-forward reads landed (`host/run.ts#signalWithoutGit`). A job the host
+     lost (a reload of the plugin ends the host worker) reads landed when main holds it, stopped with its
+     output when the command it left failed (`host/landing.ts#leftFailure`), and else runs again on the same try, until the host lost it three times in a row. A reload ends the
+     worker, not its commands: a command writes its output to a file in its worktree's git folder, never a pipe
+     to the worker, and zsh stays its group's leader (`host/landing.ts#landRepos`). A command a signal ended
+     ends once its whole group did, so the next turn never runs beside its cleanup. A job's turn waits while a worktree of its checkout still runs one
+     (`host/landing.ts#untilNoLeftCommand`), and stops it once it runs past the job's timeout. After a
+     restart, the plugin waits on the landing again, and runs again a blocked one whose session rested
+     meanwhile (`domains/landing/index.ts#resumeLanding`). A stop's detail ends with the land command's last 20
+     lines (`kernel/index.ts#lastLines`) and names the file that holds all it printed (`host/landing.ts#outFileOf`). Under Automatic, a stop the session cannot fix wakes the chief
+     and stays the chief's: a session the chief steered on it wakes the chief again when it rests
+     (`domains/chief/wake.ts#wakeAgainOnLanding`), and the chief runs it again
+     (`domains/chief/tools/decide.ts#decideLanding`). A stop on a run the chief started goes to you
+     (`read/move.ts#chiefRunStopped`). With Automatic Off, every such stop goes to you.
+   - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
+     at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
+     how long (`read/landing.ts#landingStages`), until the landing is over: then it lists only the steps left
+     after it. The plugin's own landing runs these, in order (`model/built.ts#LandStage`):
+     the wait for the session to rest, the wait for the repo's turn, rebase, check, the land command, and
+     fast-forward. A job lists only those its repos run (`host/landing.ts#stagesOf`). The host's job records each stage it enters with its time, names the
+     job it waits behind while queued (`host/landing.ts#aheadOf`), and reads the last 10 lines its running command
+     printed, the last one for the row (`host/landing.ts#progressOf`). Each stage that passed keeps its command, what came of it
+     and the last 20 lines its command printed (`host/landing.ts#finish`). On the task page the Land view leads with what the
+     landing does now, and a pressed landing stage, or the one a landing stopped in, shows under it (`app/BuiltTab.tsx#LandOnMain`). It keeps them in a file beside its pid file, so the host worker a reload of
+     the plugin starts reads them back (`host/landing.ts#keptProgress`). The plugin asks it every 5 seconds and writes the task only when
+     something changed (`domains/landing/index.ts#recordProgress`). The wait for the session to rest is the
+     plugin's own (`read/landing.ts#withLandTrail`). A project's land command names its own stages by printing
+     two kinds of line (`model/built.ts#LandMark`): `bb-land-stages: Sync main | Recheck | Push` once at its start, then
+     `bb-land-stage: Recheck` as each starts. The host reads them each second while the command runs
+     (`host/landing.ts#followMarks`), and a command that prints none shows one stage, the land command. A stop
+     shows the try that stopped, marked on the stage it stopped in, and a hold's stop as on purpose
+     (`read/landing.ts#landText`). The next try starts a fresh list. A landing through pull requests lists no stages: each pull
+     request is one row whose line says where it stands, drafted, open with what it waits on, or merged
+     (`read/workflow.ts#workflowOf`); the plugin still records the stage it is in (`read/landing.ts#pullStageOf`).
+     Its waits on the row say how long their stage has run (`read/move.ts#timedText`).
+   - A task that landed, merged or changed no repo first sends its session on to its after-landing steps (`read/move.ts#afterLandingLeft`), and closes once they are done and its session rests (`domains/landing/index.ts#closeFinished`). Close, at the foot of the task's list (`app/ListTab.tsx#ListTab`), closes it at any point, and asks a
+     second press when a worktree still holds work (`domains/tasks/index.ts#closeTask`).
+     bb removes the thread's own worktree once the thread is archived, so files not committed are
+     lost (`domains/repos/index.ts#workLeft`). bb's archive also takes every visible child of the thread, so
+     before a close the plugin moves each child that holds an open task or is in a turn under the chief (a top
+     thread with no chief), and only finished and hidden children close with the task
+     (`domains/tasks/index.ts#releaseLiveChildren`). The chief, not a parent kept open, takes the child: a parent
+     kept open would wait on work it does not own, and the chief already takes every task with no parent. A finished task that work left keeps open stays open, and the
+     chief hears once what each worktree holds (`domains/landing/index.ts#tellLeft`). Each start of the plugin
+     tries again to close every finished task (`domains/landing/index.ts#resumeCutOff`). At an archive, the
+     plugin deletes the REBASE_HEAD that git leaves after a continued rebase from a worktree that holds no work,
+     as bb's teardown refuses a worktree that has one (`domains/repos/index.ts#clearStrayRebase`).
+   - A change the user asks for on an open task that landed on main or changed no repo opens it again: its
+     session quotes their words to `visor_reopen` (`domains/tasks/reopen.ts#reopenRefusal`). A fix of the task's
+     own work within the agreed intent opens it with no words: the session gives its reason, the record keeps it,
+     and each step of the plan revision that follows names a done-when line of the agreed intent
+     (`read/plan.ts#planShapeRefusal`). Whether a step truly serves its line is the session's judgement, read again at the
+     Built report. Its after-landing
+     steps go back to todo (`domains/tasks/reopen.ts#reopened`), and the task builds again until its next Built
+     report, a new version that lands on the user's Accept (`read/move.ts#hasLanded`). A closed task, or one whose
+     pull requests merged, stays as it ended: the chief starts a new task for the change, on the same ticket.
+   - A task that steps back withdraws every ask of a later stage still waiting on you. A step back is the intent asked
+     again, a plan that waits again or was sent back, a Built report or an answer sent back, and a task opened again
+     (`read/withdraw.ts#phaseInHand`). The store applies the rule on every write of the task or its interview
+     (`domains/tasks/store.ts#putTask`, `read/withdraw.ts#withdrawLater`): the plan, the Built report, the answer, the
+     pull request drafts, the replies and each question asked in a later stage read withdrawn, with why, and leave On
+     you and the chief's queue. A question carries the stage it was asked in (`domains/decisions/index.ts#addDecision`).
+     The session hears what was withdrawn, to write it again from the new state (`read/withdraw.ts#writeAgain`). A
+     withdrawn plan is proposed again before any step starts (`domains/tasks/rules.ts#stepRefusal`), and a report,
+     an answer, PR drafts or replies are refused while the task stands back in a stage they do not end
+     (`read/withdraw.ts#laterRefusal`). A Slack message, a push and a merge belong to no stage, and stay.
+
+A move that decides nothing reaches the session from the plugin, once, and never on a held task
+(`domains/sessions/index.ts#sendOn`). A task whose workspace bb could not set up is sent nothing either, as a message
+to it starts a new setup and never a turn: it reads Workspace setup failed with no button, and the plugin's notice tells
+the chief once, with bb's reason (`domains/sessions/index.ts#syncSetup`). bb's own card on the failure comes beside it.
+bb refuses a message to such a task that names a sender thread or the plugin, and lets the user's own words through,
+typed, pressed or passed on by the chief (`read/move.ts#SETUP_REFUSAL`); the chief decides nothing on it
+(`domains/chief/tools/decide.ts#registerDecide`). Once a turn starts on it, its next rest sends it on as before.
+
+A task's turn that the Mac's sleep cut ends with Claude Code's sleep error, which bb's provider-retry declines, as the
+error carries no category. The plugin resumes that turn once, with bb's retry, after the Mac is fully awake: the host
+reads `pmset -g systemstate` and a DarkWake, which lacks Graphics, never counts, and a minute after the wake lets its
+network come up (`model/sleep.ts#awakeWithNetwork`). A held or deferred task waits for its release. bb's own card on
+each failed turn still reaches the chief, and while the resume waits, bb refuses the chief's message to the task and
+lets the user's own words through (`domains/sessions/sleep-cut.ts#SLEEP_CUT_REFUSAL`). A resumed turn that the sleep
+cuts again also brings the chief the plugin's notice, and the plugin resumes it no more
+(`domains/sessions/sleep-cut.ts#createSleepCuts`).
+
+A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
+sidebar draws it in Deferred (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
+wakes no chief (`domains/deferrals/index.ts#isDeferred`). A thread with no task has bb's own notices muted
+meanwhile. At its date, by one timer armed for the earliest date (`domains/deferrals/index.ts#arm`), or at your
+Undefer, it returns and the plugin looks at it once, so what it still waits on notifies then
+(`domains/deferrals/index.ts#bringBack`). A task also returns at the write that changes its phase after you deferred
+it, so a new ask of yours, a build or a landing shows in its group (`read/sidebar.ts#deferralOutgrown`).
+
+Hold in an open task's right-click menu, beside Defer (`app/holds.ts#holdAction`), pauses it as the chief's hold
+does: the chief's thread tells a working session to reach a safe point, and its landing stops
+(`domains/chief/state.ts#pause`). The hold is yours, Automatic or not: it reads Held in your On you, and only your
+word resumes it. Resume in the same menu sends that word.
+
+A task you defer until your word is held: Defer at the foot of its list (`domains/tasks/index.ts#deferTask`), or
+your words to the chief, which `visor_chief_hold` takes with `defer` and your quote (`domains/chief/tools/hold.ts#visor_chief_hold`).
+Its move reads Deferred in place of what waited, a card in its thread included, so it leaves On you
+(`read/move.ts#DEFERRED`), wakes no chief, and `visor_chief_tasks` and `visor_show` give when and your words. The sidebar
+draws it in Deferred once its session rests (`read/sidebar.ts#sidebarGroupsOf`), and its list says when, with Bring
+it back (`read/workflow.ts#workflowOf`). The chief's steer, pause or decision does not end it, Automatic or not, and
+its stop cuts the session's turn and leaves the deferral (`domains/chief/tools/kit.ts#heldRefusal`). Only your own
+message in its thread, your press, or words you wrote the chief since you deferred it, which it passes on, bring it
+back (`domains/chief/tools/kit.ts#saidByUserSince`): a notice or another thread's message does not
+(`kernel/said.ts#userReachedSince`).
+
+Every open task holds a priority: Urgent, Normal or Later, and Normal until someone sets it. The chief sets it
+(`domains/chief/tools/priority.ts#visor_chief_priority`), and you override it at any time from a thread's right-click menu
+(`app/ranks.ts#urgentAction`) or with `bb visor priority`: your latest choice wins. A task another open task waits on (one a step
+or a `visor_wait` waits on, or the fix of a red main) is Urgent while the wait holds, unless you chose its level, and goes
+before its waiters in its level. A stopped or deferred waiter's waits count for nothing (`domains/ranks/index.ts#createRanks`). `visor_chief_start`'s `unblocks` ties that wait on each task it names when the chief starts the fix of a fault they hit. A stopped landing that waits reads as waiting, off your On you, and the plugin runs it again once every fix it waits on landed (`domains/sessions/index.ts#createSessions`); a fix that closes without landing tells the session instead. Within one level, goal fit goes
+first (`read/rank.ts#FIT_BAND`: work that removes a goal's limit, work that serves a goal, work no goal covers, and
+work off a goal), then the task nearer to done, then the older one (`read/rank.ts#rankTasks`). A landed, merged or agreed task holds no priority and no place
+(`domains/ranks/index.ts#createRanks`). The task's list shows Urgent or Later after the tier, and nothing for Normal
+(`app/TaskFacts.tsx#TaskFacts`), and `visor_chief_tasks` shows the rule that set it. From the levels the plugin derives one order of open tasks, and writes each
+task's worktree folders and place in it at load and at each change that can move it: a task's write, the set of open
+tasks, a level and main's health, with no clock (`domains/ranks/index.ts#republish`). The
+heavy-suite slots serve an urgent task's waiter first, then a run an urgent one stopped, then the rest, each by that
+place, a landing first at one place, then in the order they came (`./bin/heavy-suite#placeOf`). When an
+urgent quick or light task's run is first in line for the heavy or the commit slot, the plugin stops a holder that is
+not urgent: it queues again and runs from its start after, the chief hears of it, and a landing's or a check's time
+limit adds back what the stop cost (`domains/ranks/index.ts#yieldSlot`, `host/slots.ts#stoppedMs`). The slots are the heavy slot for suites and a full gallery's draw, the commit slot for
+a project's commit gates, and the gallery slot for a fast gallery's draw, which runs beside the heavy one.
+`visor_chief_tasks` shows each slot's holder and its waiters in that order, by task, each with its minutes
+(`domains/ranks/index.ts#slots`). heavy-suite records the bb thread that started each run, so a run is named by the
+task whose session started it wherever its folder is, else by the task whose folder holds it; a run no task holds is
+named by the title of the thread that started it, or by what it is, such as a gallery draw outside any task
+(`domains/ranks/index.ts#OUTSIDE_NAME`). A task whose run waits for a slot reads `Slot held by <holder>` on its row, with
+the wait's clock, in place of Claude at work (`read/move.ts#SLOT_WAIT`, `domains/ranks/index.ts#readWaits`). A slot
+with a waiter past 5 minutes, or two waiters, wakes the chief once with its holder and each waiter's minutes; a run
+waiting behind its own task's run counts for neither (`domains/ranks/index.ts#tellChief`, `read/slots.ts#SLOT_WAIT_LONG_MS`).
+
+A project can hold a goal for its current phase: its purpose, its measure and its end sign in your words, with the
+date you set them, and what limits it today with the open task that owns that limit (`model/goals.ts#goalSchema`).
+The plugin keeps it as changeable state (`domains/goals/index.ts#createGoals`), never in a lasting doc. The chief sets
+the goal only on your quoted word, and its limit and owner on its own read (`domains/chief/tools/goal.ts#visor_chief_goal`);
+`bb visor goals` prints them. Each task records when it entered each phase (`read/flow.ts#withPhase`), its building
+marked on others while its own record waits on someone else, a review, checks, another task, a ticket or a colleague
+(`read/flow.ts#waitsOnOthers`), and each wait for a heavy-suite slot is logged on its machine
+(`./bin/heavy-suite#WAITS`, `host/flow.ts#slotWaits`). The chief reads per project the time from a task's
+start to its landing over 14 days, as building, waiting on you, waiting on others, waiting on the slot, landing and
+stops (`read/flow.ts#flowOf`, `domains/flow/index.ts#createFlow`).
+
+**What runs on a clock.** Three reads run every 30 minutes, as no event of bb or git carries what they read
+(`kernel/index.ts#SLOW_READ_CRON`): each open task's pull requests and tickets in flight
+(`domains/pulls/live.ts#createLive`), the review requests of the Reviews page (`domains/reviews/index.ts#refresh`),
+and main's health. A review comment or a ticket moved by hand reaches its task up to 30 minutes late; a pane's own
+refresh reads at once. While a read shows a pull request's checks not started or running, the plugin reads that task
+again every 2 minutes, for at most an hour per head commit, so a check that ends reaches its task within 2 minutes
+(`domains/pulls/live.ts#followChecks`, `domains/pulls/live.ts#SETTLE_READ_MS`). Checks that a session recorded as waiting on someone outside
+(`visor_checks_wait`) send it once, past an hour, to check whether the wait cleared and rerun the failed run
+(`domains/pulls/live.ts#outsideRecheck`, `domains/sessions/index.ts#sendOnce`). The slots are read every 20 seconds, as nothing tells the plugin when a
+run starts or stops waiting (`domains/ranks/index.ts#SLOT_READ_MS`). The same read watches each task's background commands and agents
+(`domains/sessions/background.ts#createBackgroundWatch`). bb reports no output, progress or start time of one while it
+runs, so a resting session's background task seen running past 45 minutes sends the session once to read it and stop it
+if it hangs, and one still running 30 minutes after that tells the chief once. Everything else runs on an event: the ranks on a task's write
+(`domains/ranks/index.ts#republish`), the chief's catch-up at the plugin's start and its values on a settings change
+(`domains/chief/index.ts#createChief`), the standing context on a settings change and the host's watch of its files
+(`domains/context/index.ts#createContext`), and a set-aside thread by one timer at its date
+(`domains/deferrals/index.ts#arm`). A host call or the Slack link that the Mac's sleep cuts short logs no failure and
+tells the chief nothing: it runs again after the wake (`model/sleep.ts#CutBySleep`).
+
+A project whose `projects` entry names `mainCheck` has main's health read every 30 minutes. The host runs that
+command on main's head in a scratch worktree beside the main checkout, never in it, and while main fails, on each
+open task's last commit (`host/mainhealth.ts#mainCheck`). Before each read of main, the host fetches main's
+upstream and fast-forwards a clean checkout on main to it, so a push from another laptop or developer reaches the
+check. A checkout that cannot follow (it diverged, holds changes, or sits on another branch) reads red with why, and
+names no fix (`host/mainhealth.ts#follow`). A failed fetch fails the read, and the last health stays. The check runs there as the project check's job, read in
+short waits, so a project's `timeoutMinutes` has no cap (`domains/mainhealth/index.ts#readRepo`). A task whose commit passes fixes main, and the other open
+tasks in its repo wait on it (`domains/mainhealth/index.ts#waits`). `visor_chief_tasks` shows each repo's health, with
+the check's last lines while it fails.
+
+**An ask for a new repo** is a change task with `newRepo` in place of a project: the plugin makes the empty folder a repo, `main` with
+one empty commit, adds it to bb as a project, and starts the task on a worktree of it
+(`domains/chief/tools/start.ts#makeRepo`, `host/repos.ts#createRepo`). A folder with files or inside a repo is refused. With
+`github`, which the chief sets only when the ask names a GitHub repo, origin is `https://<login>@github.com/<login>/<folder>.git`
+with the folder's `ghLogins` login; the plugin creates nothing on GitHub, and the task asks the user's Go for that.
+
+**An answer task** changes no repo. It has no project check, no review agent, no Built report and
+no pull request (`skills/run-task/stages/answer.md#No ceremony of a change`). In a git project it runs on a worktree of
+its own, cut from origin's default branch: the project's checkout can sit on any branch, and bb shows that branch's
+pull request on each thread in it. A folder with no git is read where it is (`domains/chief/index.ts#gitHeld`).
+`gate-read-only.sh` refuses its edits outside its thread storage and the temp folder
+(`./claude/guards/hooks/gate-read-only.sh#the threads of the visor plugin that change no repo`).
+When what it found needs a repo changed, it becomes a change task in the same thread, so the research
+stays at hand: on the user's own words, on their Build this press beside Agree when the answer names the
+change it leads to, which has the session plan the change at once (`domains/build/index.ts#answer_build`), or on
+their press on a switch card the session puts. No chief tool presses Build this, and the chief never takes a switch
+card, Automatic or not (`read/chief.ts#chiefMayNot`). Only before the user agreed with the
+answer, as Agree closes the task (`domains/tasks/switch.ts#switchRefusal`). The answer then stays for reading in
+the Answer tab, which a link under the task's list opens (`app/ListTab.tsx#ListTab`), and the change finds its own intent and plan before it edits anything.
+An agreed answer that names a change keeps its Build this press: it starts one new change task under the chief,
+whose ask carries the change line, the answer, its findings, its report, its mockups and its pictures, and the Answer tab then links to that
+task (`domains/build/index.ts#buildAgreed`).
+
+**A mechanic task** is an ask that names every act and writes no file outside its thread storage, such as a ticket move and one
+comment, that the chief's `visor_chief_act` refused: a one-way act, a value to judge or words to draft. An act the user's
+words name and fix runs through `visor_chief_act` with no task at all. The chief picks it only for such an ask (`domains/chief/tools/start.ts#KIND_NEEDED`). It runs at once, where
+an answer task runs, with no intent, plan, steps, report or pull request: the plugin refuses those
+tools on it (`read/mechanic.ts#mechanicRefusal`). Each outward act the user's words fix runs with `visor_act`, every other one is a Go card, and a choice only the user can make is a
+question card (`visor_ask`). It ends on `visor_finish` and its short
+report (`domains/tasks/index.ts#visor_finish`). A report with part of the ask left undone (`left`) keeps the task open
+in the user's On you and tells the chief what is left, to start the task it needs (`read/move.ts#stoppedShort`).
+Otherwise the plugin closes it once its session rests and the plugin recorded the end of every Go command of it, since closing archives the
+thread, cuts a command still running and refuses the end's notice (`domains/landing/index.ts#closeFinished`).
+
+**The Overview page** shows the state of the work at a glance, and bb opens on it at a fresh start, while a thread's
+link still opens its thread (`app/OverviewPage.tsx#OverviewPage`, `read/start.ts#opensOverview`). Its top line says
+what waits on you and the fault that holds the most tasks; On you is the queue as a deck (`read/overview.ts#deckOf`);
+Stuck or at risk lists each fault with the tasks it holds and what ends it (`read/faults.ts#faultsOf`); the usage
+windows show their pace (`read/usage.ts#windowReadOf`); the timeline draws each task's phases over 7 days
+(`read/timeline.ts#stretchesOf`); Waiting on others is a ledger per person (`read/ledger.ts#ledgerOf`); and Recently
+landed counts the week's landings by day (`read/landed.ts#landedDays`). What the app cannot read itself comes from
+one read, each part on its own (`domains/overview/index.ts#createOverview`). Each row opens its task.
+
+**A peer review** of a colleague's pull request is drafted from the Reviews page in a hidden
+session (`domains/reviews/index.ts#draft`). The session reads its own worktree of the repo, on a local
+branch named as the pull request's head branch, at its head commit, so bb's button shows that pull request.
+The checkout's env files and the instructions git ignores are copied in. Its `node_modules` are not, as they
+belong to the checkout's branch: the session installs only to run a test. The worktree lives in `~/.local/state/bb-work/reviews`, as bb refuses a session's folder
+inside its own storage. In the checkout, git fetches the pull request, adds the worktree and marks the
+branch it made in its config; the checkout's branch and files stay (`host/reviews.ts#peerCheckout`). When the checkout already has a branch of
+that name, the worktree is detached and bb shows no pull request. Archiving the session removes the
+worktree, never forced, and the branch while it sits where the plugin made it (`host/reviews.ts#dropPeerCheckout`).
+It is not a task. Approve is off while a *Must change* comment is kept (`app/ReviewsPage.tsx#mustKept`).
+
+## What the chief may do, and what stops it
+
+Each limit is checked by the plugin's code, never by the chief's prompt.
+
+- The plugin wakes it only when it can act, once per item (`domains/chief/wake.ts#wakeFor`), and for each Built
+  report that is yours, Automatic On or Off, to bring it with its guess.
+  While it works, the plugin sends no notice: its turn's end wakes it, in one notice, for what still waits then
+  (`domains/chief/wake.ts#turnEnded`), so it is never woken for an item it took in that turn. The plugin's load runs
+  the same turn end once, after it sends on the sessions it missed, for a turn that ended while it was down
+  (`domains/chief/index.ts#turnEnded`).
+  A rewritten intent or interview question is a new item (`read/asks.ts#agreeKey`, `#answerKey`).
+  A plan, a Built report, an answer or an intent written back leaves your On you while its session works, as the
+  session may be replacing it, and comes back at its rest with no second notification when it did not change
+  (`read/asks.ts#ASK_LIST`, `domains/tasks/notify.ts#createNotifier`).
+  An item it was woken for and left waiting once its turn ends goes to your On you (`domains/chief/wake.ts#bringLeft`),
+  but not while the notice of its wake still waits queued behind its turn (`domains/chief/wake.ts#queuedOn`).
+  bb wakes it when a child fails, is interrupted or waits on a card (`#parentNotifications`).
+  When a task of its own lands on main, merges (every pull request), is archived by bb, or starts a turn after a failed
+  one, the plugin keeps the event and starts no chief turn (`domains/chief/events.ts#TaskEvent`). Its next `visor_chief_tasks`
+  read lists them once, in `heard` (`domains/chief/state.ts#takeHeard`), so your chat gets no message for an event
+  that asks nothing of you. A child that failed on
+  a usage limit is restarted by bb's provider-retry once the limit lifts, and the chief promises no restart of its own
+  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
+  A child that rests on a step waiting with no `waitsOn` link wakes it once for that step and note, as nothing else
+  wakes that session, and never reaches your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
+  With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefSteers`).
+  A turn that ends with no message to that session wakes it once more, and a second such turn brings the steer to
+  your On you (`domains/chief/wake.ts#bringLeft`). Once its message reaches that session, a stop on the same move
+  wakes it again (`domains/chief/tools/tell.ts#steered`).
+- It never writes where a task stands. Its messages carry a line per task, `::task{id="thr_…"}`, and `::on-you` for
+  what waits on you: bb draws each from the task's record when you read the message, so a message read hours later
+  shows the state then (`read/statusline.ts#statusLine`, `app/StatusLine.tsx#TaskDirective`, `#OnYouDirective`).
+  `visor_chief_tasks` gives it these lines to write, and its wake notices name the task and why, never the move
+  (`domains/chief/tools/tasks.ts#taskRef`, `#ON_YOU_REF`; `domains/chief/wake.ts#WOKEN_TITLE`). Every plugin notice to
+  the chief is for the chief alone, so your chat never shows it (`domains/chief/wake.ts#toChief`,
+  `kernel/notice.ts#noticePart`), and its reply to one is not kept as its talk with you (`kernel/said.ts#lastTalk`).
+  Its instructions, and no check, ask it to answer a wake with each task's card and its reason in one sentence,
+  and to add no card under bb's own notice of a child that failed, was interrupted or waits on a card, which you see
+  as a card already (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). A reply that names a task in
+  prose, by its thread id, key or title, or states a task's state by hand, is logged in the plugin's log and never
+  sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`;
+  `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`).
+- It starts a task only on your quoted ask, or with Automatic On to fix a fault in a project that
+  holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`).
+- It decides in your place by the Automatic switch (`read/chief.ts#chiefMay`;
+  `domains/chief/tools/decide.ts#visor_chief_decide`): Off, only a question a revert undoes, on a decision you took;
+  On, every decision a revert undoes, on its own tasks (`read/asks.ts#automaticTakes`).
+- Everything a task in a work folder asks (a question, the interview, a plan, a Built report) is yours, Automatic
+  On or Off, and wakes the chief only for a Built report, which it brings to you with its guess (no notice reaches
+  the chief while the setting cannot be read): a folder whose `projects` entry sets `work`, or one whose setting cannot be
+  read (`domains/settings/index.ts#projectSchema`; `read/asks.ts#workIsUsers`; `domains/chief/tools/decide.ts#visor_chief_decide`).
+- With Automatic On, a Built report's drifts are the chief's to judge at every tier: you read them, and the chief
+  sends the report back with a note for a drift it rejects (`domains/chief/tools/decide.ts#visor_chief_decide`).
+- A Built report with anything on its not-done list, a real-system change the plan proposed in no step, is yours, Automatic or not: it stays in your On you, and the chief may not
+  accept or send it back (`read/asks.ts#builtIsUsers`).
+- A Go and a one-way question stay yours (`read/chief.ts#chiefMayNot`), and so do an open,
+  a merge and a post (`domains/chief/tools/relay.ts#visor_chief_relay`). The plugin pushes a session's
+  commits to its task's own pull request by itself (`domains/pulls/live.ts#pushFixes`).
+- Your words reach a session or a decision only with a quote you wrote (`kernel/said.ts#userSaid`;
+  `domains/chief/tools/relay.ts#visor_chief_relay`, `domains/chief/tools/tell.ts#visor_chief_tell`).
+- A message it tells, to one task or the same to a list, answers the chief at once and goes out in the background, tried again when bb fails it: the
+  task's record keeps it once it arrives, and the chief hears only when it never does (`domains/chief/tools/tell.ts#deliver`).
+- It holds and tells only its own child (`domains/chief/tools/hold.ts#visor_chief_hold`, `domains/chief/tools/tell.ts#visor_chief_tell`). Archiving
+  and deferring need your quote (`domains/chief/tools/hold.ts#visor_chief_hold`), except one archive: with Automatic On, a
+  held task whose whole scope a landed task covers, named in `coveredBy` (`domains/chief/tools/hold.ts#coverRefusal`).
+  That archive moves the held task's own card to done, with a Trello comment naming the landed task and the
+  chief's reason (`domains/tickets/index.ts#finishCards`, the host's `host/tickets.ts#ticketComment`).
+- It sets each task's priority, and sets one in your name only on your quoted word (`domains/chief/tools/priority.ts#visor_chief_priority`).
+- It reads the whole picture first: each goal with its limit and owner, the flow, each stale wait, a step waiting
+  with no `waitsOn` link (`domains/chief/tools/tasks.ts#staleWaits`), and each open wait with where its target
+  stands (`domains/chief/tools/tasks.ts#openWaits`). It never promises a session to tell it later: `visor_chief_tell`
+  refuses that steer (`domains/chief/tools/tell.ts#PROMISE_TO_TELL`). Each start, decision and steer names the goal
+  it serves, which the record keeps (`domains/chief/tools/kit.ts#readGoal`). A start on a limit that an open task
+  owns is refused unless the chief names another cause: the owner takes the new symptom in
+  (`domains/chief/tools/start.ts#otherCause`).
+- Under Automatic, at most `sessionCap` of its children work at once, by the order of their priority: the cap pauses
+  the last in that order past it at a safe point, as a hold of the chief's, and resumes it when a place frees (`domains/chief/cap.ts#createCap`).
+- Its standing wishes (act on your latest word, act on small things) are in its instructions
+  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end. The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).
+
+## What the plugin cannot close
+
+**bb's holes.**
+
+- bb cannot tell your press in a pane from an agent calling the same endpoint.
+- The chief has a shell.
+- A session may write a repo's `.git` folder, so one that writes the ref file of main itself
+  passes the guard on this repo's main (`./.githooks/reference-transaction#writes the ref file itself`).
+- A session keeps the tool schemas it started with: after a plugin change adds a field, its call
+  with the field is refused (seen 2026-11-18 with `onUser` and `quote`). `bb thread clear` refreshes
+  the tools and the instructions, and `bb thread stop` does not (seen 2026-11-20 on the practice bb).
+  So the chief takes a changed tool of its own only after a clear, by hand or at its next reset.
+
+**The hooks outside the plugin** narrow them. They are the guards, a Claude Code plugin in `./claude/guards`, which `bin/install` installs. The two command gates
+read only what a session types, so a script file that makes the call passes them
+(`./claude/guards/hooks/gate-real-systems.sh#a session's honest shortcut around a refusal`). So do the browser on bb's page and a
+change to the plugin's settings (`bb plugin config visor`), which no hook reads.
+
+| Hook | Refuses | Where |
+|---|---|---|
+| `gate-real-systems.sh` | A real-system command, an acli, gh or trelly write but a comment, an attachment or a move on the task's own card, a `bb visor` write but `card`, `describe-card` and `card-steps`, a work rpc method but its reads, an emptied `BB_THREAD_ID`, a git write in a bb terminal, a close, restart or send on a Go terminal whose command still runs. A script run with `--apply` that names prod or staging waits too, and so do a read of client data and an account setup script's `--apply` on any account. `visor_go` asks the hook first and refuses a card for a command it passes, but for a script file, sudo or git, which it does not judge alone (`domains/decisions/index.ts#BEYOND_HOOK`). The practice bb (ports 38990, 38992 and 39000-39198) is exempt, and so are a start of a deploy workflow the policy file names, on main (`./claude/guards/hooks/gate-real-systems.sh#standing_deploy`) and a rerun of the checks of an open pull request the task opened (`./claude/guards/hooks/gate-real-systems.sh#task_rerun`). So is an aws or cdk deploy command on a dev account the policy file names, but a delete or loss of data, a purchase, IAM, sign-in, Organizations or billing (`./claude/guards/hooks/gate-real-systems.sh#The dev accounts`). The policy file is `~/.claude/bb-policy.json`, which the user's private layer provides (`./claude/guards/hooks/gate-real-systems.sh#def load_policy`) | `./claude/guards/hooks/gate-real-systems.sh#What waits, at command position` |
+| `gate-typed-asks.sh` | A task session's last reply that asks the user to type a word ("reply yes", "Should I start it?", "your word resumes the task"), sent back once (Stop). The chief's thread carries no task and is not read | `./claude/guards/hooks/gate-typed-asks.sh#Stop hook for the visor plugin's task threads` |
+| `gate-read-only.sh` | An edit by an answer or mechanic task, a peer review's session, or a change task before its steps are in force or in a project's git checkout rather than a worktree. A shell command's file write outside the thread storage and the temp folder too (a redirect, `cp`, `rsync`, `sed -i`, `git clone`), but an append to `~/.claude/papercuts.md`; it guards against mistakes, not evasion, so a script's own writes pass | `./claude/guards/hooks/gate-read-only.sh#the threads of the visor plugin that change no repo` |
+| `gate-sleep-waits.sh` | A fixed `sleep` over 2 seconds outside a loop, in the foreground and the background alike. A sleep inside a while, until or for loop, and a settle of 2 seconds or less, pass. The reason names run_in_background, Monitor and visor_wait | `./claude/guards/hooks/gate-sleep-waits.sh#a session never waits by sleeping a fixed time` |
+| `worktree-install.sh` | A command in a worktree bb made whose packages fail to install. Before its first command there, it installs them with `bin/npm-ready` | `./claude/guards/hooks/worktree-install.sh#bb_worktrees` |
+| `gate-rules.sh` | `gh pr create` and `gh pr merge` from a session or the chief, and in bb a Jira, Confluence, Slack or Notion connector write | `./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge` |
+| `reference-transaction` | A move of this repo's main from a shell that carries `BB_THREAD_ID` | `./.githooks/reference-transaction#takes no move from a bb session's shell` |
+| `post-merge` | Nothing: a merge that moves main applies it at once (`./bin/install --apply`) | `./.githooks/post-merge#A merge that moves main` |
+
+`./bin/bb-setup` turns the git hooks on (`./bin/bb-setup#core.hooksPath .githooks`). Outside this repo, no
+hook stops a session from moving main by hand: the run-task skill tells it the plugin lands.
+
+**The foreground budget** is no hook: Claude Code moves any foreground command past 15 seconds to the
+background by itself, so no command holds a session while a message waits
+(set by `./bin/install#CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` in the person's own Claude settings).
+
+**The asked act's limit**, on purpose. Its trace guards against an honest mistake, a value the session worked
+out and you never named, not against a session that hides one: a read that only echoes a value traces it, and a
+quote that names a ticket key names every act on that ticket (`domains/acts/trace.ts#namesAct`). The hook's one-way
+class, and the read-back in the reply and in `bb visor acts`, bound what such a slip reaches.
+
+**The quote limit**, on purpose. The check that a quote is yours finds four or more of your
+characters anywhere you wrote to the thread or the chief (`kernel/said.ts#quoted`), or in your note on a card you answered (`domains/tasks/index.ts#saidToTask`). A shorter
+quote, such as yes or ok, counts only as the whole of your latest message there, or in a thread whose
+message reached it (`kernel/said.ts#userSaid`). It stops a quote no one wrote. A long quote is not
+tied to the decision at hand, and it stays that way until a case shows it must. The interview is such a case: `visor_intent` counts only what you
+typed in the task's thread after the question was written (`kernel/said.ts#typedSince`).
+
+## What a session knows
+
+- **Claude Code, at start**: the global `~/.claude/CLAUDE.md` with `ENGINEERING.md`, the files in
+  `~/.claude/rules/`, and each `CLAUDE.md` and `AGENTS.md` from the top folder down
+  (the `instructionFiles` option of Claude Code's agents-md plugin, in the user's `~/.claude/settings.json`).
+- **The plugin, at `visor_begin`**: the `contextFiles` setting's files (`domains/settings/index.ts#contextFiles`)
+  and each repo's records as pointers. The Build tab lists what the session received
+  (`domains/context/index.ts#task_sources`).
+- **The run-task skill**: its router, and each stage's file when the stage starts.
+- **A reset**: at `resetAt`, for the chief also at `chiefResetTokens` (`domains/sessions/index.ts#considerReset`),
+  once when a change task's plan comes into force (`#askBuildReset`), and when the user asks the chief in words
+  (`domains/chief/tools/carry.ts#visor_chief_carry_over`, `domains/sessions/index.ts#askReset`), the session saves carry-over notes,
+  and `visor_show` gives back the record and your last 3 messages (`#LAST_WORDS`, `#lastWords`). The chief's next context holds the last 6 messages of its talk with you (`#LAST_TALK`). The clear comes
+  at the end of the turn its ask started (`#considerReset`). The clear waits
+  for a background command or agent the session started.
+
+What each decision rests on, and who holds it. The principles are in `./claude/`, which `bin/install` links into `~/.claude`:
+
+| Decision | Its sources | Held by |
+|---|---|---|
+| Code structure | `./claude/ENGINEERING.md#Non-negotiables across all code`, `./claude/STANDARDS.md#The layered contract`, the repo's `AGENTS.md`, `CLAUDE.md` and records | Every change task, `correctness-critic`, `doubt-pass` |
+| UI | *A UI builds on a design system* (`./claude/ENGINEERING.md#A UI builds on a design system`), the repo file that names its design system | Every change task, `correctness-critic` |
+| Data | *One-off scripts & data migrations* (`./claude/STANDARDS.md#One-off scripts & data migrations`), *Real systems run on my go* (`./claude/rules/working-rules.md#Real systems run on the user's go`) | Every change task; `gate-real-systems.sh` refuses the run |
+| Scope | The ticket, the agreed intent, `./claude/ENGINEERING.md#A steer outside the intent is a change of intent` | Every task, `verification-skeptic`, the chief |
+| Tests | `./claude/STANDARDS.md#Tests describe behavior, not implementation`, `./claude/rules/working-rules.md#Goal-Driven Execution` | Every change task, `correctness-critic` |
+| A finding in a peer review | `STANDARDS.md`, the repo's records, `CLAUDE.md` and `AGENTS.md` | The peer review's session, `survival-pass` |
+
+Still open, in a work folder whose `CLAUDE.md` the plugin hands:
+
+- An answer task under it loads its `CLAUDE.md` itself, and the plugin
+  hands it again: the file sits twice in its context.
+- In a `claude -p` run in a repo under it (2026-11-20), an `@CONTEXT.md` import of that `CLAUDE.md`
+  did not load, while it loads in bb's sessions there. Why is unverified.
+
+Still open, everywhere: `./claude/ENGINEERING.md#gives it to every session and to the chief` says the plugin hands it to every session, and both it
+and `./claude/STANDARDS.md#the sessions that review` say only the sessions that review receive `STANDARDS.md`. Those files change
+only on your yes.
+
+## Show what to change
+
+On the Mac, every thread's composer has a Show button, and the command palette a Show what to change
+command (`app/ShowAction.tsx#showCommand`). The press starts show-tell on the Mac
+(`host/show.ts#showStart`): a pill over every window, the screen under the pointer recorded without
+the pill, and the mic. Escape sends, Option-Escape or the pill's x cancels, and either brings bb back
+to the front. The show goes to the thread it was pressed in as the user's message: what they typed in
+the composer, then what they said with the time of each sentence, one line naming each frame by its time
+and the word it was taken at, then the frames as images (`domains/show/index.ts#show_send`). Each frame is
+copied into the project's attachments, as a pasted image is, because bb draws a message's image only from
+there. bb opens that thread again when it shows another (`app/show.ts#backTo`). The video and the mic stay
+in the thread's storage, under `show/`, until the cleanup below: their paths, and how to take a frame at another moment, reach the
+session in a part of the message bb keeps out of the user's sight (`model/show.ts#showDetail`). That part
+also names the show's id and, for each frame, where the pointer was, the app and window under it (bb's window
+is named by its open thread and tab), and a zoom: the screen around the pointer at twice its size, the pointer
+ringed in red, which a reader reads before the whole frame.
+
+A show sent to the chief starts its task at once: the chief reads the zooms, judges the target and its
+project, and passes the show's id to `visor_chief_start` (`domains/chief/tools/start.ts#registerStart`). The ask
+then carries the show whole, its words, each frame's file, pointer and zoom, and its video
+(`model/show.ts#showBrief`), so the session finds the cause, never the chief. A show whose pointing frames all
+lie over bb starts in the project that holds the setup when the chief names none (`model/show.ts#shownApp`).
+
+A show's folder goes once its work is done (`domains/show/index.ts#goes`). A show that started tasks goes
+once every task `visor_chief_start` started from it closed, whatever its own thread does: the start records each
+such task in the show's `started.json` (`domains/show/index.ts#started`). A show that started none goes with
+its thread's close when that thread is a task, and otherwise 7 days after it was recorded
+(`model/show.ts#SHOW_KEEP_DAYS`). A show still recording never goes. The plugin looks over the show folders
+of every thread on its start, on a new show, and when bb archives or deletes a thread
+(`domains/show/index.ts#sweep`), skips any symlink, and logs each folder it deletes with the reason. The message stays whole:
+its words are text, and its frames are the copies in the project's attachments. A session that reads a
+cleaned-up show's id, or a path to its video or zooms, finds no file, and the plugin refuses to read the
+show again with the words that its files were cleaned up (`host/show.ts#showWait`).
+
+The same Show press sits where the user gives feedback in the panes: beside Send back on each decide bar
+(the plan, the Built report, the answer, the pull request and reply drafts, the Slack draft), beside an
+Intent answer and the correction of the intent, beside a card's Answer when a revert undoes it and it runs
+no command, and beside Tell the session. There the show's words join the press's own note or answer, and the
+message the press sends carries the frames (`domains/show/index.ts#withShow`). The pane stays where it was:
+bb comes back to the front on it. Either way, what the user typed and said in the show is theirs for every
+quote check, the chief's and a session's, while the show's framing lines and a press's fixed text are not
+(`kernel/said.ts#wordsKeeper`).
+
+show-tell is its own public repo ([PlanAborted/show-tell](https://github.com/PlanAborted/show-tell)),
+and its README says how it picks the frames. `bin/bb-setup` builds it at the commit `show-tell.pin`
+names, and the plugin runs that build with `--return-to` set to bb (`host/show.ts#showHandlers`). It
+involves no language model, and records with bb's own Screen Recording and Microphone grants. The text
+under the pointer is not read: bb and Yab show no web text to Accessibility. The phone and a
+browser show no Show: only bb Desktop records the Mac's screen.
+
+## What leaves the laptop, and when
+
+Each act is logged when it starts and ends (`bb visor acts`, `kernel/index.ts#outward`). A one-way
+press holds for eight seconds, then must be pressed again (`app/ui/Button.tsx#useAct`). The
+presses are each decision's count in `read/asks.ts`, or the pane's press the row names.
+
+| Act | When | Presses |
+|---|---|---|
+| Push a branch and open a pull request, or keep the one of yours already open on it (never one closed, merged or someone else's), then ask its reviewers; tickets move to In Review | You open the drafts in the Land tab | 2 (`read/asks.ts#ASK_LIST`) |
+| Write the draft's title, body and reviewers on a pull request that differs from its draft | You press Update the pull request on its row in the Land tab | 2 (`app/PullsTab.tsx#PullDiffers`) |
+| Make a ticket yours and move it to in progress | A change task starts in a folder that sets `takeTicket` | 0 (`domains/tickets/index.ts#takeTickets`) |
+| Create a Trello card and name it with its key | A change task starts on no ticket in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#startTickets`) |
+| Comment on, attach a file to or move the task's own Trello card | Its session does it in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#ownCards`) |
+| Write the description of the task's own Trello card | The card is created, the brief or the intent is written, or its session runs `bb visor describe-card`, in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#describeCard`) |
+| Write the task's steps as the Steps checklist on its own Trello card | A plan comes into force, a step changes, or its session runs `bb visor card-steps`, in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#mirrorSteps`) |
+| Move the task's own Trello card to the board's done list | The task lands on main, merges, finishes as a mechanic task or closes after it ended, or the chief archives it as covered by a landed task (with a comment naming that task), in a folder that sets `createTicket`, and no other open task still works on the card | 0 (`domains/tickets/index.ts#finishCards`) |
+| Create a further Trello card and name it with its key | A session files a card in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#createNewCard`) |
+| Push commits, post the replies, resolve their conversations | You post the replies | 2 (`read/asks.ts#ASK_LIST`) |
+| Send a message to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You send the drafted message in the task's Messages tab, On you or the pane of the task's stage | 2 (`read/asks.ts#ASK_LIST`). A hook refuses a session's command that names the Slack token or Slack's Web API; a script file passes it, the hole that The hooks outside the plugin names |
+| Send a message you typed to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You type it in the task's Messages tab and send it: typing it is your act already | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#outgoing_write`) |
+| Send a message to Slack in your name with no task, into a thread no task holds, as a new message in a conversation bb received (a channel's whole membership reads it) or as a new DM to a colleague | You write it on the Messages page and send it | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#slack_write`). Its replies reach the chief. A reply in a thread a task holds goes through that task, as the row above |
+| Push the session's commits (a fix, a rebase) to its task's own open pull request, with a lease on GitHub's head, never main | The session rests, and the task is not held | 0 (`domains/pulls/live.ts#pushFixes`) |
+| Merge a pull request; tickets move to MERGED and get the QA plan | You press Merge | 2 (`read/asks.ts#ASK_LIST`; `domains/tickets/index.ts#afterMerge`) |
+| Land on main, which the project's land command may push | Accept and land, or the chief's Accept with Automatic On | 2 (`read/asks.ts#acceptConfirm`) |
+| Submit a peer review | You press Comment or Approve on the Reviews page | 2 (`app/ReviewsPage.tsx`) |
+| Run a command a guard keeps for you | You pick Go on its card, then press Answer | 2 after the pick (`read/asks.ts#ASK_LIST`) |
+
+Words a session drafts in your name (a Slack message, pull request replies, a Go's posted words, a peer review)
+wait until the draft-copy skill ran after the last such draft, as the thread's timeline shows (`kernel/voice.ts#unvoiced`).
+The skill holds the voice and the language to write in (`./claude/skills/draft-copy/SKILL.md#Voice`).
+
+Each write to GitHub runs as the folder's account (`domains/settings/index.ts#ghLogins`),
+and a peer review as its source's login (`#reviewSources`), with the token gh holds for it.
+
+## Settings
+
+`bb plugin config visor` holds them. Each key's meaning is its description in the schema
+(`domains/settings/index.ts#createSettings`). A folder map takes the longest folder that holds a path,
+whole (`#byFolder`). Each laptop's values are a profile in `./settings/`,
+and its `README.md` says how a change reaches the other laptop.
+
+## Where things are, outside the plugin
+
+- `./bin/bb-setup`: installs the plugin, applies the laptop's profile, and sets bb's
+  notification level to `input-only`, so a thread with no task notifies only on its cards and errors
+  (`./bin/bb-setup#defaultLevel input-only`). A task notifies through the plugin alone (`domains/tasks/notify.ts#createNotifier`).
+  It makes each routine of the laptop's profile a bb automation. The plugin mutes each run of bb's automations
+  as bb creates it (`domains/tasks/index.ts#thread.created`), and the list draws a run only while it asks the user
+  something (`read/sidebar.ts#isAutomationRun`).
+- `./bin/install`: installs the setup, or updates it, run again at any time (`./bin/install#Run it again at any time`).
+  A merge that moves main applies it at once (`./.githooks/post-merge#A merge that moves main`).
+- `./bin/practice-bb start <worktree> [<data>]`: a second bb on port 38990 that loads the plugin
+  from a worktree, to try a change before it lands. A copy of a data folder starts inert
+  (`./bin/practice-bb#inert`): a new host, and no provider, routine or Slack link, so no copied session,
+  chief or routine runs. The visor plugin's own schedules still run, and their host calls name the daily host,
+  which the copy never reaches. Real pictures of the plugin's panes come from
+  `ui-gallery --fast --seeds` on the task's own record.
+- `./bin/ui-gallery`: renders every pane and page in every seeded state, each run on its
+  own claimed port; `--baseline` renders main's plugin once per plugin tree. `--fast` draws the same
+  captures from the seeds in a plain browser, with no practice bb: the run a task makes before hand-over
+  (`.claude/rules/plugin-ui.md`). It draws three captures more: the Built decide bar armed and at
+  work (built), and the Defer dialog (sidebar).
+- `./bin/ui-gallery-nightly`: the `ui-gallery-nightly` routine's script, the full gallery on main each
+  night; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
+- After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,
+  from the plugin's folder. In a Claude Code session, `npm test` runs only the tests the change reaches
+  (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing runs them all.
+- `bb visor`: prints the plugin's commands.
+- `./demo/`: the practice repos, their local remotes and the stand-ins.
+  `./settings/routines.json` and the private layer's `routines.json`: the routines `bb-setup` makes as bb automations.

@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# practice-bb - a second bb beside the daily one, to try a change of the visor plugin before it lands.
+#
+# The visor plugin runs the user's day, so a change to it is tried here first (ENGINEERING.md, a
+# daily system migrates beside itself). This bb has its own port, host daemon and data folder,
+# and loads the plugin from the worktree it is given. It shares ~/.claude with the daily bb, so
+# only plugin changes are tried here.
+#
+#   practice-bb start <worktree> [<data>]   start it, and install the visor plugin from that worktree;
+#                                  a new instance starts from a copy of the data folder <data>, when given,
+#                                  made inert first: no session, chief or routine runs in it, and it reaches no
+#                                  real checkout
+#   practice-bb stop               stop it; its data stays for the next start
+#   practice-bb claim              print a free port, held for the caller by creating its data folder
+#   practice-bb remove             stop it, and delete its data, state and seeded repos folders
+#   practice-bb data               print its data folder
+#   practice-bb bb <args>          run bb <args> against it, with the CLI of the bb it runs
+#
+# PRACTICE_PORT picks another instance, with its own data. Its host daemon takes the next port.
+# PRACTICE_DATA puts its data folder elsewhere (bin/ui-gallery seeds its template there).
+# A throwaway run (bin/ui-gallery) claims a port, runs PRACTICE_PORT=<it>, and removes it after,
+# so any number run at once. start and claim delete every practice folder whose bb is not running
+# and in which nothing changed for a day.
+#
+# It runs the bb the laptop already has: the pinned one (bin/bb-setup), else the desktop app's. A copy of a data folder
+# runs on the daily bb, which wrote it: the desktop app's where the laptop has one, as bin/bb-setup runs that one
+# there, and an older bb fails on a newer bb's schema. start keeps the instance's bb for its later commands. A CLI of
+# another version misreads its server's records (a 0.52 CLI throws on a 0.51 thread), so every command to it goes
+# through practice-bb bb, which runs that bb's own CLI.
+
+set -uo pipefail
+
+export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+PORT=${PRACTICE_PORT:-38990}
+DAEMON_PORT=$((PORT + 1))
+NAME=bb-practice
+[ "$PORT" = 38990 ] || NAME="bb-practice-$PORT"
+SHARE="$HOME/.local/share"
+DATA="${PRACTICE_DATA:-$SHARE/$NAME}"
+STATE="$HOME/.local/state/$NAME"
+URL="http://127.0.0.1:$PORT"
+
+DESKTOP="${BB_DESKTOP_APP:-/Applications/bb.app}/Contents/Resources/app.asar.unpacked/node_modules/bb-app"
+APP="$HOME/.local/share/bb-app/node_modules/bb-app"
+[ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"
+[ -f "$STATE/app" ] && APP="$(cat "$STATE/app")"
+[ -f "$APP/dist/bb-app.js" ] || { echo "practice-bb: no bb on this laptop (run bin/bb-setup first)" >&2; exit 1; }
+
+# The bb command of this bb's version, pointed at it instead of the daily one. BB_CLI, set in a bb session, would
+# make it re-exec to the desktop app's CLI.
+practice() { env -u BB_CLI BB_SERVER_URL="$URL" BB_HOST_DAEMON_PORT="$DAEMON_PORT" node "$APP/dist/bb.js" "$@"; }
+answers() { curl --silent --output /dev/null --max-time 3 "$URL"; }
+# bb and its daemon listen on 127.0.0.1, so a connect there tells a taken port.
+listens() { nc -z 127.0.0.1 "$1" > /dev/null 2>&1; }
+
+# A folder belongs to the instance it names; a seeded repos folder (<name>-repos) to that instance.
+prune_stale() {
+    local dir name owner
+    for dir in "$SHARE"/bb-practice*; do
+        [ -d "$dir" ] || continue
+        name="$(basename "$dir")"
+        owner="${name%-repos}"
+        pgrep -f -- "--data-dir $SHARE/$owner --" > /dev/null && continue
+        [ -n "$(find "$dir" -mtime -1 -print -quit)" ] && continue
+        rm -rf "$dir"
+        [ "$owner" = "$name" ] && rm -rf "$HOME/.local/state/$name"
+        echo "practice-bb: removed $dir (no bb, unchanged for a day)" >&2
+    done
+}
+
+# A copy of a daily bb's data holds its sessions, chief, routines and host, which would run on this laptop's real
+# checkouts: the turns running at copy time are retried, the automations (pr-triage) and the visor plugin's schedules
+# run, and its pushes and landings reach the real repos. Before this bb first starts on a copy, the copy loses its
+# host id and host key, so its daemon enrolls as a new host that none of the copied projects names, and the daily
+# bb's locks and runtime records, which name the daily bb's processes; every provider, routine and outward plugin is
+# turned off, with the user's choice that keeps it off (bb turns a built-in plugin with no choice back on at start),
+# and the visor plugin's Slack link. The visor plugin stays on to be tried: its own schedules and landing resume still
+# run, and their host calls name the daily host, which this bb never reaches.
+INERT_PLUGINS="'automations','scheduled-send','workflows','push-notifications'"
+# The SQL that records the user's choice to keep each plugin that is off, off. bb 0.52 keeps that choice in
+# user_plugin_choices; bb 0.51 keeps it in plugins, as enabled_follows_default = 0. A copy that holds neither is a
+# schema this script does not know, and nothing would keep its plugins off, so it fails.
+keep_off() {
+    local db="$DATA/bb.db"
+    if [ "$(sqlite3 "$db" "select count(*) from sqlite_master where type = 'table' and name = 'user_plugin_choices'")" = 1 ]; then
+        echo "insert into user_plugin_choices (plugin_id, removed_at, enabled, updated_at)
+            select id, null, 0, cast(strftime('%s') as integer) * 1000 from plugins where enabled = 0
+            on conflict (plugin_id) do update set enabled = 0, updated_at = excluded.updated_at;"
+    elif [ "$(sqlite3 "$db" "select count(*) from pragma_table_info('plugins') where name = 'enabled_follows_default'")" = 1 ]; then
+        echo "update plugins set enabled_follows_default = 0 where enabled = 0;"
+    else
+        echo "practice-bb: the copy of $1 has neither a user_plugin_choices table nor plugins.enabled_follows_default, so nothing keeps its plugins off" >&2
+        return 1
+    fi
+}
+inert() {
+    local choice
+    (cd "$DATA" && rm -rf host-id auth.json daemon.lock daemon.lock.lock bb-app-runtime.json desktop-browser-broker.json) &&
+        choice="$(keep_off "$1")" &&
+        sqlite3 "$DATA/bb.db" "update plugins set enabled = 0 where id like 'provider-%' or id in ($INERT_PLUGINS);
+        $choice
+        update plugin_settings set value = '\"{\\\"enabled\\\":false,\\\"mute\\\":[]}\"' where plugin_id in ('visor', 'work') and key = 'slack';" ||
+        { echo "practice-bb: could not turn the copy of $1 inert" >&2; return 1; }
+}
+
+# The bb writes to its data folder until it exits, so stop returns only once it has.
+stop() {
+    [ -f "$STATE/pid" ] && kill "$(cat "$STATE/pid")" 2> /dev/null || return 1
+    rm -f "$STATE/pid"
+    for _ in $(seq 1 40); do pgrep -f -- "--data-dir $DATA --" > /dev/null || return 0; sleep 0.5; done
+    echo "practice-bb: the bb on $DATA has not exited" >&2
+}
+
+case "${1:-}" in
+    start)
+        worktree="${2:?usage: practice-bb start <worktree>}"
+        plugin="$(cd "$worktree" && pwd)/bb-plugin-visor"
+        [ -f "$plugin/package.json" ] || { echo "practice-bb: no visor plugin in $worktree" >&2; exit 1; }
+        prune_stale
+        mkdir -p "$DATA" "$STATE"
+        # inert runs on every start given <data>, so a folder copied before it existed is made inert too.
+        if [ -n "${3:-}" ]; then
+            { { [ -n "$(ls -A "$DATA")" ] || cp -R "$3/." "$DATA/"; } && inert "$3"; } || { rm -rf "$DATA" && mkdir "$DATA"; exit 1; }
+            [ -f "$DESKTOP/dist/bb-app.js" ] && APP="$DESKTOP"
+        fi
+        echo "$APP" > "$STATE/app"
+        if ! answers; then
+            # Its own cache folder: its visor plugin writes task ranks and reads the heavy-suite slots there, never the
+            # laptop's, so its seeded tasks neither reorder the real queue nor see it.
+            XDG_CACHE_HOME="$STATE/cache" nohup node "$APP/dist/bb-app.js" --data-dir "$DATA" --server-port "$PORT" --host-daemon-port "$DAEMON_PORT" \
+                --no-in-app-updates --bundled >> "$STATE/bb.log" 2>&1 &
+            echo $! > "$STATE/pid"
+            for _ in $(seq 1 30); do answers && break; sleep 2; done
+            answers || { echo "practice-bb: no answer on $URL, see $STATE/bb.log" >&2; exit 1; }
+        fi
+        (cd "$plugin" && { [ -d node_modules ] || npm ci --include=dev --silent; } && practice plugin build > /dev/null && practice plugin install "$plugin" --yes > /dev/null) ||
+            { echo "practice-bb: the visor plugin from $plugin did not build or install" >&2; exit 1; }
+        echo "Practice bb at $URL, with the visor plugin from $plugin"
+        ;;
+    stop)
+        if stop; then echo "Stopped the practice bb"; else echo "The practice bb was not running"; fi
+        ;;
+    claim)
+        prune_stale
+        # mkdir is atomic: of two runs that test one port at once, only one creates its folder.
+        for port in $(seq 39000 2 39198); do
+            listens "$port" || listens "$((port + 1))" && continue
+            mkdir "$SHARE/bb-practice-$port" 2> /dev/null && { echo "$port"; exit 0; }
+        done
+        echo "practice-bb: no free port pair in 39000-39199" >&2
+        exit 1
+        ;;
+    data)
+        echo "$DATA"
+        ;;
+    bb)
+        shift
+        practice "$@"
+        ;;
+    remove)
+        stop
+        rm -rf "$DATA" "$DATA-repos" "$STATE"
+        ;;
+    *)
+        echo "usage: practice-bb start <worktree> | stop | claim | data | remove | bb <args>" >&2
+        exit 1
+        ;;
+esac

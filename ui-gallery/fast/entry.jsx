@@ -1,0 +1,188 @@
+// The fast page: one of the visor plugin's panes, drawn from the plugin's built app on the SDK's test runtime, its
+// reads answered by the fixture host (host.mjs) through POST /rpc/<method>. Once loaded it sets window.ready, or
+// window.failed when it cannot load; window.show(kind, id, thread) then draws a slot in bb's frame for it (#frame), and
+// window.probe() sets window.visible to the panes each seeded thread shows.
+import * as React from 'react';
+import * as jsxRuntime from 'react/jsx-runtime';
+import * as clsx from 'clsx';
+import * as classVarianceAuthority from 'class-variance-authority';
+import * as tailwindMerge from 'tailwind-merge';
+import * as zod from 'zod';
+import { installTestPluginRuntime, loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app';
+
+/**
+ * bb draws a thread's title text in a span that truncates on one line; the SDK's test ThreadTitle draws it bare. Every
+ * install of the test runtime (renderSlot installs it again) gets bb's span around it, so a box that holds a title
+ * fails here as it fails in bb.
+ */
+const withBbTitle = new WeakMap();
+function bbTitled(sdk) {
+  if (!withBbTitle.has(sdk)) {
+    const Bare = sdk.ThreadTitle;
+    withBbTitle.set(sdk, { ...sdk, ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
+  }
+  return withBbTitle.get(sdk);
+}
+let runtime;
+Object.defineProperty(globalThis, '__bbPluginRuntime', {
+  configurable: true,
+  get: () => runtime,
+  set: (given) => { runtime = given.pluginSdkApp ? { ...given, pluginSdkApp: bbTitled(given.pluginSdkApp) } : given; },
+});
+globalThis.__bbPluginRuntime = { react: React, jsxRuntime, clsx, classVarianceAuthority, tailwindMerge, zod };
+installTestPluginRuntime();
+
+/**
+ * Every rpc of the plugin, at bb's own URL, answered by the fixture host as bb's server answers it: a refusal rejects
+ * with its message. window.reads counts the reads in flight by method.
+ */
+window.reads = {};
+const rpc = new Proxy({}, {
+  get: (_, method) => async (input) => {
+    window.reads[method] = (window.reads[method] ?? 0) + 1;
+    try {
+      const answer = await (await fetch(`/api/v1/plugins/visor/rpc/${String(method)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input ?? null) })).json();
+      if (!answer.ok) throw new Error(answer.error?.message ?? `${String(method)} failed`);
+      return answer.result;
+    } finally {
+      window.reads[method] -= 1;
+    }
+  },
+});
+
+/**
+ * The frame bb draws a slot in, each kind's box and the boxes inside it, as bb lays them out at 1440, 700 and 390
+ * wide (narrower than 48rem is bb's phone layout):
+ * - tab: the right panel, under its 48 px toolbar at the window's right edge, half of what the 320 px sidebar leaves
+ *   at desk width (less its 1 px seam), the whole width on a phone. A flush pane fills it; a padded one scrolls inside
+ *   bb's padding.
+ * - list: the sidebar's scrolling content, under its header, beside the 48 px rail; on a phone, the open sidebar
+ *   over the page, beside its 60 px edge and above its footer.
+ * - page: the main area under its 48 px header, right of the 320 px sidebar, the whole width on a phone.
+ * - overlay: the whole window, over bb's app, where a dialog of the plugin opens.
+ * On a phone a frame spans the window by its two edges, not by innerWidth: a slot is drawn before its frame, and a
+ * bleed in it widens a phone's layout for that moment, so a width read then would stay too wide.
+ */
+const FRAMES = {
+  tab: (phone, layout) => ({
+    box: phone ? { left: 0, right: 0, top: 48, bottom: 0 } : { right: 0, top: 48, bottom: 0, width: (innerWidth - 320) / 2 - 1 },
+    tone: 'bg-sidebar',
+    inner: `<div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"><div class="${layout === 'flush' ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'min-h-0 flex-1 overflow-x-auto overflow-y-auto p-4 pb-3'}"></div></div>`,
+  }),
+  list: (phone) => ({
+    box: phone ? { left: 60, top: 48, bottom: 51, width: 274 } : { left: 48, top: 48, bottom: 47, width: 271 },
+    tone: 'bg-sidebar',
+    inner: '<div data-sidebar="content" class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-sidebar [scrollbar-gutter:stable]"></div>',
+  }),
+  page: (phone) => ({
+    box: phone ? { left: 0, right: 0, top: 48, bottom: 0 } : { left: 320, top: 48, bottom: 0, width: innerWidth - 320 },
+    tone: 'bg-background',
+    inner: '<div class="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-5"><div data-testid="plugin-panel-body" class="-m-4 flex min-h-0 flex-1 flex-col overflow-hidden md:-m-5"></div></div>',
+  }),
+  overlay: () => ({ box: { left: 0, right: 0, top: 0, bottom: 0 }, tone: 'bg-background', inner: '<div class="flex min-h-0 flex-1 flex-col"></div>' }),
+};
+
+/** Marks a slot's root as bb marks the root of each plugin region it draws: display contents, with bb's marks of the plugin. */
+function markRoot(root) {
+  root.className = 'contents';
+  for (const mark of ['data-bb-plugin-root', 'data-bb-plugin-scope-work']) root.setAttribute(mark, '');
+  root.dataset.bbPlugin = 'visor';
+}
+
+/**
+ * Draws bb's frame of a kind (#frame) around a slot's root. The test runtime's container, where React listens for
+ * events, becomes the root as bb draws it: display contents, with bb's marks of the plugin.
+ */
+function frame(kind, layout, root) {
+  const { box, tone, inner } = FRAMES[kind](innerWidth < 768, layout);
+  const outer = document.createElement('div');
+  outer.id = 'frame';
+  outer.className = `flex min-h-0 flex-col overflow-hidden ${tone}`;
+  outer.style.cssText = `position: absolute; ${Object.entries(box).map(([side, px]) => `${side}: ${px}px`).join('; ')};`;
+  outer.innerHTML = inner;
+  markRoot(root);
+  let slot = outer;
+  while (slot.firstElementChild) slot = slot.firstElementChild;
+  slot.append(root);
+  document.body.append(outer);
+}
+
+/** Each pane each thread shows, by the pane's own useVisible, kept in window.visible as the reads land. */
+function Probe({ threadIds, tabs }) {
+  // A thread's panes only: the task page's tabs of bb's side panel read a page's address, not a thread.
+  const ofThread = tabs.filter((tab) => tab.context?.kind !== 'nav-panel');
+  window.visible = Object.fromEntries(threadIds.map((threadId) => [threadId, ofThread.filter((tab) => tab.useVisible({ threadId })).map((tab) => tab.id)]));
+  return null;
+}
+
+try {
+  const { threads, all, projects, projectOf } = await (await fetch('/sidebar')).json();
+  const app = await loadPluginApp(() => import('/app.js'));
+  // bb's sidebar lists the threads that are not archived: the task's list reads a thread it does not list as closed.
+  const sidebarThreads = { status: 'ready', threads, projects, sections: [], experimental_archived: null };
+  let shown = null;
+  // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers the same).
+  // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers
+  // the same), and its terminals, which the seeds have none of.
+  const sdk = {
+    threads: { storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }) },
+    terminals: { list: async () => ({ sessions: [] }) },
+  };
+  // bb Desktop on its own Mac, as the user runs it, draws the presses only the Mac has, such as Show; a phone, the
+  // touch window, has none of them.
+  const DESKTOP = { status: 'ready', servers: [{ active: true, kind: 'local' }] };
+  const servers = matchMedia('(pointer: coarse)').matches ? null : DESKTOP;
+  /**
+   * Draws a slot in bb's frame, in place of the one drawn before: a thread's pane ('tab', by its id), the sidebar's
+   * list ('list'), a page ('page', a task's page by its thread) or an overlay over the app ('overlay'). The plugin keeps its window's reads across
+   * them, as in bb.
+   */
+  window.show = (kind, id, threadId) => {
+    for (const each of [shown].flat()) each?.unmount();
+    document.getElementById('frame')?.remove();
+    const registration = { tab: app.tabs, list: app.threadLists, page: app.navPanels, overlay: app.appOverlays }[kind].find((each) => each.id === id);
+    if (!registration) throw new Error(`the plugin registers no ${kind} ${id}`);
+    const props = kind === 'tab' ? { threadId } : kind === 'list' ? { activeThreadId: null, onNavigate: () => {} } : kind === 'page' && threadId ? { subPath: threadId } : {};
+    shown = renderSlot(registration, props, { rpc, pluginId: 'visor', context: { projectId: threadId ? projectOf[threadId] : null, threadId }, sidebarThreads, sdk, servers });
+    frame(kind, registration.layout, shown.container);
+  };
+  /**
+   * Draws a chief's message in the main area, as bb draws an assistant message's leaf directives: each of
+   * `directives` ({ id, attributes }) by the plugin's messageDirective of that id, each a plugin region of its own.
+   */
+  window.showMessage = (directives, threadId) => {
+    for (const each of [shown].flat()) each?.unmount();
+    document.getElementById('frame')?.remove();
+    const message = { id: 'msg_gallery', threadId, turnId: null, projectId: projectOf[threadId] ?? null };
+    const body = document.createElement('div');
+    frame('page', null, body);
+    body.className = 'overflow-y-auto p-4 text-sm';
+    for (const name of ['data-bb-plugin-root', 'data-bb-plugin-scope-work', 'data-bb-plugin']) body.removeAttribute(name);
+    shown = directives.map((each) => {
+      if (each.prose) {
+        const paragraph = document.createElement('p');
+        paragraph.className = 'mb-2 last:mb-0';
+        paragraph.textContent = each.prose;
+        body.append(paragraph);
+        return null;
+      }
+      const registration = app.messageDirectives.find((one) => one.id === each.id);
+      if (!registration) throw new Error(`the plugin registers no message directive ${each.id}`);
+      const drawn = renderSlot(registration, { attributes: each.attributes, source: `::${each.id}`, message, openWorkspaceFile: null }, { rpc, pluginId: 'visor', context: { projectId: message.projectId, threadId }, sidebarThreads, sdk, servers });
+      markRoot(drawn.container);
+      body.append(drawn.container);
+      return drawn;
+    });
+  };
+  /** Takes Defer's Pick a date on a thread's menu, as bb's menu does: the defer-date overlay asks for the day. */
+  window.pickDate = (threadId) => app.threadActions.find((each) => each.id === 'defer')
+    .item({ thread: { id: threadId, archivedAt: null }, data: { rpc, deferrals: {}, chiefId: null } })
+    .run({ value: 'pick' });
+  /** Draws no pane: sets window.visible to the panes each seeded thread shows. */
+  window.probe = () => {
+    renderSlot({ component: Probe }, { threadIds: all, tabs: app.tabs }, { rpc, pluginId: 'visor', sidebarThreads });
+  };
+  window.ready = true;
+} catch (error) {
+  window.failed = String(error?.stack ?? error);
+}

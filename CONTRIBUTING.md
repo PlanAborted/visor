@@ -1,0 +1,27 @@
+# Working on this repo
+
+`bin/heavy-suite <command>` runs a test suite in the machine's one heavy-suite slot, waiting while
+another holds it: a project's long checks and each full `bin/ui-gallery` draw take it, so
+parallel sessions' suites queue instead of slowing each other past their timeouts. A server the run
+starts that may outlive it opens `HEAVY_SUITE_LOCK` and keeps the slot until it has stopped. A
+waiter of an urgent task goes first, then a run an urgent one stopped, then the rest, each by the rank of
+the task whose worktree it runs in, which the visor plugin writes with its level; at one rank a waiter with
+`HEAVY_SUITE_PRIORITY=landing` goes before the others, which go in the order they came. When an urgent quick
+or light task's run is first in line, the visor plugin sends SIGUSR1 to a holder that is not urgent: it stops,
+queues again, runs again from its start, and logs what the stop cost it in `heavy-suite.stops`.
+`bin/heavy-suite --queue` prints each slot's holder and its waiters in that order. What the command started
+is stopped once it ends, so no check runs on outside the slot.
+`HEAVY_SUITE_SLOT=commit` takes a second slot, for a project's commit gates: a commit waits only
+for other commits, never for a landing's recheck or a session's suite. `HEAVY_SUITE_SLOT=gallery` takes a
+third, for a fast `bin/ui-gallery` draw: it waits only for another fast draw, never for a full one or a suite.
+
+`bin/practice-bb start <worktree>` runs a second bb beside the daily one, on port 38990 with its
+data in `~/.local/share/bb-practice`, loading the visor plugin from that worktree, so a change to
+the plugin is tried before it lands; `bin/practice-bb stop` stops it. `PRACTICE_PORT` picks another instance with its own data.
+`bin/ui-gallery` claims a free port for each run (`practice-bb claim`) and removes that bb after (`practice-bb remove`), and
+each draw waits for its slot (a full draw the heavy one, a fast draw the gallery one), so parallel sessions' galleries take turns on the CPU; its template, practice bb and seed pass run outside the slot, and only the draw waits; it keeps its newest 5 runs. `--keep` leaves the bb up and `--reuse` captures again on it. `practice-bb` deletes a practice folder whose bb is stopped and unchanged for a day.
+
+`bin/check` is the repo's check; the visor plugin runs it before a task hands over and at the landing. A merge that
+moves `main` applies itself (`.githooks/post-merge` runs `bin/install --apply`).
+
+The visor plugin's UI rules (its design system and the gallery a UI change runs) are in [.claude/rules/plugin-ui.md](.claude/rules/plugin-ui.md), which Claude Code loads only when a session reads or edits a file of the plugin's `app/` or `components/`.

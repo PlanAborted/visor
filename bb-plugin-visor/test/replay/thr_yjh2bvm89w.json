@@ -1,0 +1,109 @@
+{
+ "kind": "change",
+ "steps": [
+  {
+   "title": "Record the plugin choice by the copy's schema in inert, and test both schemas and neither",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Turn the stub's provider back on in the gallery's seed pass, after it refuses other providers",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Run the full gallery on this Mac mini and bin/check",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Rebase on master once the other laptop's removal of the client-name check reaches it",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Run bin/check on the rebased branch",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "879db3e8",
+   "question": "How does this Mac mini get its client-word list at ~/.config/.client-words, so the project check can run?",
+   "options": [
+    {
+     "label": "You copy the list from the other laptop",
+     "effect": "You copy the list from the other laptop"
+    },
+    {
+     "label": "You type the list here yourself",
+     "effect": "You type the list here yourself"
+    }
+   ],
+   "status": "withdrawn",
+   "answeredBy": null,
+   "choice": null,
+   "askedAt": 1797569615230,
+   "answeredAt": null,
+   "command": null
+  },
+  {
+   "id": "85eb003a",
+   "question": "What happens to the client-name check in bin/check?",
+   "options": [
+    {
+     "label": "Keep it, and copy the list to this Mac mini",
+     "effect": "Keep it, and copy the list to this Mac mini"
+    },
+    {
+     "label": "Remove it, in its own task",
+     "effect": "Remove it, in its own task"
+    },
+    {
+     "label": "Remove it in this task",
+     "effect": "Remove it in this task"
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "chief",
+   "choice": 0,
+   "askedAt": 1797602702432,
+   "answeredAt": 1797602718668,
+   "command": null
+  }
+ ],
+ "landing": "main",
+ "land": {
+  "state": "landed",
+  "tries": 1,
+  "detail": null,
+  "commits": [
+   {
+    "repo": ".config",
+    "commit": "c34d0cd7cbacfc3625af60beeace9c307a5eaef5",
+    "base": "4368cc3a1042f1fdf0cf2fd03b539dee0d5fbbe4"
+   }
+  ],
+  "at": 1797616184859
+ },
+ "built": {
+  "kind": "built",
+  "version": 1,
+  "status": "approved",
+  "body": {
+   "outcome": "The gallery draws again.",
+   "visible": false
+  }
+ }
+}

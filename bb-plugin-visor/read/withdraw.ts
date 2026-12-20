@@ -1,0 +1,104 @@
+// What a step back withdraws. A task stands in one phase of its work; an ask of the user's belongs to the phase it
+// was written in. When the task goes back to an earlier phase (its intent asked again, a plan that waits again or was
+// sent back, a report or an answer sent back, a landed task opened again), every waiting ask of a later phase was
+// written on a state that may no longer hold: it is withdrawn, kept readable with why, and the session writes it again
+// from the new state. The rule is an invariant the store applies on every write, never a step of each back-move.
+//
+// A Slack message (outgoing) belongs to no phase, and the push and merge asks read the pull requests as GitHub holds
+// them: neither is withdrawn here.
+import { askPhaseSchema, type AskPhase, type Decision, type Task } from "../model/index.js";
+import { isAgreed } from "./interview.js";
+
+const order = (phase: AskPhase) => askPhaseSchema.options.indexOf(phase);
+
+/** The phase a task stands in, and the step back that put it there, or null when it went forward. */
+export interface InHand {
+  phase: AskPhase;
+  back: string | null;
+}
+
+/** The phase in hand, from the task alone. */
+export function phaseInHand(task: Task): InHand {
+  const interview = task.interview;
+  if (interview && interview.branches.length > 0 && !isAgreed(interview)) return { phase: "intent", back: "The intent was asked again" };
+  const { plan, built, answer } = task;
+  if (plan && plan.status !== "approved") {
+    const words = { waiting: `Plan v${plan.version} waits for a decision`, "sent-back": `Plan v${plan.version} was sent back`, withdrawn: `Plan v${plan.version} was withdrawn` };
+    return { phase: "plan", back: words[plan.status] };
+  }
+  if (task.reopened) return { phase: "build", back: "The task was opened again" };
+  if (built && (built.status === "sent-back" || built.status === "withdrawn")) return { phase: "build", back: `Report v${built.version} was ${built.status === "sent-back" ? "sent back" : "withdrawn"}` };
+  if (answer && (answer.status === "sent-back" || answer.status === "withdrawn")) return { phase: "build", back: `Answer v${answer.version} was ${answer.status === "sent-back" ? "sent back" : "withdrawn"}` };
+  // A report waiting again on a task that drafted or opened its pull requests, as the chief's Accept taken back leaves it.
+  if (built?.status === "waiting" && (task.pulls || task.replies || task.opened.length > 0)) return { phase: "evaluate", back: `Report v${built.version} waits for a decision again` };
+  if (built?.status === "approved" || task.pulls || task.replies || task.opened.length > 0 || task.land) return { phase: "land", back: null };
+  if (built || answer) return { phase: "evaluate", back: null };
+  if (!plan && task.steps.length === 0) return { phase: "plan", back: null };
+  return { phase: "build", back: null };
+}
+
+/** The end of every why a step back writes, which tells its withdrawals from the session's own. */
+const AGAIN = "the session writes it again from the new state.";
+/** Why a later ask was withdrawn, as the user reads it beside the ask. */
+export const withdrawnWhy = (back: string) => `${back} after this was written: ${AGAIN}`;
+
+/**
+ * Why an ask of a later phase is not written now, or null when it is: the task stands back in a phase the new ask
+ * does not end (its intent asked, its plan not approved, or, for the land's asks, its report sent back or the task
+ * opened again), so the store would withdraw it on the write that makes it.
+ */
+export function laterRefusal(task: Task, of: AskPhase): string | null {
+  const { phase, back } = phaseInHand(task);
+  const holds = phase === "intent" || phase === "plan" || (of === "land" && phase === "build");
+  if (!back || !holds || order(of) <= order(phase)) return null;
+  const first = phase === "intent" ? "find the intent with visor_intent" : phase === "plan" ? "propose the plan again with visor_propose_plan" : "report what was built with visor_report_built";
+  return `${back}: the task stands back in its ${phase} phase, so nothing of a later phase is handed over now. First ${first}, then write this again from the new state.`;
+}
+
+/** The tool that asks a withdrawn card again: a Go card's, a switch card's, or a question's. */
+const askAgainWith = (decision: Decision) => (decision.command !== null ? "visor_go" : decision.toChange !== null ? "visor_switch" : "visor_ask");
+
+/**
+ * What a step back withdrew, for the session to write again: with before, what waited there and is withdrawn now;
+ * with none, each artifact the task still holds withdrawn. Null when there is none.
+ */
+export function writeAgain(after: Task, before: Task | null): string | null {
+  const { plan, built, answer, pulls, replies } = after;
+  const withdrawn = (kind: "plan" | "built" | "answer" | "pulls" | "replies") => after[kind]?.status === "withdrawn" && (!before || before[kind]?.status === "waiting");
+  const lines = [
+    withdrawn("plan") ? `plan v${plan?.version}, to propose again with visor_propose_plan` : null,
+    withdrawn("built") ? `Built report v${built?.version}, to report again with visor_report_built once the build is done` : null,
+    withdrawn("answer") ? `answer v${answer?.version}, to report again with visor_report_answer` : null,
+    withdrawn("pulls") ? `PR drafts v${pulls?.version}, to draft again with visor_propose_pulls` : null,
+    withdrawn("replies") ? `replies v${replies?.version}, to draft again with visor_propose_replies` : null,
+    ...after.decisions
+      .filter((decision) => decision.status === "withdrawn" && decision.why?.endsWith(AGAIN) && before?.decisions.find((each) => each.id === decision.id)?.status === "waiting")
+      .map((decision) => `question ${decision.id} (${decision.plain ?? decision.question}), to ask again with ${askAgainWith(decision)} if it still applies`),
+  ].filter((line): line is string => line !== null);
+  return lines.length === 0 ? null : `A step back withdrew what was written before it: ${lines.join("; ")}. Write each again from the new state: the agreed intent, the plan in force, or the note that sent it back.`;
+}
+
+/** The task with every waiting ask of a later phase than the one in hand withdrawn; the same task when none is. */
+export function withdrawLater(task: Task): Task {
+  const { phase, back } = phaseInHand(task);
+  if (!back) return task;
+  const later = (of: AskPhase) => order(of) > order(phase);
+  const why = withdrawnWhy(back);
+  const laterDecision = (decision: Decision) => decision.status === "waiting" && decision.phase !== null && later(decision.phase);
+  let changed = false;
+  const withdraw = <A extends { status: string; note: string | null }>(artifact: A | null, of: AskPhase): A | null => {
+    if (artifact?.status !== "waiting" || !later(of)) return artifact;
+    changed = true;
+    return { ...artifact, status: "withdrawn", note: why };
+  };
+  const next: Task = {
+    ...task,
+    plan: withdraw(task.plan, "plan"),
+    built: withdraw(task.built, "evaluate"),
+    answer: withdraw(task.answer, "evaluate"),
+    pulls: withdraw(task.pulls, "land"),
+    replies: withdraw(task.replies, "land"),
+    decisions: task.decisions.map((decision) => (laterDecision(decision) ? { ...decision, status: "withdrawn" as const, why } : decision)),
+  };
+  return changed || task.decisions.some(laterDecision) ? next : task;
+}

@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# install - put the bb setup on this Mac, or bring it up to date. Run it again at any time: a part that is there is
+# skipped, and the rest is installed or updated.
+#
+#   bin/install                  install what is missing, pull this repo when it is clean on main, and apply it
+#   bin/install --layer <folder> the same, and link <folder> as this laptop's private layer (its profile.json,
+#                                routines.json and skills/ go over the shared ones; layer/ in this repo)
+#   bin/install --apply          apply this checkout as it is: no Homebrew, no tools, no pull (the post-merge hook)
+#   bin/install --dry-run        say what it would do, change nothing
+#
+# What it puts in place: Homebrew, bb (the desktop app, unless a bb already answers), Claude Code, the tools in the
+# Brewfile, Node 24 with npm 12, then the visor plugin and the settings (bin/bb-setup), the guards plugin of Claude
+# Code, and the links Claude Code reads: the working rules, ENGINEERING.md, STANDARDS.md, CONTEXT-FORMAT.md and the
+# reviewer agents. It stops where only the person can act (a sign-in), says in plain words what to do, and exits 3:
+# running it again goes on from there. It exits 1 when a step failed.
+
+set -uo pipefail
+
+CORE="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
+DRY=false
+APPLY=false
+LAYER_ARG=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY=true ;;
+        --apply) APPLY=true ;;
+        --layer) LAYER_ARG="${2:?--layer needs a folder}"; shift ;;
+        *) echo "Usage: bin/install [--dry-run] [--apply] [--layer <folder>]" >&2; exit 1 ;;
+    esac
+    shift
+done
+
+# A fresh shell, launchd and a git hook lack Homebrew, fnm's Node, Claude Code and bb's own command. bb's own folder
+# comes first, as in bin/bb-setup: the bb Homebrew links is that same bb, and a test puts a stand-in there.
+export PATH="$HOME/.bb/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$HOME/.local/bin:$PATH"
+export GIT_TERMINAL_PROMPT=0
+STATE="$HOME/.local/state/bb-setup"
+
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+NC='\033[0m'
+ok() { echo -e "${GREEN}  ✓ $1${NC}"; }
+would() { echo -e "${YELLOW}  would: $1${NC}"; }
+failed() { echo -e "${RED}  ✗ $1${NC}"; exit 1; }
+# A step only the person can take: what to do, in plain words, then run this again.
+stop() {
+    echo ""
+    echo -e "${YELLOW}$1${NC}"
+    echo "Then run $CORE/bin/install again: it goes on from here."
+    exit 3
+}
+# Run a step, or say it under --dry-run.
+step() {
+    local what="$1"
+    shift
+    if [ "$DRY" = true ]; then would "$what"; return 0; fi
+    "$@" || failed "$what"
+    ok "$what"
+}
+
+echo "bb setup from $CORE"
+
+if [ "$APPLY" = false ]; then
+    # 1. Homebrew, which installs the rest. Its installer asks for the person's password itself.
+    if command -v brew > /dev/null; then
+        ok "Homebrew is installed"
+    elif [ "$DRY" = true ]; then
+        would "install Homebrew"
+    else
+        echo "Installing Homebrew: it asks for this Mac's password."
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || failed "Homebrew did not install"
+        command -v brew > /dev/null || failed "Homebrew installed, but brew is not on PATH"
+        ok "Installed Homebrew"
+    fi
+
+    # 2. bb and Claude Code. A bb that answers already (a pinned one, bin/bb-setup) needs no desktop app, and a Claude
+    #    Code installed another way (its own installer) needs no cask.
+    if [ -d /Applications/bb.app ] || curl --silent --output /dev/null --max-time 3 "${BB_SERVER_URL:-http://127.0.0.1:38886}"; then
+        ok "bb is installed"
+    else
+        step "install the bb app" brew install --cask bb
+    fi
+    if command -v claude > /dev/null; then
+        ok "Claude Code is installed"
+    else
+        step "install Claude Code" brew install --cask claude-code
+    fi
+
+    # 3. The command-line tools the setup calls.
+    if brew bundle check --no-upgrade --file "$CORE/Brewfile" > /dev/null 2>&1; then
+        ok "The tools in the Brewfile are installed"
+    else
+        step "install the tools in the Brewfile" brew bundle --no-upgrade --file "$CORE/Brewfile"
+    fi
+    NODE_MAJOR=$(node --version 2> /dev/null | sed -E 's/^v([0-9]+).*/\1/')
+    if [ "${NODE_MAJOR:-0}" -ge 24 ]; then
+        ok "Node $(node --version) is the default"
+    else
+        step "install Node 24 as fnm's default" sh -c 'fnm install 24 && fnm default 24'
+    fi
+    if [ "$DRY" = false ] || [ "${NODE_MAJOR:-0}" -ge 24 ]; then
+        if [ "$(npm --version 2> /dev/null | cut -d. -f1)" -ge 12 ] 2> /dev/null; then
+            ok "npm $(npm --version) is installed"
+        else
+            step "install npm 12" npm install --global npm@12
+        fi
+    fi
+
+    # 4. The sign-ins: only the person can make them.
+    if [ "$DRY" = false ] && [ -d /Applications/bb.app ] && ! curl --silent --output /dev/null --max-time 3 "${BB_SERVER_URL:-http://127.0.0.1:38886}"; then
+        stop "Open the bb app once (Applications, then bb). When macOS asks whether to open it, press Open. Leave it open."
+    fi
+    if claude auth status --json 2> /dev/null | jq -e '.loggedIn' > /dev/null ||
+        bb pool account list --json 2> /dev/null | jq -e 'any(.accounts[]?; .provider == "claude" and .enabled)' > /dev/null; then
+        ok "Claude Code is signed in"
+    elif [ "$DRY" = true ]; then
+        would "stop for the Claude Code sign-in"
+    else
+        stop "Sign Claude Code in: in Terminal, run claude, type /login, and follow what it says. Then quit it with /exit."
+    fi
+    if gh auth status > /dev/null 2>&1; then
+        ok "GitHub is signed in (gh)"
+    elif [ "$DRY" = true ]; then
+        would "stop for the GitHub sign-in"
+    else
+        stop "Sign GitHub in: in Terminal, run gh auth login, and follow what it says."
+    fi
+
+    # 5. This repo, up to date: pulled only when it is clean on main and has a remote, so local work is never touched.
+    if [ "$(git -C "$CORE" symbolic-ref -q --short HEAD)" = main ] && git -C "$CORE" rev-parse -q --verify '@{upstream}' > /dev/null &&
+        [ -z "$(git -C "$CORE" status --porcelain)" ]; then
+        step "pull this repo's main" git -C "$CORE" pull --ff-only --quiet
+    else
+        ok "This repo is left as it is (not a clean main with a remote)"
+    fi
+fi
+
+# 6. The private layer, when one is given.
+if [ -n "$LAYER_ARG" ]; then
+    LAYER_DIR="$(cd "$LAYER_ARG" 2> /dev/null && pwd)" || failed "no folder $LAYER_ARG for the layer"
+    if [ "$(readlink "$CORE/layer")" = "$LAYER_DIR" ]; then
+        ok "The private layer is $LAYER_DIR"
+    else
+        step "link $LAYER_DIR as the private layer" ln -sfn "$LAYER_DIR" "$CORE/layer"
+    fi
+fi
+
+# 7. The files Claude Code reads, as links into this repo. A link elsewhere is replaced; a file of the person's own
+#    is left alone and named.
+link() {
+    local source="$1" target="$2"
+    if [ "$(readlink "$target")" = "$source" ]; then
+        ok "${target/#$HOME/~} is linked"
+    elif [ -e "$target" ] && [ ! -L "$target" ]; then
+        echo -e "${YELLOW}  ${target/#$HOME/~} is a file of yours: left alone, so $(basename "$source") from the setup is not read${NC}"
+    else
+        step "link ${target/#$HOME/~}" sh -c 'mkdir -p "$(dirname "$2")" && ln -sfn "$1" "$2"' _ "$source" "$target"
+    fi
+}
+# The foreground budget: Claude Code moves a foreground command past it to the background, so no command holds a
+# session while a message waits. It is a setting of the person's own ~/.claude/settings.json, set there only when that
+# file names none, every other key kept.
+SETTINGS_JSON="$HOME/.claude/settings.json"
+if [ -f "$SETTINGS_JSON" ] && jq -e '.env.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS' "$SETTINGS_JSON" > /dev/null 2>&1; then
+    ok "Claude Code's foreground budget is set"
+else
+    step "set Claude Code's foreground budget (CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS) in ~/.claude/settings.json" sh -c '
+        mkdir -p "$(dirname "$1")" && { [ -f "$1" ] || echo "{}" > "$1"; } &&
+        jq ".env.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = \"15000\"" "$1" > "$1.new" && mv "$1.new" "$(realpath "$1")"' _ "$SETTINGS_JSON"
+fi
+for doc in ENGINEERING.md STANDARDS.md CONTEXT-FORMAT.md; do
+    link "$CORE/claude/$doc" "$HOME/.claude/$doc"
+done
+for rule in "$CORE/claude/rules"/*.md; do
+    link "$rule" "$HOME/.claude/rules/$(basename "$rule")"
+done
+for agent in "$CORE/claude/agents"/*.md; do
+    link "$agent" "$HOME/.claude/agents/$(basename "$agent")"
+done
+
+# 8. The guards: the hooks every session runs, a Claude Code plugin from this repo. Claude Code runs it from this
+#    folder once it is installed, so an edit needs no reinstall. A clone that moved leaves the plugin installed but
+#    read from nowhere: adding its marketplace again from the main checkout points it at this folder.
+GUARDS_FROM=$(claude plugin list --json 2> /dev/null | jq -r 'first(.[] | select(.id == "guards@bb-setup") | .readFromFolder // "nowhere") // empty')
+if [ "$GUARDS_FROM" = "$(cd "$CORE/claude/guards" && pwd -P)" ] || [ "$GUARDS_FROM" = "$CORE/claude/guards" ]; then
+    ok "The guards plugin is installed"
+elif [ -n "$GUARDS_FROM" ] && [ "$(git -C "$CORE" rev-parse --git-dir)" = "$(git -C "$CORE" rev-parse --git-common-dir)" ]; then
+    step "read the guards plugin from $CORE/claude/guards (it was read from $GUARDS_FROM)" \
+        sh -c 'claude plugin marketplace add "$1/claude" --scope user > /dev/null' _ "$CORE"
+elif [ -n "$GUARDS_FROM" ]; then
+    # A worktree never takes the guards: a session can edit it, and bb deletes it with its task.
+    ok "The guards plugin is installed, read from $GUARDS_FROM (a worktree leaves it there)"
+else
+    step "install the guards plugin" sh -c 'claude plugin marketplace add "$1/claude" --scope user > /dev/null &&
+        claude plugin install guards@bb-setup --scope user > /dev/null' _ "$CORE"
+fi
+
+# 9. The visor plugin: bin/bb-setup installs it from this repo, and a change of its files since the last build here
+#    builds and reloads it, which leaves a working session's turn running.
+mkdir -p "$STATE" 2> /dev/null
+TREE=$(git -C "$CORE" rev-parse HEAD:bb-plugin-visor 2> /dev/null)$(git -C "$CORE" status --porcelain -- bb-plugin-visor | shasum | cut -c1-12)
+SOURCE=$(bb plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')
+if [ "$SOURCE" != "path:$CORE/bb-plugin-visor" ]; then
+    : # bin/bb-setup installs it below.
+elif [ "$(cat "$STATE/plugin-tree" 2> /dev/null)" = "$TREE" ]; then
+    ok "The visor plugin is built from this tree"
+else
+    step "build and reload the visor plugin" sh -c '"$1/bin/npm-ready" "$1/bb-plugin-visor" > /dev/null && cd "$1/bb-plugin-visor" &&
+        bb plugin build > /dev/null && bb plugin reload visor > /dev/null' _ "$CORE"
+    [ "$DRY" = true ] || echo "$TREE" > "$STATE/plugin-tree"
+fi
+
+# 10. bb itself, the plugin's install, the settings, the skills, the theme and the routines (bin/bb-setup).
+if [ "$DRY" = true ]; then
+    "$CORE/bin/bb-setup" --check
+else
+    # The settings apply again only when what they come from changed (the profiles, the routines, bin/bb-setup, where
+    # the plugin declares its settings, or the folder they name), so a setting changed by hand stays until then.
+    INPUTS=$( { echo "$CORE"; cat "$CORE/settings/default.json" "$CORE/settings/routines.json" "$CORE/bin/bb-setup" \
+        "$CORE/bb-plugin-visor/domains/settings/index.ts" "$CORE/settings/local.json" "$CORE/layer/profile.json" \
+        "$CORE/layer/routines.json" 2> /dev/null; } | shasum | cut -c1-40)
+    if [ "$(cat "$STATE/settings-inputs" 2> /dev/null)" = "$INPUTS" ]; then
+        "$CORE/bin/bb-setup"
+        SETUP=$?
+    else
+        "$CORE/bin/bb-setup" --settings
+        SETUP=$?
+        SETTINGS_RAN=true
+    fi
+    # bb-setup exits 75 while a move of the plugin's records waits (bin/move-plugin-id): it applied no setting and
+    # not this head, so this run exits 75 too, recording neither, and the next run or the sync job's next tick applies
+    # them again.
+    case $SETUP in
+        0) WAITS=false ;;
+        75) WAITS=true ;;
+        *) failed "bin/bb-setup" ;;
+    esac
+    if [ "$WAITS" = false ] &&
+        [ "$(bb plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')" = "path:$CORE/bb-plugin-visor" ]; then
+        [ "${SETTINGS_RAN:-false}" = true ] && echo "$INPUTS" > "$STATE/settings-inputs"
+        # The head this apply passed on, which a sync job reads to apply only what moved past it.
+        git -C "$CORE" rev-parse HEAD > "$STATE/applied-head"
+    fi
+    [ "$SOURCE" = "path:$CORE/bb-plugin-visor" ] || echo "$TREE" > "$STATE/plugin-tree"
+fi
+
+echo ""
+if [ "$DRY" = true ]; then echo "Dry run: nothing changed."; exit 0; fi
+if [ "${WAITS:-false}" = true ]; then echo "The bb setup waits on the move of the plugin's records: the next apply runs it."; exit 75; fi
+echo "The bb setup is in place."

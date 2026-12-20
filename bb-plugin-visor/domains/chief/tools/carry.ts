@@ -1,0 +1,49 @@
+// The chief's visor_chief_carry_over: what the chief keeps across a reset of its context.
+import { z } from "zod";
+import { CHIEF_CHANGED, line } from "../../../model/index.js";
+import { refuse } from "../../../kernel/index.js";
+import { numbered } from "../instructions.js";
+import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
+
+export function registerCarryOver(kit: ChiefToolKit): void {
+  const { deps, store, notChief, saidByUser } = kit;
+  const { bb } = deps;
+  bb.agents.registerTool({
+    name: "visor_chief_carry_over",
+    description:
+      "Keep short-lived state you would need after your context is cleared and no record holds, such as a resume that waits or a dated reminder: the tasks and the decision record already stay. Each note names in until the date or event that ends it. A correction of how you work, or a wish that always holds, is no note: it is a fault in your setup, so start or steer a setup task with visor_chief_start that makes it hold by design. notes adds to the notes you keep; a kept note leaves only when you name its number in drop, once it no longer holds. Your next context holds them in its instructions, and the user sees them in your pane. reset, only on the user's ask with quote their own words asking for it, also clears your context at the end of this turn: keep your notes in the same call.",
+    presentation: { label: { pending: "Keeping notes for after the reset", completed: "Kept notes for after the reset" } },
+    parameters: z.object({
+      notes: z.array(z.object({ note: line, until: line.nullable().default(null) })).default([]),
+      drop: z.array(z.number().int().min(1)).default([]),
+      reset: z.boolean().default(false),
+      quote: quoteSchema.nullable().default(null),
+    }),
+    async execute({ notes, drop, reset, quote }, { threadId }) {
+      const denied = notChief(threadId);
+      if (denied) return denied;
+      if (notes.length === 0 && drop.length === 0 && !reset) return refuse("Give the notes to add, the numbers of kept notes to drop, or both.");
+      if (reset) {
+        if (!quote) return refuse("A reset is only on the user's ask: quote their words asking for it.");
+        if (!(await saidByUser(quote))) return refuse(NOT_SAID);
+      }
+      const standing = notes.filter((each) => each.until === null).map((each) => each.note);
+      if (standing.length > 0) {
+        return refuse(
+          `A note with no end is a standing rule: ${standing.join(" / ")}. Start or steer a setup task with visor_chief_start that makes it hold by design, or name the date or event that ends the note.`,
+        );
+      }
+      const carry = store.carry();
+      const unknown = drop.filter((number) => number > carry.length);
+      if (unknown.length > 0) return refuse(`You keep ${carry.length} notes: there is no note ${unknown.join(", ")}.`);
+      // A note leaves only when the chief drops it by its number: a call that only adds loses nothing.
+      const kept = carry.filter((_note, index) => !drop.includes(index + 1));
+      const next = [...new Set([...kept, ...notes.map(({ note, until }) => `${note} (until ${until})`)])];
+      if (reset && !(await deps.askReset(threadId))) return refuse("Resets are off in the settings (resetAt 0): tell the user, and keep your notes without reset.");
+      await store.setCarry(next);
+      bb.realtime.publish(CHIEF_CHANGED, {});
+      const listed = [`You keep ${next.length} notes, and your next context holds them in its instructions:`, ...numbered(next)].join("\n");
+      return reset ? `${listed}\nYour context is cleared at the end of this turn: tell the user in one line, and end it.` : listed;
+    },
+  });
+}

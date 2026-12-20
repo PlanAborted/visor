@@ -1,0 +1,274 @@
+// The task's one list (read/workflow.ts) on every task the UI gallery seeds (ui-gallery/seed/seeds.py): its stages,
+// what is yellow, where each press goes, and how long it grows. Each seed is a task as bb's `work set` takes it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { taskSchema, type Task } from "../model/index.js";
+import { moveOf, stageInHand, waitingPane, type ThreadState } from "../read/move.js";
+import { BRIEF_KEY, checkKey, decidedTabs, doneWhenKey, DRIFTS_KEY, staysOnTab, STEPS_SHOWN, waitsIn, workflowOf, type StepRow } from "../read/workflow.js";
+import { SEEDS, seedTask } from "./support/seeds.js";
+
+const NOW = Date.now();
+
+/** A seed's task and its thread, as the gallery sets them. */
+function seeded(name: string): { task: Task; thread: ThreadState } {
+  const seed = SEEDS[name]!;
+  return { task: seedTask(name), thread: { working: seed.working === true, pending: false, archived: seed.archive === true } };
+}
+
+const rowsOf = (name: string) => {
+  const { task, thread } = seeded(name);
+  return workflowOf(task, thread, NOW);
+};
+/** Every row of a list, its stages' rows after each stage. */
+const flat = (rows: readonly StepRow[]): StepRow[] => rows.flatMap((row) => [row, ...flat(row.rows ?? [])]);
+const stage = (name: string, title: string) => rowsOf(name).find((row) => row.title === title)!;
+
+test("the gallery holds the seeds these tests name", () => {
+  for (const name of ["interview", "understanding", "heavy-plan", "question", "working", "built", "replies", "merged", "pulls", "land-stopped", "answer", "mechanic", "x-steps-40q"]) assert.ok(SEEDS[name], name);
+});
+
+test("a task's list is its four stages in order, an answer task's three, a mechanic task's acts then its report", () => {
+  for (const name of Object.keys(SEEDS)) {
+    const { task } = seeded(name);
+    const titles = rowsOf(name).map((row) => row.title);
+    if (task.kind === "mechanic") assert.equal(titles.at(-1), "Report", name);
+    else assert.deepEqual(titles, task.kind === "answer" ? ["Intent", "Research", "Answer"] : ["Intent", "Build", "Evaluate", "Land"], name);
+  }
+});
+
+test("a row is yellow exactly when the move is the user's, or set aside with the press that resumes it", () => {
+  for (const name of Object.keys(SEEDS)) {
+    const { task, thread } = seeded(name);
+    if (thread.archived) continue;
+    const yours = flat(rowsOf(name)).some((row) => row.state === "you" || (row.state === "held" && row.acts === "resume"));
+    assert.equal(yours, moveOf(task, thread).group === "needs-you", name);
+  }
+});
+
+test("every See press opens a tab, and only a press that acts in place opens none", () => {
+  for (const name of Object.keys(SEEDS)) {
+    for (const row of flat(rowsOf(name))) {
+      if (!row.cta) continue;
+      if (row.acts) assert.ok(["Send Claude on", "Resume", "Bring it back"].includes(row.cta), `${name}: ${row.cta}`);
+      else assert.ok(row.pressOpens ?? row.opens, `${name}: ${row.key} "${row.cta}" opens no tab`);
+    }
+  }
+});
+
+test("a stage that is over is one line, with only its rows not done under it and no version", () => {
+  let folded = 0;
+  for (const name of Object.keys(SEEDS)) {
+    const { task, thread } = seeded(name);
+    if (task.kind === "mechanic") continue;
+    const at = stageInHand(task, thread.archived === true);
+    rowsOf(name).forEach((row, index) => {
+      if (index >= at) return;
+      folded += 1;
+      assert.equal(row.trailing, undefined, `${name}: ${row.title}`);
+      for (const sub of row.rows ?? []) assert.ok(sub.state !== "done" && sub.state !== "skipped", `${name}: ${row.title} lists ${sub.title}`);
+    });
+  }
+  assert.ok(folded > 0);
+  // A report the user accepted keeps the done-when line it did not meet.
+  const seed = seedTask("built");
+  const built = taskSchema.parse({ ...seed, built: { ...seed.built!, status: "approved", by: "user" } });
+  const evaluate = workflowOf(built, { working: false, pending: false }, NOW).find((row) => row.title === "Evaluate")!;
+  assert.deepEqual(evaluate.rows?.map((row) => row.state), ["stopped"]);
+});
+
+test("a finished Build says how many steps wait after the landing, which Land lists", () => {
+  assert.equal(stage("built", "Build").about, "2 steps done, 1 more after the landing.");
+  // A step still running under a finished Build is counted as not done.
+  assert.equal(stage("x-built-go", "Build").about, "1 of 2 steps done.");
+});
+
+test("a step that waits on another task names it by the wait's name, never its thread id", () => {
+  const task = taskSchema.parse({ steps: [{ title: "Land", owner: "claude", state: "waiting", note: "the fix lands", waitsOn: "thr_fix", waitsOnName: "SHOP-12" }] });
+  const step = flat(workflowOf(task, { working: false, pending: false }, NOW)).find((row) => row.title === "Land")!;
+  assert.equal(step.about, "Waits on SHOP-12.");
+});
+test("a stage lists at most its folded steps, whatever the build holds", () => {
+  for (const name of Object.keys(SEEDS)) {
+    for (const row of rowsOf(name)) assert.ok((row.rows?.length ?? 0) <= STEPS_SHOWN + 3, `${name}: ${row.title} lists ${row.rows?.length}`);
+  }
+  // However the steps stand, past the first open one: a waiting first step before eleven done ones still folds.
+  const scattered = taskSchema.parse({ steps: Array.from({ length: 12 }, (_, index) => ({ title: `Step ${index + 1}`, owner: "claude", state: index === 0 ? "waiting" : "done", note: "the API team" })) });
+  const rows = workflowOf(scattered, { working: false, pending: false }, NOW).find((row) => row.title === "Build")!.rows!;
+  assert.ok(rows.length <= STEPS_SHOWN + 3, `${rows.length} rows`);
+  assert.match(rows.at(-1)!.title, /^\d+ more steps?$/);
+  const build = stage("x-steps-40q", "Build");
+  assert.match(build.rows![0]!.title, /^\d+ steps done$/);
+  assert.match(build.rows!.at(-1)!.title, /^\d+ more steps$/);
+});
+
+test("a question, a draft and a report each wait on their stage, with the press that opens its tab", () => {
+  assert.match(stage("interview", "Intent").lead!, /^Question \d+ of \d+, for you to answer\.$/);
+  assert.equal(stage("interview", "Intent").opens, "intent");
+  assert.deepEqual([stage("understanding", "Intent").lead, stage("understanding", "Intent").cta], ["Drafted, for you to agree.", "See the intent"]);
+  const plan = stage("heavy-plan", "Build");
+  assert.deepEqual([plan.state, plan.cta, plan.opens], ["you", "See the plan", "build"]);
+  // The plan is the build's draft: its steps are listed, none started.
+  assert.ok(plan.rows!.length > 0 && plan.rows!.every((row) => row.state === "todo"));
+  assert.deepEqual([stage("built", "Evaluate").lead, stage("built", "Evaluate").opens], ["Report drafted, for you to accept.", "built"]);
+  assert.deepEqual([stage("answer", "Answer").cta, stage("answer", "Answer").opens], ["See the answer", "answer"]);
+});
+
+test("a question of the session's takes the stage in hand, and opens the tab it is decided in", () => {
+  const { task } = seeded("question");
+  const row = flat(rowsOf("question")).find((each) => each.lead === "Question, for you to decide.")!;
+  assert.ok(row, "the question shows");
+  assert.equal(row.cta, "See the question");
+  const pane = waitingPane(task);
+  assert.equal(row.pressOpens, pane === "plan" || pane === "task" ? "build" : pane);
+});
+
+test("a landing shows on Land: a pull request's link and its replies, a stopped landing on main", () => {
+  // The stage the landing is in carries its one pull request's press and link, under the Land row.
+  const replies = stage("replies", "Land").rows!.find((row) => row.state === "you")!;
+  assert.equal(replies.cta, "See the replies");
+  assert.ok(replies.link?.url.startsWith("https://"), "the pull request's link");
+  assert.equal(stage("pulls", "Land").opens, "land");
+  const stopped = stage("land-stopped", "Land");
+  assert.match(stopped.lead!, /^Stopped at .+, for you to land again\.$/);
+  assert.deepEqual([stopped.cta, stopped.opens], ["See why it stopped", "land"]);
+});
+
+test("while Claude works, nothing is yellow and the stage in hand says it works", () => {
+  const rows = flat(rowsOf("working"));
+  assert.ok(!rows.some((row) => row.state === "you"));
+  assert.ok(rows.some((row) => row.state === "working"));
+});
+
+test("a tab waits while a See press opens it to a decision, and not on a card in the chat or a list with nothing of the user's", () => {
+  const { task, thread } = seeded("heavy-plan");
+  assert.equal(waitsIn(workflowOf(task, thread, NOW), "build"), true);
+  // A card of bb's own in the thread takes the stage's row, and is answered in the chat: the Build tab no longer waits.
+  assert.equal(waitsIn(workflowOf(task, { ...thread, pending: true }, NOW), "build"), false);
+  const working = seeded("working");
+  for (const tab of ["intent", "build", "built", "land", "answer"] as const) assert.equal(waitsIn(workflowOf(working.task, working.thread, NOW), tab), false, tab);
+});
+
+test("a tab closes once the decision it waited on is taken anywhere, and a tab opened only to read stays", () => {
+  const replies = rowsOf("replies");
+  const { waiting } = decidedTabs([], replies, seeded("replies").task);
+  assert.deepEqual(waiting, ["land"]);
+  // The replies were posted and the pull request merged, from the tab or from the chief's card: the Land tab closes.
+  assert.deepEqual(decidedTabs(waiting, rowsOf("merged"), seeded("merged").task).decided, ["land"]);
+  // A decision still waits in it: the tab stays.
+  assert.deepEqual(decidedTabs(waiting, replies, seeded("replies").task).decided, []);
+  // On every seed, a tab that still waits never closes, and only a tab that waited can: one opened to read stays.
+  for (const name of Object.keys(SEEDS)) {
+    const { task } = seeded(name);
+    const { decided, waiting: now } = decidedTabs(["intent", "land"], rowsOf(name), task);
+    assert.ok(decided.every((tab) => !now.includes(tab) && ["intent", "land"].includes(tab)), name);
+    assert.deepEqual(decidedTabs(now, rowsOf(name), task).decided, [], name);
+  }
+});
+
+test("a new wait keeps the user on their tab only when all that waits is decided there", () => {
+  assert.equal(staysOnTab("intent", ["intent"]), true);
+  // The Build tab holds the plan and the steps.
+  assert.equal(staysOnTab("build", ["plan"]), true);
+  // Replies arrive on Land while the user reads Evaluate: the list comes forward.
+  assert.equal(staysOnTab("built", ["built", "pulls"]), false);
+  assert.equal(staysOnTab("task", ["intent"]), false);
+  assert.equal(staysOnTab(null, ["intent"]), false);
+  assert.equal(staysOnTab("intent", []), false);
+});
+
+test("the Intent tab stays open from one question to the next, and closes once the user agrees the intent", () => {
+  const { task, thread } = seeded("interview");
+  // Claude maps the next question: none is ready, and the row no longer waits on the user.
+  const mapping = { ...task, interview: { ...task.interview!, branches: task.interview!.branches.map((branch) => ({ ...branch, state: "answered" as const, answer: branch.take, settledAt: NOW })) } };
+  assert.equal(waitsIn(workflowOf(mapping, thread, NOW), "intent"), false);
+  assert.deepEqual(decidedTabs(["intent"], workflowOf(mapping, thread, NOW), mapping).decided, []);
+  const agreed = seeded("x-plan-approved");
+  assert.deepEqual(decidedTabs(["intent"], workflowOf(agreed.task, agreed.thread, NOW), agreed.task).decided, ["intent"]);
+});
+
+test("only the pull request the move names carries Send Claude on: its message is about that one", () => {
+  const pull = (repo: string, more: object) => ({ repo, url: `https://github.com/me/${repo}/pull/1`, state: "open", review: "waiting", checks: "passing", ...more });
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], built: undefined, opened: [pull("api", { checks: "failing" }), pull("web", { conflict: true })] });
+  // The api pull request holds the landing in Checks, and its stage row carries the press; web waits on Merge, named under it.
+  const rows = flat(workflowOf(task, { working: false, pending: false }, NOW));
+  const sends = rows.filter((row) => row.acts === "send").map((row) => [row.key, row.link?.url]);
+  assert.deepEqual(sends, [["pull-https://github.com/me/api/pull/1", "https://github.com/me/api/pull/1"]]);
+  assert.equal(rows.find((row) => row.key === "land-merge")?.about, "Here already: web pull request: conflicts with its base.");
+  assert.match(moveOf(task, { working: false, pending: false }).action?.message ?? "", /api pull request/);
+});
+
+test("a plan a step back withdrew reads withdrawn, with why, and its row sends Claude on to propose it again (thr_ztatimmkt6)", () => {
+  const build = stage("x-plan-withdrawn", "Build");
+  assert.equal(build.state, "you");
+  assert.match(build.about ?? "", /^Send it on to propose the plan again\. Plan v1 withdrawn: the intent was asked again after this was written/);
+  assert.ok(!flat(rowsOf("x-plan-withdrawn")).some((row) => /approve/i.test(`${row.lead ?? ""} ${row.cta ?? ""}`)), "no row asks to approve it");
+  assert.equal(moveOf(seeded("x-plan-withdrawn").task, seeded("x-plan-withdrawn").thread).text, "Ask for the plan again");
+});
+
+test("a landed task lists only what is left after the landing, keyed after the build's steps, and no two rows share a key", () => {
+  for (const name of ["x-landed-after", "landed", "merged"]) assert.equal(stage(name, "Build").rows, undefined, `${name}: Build lists its done steps`);
+  assert.equal(stage("landed", "Land").rows, undefined);
+  assert.deepEqual(stage("merged", "Land").rows?.map((row) => row.key), ["land-merged"]);
+  const { task } = seeded("x-landed-after");
+  const first = task.steps.findIndex((step) => step.afterLanding);
+  assert.ok(first > 0);
+  assert.deepEqual(stage("x-landed-after", "Land").rows?.map((row) => row.key), [`step-${first}`]);
+  for (const name of Object.keys(SEEDS)) {
+    const keys = flat(rowsOf(name)).map((row) => row.key);
+    assert.equal(new Set(keys).size, keys.length, `${name}: ${keys.join(", ")}`);
+  }
+});
+
+test("a task merged with a step left after it lists only what is left under Land, as one landed on main does", () => {
+  const pull = { repo: "shop", url: "https://github.com/me/shop/pull/1", state: "merged", review: "approved", checks: "passing" };
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }, { title: "Clean up", owner: "claude", state: "todo", afterLanding: true }], opened: [pull] });
+  const land = workflowOf(task, { working: false, pending: false }, NOW).find((row) => row.title === "Land")!;
+  assert.ok(land.rows!.some((row) => row.key === "step-1"), "Land lists the step after the landing");
+  for (const row of land.rows!) assert.ok(row.state !== "done" && row.state !== "skipped", `Land lists ${row.title}`);
+});
+
+test("Intent lists the brief, each question asked so far and the intent written back, each keyed to its item", () => {
+  const { task, thread } = seeded("interview-briefed");
+  const rows = workflowOf(task, thread, NOW).find((row) => row.key === "intent")!.rows!;
+  const asked = task.interview!.branches.filter((branch) => branch.whose === "user" && (branch.state === "answered" || branch.state === "open"));
+  assert.equal(rows[0]!.key, BRIEF_KEY);
+  const questions = rows.filter((row) => row.key.startsWith("question-"));
+  // A later question is not in the view yet: only the answered ones and the one asked now have a row.
+  assert.ok(questions.length < asked.length, "a question not asked yet has no row");
+  assert.equal(questions.filter((row) => row.state === "you").length, 1);
+  assert.ok(questions.filter((row) => row.state === "done").every((row) => row.about));
+  const dropped = { ...task, interview: { ...task.interview!, branches: task.interview!.branches.map((branch) => (branch.state === "answered" ? { ...branch, state: "dropped" as const } : branch)) } };
+  assert.ok(!workflowOf(dropped, thread, NOW).find((row) => row.key === "intent")!.rows!.some((row) => row.state === "done" && row.key.startsWith("question-")), "a dropped question has no row");
+});
+
+test("Evaluate lists each done-when line, the departures and the check of the report that holds now, and none once it is sent back", () => {
+  const { task, thread } = seeded("built");
+  const rows = workflowOf(task, thread, NOW).find((row) => row.key === "built")!.rows!;
+  const lines = task.built!.body.doneWhen;
+  assert.deepEqual(rows.filter((row) => row.key.startsWith("done-when-")).map((row) => row.key), [...lines].sort((a, b) => a.line - b.line).map((line) => doneWhenKey(line.line)));
+  for (const line of lines) assert.equal(rows.find((row) => row.key === doneWhenKey(line.line))!.state, line.met ? "done" : "stopped");
+  assert.equal(rows.find((row) => row.key === DRIFTS_KEY)!.state, "you");
+  assert.equal(rows.find((row) => row.key === checkKey(0))!.state, task.built!.ran[0]!.exit === 0 ? "done" : "stopped");
+  const sentBack = { ...task, built: { ...task.built!, status: "sent-back" as const } };
+  assert.equal(workflowOf(sentBack, thread, NOW).find((row) => row.key === "built")!.rows, undefined);
+});
+
+test("a fold holds the steps it stands for, in their order", () => {
+  const { task, thread } = seeded("x-steps-40q");
+  const steps = workflowOf(task, thread, NOW).find((row) => row.key === "build")!.rows!;
+  const opened = steps.flatMap((row) => row.folded ?? [row]);
+  assert.ok(steps.some((row) => row.folded), "the seed's steps fold");
+  assert.deepEqual(opened.map((row) => row.key), task.steps.map((_, index) => `step-${index}`));
+});
+
+test("a stage at work opens its own view even before it holds anything to read, where what works on it now shows", () => {
+  // The working seed's session builds; with its report not yet written, Evaluate at work still opens.
+  const { task, thread } = seeded("working");
+  const building = workflowOf(task, thread, NOW).filter((row) => row.state === "working");
+  assert.ok(building.length > 0);
+  for (const row of building) assert.equal(row.opens, row.key);
+  const writing = { ...task, steps: task.steps.map((step) => ({ ...step, state: "done" as const })) };
+  const evaluate = workflowOf(writing, thread, NOW).find((row) => row.key === "built")!;
+  assert.equal(evaluate.state, "working");
+  assert.equal(evaluate.opens, "built");
+});

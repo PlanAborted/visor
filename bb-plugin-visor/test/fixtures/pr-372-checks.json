@@ -1,0 +1,112 @@
+[
+{
+"name": "Affected apps",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2004"
+},
+{
+"name": "Move the tickets",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1003/job/2003",
+"workflowName": "Ticket sync",
+"startedAt": "2026-11-30T15:52:00Z"
+},
+{
+"name": "Validate PR title",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1001/job/2001",
+"workflowName": "PR Title",
+"startedAt": "2026-11-30T15:52:00Z"
+},
+{
+"name": "Validate PR title",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1006/job/2014",
+"workflowName": "PR Title",
+"startedAt": "2026-11-30T15:54:00Z"
+},
+{
+"name": "security",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1002/job/2002"
+},
+{
+"name": "Move the tickets",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1005/job/2015",
+"workflowName": "Ticket sync",
+"startedAt": "2026-11-30T15:53:58Z"
+},
+{
+"name": "${{ matrix.app }} / checks",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2009"
+},
+{
+"name": "${{ matrix.app }} / test (${{ matrix.shard }}/${{ matrix.shards }})",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2006"
+},
+{
+"name": "image scan (report)",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2007"
+},
+{
+"name": "preview links",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2008"
+},
+{
+"name": "api preview data",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2010"
+},
+{
+"name": "api preview",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2011"
+},
+{
+"name": "api integration tests",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2012"
+},
+{
+"name": "gate",
+"status": "COMPLETED",
+"conclusion": "FAILURE",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2005"
+},
+{
+"name": "Deploy to dev",
+"status": "COMPLETED",
+"conclusion": "SKIPPED",
+"detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2013"
+},
+{
+"name": "Web preview",
+"status": "COMPLETED",
+"conclusion": "SUCCESS",
+"detailsUrl": "https://preview.example.com/pr-372"
+},
+{
+"name": "Review bot",
+"status": "COMPLETED",
+"conclusion": "SUCCESS",
+"detailsUrl": "https://review-bot.example/me/shop/pull/372"
+}
+]

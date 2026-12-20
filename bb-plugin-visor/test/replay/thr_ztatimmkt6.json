@@ -1,0 +1,347 @@
+{
+ "kind": "change",
+ "intent": "Drifts stay the user's measure of how well a task kept to its plan, but they read in a short list that is worth reading, judged by the chief and not by the user's presses.",
+ "interview": {
+  "ask": "Drifts is a way for me to gauge how much it stayed on the plan and respected it, I think we have a reason to keep it, even if I don't look at them or accept most of them, the drift should be judged by the chief if it's OK to go with such drifts or not. Also we find alot of drifts, maybe the sheer amount of them deters me from looking at them that much, maybe we need to change that and make it more close to what drifts SHOULD be shown?",
+  "asStated": false,
+  "branches": [
+   {
+    "id": "what-is-drift",
+    "title": "Which departures count",
+    "plain": "Which changes from the plan should the report show you as drifts?",
+    "question": "Which departures from the plan does a Built report list as drifts?",
+    "why": "It sets how many drifts a report shows, and so whether the list is worth reading.",
+    "changes": [
+     {
+      "answer": "Only departures that change what someone sees or does, the scope, or a written rule",
+      "effect": "Most reports show 0 or 1 drift, and each one is worth reading.",
+      "rests": [],
+      "isTake": true
+     },
+     {
+      "answer": "Those, plus internal choices in a folded list",
+      "effect": "The few that matter show first, and the rest stay one press away.",
+      "rests": [],
+      "isTake": false
+     },
+     {
+      "answer": "Every departure, as today",
+      "effect": "About 4 drifts per report stay, with no press on each.",
+      "rests": [],
+      "isTake": false
+     }
+    ],
+    "take": "Only a departure that changes what someone sees or does, adds or drops scope against the agreed intent, or breaks a written rule; an internal choice the plan did not fix is no drift.",
+    "dependsOn": [],
+    "rests": [
+     "volume",
+     "kept-kind",
+     "back-kind",
+     "who-writes"
+    ],
+    "whose": "user",
+    "state": "open",
+    "answer": null,
+    "at": 1797359411369,
+    "takeAt": 1797359411369,
+    "settledAt": 1797359761591,
+    "answeredBy": "user"
+   },
+   {
+    "id": "who-judges",
+    "title": "Who judges drifts",
+    "plain": "Who says yes or no to the drifts: you or the chief?",
+    "question": "Who decides whether a report's drifts are fine to go with?",
+    "why": "It sets whether a medium or heavy report with drifts still waits for the user.",
+    "changes": [
+     {
+      "answer": "The chief, at every tier, under Automatic",
+      "effect": "A report with drifts no longer waits for you; you read the drifts and the chief's call.",
+      "rests": [],
+      "isTake": true
+     },
+     {
+      "answer": "The chief on quick and light tasks, you on medium and heavy",
+      "effect": "Today's split stays, with no per-drift press.",
+      "rests": [],
+      "isTake": false
+     }
+    ],
+    "take": "The chief judges the drifts that matter at every tier when Automatic is on, and sends the report back for one it rejects; the folded internal choices are only for reading; the user only reads both, and a work folder's report stays the user's.",
+    "dependsOn": [
+     "what-is-drift"
+    ],
+    "rests": [
+     "gate"
+    ],
+    "whose": "user",
+    "state": "open",
+    "answer": null,
+    "at": 1797359765784,
+    "takeAt": 1797359765784,
+    "settledAt": 1797359776440,
+    "answeredBy": "user"
+   }
+  ],
+  "criteria": [],
+  "changedAt": 1797359776440,
+  "understanding": {
+   "purpose": "Drifts stay the user's measure of how well a task kept to its plan, but they read in a short list that is worth reading, judged by the chief and not by the user's presses.",
+   "done": [
+    "A Built report lists as drifts only the departures that change what someone sees or does, the scope of the agreed intent, or a written rule, and folds the internal choices below them.",
+    "The user presses nothing on a drift: they read both lists, and Accept or Send back covers the whole report.",
+    "Under Automatic, the chief judges the drifts at every tier and sends the report back for one it rejects; a work folder's report stays the user's."
+   ],
+   "notWanted": [
+    "Removing drifts from the report.",
+    "A press on each drift."
+   ],
+   "touches": [
+    "verification-skeptic and the work skill's hand-over, which write the drifts",
+    "The chief's decision on Built reports",
+    "The Evaluate tab"
+   ]
+  },
+  "statedAt": null,
+  "agreed": null
+ },
+ "steps": [
+  {
+   "title": "Make drifts read-only and the chief's at every tier",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "doing",
+   "check": "Tests show built_decide and the chief's tools take no drift call and write no drift record, and the chief may accept a heavy report with drifts outside a work folder",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Add internal choices to the report and define a drift",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "todo",
+   "check": "A test reports with both lists; the skeptic's prompt and handover.md name the drift test",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Draw drifts and internal choices in the Evaluate tab",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "todo",
+   "check": "bin/ui-gallery --fast built shows the drift list with no press and the internal choices folded, beside the baseline",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Rewrite the docs on drifts",
+   "owner": "claude",
+   "repo": "dotfiles",
+   "state": "todo",
+   "check": "A grep for the drift presses, driftIsUsers and Take it back finds no stale line",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  }
+ ],
+ "plan": {
+  "kind": "plan",
+  "version": 1,
+  "status": "waiting",
+  "note": null,
+  "by": "user",
+  "body": {
+   "intent": "A Built report lists only the drifts that matter, folds the internal choices below them, and the user reads both while the chief judges the drifts.",
+   "context": [
+    {
+     "text": "Of 739 drifts since 2026-11-11, 730 were kept; the 9 sent back changed what someone sees or does, the scope or a written rule.",
+     "source": "~/.bb/plugins/work/data.db decision_records"
+    },
+    {
+     "text": "Each drift is an ask with Keep it or Send it back, and Take it back shows on drifts the chief kept.",
+     "source": "app/BuiltTab.tsx"
+    },
+    {
+     "text": "driftIsUsers keeps a medium or heavy report's drifts for the user under Automatic.",
+     "source": "read/asks.ts"
+    },
+    {
+     "text": "verification-skeptic returns every departure as a drift.",
+     "source": "home/.claude/agents/verification-skeptic.md"
+    }
+   ],
+   "approach": [
+    {
+     "text": "The report gains a second list, internal choices, beside drifts; the decide tools and built_decide take no per-drift call, write no drift record, and driftIsUsers goes.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "The Evaluate tab draws the drifts as a read-only list and the internal choices folded below; Take it back goes.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "verification-skeptic, the hand-over stage and the report tool's text define a drift as a change to what someone sees or does, the scope or a written rule; the chief's instructions say how it judges one.",
+     "repo": "dotfiles"
+    },
+    {
+     "text": "WORKFLOW.md and GLOSSARY.md say the same.",
+     "repo": "dotfiles"
+    }
+   ],
+   "diagram": null,
+   "flow": null,
+   "rules": null,
+   "states": [],
+   "structure": [],
+   "outline": null,
+   "changesData": false,
+   "er": null,
+   "decisions": [
+    {
+     "plain": null,
+     "question": "Should a Built report that has drifts still wait for your Accept?",
+     "options": [
+      {
+       "label": "Yes, it still waits",
+       "effect": "A report with drifts waits for your Accept, as today."
+      },
+      {
+       "label": "No, the chief judges it",
+       "effect": "A report with drifts proceeds once the chief judged them."
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "title": "Make drifts read-only and the chief's at every tier",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "dotfiles",
+     "check": "Tests show built_decide and the chief's tools take no drift call and write no drift record, and the chief may accept a heavy report with drifts outside a work folder",
+     "serves": [
+      2,
+      3
+     ],
+     "afterLanding": false,
+     "files": [
+      "bb-setup/bb-plugin-work/read/asks.ts",
+      "bb-setup/bb-plugin-work/read/chief.ts",
+      "bb-setup/bb-plugin-work/read/presses.ts",
+      "bb-setup/bb-plugin-work/domains/build/index.ts",
+      "bb-setup/bb-plugin-work/domains/chief/index.ts",
+      "bb-setup/bb-plugin-work/domains/chief/tools/decide.ts",
+      "bb-setup/bb-plugin-work/domains/chief/tools/relay.ts",
+      "bb-setup/bb-plugin-work/domains/chief/tools/tasks.ts",
+      "bb-setup/bb-plugin-work/domains/chief/instructions.ts",
+      "bb-setup/bb-plugin-work/model/built.ts",
+      "bb-setup/bb-plugin-work/model/rpc.ts"
+     ]
+    },
+    {
+     "title": "Add internal choices to the report and define a drift",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "dotfiles",
+     "check": "A test reports with both lists; the skeptic's prompt and handover.md name the drift test",
+     "serves": [
+      1
+     ],
+     "afterLanding": false,
+     "files": [
+      "bb-setup/bb-plugin-work/model/built.ts",
+      "bb-setup/bb-plugin-work/domains/build/index.ts",
+      "home/.claude/agents/verification-skeptic.md",
+      "bb-setup/bb-plugin-work/skills/work/stages/handover.md",
+      "bb-setup/bb-plugin-work/skills/work/stages/quick.md"
+     ]
+    },
+    {
+     "title": "Draw drifts and internal choices in the Evaluate tab",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "dotfiles",
+     "check": "bin/ui-gallery --fast built shows the drift list with no press and the internal choices folded, beside the baseline",
+     "serves": [
+      1,
+      2
+     ],
+     "afterLanding": false,
+     "files": [
+      "bb-setup/bb-plugin-work/app/BuiltTab.tsx",
+      "bb-setup/bb-plugin-work/app/sections.ts",
+      "bb-setup/ui-gallery/seed/base.py",
+      "bb-setup/ui-gallery/seed/extreme.py"
+     ]
+    },
+    {
+     "title": "Rewrite the docs on drifts",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "dotfiles",
+     "check": "A grep for the drift presses, driftIsUsers and Take it back finds no stale line",
+     "serves": [
+      1,
+      2,
+      3
+     ],
+     "afterLanding": false,
+     "files": [
+      "bb-setup/WORKFLOW.md",
+      "bb-setup/bb-plugin-work/GLOSSARY.md"
+     ]
+    }
+   ],
+   "risk": {
+    "reversible": true,
+    "undo": "A revert of the commits brings the presses back; old drift records stay readable.",
+    "reach": "Every task's Evaluate tab and the chief's Built decisions, on both laptops after sync.",
+    "unverified": [
+     "How often the chief will send back a drift: no record yet of its judgement under the new test."
+    ]
+   },
+   "notDoing": [
+    "Old drift records stay on the Decisions page as they are.",
+    "No count of drifts per task as a metric."
+   ],
+   "renames": [],
+   "stakes": {
+    "approachOpen": false,
+    "wideReach": false,
+    "named": false
+   },
+   "doubts": []
+  },
+  "tier": "light",
+  "choices": [
+   0
+  ],
+  "revisions": []
+ },
+ "tier": {
+  "level": "light",
+  "why": "one repo that a revert undoes"
+ },
+ "landing": "main",
+ "work": false,
+ "decisions": []
+}

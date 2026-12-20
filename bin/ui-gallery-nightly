@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# ui-gallery-nightly - render the full gallery on main's plugin once a night, and say when it fails.
+#
+# The ui-gallery-nightly routine (settings/routines.json) runs it as a bb script automation, with no model
+# turn. It runs bin/ui-gallery --baseline: every surface of main's plugin on a practice bb, rendered once per main
+# plugin and cached, the baseline a task's run is compared with. A task checks its change on the fast path
+# (bin/ui-gallery --fast); this run keeps the full gallery on main.
+#
+# A baseline it rendered that fails is said two ways: a bb push notification, which reaches the phone, and a notice
+# to the chief, with the report's failures. A cached baseline renders nothing and says nothing again.
+#
+#   ui-gallery-nightly            render, and report a failure; exits as the render did
+#   ui-gallery-nightly --detach   start the above in a session of its own, logging to its log file, and return
+#
+# bb gives a script automation 15 minutes at most and kills its process group once the script ends, while a render
+# that seeds a new template takes longer: the routine detaches, and the render leaves the automation's group.
+set -uo pipefail
+# The caller's PATH comes first: bb's own runner puts its bb there.
+export PATH="$PATH:$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+LOG="$HOME/.local/state/ui-gallery/nightly.log"
+mkdir -p "$(dirname "$LOG")"
+
+if [ "${1:-}" = "--detach" ]; then
+    nohup python3 -I -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' "$0" >> "$LOG" 2>&1 < /dev/null &
+    child=$!
+    # The script returns only once the render left this process group, which bb kills as the script ends.
+    group() { ps -o pgid= -p "$1" | tr -d ' '; }
+    for _ in $(seq 100); do
+        [ "$(group "$child")" != "$(group $$)" ] && { echo "Started the nightly gallery on main's plugin (pid $child), logging to $LOG"; exit 0; }
+        sleep 0.05
+    done
+    echo "ui-gallery-nightly: the render did not leave the routine's process group in 5 s" >&2
+    exit 1
+fi
+
+echo "$(date '+%F %T') rendering the gallery on main's plugin"
+output="$("$here/bin/ui-gallery" --baseline 2>&1)"
+status=$?
+printf '%s\n' "$output"
+if [ "$status" = 0 ] || grep -q '^Cached baseline' <<< "$output"; then
+    echo "$(date '+%F %T') done, exit $status"
+    exit "$status"
+fi
+
+folder="$(sed -n 's/^Captures and report: //p' <<< "$output" | tail -1)"
+if [ -n "$folder" ] && [ -f "$folder/report.md" ]; then
+    failures="$(grep '^- ' "$folder/report.md")"
+    summary="$(grep -c '^- ' <<< "$failures") distinct failures, in $folder"
+else
+    failures="$(tail -20 <<< "$output")"
+    summary="the render wrote no report (exit $status)"
+fi
+host="$(scutil --get LocalHostName 2> /dev/null || hostname)"
+bb=$(command -v bb || echo "$HOME/.local/share/bb-app/node_modules/.bin/bb")
+"$bb" push-notifications send --title "The nightly gallery fails on main ($host)" --body "$summary" > /dev/null ||
+    echo "$(date '+%F %T') the bb push notification of the failed gallery was not sent"
+"$bb" visor chief fault "$(printf '%s\n' \
+    "On $host, the nightly full gallery on main's plugin ($(git -C "$here" rev-parse --short main)) fails: $summary." \
+    "Master holds a layout fault the fast path did not catch, or the full gallery broke. Its failures:" \
+    "$(head -40 <<< "$failures")")" > /dev/null ||
+    echo "$(date '+%F %T') the chief was not told of the failed gallery"
+echo "$(date '+%F %T') done, exit $status, reported"
+exit "$status"

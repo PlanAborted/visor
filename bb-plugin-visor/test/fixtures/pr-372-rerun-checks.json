@@ -1,0 +1,202 @@
+[
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T15:52:02Z",
+    "conclusion": "FAILURE",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1003/job/2003",
+    "name": "Move the tickets",
+    "startedAt": "2026-11-30T15:52:00Z",
+    "status": "COMPLETED",
+    "workflowName": "Ticket sync"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T15:52:03Z",
+    "conclusion": "FAILURE",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1001/job/2001",
+    "name": "Validate PR title",
+    "startedAt": "2026-11-30T15:52:00Z",
+    "status": "COMPLETED",
+    "workflowName": "PR Title"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T15:53:58Z",
+    "conclusion": "SKIPPED",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1005/job/2015",
+    "name": "Move the tickets",
+    "startedAt": "2026-11-30T15:53:58Z",
+    "status": "COMPLETED",
+    "workflowName": "Ticket sync"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:11:13Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2016",
+    "name": "Affected apps",
+    "startedAt": "2026-11-30T19:10:28Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:10:39Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1006/job/2017",
+    "name": "Validate PR title",
+    "startedAt": "2026-11-30T19:10:33Z",
+    "status": "COMPLETED",
+    "workflowName": "PR Title"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:12:00Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1002/job/2018",
+    "name": "security",
+    "startedAt": "2026-11-30T19:10:40Z",
+    "status": "COMPLETED",
+    "workflowName": "Security Review"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:15:12Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2020",
+    "name": "api / checks",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:13:42Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2023",
+    "name": "api / test (1/4)",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:13:15Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2021",
+    "name": "api / test (2/4)",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:14:40Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2022",
+    "name": "api / test (3/4)",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:13:35Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2024",
+    "name": "api / test (4/4)",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:11:13Z",
+    "conclusion": "SKIPPED",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2026",
+    "name": "image scan (report)",
+    "startedAt": "2026-11-30T19:11:14Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:20:34Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2019",
+    "name": "preview links",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:16:19Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2025",
+    "name": "api preview data",
+    "startedAt": "2026-11-30T19:11:16Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:20:17Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2028",
+    "name": "api preview",
+    "startedAt": "2026-11-30T19:16:22Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:20:55Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2027",
+    "name": "api integration tests",
+    "startedAt": "2026-11-30T19:16:22Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:21:03Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2029",
+    "name": "gate",
+    "startedAt": "2026-11-30T19:20:58Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T19:21:03Z",
+    "conclusion": "SKIPPED",
+    "detailsUrl": "https://github.com/me/shop/actions/runs/1004/job/2030",
+    "name": "Deploy to dev",
+    "startedAt": "2026-11-30T19:21:03Z",
+    "status": "COMPLETED",
+    "workflowName": "CI"
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T15:53:09Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://pr-372.preview.example",
+    "name": "Web preview",
+    "startedAt": "2026-11-30T15:53:09Z",
+    "status": "COMPLETED",
+    "workflowName": ""
+  },
+  {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-30T15:55:10Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://review-bot.example/me/shop/pull/372",
+    "name": "Review bot",
+    "startedAt": "2026-11-30T15:52:52Z",
+    "status": "COMPLETED",
+    "workflowName": ""
+  }
+]

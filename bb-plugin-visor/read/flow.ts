@@ -1,0 +1,96 @@
+// Where a task's time goes, from start to landing: the phase a task is in, read from the task alone, and each
+// project's landed tasks summed into its parts, with the waits for the machine's heavy-suite slot cut out of
+// the phase they fell in.
+import type { Phase, SlotWait, Task } from "../model/index.js";
+import { asksOf } from "./asks.js";
+import { hasLanded, moveOf } from "./move.js";
+
+/**
+ * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, a step
+ * that waits on their word, or a hold only their word resumes), or else building.
+ */
+export function phaseOf(task: Task): Phase["phase"] {
+  if (hasLanded(task)) return "landed";
+  if (task.land?.state === "landing") return "landing";
+  if (task.land?.state === "blocked" || task.land?.state === "stopped") return "stop";
+  return waitsOnUser(task) ? "user" : "building";
+}
+
+function waitsOnUser(task: Task): boolean {
+  return asksOf(task).length > 0 || task.steps.some((step) => step.state === "waiting" && step.onUser === true) || task.hold?.resumes === "user";
+}
+
+/**
+ * Whether a task that builds waits on someone else, by its own record: its move at rest is a wait (a review, checks,
+ * another task, a ticket, a colleague), as every surface reads it (read/move.ts, moveOf). A held task waits on a word,
+ * which is no one else's work.
+ */
+export function waitsOnOthers(task: Task): boolean {
+  return !task.hold && moveOf(task, { working: false, pending: false }).group === "waiting";
+}
+
+/** The task with its phase appended when the phase, or its mark of a wait on others, changed, at a time. */
+export function withPhase(task: Task, at: number): Task {
+  const phase = phaseOf(task);
+  const others = phase === "building" && waitsOnOthers(task);
+  const last = task.phases.at(-1);
+  if (last?.phase === phase && (last.on === "others") === others) return task;
+  return { ...task, phases: [...task.phases, others ? { phase, at, on: "others" } : { phase, at }] };
+}
+
+/** How far back the measure reads: the tasks that landed in this window. */
+export const FLOW_WINDOW_MS = 14 * 24 * 60 * 60_000;
+
+/** The parts a task's time from its start to its landing splits into. */
+export const FLOW_PARTS = ["building", "user", "others", "slot", "landing", "stops"] as const;
+export type FlowPart = (typeof FLOW_PARTS)[number];
+
+/** The part each phase's time counts toward; the landed phase ends the measure. */
+const PART_OF: Record<Exclude<Phase["phase"], "landed">, FlowPart> = { building: "building", user: "user", landing: "landing", stop: "stops" };
+
+/** The part an entry's time counts toward: a building entry marked on others is a wait on someone else. */
+export const partOf = (entry: Omit<Phase, "phase"> & { phase: Exclude<Phase["phase"], "landed"> }): FlowPart => (entry.on === "others" ? "others" : PART_OF[entry.phase]);
+
+/** One project's landed tasks over the window: how many, the time each part took in all, and the median start-to-landing time. */
+export interface ProjectFlow {
+  projectId: string;
+  tasks: number;
+  parts: Record<FlowPart, number>;
+  median: number;
+}
+
+/** The thread a slot wait's folder belongs to: a task's worktree path holds its thread id. */
+const THREAD_IN_FOLDER = /\/(thr_[a-z0-9]+)(?:-\d+)?(?:\/|$)/;
+
+const overlap = (from: number, to: number, wait: SlotWait) => Math.max(0, Math.min(to, wait.got) - Math.max(from, wait.start));
+
+/** A median splits the values into two halves: an odd count has one middle value, an even count the mean of two. */
+const HALVES = 2;
+export const median = (values: readonly number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / HALVES);
+  return sorted.length % HALVES === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / HALVES;
+};
+
+/** Each project's flow over the window that ends now, from its tasks' phases and the machine's slot waits. */
+export function flowOf(tasks: readonly { threadId: string; projectId: string; phases: readonly Phase[] }[], waits: readonly SlotWait[], now: number): ProjectFlow[] {
+  const byProject = new Map<string, { parts: Record<FlowPart, number>; totals: number[] }>();
+  for (const { threadId, projectId, phases } of tasks) {
+    const landed = [...phases].reverse().find((each) => each.phase === "landed");
+    if (!landed || landed.at < now - FLOW_WINDOW_MS || phases[0] === landed) continue;
+    const own = waits.filter((wait) => wait.folder.match(THREAD_IN_FOLDER)?.[1] === threadId);
+    const flow = byProject.get(projectId) ?? { parts: { building: 0, user: 0, others: 0, slot: 0, landing: 0, stops: 0 }, totals: [] };
+    const upTo = phases.indexOf(landed);
+    for (const [index, entry] of phases.slice(0, upTo).entries()) {
+      const { phase, at } = entry;
+      if (phase === "landed") continue;
+      const end = phases[index + 1]!.at;
+      const slot = own.reduce((sum, wait) => sum + overlap(at, end, wait), 0);
+      flow.parts[partOf({ ...entry, phase })] += end - at - slot;
+      flow.parts.slot += slot;
+    }
+    flow.totals.push(landed.at - phases[0]!.at);
+    byProject.set(projectId, flow);
+  }
+  return [...byProject].map(([projectId, { parts, totals }]) => ({ projectId, tasks: totals.length, parts, median: median(totals) }));
+}

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# papercut - append one line to the papercuts log, after the session record shows the cited event was friction.
+#
+# Usage: papercut <transcript.jsonl> <event-id>[,<event-id>...] <date> <symptom> <fix> <project>
+#
+# An event id is the tool_use id of a tool call, or the uuid of a message the user typed (for a stuck or slow
+# moment). The uuid of any other event is not an event id: an assistant event's uuid would hide which of its tool
+# calls a hook refused. The line is refused when the transcript is missing, when an id is no event id in it, or when a cited tool call was refused by one of the user's own hooks: Claude Code records that
+# refusal on the tool_result event as permissionDecision.source "hook". The rule (rules/papercuts.md) keeps such a
+# refusal out of the log, since the hook did its job.
+#
+# This guards against honest mistakes by a routine that logs the day's friction, not against evasion: the log stays a plain file.
+set -euo pipefail
+
+if [ "$#" -ne 6 ] || [ -z "$2" ]; then
+    echo "usage: papercut <transcript.jsonl> <event-id>[,<event-id>...] <date> <symptom> <fix> <project>" >&2
+    exit 2
+fi
+transcript="$1" ids="$2" day="$3" symptom="$4" fix="$5" project="$6"
+log="$HOME/.claude/papercuts.md"
+
+[ -f "$transcript" ] || { echo "papercut: no transcript at $transcript" >&2; exit 1; }
+
+# One line per cited id the transcript holds: "seen<TAB>id", or "hook<TAB>id<TAB>reason" when the event carrying
+# it is a hook refusal. A partial last line is skipped.
+matches=$(jq -rR --arg ids "$ids" '
+    ($ids | split(",")) as $want
+    | fromjson? // empty
+    | . as $event
+    | ($event.message.content? | if type == "array" then map(objects) else [] end) as $parts
+    | ($parts | any(.type == "tool_result")) as $result
+    | ((if $event.type == "user" and ($result | not) then [$event.uuid?] else [] end) + ($parts | map(.id?, .tool_use_id?)))
+    | map(select(. != null and IN($want[]))) | unique[]
+    | if $event.type == "user" and ($event.permissionDecision.source? // "") == "hook" then
+          "hook\t\(.)\t\($parts | map(select(.type == "tool_result") | .content | tostring) | first // "" | gsub("\n"; " "))"
+      else "seen\t\(.)" end
+' "$transcript")
+
+refused=$(printf '%s\n' "$matches" | awk -F'\t' '$1 == "hook"')
+if [ -n "$refused" ]; then
+    printf '%s\n' "$refused" | while IFS=$'\t' read -r _ id reason; do
+        echo "papercut: $id is a refusal by one of our own hooks, not friction: $reason" >&2
+    done
+    exit 1
+fi
+
+missing=0
+IFS=, read -ra wanted <<< "$ids"
+for id in "${wanted[@]}"; do
+    if ! printf '%s\n' "$matches" | awk -F'\t' -v id="$id" '$2 == id { found = 1 } END { exit !found }'; then
+        echo "papercut: $id is no tool_use id or typed message uuid in $transcript" >&2
+        missing=1
+    fi
+done
+[ "$missing" -eq 0 ] || exit 1
+
+mkdir -p "$(dirname "$log")"
+printf '%s · %s · %s · %s\n' "$day" "$symptom" "$fix" "$project" >> "$log"

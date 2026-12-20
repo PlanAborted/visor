@@ -1,0 +1,33 @@
+#!/bin/sh
+# main takes no move from a bb session's shell. The visor plugin lands accepted work on main from bb's host, and the
+# user's terminal moves main too: neither carries BB_THREAD_ID, which bb puts in every session's shell. This guards
+# against a session merging by hand; a session that writes the ref file itself is bb's own hole, named in WORKFLOW.md.
+[ -n "$BB_THREAD_ID" ] || exit 0
+
+is_zero() {
+  case "$1" in *[!0]*) return 1 ;; esac
+}
+
+case "$1" in
+  prepared)
+    while read -r old new ref; do
+      if [ "$ref" = "refs/heads/main" ] && ! is_zero "$old"; then
+        echo "main takes no move from a bb session (thread $BB_THREAD_ID): the visor plugin lands accepted work. The change is kept as $new: git branch <name> $new puts it on a branch." >&2
+        exit 1
+      fi
+    done
+    ;;
+  aborted)
+    # A merge writes the new files before it moves the ref: put back the ones it wrote, so the refused merge leaves
+    # the checkout as it found it. A refused `git commit` wrote no file: it made one new commit on top of main that no
+    # ref holds, and its files are the session's own staged work, kept.
+    while read -r old new ref; do
+      if [ "$ref" = "refs/heads/main" ] && ! is_zero "$old" && [ "$(git rev-parse HEAD)" = "$old" ] &&
+        ! { [ "$(git rev-list --parents -n1 "$new")" = "$new $old" ] &&
+          [ -z "$(git for-each-ref --contains "$new" refs/heads refs/remotes refs/tags)" ]; }; then
+        git diff --name-only -z "$old" "$new" | xargs -0 git restore --source="$old" --staged --worktree --
+      fi
+    done
+    ;;
+esac
+exit 0
