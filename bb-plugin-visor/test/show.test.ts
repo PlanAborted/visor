@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { showHandlers } from "../host/show.js";
 import { createKernel, typedSince, userSaid } from "../kernel/index.js";
 import { createShow, SHOW_SWEEP_SERVICE } from "../domains/show/index.js";
-import { hostClient, hostContract, SHOW_KEEP_DAYS, SHOW_KEEP_MS, showDetail, showLines, shownApp, taskSchema, type ShowFolder, type ShowResult } from "../model/index.js";
+import { hostClient, hostContract, SHOW_KEEP_DAYS, SHOW_KEEP_MS, showDetail, showLines, shownApp, taskSchema, type ShowFolder, type ShowResult, type Task } from "../model/index.js";
 import plugin from "../server.js";
 import { applyIntent } from "../domains/intent/index.js";
 import { aRepo, call, refusal, workHost } from "./support/host.js";
@@ -584,6 +584,9 @@ test("the chief starts a task from a show with the show in its ask and records i
   assert.ok(prompt.startsWith(`/run-task ${ASK}\n\nThe user's show:\n`), prompt);
   assert.match(prompt, /0:00 Ce lien ici\./);
   assert.match(prompt, /0:04 "ici": frame \S+frame-2\.jpg, pointer at 415,432 over bb · Chief, zoom \S+frame-2-zoom\.jpg/);
+  // The task keeps the user's words and the chief's ask, without the show the session reads from its prompt.
+  const { asked } = (await harness.callRpc("task_get", { threadId: "thr_new1" })) as Task;
+  assert.deepEqual(asked, { quote: ASK, ask: ASK });
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "43" }, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", start, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "44" }, { threadId: "thr_chief" }), /Cannot read show 44/);

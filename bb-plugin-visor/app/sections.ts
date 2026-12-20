@@ -159,6 +159,8 @@ const TASK_DROPPED = [
 /** The goal at the top of both panes: the purpose once stated, the intent, or, before either, the ask in the user's words under the task's name. */
 /** The goal: the task's list says it on its Intent row once agreed (read/workflow.ts), and no tab heads with it. */
 const GOAL = ["intent", "interview.understanding.purpose"];
+/** The list opens with what the chief started the task on: the user's words, and its ask. */
+const LIST = [...GOAL, "asked"];
 
 export const INTENT_FRAME: FrameMap = {
   slots: {
@@ -171,7 +173,7 @@ export const INTENT_FRAME: FrameMap = {
     ],
   },
   elsewhere: {
-    list: GOAL,
+    list: LIST,
     task: ["keys", "tickets", "cardText", "decisions:waiting", "decisions:withdrawn", "hold", "setupFailed", "steps", "checking", "repos:unreported"],
     ...ARTIFACT_PANES,
   },
@@ -226,7 +228,7 @@ export const TASK_FRAME: FrameMap = {
     move: ["hold", "setupFailed"],
   },
   elsewhere: {
-    list: GOAL,
+    list: LIST,
     // What the user means, and everything it rests on.
     intent: [
       "brief",
