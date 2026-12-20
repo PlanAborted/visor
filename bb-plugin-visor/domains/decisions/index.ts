@@ -268,13 +268,16 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     // A closed task's thread is archived, and bb refuses a message to it and keeps it queued: the end stays on its Go.
     if ((await bb.sdk.threads.get({ threadId })).archivedAt) return;
     const read = code(`bb terminal wait ${terminalId} --from-start --regex 'Go finished: exit [0-9]+' --json`);
+    // The end steers the turn the session works in, so the session learns it there and answers once, and it is for the
+    // session alone: a card in the user's sight from the plugin would read as the user's own message.
     await notice(
       threadId,
       end === 0
-        ? { title: "The user's Go command ended: exit 0", lines: [`The command in terminal ${code(terminalId)} passed.`], next: `Go on with what it unblocked. ${read} gives what it printed.` }
+        ? { title: "Go command ended: exit 0", lines: [`The command in terminal ${code(terminalId)} passed.`], next: `Go on with what it unblocked. ${read} gives what it printed.` }
         : end === "closed"
-          ? { title: "The user's Go terminal closed before its command ended", lines: [`Terminal ${code(terminalId)} closed with no end line, so the command's outcome is unknown.`], next: `Tell the user. ${read} gives what it printed before the close.` }
-          : { title: `The user's Go command failed: exit ${end}`, lines: [`The command in terminal ${code(terminalId)} failed.`], next: `Read what it printed with ${read}, and tell the user the cause. Do not run the command yourself.` },
+          ? { title: "Go terminal closed before its command ended", lines: [`Terminal ${code(terminalId)} closed with no end line, so the command's outcome is unknown.`], next: `Tell the user. ${read} gives what it printed before the close.` }
+          : { title: `Go command failed: exit ${end}`, lines: [`The command in terminal ${code(terminalId)} failed.`], next: `Read what it printed with ${read}, and tell the user the cause. Do not run the command yourself.` },
+      { mode: "steer-if-active", agentOnly: true },
     );
   }
   // After a restart, each Go whose end no session was told is followed again: its watcher ended with the old plugin.
@@ -644,7 +647,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
             ...(terminal ? [`The user's Go runs the command in this thread's bb terminal ${code(terminal)}, which waits for the user's Enter after it ends. Do not run it, close it or type into it yourself.`] : []),
           ],
           ...(terminal
-            ? { next: "Wait for nothing: the plugin tells you once the command ends, with its exit code. End your turn now, or go on with work that does not need it." }
+            ? { next: "Wait for nothing: the plugin tells you once the command ends, with its exit code, and that notice is the one source of its outcome. Do not read the terminal or the system the command changes to learn it. End your turn now, or go on with work that does not need it." }
             : switchSays
               ? { next: switchSays }
               : {}),

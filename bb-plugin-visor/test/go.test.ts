@@ -58,15 +58,18 @@ async function hostWith(
   terminals: Terminals = {},
 ) {
   const sent: string[] = [];
+  /** Each message as bb gets it: its text, how it meets a running turn, and who sees it. */
+  const sends: { text: string; mode: string; visibility: string | undefined }[] = [];
   const { harness, store } = await goHost(t, {
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, archivedAt: archivedAt() }),
         update: async () => ({}),
         list: async () => [],
-        send: async ({ input }: { input: { text: string }[] }) => {
+        send: async ({ input, mode }: { input: { text: string; visibility?: string }[]; mode: string }) => {
           if (sendFails) throw new Error("the thread is gone");
           sent.push(input.map((each) => each.text).join("\n"));
+          sends.push({ text: input.map((each) => each.text).join("\n"), mode, visibility: input[0]?.visibility });
           return {};
         },
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
@@ -85,7 +88,7 @@ async function hostWith(
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0];
   assert.ok(card);
-  return { harness, sent, taskNow, card, store };
+  return { harness, sent, sends, taskNow, card, store };
 }
 
 test("the user's press on Go runs the card's exact command in the thread's bb terminal, a go the chief cannot give", async (t) => {
@@ -122,10 +125,10 @@ test("the user's press on Go runs the card's exact command in the thread's bb te
   assert.ok(!sent.some((text) => text.includes("You asked")), sent.join("\n---\n"));
 });
 
-test("a Go's end reaches its session once, with its exit code, from an end line two reads split", async (t) => {
+test("a Go's end reaches its session once, in its running turn, for its eyes alone, never as the user's word, from an end line two reads split", async (t) => {
   const printed = ["deploying\n[Go fin", "ished: exit 3]\n% "];
   let reads = 0;
-  const { harness, sent, taskNow, card } = await hostWith(t, async () => ({ id: "term_go00000002" }), false, ({ sinceSeq }) => {
+  const { harness, sent, sends, taskNow, card } = await hostWith(t, async () => ({ id: "term_go00000002" }), false, ({ sinceSeq }) => {
     reads += 1;
     // The first part comes at once, the rest only at a later read, as a command still running prints it.
     const part = sinceSeq === 0 ? printed[0] : reads > 2 && sinceSeq === 1 ? printed[1] : undefined;
@@ -144,6 +147,11 @@ test("a Go's end reaches its session once, with its exit code, from an end line 
   }
   assert.equal(ended().length, 1, sent.join("\n---\n"));
   assert.equal((await taskNow()).decisions[0]?.goEnd, 3);
+  // The end steers the turn the session works in, which bb keeps out of the user's sight: no card reads as theirs.
+  const end = sends.find((each) => each.text.includes("Go command failed: exit 3"));
+  assert.equal(end?.mode, "steer-if-active");
+  assert.equal(end?.visibility, "agent-only");
+  assert.doesNotMatch(end?.text ?? "", /The user's Go/);
 });
 
 test("a new Go closes the thread's earlier Go terminals that ended and wait for Enter, and no other terminal", async (t) => {
