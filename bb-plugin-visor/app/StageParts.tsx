@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Task } from "../model";
 import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
-import { useThreadState } from "./data";
+import { useTaskClosed } from "./data";
 import { Failed, ink, line, space, TextLink, type, useAct } from "./ui";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
@@ -51,9 +51,9 @@ export function StageClose({ threadId, task }: { threadId: string; task: Task | 
   const close = useClose(threadId);
   const rpc = useRpc<typeof rpcContract>();
   const defer = useAct();
-  const { archived } = useThreadState(threadId);
+  const closed = useTaskClosed(threadId);
   if (!task) return null;
-  if (archived) {
+  if (closed) {
     return <p className={cn(space.pt[3], line.top, type.label, ink[2])}>This task is closed. Unarchive the thread to open it again.</p>;
   }
   return (
