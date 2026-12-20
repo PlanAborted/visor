@@ -124,6 +124,7 @@ test("the user's press on Go runs the card's exact command in the thread's bb te
   assert.equal(answer.length, 1, sent.join("\n---\n"));
   assert.match(answer[0] ?? "", /The answer: Go\.\n.*terminal `term_go00000001`/);
   assert.match(answer[0] ?? "", /\*\*Next:\*\* Wait for nothing: the plugin tells you once the command ends/);
+  assert.match(answer[0] ?? "", /Until that notice comes, do not read the terminal or the system the command changes to learn the outcome\./);
   assert.ok(!sent.some((text) => text.includes("You asked")), sent.join("\n---\n"));
 });
 
@@ -169,6 +170,22 @@ test("a Go pressed with a show ends with a notice that carries none of the show,
   assert.equal(sends.find((each) => each.text.startsWith("**Answered in the Build tab:"))?.parts, 2, "the press's notice carries the show");
   assert.equal(end()?.parts, 1, JSON.stringify(sends));
   assert.equal(end()?.visibility, "agent-only");
+  assert.equal(end()?.mode, "steer-if-active");
+  assert.doesNotMatch(end()?.text ?? "", /The user's/);
+});
+
+test("a Go terminal that closes with no end line tells its session so, in its running turn, for its eyes alone", async (t) => {
+  const { harness, sends, card } = await hostWith(t, async () => ({ id: "term_go00000010" }), false, () => ({ chunks: [], nextSeq: 0, status: "exited" }));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  const end = () => sends.find((each) => each.text.includes("Go terminal closed before its command ended"));
+  for (let read = 0; !end() && read < 3; read += 1) {
+    t.mock.timers.tick(GO_READ_MS);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(end()?.mode, "steer-if-active", JSON.stringify(sends));
+  assert.equal(end()?.visibility, "agent-only");
+  assert.doesNotMatch(end()?.text ?? "", /The user's/);
 });
 
 test("a new Go closes the thread's earlier Go terminals that ended and wait for Enter, and no other terminal", async (t) => {
