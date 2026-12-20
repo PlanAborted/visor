@@ -324,7 +324,7 @@ class Run:
         change its tabs before its turn comes, so bb's refusal of a stale revision reads the thread once more and sets
         on what it holds now. A second refusal stops the run: it is not this race, so a retry hides its cause."""
         for attempt in (1, 2):
-            moved = [moved_tab(tab) for tab in tabs]
+            moved = moved_tabs(tabs)
             done = self.cli("thread", "tabs", "set", thread, "--expected-revision", str(revision),
                             "--tabs-json", json.dumps(moved, separators=(",", ":")), stale_ok=attempt == 1)
             if done is not None:
@@ -414,6 +414,19 @@ def moved_pref(value):
     if isinstance(value, str) and value.startswith(f"{OLD}/"):
         return f"{NEW}/{value[len(OLD) + 1:]}"
     return value
+
+
+def moved_tabs(tabs):
+    """The thread's tabs under the new id. A thread that opened the plugin's tab under the new id beside the old one
+    holds the same tab twice once moved, and bb refuses a duplicate id: the first one stays, in its place."""
+    moved, seen = [], set()
+    for tab in map(moved_tab, tabs):
+        key = tab.get("id") if isinstance(tab, dict) else None
+        if key is not None and key in seen:
+            continue
+        seen.add(key)
+        moved.append(tab)
+    return moved
 
 
 def moved_tab(tab):
