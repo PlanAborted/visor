@@ -49,14 +49,14 @@ async function host(t: TestContext, task: Task, project: Record<string, unknown>
         },
         archive: async () => ({ archivedThreadIds: [] }),
       },
-      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
+      projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
       environments: { get: async () => ({ id: "env_task", hostId: "host_1", path: "/worktrees/task", managed: true, isWorktree: true, defaultBranch: "main" }) },
     } as never,
     settings: { projects: projects ?? JSON.stringify({ [SETUP]: { landing: "main", check: "none", ...project } }) },
     experimental_callHostRpc: ({ method }) => {
-      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "bb-setup", branch: "task" };
+      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "land") return (landed.push(TASK), { state: "started" });
-      if (method === "landWait") return landEnds.shift() ?? { state: "landed", commits: [{ repo: "bb-setup", commit: "abc1234" }] };
+      if (method === "landWait") return landEnds.shift() ?? { state: "landed", commits: [{ repo: "visor", commit: "abc1234" }] };
       if (method === "readFiles") return { files: [] };
       if (method === "workLeft") return { branch: "task", base: "main", files: 0, commits: 0 };
       if (method === "checkStart") return { files: 0, commit: "abc1234", job: { state: "ended", exit: 0, output: "ok" } };
@@ -202,7 +202,7 @@ test("under Automatic a report that leaves a real-system change not made is the 
 });
 
 test("visor_chief_tasks with a task reads a stopped landing's state, tries, reason and the land command's last lines", async (t) => {
-  const stop = { state: "stopped", repo: "bb-setup", why: "the main checkout /dotfiles holds changes not committed", output: " M alfred/prefs.plist", whose: "user" };
+  const stop = { state: "stopped", repo: "visor", why: "the main checkout /dotfiles holds changes not committed", output: " M alfred/prefs.plist", whose: "user" };
   const { harness, decide, taskNow, automatic } = await host(
     t,
     taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "done", proof: "seen" }], built: { kind: "built", version: 1, status: "waiting", body: BUILT } }),
@@ -216,11 +216,11 @@ test("visor_chief_tasks with a task reads a stopped landing's state, tries, reas
   const read = JSON.parse((await harness.callAgentTool("visor_chief_tasks", { task: TASK }, { threadId: CHIEF })) as string) as { land: { state: string; tries: number; detail: string } | null };
   assert.equal(read.land?.state, "stopped");
   assert.equal(read.land?.tries, 1);
-  assert.equal(read.land?.detail, "bb-setup: the main checkout /dotfiles holds changes not committed\n M alfred/prefs.plist");
+  assert.equal(read.land?.detail, "visor: the main checkout /dotfiles holds changes not committed\n M alfred/prefs.plist");
 });
 
 test("under Automatic a stopped landing wakes the chief, its approve lands again, and a second stop is the user's", async (t) => {
-  const stop = { state: "stopped", repo: "bb-setup", why: "the host did not answer", output: "", whose: "user" };
+  const stop = { state: "stopped", repo: "visor", why: "the host did not answer", output: "", whose: "user" };
   const { decide, taskNow, automatic, landed, toChief } = await host(
     t,
     taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "done", proof: "seen" }], built: { kind: "built", version: 1, status: "waiting", body: BUILT } }),
@@ -251,7 +251,7 @@ test("under Automatic a stopped landing wakes the chief, its approve lands again
 });
 
 test("under Automatic a session the chief steered on a stopped landing wakes the chief again at its rest, and only a stop on the chief's own run reaches the user", async (t) => {
-  const stop = { state: "stopped", repo: "bb-setup", why: "its land command failed: node land.mjs", output: "", whose: "user" };
+  const stop = { state: "stopped", repo: "visor", why: "its land command failed: node land.mjs", output: "", whose: "user" };
   const { harness, decide, taskNow, automatic, landed, toChief, status } = await host(
     t,
     taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "done", proof: "seen" }], built: { kind: "built", version: 1, status: "waiting", body: BUILT } }),

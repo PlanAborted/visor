@@ -2,7 +2,7 @@
 // itself, as their Close press does; a report on a project that lands by pull
 // request goes on to the drafts. And under the user's Automatic switch the
 // chief starts a task with no quote to fix a fault it found in the setup, a
-// project that holds bb-setup. bb is the SDK's fake host, with one task
+// project that holds visor. bb is the SDK's fake host, with one task
 // thread and its worktree.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +42,7 @@ async function landedTask(t: TestContext, { automatic = false, unreadable = fals
       },
       projects: {
         list: async () => [
-          { id: "proj_setup", name: "bb-setup", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] },
+          { id: "proj_setup", name: "visor", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] },
           { id: "proj_pro", name: "pro", sources: [{ type: "local_path", hostId: "host_1", path: "/code/work" }] },
         ],
       },
@@ -52,9 +52,9 @@ async function landedTask(t: TestContext, { automatic = false, unreadable = fals
     } as never,
     settings: { projects: JSON.stringify({ [SETUP]: { landing: "main", check: "none" } }) },
     experimental_callHostRpc: ({ method, input }) => {
-      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "bb-setup", branch: "task" };
+      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "land") return { state: "started" };
-      if (method === "landWait") return { state: "landed", commits: [{ repo: "bb-setup", commit: "abc123" }] };
+      if (method === "landWait") return { state: "landed", commits: [{ repo: "visor", commit: "abc123" }] };
       if (method === "workLeft") return { branch: "task", base: "main", files: filesLeft, commits: 0 };
       if (method === "readFiles") return { files: [] };
       // Only the setup's folder holds bb-plugin-visor/package.json.
@@ -62,16 +62,16 @@ async function landedTask(t: TestContext, { automatic = false, unreadable = fals
         if (unreadable) throw new Error("the host did not answer");
         return { missing: (input as { root: string }).root === SETUP ? [] : ["bb-plugin-visor/package.json"] };
       }
-      if (method === "repoRemote") return { owner: "me", repo: "bb-setup" };
+      if (method === "repoRemote") return { owner: "me", repo: "visor" };
       if (method === "mergePull") return { merged: true };
       if (method === "pullFacts") return { facts: "{}" };
-      if (method === "pullStatus") return { url: "https://github.com/me/bb-setup/pull/1", number: 1, state: onGitHub, checks: "passing", review: "approved", comments: [], blocked: false };
+      if (method === "pullStatus") return { url: "https://github.com/me/visor/pull/1", number: 1, state: onGitHub, checks: "passing", review: "approved", comments: [], blocked: false };
       throw new Error(`no host method ${method} in this test`);
     },
   });
   const task = taskSchema.parse({
     intent: "The chief closes landed tasks.",
-    opened: merged ? [{ repo: "bb-setup", url: "https://github.com/me/bb-setup/pull/1", state: "open" }] : [],
+    opened: merged ? [{ repo: "visor", url: "https://github.com/me/visor/pull/1", state: "open" }] : [],
     steps: [
       { title: "Add the rule", owner: "claude", state: "done", proof: "npm test passed" },
       { title: "Try it on the phone", owner: "you", state: stepLeft ? "todo" : "done" },
@@ -124,7 +124,7 @@ test("a task whose pull requests all merged closes by itself", async (t) => {
 
 test("a task whose last pull request merges by the pane's own press closes by itself", async (t) => {
   const { harness, archived } = await landedTask(t, { merged: true, onGitHub: "open" });
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "bb-setup" });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "visor" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(archived, [TASK]);
 });
@@ -141,7 +141,7 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
   const { harness, started } = await landedTask(t, { automatic: true });
   const start = (project: string) =>
     harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project, ask: "Fix the quote check: it misses older pages", kind: "change" }, { threadId: CHIEF });
-  const fixed = await start("bb-setup");
+  const fixed = await start("visor");
   assert.equal(typeof fixed, "string", JSON.stringify(fixed));
   assert.match(String(fixed), /fault in the setup, under the user's Automatic switch/);
   const elsewhere = await start("pro");
@@ -152,14 +152,14 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
 
 test("a setup folder the host cannot read is not the setup: the start with no quote is refused", async (t) => {
   const { harness, started } = await landedTask(t, { automatic: true, unreadable: true });
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "bb-setup", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.match(JSON.stringify(result), /not the setup/);
   assert.deepEqual(started, []);
 });
 
 test("with Automatic Off, the chief starts nothing without the user's quote", async (t) => {
   const { harness, started } = await landedTask(t);
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "bb-setup", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.notEqual(typeof result, "string");
   assert.match(JSON.stringify(result), /Automatic switch is Off/);
   assert.deepEqual(started, []);
@@ -182,7 +182,7 @@ async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull
         },
         storageLocation: async () => ({ storageRootPath: "/storage/task", hostId: "host_1" }),
       },
-      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
+      projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
       environments: {
         get: async () => ({ id: "env_task", hostId: "host_1", path: "/worktrees/task", managed: true, isWorktree: true, defaultBranch: "main" }),
       },
@@ -190,12 +190,12 @@ async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull
     // The plugin reads a task's landing from this setting, never from the stored task.
     settings: { projects: JSON.stringify({ [SETUP]: { landing, check: "npm test", crunch } }) },
     experimental_callHostRpc: ({ method }) => {
-      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "bb-setup", branch: "task" };
+      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "missingFiles") return { missing: [] };
       if (method === "checkStart") return { files: 0, commit: "abc1234", job: { state: "ended", exit: 0, output: "83 pass" } };
       if (method === "checkWait") return { state: "ended", exit: 0, output: "83 pass" };
       if (method === "land") return { state: "started" };
-      if (method === "landWait") return { state: "landed", commits: [{ repo: "bb-setup", commit: "abc1234" }] };
+      if (method === "landWait") return { state: "landed", commits: [{ repo: "visor", commit: "abc1234" }] };
       if (method === "readFiles") return { files: [] };
       if (method === "workLeft") return { branch: "task", base: "main", files: 0, commits: 0 };
       throw new Error(`no host method ${method} in this test`);

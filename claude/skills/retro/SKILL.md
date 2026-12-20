@@ -43,12 +43,12 @@ In the logs:
 
 ## 3. Propose a change to our workflow, a check first
 
-The retro changes how the user and Claude work: the skills, the hooks, bb's visor plugin and the written standards, in bb-setup and in the user's private layer. **Never a team repository**: a lint rule, a test, a CI job, an `AGENTS.md`, a repo's `CLAUDE.md` or the team's skill marketplace is work outside any ticket on code the team shares. A finding whose only fix lives there is dropped.
+The retro changes how the user and Claude work: the skills, the hooks, bb's visor plugin and the written standards, in visor and in the user's private layer. **Never a team repository**: a lint rule, a test, a CI job, an `AGENTS.md`, a repo's `CLAUDE.md` or the team's skill marketplace is work outside any ticket on code the team shares. A finding whose only fix lives there is dropped.
 
 For each recurring finding, the cheapest thing in our workflow that catches it before a review has to, in this order:
 
-1. **A check in bb's visor plugin** (bb-setup's `bb-plugin-visor/`): a refusal like `visor_propose_pulls`'s, on the record that carries the mistake (name the record and the rule).
-2. **A hook** in bb-setup's `claude/guards/hooks/`, or in the user's own hooks in their private layer, when it is about how sessions work.
+1. **A check in bb's visor plugin** (visor's `bb-plugin-visor/`): a refusal like `visor_propose_pulls`'s, on the record that carries the mistake (name the record and the rule).
+2. **A hook** in visor's `claude/guards/hooks/`, or in the user's own hooks in their private layer, when it is about how sessions work.
 3. **A script or a default in the user's own config**: a script on their PATH that does the step, or a default that removes the choice (a shell option, PATH, a `Brewfile`). It must work as is on each of their laptops: paths from home (`~`, `$HOME`), never a `/Users/` path, nothing arch-specific, and nothing in `settings.json`'s static `PATH`.
 4. **A step in a skill**: what the `run-task` skill or a routine's skill checks, naming the skill, the section and the exact line.
 5. **A written standard** only when it is a judgment call: give the exact sentence and where it goes (`STANDARDS.md` for code shape, `ENGINEERING.md` for how work is decided). The visor plugin hands `STANDARDS.md` to every change task and every review, so a rule there reaches both the user's reviews and their own code.
@@ -98,7 +98,7 @@ Then ask the user to reply with the numbers to adopt (or "none"), and end the tu
 ## 6. What an adoption does
 
 - **A standard**: append the sentence where proposed, in `STANDARDS.md` or `ENGINEERING.md` at their resolved targets (working rules §9). The user's adoption is the confirmation those files ask for.
-- **A step in a skill**: add the line to bb-setup's `claude/skills/<name>/SKILL.md` (or the private layer's `skills/<name>/SKILL.md` for one of the user's own) and commit it in the repo that holds it, in that repo's commit style.
+- **A step in a skill**: add the line to visor's `claude/skills/<name>/SKILL.md` (or the private layer's `skills/<name>/SKILL.md` for one of the user's own) and commit it in the repo that holds it, in that repo's commit style.
 - **A memory entry**: write its sentence where proposed (a project's own `CLAUDE.md` is committed in that project), add its Sources line (a work entry cites inline instead), then delete the memory file and its `MEMORY.md` line; a deletion alone just deletes both.
 - **A visor plugin check or a hook** is code: never make it here. Name it in one line and offer to start a task for it, on the user's yes: `bb thread spawn --project <id> --prompt "/run-task <prompt>"`.
 

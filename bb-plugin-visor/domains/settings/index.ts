@@ -195,7 +195,7 @@ export const SETTING_DEFINITIONS = {
     label: "The setup's own tools",
     description:
       'JSON: where the plugin finds the setup\'s tools on each machine, "~" standing for the home folder there: "realSystemHook", the real-system hook a Go card asks first, "heavySuite", the heavy-suite whose slots the plugin reads and orders, and "showTell", the built show-tell that records a show.',
-    default: '{"realSystemHook":"~/bb-setup/claude/guards/hooks/gate-real-systems.sh","heavySuite":"~/bb-setup/bin/heavy-suite","showTell":"~/.local/share/show-tell/.build/release/show-tell"}',
+    default: '{"realSystemHook":"~/visor/claude/guards/hooks/gate-real-systems.sh","heavySuite":"~/visor/bin/heavy-suite","showTell":"~/.local/share/show-tell/.build/release/show-tell"}',
   },
   projects: {
     type: "string",

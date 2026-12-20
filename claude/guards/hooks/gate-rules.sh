@@ -61,8 +61,8 @@ if [ -e "$POLICY" ] || [ -L "$POLICY" ]; then
         else error("shape") end' "$POLICY" 2> /dev/null) \
         || deny "The policy file $POLICY cannot be read, or does not have the shape this hook reads (workAccounts with org and login, teamFolders with folder), so the rules it names cannot be checked. Fix the file, then retry."
 elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -e "$CLAUDE_PLUGIN_ROOT/../../layer/policy.json" ]; then
-    # The bb setup links a private layer that holds a policy, and the link to it is gone: its rules are lost, not absent.
-    deny "The private layer holds a policy file, but $POLICY is missing, so the rules it names cannot be checked. Fix: run the bb setup's bin/install --apply --layer <layer>, which links it again, then retry."
+    # visor links a private layer that holds a policy, and the link to it is gone: its rules are lost, not absent.
+    deny "The private layer holds a policy file, but $POLICY is missing, so the rules it names cannot be checked. Fix: run visor's bin/install --apply --layer <layer>, which links it again, then retry."
 fi
 # A policy folder (~/x) as an absolute path, without its trailing slash.
 expand() { local f=${1/#\~/$HOME}; printf '%s\n' "${f%/}"; }

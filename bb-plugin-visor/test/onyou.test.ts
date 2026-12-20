@@ -261,7 +261,7 @@ test("the sidebar says each long move of the user's as a verb and its object, an
 });
 
 test("a task that waits on anyone else, a thread or the checks is not in On you", () => {
-  const checks = taskSchema.parse({ opened: [{ repo: "bb-setup", url: "u", number: 1, state: "open", checks: "running", review: "none", comments: [] }] });
+  const checks = taskSchema.parse({ opened: [{ repo: "visor", url: "u", number: 1, state: "open", checks: "running", review: "none", comments: [] }] });
   const rows = [row("thr_stefan", waitingOn(false, "Stefan")), row("thr_old", waitingOn(null, "AWS")), row("thr_checks", checks)];
   assert.deepEqual(rows.map((each) => each.move.group), ["waiting", "waiting", "waiting"]);
   assert.deepEqual(queueOf(rows, chief), []);

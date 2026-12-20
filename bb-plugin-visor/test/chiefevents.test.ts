@@ -16,7 +16,7 @@ const SETUP = "/code/visor";
 const DONE = [{ title: "Add the list", owner: "claude", state: "done", proof: "seen" }];
 const BUILT = { outcome: "The page lists each price.", approach: ["A page reads the prices."], changes: [{ text: "A price list." }], tryIt: ["Open the page."], visible: false, checks: [{ command: "npm test", passed: true, saw: "9 pass" }] };
 const ACCEPTED = taskSchema.parse({ steps: DONE, built: { kind: "built", version: 1, status: "waiting", body: BUILT } });
-const MERGED = taskSchema.parse({ steps: DONE, opened: [{ repo: "bb-setup", url: "https://github.com/o/bb-setup/pull/1", state: "merged" }] });
+const MERGED = taskSchema.parse({ steps: DONE, opened: [{ repo: "visor", url: "https://github.com/o/visor/pull/1", state: "merged" }] });
 
 /** The plugin over the chief, its task and a task outside it, each as given; what reached the chief's thread, as texts. */
 async function host(t: TestContext, tasks: Record<string, Task>) {
@@ -37,14 +37,14 @@ async function host(t: TestContext, tasks: Record<string, Task>) {
         },
         archive: async () => ({ archivedThreadIds: [] }),
       },
-      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
+      projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] }] },
       environments: { get: async () => ({ id: "env_task", hostId: "host_1", path: "/worktrees/task", managed: true, isWorktree: true, defaultBranch: "main" }) },
     } as never,
     settings: { projects: JSON.stringify({ [SETUP]: { landing: "main", check: "none" } }) },
     experimental_callHostRpc: ({ method }) => {
-      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "bb-setup", branch: "task" };
+      if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "land") return { state: "started" };
-      if (method === "landWait") return { state: "landed", commits: [{ repo: "bb-setup", commit: "abc1234" }] };
+      if (method === "landWait") return { state: "landed", commits: [{ repo: "visor", commit: "abc1234" }] };
       if (method === "readFiles") return { files: [] };
       if (method === "workLeft") return { branch: "task", base: "main", files: 0, commits: 0 };
       throw new Error(`no host method ${method} in this test`);

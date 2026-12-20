@@ -1,4 +1,4 @@
-// Reading a JSON-valued plugin setting (slack, projects, sessions, contextFiles). bb-setup lays a laptop's profile
+// Reading a JSON-valued plugin setting (slack, projects, sessions, contextFiles). setup-bb lays a laptop's profile
 // over the plugin's settings and drops a top-level setting the plugin no longer declares, but it cannot see inside a
 // JSON value: a key a commit removed there stays on the laptop. A key the plugin retired is dropped here and named,
 // so the setting still loads and the user is told. Any other unknown key still fails the read, as a misspelt key in a

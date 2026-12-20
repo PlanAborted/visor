@@ -18,7 +18,7 @@
 //   its own, and never sends its own words alone to a held task, unless it
 //   took the hold itself under Automatic;
 // - it starts a task only on the user's quoted ask, or, under their Automatic
-//   switch, to fix a fault in the setup (a project that holds bb-setup);
+//   switch, to fix a fault in the setup (a project that holds visor);
 // - it stops only its own children, archives one only on the user's quoted ask,
 //   and never sends on a held session: the user's word resumes it;
 // - each decision it takes is kept in the decision record with its reason;
@@ -125,7 +125,7 @@ export interface ChiefDeps {
   projectAt: Settings["projectAt"];
   /** The folders in crunch mode (the settings domain). */
   crunchFolders: Settings["crunchFolders"];
-  /** Whether a project's folder holds the setup itself: the bb-setup folder, where the visor plugin lives. */
+  /** Whether a project's folder holds the setup itself: the visor folder, where the visor plugin lives. */
   holdsSetup(source: { hostId: string; path: string }): Promise<boolean>;
   /** A show sent in a thread, read again from its folder; refused when it was not sent (the show domain). */
   sentShow(threadId: string, showId: string): Promise<ShowResult>;

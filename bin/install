@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install - put the bb setup on this Mac, or bring it up to date. Run it again at any time: a part that is there is
+# install - put visor on this Mac, or bring it up to date. Run it again at any time: a part that is there is
 # skipped, and the rest is installed or updated.
 #
 #   bin/install                  install what is missing, pull this repo when it is clean on main, and apply it
@@ -59,7 +59,7 @@ step() {
     ok "$what"
 }
 
-echo "bb setup from $CORE"
+echo "visor from $CORE"
 
 if [ "$APPLY" = false ]; then
     # 1. Homebrew, which installs the rest. Its installer asks for the person's password itself.
@@ -182,8 +182,8 @@ done
 # 8. The guards: the hooks every session runs, a Claude Code plugin from this repo. Claude Code runs it from this
 #    folder once it is installed, so an edit needs no reinstall. A clone that moved leaves the plugin installed but
 #    read from nowhere: adding its marketplace again from the main checkout points it at this folder.
-#    Its marketplace was named bb-setup. Claude Code keys a marketplace by its folder, so the folder added again keeps
-#    the old name: the old id goes first, and the guards are off for the second the move takes.
+#    Claude Code keys a marketplace by its folder, so the folder added again under the name visor keeps its old name:
+#    the old id (OLD_GUARDS) goes first, and the guards are off for the second the move takes.
 PLUGINS_JSON=$(claude plugin list --json 2> /dev/null)
 GUARDS_FROM=$(jq -r 'first(.[] | select(.id == "guards@visor") | .readFromFolder // "nowhere") // empty' <<< "$PLUGINS_JSON")
 OLD_GUARDS=$(jq -r 'first(.[] | select(.id == "guards@bb-setup") | .id) // empty' <<< "$PLUGINS_JSON") # name-check: stored text
@@ -267,5 +267,5 @@ fi
 
 echo ""
 if [ "$DRY" = true ]; then echo "Dry run: nothing changed."; exit 0; fi
-if [ "${WAITS:-false}" = true ]; then echo "The bb setup waits on the move of the plugin's records: the next apply runs it."; exit 75; fi
-echo "The bb setup is in place."
+if [ "${WAITS:-false}" = true ]; then echo "visor waits on the move of the plugin's records: the next apply runs it."; exit 75; fi
+echo "visor is in place."

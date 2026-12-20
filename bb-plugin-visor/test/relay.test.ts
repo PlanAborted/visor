@@ -23,7 +23,7 @@ const RELAY = {
   role: "user",
   initiator: "agent",
   senderThreadId: SESSION,
-  text: `The user asks for a visor plugin change (their words: "Why couldn't hyou mark it done yourself"). Please start that as its own bb-setup task.`,
+  text: `The user asks for a visor plugin change (their words: "Why couldn't hyou mark it done yourself"). Please start that as its own visor task.`,
 };
 
 type Tool = { parameters: { parse(input: unknown): unknown }; execute(input: unknown, context: { threadId: string }): Promise<unknown> };
@@ -40,7 +40,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
-      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [] }] },
+      projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [] }] },
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, status: "idle", archivedAt: null }),
         timeline: async ({ threadId }: { threadId: string }) => ({ rows: timelines[threadId] ?? [], timelinePage: { olderCursor: null } }),
@@ -110,7 +110,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
   const start = async (quote: string, ask = "Let a session mark the user's step done", goal: object = { fit: "none" }, otherCause: string | null = null) => {
     const tool = tools.get("visor_chief_start");
     if (!tool) throw new Error("no tool visor_chief_start");
-    const result = await tool.execute(tool.parameters.parse({ project: "bb-setup", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
+    const result = await tool.execute(tool.parameters.parse({ project: "visor", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
     return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
   };
   const relay = async (input: Record<string, unknown>) => {
@@ -131,7 +131,7 @@ test("the chief starts a task on the user's words that a session passed on, curl
 
 test("the session's own words, and the user's words with no relay from that session, start nothing", async () => {
   const relayed = await chiefWith([typed(CHIEF_FIRST_PROMPT), RELAY]);
-  const own = await relayed.start("Please start that as its own bb-setup task");
+  const own = await relayed.start("Please start that as its own visor task");
   assert.equal(own.ok, false);
   assert.match(own.text, /not in what the user wrote/);
 
@@ -228,7 +228,7 @@ test("a start on a goal's limit makes the new task its owner, and a second start
   const asked = typed("Fix the landing of the setup");
   const { start, started, bb } = await chiefWith([asked]);
   const goal = async () => (await bb.storage.kv.get("goal:proj_setup")) as { owner: string | null } | undefined;
-  const limit = { serves: "bb-setup", fit: "limit" };
+  const limit = { serves: "visor", fit: "limit" };
   // A limit fit needs a goal, and a goal that names its limit.
   assert.match((await start(asked.text, "Fix the landing", limit)).text, /set its goal with visor_chief_goal first/);
   await bb.storage.kv.set("goal:proj_setup", { purpose: "Ship setup fixes", measure: "Time to landing", endSign: "None left", setAt: 1, quote: "q", limit: null });

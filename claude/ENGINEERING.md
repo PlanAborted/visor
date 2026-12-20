@@ -36,7 +36,7 @@ An opinionated worldview for how code should be structured, applicable to any pr
 - **Migrate incrementally, never big-bang.** Most real codebases carry accumulated tech debt from less experienced contributors.
 - **Big-bang is allowed only when nothing runs in production and the old system is frozen.** It then lives in its own repo at its own path, and the old repo is never an agent's working directory.
 - **Always leave touched code better than you found it.** Conforming to a local antipattern "because everything else does" is a regression, even if it compiles and passes. The boy-scout rule is non-negotiable, scoped by touched-domain-only. The prevalence of a bad pattern (e.g. injecting another domain's repository) is the thing being migrated away from, never a precedent to follow.
-- **A daily system migrates beside itself.** A migration of a system the user works in every day lands on a branch released to a second instance first, and reaches the running one only at a gate, one milestone at a time. It covers a migration or a replacement, never a fix: a fix reaches the running system on its usual path (for the bb setup, its next install run), with no second instance first.
+- **A daily system migrates beside itself.** A migration of a system the user works in every day lands on a branch released to a second instance first, and reaches the running one only at a gate, one milestone at a time. It covers a migration or a replacement, never a fix: a fix reaches the running system on its usual path (for visor, its next install run), with no second instance first.
 - **Touched-domain-only migration.** When you touch a legacy domain, migrate it. Don't preemptively rewrite the rest.
 - **One PR per concern.** Migration in one PR, behavior change in a different PR. Tests must pass before AND after the migration PR with zero behavior change.
 - **Reference implementation first.** Before rolling out the new pattern broadly, build ONE canonical example that future migrations copy. Document it (PlantUML, README section, ADR).
@@ -61,4 +61,4 @@ This is a living system, not a frozen manifesto. The goal is principles that com
 - When a stated principle proves wrong in practice, edit or remove it.
 - When a principle starts overlapping with another, merge them.
 
-Claude proposes an addition or a removal in one line when it hands work over, and never writes here without the user's explicit yes. The file to edit is this one, in the bb setup's `claude/` folder.
+Claude proposes an addition or a removal in one line when it hands work over, and never writes here without the user's explicit yes. The file to edit is this one, in visor's `claude/` folder.

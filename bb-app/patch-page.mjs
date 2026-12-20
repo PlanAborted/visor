@@ -40,7 +40,7 @@ const STYLE_FROM = `content="black-translucent"`;
 const STYLE_TO = `content="default"`;
 
 const HEAD_ANCHOR = `    <title>bb</title>`;
-const HEAD = `    <!-- Added by bb-setup's patch-page: iOS blurs the top band of a home-screen app unless
+const HEAD = `    <!-- Added by setup-bb's patch-page: iOS blurs the top band of a home-screen app unless
          an opaque fixed box spans the page's top edge, and paints the status bar its colour. -->
     <!-- And the iPhone zooms in on a field with text under 16 px when it gets the cursor; the
          visor plugin sizes its own fields. -->

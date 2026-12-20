@@ -272,7 +272,7 @@ for c in 'security find-generic-password -s bb-work-slack -a user-token -w' \
     expect deny "$c"
 done
 # A read that names Slack runs: a grep, a commit message, a read of the plugin's code.
-for c in 'git grep -n slack.com/api' 'grep -rn bb-work-slack bb-setup' 'git commit -m "name slack.com/api in the ADR"'; do
+for c in 'git grep -n slack.com/api' 'grep -rn bb-work-slack visor' 'git commit -m "name slack.com/api in the ADR"'; do
     expect pass "$c"
 done
 # Opening and merging a pull request are cards of the visor plugin: no Go runs them.

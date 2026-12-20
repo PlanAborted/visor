@@ -126,4 +126,4 @@ The first repo to adopt this is the highest-leverage one. Build the reference im
 
 ## Refining this file
 
-Same as ENGINEERING.md: when a recurring code-review observation about code shape crystallizes into a rule, add it here; when one proves wrong, edit or remove it. Claude proposes it in one line when it hands work over, and never writes here without the user's explicit yes. The file to edit is this one, in the bb setup's `claude/` folder.
+Same as ENGINEERING.md: when a recurring code-review observation about code shape crystallizes into a rule, add it here; when one proves wrong, edit or remove it. Claude proposes it in one line when it hands work over, and never writes here without the user's explicit yes. The file to edit is this one, in visor's `claude/` folder.

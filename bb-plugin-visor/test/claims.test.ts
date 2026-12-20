@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimsIn, proseOf, STATE_PHRASES, StateKind, type NamedTask } from "../read/claims.js";
 
-const SHARE: NamedTask = { id: "thr_a5wuziqwwd", keys: [], title: "Share the bb setup" };
+const SHARE: NamedTask = { id: "thr_a5wuziqwwd", keys: [], title: "Share visor" };
 const GALLERY: NamedTask = { id: "thr_yjh2bvm89w", keys: [], title: "Fix the gallery's seed pass" };
 const TICKETED: NamedTask = { id: "thr_ticketed01", keys: ["SHOP-12"], title: "SHOP-12 Refund a bake" };
 const TASKS = [SHARE, GALLERY, TICKETED];
