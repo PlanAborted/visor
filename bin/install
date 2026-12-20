@@ -182,8 +182,9 @@ done
 # 8. The guards: the hooks every session runs, a Claude Code plugin from this repo. Claude Code runs it from this
 #    folder once it is installed, so an edit needs no reinstall. A clone that moved leaves the plugin installed but
 #    read from nowhere: adding its marketplace again from the main checkout points it at this folder.
-#    Claude Code keys a marketplace by its folder, so the folder added again under the name visor keeps its old name:
-#    the old id (OLD_GUARDS) goes first, and the guards are off for the second the move takes.
+#    The old id is OLD_GUARDS. Claude Code keys a marketplace by its folder: adding this folder again while the old
+#    marketplace holds it keeps the old name, so the old id and its marketplace go first, and the guards are off for
+#    the second the move takes.
 PLUGINS_JSON=$(claude plugin list --json 2> /dev/null)
 GUARDS_FROM=$(jq -r 'first(.[] | select(.id == "guards@visor") | .readFromFolder // "nowhere") // empty' <<< "$PLUGINS_JSON")
 OLD_GUARDS=$(jq -r 'first(.[] | select(.id == "guards@bb-setup") | .id) // empty' <<< "$PLUGINS_JSON") # name-check: stored text
@@ -215,8 +216,7 @@ fi
 #    already holds (the landing's own apply.log) winning, as they only say what to apply again.
 OLD_STATE="$HOME/.local/state/bb-setup" # name-check: stored text
 if [ -d "$OLD_STATE" ] && [ "$DRY" = false ]; then
-    mkdir -p "$STATE" && mv -n "$OLD_STATE"/* "$STATE"/ 2> /dev/null
-    rm -rf "$OLD_STATE"
+    mkdir -p "$STATE" && { mv -n "$OLD_STATE"/* "$STATE"/ 2> /dev/null; rm -rf "$OLD_STATE"; }
 fi
 mkdir -p "$STATE" 2> /dev/null
 TREE=$(git -C "$CORE" rev-parse HEAD:bb-plugin-visor 2> /dev/null)$(git -C "$CORE" status --porcelain -- bb-plugin-visor | shasum | cut -c1-12)

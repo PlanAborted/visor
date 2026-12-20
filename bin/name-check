@@ -3,11 +3,12 @@
 # plugin" or "the `work` plugin". Its id, command, folder, skill and tools moved from work to visor: bb-plugin-work, bb
 # work, plugin <verb> work, /plugins/work/, data-bb-plugin="work", a plugin id of "work", work/tasks, plugin-fixed:work:,
 # the skill /work or skills/work, and the chief's tools chief_* (now visor_chief_*) fail too. The setup itself is visor:
-# its old name, bb-setup or "the bb setup" in any case, fails as well.
+# its old name, bb-setup, BB_SETUP or "the bb setup" in any case, fails as well.
 #
 # It guards against honest mistakes (an old phrase written from habit or copied from an old doc), not deliberate
 # evasion: a spelling nobody types by accident passes.
-# It skips recorded real data (the replays, a recorded event stream, the gallery's real-size seeds), the move script
+# It skips recorded real data (the replays, a recorded event stream, the gallery's real-size seeds), the decision
+# records (docs/adr/), which say what was true when decided, the move script
 # that must name the old id, and every line that holds the marker "name-check: stored text", for a text the plugin
 # must still match in stored records.
 #
@@ -29,6 +30,7 @@ git -C "$repo" grep -lzI -i -e 'work' -e 'chief_' -e 'setup' -- . \
     ':!bb-plugin-visor/test/replay/' \
     ':!bb-plugin-visor/test/fixtures/now-events.json' \
     ':!ui-gallery/seed/real.json' \
+    ':(exclude,glob)**/docs/adr/**' \
     ':!bin/move-plugin-id' \
     ':!bin/move-plugin-id.test.sh' \
     ':!bin/name-check' \
@@ -64,7 +66,7 @@ found=$(cd "$repo" && MARK="$MARK" xargs -0 perl -0777 -ne '
               | ["\x27]work["\x27],[ ]["\x27]grilling
               | (?<![\w./~\\-])/work(?![\w/\x27-])
               | \bwork/tasks\b | plugin-fixed:work:
-              | (?i:\bbb[ -]setup\b)
+              | (?i:\bbb[ _-]setup(?![a-z]))
               | (?:(?<=__)|(?<![\w]))chief_(?:tasks|start|hold|decide|bring|relay|act|tell|carry_over|priority|goal|slack_route)\b
             }x;
         }' < "$files") || { echo "name-check: reading the files failed in $repo" >&2; exit 1; }

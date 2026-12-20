@@ -52,7 +52,7 @@ for new in 'cd bb-plugin-visor' 'bb visor show, /run-task and visor_chief_tasks.
     "plugin_id in ('visor', 'work')" 'name: "work", sources: []' 'the session works on chief_tasksx' 'row("thr_chief_start")'; do
     check "'$new' passes" passes "$(repo "$new" README.md)"
 done
-for old in 'Pull the bb setup.' 'The bb setup is in place.' 'run bin/install from bb-setup' 'cd ~/BB-Setup'; do
+for old in 'Pull the bb setup.' 'The bb setup is in place.' 'run bin/install from bb-setup' 'cd ~/BB-Setup' 'BB_SETUP_FROM_HOOK=1 bin/install'; do
     check "the setup's old name in '$old' fails" fails "$(repo "$old" README.md)"
 done
 for new in 'Pull visor.' 'run bin/setup-bb' 'the bb setups page' 'a bbsetup flag'; do
@@ -65,6 +65,7 @@ check "without it, the same file fails" fails "$dir"
 check "the move script, which names the old id, passes" passes "$(repo 'bb plugin remove work' bin/move-plugin-id)"
 check "an old name on a line marked as stored text passes" passes "$(repo 'OLD = "Read the tasks with chief_tasks"; // name-check: stored text' kernel/said.ts)"
 check "a replay of recorded data passes" passes "$(repo 'the work plugin' bb-plugin-visor/test/replay/thr_a.json)"
+check "a decision record passes" passes "$(repo 'Run bb-setup again.' bb-plugin-visor/docs/adr/0002-x.md)"
 check "the gallery's real-size seeds pass" passes "$(repo 'the work plugin' ui-gallery/seed/real.json)"
 check "a line marked as stored text passes" passes "$(repo 'LABEL = "From the work plugin"; // name-check: stored text' kernel/said.ts)"
 dir=$(repo 'Ask the visor plugin.' README.md)
