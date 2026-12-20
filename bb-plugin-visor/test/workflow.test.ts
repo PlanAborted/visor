@@ -11,6 +11,7 @@ const PLUGIN = process.cwd();
 const SETUP = resolve(PLUGIN, "..");
 const WORKFLOW = readFileSync(resolve(PLUGIN, "../WORKFLOW.md"), "utf8");
 const GUIDE = readFileSync(resolve(PLUGIN, "../docs/how-it-works.md"), "utf8");
+const README = readFileSync(resolve(PLUGIN, "../README.md"), "utf8");
 const CODE = /\.(?:ts|tsx|mjs|js)$/;
 
 /** The file a citation's path names: `./` is this checkout of bb-setup, a bare path is in the plugin. */
@@ -66,6 +67,13 @@ test("every citation in WORKFLOW.md names a file and a symbol that is in it", ()
 test("every citation in the guide for people names a file and a symbol that is in it", () => {
   assert.ok(unresolved(GUIDE).length === 0, unresolved(GUIDE).join("\n"));
   assert.ok([...GUIDE.matchAll(/`[^`]*#[^`]+`/g)].length > 5, "the guide cites the code that holds its rules");
+});
+
+test("each diagram the README shows is one of the guide's, word for word, so the two copies cannot drift", () => {
+  const diagrams = (markdown: string) => [...markdown.matchAll(/```mermaid\n([\s\S]*?)```/g)].map((match) => match[1]);
+  const shown = diagrams(README);
+  assert.ok(shown.length > 0, "the README shows the workflow's diagrams");
+  for (const diagram of shown) assert.ok(diagrams(GUIDE).includes(diagram), `the README draws a diagram the guide does not hold:\n${diagram}`);
 });
 
 test("WORKFLOW.md cites no line number, which rots when the code moves", () => {

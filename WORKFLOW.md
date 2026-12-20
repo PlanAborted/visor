@@ -8,7 +8,7 @@
 Each part of the visor plugin (`bb-plugin-visor/`) serves one of these lines, and each of its words
 is defined once, in [GLOSSARY.md](bb-plugin-visor/GLOSSARY.md). Each laptop runs its own bb, with
 its own tasks, chief and decision record: only the plugin's code and the settings profiles travel,
-in this repo, which `bin/install` puts on each laptop and updates (README.md).
+in this repo, which `bin/install` puts on each laptop and updates (docs/install.md).
 
 This file holds what no code holds: who does what, the path of a task with the code that holds each
 stage, what the plugin cannot close, and what leaves the laptop. A citation names a file and a

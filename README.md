@@ -9,7 +9,8 @@ A **chief** thread keeps every task moving and brings you only your decisions, a
 **Read next: [How visor works](docs/how-it-works.md)**, the whole workflow for people, with diagrams and the why of each part.
 
 > **Status: experimental.** One person uses it every day, on macOS. It changes often, and it changes your Mac:
-> read [what it changes](docs/install.md#what-it-changes-on-your-mac) before you install. visor is not made by Anthropic.
+> read [what it changes](docs/install.md#what-it-changes-on-your-mac) and the install script before you run it.
+> visor is not made by Anthropic.
 
 ![A task's Built report: what was built, each done-when line, and the chief's answer for you](docs/img/built-report.png)
 
@@ -76,9 +77,14 @@ changes on your Mac, how to undo it, and how to keep your own projects and rules
 
 ## Safety
 
-A command the guards know, on a real system or posted in your name, waits for your Go press or your typed words. The guards are
-guardrails, not walls: some tools and pushes pass, and bb's sandbox is off. [docs/safety.md](docs/safety.md) says
-what they hold and what they let through. Found a hole? See [SECURITY.md](SECURITY.md).
+- A command the guards know, on a real system or posted in your name, waits for your Go press, your typed words or a
+  standing yes you set. The plugin also pushes a session's later commits to a pull request you opened.
+- bb's sandbox is off: sessions run in Full Access, so the guards are the brake, and a determined agent or a prompt
+  injection can get past them. Some tools and pushes pass them.
+- The install adds a hook that runs `npm ci`, install scripts included, in each new bb worktree.
+
+[docs/safety.md](docs/safety.md) says what the guards hold and what they let through. Found a hole? See
+[SECURITY.md](SECURITY.md).
 
 ## More
 

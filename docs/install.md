@@ -8,18 +8,13 @@ What visor needs, how to install it, what it changes on your Mac and how to undo
 - [bb](https://getbb.app): the installer installs the desktop app when no bb answers
 - [Claude Code](https://claude.com/claude-code), signed in to your Claude account
 - [Homebrew](https://brew.sh): installed when missing
-- Optional: `acli` for Jira, `trelly` for Trello, Tailscale to reach bb from your phone
+- Optional: `acli` for Jira, `trelly` for Trello
 
 ## Install
 
-```bash
-git clone https://github.com/PlanAborted/visor.git
-cd visor
-bin/install --dry-run   # says what it would do, changes nothing
-bin/install
-```
+Run the four commands in the [README's install section](../README.md#install).
 
-It installs what is missing, then stops where only you can act (the first launch of bb, the Claude Code sign-in,
+`bin/install` installs what is missing, then stops where only you can act (the first launch of bb, the Claude Code sign-in,
 the GitHub sign-in) and says what to do. Run it again to go on, and at any time to update: it pulls this repo when
 it is clean on `main`, and skips what is already there.
 
@@ -42,7 +37,6 @@ It also covers the ticket trackers, your projects in bb and the settings of each
 | bb's settings | Claude Code as provider, telemetry off, **bb's sandbox off**, the task list as sidebar, notifications for cards and errors only, history kept after a context clear, the fast service tier off | sessions run in Full Access, so the guards are the brake |
 | Two themes | links in bb's theme folder; catppuccin-vivid is set while bb shows its default | the look visor's panes are drawn for |
 | A hook that installs packages | `worktree-install.sh`, in the guards | runs `npm ci` (with install scripts) in each new bb worktree that holds a `package-lock.json` |
-| Tailscale Serve, only when your Mac's own profile names a tailnet node | your tailnet | bb, with its Full Access sessions and Go presses, reachable from your phone. Your tailnet's access policy is the only lock: the installer does not check it |
 | Git hooks for this repo | `core.hooksPath = .githooks` | a merge that moves `main` applies it; a bb session cannot move `main` |
 
 The shared routines in [settings/routines.json](../settings/routines.json) are scheduled sessions. A Mac gets one only

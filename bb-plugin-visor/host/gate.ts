@@ -13,7 +13,7 @@ import { MAX, run } from "./run.js";
 /** A tool's path as the tools setting gives it, "~" standing for this machine's home folder. */
 export const onThisMachine = (path: string) => path.replace(/^~(?=\/|$)/, homedir());
 
-/** The user's policy file, linked from their private layer (the core README says how); the hooks read it at the same path. */
+/** The user's policy file, linked from their private layer (docs/install.md says how); the hooks read it at the same path. */
 const policyFile = () => join(homedir(), ".claude", "bb-policy.json");
 
 /** The part of the policy file the plugin reads; the hooks read the rest. */

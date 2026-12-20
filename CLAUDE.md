@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for a session that works on this repo. How the setup works is in `WORKFLOW.md`, and what it installs in `README.md`.
+Guidance for a session that works on this repo. How the setup works is in `WORKFLOW.md`, and what it installs in `docs/install.md`.
 
 Asked to install this setup for a person, follow `SETUP.md` step by step.
 

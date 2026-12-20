@@ -192,7 +192,7 @@ flowchart TD
 ## 6. Real systems and the Go press
 
 A session does not run a command the guards know acts on a real system: an `aws` write, a deploy, a migration on
-prod, a post in your name through `gh`. A hook holds it when the session types it at the shell. The README's
+prod, a post in your name through `gh`. A hook holds it when the session types it at the shell. The
 [safety model](safety.md) lists what the guards hold and what they let through. The session puts the exact command on a card instead, and only your press runs it.
 
 ```mermaid
@@ -310,7 +310,7 @@ Automatic on, or to you with it off.
 ## 10. On your phone
 
 Every pane works at phone width: the task list, a task's page, the chief and its On you. You can run the whole flow
-from the phone, as long as bb is reachable from it (for example through Tailscale).
+from the phone, as long as bb is reachable from it.
 
 ## 11. When something goes wrong
 
