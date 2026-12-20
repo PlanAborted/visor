@@ -22,5 +22,7 @@ What the guards hold for your press, what runs on a standing yes, and what they 
 - **The guards are guardrails, not walls.** They are pattern rules on shell commands, in
   [claude/guards/hooks/](../claude/guards/hooks/). A determined agent, or a prompt injection, can get past a pattern.
   Run visor on a Mac where that risk is acceptable to you.
+- **Who can reach bb can use it.** Anyone who reaches bb's address can start Full Access sessions and press Go. Keep
+  it on this Mac, or on a private network only you can reach.
 
 Found a hole? See [SECURITY.md](../SECURITY.md).

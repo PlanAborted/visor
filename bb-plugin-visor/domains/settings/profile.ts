@@ -34,8 +34,6 @@ const JSON_SHAPES: Record<Exclude<SettingName, NumberSetting>, JsonShape> = {
 };
 type NumberSetting = { [Name in SettingName]: (typeof SETTING_DEFINITIONS)[Name]["type"] extends "number" ? Name : never }[SettingName];
 
-/** bb-setup's own keys in a profile, never plugin settings. */
-const BB_SETUP_KEYS = ["routines", "pinnedLabel"];
 /** The placeholder bb-setup replaces with the laptop's home folder. */
 const HOME_PLACEHOLDER = "{{HOME}}";
 
@@ -97,7 +95,7 @@ export function layered(profiles: readonly Record<string, unknown>[]): Record<st
 /** The faults of a laptop's layered profile. A key the plugin does not declare is left out, as bb-setup drops it with its own notice. */
 export function profileFaults(profile: Record<string, unknown>, home: string): string[] {
   return Object.entries(profile)
-    .filter(([key]) => !BB_SETUP_KEYS.includes(key) && isSetting(key))
+    .filter(([key]) => isSetting(key))
     .flatMap(([key, value]) => faultsOf(key as SettingName, value, home));
 }
 
