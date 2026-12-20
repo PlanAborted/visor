@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# plugins-check - fail when ~/.claude/settings.json turns on a Claude Code plugin that is not installed. Claude Code
+# loads nothing for such an id and says nothing, so a guard the settings name can be silently off.
+#
+#   bin/plugins-check    print each enabled plugin id that `claude plugin list` lacks, and exit 1; exit 0 when none
+#
+# It guards against a rename or a lost install, not against a person who edits the settings on purpose. bin/install
+# runs it after it installs the guards, and the sync job of a laptop can run it at each tick.
+
+set -uo pipefail
+
+SETTINGS_JSON="$HOME/.claude/settings.json"
+[ -f "$SETTINGS_JSON" ] || { echo "plugins-check: $SETTINGS_JSON is missing" >&2; exit 1; }
+enabled=$(jq -r '(.enabledPlugins // {}) | to_entries[] | select(.value == true) | .key' "$SETTINGS_JSON") ||
+    { echo "plugins-check: $SETTINGS_JSON is not JSON" >&2; exit 1; }
+installed=$(claude plugin list --json | jq -r '.[].id') || { echo "plugins-check: claude plugin list failed" >&2; exit 1; }
+missing=$(comm -23 <(sort -u <<< "$enabled") <(sort -u <<< "$installed") | grep -v '^$')
+if [ -n "$missing" ]; then
+    echo "plugins-check: ~/.claude/settings.json turns on plugins that are not installed, so they load nothing:" >&2
+    sed 's/^/  /' <<< "$missing" >&2
+    exit 1
+fi
