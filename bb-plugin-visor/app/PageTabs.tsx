@@ -42,9 +42,9 @@ export const PAGE_TABS = [
 const TERMINALS_READ_MS = 5_000;
 
 /**
- * Shows the thread's terminals in bb's side panel on the page, each running one as it appears: at a desk at once, and
- * on a phone, where the panel covers the page, when the user opens the panel. A Go's terminal comes in front of the
- * others, so the user sees the command run where they pressed Go. A terminal the user closed stays closed.
+ * Shows the thread's terminals in bb's side panel on the page, each running one at the first read that finds it: at a
+ * desk at once, and on a phone, where the panel covers the page, when the user opens the panel. A running Go's
+ * terminal stays in front of the others, so the user sees the command run where they pressed Go.
  * Gives back why the thread's terminals could not be read, or null.
  */
 export function useThreadTerminals(threadId: string, task: Task | null | undefined): string | null {
@@ -63,7 +63,9 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
         ({ sessions }) => {
           if (left) return;
           setFailed(null);
-          setRunning(sessions.filter((one) => one.status === "running").map((one) => one.id));
+          const ids = sessions.filter((one) => one.status === "running").map((one) => one.id);
+          // The same list keeps its value, so a read that finds nothing new draws nothing.
+          setRunning((was) => (was && was.join(" ") === ids.join(" ") ? was : ids));
         },
         (error: unknown) => {
           if (left) return;
@@ -84,11 +86,17 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
     if (!running) return;
     const next = terminalsToOpen(running, opened.current, goTerminal, { compact, panelOpen: open });
     for (const id of next) opened.current.add(id);
+    // The user can move to another task's page while these open, and a page takes any terminal: none opens there.
+    let left = false;
     void (async () => {
       for (const id of next) {
+        if (left) return;
         if (!(await navigate.experimental_openTerminal({ terminalId: id }))) opened.current.delete(id);
       }
     })();
+    return () => {
+      left = true;
+    };
   }, [running, goTerminal, compact, open, navigate]);
   return failed;
 }
