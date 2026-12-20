@@ -9,7 +9,7 @@ a public issue for it. The fix or the decision follows in the same advisory.
 
 visor runs on your own Mac, with your own accounts. A report is in scope when it shows one of these:
 
-- The installer (`bin/install`, `bin/bb-setup`) writes outside the folders it names, or runs code it did not fetch
+- The installer (`bin/install`, `bin/setup-bb`) writes outside the folders it names, or runs code it did not fetch
   from a source it names.
 - The visor plugin sends data off the Mac that you did not ask it to send, or acts on a real system (a push, a deploy,
   a message) with no press of yours and no standing yes you set.

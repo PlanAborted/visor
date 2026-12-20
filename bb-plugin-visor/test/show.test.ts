@@ -72,7 +72,7 @@ function homeOf(t: TestContext): string {
   return home;
 }
 
-/** A stand-in for show-tell, where bin/bb-setup builds it in the test's home: `body` runs with $out set to its --out folder. */
+/** A stand-in for show-tell, where bin/setup-bb builds it in the test's home: `body` runs with $out set to its --out folder. */
 function standIn(t: TestContext, body: string): string {
   const script = join(homeOf(t), SHOW_TELL_PATH);
   mkdirSync(dirname(script), { recursive: true });
@@ -113,7 +113,7 @@ test("a show-tell that ends with no result is a failed show that says what it pr
 
 test("a show on a laptop where show-tell is not built fails at its start, naming the fix", async (t) => {
   homeOf(t);
-  await assert.rejects(showStart({ out: join(tempDir(t, "show-"), "1"), label: "x" }), /show-tell is not built at .*: run the setup's bin\/bb-setup/);
+  await assert.rejects(showStart({ out: join(tempDir(t, "show-"), "1"), label: "x" }), /show-tell is not built at .*: run the setup's bin\/setup-bb/);
 });
 
 test("the host lists every show folder in the thread storage, with the tasks it started and whether it still records", async (t) => {

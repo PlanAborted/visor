@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # settings-check - whether this laptop's settings profile passes the visor plugin's settings as this tree
 # declares them: settings/default.json from this tree, the private layer's profile.json over it when the laptop
-# links a layer (layer/), and the laptop's own settings/local.json over both when it has one, layered as bb-setup
+# links a layer (layer/), and the laptop's own settings/local.json over both when it has one, layered as setup-bb
 # applies them (domains/settings/profile.ts).
 # bin/check runs it when a change reaches the plugin or the profiles, so a change of a setting's shape cannot
 # land while this laptop's profile fails it.
@@ -31,5 +31,5 @@ for file in "$@"; do
 done
 { [ -d "$plugin/node_modules" ] || (cd "$plugin" && npm ci --silent); } || { echo "settings-check: the visor plugin's node_modules did not install"; exit 1; }
 check=(node --import "$plugin/test/support/ts-resolve.mjs" "$plugin/domains/settings/profile.ts")
-# The faults go to stdout, where bb-setup reads them; with --print the profile does, and the faults stay on stderr.
+# The faults go to stdout, where setup-bb reads them; with --print the profile does, and the faults stay on stderr.
 if [ "$print" = true ]; then "${check[@]}" --print "$@"; else "${check[@]}" "$@" 2>&1; fi

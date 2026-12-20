@@ -90,7 +90,7 @@ export const showHandlers: Pick<HostHandlers, "showStart" | "showWait" | "showFr
   showStart: async ({ out, label, bin: named }) => {
     const bin = onThisMachine(named);
     await access(bin).catch(() => {
-      throw new Error(`show-tell is not built at ${bin}: run the setup's bin/bb-setup`);
+      throw new Error(`show-tell is not built at ${bin}: run the setup's bin/setup-bb`);
     });
     await mkdir(out, { recursive: true });
     const log = await open(filesOf(out).log, "w");

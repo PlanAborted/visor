@@ -93,7 +93,7 @@ if reaches claude/guards; then
     done
 fi
 { touches bin/check || touches bin/check.test.sh; } && run "check tests" bash bin/check.test.sh
-reaches bin/bb-setup bin/bb-setup.test.sh && run "bb-setup tests" bash bin/bb-setup.test.sh
+reaches bin/setup-bb bin/setup-bb.test.sh && run "setup-bb tests" bash bin/setup-bb.test.sh
 reaches bin/install bin/install.test.sh && run "install tests" bash bin/install.test.sh
 reaches bin/heavy-suite bin/heavy-suite.test.sh && run "heavy-suite tests" bash bin/heavy-suite.test.sh
 reaches bin/npm-ready bin/npm-ready.test.sh && run "npm-ready tests" bash bin/npm-ready.test.sh

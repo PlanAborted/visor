@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bb-setup - set bb and its visor plugin up on this laptop, when they are not.
+# setup-bb - set bb and its visor plugin up on this laptop, when they are not.
 #
 # A laptop with the bb desktop app keeps it: the app runs and updates its own server. A laptop
 # without it (one the app does not support, or a server with no desktop session) gets bb as a service that starts at
@@ -11,9 +11,9 @@
 # (settings, with the private layer's and the laptop's own over it). Every step looks first and does nothing when it
 # is already done, so bin/install runs it on every run.
 #
-#   bb-setup              set up what is missing, and bring a pinned bb to the pinned version
-#   bb-setup --settings   also apply the settings profile again, over what the laptop has
-#   bb-setup --check      say what is missing, change nothing
+#   setup-bb              set up what is missing, and bring a pinned bb to the pinned version
+#   setup-bb --settings   also apply the settings profile again, over what the laptop has
+#   setup-bb --check      say what is missing, change nothing
 #
 # It exits 1 when a step failed (a step it stopped on, a setting refused), so its caller can
 # tell. With --check, a step that is only missing is reported and exits 0.
@@ -30,7 +30,7 @@ PLUGIN="$REPO/bb-plugin-visor"
 # The private layer, when the laptop links one (bin/install --layer): the user's own profile, routines and skills.
 LAYER="$REPO/layer"
 if [ -L "$LAYER" ] && [ ! -e "$LAYER" ]; then
-    echo "bb-setup: the private layer link $LAYER points to nothing ($(readlink "$LAYER")): run bin/install --layer <folder>" >&2
+    echo "setup-bb: the private layer link $LAYER points to nothing ($(readlink "$LAYER")): run bin/install --layer <folder>" >&2
     exit 1
 fi
 # The laptop's own profile, never committed, when it has one.
@@ -43,7 +43,7 @@ PINNED="$HOME/.local/share/bb-app"
 PROFILES=("$REPO/settings/default.json")
 [ -f "$LAYER/profile.json" ] && PROFILES+=("$LAYER/profile.json")
 [ -n "$OWN" ] && PROFILES+=("$OWN")
-LABEL=$(jq -rs 'map(.pinnedLabel // empty) | last // "dev.bb-setup.bb-app"' "${PROFILES[@]}") || { echo "bb-setup: a settings profile cannot be read" >&2; exit 1; }
+LABEL=$(jq -rs 'map(.pinnedLabel // empty) | last // "dev.bb-setup.bb-app"' "${PROFILES[@]}") || { echo "setup-bb: a settings profile cannot be read" >&2; exit 1; } # name-check: stored text (the launchd label laptops on the default run under)
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 STATE="$HOME/.local/state/bb-app"
 MODE="${1:-}"
@@ -56,7 +56,7 @@ todo() { echo -e "${YELLOW}  $1${NC}"; }
 
 case "$MODE" in
     ""|--settings|--check) ;;
-    *) echo "Usage: bb-setup [--settings | --check]"; exit 1 ;;
+    *) echo "Usage: setup-bb [--settings | --check]"; exit 1 ;;
 esac
 CHECK=false
 [ "$MODE" = "--check" ] && CHECK=true
@@ -66,19 +66,19 @@ answers() { curl --silent --output /dev/null --max-time 3 "$SERVER"; }
 # 1. This repo's own git hooks (.githooks): one refuses a move of main from a bb session's shell, so only the
 #    visor plugin's landing, the user's Go press and the user's terminal make it.
 if [ "$(git -C "$REPO" config --get core.hooksPath)" = ".githooks" ]; then
-    ok "bb-setup's git hooks are on (the guard on main)"
+    ok "visor's git hooks are on (the guard on main)"
 elif [ "$CHECK" = true ]; then
-    todo "missing: bb-setup's git hooks (would set core.hooksPath to .githooks in $REPO)"
+    todo "missing: visor's git hooks (would set core.hooksPath to .githooks in $REPO)"
 else
     git -C "$REPO" config core.hooksPath .githooks
-    ok "bb-setup's git hooks are now on (the guard on main)"
+    ok "visor's git hooks are now on (the guard on main)"
 fi
 
 # 2. bb itself.
 if [ -d "$DESKTOP_APP" ]; then
     BB=(bb)
     if ! answers; then
-        todo "The bb desktop app is installed but not running. Open it, then run $REPO/bin/bb-setup again."
+        todo "The bb desktop app is installed but not running. Open it, then run $REPO/bin/setup-bb again."
         exit 1
     fi
     ok "bb (the desktop app) answers at $SERVER"
@@ -87,11 +87,11 @@ else
     NODE="$HOME/.local/share/fnm/aliases/default/bin/node"
     [ -x "$NODE" ] || NODE="$(command -v node || true)"
     if [ -z "$NODE" ]; then
-        todo "No Node: run brew bundle and set fnm's default, then run bb-setup again."
+        todo "No Node: run brew bundle and set fnm's default, then run setup-bb again."
         exit 1
     fi
 
-    # Installed means: the lockfile it was installed from is the one in bb-setup.
+    # Installed means: the lockfile it was installed from is the one in visor.
     if cmp -s "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.json" && [ -x "${BB[0]}" ]; then
         ok "bb is installed at the pinned version ($(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json"))"
         CHANGED=false
@@ -149,7 +149,7 @@ EOF
         for _ in $(seq 1 30); do answers && break; sleep 2; done
     fi
     if ! answers; then
-        todo "bb does not answer at $SERVER yet. See $STATE/launchd.log, then run bb-setup again."
+        todo "bb does not answer at $SERVER yet. See $STATE/launchd.log, then run setup-bb again."
         exit 1
     fi
     ok "bb (the login service) answers at $SERVER"
@@ -181,18 +181,18 @@ fi
 #    this one, which is how bb moves a local plugin.
 #    Its id moved from work to visor, and bb keeps a plugin's records under its id: a laptop that still has the plugin
 #    work moves them first (bin/move-plugin-id), never installs an empty visor beside them. The landing's own apply
-#    (the post-merge hook sets BB_SETUP_FROM_HOOK) only says the move waits: the move stops the plugin, and the
+#    (the post-merge hook sets SETUP_BB_FROM_HOOK) only says the move waits: the move stops the plugin, and the
 #    landing runs inside it. The rest of the setup waits on the move.
 # A plugin list bb cannot give stops here: read as "no plugin work", it would install an empty visor beside its records.
 if ! PLUGINS=$("${BB[@]}" plugin list --json 2> /dev/null | jq -er '[.plugins[].id] | join(" ")'); then
-    todo "bb did not list its plugins, so this cannot tell whether the plugin's records still wait to move. Run $REPO/bin/bb-setup again."
+    todo "bb did not list its plugins, so this cannot tell whether the plugin's records still wait to move. Run $REPO/bin/setup-bb again."
     exit 1
 fi
 if [[ " $PLUGINS " == *" work "* ]]; then # name-check: stored text
     MOVE=("$REPO/bin/move-plugin-id" --bb "$(printf '%q ' "${BB[@]}")")
     # A move that waits exits 75, as the move does while a thread runs: the caller applies again later.
-    if [ "$CHECK" = true ] || [ -n "${BB_SETUP_FROM_HOOK:-}" ]; then
-        todo "pending: the move of the plugin's records from the id work to visor. Run $REPO/bin/bb-setup once the chief and the open tasks rest (dry run: ${MOVE[0]}). The rest of the setup waits on it." # name-check: stored text
+    if [ "$CHECK" = true ] || [ -n "${SETUP_BB_FROM_HOOK:-}" ]; then
+        todo "pending: the move of the plugin's records from the id work to visor. Run $REPO/bin/setup-bb once the chief and the open tasks rest (dry run: ${MOVE[0]}). The rest of the setup waits on it." # name-check: stored text
         [ "$CHECK" = true ] && exit 0
         exit 75
     fi
@@ -203,7 +203,7 @@ if [[ " $PLUGINS " == *" work "* ]]; then # name-check: stored text
         todo "The move waits until no thread runs: the next apply runs it."
         exit 75
     elif [ "$moved" -ne 0 ]; then
-        todo "The move did not run or did not finish: its output above says why. Run $REPO/bin/bb-setup again once it is fixed."
+        todo "The move did not run or did not finish: its output above says why. Run $REPO/bin/setup-bb again once it is fixed."
         exit 1
     fi
     ok "Moved the plugin's records to the id visor, and installed it from $PLUGIN"
@@ -244,7 +244,7 @@ SHOW_TELL_REMOTE="https://github.com/PlanAborted/show-tell.git"
 SHOW_TELL_BUILT="$SHOW_TELL/.build/built-pin"
 SHOW_TELL_PIN=$(<"$REPO/show-tell.pin")
 # Only a full commit id: a branch or a tag would build whatever GitHub holds there.
-[[ "$SHOW_TELL_PIN" =~ ^[0-9a-f]{40}$ ]] || { echo "bb-setup: show-tell.pin holds no full commit id: $SHOW_TELL_PIN" >&2; exit 1; }
+[[ "$SHOW_TELL_PIN" =~ ^[0-9a-f]{40}$ ]] || { echo "setup-bb: show-tell.pin holds no full commit id: $SHOW_TELL_PIN" >&2; exit 1; }
 if [ ! -d "$DESKTOP_APP" ]; then
     :
 elif [ -x "$SHOW_TELL_BIN" ] && [ "$(cat "$SHOW_TELL_BUILT" 2>/dev/null)" = "$SHOW_TELL_PIN" ]; then
@@ -275,7 +275,7 @@ elif [ -d "$OLD_SHOW_TELL" ]; then
 fi
 
 # 4. The laptop's settings profile. How the shared profile, the private layer's and the laptop's own
-#    combine, and when each is applied, is in bb-setup's settings/README.md. The plugin reads its
+#    combine, and when each is applied, is in visor's settings/README.md. The plugin reads its
 #    settings each time it uses them, so no reload is needed, and none cuts a working thread short.
 SHARED="$REPO/settings/default.json"
 LAYERED=""
@@ -288,7 +288,7 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
     # a commit removed or renamed from the plugin: it can never be set, so it is dropped with a
     # notice that names its value, and the other settings still apply. The laptop's own profile
     # loses the key. default.json and the layer's profile.json are committed, so each keeps the key until a commit removes it.
-    # The routines and pinnedLabel keys are bb-setup's own (steps 2 and 5), never plugin settings.
+    # The routines and pinnedLabel keys are visor's own (steps 2 and 5), never plugin settings.
     stale() { jq -c --argjson known "$KNOWN" 'del(.routines, .pinnedLabel) | with_entries(select(.key | IN($known[]) | not))' "$1"; }
     named() { jq -r 'to_entries | map("\(.key) (was \(.value | tojson))") | join(", ")' <<< "$1"; }
     if ! KNOWN=$("${BB[@]}" plugin config visor --json | jq -ce '.schema | keys'); then
@@ -317,7 +317,7 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
         fi
         if [ -n "$DROPPED" ]; then
             todo "Not applied, as the visor plugin no longer knows it: $DROPPED"
-            "${BB[@]}" push-notifications send --title "bb-setup dropped a setting on $(scutil --get LocalHostName)" --body "$DROPPED" > /dev/null ||
+            "${BB[@]}" push-notifications send --title "setup-bb dropped a setting on $(scutil --get LocalHostName)" --body "$DROPPED" > /dev/null ||
                 todo "The push notification of the dropped setting was not sent."
         fi
         # The profile against the settings this tree's plugin declares (bin/settings-check), which also lays the
@@ -328,7 +328,7 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
         [ -n "$OWN" ] && FILES+=("$OWN")
         if ! FAULTS=$("$REPO/bin/settings-check" "${FILES[@]}"); then
             todo "No settings applied: $NAMED fails the visor plugin's settings: $FAULTS"
-            "${BB[@]}" push-notifications send --title "bb-setup applied no setting on $(scutil --get LocalHostName)" --body "$FAULTS" > /dev/null ||
+            "${BB[@]}" push-notifications send --title "setup-bb applied no setting on $(scutil --get LocalHostName)" --body "$FAULTS" > /dev/null ||
                 todo "The push notification of the failing profile was not sent."
             FAILED=1
         elif ! PROFILE=$("$REPO/bin/settings-check" --print "${FILES[@]}" 2> /dev/null |
@@ -383,9 +383,9 @@ if [ "$CHECK" != true ]; then
     fi
 fi
 
-# The skills, bb-setup's own and the private layer's, linked into bb's own user skills, which reach every bb
+# The skills, visor's own and the private layer's, linked into bb's own user skills, which reach every bb
 # session (the chief included) whether or not the visor plugin loads. A layer skill of the same name as one of
-# bb-setup's replaces it: the layer is the user's own. A link this setup made (into one of those folders) to a
+# visor's replaces it: the layer is the user's own. A link this setup made (into one of those folders) to a
 # skill that left them goes, and one to another of them, or a link to nothing, is made again; anything else in
 # ~/.bb/skills is left alone.
 SKILL_DIRS=("$REPO/claude/skills" "$LAYER/skills")
@@ -394,7 +394,7 @@ ours() {
     for dir in "${SKILL_DIRS[@]}"; do [[ "$1" == "$dir/"* ]] && return 0; done
     return 1
 }
-# A skill's folder by name, the layer's over bb-setup's; nothing when neither holds it.
+# A skill's folder by name, the layer's over visor's; nothing when neither holds it.
 skill_of() {
     local dir found=""
     for dir in "${SKILL_DIRS[@]}"; do [ -d "$dir/$1" ] && found="$dir/$1"; done
@@ -477,7 +477,7 @@ fi
 #    the settings, so an automation changed by hand, or one on a model bb no longer gives by
 #    default, is made again from its definition then.
 if [ -n "$OWN" ] && { [ "$INSTALLED_NOW" = true ] || [ "$MODE" = "--settings" ] || [ "$CHECK" = true ]; }; then
-    # The routines bb-setup defines, with the private layer's over them.
+    # The routines visor defines, with the private layer's over them.
     DEFINED=("$REPO/settings/routines.json")
     [ -f "$LAYER/routines.json" ] && DEFINED+=("$LAYER/routines.json")
     ZONE=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')

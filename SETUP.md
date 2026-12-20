@@ -97,7 +97,7 @@ listed with their descriptions by `bb plugin config visor --json`: set one only 
 Then apply them:
 
 ```bash
-bin/bb-setup --settings
+bin/setup-bb --settings
 ```
 
 **Check:** `bin/settings-check` prints nothing, and `bb plugin config visor | grep ^projects` shows each folder.

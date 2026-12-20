@@ -22,8 +22,8 @@
 # so any number run at once. start and claim delete every practice folder whose bb is not running
 # and in which nothing changed for a day.
 #
-# It runs the bb the laptop already has: the pinned one (bin/bb-setup), else the desktop app's. A copy of a data folder
-# runs on the daily bb, which wrote it: the desktop app's where the laptop has one, as bin/bb-setup runs that one
+# It runs the bb the laptop already has: the pinned one (bin/setup-bb), else the desktop app's. A copy of a data folder
+# runs on the daily bb, which wrote it: the desktop app's where the laptop has one, as bin/setup-bb runs that one
 # there, and an older bb fails on a newer bb's schema. start keeps the instance's bb for its later commands. A CLI of
 # another version misreads its server's records (a 0.52 CLI throws on a 0.51 thread), so every command to it goes
 # through practice-bb bb, which runs that bb's own CLI.
@@ -44,7 +44,7 @@ DESKTOP="${BB_DESKTOP_APP:-/Applications/bb.app}/Contents/Resources/app.asar.unp
 APP="$HOME/.local/share/bb-app/node_modules/bb-app"
 [ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"
 [ -f "$STATE/app" ] && APP="$(cat "$STATE/app")"
-[ -f "$APP/dist/bb-app.js" ] || { echo "practice-bb: no bb on this laptop (run bin/bb-setup first)" >&2; exit 1; }
+[ -f "$APP/dist/bb-app.js" ] || { echo "practice-bb: no bb on this laptop (run bin/setup-bb first)" >&2; exit 1; }
 
 # The bb command of this bb's version, pointed at it instead of the daily one. BB_CLI, set in a bb session, would
 # make it re-exec to the desktop app's CLI.

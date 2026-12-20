@@ -553,7 +553,7 @@ change to the plugin's settings (`bb plugin config visor`), which no hook reads.
 | `reference-transaction` | A move of this repo's main from a shell that carries `BB_THREAD_ID` | `./.githooks/reference-transaction#takes no move from a bb session's shell` |
 | `post-merge` | Nothing: a merge that moves main applies it at once (`./bin/install --apply`) | `./.githooks/post-merge#A merge that moves main` |
 
-`./bin/bb-setup` turns the git hooks on (`./bin/bb-setup#core.hooksPath .githooks`). Outside this repo, no
+`./bin/setup-bb` turns the git hooks on (`./bin/setup-bb#core.hooksPath .githooks`). Outside this repo, no
 hook stops a session from moving main by hand: the run-task skill tells it the plugin lands.
 
 **The foreground budget** is no hook: Claude Code moves any foreground command past 15 seconds to the
@@ -654,7 +654,7 @@ quote check, the chief's and a session's, while the show's framing lines and a p
 (`kernel/said.ts#wordsKeeper`).
 
 show-tell is its own public repo ([PlanAborted/show-tell](https://github.com/PlanAborted/show-tell)),
-and its README says how it picks the frames. `bin/bb-setup` builds it at the commit `show-tell.pin`
+and its README says how it picks the frames. `bin/setup-bb` builds it at the commit `show-tell.pin`
 names, and the plugin runs that build with `--return-to` set to bb (`host/show.ts#showHandlers`). It
 involves no language model, and records with bb's own Screen Recording and Microphone grants. The text
 under the pointer is not read: bb and Yab show no web text to Accessibility. The phone and a
@@ -703,9 +703,9 @@ and its `README.md` says how a change reaches the other laptop.
 
 ## Where things are, outside the plugin
 
-- `./bin/bb-setup`: installs the plugin, applies the laptop's profile, and sets bb's
+- `./bin/setup-bb`: installs the plugin, applies the laptop's profile, and sets bb's
   notification level to `input-only`, so a thread with no task notifies only on its cards and errors
-  (`./bin/bb-setup#defaultLevel input-only`). A task notifies through the plugin alone (`domains/tasks/notify.ts#createNotifier`).
+  (`./bin/setup-bb#defaultLevel input-only`). A task notifies through the plugin alone (`domains/tasks/notify.ts#createNotifier`).
   It makes each routine of the laptop's profile a bb automation. The plugin mutes each run of bb's automations
   as bb creates it (`domains/tasks/index.ts#thread.created`), and the list draws a run only while it asks the user
   something (`read/sidebar.ts#isAutomationRun`).

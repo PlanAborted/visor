@@ -11,7 +11,7 @@ import plugin from "../server.js";
 import { call, noticeVia, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
-const SETUP = "/code/bb-setup";
+const SETUP = "/code/visor";
 const PRO = "/code/work";
 
 async function host(t: TestContext) {

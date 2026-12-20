@@ -35,6 +35,6 @@ The visor plugin's UI rules (its design system and the gallery a UI change runs)
 | Working rules, reviewer agents, the shared skills `draft-copy`, `explain`, `grill-me` and `retro` | [claude/](claude/) |
 | Settings profile and shared routines | [settings/](settings/) |
 | The UI gallery, which draws every pane in every state | [ui-gallery/](ui-gallery/) |
-| The installer | [bin/install](bin/install), [bin/bb-setup](bin/bb-setup) |
+| The installer | [bin/install](bin/install), [bin/setup-bb](bin/setup-bb) |
 
 [WORKFLOW.md](WORKFLOW.md) is the reference for agents: each claim cites the code that holds it.

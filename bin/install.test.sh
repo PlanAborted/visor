@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install --apply records the head it applied, and the settings it applied, only once the visor plugin runs from this
-# checkout: while bin/bb-setup only says the plugin's records wait to move, it records neither, so the sync job and
-# the next run apply them again. The repo is a copy holding install, a stand-in bb-setup and the files install links;
+# checkout: while bin/setup-bb only says the plugin's records wait to move, it records neither, so the sync job and
+# the next run apply them again. The repo is a copy holding install, a stand-in setup-bb and the files install links;
 # bb and claude are stand-ins in the test's own home, whose ~/.bb/bin install puts first on PATH.
 # Run: bin/install.test.sh
 set -uo pipefail
@@ -16,8 +16,8 @@ mkdir -p "$repo/bin" "$repo/claude/rules" "$repo/claude/agents" "$repo/claude/gu
 cp "$src" "$repo/bin/install"
 for doc in ENGINEERING.md STANDARDS.md CONTEXT-FORMAT.md rules/r.md agents/a.md; do echo doc > "$repo/claude/$doc"; done
 echo '{}' > "$repo/settings/default.json"
-# The stand-in bb-setup exits as $tmp/setup-exit says (0 when empty).
-printf '#!/bin/sh\necho "  ✓ bb-setup $*"\nexit $(cat %s/setup-exit 2> /dev/null || echo 0)\n' "$tmp" > "$repo/bin/bb-setup"
+# The stand-in setup-bb exits as $tmp/setup-exit says (0 when empty).
+printf '#!/bin/sh\necho "  ✓ setup-bb $*"\nexit $(cat %s/setup-exit 2> /dev/null || echo 0)\n' "$tmp" > "$repo/bin/setup-bb"
 printf '#!/bin/sh\nexit 0\n' > "$repo/bin/npm-ready"
 git -C "$repo" init -q -b main && git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm one
 # The stand-in bb names the visor plugin's source as $tmp/source says, and builds and reloads nothing it is asked to.
@@ -30,8 +30,8 @@ exit 0
 SH
 # The stand-in claude has the guards read from this repo.
 printf '#!/bin/sh\necho %s\n' "'[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]'" > "$HOME/.bb/bin/claude"
-chmod +x "$repo/bin/bb-setup" "$repo/bin/npm-ready" "$HOME/.bb/bin/bb" "$HOME/.bb/bin/claude"
-state="$HOME/.local/state/bb-setup"
+chmod +x "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$HOME/.bb/bin/bb" "$HOME/.bb/bin/claude"
+state="$HOME/.local/state/visor"
 head=$(git -C "$repo" rev-parse HEAD)
 
 failed=0
@@ -41,19 +41,32 @@ check() { # check <what> <test>...
 }
 apply() { "$repo/bin/install" --apply > "$tmp/out" 2>&1; }
 
+# A laptop set up under the old name: its records move to the new folder once, and the old folder goes.
+old="$HOME/.local/state/bb-setup" # name-check: stored text
+mkdir -p "$old" "$state" && echo old-head > "$old/applied-head" && echo old-log > "$old/apply.log" && echo new-log > "$state/apply.log"
+"$repo/bin/install" --dry-run > "$tmp/out" 2>&1
+check "a dry run leaves the old state folder" [ -d "$old" ]
+: > "$tmp/source"
+echo 75 > "$tmp/setup-exit"
+apply
+check "an apply moves the old state folder's records" [ "$(cat "$state/applied-head" 2> /dev/null)" = old-head ]
+check "a record the new folder holds stays" [ "$(cat "$state/apply.log" 2> /dev/null)" = new-log ]
+check "the old state folder is gone" [ ! -e "$old" ]
+rm -rf "$state"
+
 : > "$tmp/source"
 echo 75 > "$tmp/setup-exit"
 apply
 check "an apply whose plugin's records wait to move exits 75" [ $? -eq 75 ] || cat "$tmp/out"
 check "it records no applied head" [ ! -e "$state/applied-head" ]
 check "it records no applied settings" [ ! -e "$state/settings-inputs" ]
-# Both ids listed (a move that installed visor, then failed to remove work): visor runs from here, bb-setup waits.
+# Both ids listed (a move that installed visor, then failed to remove work): visor runs from here, setup-bb waits.
 echo "path:$repo/bb-plugin-visor" > "$tmp/source"
 apply
-check "while bb-setup waits, an apply with visor running records no head either" [ ! -e "$state/applied-head" ]
+check "while setup-bb waits, an apply with visor running records no head either" [ ! -e "$state/applied-head" ]
 echo 1 > "$tmp/setup-exit"
 apply
-check "an apply whose bb-setup failed exits 1" [ $? -eq 1 ]
+check "an apply whose setup-bb failed exits 1" [ $? -eq 1 ]
 check "it records no applied head" [ ! -e "$state/applied-head" ]
 echo 0 > "$tmp/setup-exit"
 
