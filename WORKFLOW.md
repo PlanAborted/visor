@@ -399,7 +399,8 @@ with the folder's `ghLogins` login; the plugin creates nothing on GitHub, and th
 **An answer task** changes no repo. It has no project check, no review agent, no Built report and
 no pull request (`skills/run-task/stages/answer.md#No ceremony of a change`). In a git project it runs on a worktree of
 its own, cut from origin's default branch: the project's checkout can sit on any branch, and bb shows that branch's
-pull request on each thread in it. A folder with no git is read where it is (`domains/chief/index.ts#gitHeld`).
+pull request on each thread in it. A folder with no git is read where it is, and refuses a change task, which could write
+no file there; a folder that does not exist takes no task (`domains/sessions/where.ts#whereTaskRuns`).
 `gate-read-only.sh` refuses its edits outside its thread storage and the temp folder
 (`./claude/guards/hooks/gate-read-only.sh#the threads of the visor plugin that change no repo`).
 When what it found needs a repo changed, it becomes a change task in the same thread, so the research

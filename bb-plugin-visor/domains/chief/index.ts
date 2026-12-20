@@ -34,7 +34,7 @@ import { CHIEF_CHANGED, type HostClient, type MainHealth, type PermissionMode, t
 import { messageOf, type Command, type Kernel } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
-import type { SessionKind, SessionRun, Sessions, TaskStart } from "../sessions/index.js";
+import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
 import type { Ranks } from "../ranks/index.js";
 import type { Settings } from "../settings/index.js";
 import { CHIEF_TOOLS, chiefInstructions } from "./instructions.js";
@@ -63,21 +63,6 @@ export const setupHeld =
   (host: HostClient) =>
   async ({ hostId, path }: { hostId: string; path: string }): Promise<boolean> =>
     (await host.call("missingFiles", { root: path, files: [SETUP_MARK] }, { hostId }).catch(() => ({ missing: [SETUP_MARK] }))).missing.length === 0;
-
-/** What git says in a folder outside any repo. */
-const NOT_GIT = /not a git repository/i;
-
-/** Whether a project's folder is in a git repo, read on its host. Any failure but git's own answer that it is not throws. */
-export const gitHeld =
-  (host: HostClient) =>
-  async ({ hostId, path }: { hostId: string; path: string }): Promise<boolean> =>
-    host.call("repoRoot", { path }, { hostId }).then(
-      () => true,
-      (cause: unknown) => {
-        if (NOT_GIT.test(messageOf(cause))) return false;
-        throw cause;
-      },
-    );
 
 type Handlers = {
   intent_answer(input: RpcInput<"intent_answer">): Promise<Task>;
@@ -131,8 +116,8 @@ export interface ChiefDeps {
   sentShow(threadId: string, showId: string): Promise<ShowResult>;
   /** Record that a task started from a show, which keeps its files until that task closes (the show domain). */
   showStarted(threadId: string, showId: string, taskId: string): Promise<void>;
-  /** Whether a project's folder is in a git repo. */
-  holdsGit(source: { hostId: string; path: string }): Promise<boolean>;
+  /** Where a task starts in a project, or why it cannot (the sessions domain). */
+  whereTaskRuns: WhereTaskRuns;
   /** Make a new repo on this machine (the host's createRepo), and name the host it lives on. */
   createRepo(repo: { path: string; origin: string | null }): Promise<{ hostId: string }>;
   /** The GitHub login a folder's work goes out as (the ghLogins setting); empty when none is set. */

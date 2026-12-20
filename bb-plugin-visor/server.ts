@@ -23,9 +23,9 @@ import { createMainHealth } from "./domains/mainhealth/index.js";
 import { createRanks } from "./domains/ranks/index.js";
 import { createPulls } from "./domains/pulls/index.js";
 import { createReviews, REVIEW_TOOLS } from "./domains/reviews/index.js";
-import { createNow, createSessions } from "./domains/sessions/index.js";
+import { createNow, createSessions, folderGitOf, whereTaskRuns, type WhereTaskRuns } from "./domains/sessions/index.js";
 import { createShow } from "./domains/show/index.js";
-import { createChief, gitHeld, setupHeld, type Chief } from "./domains/chief/index.js";
+import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
 import { createActs, onThreadHost } from "./domains/acts/index.js";
 import { createGoals } from "./domains/goals/index.js";
@@ -38,6 +38,8 @@ export { rpcContract };
 
 export default async function plugin(bb: BbPluginApi) {
   const host = sleepAware(hostClient(bb));
+  // Where a new task runs, its project's folder read on its host: the chief's start and Build this share it.
+  const whereRuns: WhereTaskRuns = (at) => whereTaskRuns({ ...at, gitOf: folderGitOf(host) });
   // Who takes a decision, how the plugin speaks to a session, and the log of outward acts (kernel/).
   const kernel = createKernel(bb);
   const { said, outward, tell, notice } = kernel;
@@ -170,6 +172,7 @@ export default async function plugin(bb: BbPluginApi) {
     projectAt: (folder) => settings.projectAt(folder),
     // The sessions domain is made below: a press starts a task only once the plugin runs.
     startTask: (start) => sessions.startTask(start),
+    whereTaskRuns: whereRuns,
   });
   const { repoChecks, onAccepted } = build;
 
@@ -361,7 +364,7 @@ export default async function plugin(bb: BbPluginApi) {
     holdsSetup: setupHeld(host),
     sentShow: show.sentResult,
     showStarted: show.started,
-    holdsGit: gitHeld(host),
+    whereTaskRuns: whereRuns,
     createRepo: async (repo) => {
       const hostId = await context.localHostId();
       await host.call("createRepo", repo, { hostId });

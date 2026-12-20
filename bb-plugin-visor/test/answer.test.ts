@@ -1,6 +1,6 @@
 // An answer task changes no repo: research, a question, a draft or a
 // discussion. The chief starts one on a fresh worktree in a git project, in
-// the folder itself otherwise. Its kind changes only to change, on the user's word (visor_switch). bb is the SDK's fake host.
+// the folder itself otherwise, where it refuses a change task. Its kind changes only to change, on the user's word (visor_switch). bb is the SDK's fake host.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 
@@ -18,8 +18,17 @@ const DRAFTS = "# Self-evaluation\n\nThe year's work.";
 
 /** What git answers in a folder outside any repo. */
 const NOT_GIT = "Command failed: git -C /code/notes rev-parse --show-toplevel\nfatal: not a git repository (or any of the parent directories): .git";
+/** What git answers for a folder that does not exist. */
+const NO_FOLDER = "Command failed: git -C /code/notes rev-parse --show-toplevel\nfatal: cannot change to '/code/notes': No such file or directory";
 
-async function host(t: TestContext, projects = "{}", git: "plain" | "repo" | "unread" = "plain") {
+/** A repo inside the notes folder, with a bb project of its own. */
+const SITE = "/code/notes/site";
+
+/** What git answers in the notes folder: a repo, a folder with no git, a folder that does not exist, or no answer. */
+type NotesGit = "plain" | "repo" | "missing" | "unread";
+
+async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain") {
+  let git = startGit;
   const spawned: { projectId: string; environment: unknown }[] = [];
   const sent: { threadId: string; text: string }[] = [];
   const closed: string[] = [];
@@ -44,7 +53,10 @@ async function host(t: TestContext, projects = "{}", git: "plain" | "repo" | "un
         storageLocation: async () => ({ hostId: "host_1", storageRootPath: "/storage" }),
       },
       projects: {
-        list: async () => [{ id: "proj_notes", name: "notes", sources: [{ type: "local_path", hostId: "host_1", path: NOTES, isDefault: true }] }],
+        list: async () => [
+          { id: "proj_notes", name: "notes", sources: [{ type: "local_path", hostId: "host_1", path: NOTES, isDefault: true }] },
+          { id: "proj_site", name: "site", sources: [{ type: "local_path", hostId: "host_1", path: SITE, isDefault: true }] },
+        ],
       },
     } as never,
     settings: { projects },
@@ -54,7 +66,9 @@ async function host(t: TestContext, projects = "{}", git: "plain" | "repo" | "un
       }
       if (method === "missingFiles") return { missing: (input as { files: string[] }).files.filter((file) => !stored.has(file)) };
       if (method === "repoRoot") {
+        if ((input as { path: string }).path === SITE) return { root: SITE, checkout: SITE, name: "site", branch: "main" };
         if (git === "plain") throw new Error(NOT_GIT);
+        if (git === "missing") throw new Error(NO_FOLDER);
         if (git === "unread") throw new Error("The host is not connected");
         return { root: NOTES, checkout: NOTES, name: "notes", branch: "feat/an-old-branch" };
       }
@@ -64,7 +78,8 @@ async function host(t: TestContext, projects = "{}", git: "plain" | "repo" | "un
   await bb.storage.kv.set("chief", { threadId: CHIEF });
   await plugin(bb);
   const show = async (threadId: string) => JSON.parse(String(await harness.callAgentTool("visor_show", {}, { threadId }))) as { kind: string };
-  return { harness, spawned, show, sent, closed, typed };
+  const gitIs = (now: NotesGit) => void (git = now);
+  return { harness, spawned, show, sent, closed, typed, gitIs };
 }
 
 test("the chief starts no task in a frozen repo, and names its live folder", async (t) => {
@@ -82,12 +97,14 @@ test("the chief starts an answer task in a folder with no git in that folder, an
   assert.equal((await show("thr_new1")).kind, "answer");
 });
 
-test("the chief starts an answer task in a git project on a worktree of the default branch, never on the checkout's branch", async (t) => {
-  const { harness, spawned } = await host(t, "{}", "repo");
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF });
-  // bb shows a thread the pull request of its environment's branch: a fresh worktree has none, and holds origin's default branch.
-  assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
-});
+for (const kind of ["answer", "mechanic"]) {
+  test(`the chief starts ${kind === "answer" ? "an" : "a"} ${kind} task in a git project on a worktree of the default branch, never on the checkout's branch`, async (t) => {
+    const { harness, spawned } = await host(t, "{}", "repo");
+    await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
+    // bb shows a thread the pull request of its environment's branch: a fresh worktree has none, and holds origin's default branch.
+    assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
+  });
+}
 
 test("the chief starts no answer task when it cannot read whether the folder is a git repo", async (t) => {
   const { harness, spawned } = await host(t, "{}", "unread");
@@ -98,15 +115,31 @@ test("the chief starts no answer task when it cannot read whether the folder is 
   assert.deepEqual(spawned, [], "no thread starts in the checkout");
 });
 
-test("a change task still starts on the project's default, a worktree", async (t) => {
-  const { harness, spawned, show } = await host(t);
+test("a change task starts on a fresh worktree of a git project", async (t) => {
+  const { harness, spawned, show } = await host(t, "{}", "repo");
   const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.match(String(started), /Started a change task/);
-  assert.deepEqual(spawned[0]?.environment, { type: "project-default" });
+  assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
   // bb wakes the chief only when its child fails, is interrupted or blocks on a card.
   assert.equal((spawned[0] as { parentNotifications?: string }).parentNotifications, "stuck");
   assert.equal((await show("thr_new1")).kind, "change");
 });
+
+test("a change task in a folder with no git is refused, naming the projects of the repos inside it", async (t) => {
+  const { harness, spawned } = await host(t);
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
+  assert.match(JSON.stringify(started), /The bb project notes is at \/code\/notes, which is not a git repo: a change task there can write no file\. Start it in the bb project of the repo it changes: site\./);
+  assert.deepEqual(spawned, [], "no thread starts");
+});
+
+for (const kind of ["change", "answer", "mechanic"]) {
+  test(`${kind === "answer" ? "an" : "a"} ${kind} task in a project whose folder does not exist is refused`, async (t) => {
+    const { harness, spawned } = await host(t, "{}", "missing");
+    const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
+    assert.match(JSON.stringify(started), /The bb project notes is at \/code\/notes, which does not exist: no task can start there/);
+    assert.deepEqual(spawned, [], "no thread starts");
+  });
+}
 
 test("a start that names no kind is refused, so a chief whose tool list predates the kind cannot misfile an answer task", async (t) => {
   const { harness, spawned } = await host(t);
@@ -144,7 +177,7 @@ const refusal = (result: unknown) => ((result as Refusal).isError ? ((result as 
 
 /** An answer task with its intent taken as stated, sized with steps that read two repos. */
 async function sizedAnswer(t: TestContext) {
-  const { harness, show, sent, closed, typed, spawned } = await host(t);
+  const { harness, show, sent, closed, typed, spawned, gitIs } = await host(t);
   const thread = "thr_answer";
   await call(harness, "visor_begin", { title: "Compare app logins", kind: "answer" }, { threadId: thread });
   await call(harness, "visor_ground", GROUNDING, { threadId: thread });
@@ -164,7 +197,7 @@ async function sizedAnswer(t: TestContext) {
     },
     { threadId: thread },
   );
-  return { harness, show, thread, sized, sent, closed, typed, spawned };
+  return { harness, show, thread, sized, sent, closed, typed, spawned, gitIs };
 }
 
 test("an answer task that reads two repos stays light: it changes none", async (t) => {
@@ -284,7 +317,8 @@ test("a reply and a Build this press at the same moment: one wins, and the press
 });
 
 test("Build this on an agreed answer starts one change task that carries the answer", async (t) => {
-  const { harness, thread, task, closed, spawned, show } = await answered(t);
+  const { harness, thread, task, closed, spawned, show, gitIs } = await answered(t);
+  gitIs("repo");
   await harness.callRpc("answer_decide", { threadId: thread, version: 1, decision: "send-back", note: "Name the change." } as never);
   await call(harness, "visor_report_answer", { ...ANSWER, change: SWITCH.change, mockups: [{ file: "mock/index.html", caption: "The login screen." }], media: [{ file: "now.png", caption: "Today." }] }, { threadId: thread });
   await harness.callRpc("answer_decide", { threadId: thread, version: 2, decision: "approve", note: null } as never);
@@ -292,7 +326,7 @@ test("Build this on an agreed answer starts one change task that carries the ans
   const before = spawned.length;
   await harness.callRpc("answer_build", { threadId: thread, version: 2 } as never);
   const started = spawned.slice(before) as { projectId: string; environment: unknown; prompt: string; parentThreadId: string }[];
-  assert.deepEqual(started.map((each) => [each.projectId, each.environment, each.parentThreadId]), [["proj_notes", { type: "project-default" }, CHIEF]]);
+  assert.deepEqual(started.map((each) => [each.projectId, each.environment, each.parentThreadId]), [["proj_notes", { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } }, CHIEF]]);
   assert.match(started[0]!.prompt, new RegExp(`^/run-task ${SWITCH.change}[\\s\\S]*${thread}[\\s\\S]*${ANSWER.answer}[\\s\\S]*/storage/drafts\\.md`));
   assert.match(started[0]!.prompt, /Its findings:\n- iOS signs in by email code only\. \(LoginViewModel\.swift:42\)/);
   assert.match(started[0]!.prompt, /Its mockups:\n- \/storage\/mock\/index\.html: The login screen\.\nIts pictures:\n- \/storage\/now\.png/);
@@ -316,11 +350,20 @@ async function agreedChange(t: TestContext) {
 }
 
 test("two presses at once on an agreed answer start one change task", async (t) => {
-  const { harness, thread, spawned } = await agreedChange(t);
+  const { harness, thread, spawned, gitIs } = await agreedChange(t);
+  gitIs("repo");
   const before = spawned.length;
   const both = await Promise.allSettled([1, 2].map(() => harness.callRpc("answer_build", { threadId: thread, version: 2 } as never)));
   assert.deepEqual(both.map((each) => each.status).sort(), ["fulfilled", "rejected"]);
   assert.equal(spawned.length, before + 1);
+});
+
+test("Build this on an agreed answer in a folder with no git starts no task, and names the projects of the repos inside it", async (t) => {
+  const { harness, thread, spawned, task } = await agreedChange(t);
+  const before = spawned.length;
+  await assert.rejects(harness.callRpc("answer_build", { threadId: thread, version: 2 } as never), /\/code\/notes, which is not a git repo: a change task there can write no file\. Start it in the bb project of the repo it changes: site\./);
+  assert.equal(spawned.length, before, "no thread starts");
+  assert.equal((await task()).answer?.buildThread ?? null, null);
 });
 
 test("Build this on an agreed answer in a frozen folder starts no task, and names the live folder", async (t) => {
