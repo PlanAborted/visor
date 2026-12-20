@@ -2,7 +2,6 @@
 // until a date, and brings it back. The server keeps each deferral (domains/deferrals/).
 import { useSyncExternalStore } from "react";
 import {
-  experimental_THREAD_ACTION_GROUPS as THREAD_ACTION_GROUPS,
   useRpc,
   type PluginRpcClient,
   type PluginThreadActionRegistration,
@@ -50,11 +49,18 @@ function useDeferData(): DeferData {
   return { rpc: useRpc<typeof rpcContract>(), deferrals: useDeferrals().deferrals, chiefId: useChief()?.threadId ?? null };
 }
 
+/**
+ * The task section of bb's thread menu: Defer, Hold and the Priority levels, in registration order (app.tsx). bb sorts
+ * groups by string and draws a separator between them, so this name places the section after bb's state group (Pin,
+ * Notifications) and before its organize group (Rename).
+ */
+export const TASK_ACTION_GROUP = "1_task";
+
 export const deferAction: PluginThreadActionRegistration<DeferData> = {
   id: "defer",
   title: "Defer",
   icon: "Clock",
-  group: THREAD_ACTION_GROUPS.state,
+  group: TASK_ACTION_GROUP,
   useData: () => useDeferData(),
   item: ({ thread, data: { rpc, deferrals, chiefId } }) => {
     if (deferrals === null || thread.archivedAt !== null || thread.id === chiefId) return null;

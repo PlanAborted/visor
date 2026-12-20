@@ -1,7 +1,6 @@
-// Priority: Urgent, Normal and Later in every open task's menu, the sidebar row's right-click menu included: the user sets the
-// task's priority, which wins over the chief's. The server keeps the levels (domains/ranks/).
+// Priority: Urgent, Normal and Later in every open task's menu, the sidebar row's right-click menu included, after Defer:
+// the user sets the task's priority, which wins over the chief's. The server keeps the levels (domains/ranks/).
 import {
-  experimental_THREAD_ACTION_GROUPS as THREAD_ACTION_GROUPS,
   useRpc,
   type PluginRpcClient,
   type PluginThreadActionRegistration,
@@ -9,6 +8,7 @@ import {
 import { PRIORITY, PRIORITY_LABEL, type Priority, type Ranked } from "../model";
 import type { rpcContract } from "../server";
 import { useRanks } from "./data";
+import { TASK_ACTION_GROUP } from "./deferrals";
 
 interface PriorityData {
   rpc: PluginRpcClient<typeof rpcContract>;
@@ -26,7 +26,7 @@ function priorityAction(level: Priority, icon: "ChevronsUp" | "Minus" | "Chevron
     id: `priority-${level}`,
     title: label,
     icon,
-    group: THREAD_ACTION_GROUPS.organize,
+    group: TASK_ACTION_GROUP,
     useData: () => usePriorityData(),
     // Only a task that holds a level gets one: not the chief, a finished or closed task, or a thread with no task. Each
     // level shows even when the task holds it, so the user can fix a level the chief or a waiter set.
