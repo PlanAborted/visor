@@ -102,21 +102,6 @@ bin/bb-setup --settings
 
 **Check:** `bin/settings-check` prints nothing, and `bb plugin config visor | grep ^projects` shows each folder.
 
-### The phone, through Tailscale (optional)
-
-**Ask:** "Do you want bb on your phone?" Then:
-
-1. Install Tailscale on this Mac (`brew install --cask tailscale-app`) and on the phone, and **Ask** the person to
-   sign both in to the same tailnet.
-2. **Ask** them to allow a port of their choice to the phone in the tailnet's access policy (Tailscale's admin console).
-3. Add `"tailnet": {"node": "<this Mac's Tailscale machine name>", "port": <that port>}` to `settings/local.json`.
-   Only that file is read for it: a `tailnet` in a layer's profile does nothing.
-4. Run `bin/bb-setup --settings`.
-
-**Check:** `bin/bb-setup --check` prints `Tailscale Serve puts bb at https://<node>...:<port>`, and the phone opens
-that address. bb-setup also sets the address bb accepts, but only for the pinned bb of a Mac with no desktop app: with
-the desktop app, the phone's access is unverified.
-
 ## 5. A first task
 
 **Ask** the person to open the bb app, open one of their projects, and start a thread with `/run-task` and what they

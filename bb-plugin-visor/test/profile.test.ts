@@ -45,5 +45,5 @@ test("a setting given as JSON text is read as the plugin reads it, and text that
 });
 
 test("bb-setup's own keys and a key the plugin does not declare are left to bb-setup", () => {
-  assert.deepEqual(profileFaults(layered([{ tailnet: "x", routines: [1] }, { retiredSetting: { any: 1 } }]), HOME), []);
+  assert.deepEqual(profileFaults(layered([{ pinnedLabel: "x", routines: [1] }, { retiredSetting: { any: 1 } }]), HOME), []);
 });

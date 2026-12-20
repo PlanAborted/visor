@@ -8,9 +8,8 @@
 # to a newer version until that lockfile does. bb's own in-app updates are off there.
 #
 # Then, on either: build and install the plugin from this repo, apply the laptop's settings profile
-# (settings, with the private layer's and the laptop's own over it). On a laptop whose own profile names a tailnet
-# node, also put bb on the tailnet for the iPhone. Every step looks first and does nothing when it is already done,
-# so bin/install runs it on every run.
+# (settings, with the private layer's and the laptop's own over it). Every step looks first and does nothing when it
+# is already done, so bin/install runs it on every run.
 #
 #   bb-setup              set up what is missing, and bring a pinned bb to the pinned version
 #   bb-setup --settings   also apply the settings profile again, over what the laptop has
@@ -289,8 +288,8 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
     # a commit removed or renamed from the plugin: it can never be set, so it is dropped with a
     # notice that names its value, and the other settings still apply. The laptop's own profile
     # loses the key. default.json and the layer's profile.json are committed, so each keeps the key until a commit removes it.
-    # The tailnet, routines and pinnedLabel keys are bb-setup's own (steps 2, 5 and 6), never plugin settings.
-    stale() { jq -c --argjson known "$KNOWN" 'del(.tailnet, .routines, .pinnedLabel) | with_entries(select(.key | IN($known[]) | not))' "$1"; }
+    # The routines and pinnedLabel keys are bb-setup's own (steps 2 and 5), never plugin settings.
+    stale() { jq -c --argjson known "$KNOWN" 'del(.routines, .pinnedLabel) | with_entries(select(.key | IN($known[]) | not))' "$1"; }
     named() { jq -r 'to_entries | map("\(.key) (was \(.value | tojson))") | join(", ")' <<< "$1"; }
     if ! KNOWN=$("${BB[@]}" plugin config visor --json | jq -ce '.schema | keys'); then
         todo "No settings applied: bb does not answer with the visor plugin's settings."
@@ -384,46 +383,6 @@ if [ "$CHECK" != true ]; then
     fi
 fi
 
-# 5. bb on the iPhone, on the laptop whose own profile names a tailnet node and the port the
-#    tailnet policy opens to the iPhone alone (the policy lives in Tailscale's admin console):
-#    "tailnet": {"node": "<node>", "port": <port>}. Tailscale Serve puts bb's loopback listener
-#    at that address, and BB_APP_URL names it: bb refuses any other host name. A laptop whose
-#    own profile names no tailnet skips this.
-TAILNET=""
-if [ -n "$OWN" ] && ! TAILNET=$(jq -r '.tailnet // empty | "\(.node) \(.port)"' "$OWN"); then
-    todo "No tailnet step: ${OWN#"$REPO"/} cannot be read."
-    FAILED=1
-fi
-read -r TAILNET_NODE TAILNET_PORT <<< "$TAILNET"
-if [ -n "$TAILNET_NODE" ] && command -v tailscale > /dev/null; then
-    if ! NODE_NAME=$(tailscale status --json 2> /dev/null | jq -er '.Self.DNSName | rtrimstr(".")'); then
-        todo "Tailscale does not answer: open it and sign in, then run bb-setup again."
-    elif [ "${NODE_NAME%%.*}" = "$TAILNET_NODE" ]; then
-        URL="https://$NODE_NAME:$TAILNET_PORT"
-        BB_APP="$PINNED/node_modules/.bin/bb-app"
-        if [ "$(tailscale serve status --json 2> /dev/null | jq -r --arg key "$NODE_NAME:$TAILNET_PORT" '.Web[$key].Handlers["/"].Proxy // empty')" = "$SERVER" ]; then
-            ok "Tailscale Serve puts bb at $URL"
-        elif [ "$CHECK" = true ]; then
-            todo "missing: bb at $URL (would run: tailscale serve --bg --https=$TAILNET_PORT $SERVER)"
-        elif tailscale serve --bg --https="$TAILNET_PORT" "$SERVER" > /dev/null; then
-            ok "Tailscale Serve now puts bb at $URL"
-        else
-            todo "tailscale serve refused port $TAILNET_PORT. Run it by hand to see why."
-        fi
-        if [ ! -x "$BB_APP" ]; then
-            todo "No pinned bb-app at $BB_APP, so BB_APP_URL is not checked."
-        elif "$BB_APP" config list 2> /dev/null | grep -qx "BB_APP_URL=$URL"; then
-            ok "bb accepts $URL (BB_APP_URL)"
-        elif [ "$CHECK" = true ]; then
-            todo "missing: BB_APP_URL=$URL (would run: bb-app config set BB_APP_URL $URL)"
-        elif "$BB_APP" config set BB_APP_URL "$URL" > /dev/null; then
-            ok "bb now accepts $URL (BB_APP_URL)"
-        else
-            todo "bb-app refused BB_APP_URL. Run: $BB_APP config set BB_APP_URL $URL"
-        fi
-    fi
-fi
-
 # The skills, bb-setup's own and the private layer's, linked into bb's own user skills, which reach every bb
 # session (the chief included) whether or not the visor plugin loads. A layer skill of the same name as one of
 # bb-setup's replaces it: the layer is the user's own. A link this setup made (into one of those folders) to a
@@ -508,7 +467,7 @@ else
     fi
 fi
 
-# 6. The routines the laptop's own profile names, "routines": ["retro", ...], each a bb
+# 5. The routines the laptop's own profile names, "routines": ["retro", ...], each a bb
 #    automation made from its definition in settings/routines.json: the project folder it runs
 #    in, its schedule in the laptop's time zone, and a prompt (an agent automation) or a script (a
 #    script automation). An agent routine runs on bb's default claude-code model, at its reasoning
