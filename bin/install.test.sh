@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # install --apply records the head it applied, and the settings it applied, only once the visor plugin runs from this
 # checkout: while bin/setup-bb only says the plugin's records wait to move, it records neither, so the sync job and
-# the next run apply them again. The repo is a copy holding install, a stand-in setup-bb and the files install links;
-# bb and claude are stand-ins in the test's own home, whose ~/.bb/bin install puts first on PATH.
+# the next run apply them again. It moves the guards from the old id to guards@visor, and fails on a plugin the
+# settings turn on that Claude Code lacks. The repo is a copy holding install, a stand-in setup-bb and the files
+# install links; bb and claude are stand-ins in the test's own home, whose ~/.bb/bin install puts first on PATH.
 # Run: bin/install.test.sh
 set -uo pipefail
 
@@ -37,7 +38,10 @@ cat > "$HOME/.bb/bin/claude" <<SH
 [ "\$1" = plugin ] && echo "\$*" >> $tmp/claude-calls
 exit 0
 SH
-chmod +x "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$HOME/.bb/bin/bb" "$HOME/.bb/bin/claude"
+cp "$(dirname "$src")/plugins-check" "$repo/bin/plugins-check"
+# The settings turn on the guards only.
+mkdir -p "$HOME/.claude" && echo '{"enabledPlugins":{"guards@visor":true}}' > "$HOME/.claude/settings.json"
+chmod +x "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$repo/bin/plugins-check" "$HOME/.bb/bin/bb" "$HOME/.bb/bin/claude"
 state="$HOME/.local/state/visor"
 head=$(git -C "$repo" rev-parse HEAD)
 
@@ -96,5 +100,14 @@ apply
 check "an apply once visor runs from here passes" [ $? -eq 0 ] || cat "$tmp/out"
 check "it records the head it applied" [ "$(cat "$state/applied-head" 2> /dev/null)" = "$head" ]
 check "it records the settings it applied" [ -s "$state/settings-inputs" ]
+check "it checks the plugins the settings turn on" grep -q "every plugin ~/.claude/settings.json turns on is installed" "$tmp/out"
+
+# A plugin the settings turn on that Claude Code lacks fails the apply, by its id.
+jq '.enabledPlugins["gone@nowhere"] = true' "$HOME/.claude/settings.json" > "$tmp/s" && mv "$tmp/s" "$HOME/.claude/settings.json"
+rm -f "$state/applied-head"
+apply
+check "an apply whose settings turn on a plugin that is not installed exits 1" [ $? -eq 1 ]
+check "it names the plugin" grep -q "gone@nowhere" "$tmp/out"
+check "it records no applied head" [ ! -e "$state/applied-head" ]
 
 exit $failed

@@ -209,6 +209,8 @@ else
     step "install the guards plugin" sh -c 'claude plugin marketplace add "$1/claude" --scope user > /dev/null &&
         claude plugin install guards@visor --scope user > /dev/null' _ "$CORE"
 fi
+# A plugin the settings turn on but Claude Code lacks loads nothing and says nothing: a guard named there is off.
+step "check that every plugin ~/.claude/settings.json turns on is installed" "$CORE/bin/plugins-check"
 
 # 9. The visor plugin: bin/setup-bb installs it from this repo, and a change of its files since the last build here
 #    builds and reloads it, which leaves a working session's turn running.
