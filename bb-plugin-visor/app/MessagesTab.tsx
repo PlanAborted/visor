@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { SlackColleague } from "../model";
 import { useRead, useTask, useTaskClosed } from "./data";
-import { Reading } from "./frame";
+import { ClosedLine, Reading } from "./frame";
 import { titleOf, ConversationsRead, DraftComposer, DraftView, NewMessage, NothingOpen, TalkList, TaskTalkView, TwoPanes, useTalks, type Save } from "./Conversations";
 import { Avatar, Button, fill, ink, ListRow, radius, space, Text, type } from "./ui";
 
@@ -54,10 +54,10 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
         save={save}
         then={THROUGH_TASK}
         onBack={close}
-        composer={closed ? null : draftComposer}
+        composer={closed ? <ClosedLine /> : draftComposer}
       />
     ) : (
-      <NothingOpen>Open a conversation, or write a new message.</NothingOpen>
+      <NothingOpen>{closed ? "Open a conversation to read it. This task is closed: it sends no message." : "Open a conversation, or write a new message."}</NothingOpen>
     );
   const list = (
     <div className={cn("flex flex-col", space.gap[2], space.py[2])}>

@@ -7,6 +7,7 @@ import type { Task } from "../model";
 import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
 import { useTaskClosed } from "./data";
+import { ClosedLine } from "./frame";
 import { Failed, ink, line, space, TextLink, type, useAct } from "./ui";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
@@ -45,11 +46,6 @@ export function useStageParts(threadId: string, task: Task | null | undefined, p
       ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> }
       : null;
   return { asks, final, attention: shown.attention || sending };
-}
-
-/** The quiet line drawn in place of what a closed task refuses: bb sends nothing to an archived thread. */
-export function ClosedLine({ className }: { className?: string }) {
-  return <p className={cn(type.label, ink[2], className)}>This task is closed. Unarchive the thread to open it again.</p>;
 }
 
 /** Close at the foot of the task's list, or the line that says the task is closed. */

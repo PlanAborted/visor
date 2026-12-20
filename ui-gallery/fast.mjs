@@ -201,20 +201,24 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   captures.push({ kind, surface, name, variant, file, read });
 }
 
-/** The presses that send to a task's session, by their names, beside the options of its waiting decisions and any text box. */
-const SENDS = ['Approve', 'Accept', 'Agree', 'Send', 'Send back', 'Reply', 'Take it back', 'Change', 'New message', 'Mark as done', 'Mark as not done', 'I did it', 'Resume'];
+/** The presses that send to a task's session, by the start of their names; a waiting decision's options and any text box join them. */
+const SENDS = ['Approve', 'Accept', 'Agree', 'Send', 'Send back', 'Reply', 'Take it back', 'Change', 'New message', 'Mark as done', 'Mark as not done', 'I did it', 'Resume', 'Open the pull request', 'Open \\d+ pull requests', 'Post', 'Yes, that is right', 'Build this'];
 
 /** What a closed task's view draws that its session refuses: bb sends nothing to an archived thread. Empty on an open seed. */
 async function refusedOn(page, name) {
   const seed = host.seeds[name];
   if (!seed.archive) return [];
-  const options = (seed.task.decisions ?? []).filter((each) => each.status === 'waiting').flatMap((each) => each.options.map((option) => option.label));
-  return page.evaluate((names) => {
+  const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const options = (seed.task.decisions ?? []).filter((each) => each.status === 'waiting').flatMap((each) => each.options.map((option) => escaped(option.label)));
+  // A press's name is one of them, or starts with one before a space or a comma ("Post 2 replies", "Accept, 2 lines not met").
+  const sends = `^(${[...SENDS, ...options].join('|')})($| |,)`;
+  return page.evaluate((source) => {
     const root = document.querySelector('[data-bb-plugin="visor"]');
     const boxes = [...root.querySelectorAll('textarea')].map((box) => `the box ${box.getAttribute('aria-label') ?? box.placeholder}`);
-    const presses = [...root.querySelectorAll('button')].map((button) => (button.getAttribute('aria-label') ?? button.textContent).trim()).filter((label) => names.includes(label) || names.some((each) => label.startsWith(`${each} `)));
+    // A locked choice is a disabled press: it sends nothing.
+    const presses = [...root.querySelectorAll('button:not([disabled])')].map((button) => (button.getAttribute('aria-label') ?? button.textContent).trim()).filter((label) => new RegExp(source).test(label));
     return [...boxes, ...presses];
-  }, [...SENDS, ...options]);
+  }, sends);
 }
 
 /** The full capture: every fold open, in a tall window; the window is back to its size after. */

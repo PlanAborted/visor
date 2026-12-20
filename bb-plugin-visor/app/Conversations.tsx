@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type OutgoingArtifact, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
 import { nameHolds } from "../read/slack";
-import { useRead } from "./data";
-import { ago, Reading, ReadFailed } from "./frame";
+import { useRead, useTaskClosed } from "./data";
+import { ago, ClosedLine, Reading, ReadFailed } from "./frame";
 import { SendCard } from "./Messages";
 import {
   Avatar,
@@ -287,23 +287,29 @@ function Replies({ channel, post, onSent }: { channel: string; post: SlackTalkPo
   const rpc = useRpc<typeof rpcContract>();
   const thread = `${channel}:${post.ts}`;
   const task = post.route?.task ?? null;
+  // A reply through a closed task would post to Slack, then fail on bb's refusal to tell its session.
+  const closed = useTaskClosed(task?.threadId ?? null);
   // A reply sent reads the thread again: the new reply shows.
   const [round, setRound] = useState(0);
   return (
     <div className={cn("flex flex-col", space.gap[3], space.px[3], space.py[2], radius.box, surface.box)}>
       <ThreadReplies key={round} thread={thread} />
-      <Composer
-        to={`the thread of ${timeOf(post.ts)}`}
-        then={task ? `It goes through the task ${task.title}, whose session sees it.` : post.route?.how === SlackHow.None ? "It goes to no task: its replies wait here." : "It goes to no task: its replies reach the chief."}
-        placeholder="Reply in the thread"
-        label="Your reply in the thread"
-        send={async (text) => {
-          if (task) await rpc.call("outgoing_write", { threadId: task.threadId, channel, thread: post.ts, person: null, text });
-          else await rpc.call("slack_write", { thread, channel: null, person: null, text });
-          setRound((each) => each + 1);
-          onSent();
-        }}
-      />
+      {closed ? (
+        <ClosedLine />
+      ) : (
+        <Composer
+          to={`the thread of ${timeOf(post.ts)}`}
+          then={task ? `It goes through the task ${task.title}, whose session sees it.` : post.route?.how === SlackHow.None ? "It goes to no task: its replies wait here." : "It goes to no task: its replies reach the chief."}
+          placeholder="Reply in the thread"
+          label="Your reply in the thread"
+          send={async (text) => {
+            if (task) await rpc.call("outgoing_write", { threadId: task.threadId, channel, thread: post.ts, person: null, text });
+            else await rpc.call("slack_write", { thread, channel: null, person: null, text });
+            setRound((each) => each + 1);
+            onSent();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -432,7 +438,6 @@ function TaskStream({ threadId, channel, save, onChange }: { threadId: string; c
  * A conversation as a task's tab shows it: only the posts that went to the task, each with the posts before it
  * greyed, the press that opens it whole on the Messages page, and a composer that writes through the task.
  */
-/** `composer` takes the place of the conversation's own: a draft's, or null for none, on a closed task. */
 export function TaskTalkView({ talk, threadId, save, then, onBack, composer }: { talk: SlackTalkRow; threadId: string; save: Save; then: string; onBack: () => void; composer?: ReactNode }) {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
@@ -453,22 +458,20 @@ export function TaskTalkView({ talk, threadId, save, then, onBack, composer }: {
       <div className={cn("min-h-0 flex-1 overflow-y-auto", space.pane)}>
         <TaskStream key={round} threadId={threadId} channel={talk.channel} save={save} onChange={again} />
       </div>
-      {composer === null ? null : (
-        <div className={space.bar}>
-          {composer ?? (
-            <Composer
-              to={newMessageTo(talk)}
-              then={then}
-              placeholder={`Message ${name}`}
-              label="Your message in the conversation"
-              send={async (text) => {
-                await rpc.call("outgoing_write", { threadId, channel: talk.channel, thread: null, person: null, text });
-                again();
-              }}
-            />
-          )}
-        </div>
-      )}
+      <div className={space.bar}>
+        {composer ?? (
+          <Composer
+            to={newMessageTo(talk)}
+            then={then}
+            placeholder={`Message ${name}`}
+            label="Your message in the conversation"
+            send={async (text) => {
+              await rpc.call("outgoing_write", { threadId, channel: talk.channel, thread: null, person: null, text });
+              again();
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

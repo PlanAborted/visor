@@ -9,9 +9,8 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { LandStage, type BuiltArtifact, type Land, type Landing, type Task } from "../model";
 import { useClock, useNow, useTask, useTaskClosed } from "./data";
-import { ClosedLine } from "./StageParts";
 import { ClaudeNow } from "./NowView";
-import { PaneFrame, DecideBar, EmptyPane } from "./frame";
+import { ClosedLine, PaneFrame, DecideBar, EmptyPane } from "./frame";
 import { landingStages, landNowOf, landText, StageState, type LandNow, type StageRow } from "../read/landing";
 import { showsRunning } from "../read/now";
 import { agoAt, clockStep } from "../read/time";
@@ -99,8 +98,9 @@ function BuiltPane({
 }) {
   const rpc = useRpc<typeof rpcContract>();
   // A closed task's session takes no decision: the report stays to read, and one line says why nothing is asked.
-  const refused = useTaskClosed(threadId) && artifact.status === "waiting";
-  const waiting = artifact.status === "waiting" && !refused;
+  const closed = useTaskClosed(threadId);
+  const refused = closed && artifact.status === "waiting";
+  const waiting = artifact.status === "waiting" && !closed;
   const unmet = unmetOf(artifact);
   const stopped = land?.state === "stopped";
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
@@ -133,7 +133,7 @@ function BuiltPane({
             ) : null
           }
           band={band}
-          status={refused ? <ClosedLine /> : null}
+          status={refused && !folded ? <ClosedLine /> : null}
           asks={folded ? [] : stopped && land ? [{ key: "land", question: "Land again?", children: <Landing threadId={threadId} land={land} /> }] : []}
           final={
             !folded && waiting
