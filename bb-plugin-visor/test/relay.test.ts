@@ -23,7 +23,7 @@ const RELAY = {
   role: "user",
   initiator: "agent",
   senderThreadId: SESSION,
-  text: `The user asks for a visor plugin change (their words: "The rye timer doesn't ring on Sundys"). I leave its start to you.`,
+  text: `One for you, outside my price tags. "The rye timer doesn't ring on Sundys" is what the user told me. I leave its start to you.`,
 };
 
 type Tool = { parameters: { parse(input: unknown): unknown }; execute(input: unknown, context: { threadId: string }): Promise<unknown> };
@@ -40,7 +40,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
-      projects: { list: async () => [{ id: "proj_setup", name: "bb-setup", sources: [] }] },
+      projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [] }] },
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, status: "idle", archivedAt: null }),
         timeline: async ({ threadId }: { threadId: string }) => ({ rows: timelines[threadId] ?? [], timelinePage: { olderCursor: null } }),
@@ -110,7 +110,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
   const start = async (quote: string, ask = "Ring the oven bell every day of the week", goal: object = { fit: "none" }, otherCause: string | null = null) => {
     const tool = tools.get("visor_chief_start");
     if (!tool) throw new Error("no tool visor_chief_start");
-    const result = await tool.execute(tool.parameters.parse({ project: "bb-setup", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
+    const result = await tool.execute(tool.parameters.parse({ project: "visor", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
     return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
   };
   const relay = async (input: Record<string, unknown>) => {
@@ -228,7 +228,7 @@ test("a start on a goal's limit makes the new task its owner, and a second start
   const asked = typed("Get the morning bread out before the doors open");
   const { start, started, bb } = await chiefWith([asked]);
   const goal = async () => (await bb.storage.kv.get("goal:proj_setup")) as { owner: string | null } | undefined;
-  const limit = { serves: "bb-setup", fit: "limit" };
+  const limit = { serves: "visor", fit: "limit" };
   // A limit fit needs a goal, and a goal that names its limit.
   assert.match((await start(asked.text, "Light the oven at four", limit)).text, /set its goal with visor_chief_goal first/);
   await bb.storage.kv.set("goal:proj_setup", { purpose: "Full shelves at opening", measure: "Empty shelves at seven", endSign: "A week with none empty", setAt: 1, quote: "q", limit: null });

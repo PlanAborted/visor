@@ -15,7 +15,7 @@ import { tempDir } from "./support/repo.js";
 import { until } from "./support/until.js";
 
 /** Where the test's home holds its stand-in show-tell, named as the tools setting names it, "~" for the home. */
-const SHOW_TELL_PATH = "bb-setup/show-tell/.build/release/show-tell";
+const SHOW_TELL_PATH = "visor/show-tell/.build/release/show-tell";
 const startShow = showHandlers.showStart as unknown as (input: { out: string; label: string; bin: string }) => Promise<object>;
 const showStart = (input: { out: string; label: string }) => startShow({ ...input, bin: `~/${SHOW_TELL_PATH}` });
 const showWait = showHandlers.showWait as unknown as (input: { out: string; waitMs: number }) => Promise<{ result: ShowResult | null }>;

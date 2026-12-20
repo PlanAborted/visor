@@ -73,7 +73,7 @@ export const accountsOf =
 
 /**
  * A command the real-system hook does not judge alone: a script file it cannot read through, sudo, which asks the
- * user's password, and git, whose move of bb-setup's main another guard holds (.githooks/reference-transaction).
+ * user's password, and git, whose move of visor's main another guard holds (.githooks/reference-transaction).
  */
 const BEYOND_HOOK = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|sudo|git)(?=[\s;&|)]|$)/;
 
@@ -350,11 +350,11 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   // A guard keeps some commands for the user's yes: the real-system hook
   // (the guards plugin's gate-real-systems.sh), the record guard of `bb visor`, the guard on the
-  // main of bb-setup. The yes is Go, picked and then answered, which runs that exact command in the thread's bb terminal
+  // main of visor. The yes is Go, picked and then answered, which runs that exact command in the thread's bb terminal
   // (decision_answer): the session never runs it, and the user never types it. A revert does not undo it: Answer takes two presses.
   bb.agents.registerTool({
     name: DraftTool.Go,
-    description: `Ask the user's go for one command that a guard keeps for their yes, as a card in the chief's On you and the task's panel: the user picks Go or No, then presses Answer twice. Call it when a guard refuses a command until the user's go: the real-system hook, a write by hand to the visor plugin, a move of bb-setup's main. Once the user presses Go, the plugin runs that exact command in this thread's bb terminal, in the folder you give, and tells you once it ends, with its exit code: never run the command yourself.\n\n${WRITING_RULES}\n- command: the command the guard refused, character for character, with each variable of your own shell written out as its value: the bb terminal carries none of them (BB_THREAD_ID, BB_THREAD_STORAGE, BB_PROJECT_ID, BB_ENVIRONMENT_ID, CLAUDE_*).\n- folder: the absolute folder you ran the command in (what pwd prints there): the card's command starts with a cd to it, and stops when it fails.\n- why: what the command does on which system, in one sentence.\n- text: when the command posts words in the user's name (a ticket comment, a pull request body, a reply), those exact words, which the card shows; null otherwise. ${VOICE_FIRST} The command reads them from the file "$GO_TEXT" names (acli ... --body-file "$GO_TEXT", gh ... --body-file "$GO_TEXT"), which the plugin writes at the press, never from a file of yours or from words inside the command.`,
+    description: `Ask the user's go for one command that a guard keeps for their yes, as a card in the chief's On you and the task's panel: the user picks Go or No, then presses Answer twice. Call it when a guard refuses a command until the user's go: the real-system hook, a write by hand to the visor plugin, a move of visor's main. Once the user presses Go, the plugin runs that exact command in this thread's bb terminal, in the folder you give, and tells you once it ends, with its exit code: never run the command yourself.\n\n${WRITING_RULES}\n- command: the command the guard refused, character for character, with each variable of your own shell written out as its value: the bb terminal carries none of them (BB_THREAD_ID, BB_THREAD_STORAGE, BB_PROJECT_ID, BB_ENVIRONMENT_ID, CLAUDE_*).\n- folder: the absolute folder you ran the command in (what pwd prints there): the card's command starts with a cd to it, and stops when it fails.\n- why: what the command does on which system, in one sentence.\n- text: when the command posts words in the user's name (a ticket comment, a pull request body, a reply), those exact words, which the card shows; null otherwise. ${VOICE_FIRST} The command reads them from the file "$GO_TEXT" names (acli ... --body-file "$GO_TEXT", gh ... --body-file "$GO_TEXT"), which the plugin writes at the press, never from a file of yours or from words inside the command.`,
     presentation: { label: { pending: "Asking the user's go", completed: "Asked the user's go" } },
     parameters: z.object({
       command: z.string().min(1),

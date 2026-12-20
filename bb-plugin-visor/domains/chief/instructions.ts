@@ -215,7 +215,7 @@ do not check that it arrived, a notice tells you when it did not.
 
 ## A fault in the setup
 
-When you find a fault in the setup itself (bb-setup, its visor plugin, and the user's own layer), or the setup
+When you find a fault in the setup itself (visor, its plugin, and the user's own layer), or the setup
 reports one to you in a notice (a change main gained that its apply could not apply): \`visor_chief_start\`
 with no \`quote\`, in that project, while the user's Automatic switch is On. The ask names the
 fault and its evidence of harm: an incident, a stop, a papercut or the user's correction. A gap that

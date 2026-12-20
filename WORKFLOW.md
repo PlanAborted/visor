@@ -729,4 +729,4 @@ and its `README.md` says how a change reaches the other laptop.
   (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing runs them all.
 - `bb visor`: prints the plugin's commands.
 - `./demo/`: the practice repos, their local remotes and the stand-ins.
-  `./settings/routines.json` and the private layer's `routines.json`: the routines `bb-setup` makes as bb automations.
+  `./settings/routines.json` and the private layer's `routines.json`: the routines `setup-bb` makes as bb automations.

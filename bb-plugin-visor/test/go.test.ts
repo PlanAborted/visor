@@ -493,7 +493,7 @@ test("a Go card is refused for a command the real-system hook passes, and kept f
   const asked = async (command: string) => (await call(harness, "visor_go", { command, folder: "/repo", why }, { threadId: TASK }), command);
   // A deploy on prod waits for the user's Go: the hook holds it.
   assert.ok(await asked("aws ecs update-service --profile acme-prod-admin --cluster c --service s --force-new-deployment"));
-  // A move of bb-setup's main keeps its card: the hook passes it, and the guard on main holds it.
+  // A move of visor's main keeps its card: the hook passes it, and the guard on main holds it.
   assert.ok(await asked("git -C /Users/me/.config merge --ff-only bb/fix"));
   // A script file the hook cannot read keeps its card, and so does sudo, which asks the user's password.
   assert.ok(await asked("./scripts/read-logs.sh prod"));

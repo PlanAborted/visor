@@ -28,7 +28,7 @@ async function host(t: TestContext) {
       projects: {
         list: async () => [
           { id: "proj_code", name: "code", sources: [{ type: "local_path", hostId: "host_1", path: "/code" }] },
-          { id: "proj_setup", name: "bb-setup", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] },
+          { id: "proj_setup", name: "visor", sources: [{ type: "local_path", hostId: "host_1", path: SETUP }] },
           { id: "proj_pro", name: "pro", sources: [{ type: "local_path", hostId: "host_1", path: PRO }] },
         ],
       },
@@ -49,7 +49,7 @@ async function host(t: TestContext) {
 
 test("a task starts in Full Access, and in auto in a folder that names auto", async (t) => {
   const { harness, spawned } = await host(t);
-  for (const project of ["bb-setup", "pro"]) {
+  for (const project of ["visor", "pro"]) {
     await call(harness, "visor_chief_start", { goal: { fit: "none" }, project, ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   }
   assert.deepEqual(

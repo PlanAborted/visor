@@ -48,14 +48,14 @@ check() { # check <what> <test>...
 }
 apply() { "$repo/bin/install" --apply > "$tmp/out" 2>&1; }
 
-# A laptop whose guards are guards@bb-setup: the old id goes, then the marketplace is added again and installs visor.
+# A laptop whose guards run under the old id: it goes first, then the marketplace is added again and installs visor.
 echo "[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins" # name-check: stored text
 "$repo/bin/install" --dry-run > "$tmp/out" 2>&1
 check "a dry run moves no guards" [ ! -e "$tmp/claude-calls" ]
 apply
-check "an apply moves the guards to guards@visor, the old id first" [ "$(cat "$tmp/claude-calls" 2> /dev/null)" = "$(printf '%s\n' \
-    "plugin uninstall guards@bb-setup --scope user" "plugin marketplace remove bb-setup" \
-    "plugin marketplace add $repo/claude --scope user" "plugin install guards@visor --scope user")" ] # name-check: stored text
+moved=$(printf '%s\n' "plugin uninstall guards@bb-setup --scope user" "plugin marketplace remove bb-setup") # name-check: stored text
+moved+=$(printf '\n%s' "plugin marketplace add $repo/claude --scope user" "plugin install guards@visor --scope user")
+check "an apply moves the guards to guards@visor, the old id first" [ "$(cat "$tmp/claude-calls" 2> /dev/null)" = "$moved" ]
 echo "[{\"id\":\"guards@visor\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins"
 rm -f "$tmp/claude-calls"
 apply

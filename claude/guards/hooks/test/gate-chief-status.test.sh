@@ -14,7 +14,7 @@ reads="$stub/reads"
 cat > "$stub/claims.ts" <<EOF
 import { claimsIn } from "$plugin/read/claims.ts";
 const tasks = [
-  { id: "thr_sample0001", keys: [], title: "Print the price list" },
+  { id: "thr_class00001", keys: [], title: "Take bookings for the bread class" },
   { id: "thr_labels0001", keys: ["SHOP-12"], title: "Colour the shelf labels by day" },
 ];
 console.log(JSON.stringify(claimsIn(process.argv[2] ?? "", tasks)));

@@ -1,4 +1,4 @@
-// WORKFLOW.md's citations, and the guide's (docs/how-it-works.md), resolved in this checkout of bb-setup: each names a file and a symbol in it
+// WORKFLOW.md's citations, and the guide's (docs/how-it-works.md), resolved in this checkout of visor: each names a file and a symbol in it
 // (`path#symbol`), and a symbol that moves or is renamed fails here instead of rotting in the prose.
 // In code, the symbol must be declared or named as a key or a string (a function, a tool's name, a handler);
 // elsewhere (a hook, a profile, a principle) the words after # must stand in the file as written.
@@ -14,7 +14,7 @@ const GUIDE = readFileSync(resolve(PLUGIN, "../docs/how-it-works.md"), "utf8");
 const README = readFileSync(resolve(PLUGIN, "../README.md"), "utf8");
 const CODE = /\.(?:ts|tsx|mjs|js)$/;
 
-/** The file a citation's path names: `./` is this checkout of bb-setup, a bare path is in the plugin. */
+/** The file a citation's path names: `./` is this checkout of visor, a bare path is in the plugin. */
 function fileOf(path: string): string | null {
   if (path.startsWith("./")) return resolve(SETUP, path.slice("./".length));
   if (path.startsWith("~/")) return null;
@@ -50,7 +50,7 @@ function unresolved(markdown: string): string[] {
     }
     const file = fileOf(path);
     if (!file || !existsSync(file)) {
-      found.push(`${path}#${symbol}: no such file in bb-setup`);
+      found.push(`${path}#${symbol}: no such file in visor`);
       continue;
     }
     const text = readFileSync(file, "utf8");
@@ -95,7 +95,7 @@ test("a symbol is declared or named as a key or a string, and a mention in a com
 test("a citation with no file before it, a missing file or a missing symbol does not resolve", () => {
   assert.deepEqual(unresolved("`#runGo` then `domains/nowhere.ts#x` then `domains/decisions/index.ts#runGone` and `#runGo`"), [
     "#runGo: no file cited before it",
-    "domains/nowhere.ts#x: no such file in bb-setup",
+    "domains/nowhere.ts#x: no such file in visor",
     "domains/decisions/index.ts#runGone: not in the file",
   ]);
 });

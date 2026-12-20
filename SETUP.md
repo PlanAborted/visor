@@ -18,7 +18,7 @@ bin/install
 
 `bin/install --dry-run` says what it would do and changes nothing.
 
-**Check:** `bin/install` exits 0 and its last line is `The bb setup is in place.`, and `bb status` answers.
+**Check:** `bin/install` exits 0 and its last line is `visor is in place.`, and `bb status` answers.
 
 ## 2. Ticket trackers
 

@@ -1,5 +1,5 @@
 // A laptop's settings profile against the plugin's settings (domains/settings/profile.ts): the faults bin/settings-check
-// prints, the layering it shares with bb-setup, and the keys it leaves to bb-setup.
+// prints, the layering it shares with setup-bb, and the keys it leaves to setup-bb.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { layered, profileFaults } from "../domains/settings/profile.js";
@@ -17,7 +17,7 @@ test("a profile that passes every setting, with a project timeout past half an h
   assert.deepEqual(profileFaults(layered([SHARED, own]), HOME), []);
 });
 
-test("a later profile's value replaces an earlier one whole, as bb-setup lays it over", () => {
+test("a later profile's value replaces an earlier one whole, as setup-bb lays it over", () => {
   assert.deepEqual(layered([SHARED, { ghLogins: { "/w": "work" } }, {}]).ghLogins, { "/w": "work" });
   const shared = { ...SHARED, sessions: { chief: { model: "x" } } };
   assert.deepEqual(layered([shared, { sessions: { light: { model: "y" } } }]).sessions, { light: { model: "y" } });
@@ -44,6 +44,6 @@ test("a setting given as JSON text is read as the plugin reads it, and text that
   assert.deepEqual(profileFaults(layered([{}, { ghLogins: "{" }]), HOME), ["ghLogins: not JSON"]);
 });
 
-test("bb-setup's own keys and a key the plugin does not declare are left to bb-setup", () => {
+test("setup-bb's own keys and a key the plugin does not declare are left to setup-bb", () => {
   assert.deepEqual(profileFaults(layered([{ routines: [1] }, { retiredSetting: { any: 1 } }]), HOME), []);
 });

@@ -1,5 +1,5 @@
 // A laptop's settings profile against the plugin's settings: bin/settings-check runs it before a change lands
-// and before bb-setup applies a profile, so a shape change cannot land, or reach a laptop, while that laptop's
+// and before setup-bb applies a profile, so a shape change cannot land, or reach a laptop, while that laptop's
 // profile fails it. It reads each setting as the plugin reads it at run time.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -34,7 +34,7 @@ const JSON_SHAPES: Record<Exclude<SettingName, NumberSetting>, JsonShape> = {
 };
 type NumberSetting = { [Name in SettingName]: (typeof SETTING_DEFINITIONS)[Name]["type"] extends "number" ? Name : never }[SettingName];
 
-/** The placeholder bb-setup replaces with the laptop's home folder. */
+/** The placeholder setup-bb replaces with the laptop's home folder. */
 const HOME_PLACEHOLDER = "{{HOME}}";
 
 const isSetting = (key: string): key is SettingName => Object.hasOwn(SETTING_DEFINITIONS, key);
@@ -78,7 +78,7 @@ function asObject(value: unknown): Record<string, unknown> | undefined {
 }
 
 /**
- * The profiles laid over each other in order (the core's default, then a layer's, then the laptop's own), as bb-setup
+ * The profiles laid over each other in order (the core's default, then a layer's, then the laptop's own), as setup-bb
  * applies them: a later key replaces an earlier one whole, but for projects, which merge by folder, a later folder's entry
  * replacing an earlier one whole. A projects value that is no object (or JSON text of one) replaces whole, so its faults show.
  */
@@ -92,7 +92,7 @@ export function layered(profiles: readonly Record<string, unknown>[]): Record<st
   }, {});
 }
 
-/** The faults of a laptop's layered profile. A key the plugin does not declare is left out, as bb-setup drops it with its own notice. */
+/** The faults of a laptop's layered profile. A key the plugin does not declare is left out, as setup-bb drops it with its own notice. */
 export function profileFaults(profile: Record<string, unknown>, home: string): string[] {
   return Object.entries(profile)
     .filter(([key]) => isSetting(key))
@@ -108,7 +108,7 @@ function profileAt(path: string): Record<string, unknown> {
 
 if (import.meta.main) {
   // bin/settings-check passes the profile files in order: node, this file, [--print], default.json, [profile.json], local.json.
-  // --print prints the layered profile, which bb-setup applies.
+  // --print prints the layered profile, which setup-bb applies.
   const [, , ...args] = process.argv;
   const print = args[0] === "--print";
   const profile = layered((print ? args.slice(1) : args).map(profileAt));

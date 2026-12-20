@@ -95,7 +95,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         return {
           hostId,
           repos: found,
-          refusal: `The project of ${repo.name} (${checkout}) names no check in the visor plugin's projects setting. Its check is yours to pick, never the user's to name: do not ask them. Read the repo (its WORKFLOW.md or README, its package.json scripts, its Makefile) and pick the command that typechecks, lints and tests it, or "none" when it has none. Set it as "check" on the entry for ${checkout} in this laptop's settings profile, as the bb setup's settings/README.md says, read the setting back, say in one line which check you picked, and report again.`,
+          refusal: `The project of ${repo.name} (${checkout}) names no check in the visor plugin's projects setting. Its check is yours to pick, never the user's to name: do not ask them. Read the repo (its WORKFLOW.md or README, its package.json scripts, its Makefile) and pick the command that typechecks, lints and tests it, or "none" when it has none. Set it as "check" on the entry for ${checkout} in this laptop's settings profile, as visor's settings/README.md says, read the setting back, say in one line which check you picked, and report again.`,
         };
       }
       const timeoutMs = project.timeoutMinutes ? project.timeoutMinutes * 60_000 : CHECK_TIMEOUT_MS;

@@ -17,13 +17,13 @@ const landed = (commits: { repo: string; commit: string; base?: string | null }[
 
 test("a past landing takes its base from its checkout, and a repo no project folder holds stays null and is named", async () => {
   const asked: string[] = [];
-  const task = landed([{ repo: ".config", commit: "head1" }, { repo: "bb-setup", commit: "head2" }]);
+  const task = landed([{ repo: ".config", commit: "head1" }, { repo: "visor", commit: "head2" }]);
   const found = await findRanges(task, reads(asked));
   assert.deepEqual(asked, ["base /Users/me/.config head1"]);
-  assert.deepEqual(found.missed, ["the base of bb-setup head2: no bb project folder named bb-setup"]);
+  assert.deepEqual(found.missed, ["the base of visor head2: no bb project folder named visor"]);
   assert.deepEqual(withRanges(task, found).land?.commits, [
     { repo: ".config", commit: "head1", base: "base1" },
-    { repo: "bb-setup", commit: "head2", base: null },
+    { repo: "visor", commit: "head2", base: null },
   ]);
 });
 

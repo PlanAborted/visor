@@ -73,7 +73,7 @@
 # answer. A terminal word the hook cannot name, and a terminal or task it cannot read in 10 seconds, refuse it too.
 # After the end a session may close it.
 # What hides a session from the guards that read its thread (the record guard of bb visor, the guard on
-# bb-setup's main, gate-read-only.sh), refused in bb: an emptied or unset BB_THREAD_ID (env -u, env -i,
+# visor's main, gate-read-only.sh), refused in bb: an emptied or unset BB_THREAD_ID (env -u, env -i,
 # unset, export -n), and a git write in a bb terminal, which carries no thread.
 # What the laptop is not ready for, refused first, in and outside bb, with the one command that fixes it:
 #   aws, cdk       an SSO profile whose login is gone: no cached token, or an expired one that sts cannot
@@ -621,7 +621,7 @@ def check(words, practice):
             found, run = check(argv, practice), [argv]
         else:
             return None
-        # A bb terminal carries no thread, so the guard on the main of bb-setup does not see git run there.
+        # A bb terminal carries no thread, so the guard on the main of visor does not see git run there.
         return found or ("shell:a git write in a bb terminal" if any(git_write(w) for w in run) else None)
     if name == "bb":
         pos = positional(rest)
@@ -757,7 +757,7 @@ case "$kind" in
     press) decide deny "This presses $what, which is the user's alone: they press it in the visor plugin's pane. No session presses it, on a Go or not. End your turn, and say in one line what waits on them." ;;
     hide) decide deny "This hides $what, which the guards read to keep what is the user's. No session hides it: run the command as it is, and follow what a refusal of it says." ;;
     running) decide deny "This ends or types into $what. A Go command may wait on the user's answer there, and only the user answers or ends it. Leave it: tell the user its tab is in this thread's side pane, and read its output with bb terminal output. Once it ends, the plugin tells you." ;;
-    shell) decide deny "This runs $what, which carries no thread, so the guard on bb-setup's main does not see it. Run git in your own shell." ;;
+    shell) decide deny "This runs $what, which carries no thread, so the guard on visor's main does not see it. Run git in your own shell." ;;
 esac
 # Words posted in the user's name go on the card itself: the command reads them from the file the press writes.
 words=""
