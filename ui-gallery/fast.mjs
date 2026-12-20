@@ -285,6 +285,10 @@ async function panes(surface, visible) {
           if (surface === 'task' && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
             await shoot(page, kind, surface, name, 'page');
+            // A closed task's session refuses every message: its page draws no box that tells it.
+            if (host.seeds[name].archive && await page.locator('[data-bb-plugin="visor"] textarea[aria-label="Tell the session"]').count()) {
+              failures.push(`${kind}/${name}--page: a closed task draws the box that tells the session`);
+            }
             // A seed with a live thread's events: each row at work pressed opens with what works on it now.
             if (host.seeds[name].events) {
               const atWork = page.locator('[data-bb-plugin="visor"] button[data-state="working"]');

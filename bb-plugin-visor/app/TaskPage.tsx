@@ -13,7 +13,7 @@ import { showsRunning } from "../read/now";
 import { threadOfPage, viewOf, type PageView } from "../read/page";
 import { clockStep } from "../read/time";
 import { LIST_TAB_IDS, showsFromTop, workflowOf, type ListTab as ListTabId } from "../read/workflow";
-import { useClock, useNow, useSay, useTask, useThreadState } from "./data";
+import { useClock, useNow, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { CheckNow, ClaudeNow } from "./NowView";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { LIST_TAB_VIEWS, ListTab } from "./ListTab";
@@ -53,6 +53,7 @@ export function TaskPage({ subPath }: PluginNavPanelProps) {
 function TaskOnPage({ threadId }: { threadId: string }) {
   const task = useTask(threadId);
   const thread = useThreadState(threadId);
+  const closed = useTaskClosed(threadId);
   const props = { threadId, environment: null };
   // Each stage's own test of whether the task has it, called for every stage in one order.
   const has = Object.fromEntries(LIST_TAB_IDS.map((id) => [id, LIST_TAB_VIEWS[id].useVisible(props)])) as Record<ListTabId, boolean>;
@@ -175,9 +176,12 @@ function TaskOnPage({ threadId }: { threadId: string }) {
                   {terminalsFailed ? <Failed reason={`The thread's terminals could not be read: ${terminalsFailed}`} className={space.m[4]} /> : null}
                   <ListTab {...props} />
                 </div>
-                <div className={cn(space.bar, line.top)}>
-                  <QuickMessage threadId={threadId} />
-                </div>
+                {/* The list's foot already says a closed task is closed (StageClose). */}
+                {closed ? null : (
+                  <div className={cn(space.bar, line.top)}>
+                    <QuickMessage threadId={threadId} />
+                  </div>
+                )}
               </div>
             }
             open={
