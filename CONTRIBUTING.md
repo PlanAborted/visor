@@ -25,3 +25,16 @@ each draw waits for its slot (a full draw the heavy one, a fast draw the gallery
 moves `main` applies itself (`.githooks/post-merge` runs `bin/install --apply`).
 
 The visor plugin's UI rules (its design system and the gallery a UI change runs) are in [.claude/rules/plugin-ui.md](.claude/rules/plugin-ui.md), which Claude Code loads only when a session reads or edits a file of the plugin's `app/` or `components/`.
+
+## What is in this repo
+
+| Part | Folder |
+|---|---|
+| The visor plugin, with its skills `run-task` and `grilling` | [bb-plugin-visor/](bb-plugin-visor/) |
+| The guards | [claude/guards/](claude/guards/) |
+| Working rules, reviewer agents, the shared skills `draft-copy`, `explain`, `grill-me` and `retro` | [claude/](claude/) |
+| Settings profile and shared routines | [settings/](settings/) |
+| The UI gallery, which draws every pane in every state | [ui-gallery/](ui-gallery/) |
+| The installer | [bin/install](bin/install), [bin/bb-setup](bin/bb-setup) |
+
+[WORKFLOW.md](WORKFLOW.md) is the reference for agents: each claim cites the code that holds it.

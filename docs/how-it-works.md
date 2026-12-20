@@ -193,7 +193,7 @@ flowchart TD
 
 A session does not run a command the guards know acts on a real system: an `aws` write, a deploy, a migration on
 prod, a post in your name through `gh`. A hook holds it when the session types it at the shell. The README's
-[safety model](../README.md#the-safety-model) lists what the guards hold and what they let through. The session puts the exact command on a card instead, and only your press runs it.
+[safety model](safety.md) lists what the guards hold and what they let through. The session puts the exact command on a card instead, and only your press runs it.
 
 ```mermaid
 sequenceDiagram
@@ -331,7 +331,7 @@ from the phone, as long as bb is reachable from it (for example through Tailscal
 ## 12. Make it yours
 
 Your own projects, accounts and rules stay out of visor, in a folder of yours that `bin/install --layer <folder>`
-links. The [README](../README.md#your-own-layer) lists what it can hold, for example:
+links. The [install page](install.md#your-own-layer) lists what it can hold, for example:
 
 - your projects and your GitHub logins,
 - scheduled sessions of your own, such as a weekly review of your pull requests,
