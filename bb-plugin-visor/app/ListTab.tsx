@@ -1,4 +1,4 @@
-// The task's own tab: its tickets, tier and priority (TaskFacts.tsx), then its workflow as one list
+// The task's own tab: its tickets, tier and priority (TaskFacts.tsx), what the user asked (AskedBlock.tsx), then its workflow as one list
 // (read/workflow.ts, drawn by ui/StepList), and Close and Defer at its foot. A row shows its stage (LIST_TAB_VIEWS): beside
 // the list on the task page (TaskPage.tsx), or as a closable tab of the thread view's side panel, which closes once
 // what waited on the user in it was decided (panel.tsx's useCloseDecided).
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { moveOf, panesOf, taskPaneShows } from "../read/move";
 import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
+import { AskedBlock } from "./AskedBlock";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
 import { useSay, useTask, useThreadState } from "./data";
@@ -55,6 +56,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   return (
     <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
       <TaskFacts threadId={threadId} task={task} />
+      <AskedBlock task={task} />
       <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} />
       <Failed reason={press.error} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
