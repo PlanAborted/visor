@@ -15,25 +15,31 @@ const planStage = taskSchema.parse({ plan, steps: [step("todo")] });
 const buildStage = taskSchema.parse({ plan, steps: [step("doing")] });
 
 test("only the stage's pane draws the stage's parts", () => {
-  assert.equal(stageShownOf(planStage, move("plan", "do"), "intent", false).act, false);
-  assert.equal(stageShownOf(planStage, move("plan", "do"), "plan", false).act, true);
-  assert.equal(stageShownOf(buildStage, move("task", "do"), "plan", false).act, false);
-  assert.equal(stageShownOf(buildStage, move("task", "do"), "task", false).act, true);
+  assert.equal(stageShownOf(planStage, move("plan", "do"), "intent", false, false).act, false);
+  assert.equal(stageShownOf(planStage, move("plan", "do"), "plan", false, false).act, true);
+  assert.equal(stageShownOf(buildStage, move("task", "do"), "plan", false, false).act, false);
+  assert.equal(stageShownOf(buildStage, move("task", "do"), "task", false, false).act, true);
 });
 
 test("a Go before the first step is drawn on the stage's pane, beside the pane's own ask, and asks for attention", () => {
   const asked = taskSchema.parse({ decisions: [go] });
-  const own = stageShownOf(asked, move("intent", "answer"), "intent", true);
+  const own = stageShownOf(asked, move("intent", "answer"), "intent", true, false);
   assert.deepEqual([own.decision?.id, own.act, own.attention], ["g1", false, true]);
-  const plain = stageShownOf(asked, move("intent", "decide"), "intent", false);
+  const plain = stageShownOf(asked, move("intent", "decide"), "intent", false, false);
   assert.deepEqual([plain.decision?.id, plain.act], ["g1", false]);
 });
 
 test("a move taken on another pane draws no act here, and the Build tab takes every move but the interview's", () => {
-  const onIntent = stageShownOf(planStage, move("intent", "answer"), "plan", false);
+  const onIntent = stageShownOf(planStage, move("intent", "answer"), "plan", false, false);
   assert.deepEqual([onIntent.act, onIntent.attention], [false, false]);
   // One on Built is the Build tab's act, a button that opens Built.
-  assert.equal(stageShownOf(buildStage, move("built", "decide"), "task", false).act, true);
-  assert.equal(stageShownOf(buildStage, move("intent", "answer"), "task", false).act, false);
+  assert.equal(stageShownOf(buildStage, move("built", "decide"), "task", false, false).act, true);
+  assert.equal(stageShownOf(buildStage, move("intent", "answer"), "task", false, false).act, false);
 });
 
+
+test("a closed task's pane draws no question, Go or act: bb refuses every answer to its session", () => {
+  const asked = taskSchema.parse({ plan, steps: [step("doing")], decisions: [go] });
+  assert.deepEqual(stageShownOf(asked, move("task", "decide"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
+  assert.deepEqual(stageShownOf(buildStage, move("task", "do"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
+});

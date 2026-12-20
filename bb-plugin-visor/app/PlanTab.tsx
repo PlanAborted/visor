@@ -11,7 +11,7 @@ import { count, type PlanArtifact, type Step, type Ticket, type Tier } from "../
 import { planConfirm } from "../read/asks";
 import { buildSteps } from "../read/move";
 import { planStepKey } from "../read/workflow";
-import { useTask } from "./data";
+import { useTask, useTaskClosed } from "./data";
 import { PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
 import { Chip, Choice, Disclosure, ink, Line, Lines, space, Text, tone, type } from "./ui";
 import { RepoChip, spansRepos } from "./glyphs";
@@ -20,7 +20,7 @@ import { briefOf } from "./Brief";
 import { earlierRevisions, failingDoubts, heldDoubts, PLAN_SECTIONS, planStateLines, sectionsOf, type PlanSection } from "./sections";
 import { Diagrams } from "./Structure";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "./CitedPath";
-import { useStageParts, type StageParts } from "./StageParts";
+import { ClosedLine, useStageParts, type StageParts } from "./StageParts";
 
 /** One step's title, owner and file count; its check and files open on a press. A step with neither is its title alone. */
 function PlanStep({ number, step, repo, roots }: { number: number; step: PlanArtifact["body"]["steps"][number]; repo: ReactNode; roots: PathRoots }) {
@@ -202,7 +202,9 @@ function PlanPane({
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
-  const waiting = artifact.status === "waiting";
+  // A closed task's session takes no decision: the plan stays to read, and one line says why nothing is asked.
+  const refused = useTaskClosed(threadId) && artifact.status === "waiting";
+  const waiting = artifact.status === "waiting" && !refused;
   const [choices, setChoices] = useState<number[]>(artifact.choices);
   // Reset only when the artifact itself moves on: a refetch hands over a new
   // array each time, and must not undo a choice the user is making.
@@ -218,7 +220,16 @@ function PlanPane({
       <Pane
         lines
         brief={brief}
-        status={<PlanState artifact={artifact} />}
+        status={
+          refused ? (
+            <>
+              <ClosedLine />
+              <PlanState artifact={artifact} />
+            </>
+          ) : (
+            <PlanState artifact={artifact} />
+          )
+        }
         band={
           waiting || stage.attention
             ? { tone: "attention" }

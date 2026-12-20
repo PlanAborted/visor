@@ -12,7 +12,8 @@ import type { rpcContract } from "../server";
 import { BUILD_THIS, type AnswerArtifact, type Ticket } from "../model";
 import { answerShown, panesOf } from "../read/move";
 import { useIsChief } from "./chief";
-import { useRead, useTask } from "./data";
+import { useRead, useTask, useTaskClosed } from "./data";
+import { ClosedLine } from "./StageParts";
 import { PaneFrame, DecideBar, EmptyPane, Reading } from "./frame";
 import * as ui from "./ui";
 import { Pane } from "./Pane";
@@ -149,7 +150,10 @@ function AnswerPane({ brief, threadId, artifact, replaced, done, tickets }: { br
   const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   const answer = artifact.body;
-  const waiting = !replaced && artifact.status === "waiting";
+  // A closed task's session takes no decision: the answer stays to read, and one line says why nothing is asked.
+  const closed = useTaskClosed(threadId);
+  const refused = !replaced && closed && artifact.status === "waiting";
+  const waiting = !replaced && artifact.status === "waiting" && !refused;
   const withdrawn = withdrawnLine(artifact);
   return (
     <PaneFrame>
@@ -167,6 +171,8 @@ function AnswerPane({ brief, threadId, artifact, replaced, done, tickets }: { br
             <ui.Text as="p" role="label" ink={2}>Replaced by the change task: this answer stays here for reading.</ui.Text>
           ) : artifact.status === "approved" && answer.change ? (
             <AgreedBuild threadId={threadId} artifact={artifact} change={answer.change} />
+          ) : refused ? (
+            <ClosedLine />
           ) : null
         }
         notice={

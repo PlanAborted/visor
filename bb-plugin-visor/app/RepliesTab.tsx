@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { RepliesArtifact, Reply, Reviewer, SlackColleague } from "../model";
 import { reviewerLabel } from "../read/people";
-import { useRead } from "./data";
+import { useRead, useTaskClosed } from "./data";
 import { DecideBar } from "./frame";
 import { postedLine } from "./fold";
 import { withdrawnLine } from "./sections";
@@ -87,6 +87,7 @@ export function useReplies(threadId: string, artifact: RepliesArtifact | null): 
   const read = useRead(() => rpc.call("people_list", {}), [rpc]);
   const people = read.at === "ready" ? read.data : [];
   const replies = artifact?.body.replies ?? [];
+  const closed = useTaskClosed(threadId);
   const peopleFailed = read.at === "failed" && replies.some((reply) => reply.reviewer) ? `The people list did not load, so reviewers show by their GitHub name: ${read.why}` : null;
   const drafted = replies.map((_, index): Fate => (artifact?.kept[index] === false ? "drop" : "post")).join(",");
   const [fates, setFates] = useState<Fate[]>(drafted === "" ? [] : (drafted.split(",") as Fate[]));
@@ -97,7 +98,8 @@ export function useReplies(threadId: string, artifact: RepliesArtifact | null): 
     setFates(drafted === "" ? [] : (drafted.split(",") as Fate[]));
   }
   if (!artifact) return { section: null, footer: null };
-  const waiting = artifact.status === "waiting";
+  // A closed task's session takes no decision: the replies stay to read, with no press.
+  const waiting = artifact.status === "waiting" && !closed;
   const withdrawn = withdrawnLine(artifact);
   const kept = replies.map((_, index) => fates[index] !== "drop");
   const count = kept.filter(Boolean).length;

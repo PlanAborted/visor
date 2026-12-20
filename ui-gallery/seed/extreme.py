@@ -576,7 +576,14 @@ seeds["x-plan-answer"] = dict(project="kit", title="Cheapest soap", task=base(
 seeds["x-closed"] = dict(project="shop", title="Dark theme for lobby TV", archive=True, task=base(
     tier=LIGHT, intent="The lobby TV page reads well in a dark room.",
     interview=interview("Try a dark theme on the TV", "The lobby TV page reads well in a dark room.", ["The TV page has a dark theme."], asStated=True),
-    steps=[step("Add a dark theme to the TV page", check="The page renders dark.", proof="The TV page rendered dark at 1920 wide: background #11111b, text #cdd6f4, contrast 13.2:1 by the axe check, with no light patch left. At 1280 it matches. npm test -- tv passed 5 tests. The lobby TV was not checked (commit 3b9f2c7).")]))
+    steps=[step("Add a dark theme to the TV page", check="The page renders dark.", proof="The TV page rendered dark at 1920 wide: background #11111b, text #cdd6f4, contrast 13.2:1 by the axe check, with no light patch left. At 1280 it matches. npm test -- tv passed 5 tests. The lobby TV was not checked (commit 3b9f2c7)."),
+           step("Look at the lobby TV in the dark", owner="you", state="todo", check="The TV reads well from the door.")],
+    # Closed while it still asked: the pane must draw no press for it, as bb refuses every answer to an archived thread.
+    decisions=[{"id": "c1", "question": "Dim the TV after closing time?",
+                "options": [{"label": "Dim it at 22:00", "effect": "The TV dims when the shop closes."},
+                            {"label": "Keep it bright", "effect": "The TV stays as it is all night."}],
+                "reversible": True, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
+                "askedAt": NOW - 30 * M, "answeredAt": None, "command": None, "rests": []}]))
 
 # ── Answers: a long draft waiting, one agreed with no findings, one replied to with no done-when line, unknown or draft ──
 DRAFT = """# Card fees: Stripe or Square

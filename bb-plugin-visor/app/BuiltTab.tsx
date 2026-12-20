@@ -8,7 +8,8 @@ import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app"
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { LandStage, type BuiltArtifact, type Land, type Landing, type Task } from "../model";
-import { useClock, useNow, useTask } from "./data";
+import { useClock, useNow, useTask, useTaskClosed } from "./data";
+import { ClosedLine } from "./StageParts";
 import { ClaudeNow } from "./NowView";
 import { PaneFrame, DecideBar, EmptyPane } from "./frame";
 import { landingStages, landNowOf, landText, StageState, type LandNow, type StageRow } from "../read/landing";
@@ -97,7 +98,9 @@ function BuiltPane({
   onPage: boolean;
 }) {
   const rpc = useRpc<typeof rpcContract>();
-  const waiting = artifact.status === "waiting";
+  // A closed task's session takes no decision: the report stays to read, and one line says why nothing is asked.
+  const refused = useTaskClosed(threadId) && artifact.status === "waiting";
+  const waiting = artifact.status === "waiting" && !refused;
   const unmet = unmetOf(artifact);
   const stopped = land?.state === "stopped";
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
@@ -130,6 +133,7 @@ function BuiltPane({
             ) : null
           }
           band={band}
+          status={refused ? <ClosedLine /> : null}
           asks={folded ? [] : stopped && land ? [{ key: "land", question: "Land again?", children: <Landing threadId={threadId} land={land} /> }] : []}
           final={
             !folded && waiting
@@ -160,6 +164,7 @@ function BuiltPane({
               {sentBack ? <p className={cn(ui.type.body, ui.ink[1])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
               {land && (stopped || land.state === "blocked") ? <Landing threadId={threadId} land={land} /> : null}
               {waiting ? decideBar : null}
+              {refused ? <ClosedLine /> : null}
             </>
           }
           full={report(true)}

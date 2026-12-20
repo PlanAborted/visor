@@ -201,6 +201,22 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   captures.push({ kind, surface, name, variant, file, read });
 }
 
+/** The presses that send to a task's session, by their names, beside the options of its waiting decisions and any text box. */
+const SENDS = ['Approve', 'Accept', 'Agree', 'Send', 'Send back', 'Reply', 'Take it back', 'Change', 'New message', 'Mark as done', 'Mark as not done', 'I did it', 'Resume'];
+
+/** What a closed task's view draws that its session refuses: bb sends nothing to an archived thread. Empty on an open seed. */
+async function refusedOn(page, name) {
+  const seed = host.seeds[name];
+  if (!seed.archive) return [];
+  const options = (seed.task.decisions ?? []).filter((each) => each.status === 'waiting').flatMap((each) => each.options.map((option) => option.label));
+  return page.evaluate((names) => {
+    const root = document.querySelector('[data-bb-plugin="visor"]');
+    const boxes = [...root.querySelectorAll('textarea')].map((box) => `the box ${box.getAttribute('aria-label') ?? box.placeholder}`);
+    const presses = [...root.querySelectorAll('button')].map((button) => (button.getAttribute('aria-label') ?? button.textContent).trim()).filter((label) => names.includes(label) || names.some((each) => label.startsWith(`${each} `)));
+    return [...boxes, ...presses];
+  }, [...SENDS, ...options]);
+}
+
 /** The full capture: every fold open, in a tall window; the window is back to its size after. */
 async function shootFull(page, kind, surface, name) {
   for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
@@ -252,6 +268,9 @@ async function panes(surface, visible) {
           await shoot(page, kind, surface, name);
           await shootScrolled(page, kind, surface, name);
           await shootFull(page, kind, surface, name);
+          // With every fold open, a closed task's pane draws nothing that sends to its session.
+          const refused = await refusedOn(page, name);
+          if (refused.length) failures.push(`${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
           // The Evaluate row pressed on the task's page: the outcome, the chief's decision, how it was done, then the proof.
           if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
@@ -285,10 +304,9 @@ async function panes(surface, visible) {
           if (surface === 'task' && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
             await shoot(page, kind, surface, name, 'page');
-            // A closed task's session refuses every message: its page draws no box that tells it.
-            if (host.seeds[name].archive && await page.locator('[data-bb-plugin="visor"] textarea[aria-label="Tell the session"]').count()) {
-              failures.push(`${kind}/${name}--page: a closed task draws the box that tells the session`);
-            }
+            // A closed task's session refuses every message: its page draws nothing that sends to it.
+            const refusedOnPage = await refusedOn(page, name);
+            if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
             // A seed with a live thread's events: each row at work pressed opens with what works on it now.
             if (host.seeds[name].events) {
               const atWork = page.locator('[data-bb-plugin="visor"] button[data-state="working"]');

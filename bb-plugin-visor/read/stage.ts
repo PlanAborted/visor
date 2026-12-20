@@ -20,10 +20,11 @@ const NOTHING: StageShown = { decision: null, more: 0, act: false, attention: fa
 /**
  * What the stage's parts draw on a pane; nothing on a pane that is not the stage's. `drawsOwnAsk` is set when the
  * pane draws the move's ask itself, as Intent draws the interview's question and Plan its Approve. The Build tab
- * takes every move but the interview's.
+ * takes every move but the interview's. `closed` is set when the task's thread is archived: bb refuses every message to
+ * it, so nothing that answers the session is drawn.
  */
-export function stageShownOf(task: Task | null | undefined, move: Move, pane: TaskTabId, drawsOwnAsk: boolean): StageShown {
-  if (!task || homeOf(task) !== pane) return NOTHING;
+export function stageShownOf(task: Task | null | undefined, move: Move, pane: TaskTabId, drawsOwnAsk: boolean, closed: boolean): StageShown {
+  if (!task || closed || homeOf(task) !== pane) return NOTHING;
   // A deferred task asks nothing until the user brings it back: the task's list says so, and its pane asks no question.
   if (isDeferredHold(task.hold)) return NOTHING;
   const open = task.decisions.filter((decision) => decision.status === "waiting");
