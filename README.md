@@ -78,9 +78,10 @@ changes on your Mac, how to undo it, and how to keep your own projects and rules
 ## Safety
 
 - A command the guards know, on a real system or posted in your name, waits for your Go press, your typed words or a
-  standing yes you set. The plugin also pushes a session's later commits to a pull request you opened.
+  standing yes. Some yeses are built in: the plugin pushes a session's later commits to a pull request you opened,
+  and with Automatic on the chief can accept a report and land it, which can push `main`.
 - bb's sandbox is off: sessions run in Full Access, so the guards are the brake, and a determined agent or a prompt
-  injection can get past them. Some tools and pushes pass them.
+  injection can get past them. `git push` to any branch, `main` included, passes them, and so do some tools.
 - The install adds a hook that runs `npm ci`, install scripts included, in each new bb worktree.
 
 [docs/safety.md](docs/safety.md) says what the guards hold and what they let through. Found a hole? See
