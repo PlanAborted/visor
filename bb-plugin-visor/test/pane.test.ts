@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
-import { homeOf, moveOf, panesOf, runningGoTerminal, taskPaneShows, waitingKey, waitingPane, waitingPanes } from "../read/move.js";
+import { homeOf, moveOf, panesOf, runningGoTerminal, taskPaneShows, terminalsToOpen, waitingKey, waitingPane, waitingPanes } from "../read/move.js";
 import { createStore } from "../domains/tasks/store.js";
 import { workHost } from "./support/host.js";
 
@@ -148,4 +148,19 @@ test("the side panel brings forward the terminal of the user's last Go whose com
   assert.equal(runningGoTerminal(taskSchema.parse({ decisions: [pressed("g2", "term_new", 2, null), pressed("g1", "term_old", 1, 0)] })), "term_new");
   assert.equal(runningGoTerminal(taskSchema.parse({ decisions: [pressed("g2", "term_new", 2, "closed"), pressed("g1", "term_old", 1, null)] })), "term_old", "a later Go that ended leaves the running one forward");
   assert.equal(runningGoTerminal(taskSchema.parse({ decisions: [pressed("g1", "term_old", 1, null), pressed("g2", "term_new", 2, null)] })), "term_new", "of two running, the last pressed");
+});
+
+test("the task page opens each running terminal it has not opened yet, a Go's last, and on a phone only while the panel is open", () => {
+  const desk = { compact: false, panelOpen: false };
+  const phoneShut = { compact: true, panelOpen: false };
+  const phoneOpen = { compact: true, panelOpen: true };
+  // A terminal that starts after the page opened is opened on the next read, and one already opened is not opened again.
+  assert.deepEqual(terminalsToOpen(["term_a"], new Set(), null, desk), ["term_a"]);
+  assert.deepEqual(terminalsToOpen(["term_a", "term_b"], new Set(["term_a"]), null, desk), ["term_b"]);
+  // A Go's terminal comes last, so it lands in front, and before bb lists it.
+  assert.deepEqual(terminalsToOpen(["term_go", "term_a"], new Set(), "term_go", desk), ["term_a", "term_go"]);
+  assert.deepEqual(terminalsToOpen([], new Set(), "term_go", desk), ["term_go"]);
+  // On a phone the panel covers the page: nothing opens until the user opens it.
+  assert.deepEqual(terminalsToOpen(["term_a"], new Set(), "term_go", phoneShut), []);
+  assert.deepEqual(terminalsToOpen(["term_a"], new Set(), "term_go", phoneOpen), ["term_a", "term_go"]);
 });
