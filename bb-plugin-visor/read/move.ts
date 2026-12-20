@@ -923,6 +923,17 @@ export function runningGoTerminal(task: Task | null | undefined): string | null 
   return latest?.terminal ?? null;
 }
 
+/**
+ * The terminals the task page opens in bb's side panel now, in the order it opens them: each running one it has not
+ * opened yet, the running Go's last so that it comes to the front. On a phone the panel covers the page, so there it
+ * opens them only while the user has the panel open.
+ */
+export function terminalsToOpen(running: readonly string[], opened: ReadonlySet<string>, goTerminal: string | null, place: { compact: boolean; panelOpen: boolean }): string[] {
+  if (place.compact && !place.panelOpen) return [];
+  const all = goTerminal ? [...running.filter((id) => id !== goTerminal), goTerminal] : [...running];
+  return all.filter((id) => !opened.has(id));
+}
+
 /** What waits for the user's decision, as one key: it changes when something new does, a new question or a question of the interview included. */
 export function waitingKey(task: Task | null | undefined): string {
   const questions = (task?.decisions ?? []).filter((decision) => decision.status === "waiting").map((decision) => `question:${decision.id}`);

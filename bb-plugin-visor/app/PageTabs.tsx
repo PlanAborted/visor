@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { experimental_ThreadInfo as ThreadInfo, experimental_usePanelTabs as usePanelTabs, experimental_useThread as useThread, useBbNavigate, useSdk, type ExperimentalThreadTabProps, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { Task } from "../model";
-import { runningGoTerminal } from "../read/move";
+import { runningGoTerminal, terminalsToOpen } from "../read/move";
 import { threadOfPage } from "../read/page";
 import { useTask } from "./data";
 import { MessagesTab, useMessagesTabVisible } from "./MessagesTab";
@@ -36,9 +36,15 @@ export const PAGE_TABS = [
 ] as const;
 
 /**
- * Shows the thread's terminals in bb's side panel on the page, at a desk: those running when the page opens, and a
- * Go's terminal while its command runs, in front of them, so the user sees the command run where they pressed Go. On
- * a phone the panel covers the page, so there it opens only on the user's press, on the running Go's terminal.
+ * How often the page reads the thread's terminals again: bb's app SDK sends no event when a terminal starts, and a
+ * command that waits on the user's answer must show within a few seconds. One local read per tick of an open page.
+ */
+const TERMINALS_READ_MS = 5_000;
+
+/**
+ * Shows the thread's terminals in bb's side panel on the page, each running one as it appears: at a desk at once, and
+ * on a phone, where the panel covers the page, when the user opens the panel. A Go's terminal comes in front of the
+ * others, so the user sees the command run where they pressed Go. A terminal the user closed stays closed.
  * Gives back why the thread's terminals could not be read, or null.
  */
 export function useThreadTerminals(threadId: string, task: Task | null | undefined): string | null {
@@ -47,34 +53,42 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
   const compact = useIsCompactViewport();
   const { open } = usePanelTabs();
   const [failed, setFailed] = useState<string | null>(null);
-  // The thread whose terminals running at the page's open are in the panel: a Go's terminal comes forward only after them.
-  const [listedFor, setListedFor] = useState<string | null>(null);
-  const listed = listedFor === threadId;
+  // The thread's running terminals at the last read; null before the first read ends, so a Go's terminal comes after them.
+  const [running, setRunning] = useState<readonly string[] | null>(null);
+  const goTerminal = runningGoTerminal(task);
   useEffect(() => {
-    if (compact) return;
-    // The read can land after the user moved to another task's page, which takes any terminal: it opens nothing then.
     let left = false;
-    sdk.terminals
-      .list({ scope: { kind: "thread", threadId } })
-      .then(async ({ sessions }) => {
-        for (const each of sessions.filter((one) => one.status === "running")) {
+    const read = () =>
+      sdk.terminals.list({ scope: { kind: "thread", threadId } }).then(
+        ({ sessions }) => {
           if (left) return;
-          await navigate.experimental_openTerminal({ terminalId: each.id });
-        }
-      })
-      .catch((error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
-      .finally(() => left || setListedFor(threadId));
+          setFailed(null);
+          setRunning(sessions.filter((one) => one.status === "running").map((one) => one.id));
+        },
+        (error: unknown) => {
+          if (left) return;
+          setFailed(error instanceof Error ? error.message : String(error));
+          setRunning((was) => was ?? []);
+        },
+      );
+    void read();
+    const timer = setInterval(read, TERMINALS_READ_MS);
     return () => {
       left = true;
+      clearInterval(timer);
     };
-  }, [sdk, navigate, threadId, compact]);
-  const goTerminal = runningGoTerminal(task);
-  const shown = useRef<string | null>(null);
+    // A new Go reads again at once: its terminal has just started.
+  }, [sdk, threadId, goTerminal]);
+  const opened = useRef(new Set<string>());
   useEffect(() => {
-    if (!goTerminal || shown.current === goTerminal || (compact ? !open : !listed)) return;
-    void navigate.experimental_openTerminal({ terminalId: goTerminal }).then((opened) => {
-      if (opened) shown.current = goTerminal;
-    });
-  }, [compact, open, listed, goTerminal, navigate]);
+    if (!running) return;
+    const next = terminalsToOpen(running, opened.current, goTerminal, { compact, panelOpen: open });
+    for (const id of next) opened.current.add(id);
+    void (async () => {
+      for (const id of next) {
+        if (!(await navigate.experimental_openTerminal({ terminalId: id }))) opened.current.delete(id);
+      }
+    })();
+  }, [running, goTerminal, compact, open, navigate]);
   return failed;
 }
