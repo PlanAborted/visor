@@ -35,7 +35,7 @@ const JSON_SHAPES: Record<Exclude<SettingName, NumberSetting>, JsonShape> = {
 type NumberSetting = { [Name in SettingName]: (typeof SETTING_DEFINITIONS)[Name]["type"] extends "number" ? Name : never }[SettingName];
 
 /** bb-setup's own keys in a profile, never plugin settings. */
-const BB_SETUP_KEYS = ["tailnet", "routines", "pinnedLabel"];
+const BB_SETUP_KEYS = ["routines", "pinnedLabel"];
 /** The placeholder bb-setup replaces with the laptop's home folder. */
 const HOME_PLACEHOLDER = "{{HOME}}";
 

@@ -24,10 +24,7 @@ value by hand, from that notification.
   folder: a folder's entry replaces the entry of that same folder under it whole, and the other folders stay. It is never shared: it
   names the laptop's accounts and, in `projects`, the tracker of each project that has tickets
   there (Jira and its site for the work folder, a Trello board for a personal project, with its `done` list where
-  the plugin moves a closed task's own card). It can
-  also name `"tailnet": {"node": "<node>", "port": <port>}`: on that tailnet node, `bb-setup`
-  puts bb at that port for the iPhone. That key is `bb-setup`'s own, never written to the plugin.
-  It can name `"routines": ["retro", "ui-gallery-nightly"]`, with any routine the layer defines:
+  the plugin moves a closed task's own card). It can name `"routines": ["retro", "ui-gallery-nightly"]`, with any routine the layer defines:
   the routines that run on that laptop, each a bb automation named `routine: <name>`. `routines.json` defines each one
   (or `layer/routines.json`) for every laptop: the project folder it runs in, its schedule in the laptop's time zone, and its
   prompt or script. `bb-setup` makes or sets back each automation with the settings: a routine
