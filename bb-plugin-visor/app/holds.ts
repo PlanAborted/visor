@@ -2,7 +2,6 @@
 // task at a safe point as the chief's hold does (domains/chief/state.ts), and only the user's word resumes it. Resume
 // sends that word, as the Held line's press in the task's pane does.
 import {
-  experimental_THREAD_ACTION_GROUPS as THREAD_ACTION_GROUPS,
   useRpc,
   useSdk,
   type PluginRpcClient,
@@ -12,6 +11,7 @@ import type { Task } from "../model";
 import type { rpcContract } from "../server";
 import { HoldPress, holdPressOf } from "../read/move";
 import { useChief } from "./chief";
+import { TASK_ACTION_GROUP } from "./deferrals";
 import { useAllTasks } from "./data";
 import { GO_ON } from "./TaskMove";
 
@@ -28,7 +28,7 @@ export const holdAction: PluginThreadActionRegistration<HoldData> = {
   id: "hold",
   title: "Hold",
   icon: "Pause",
-  group: THREAD_ACTION_GROUPS.state,
+  group: TASK_ACTION_GROUP,
   useData: () => ({ rpc: useRpc<typeof rpcContract>(), sdk: useSdk(), tasks: useAllTasks().tasks, chiefId: useChief()?.threadId ?? null }),
   item: ({ thread, data: { rpc, sdk, tasks, chiefId } }) => {
     const press = holdPressOf(tasks?.[thread.id], thread.archivedAt !== null, thread.id === chiefId);
