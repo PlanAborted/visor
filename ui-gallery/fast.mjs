@@ -311,6 +311,12 @@ async function panes(surface, visible) {
             // A closed task's session refuses every message: its page draws nothing that sends to it.
             const refusedOnPage = await refusedOn(page, name);
             if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
+            const listWords = TASK_LIST_WORDS[name] ?? [];
+            if (listWords.length) {
+              const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
+              const missing = listWords.filter((word) => !text.includes(word));
+              if (missing.length) failures.push(`${kind}/${name}--page: lacks ${missing.join(', ')}`);
+            }
             // A seed with a live thread's events: each row at work pressed opens with what works on it now.
             if (host.seeds[name].events) {
               const atWork = page.locator('[data-bb-plugin="visor"] button[data-state="working"]');
@@ -481,6 +487,12 @@ const ONCE_ON_PAGE = ['How it did it'];
 /** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
 const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
 /** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
+// What the task's list opens with: the user's words to the chief, or that the chief started it (app/AskedBlock.tsx).
+const TASK_LIST_WORDS = {
+  mechanic: ['You asked', 'Passe SHOP-73 en Blocked', "The chief's ask"],
+  'your-step': ['You asked', 'Show all', "The chief's ask"],
+  paused: ['The chief started it', 'The nightly coupon job'],
+};
 const PAGE_WORDS = {
   'built/built': ['How you know', 'Not verified', 'Not done', 'Decided on its own', 'How it did it', 'Show diff', 'The full report'],
   'built/x-chief-kept': ['Decided on its own', 'The chief, for you: Accepted', 'Take it back', 'How it did it'],

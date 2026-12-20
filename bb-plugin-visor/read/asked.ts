@@ -4,7 +4,10 @@ import type { Asked } from "../model/index.js";
 
 /** The lines a folded text shows: enough for a sentence or two, so the steps stay in view on a phone. */
 export const FOLD_LINES = 4;
-/** A text over this many characters folds: four lines hold about 60 characters each in the 390-wide column. */
+/**
+ * A text over this many characters folds: four lines of about 60 characters on a phone (390 wide), five or six in the
+ * desk's 240 to 320 wide list. A list dragged wider can fold a text that fits, and Show all then adds nothing.
+ */
 const FOLD_CHARS = 240;
 
 export const YOU_ASKED = "You asked";
@@ -21,7 +24,7 @@ export interface AskedView {
 }
 
 /** Whether a text is too long to show whole at the top of the list. */
-export const foldsAt = (text: string): boolean => text.length > FOLD_CHARS || text.split("\n").length > FOLD_LINES;
+const foldsAt = (text: string): boolean => text.length > FOLD_CHARS || text.split("\n").length > FOLD_LINES;
 
 /** What the list opens with; null for a task the chief did not start, or one started before the plugin kept it. */
 export function askedOf(asked: Asked | null): AskedView | null {

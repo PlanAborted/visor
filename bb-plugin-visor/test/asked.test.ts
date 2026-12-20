@@ -18,7 +18,8 @@ test("an ask that says the same as the user's words is not repeated", () => {
 });
 
 test("a long quote folds, by its length or by its lines", () => {
-  assert.equal(askedOf({ quote: "mot ".repeat(70), ask: "x" })?.folds, true);
+  assert.equal(askedOf({ quote: "m".repeat(240), ask: "x" })?.folds, false);
+  assert.equal(askedOf({ quote: "m".repeat(241), ask: "x" })?.folds, true);
   assert.equal(askedOf({ quote: "a\nb\nc\nd\ne", ask: "x" })?.folds, true);
   assert.equal(askedOf({ quote: "a\nb\nc\nd", ask: "x" })?.folds, false);
 });

@@ -22,8 +22,8 @@ import type { Ask } from "./Pane";
 import { Button, ButtonBar, Chip, Choice, Disclosure, Failed, ink, Line, Lines, NoteField, reasonOf, SendBox, Section, space, Text, TextLink, TicketKey, tone, type, useArming } from "./ui";
 
 /** The ask in the user's own words, as body text: its line breaks and paragraphs kept. */
-export function AskWords({ children }: { children: ReactNode }) {
-  return <Text as="p" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</Text>;
+export function AskWords({ className, children }: { className?: string; children: ReactNode }) {
+  return <Text as="p" className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", className)}>{children}</Text>;
 }
 
 
