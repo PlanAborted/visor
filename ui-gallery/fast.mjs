@@ -86,7 +86,7 @@ const BB_APP = [
   path.join(os.homedir(), '.local/share/bb-app/node_modules/bb-app'),
   '/Applications/bb.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app',
 ].find((app) => fs.existsSync(path.join(app, 'dist/bb-app.js')));
-if (!BB_APP) throw new Error('fast: no bb on this laptop (run bin/bb-setup first)');
+if (!BB_APP) throw new Error('fast: no bb on this laptop (run bin/setup-bb first)');
 const BB_ASSETS = path.join(BB_APP, 'app/dist/assets');
 
 fs.mkdirSync(path.join(OUT, 'www'), { recursive: true });

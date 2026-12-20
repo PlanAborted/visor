@@ -12,7 +12,7 @@ import { briefed, call, DRAWN, listedOpen, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
-const SETUP = "/code/bb-setup";
+const SETUP = "/code/visor";
 const BUILT = { outcome: "The page lists each price.", approach: ["A page reads the prices."], changes: [{ text: "A price list." }], tryIt: ["Open the page."], visible: false, checks: [{ command: "npm test", passed: true, saw: "9 pass" }] };
 const DRIFT = { text: "A second page.", why: "It was quick." };
 const LIGHT = { level: "light", why: "one repo that a revert undoes" };

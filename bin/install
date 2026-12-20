@@ -9,7 +9,7 @@
 #   bin/install --dry-run        say what it would do, change nothing
 #
 # What it puts in place: Homebrew, bb (the desktop app, unless a bb already answers), Claude Code, the tools in the
-# Brewfile, Node 24 with npm 12, then the visor plugin and the settings (bin/bb-setup), the guards plugin of Claude
+# Brewfile, Node 24 with npm 12, then the visor plugin and the settings (bin/setup-bb), the guards plugin of Claude
 # Code, and the links Claude Code reads: the working rules, ENGINEERING.md, STANDARDS.md, CONTEXT-FORMAT.md and the
 # reviewer agents. It stops where only the person can act (a sign-in), says in plain words what to do, and exits 3:
 # running it again goes on from there. It exits 1 when a step failed.
@@ -31,10 +31,10 @@ while [ $# -gt 0 ]; do
 done
 
 # A fresh shell, launchd and a git hook lack Homebrew, fnm's Node, Claude Code and bb's own command. bb's own folder
-# comes first, as in bin/bb-setup: the bb Homebrew links is that same bb, and a test puts a stand-in there.
+# comes first, as in bin/setup-bb: the bb Homebrew links is that same bb, and a test puts a stand-in there.
 export PATH="$HOME/.bb/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$HOME/.local/bin:$PATH"
 export GIT_TERMINAL_PROMPT=0
-STATE="$HOME/.local/state/bb-setup"
+STATE="$HOME/.local/state/visor"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -74,7 +74,7 @@ if [ "$APPLY" = false ]; then
         ok "Installed Homebrew"
     fi
 
-    # 2. bb and Claude Code. A bb that answers already (a pinned one, bin/bb-setup) needs no desktop app, and a Claude
+    # 2. bb and Claude Code. A bb that answers already (a pinned one, bin/setup-bb) needs no desktop app, and a Claude
     #    Code installed another way (its own installer) needs no cask.
     if [ -d /Applications/bb.app ] || curl --silent --output /dev/null --max-time 3 "${BB_SERVER_URL:-http://127.0.0.1:38886}"; then
         ok "bb is installed"
@@ -196,13 +196,20 @@ else
         claude plugin install guards@bb-setup --scope user > /dev/null' _ "$CORE"
 fi
 
-# 9. The visor plugin: bin/bb-setup installs it from this repo, and a change of its files since the last build here
+# 9. The visor plugin: bin/setup-bb installs it from this repo, and a change of its files since the last build here
 #    builds and reloads it, which leaves a working session's turn running.
+#    A laptop set up under the old name keeps its records in OLD_STATE: they move here once, a record this folder
+#    already holds (the landing's own apply.log) winning, as they only say what to apply again.
+OLD_STATE="$HOME/.local/state/bb-setup" # name-check: stored text
+if [ -d "$OLD_STATE" ] && [ "$DRY" = false ]; then
+    mkdir -p "$STATE" && mv -n "$OLD_STATE"/* "$STATE"/ 2> /dev/null
+    rm -rf "$OLD_STATE"
+fi
 mkdir -p "$STATE" 2> /dev/null
 TREE=$(git -C "$CORE" rev-parse HEAD:bb-plugin-visor 2> /dev/null)$(git -C "$CORE" status --porcelain -- bb-plugin-visor | shasum | cut -c1-12)
 SOURCE=$(bb plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')
 if [ "$SOURCE" != "path:$CORE/bb-plugin-visor" ]; then
-    : # bin/bb-setup installs it below.
+    : # bin/setup-bb installs it below.
 elif [ "$(cat "$STATE/plugin-tree" 2> /dev/null)" = "$TREE" ]; then
     ok "The visor plugin is built from this tree"
 else
@@ -211,30 +218,30 @@ else
     [ "$DRY" = true ] || echo "$TREE" > "$STATE/plugin-tree"
 fi
 
-# 10. bb itself, the plugin's install, the settings, the skills, the theme and the routines (bin/bb-setup).
+# 10. bb itself, the plugin's install, the settings, the skills, the theme and the routines (bin/setup-bb).
 if [ "$DRY" = true ]; then
-    "$CORE/bin/bb-setup" --check
+    "$CORE/bin/setup-bb" --check
 else
-    # The settings apply again only when what they come from changed (the profiles, the routines, bin/bb-setup, where
+    # The settings apply again only when what they come from changed (the profiles, the routines, bin/setup-bb, where
     # the plugin declares its settings, or the folder they name), so a setting changed by hand stays until then.
-    INPUTS=$( { echo "$CORE"; cat "$CORE/settings/default.json" "$CORE/settings/routines.json" "$CORE/bin/bb-setup" \
+    INPUTS=$( { echo "$CORE"; cat "$CORE/settings/default.json" "$CORE/settings/routines.json" "$CORE/bin/setup-bb" \
         "$CORE/bb-plugin-visor/domains/settings/index.ts" "$CORE/settings/local.json" "$CORE/layer/profile.json" \
         "$CORE/layer/routines.json" 2> /dev/null; } | shasum | cut -c1-40)
     if [ "$(cat "$STATE/settings-inputs" 2> /dev/null)" = "$INPUTS" ]; then
-        "$CORE/bin/bb-setup"
+        "$CORE/bin/setup-bb"
         SETUP=$?
     else
-        "$CORE/bin/bb-setup" --settings
+        "$CORE/bin/setup-bb" --settings
         SETUP=$?
         SETTINGS_RAN=true
     fi
-    # bb-setup exits 75 while a move of the plugin's records waits (bin/move-plugin-id): it applied no setting and
+    # setup-bb exits 75 while a move of the plugin's records waits (bin/move-plugin-id): it applied no setting and
     # not this head, so this run exits 75 too, recording neither, and the next run or the sync job's next tick applies
     # them again.
     case $SETUP in
         0) WAITS=false ;;
         75) WAITS=true ;;
-        *) failed "bin/bb-setup" ;;
+        *) failed "bin/setup-bb" ;;
     esac
     if [ "$WAITS" = false ] &&
         [ "$(bb plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')" = "path:$CORE/bb-plugin-visor" ]; then

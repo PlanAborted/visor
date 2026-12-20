@@ -45,7 +45,7 @@ NAMING = [("threads", "origin_plugin_id"), ("queued_thread_messages", "origin_pl
           ("pending_interactions", "plugin_id"), ("thread_plugin_metadata", "plugin_id")]
 # A thread's statuses while it runs a turn or waits to start one (the plugin's read/move.ts holds pending as in a turn).
 BUSY = ("pending", "starting", "active", "stopping")
-# A refusal while a thread runs: its words, and the exit status a caller (bin/bb-setup, bin/install, the sync job)
+# A refusal while a thread runs: its words, and the exit status a caller (bin/setup-bb, bin/install, the sync job)
 # reads as "the move waits", the only failure it tries again (75: EX_TEMPFAIL, try again later).
 BUSY_REFUSAL = "Refused while a thread runs"
 WAITS = 75

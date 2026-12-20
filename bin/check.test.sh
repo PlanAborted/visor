@@ -13,10 +13,10 @@ FAILED=0
 
 mkdir -p "$repo/bin" "$repo/.githooks" "$repo/claude/guards/hooks/test" "$repo/bb-app" "$repo/ui-gallery" "$repo/bb-plugin-visor"
 cp "$src" "$repo/bin/check"
-for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/bb-setup.test.sh bin/install.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
+for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
     printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/$stub"
 done
-for stub in bin/bb-setup bin/move-plugin-id bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/ui-gallery bin/ui-gallery-nightly; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
+for stub in bin/setup-bb bin/move-plugin-id bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/ui-gallery bin/ui-gallery-nightly; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
 chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/bin/show-tell-test" && chmod +x "$repo/bin/show-tell-test"
 echo "0000000000000000000000000000000000000000" > "$repo/show-tell.pin"
@@ -52,7 +52,7 @@ expect "--quick on heavy-suite runs its tests and the ui-gallery tests, which us
     "heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/heavy-suite --quick | paste -sd, -)"
 expect "--quick on a gallery change runs its tests" "the plugin's name,ui-gallery tests,gallery node tests" "$(ran ui-gallery/README.md --quick | paste -sd, -)"
 expect "check alone on an app change runs every suite" \
-    "hook tests gate,bb-setup tests,install tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
+    "hook tests gate,setup-bb tests,install tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
     "$(ran bb-app/README.md | paste -sd, -)"
 expect "a moved show-tell pin runs show-tell's tests at it" "1" "$(ran show-tell.pin | grep -c "^show-tell tests at its pin$")"
 expect "an app change runs no show-tell tests" "0" "$(ran bb-app/README.md | grep -c "^show-tell tests at its pin$")"

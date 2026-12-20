@@ -14,7 +14,7 @@ import { DRAWN, settled, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
-const SETUP = "/code/bb-setup";
+const SETUP = "/code/visor";
 const typed = (text: string) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text });
 const CLOSE_THEM = "Close them yourself if they don’t need me";
 

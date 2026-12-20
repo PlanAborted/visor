@@ -12,7 +12,7 @@ import { listedOpen, workHost } from "./support/host.js";
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
 const STRANGER = "thr_stranger";
-const SETUP = "/code/bb-setup";
+const SETUP = "/code/visor";
 const DONE = [{ title: "Add the list", owner: "claude", state: "done", proof: "seen" }];
 const BUILT = { outcome: "The page lists each price.", approach: ["A page reads the prices."], changes: [{ text: "A price list." }], tryIt: ["Open the page."], visible: false, checks: [{ command: "npm test", passed: true, saw: "9 pass" }] };
 const ACCEPTED = taskSchema.parse({ steps: DONE, built: { kind: "built", version: 1, status: "waiting", body: BUILT } });

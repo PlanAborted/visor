@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# bb-setup and the plugin id's move: on a laptop that still has the plugin work, --check and the landing's own apply
-# (BB_SETUP_FROM_HOOK) only say the move waits, and a run of the user's runs bin/move-plugin-id --apply and stops when
+# setup-bb and the plugin id's move: on a laptop that still has the plugin work, --check and the landing's own apply
+# (SETUP_BB_FROM_HOOK) only say the move waits, and a run of the user's runs bin/move-plugin-id --apply and stops when
 # the move fails. bb, the desktop app and the move are stand-ins.
-# Run: bin/bb-setup.test.sh
+# Run: bin/setup-bb.test.sh
 set -uo pipefail
 
-src="$(cd "$(dirname "$0")" && pwd)/bb-setup"
+src="$(cd "$(dirname "$0")" && pwd)/setup-bb"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
-# bb-setup puts ~/.bb/bin first on PATH: the stand-in bb sits there, in a home of the test's own.
+# setup-bb puts ~/.bb/bin first on PATH: the stand-in bb sits there, in a home of the test's own.
 mkdir -p "$repo/bin" "$repo/settings" "$repo/bb-plugin-visor" "$tmp/app" "$tmp/home/.bb/bin"
-cp "$src" "$repo/bin/bb-setup"
+cp "$src" "$repo/bin/setup-bb"
 echo '{}' > "$repo/settings/default.json"
 git -C "$repo" init -q && git -C "$repo" config core.hooksPath .githooks
 touch "$tmp/server"
@@ -45,14 +45,14 @@ check() { # check <label> <condition...>
     shift
     if "$@"; then echo "ok    $label"; else echo "FAIL  $label"; failed=1; fi
 }
-setup() { rm -f "$tmp/calls"; env "$@" "$repo/bin/bb-setup" ${MODE:-} > "$tmp/out" 2>&1; }
+setup() { rm -f "$tmp/calls"; env "$@" "$repo/bin/setup-bb" ${MODE:-} > "$tmp/out" 2>&1; }
 
 MODE=--check setup WORK=1
 check "--check with the plugin work exits 0" [ $? -eq 0 ]
 check "--check says the move waits" grep -q "pending: the move of the plugin's records" "$tmp/out"
 check "--check runs no move" [ ! -e "$tmp/calls" ]
 
-setup WORK=1 BB_SETUP_FROM_HOOK=1
+setup WORK=1 SETUP_BB_FROM_HOOK=1
 check "the landing's own apply exits 75, the move waits" [ $? -eq 75 ]
 check "the landing's own apply says the move waits" grep -q "pending: the move of the plugin's records" "$tmp/out"
 check "the landing's own apply runs no move" [ ! -e "$tmp/calls" ]

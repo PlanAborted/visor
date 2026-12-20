@@ -1,8 +1,8 @@
 # Settings profiles
 
-The visor plugin's settings for a laptop, applied by `bin/bb-setup` (which `bin/install` runs) when it first
-installs the plugin there, again with `bin/bb-setup --settings`, and on every apply that changes a
-profile, `bin/bb-setup` or the plugin's `domains/settings/index.ts`, where the plugin declares its settings: the
+The visor plugin's settings for a laptop, applied by `bin/setup-bb` (which `bin/install` runs) when it first
+installs the plugin there, again with `bin/setup-bb --settings`, and on every apply that changes a
+profile, `bin/setup-bb` or the plugin's `domains/settings/index.ts`, where the plugin declares its settings: the
 repo wins over a setting changed by hand on the laptop. A key the plugin no longer declares (a
 commit removed or renamed it) is not applied: `bb-setup` removes it from `local.json`, names it
 with its value in a bb push notification, and applies the rest. `default.json` keeps such a key
@@ -62,7 +62,7 @@ through GitHub's review request endpoint, which only adds: the code owners GitHu
 A session sets a project's `check` itself when the plugin refuses a report for want of one, and
 never asks the user. It edits the laptop's own profile in this repo's main checkout,
 `settings/local.json` (never committed), and applies it with
-`bin/bb-setup --settings` there. The layered `projects` replaces the live one whole: when the
+`bin/setup-bb --settings` there. The layered `projects` replaces the live one whole: when the
 laptop's profile names none yet, it starts from the live folders no other profile names (`bb plugin config visor --json`), never from
 an empty object. The longest folder wins whole, so a new entry for a project's folder copies every
 key of the entry that covered it before. `bb plugin config visor | grep ^projects` reads the setting
@@ -106,9 +106,9 @@ once when the bb a laptop runs is not the pinned one: move the pin to match.
 
 Each machine runs this repo's `main`. A merge that moves `main` there (the visor plugin's landing) applies it at once
 through `.githooks/post-merge`, which runs `bin/install --apply` in the background (log:
-`~/.local/state/bb-setup/apply.log`). Another machine gets the change once `main` reaches it: `bin/install` pulls
+`~/.local/state/visor/apply.log`). Another machine gets the change once `main` reaches it: `bin/install` pulls
 `main` when the checkout sits clean on it, and applies it; a sync job of the person's own can run the same pull and
 apply on a schedule. A changed plugin is rebuilt and reloaded, since a reload leaves a working session's turn running
-(bb loads it from this folder). `bin/bb-setup` installs a changed pin, applies a changed profile, and builds `show-tell` (the Swift utility
+(bb loads it from this folder). `bin/setup-bb` installs a changed pin, applies a changed profile, and builds `show-tell` (the Swift utility
 behind the Show press) at a changed `show-tell.pin` on a laptop with the desktop app. A laptop joins once
 `bin/install` has run there.
