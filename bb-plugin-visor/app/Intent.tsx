@@ -14,7 +14,8 @@ import { ticketUrlOf } from "../read/tickets";
 import { awaitsAgreement, checkingOf, currentOf, interviewCounts, restsOn } from "../read/interview";
 import { agreeInput, answerWords } from "../read/presses";
 import { questionKey, UNDERSTANDING_KEY } from "../read/workflow";
-import { useSay } from "./data";
+import { useSay, useTaskClosed } from "./data";
+import { ClosedLine } from "./StageParts";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { GroundedOn, picturedOf, SourceLines, SourcePicture } from "./Grounding";
 import type { Ask } from "./Pane";
@@ -304,6 +305,8 @@ function Standing({ interview }: { interview: Interview }) {
 function Answered({ threadId, branch }: { threadId: string; branch: Branch }) {
   const rpc = useRpc<typeof rpcContract>();
   const [changing, setChanging] = useState(false);
+  // A closed task's session takes no new answer: the answer stays to read, with no Change.
+  const closed = useTaskClosed(threadId);
   const title = branch.title ?? branch.question;
   return (
     <li data-item={questionKey(branch.id)} className={cn("flex flex-col", space.gap[1])}>
@@ -312,12 +315,14 @@ function Answered({ threadId, branch }: { threadId: string; branch: Branch }) {
           {title}
           {branch.answeredBy === "chief" ? <span className={cn("whitespace-nowrap", ink[3])}> · the chief's answer</span> : null}
         </Text>
-        <TextLink aria-expanded={changing} aria-label={`Change ${title}`} onClick={() => setChanging(!changing)} className={cn("shrink-0", type.label, ink[2])}>
-          {changing ? "Cancel" : "Change"}
-        </TextLink>
+        {closed ? null : (
+          <TextLink aria-expanded={changing} aria-label={`Change ${title}`} onClick={() => setChanging(!changing)} className={cn("shrink-0", type.label, ink[2])}>
+            {changing ? "Cancel" : "Change"}
+          </TextLink>
+        )}
       </div>
       <Text className="break-words">{branch.answer}</Text>
-      {changing ? (
+      {changing && !closed ? (
         <SendBox
           placeholder="Your new answer"
           label="Your new answer"
@@ -547,8 +552,13 @@ export function useIntent(task: Task | null | undefined, threadId: string): Inte
   const current = currentOf(interview);
   const { seen, dropped } = useShownQuestion(interview, current);
   const [agreeing, setAgreeing] = useArming(false);
+  const closed = useTaskClosed(threadId);
   if (!task || !interview || interview.branches.length === 0) return { ask: null, status: null };
   const toAgree = awaitsAgreement(interview);
+  // A closed task's session takes no answer and no agreement: the intent stays to read, and one line says why nothing is asked.
+  if (closed && (toAgree || current)) {
+    return { ask: null, status: <><ClosedLine /><IntentStatus interview={interview} current={current} dropped={dropped} error={error} /></> };
+  }
   const ask: Ask | null = toAgree
     ? {
         key: `agree-${interview.statedAt}`,

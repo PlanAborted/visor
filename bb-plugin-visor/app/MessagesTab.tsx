@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { SlackColleague } from "../model";
-import { useRead, useTask } from "./data";
+import { useRead, useTask, useTaskClosed } from "./data";
 import { Reading } from "./frame";
 import { titleOf, ConversationsRead, DraftComposer, DraftView, NewMessage, NothingOpen, TalkList, TaskTalkView, TwoPanes, useTalks, type Save } from "./Conversations";
 import { Avatar, Button, fill, ink, ListRow, radius, space, Text, type } from "./ui";
@@ -27,7 +27,9 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
   const [opened, setOpened] = useState<string | null>(null);
   const close = () => setOpened(null);
   const mine = (talks.list ?? []).filter((each) => each.tasks.some((held) => held.threadId === threadId));
-  const drafted = task?.outgoing?.status === "waiting" ? task.outgoing : null;
+  // A closed task's session takes no message: its conversations stay to read, with no draft, composer or New message.
+  const closed = useTaskClosed(threadId);
+  const drafted = task?.outgoing?.status === "waiting" && !closed ? task.outgoing : null;
   // A draft opens on its own where nothing else is: in the conversation it answers, else as where it goes. Once it
   // is sent or sent back, nothing stays open on it: the list shows again.
   const chosen = opened === DRAFT && !drafted ? null : opened;
@@ -41,7 +43,7 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
   const open =
     showing === DRAFT && drafted && !conversation ? (
       <DraftView key={drafted.version} threadId={threadId} artifact={drafted} onBack={close} />
-    ) : opened === NEW ? (
+    ) : opened === NEW && !closed ? (
       <NewMessage people={people} then={THROUGH_TASK} send={(person, text) => rpc.call("outgoing_write", { threadId, channel: null, thread: null, person, text })} onBack={close} />
     ) : conversation ? (
       <TaskTalkView
@@ -52,7 +54,7 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
         save={save}
         then={THROUGH_TASK}
         onBack={close}
-        composer={draftComposer}
+        composer={closed ? null : draftComposer}
       />
     ) : (
       <NothingOpen>Open a conversation, or write a new message.</NothingOpen>
@@ -73,9 +75,11 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
       ) : null}
       <div className={cn("flex items-center", space.gap[2], space.px[3])}>
         <Text role="section" className="min-w-0 flex-1">This task's conversations</Text>
-        <Button kind="quiet" iconOnly aria-label="New message" onClick={() => setOpened(NEW)}>
-          <Icon name="MessageSquarePlus" aria-hidden="true" className="size-3.5" />
-        </Button>
+        {closed ? null : (
+          <Button kind="quiet" iconOnly aria-label="New message" onClick={() => setOpened(NEW)}>
+            <Icon name="MessageSquarePlus" aria-hidden="true" className="size-3.5" />
+          </Button>
+        )}
       </div>
       <ConversationsRead read={talks}>
         {() => <TalkList list={mine} opened={showing === DRAFT ? draftChannel : showing} onOpen={setOpened} empty="No Slack conversation reached this task yet." />}

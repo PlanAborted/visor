@@ -10,7 +10,7 @@ import { CheckingState, noCheckSaid, runsNoCheck, shortCommit, type Checking, ty
 import { hasLanded, progressOf, taskPaneShows } from "../read/move";
 import { ticketProblems, ticketUrlOf } from "../read/tickets";
 import { stepKey } from "../read/workflow";
-import { useTask, useThreadState } from "./data";
+import { useTask, useTaskClosed, useThreadState } from "./data";
 import { ink, Line, Lines, space, TicketKey, tone, type } from "./ui";
 import { ownersMix } from "./fold";
 import { spansRepos } from "./glyphs";
@@ -59,6 +59,8 @@ export function TaskTab({ threadId }: ExperimentalThreadTabProps) {
   const rpc = useRpc<typeof rpcContract>();
   const task = useTask(threadId);
   const { working } = useThreadState(threadId);
+  // A closed task's session takes no step marked: the steps stay to read, with no toggle.
+  const closed = useTaskClosed(threadId);
   const stage = useStageParts(threadId, task, "task");
   // Only the task page selects a row: a pressed step opens there.
   const selected = useContext(RowSelector)?.selected ?? null;
@@ -90,7 +92,7 @@ export function TaskTab({ threadId }: ExperimentalThreadTabProps) {
         showRepo={showRepo}
         showOwner={showOwner}
         onToggle={
-          step.owner === "you"
+          step.owner === "you" && !closed
             ? () => rpc.call("step_set", { threadId, index, state: step.state === "done" ? "todo" : "done" })
             : null
         }

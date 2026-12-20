@@ -432,6 +432,7 @@ function TaskStream({ threadId, channel, save, onChange }: { threadId: string; c
  * A conversation as a task's tab shows it: only the posts that went to the task, each with the posts before it
  * greyed, the press that opens it whole on the Messages page, and a composer that writes through the task.
  */
+/** `composer` takes the place of the conversation's own: a draft's, or null for none, on a closed task. */
 export function TaskTalkView({ talk, threadId, save, then, onBack, composer }: { talk: SlackTalkRow; threadId: string; save: Save; then: string; onBack: () => void; composer?: ReactNode }) {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
@@ -452,20 +453,22 @@ export function TaskTalkView({ talk, threadId, save, then, onBack, composer }: {
       <div className={cn("min-h-0 flex-1 overflow-y-auto", space.pane)}>
         <TaskStream key={round} threadId={threadId} channel={talk.channel} save={save} onChange={again} />
       </div>
-      <div className={space.bar}>
-        {composer ?? (
-          <Composer
-            to={newMessageTo(talk)}
-            then={then}
-            placeholder={`Message ${name}`}
-            label="Your message in the conversation"
-            send={async (text) => {
-              await rpc.call("outgoing_write", { threadId, channel: talk.channel, thread: null, person: null, text });
-              again();
-            }}
-          />
-        )}
-      </div>
+      {composer === null ? null : (
+        <div className={space.bar}>
+          {composer ?? (
+            <Composer
+              to={newMessageTo(talk)}
+              then={then}
+              placeholder={`Message ${name}`}
+              label="Your message in the conversation"
+              send={async (text) => {
+                await rpc.call("outgoing_write", { threadId, channel: talk.channel, thread: null, person: null, text });
+                again();
+              }}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

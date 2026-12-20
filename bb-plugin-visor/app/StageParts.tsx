@@ -30,20 +30,26 @@ const NONE: StageParts = { asks: [], final: null, attention: false };
 /** The stage's parts on a pane, as stageShownOf decides them; empty on a pane that is not the stage's. */
 export function useStageParts(threadId: string, task: Task | null | undefined, pane: TaskTabId, drawsOwnAsk = false): StageParts {
   const move = useShownMove(threadId, task);
+  const closed = useTaskClosed(threadId);
   if (!task) return NONE;
-  const shown = stageShownOf(task, move, pane, drawsOwnAsk);
+  const shown = stageShownOf(task, move, pane, drawsOwnAsk, closed);
   const { decision } = shown;
   const asks: Ask[] = decision
     ? [{ key: decision.id, question: decision.question, plain: decision.plain, children: <DecisionBody key={decision.id} threadId={threadId} decision={decision} grounding={task.grounding} more={shown.more} /> }]
     : [];
   // A drafted message waits on the pane of the task's stage, with the message itself over its press.
-  const sending = task.outgoing?.status === "waiting" && homeOf(task) === pane;
+  const sending = !closed && task.outgoing?.status === "waiting" && homeOf(task) === pane;
   const final = sending
     ? { question: "Send this message?", action: <SendCard threadId={threadId} artifact={task.outgoing!} /> }
     : shown.act
       ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> }
       : null;
   return { asks, final, attention: shown.attention || sending };
+}
+
+/** The quiet line drawn in place of what a closed task refuses: bb sends nothing to an archived thread. */
+export function ClosedLine({ className }: { className?: string }) {
+  return <p className={cn(type.label, ink[2], className)}>This task is closed. Unarchive the thread to open it again.</p>;
 }
 
 /** Close at the foot of the task's list, or the line that says the task is closed. */
@@ -53,9 +59,7 @@ export function StageClose({ threadId, task }: { threadId: string; task: Task | 
   const defer = useAct();
   const closed = useTaskClosed(threadId);
   if (!task) return null;
-  if (closed) {
-    return <p className={cn(space.pt[3], line.top, type.label, ink[2])}>This task is closed. Unarchive the thread to open it again.</p>;
-  }
+  if (closed) return <ClosedLine className={cn(space.pt[3], line.top)} />;
   return (
     <footer className={cn("flex flex-col", space.gap[2], space.pt[3], line.top)}>
       {/* Closing is never the pane's point: a quiet link at its foot, its warning and second press as before. */}

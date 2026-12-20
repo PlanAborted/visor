@@ -9,7 +9,8 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { KeptDraft, Pull, PullsArtifact, RepliesArtifact, Task } from "../model";
-import { useConfig, useTask } from "./data";
+import { useConfig, useTask, useTaskClosed } from "./data";
+import { ClosedLine } from "./StageParts";
 import { ago, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
 import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line, line, Lines, LINK, Markdown, radius, Section, space, surface, Text, type, useAct } from "./ui";
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
@@ -306,7 +307,10 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   const replies = useReplies(threadId, task.replies);
   const drafts = draftsLeft(task);
   const left = drafts.length;
-  const pullsWaiting = artifact?.status === "waiting";
+  // A closed task's session takes no decision: the drafts and replies stay to read, and one line says why nothing is asked.
+  const closed = useTaskClosed(threadId);
+  const refused = closed && (artifact?.status === "waiting" || task.replies?.status === "waiting");
+  const pullsWaiting = artifact?.status === "waiting" && !closed;
   const repliesWaiting = replies.footer !== null;
   const openPulls = livePulls(task).length;
   const pullsAsk = pullsWaiting
@@ -328,7 +332,9 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
       lines
       brief={briefOf(task)}
       status={
-        afterwards.length > 0 ? (
+        refused ? (
+          <ClosedLine />
+        ) : afterwards.length > 0 ? (
           <Section label="What is left">
             <Lines>
               {afterwards.map((item, index) => (
