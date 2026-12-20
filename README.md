@@ -1,12 +1,13 @@
 # visor
 
-**Run many Claude Code tasks at once, and decide only what is yours, from your desk or your phone.**
+**Run many Claude Code tasks at once, and spend your attention only on the decisions that are yours.**
 
 visor is a plugin and a setup for [bb](https://getbb.app), an agentic IDE, and [Claude Code](https://claude.com/claude-code).
 It turns each bb thread into a task with a fixed path: find the intent, plan, build with proof, review, land.
 A **chief** thread keeps every task moving and brings you only your decisions, as cards you press.
 
-**Read next: [How visor works](docs/how-it-works.md)**, the whole workflow for people, with diagrams and the why of each part.
+**Read next: [How visor works](docs/how-it-works.md)**: the philosophy behind visor, how it got here, and the whole
+workflow with diagrams and the why of each part.
 
 > **Status: experimental.** One person uses it every day, on macOS. It changes often, and it changes your Mac:
 > read [what it changes](docs/install.md#what-it-changes-on-your-mac) and the install script before you run it.
