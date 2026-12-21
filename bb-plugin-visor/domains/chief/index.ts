@@ -170,10 +170,13 @@ export async function createChief(deps: ChiefDeps) {
   registerTools(deps, store, wake.notify, wake.forgetWake);
   const cap = createCap(deps, store);
   // A skill the installed folder lacks goes to the chief: the session still gets its tools and instructions without it.
-  const sessionSkills = await createSessionSkills(bb, (ids) => {
+  const sessionSkills = await createSessionSkills(bb, async (ids) => {
     const text = `The visor plugin's installed folder lacks the skills ${ids.join(", ")}: task sessions run without them until the plugin is installed again.`;
     bb.log.error(text);
-    void wake.fault(text).catch((cause) => bb.log.error(`the missing skills not brought to the chief: ${String(cause)}`));
+    await wake.fault(text).catch((cause: unknown) => {
+      bb.log.error(`the missing skills not brought to the chief, tried again at the next session start: ${String(cause)}`);
+      throw cause;
+    });
   });
   // A session that starts or rests changes how many work: the cap pauses or resumes by rank.
   for (const event of ["thread.active", "thread.idle"] as const) {

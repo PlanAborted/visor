@@ -7,7 +7,7 @@
 // require: a file a session needs at once whole, the rest as a pointer
 // (rules.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { messageOf, type Command } from "../../kernel/index.js";
+import { installedFolder, messageOf, type Command } from "../../kernel/index.js";
 import { z } from "zod";
 import { warnAwake, type HostClient, type Task } from "../../model/index.js";
 import { parseGlossary, wordsRefusal, type Glossary } from "../../read/glossary.js";
@@ -234,14 +234,14 @@ export function createContext(bb: BbPluginApi, deps: ContextDeps) {
     if (!task) throw new Error("This thread carries no task");
     const place = await deps.placeOf(threadId);
     // The host runs a copy of the plugin's code: only bb names the folder the plugin, and its run-task skill, is installed from.
-    const source = (await bb.sdk.plugins.getSource({ pluginId: bb.pluginId })).resolved;
-    if (!source.startsWith("path:")) throw new Error(`The visor plugin is installed from ${source}, not a folder: its run-task skill's files cannot be opened`);
+    const folder = await installedFolder(bb);
+    if (!folder) throw new Error("bb holds its own copy of the visor plugin, not a folder: its run-task skill's files cannot be opened");
     return taskSources({
       hostId: place.hostId,
       kind: task.kind,
       level: task.tier?.level ?? null,
       visible: task.built?.body.visible ?? null,
-      found: { ...(await host.call("sources", { folder: place.path }, { hostId: place.hostId })), skills: `${source.slice("path:".length)}/skills/run-task` },
+      found: { ...(await host.call("sources", { folder: place.path }, { hostId: place.hostId })), skills: `${folder}/skills/run-task` },
       handed: await contextFor(threadId),
       records: await recordsOf(threadId),
     });

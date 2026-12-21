@@ -140,6 +140,31 @@ test("a skill the installed folder lacks leaves a task session its tools and ins
   assert.equal(faults.length, 1, sent.map((each) => each.text).join("\n---\n"));
 });
 
+test("a missing skill found before the chief exists reaches the chief at the next session start", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "visor-installed-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, "skills", "grilling"), { recursive: true });
+  writeFileSync(join(folder, "skills", "grilling", "SKILL.md"), "---\nname: grilling\n---\n");
+  const { harness, sent } = await host(t, { installedFrom: `path:${folder}` });
+  const resolve = () => harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  const settle = () => new Promise((settled) => setImmediate(settled));
+  await resolve();
+  await settle();
+  assert.equal((await harness.runCli(["chief", "start", "dotfiles"])).exitCode, 0);
+  await resolve();
+  await settle();
+  await resolve();
+  await settle();
+  const faults = sent.filter((each) => each.threadId === "thr_chief_new" && each.text.includes("lacks the skills run-task"));
+  assert.equal(faults.length, 1, sent.map((each) => each.text).join("\n---\n"));
+});
+
+test("a plugin bb holds its own copy of selects every session skill", async (t) => {
+  const { harness } = await host(t, { chief: "thr_chief", installedFrom: "npm:bb-plugin-visor@0.1.0" });
+  const session = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  assert.deepEqual(session.skills, ["run-task", "grilling"]);
+});
+
 test("bb visor chief claims reads the chief's reply against the open tasks, and prints nothing for another thread's", async (t) => {
   const { harness } = await host(t, { chief: "thr_chief" });
   assert.equal((await harness.runCli(["set", "thr_shop", JSON.stringify({ keys: ["SHOP-12"] })])).exitCode, 0);

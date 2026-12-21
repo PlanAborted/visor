@@ -29,7 +29,7 @@ type NotesGit = "plain" | "repo" | "missing" | "unread";
 
 async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain") {
   let git = startGit;
-  const spawned: { projectId: string; environment: unknown }[] = [];
+  const spawned: { projectId: string; environment: unknown; title?: string }[] = [];
   const sent: { threadId: string; text: string }[] = [];
   const closed: string[] = [];
   const stored = new Set(["drafts.md", "gone.md", "mock/index.html", "now.png"]);
@@ -46,7 +46,7 @@ async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain
         }),
         list: async () => [],
         update: async () => ({}),
-        spawn: async (args: { projectId: string; environment: unknown }) => (spawned.push(args), { id: `thr_new${spawned.length}` }),
+        spawn: async (args: { projectId: string; environment: unknown; title?: string }) => (spawned.push(args), { id: `thr_new${spawned.length}` }),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push({ threadId, text: input[0]?.text ?? "" }),
         archive: async ({ threadId }: { threadId: string }) => (closed.push(threadId), { archivedThreadIds: [threadId] }),
         stop: async () => ({}),
@@ -326,8 +326,10 @@ test("Build this on an agreed answer starts one change task that carries the ans
   assert.deepEqual(closed, [thread]);
   const before = spawned.length;
   await harness.callRpc("answer_build", { threadId: thread, version: 2 } as never);
-  const started = spawned.slice(before) as { projectId: string; environment: unknown; prompt: string; parentThreadId: string }[];
+  const started = spawned.slice(before) as { projectId: string; environment: unknown; prompt: string; parentThreadId: string; title?: string }[];
   assert.deepEqual(started.map((each) => [each.projectId, each.environment, each.parentThreadId]), [["proj_notes", { type: "project-default" }, CHIEF]]);
+  // The answer's title names the change task until its session names it (this fake titles a thread by its id).
+  assert.equal(started[0]!.title, thread);
   assert.match(started[0]!.prompt, new RegExp(`^/run-task ${SWITCH.change}[\\s\\S]*${thread}[\\s\\S]*${ANSWER.answer}[\\s\\S]*/storage/drafts\\.md`));
   assert.match(started[0]!.prompt, /Its findings:\n- iOS signs in by email code only\. \(LoginViewModel\.swift:42\)/);
   assert.match(started[0]!.prompt, /Its mockups:\n- \/storage\/mock\/index\.html: The login screen\.\nIts pictures:\n- \/storage\/now\.png/);

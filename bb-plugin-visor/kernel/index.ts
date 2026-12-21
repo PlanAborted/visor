@@ -14,6 +14,7 @@ export * from "./cli.js";
 export * from "./rpc.js";
 export * from "./bounded.js";
 export * from "./serial.js";
+export * from "./installed.js";
 export * from "./service.js";
 export * from "./voice.js";
 

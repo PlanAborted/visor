@@ -55,7 +55,7 @@ function waitingSince(step: Step, state: StepState): number | null {
  */
 export const SESSION_INSTRUCTIONS = [
   "When this thread carries a task (visor_show answers with one), the task's record is your memory. Call visor_show first whenever you do not know where the task stands, as after your context was cleared: it holds the intent, the plan, the steps with their proof, the decisions, what the chief told you, your carry-over notes, and after a reset the user's last messages and where to read your earlier replies.",
-  `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with ${OLD_TASK_COMMANDS.join(" or ")}, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
+  `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with the command ${OLD_TASK_COMMANDS.join(" or ")} followed by a space, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
 ].join("\n\n");
 
 /** What visor_step answers once a step changed: where the task stands, and what the session does next. */
