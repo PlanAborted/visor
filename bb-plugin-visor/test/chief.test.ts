@@ -1010,7 +1010,7 @@ test("the Automatic switch starts Off, and the user's press is kept across a rel
 });
 
 const planWaiting = () =>
-  ({ ...taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }), plan: { kind: "plan", version: 2, status: "waiting" } }) as unknown as Task;
+  ({ ...taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }), plan: { kind: "plan", version: 2, status: "waiting", body: { steps: [{ title: "Build it", owner: "claude", files: [] }] } } }) as unknown as Task;
 const card = (reversible: boolean | null, command: string | null = null) =>
   taskSchema.parse({
     steps: [{ title: "Build it", owner: "claude" }],
