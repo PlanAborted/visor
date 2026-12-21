@@ -31,10 +31,12 @@ import type { TaskStart, WhereTaskRuns } from "../sessions/index.js";
 const plainLine = line.describe(PLAIN_RULE);
 const doneWhenLine = builtSchema.shape.doneWhen.unwrap().element;
 
+/** The most drafts one report names: a reply in each of a few conversations, well above the one a task usually sends. */
+const MAX_DRAFTS = 4;
 /** The drafts a report holds, which it names so the plugin can check each was proposed (read/proposed.ts). */
 const draftsSchema = z
   .array(z.string().trim().min(1))
-  .max(4)
+  .max(MAX_DRAFTS)
   .default([])
   .describe("Each draft message to a colleague (a Slack DM or a thread reply, in any language) this report holds, word for word as you proposed it with visor_propose_message, or as the user sent it; [] when it holds none.");
 

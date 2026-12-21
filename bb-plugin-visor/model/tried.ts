@@ -2,10 +2,12 @@
 import { z } from "zod";
 import { line } from "./line.js";
 
+/** The most tries one question lists: enough for each source a session reads before it asks, short enough to read. */
+const MAX_TRIES = 6;
 /** What the session ran or read to settle a fact itself, with what it found. */
 export const triedSchema = z
   .array(z.object({ did: line.describe("A doc read, a data read or a command run, named so the user can run it again."), found: line.describe("What it showed.") }))
-  .max(6)
+  .max(MAX_TRIES)
   .default([])
   .describe("What you tried to settle the fact yourself before you ask a person: each doc read, data read or command, with what it showed.");
 
