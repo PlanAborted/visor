@@ -97,7 +97,8 @@ export async function startFixtureHost(pluginDir) {
       system: { usageLimits: async () => ({ 'claude-code': { status: 'ok', planLabel: 'Team', windows: [{ label: 'Current session', usedPercent: 36, resetsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), kind: 'five-hour' }, { label: 'Weekly limit', usedPercent: 65, resetsAt: new Date(Date.now() + 46 * 3_600_000).toISOString(), kind: 'weekly' }] } }) },
       projects: { list: async () => projects.map((id) => ({ id, sources: [{ type: 'local_path', hostId: 'host_1', path: folderOf(id) }] })) },
       // bb's push-notifications settings, which the notifications switch beside Automatic reads and flips.
-      plugins: { getSettings: async () => ({ ok: true, schema: {}, values: channels }), updateSettings: async ({ values }) => (Object.assign(channels, values), { ok: true, schema: {}, values: channels }) },
+      // bb installed the plugin from its folder, so the plugin reads its skills there (kernel/installed.ts).
+      plugins: { getSource: async () => ({ requested: `path:${pluginDir}`, resolved: `path:${pluginDir}` }), getSettings: async () => ({ ok: true, schema: {}, values: channels }), updateSettings: async ({ values }) => (Object.assign(channels, values), { ok: true, schema: {}, values: channels }) },
     },
   });
   await bb.storage.kv.set('chief', { threadId: CHIEF });
