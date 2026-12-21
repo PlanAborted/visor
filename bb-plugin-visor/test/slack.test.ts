@@ -306,7 +306,7 @@ async function slackOf(t: TestContext, world: World) {
   });
   t.after(() => harness.dispose());
   for (const [key, value] of Object.entries({ [PEOPLE_KEY]: PEOPLE, ...world.kv })) if (value !== undefined) await bb.storage.kv.set(key, value);
-  const settings = world.settingText === undefined ? null : createSettings(bb, { folderOf: async () => undefined });
+  const settings = world.settingText === undefined ? null : createSettings(bb, { folderOf: async () => undefined, keepProject: async () => assert.fail("no new repo in this test") });
   const slack = createSlack(bb, {
     host: sleepAware(hostClient(bb)),
     setting: settings ? settings.slack : async () => world.setting ?? SETTING,

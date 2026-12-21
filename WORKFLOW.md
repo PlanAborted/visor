@@ -396,6 +396,9 @@ one empty commit, adds it to bb as a project, and starts the task on a worktree 
 (`domains/chief/tools/start.ts#makeRepo`, `host/repos.ts#createRepo`). A folder with files or inside a repo is refused. With
 `github`, which the chief sets only when the ask names a GitHub repo, origin is `https://<login>@github.com/<login>/<folder>.git`
 with the folder's `ghLogins` login; the plugin creates nothing on GitHub, and the task asks the user's Go for that.
+Without `github`, the repo gets its own `projects` entry that lands on main: every key of the folder that holds it but
+how that folder lands, kept in the laptop's `settings/local.json` and set live (`domains/settings/index.ts#landOnMain`).
+A pull request draft for a repo with no origin remote is refused (`domains/pulls/drafts.ts#visor_propose_pulls`).
 
 **An answer task** changes no repo. It has no project check, no review agent, no Built report and
 no pull request (`skills/run-task/stages/answer.md#No ceremony of a change`). In a git project it runs on a worktree of

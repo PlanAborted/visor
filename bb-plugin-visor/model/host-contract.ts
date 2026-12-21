@@ -437,6 +437,21 @@ export const hostContract = defineRpcContract({
     input: z.object({ path: z.string().refine(isNormalFolder, "an absolute folder, with no . or .. and no trailing slash"), origin: z.string().min(1).nullable() }).strict(),
     output: z.object({ path: z.string() }),
   },
+  /** The address of a repo's origin remote, or null when it has none. */
+  remoteOf: {
+    input: z.object({ path: z.string().min(1) }).strict(),
+    output: z.object({ origin: z.string().nullable() }),
+    experimental_retryable: true,
+  },
+  /**
+   * Add a folder's entry to the projects of a settings profile (a laptop's local.json), its folder written under
+   * {{HOME}} when it lies in the home folder. A profile with no file starts as an empty one; an entry the profile holds
+   * for the folder already stays as it is.
+   */
+  addProfileProject: {
+    input: z.object({ profile: z.string().min(1), folder: z.string().min(1), entry: z.record(z.string(), z.unknown()) }).strict(),
+    output: z.object({ added: z.boolean() }),
+  },
   repoRoot: {
     input: z.object({ path: z.string().min(1) }).strict(),
     output: z.object({ root: z.string(), checkout: z.string(), name: z.string(), branch: z.string() }),

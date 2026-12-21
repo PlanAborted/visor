@@ -7,6 +7,7 @@
 //
 // This file only composes (docs/adr/0001-domain-modules.md): it creates the kernel and each domain, and
 // serves the rpc contract, the tools per thread and the bb visor command line from what the domains return.
+import { dirname, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { hostClient, rpcContract, sleepAware } from "./model/index.js";
 import { createContext } from "./domains/context/index.js";
@@ -32,7 +33,7 @@ import { createGoals } from "./domains/goals/index.js";
 import { createFlow } from "./domains/flow/index.js";
 import { createOverview } from "./domains/overview/index.js";
 import { createSlack } from "./domains/slack/index.js";
-import { createKernel, registerCli, serveRpc, type Notice } from "./kernel/index.js";
+import { createKernel, installedFolder, registerCli, serveRpc, type Notice } from "./kernel/index.js";
 
 export { rpcContract };
 
@@ -43,7 +44,14 @@ export default async function plugin(bb: BbPluginApi) {
   // Who takes a decision, how the plugin speaks to a session, and the log of outward acts (kernel/).
   const kernel = createKernel(bb);
   const { said, outward, tell, notice } = kernel;
-  const settings = createSettings(bb, { folderOf: (projectId) => context.folderOf(projectId) });
+  const settings = createSettings(bb, {
+    folderOf: (projectId) => context.folderOf(projectId),
+    keepProject: async (folder, entry) => {
+      const installed = await installedFolder(bb);
+      if (!installed) throw new Error("bb installed the visor plugin from no folder, so no settings/local.json keeps the new repo's landing");
+      await host.call("addProfileProject", { profile: join(dirname(installed), "settings", "local.json"), folder, entry }, { hostId: await context.localHostId() });
+    },
+  });
   const context = createContext(bb, {
     host,
     contextFiles: async () => (await settings.get()).contextFiles,
@@ -376,6 +384,7 @@ export default async function plugin(bb: BbPluginApi) {
       return { hostId };
     },
     loginFor: (folder) => settings.loginFor(folder),
+    landOnMain: (folder) => settings.landOnMain(folder),
     projectAt: (folder) => settings.projectAt(folder),
     crunchFolders: () => settings.crunchFolders(),
     handlers,

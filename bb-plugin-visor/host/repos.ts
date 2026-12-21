@@ -1,5 +1,6 @@
 // A task's repos on the machine: what a branch changed, a linked worktree made and given back, a stray REBASE_HEAD cleared, what a worktree still holds, which files hold a name, where a folder's repo is, and a new repo made.
 import { appendFile, copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { HostHandlers } from "../model/index.js";
 import { run, MAX, git, GIT } from "./run.js";
@@ -143,7 +144,10 @@ async function repoAbove(path: string): Promise<string | null> {
   );
 }
 
-export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | "linkRepo" | "unlinkRepo" | "clearStrayRebase" | "workLeft" | "namesIn" | "repoRoot" | "createRepo"> = {
+/** The spaces a settings profile is indented by, as the profiles in settings/ are written. */
+const PROFILE_INDENT = 2;
+
+export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | "linkRepo" | "unlinkRepo" | "clearStrayRebase" | "workLeft" | "namesIn" | "repoRoot" | "createRepo" | "addProfileProject" | "remoteOf"> = {
   // What the branch changed since it left its base, uncommitted work and new files included.
   repoChanges: async ({ path, base }) => {
     const branch = (await git(path, "rev-parse", "--abbrev-ref", "HEAD")).trim();
@@ -269,6 +273,25 @@ export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | 
     await git(path, "commit", "--quiet", "--allow-empty", "--message", NEW_REPO_COMMIT);
     if (origin) await git(path, "remote", "add", "origin", origin);
     return { path };
+  },
+
+  remoteOf: async ({ path }) => {
+    const remotes = (await git(path, "remote")).split("\n");
+    return { origin: remotes.includes("origin") ? (await git(path, "remote", "get-url", "origin")).trim() : null };
+  },
+
+  addProfileProject: async ({ profile, folder, entry }) => {
+    const text = await readFile(profile, "utf8").catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === "ENOENT") return "{}";
+      throw cause;
+    });
+    const held = JSON.parse(text) as { projects?: Record<string, unknown> };
+    const home = homedir();
+    const key = folder === home || folder.startsWith(`${home}/`) ? `{{HOME}}${folder.slice(home.length)}` : folder;
+    if (held.projects?.[key]) return { added: false };
+    await mkdir(dirname(profile), { recursive: true });
+    await writeFile(profile, `${JSON.stringify({ ...held, projects: { ...held.projects, [key]: entry } }, null, PROFILE_INDENT)}\n`);
+    return { added: true };
   },
 
   repoRoot: async ({ path }) => {

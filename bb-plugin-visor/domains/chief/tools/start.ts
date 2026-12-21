@@ -50,6 +50,14 @@ export function registerStart(kit: ChiefToolKit): void {
     } catch (cause) {
       return messageOf(cause);
     }
+    // A pull request has nowhere to go with no GitHub: the repo lands on main, whatever the folder that holds it does.
+    if (!github) {
+      try {
+        await deps.landOnMain(path);
+      } catch (cause) {
+        return `The repo at ${path} is made, but its landing is not set: ${messageOf(cause)}. Tell the user to name landing "main" for it in the visor plugin's projects setting, then add it to bb as a project and start the task there.`;
+      }
+    }
     const project = await bb.sdk.projects.create({ name, source: { type: "local_path", hostId, path } });
     return { projectId: project.id, hostId };
   }
@@ -63,7 +71,7 @@ export function registerStart(kit: ChiefToolKit): void {
       " A limit fit on a goal whose limit an open task owns is refused: steer that owner task with visor_chief_tell to take the new scope in, and hold the overlap; otherCause says why this fault has another cause, when it has one. A limit fit on a limit no open task owns makes the new task its owner." +
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
-      " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. It creates nothing on GitHub: the task asks the user's Go for that." +
+      " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-5, xhigh): the task starts on them, and a pick the user makes later in bb wins over them.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
     parameters: z.object({

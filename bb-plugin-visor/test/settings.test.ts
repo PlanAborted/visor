@@ -25,7 +25,7 @@ async function host(t: TestContext, projects: string) {
       },
     } as never,
   });
-  const settings = createSettings(bb, { folderOf: async (projectId) => folders[projectId] });
+  const settings = createSettings(bb, { folderOf: async (projectId) => folders[projectId], keepProject: async () => assert.fail("no new repo in this test") });
   assert.equal(harness.registrations.hooks["message.dispatch"], null, "no session is refused");
   const env = async (projectId: string | null) => {
     const resolved = await harness.resolveProviderEnv("claude-code", { threadId: null, projectId, hostId: "host_1" });
@@ -77,7 +77,7 @@ test("a slack setting that still holds the retired people list loads, and the us
     settings: { slack: JSON.stringify({ enabled: true, mute: [], people: [{ id: "U0SAM", name: "Sam", role: "dev" }] }) },
     sdk: { plugins: { callRpc: async ({ input }: { input: { title: string; body: string } }) => (notices.push(input), { ok: true, channels: ["web"] }) } } as never,
   });
-  const settings = createSettings(bb, { folderOf: async () => undefined });
+  const settings = createSettings(bb, { folderOf: async () => undefined, keepProject: async () => assert.fail("no new repo in this test") });
   assert.deepEqual(await settings.slack(), { enabled: true, mute: [] });
   assert.deepEqual(await settings.slack(), { enabled: true, mute: [] });
   await new Promise((settled) => setImmediate(settled));
@@ -90,4 +90,22 @@ test("a crunch project is listed in crunch mode and its sessions start with BB_C
   assert.deepEqual(await settings.crunchFolders(), [QUIET]);
   assert.deepEqual(await env("proj_quiet"), [[CRUNCH_ENV, "1"]]);
   assert.deepEqual(await env("proj_loud"), []);
+});
+
+test("a new repo with no GitHub gets its own entry that lands on main, with every other key of the folder that holds it, kept and set live", async (t) => {
+  const kept: [string, unknown][] = [];
+  const projects = { "/code": { landing: "pull-request", land: "bin/land", check: "npm test", work: true }, "/code/other": { landing: "pull-request" } };
+  const { bb } = workHost(t, { settings: { projects: JSON.stringify(projects) } });
+  const settings = createSettings(bb, { folderOf: async () => undefined, keepProject: async (folder, entry) => void kept.push([folder, entry]) });
+  await settings.landOnMain("/code/fresh");
+  assert.deepEqual(kept, [["/code/fresh", { check: "npm test", work: true, landing: "main" }]]);
+  assert.deepEqual([(await settings.projectAt("/code/fresh"))?.landing, (await settings.projectAt("/code/fresh"))?.check], ["main", "npm test"]);
+  assert.equal((await settings.projectAt("/code/fresh"))?.land, undefined, "the holding folder's land command is not the new repo's");
+  assert.equal((await settings.projectAt("/code/other"))?.landing, "pull-request");
+  assert.equal((await settings.projectAt("/code/shop"))?.landing, "pull-request");
+  // A profile that cannot keep it leaves the live setting as it was.
+  const other = workHost(t, { settings: { projects: JSON.stringify(projects) } });
+  const failing = createSettings(other.bb, { folderOf: async () => undefined, keepProject: async () => assert.fail("no profile") });
+  await assert.rejects(failing.landOnMain("/code/later"), /no profile/);
+  assert.equal((await failing.projectAt("/code/later"))?.landing, "pull-request");
 });

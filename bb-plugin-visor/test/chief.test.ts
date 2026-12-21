@@ -176,6 +176,7 @@ async function setUp({
     whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
     readFile: async (path) => files[path] ?? null,
     originAhead: async () => ({ base: "main", ahead: 0 }),
+    landOnMain: async () => assert.fail("no new repo in this test"),
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
     projectAt: async () => null,

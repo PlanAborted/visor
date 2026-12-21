@@ -123,6 +123,8 @@ export type Ignored = (name: string, unknown: readonly string[]) => void;
 export interface SettingsDeps {
   /** A bb project's folder on this machine, read again when the project is not known yet (the context domain). */
   folderOf: (projectId: string) => Promise<string | undefined>;
+  /** Add a folder's entry to this laptop's own settings profile (settings/local.json), so the next apply keeps it. */
+  keepProject: (folder: string, entry: Record<string, unknown>) => Promise<void>;
 }
 
 /** The plugin's settings as bb declares them; profile.ts holds each one's shape. */
@@ -311,7 +313,22 @@ export function createSettings(bb: BbPluginApi, deps: SettingsDeps) {
     return Array.isArray(people) ? people : null;
   }
 
-  return { get: () => settings.get(), onChange: (listener: () => void) => settings.onChange(() => listener()), slack, legacyPeople, ignored, projectOf, projectAt, crunchFolders, modeOf, loginFor, ghFor, tools };
+  /**
+   * Give a new repo with no GitHub its own entry that lands on main: it takes every key of the folder that holds it
+   * but how that folder lands, as a pull request there has nowhere to go. Kept in this laptop's profile, then set live.
+   */
+  async function landOnMain(folder: string): Promise<void> {
+    const projects = folderMap((await settings.get()).projects, "projects", z.record(z.string(), z.unknown()), ignored);
+    const holder = Object.keys(projects)
+      .filter((prefix) => folder.startsWith(`${prefix}/`))
+      .sort((a, b) => b.length - a.length)[0];
+    const { landing: _landing, land: _land, landTitle: _landTitle, ...kept } = holder ? (projects[holder] ?? {}) : {};
+    const entry = { ...kept, landing: "main" };
+    await deps.keepProject(folder, entry);
+    await settings.experimental_set({ projects: JSON.stringify({ ...JSON.parse((await settings.get()).projects), [folder]: entry }) });
+  }
+
+  return { get: () => settings.get(), onChange: (listener: () => void) => settings.onChange(() => listener()), slack, legacyPeople, ignored, projectOf, projectAt, crunchFolders, modeOf, loginFor, ghFor, tools, landOnMain };
 }
 
 export type Settings = ReturnType<typeof createSettings>;
