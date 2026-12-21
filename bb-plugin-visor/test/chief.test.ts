@@ -253,7 +253,14 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
   ];
   const { call, sent } = await setUp({ working: false, kept, files: { [RULES]: "## 5\n\nNever push the dotfiles unless\nI ask." } });
   const steer = (words: string, rule: unknown = null) => call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: words, rule });
-  for (const words of ["Open a pull request: the user's rule is that every change goes through one.", "The user wants every project on pull requests.", "The user’s policy is pull requests."]) {
+  for (const words of [
+    "Open a pull request: the user's rule is that every change goes through one.",
+    "The user wants every project on pull requests.",
+    "The user’s policy is pull requests.",
+    "Keep to the user's one-task rule.",
+    "Per the user's CLAUDE.md, land by pull request.",
+    "The user prefers pull requests.",
+  ]) {
     const refused = await steer(words);
     assert.equal(refused.ok, false, words);
     assert.match(refused.text, /Your words claim a rule of the user's .*cite it in rule/, words);
@@ -270,6 +277,9 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
   // Words that claim no rule, and a steer beside the user's own quoted words, need none.
   assert.equal((await steer("Add a test for the empty list.")).ok, true);
   assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE, steer: "The user said each laptop has its own bb." })).ok, true);
+  // The user's quoted words back what they said, never a standing rule the steer claims beside them.
+  const ruleBesideQuote = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE, steer: "The user's one-task rule holds here too." });
+  assert.match(ruleBesideQuote.text, /Your words claim a rule of the user's .*cite it in rule/);
   await until(() => sent.length, (count) => count === 4, "each steer that passed is sent");
   assert.ok(sent.some((each) => each.text.includes(`(The user's rule in ${RULES}: "Never push the dotfiles unless I ask.")`)));
   assert.ok(sent.some((each) => each.text.includes("(The user's decision u1: Where does visor land? On main.)")));

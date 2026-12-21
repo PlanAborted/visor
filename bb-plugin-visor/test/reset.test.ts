@@ -214,6 +214,23 @@ test("the chief's context is cleared at the end of the turn it asks its reset in
   assert.ok(config.instructions?.includes(`1. ${NOTE} (until tomorrow)`), config.instructions ?? "");
 });
 
+test("the chief's reset on the user's ask names each kept note in keep or drop, or it is refused", async (t) => {
+  const ASKED = "Reset yourself, you are slow";
+  const { bb, harness, cleared } = host(t, { resetAt: 50 }, 100_000, 1_000_000, [said(ASKED, 1)]);
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
+  await bb.storage.kv.set("chief-carry", ["Remind the user of the invoice (until 2026-12-01)"]);
+  await plugin(bb);
+
+  const text = await refusal(harness, "visor_chief_carry_over", { notes: [{ note: NOTE, until: "tomorrow" }], reset: true, quote: ASKED }, { threadId: CHIEF });
+  assert.match(text, /name each kept note in keep or drop\. Not named yet:\n1\. Remind the user of the invoice/);
+  const kept = await harness.callAgentTool("visor_chief_carry_over", { notes: [{ note: NOTE, until: "tomorrow" }], drop: [1], reset: true, quote: ASKED }, { threadId: CHIEF });
+  assert.match(String(kept), /cleared at the end of this turn/);
+  await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: CHIEF }) } as never);
+  await settled(() => cleared.count > 0);
+  const config = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: CHIEF } }));
+  assert.ok(!config.instructions?.includes("Remind the user of the invoice"), config.instructions ?? "");
+});
+
 test("the chief's reset with no quote or a quote the user never wrote is refused, keeps nothing and clears nothing", async (t) => {
   const { bb, harness, cleared } = host(t, { resetAt: 50 }, 100_000, 1_000_000, [said("How is the export going?", 1)]);
   await bb.storage.kv.set("chief", { threadId: CHIEF });

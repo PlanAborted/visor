@@ -81,8 +81,8 @@ export function registerTell(kit: ChiefToolKit): void {
       }
       const served = given && goal ? await readGoal(goal) : null;
       if (typeof served === "string") return refuse(served);
-      // The user's quoted words beside a steer back what it says they said: only a steer alone must cite a rule.
-      const cited = given && (rule || !quote) ? await citedRule(given, rule) : { line: null };
+      // The user's quoted words beside a steer back what it says they said, never a standing rule of theirs.
+      const cited = given ? await citedRule(given, rule, quote !== null) : { line: null };
       if (typeof cited === "string") return refuse(cited);
       // The steer the session gets and the record keeps names the goal it serves, and the rule it cites.
       const steer = given && served ? `${given}${cited.line ? ` (${cited.line})` : ""} (Goal: ${served.label}.)` : null;

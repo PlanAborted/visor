@@ -11,7 +11,7 @@ export function registerCarryOver(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_carry_over",
     description:
-      "Keep short-lived state you would need after your context is cleared and no record holds, such as a resume that waits or a dated reminder: the tasks and the decision record already stay. Each note names in until the date or event that ends it. A correction of how you work, or a wish that always holds, is no note: it is a fault in your setup, so start or steer a setup task with visor_chief_start that makes it hold by design. notes adds to the notes you keep; a kept note leaves only when you name its number in drop, once it no longer holds. While your reset is asked, name every kept note's number in keep or drop. Notes that would pass bb's limit on your instructions are refused. Your next context holds them in its instructions, and the user sees them in your pane. reset, only on the user's ask with quote their own words asking for it, also clears your context at the end of this turn: keep your notes in the same call.",
+      "Keep short-lived state you would need after your context is cleared and no record holds, such as a resume that waits or a dated reminder: the tasks and the decision record already stay. Each note names in until the date or event that ends it. A correction of how you work, or a wish that always holds, is no note: it is a fault in your setup, so start or steer a setup task with visor_chief_start that makes it hold by design. notes adds to the notes you keep; a kept note leaves only when you name its number in drop, once it no longer holds. While your reset is asked, and with reset, name every kept note's number in keep or drop. Notes that would pass bb's limit on your instructions are refused. Your next context holds them in its instructions, and the user sees them in your pane. reset, only on the user's ask with quote their own words asking for it, also clears your context at the end of this turn: keep your notes in the same call.",
     presentation: { label: { pending: "Keeping notes for after the reset", completed: "Kept notes for after the reset" } },
     parameters: z.object({
       notes: z.array(z.object({ note: line, until: line.nullable().default(null) })).default([]),
@@ -39,8 +39,8 @@ export function registerCarryOver(kit: ChiefToolKit): void {
       if (unknown.length > 0) return refuse(`You keep ${carry.length} notes: there is no note ${unknown.join(", ")}.`);
       const both = keep.filter((number) => drop.includes(number));
       if (both.length > 0) return refuse(`Note ${both.join(", ")} is in keep and in drop: name each note in one.`);
-      // At a reset, every note is read again: one that no longer holds would ride into every next context.
-      if (await deps.resetAsked(threadId)) {
+      // At a reset, the plugin's or the user's, every note is read again: one that no longer holds would ride into every next context.
+      if (reset || (await deps.resetAsked(threadId))) {
         const unread = carry.map((_note, index) => index + 1).filter((number) => !keep.includes(number) && !drop.includes(number));
         if (unread.length > 0) {
           return refuse([`Your reset is asked: name each kept note in keep or drop. Not named yet:`, ...numbered(carry).filter((_note, index) => unread.includes(index + 1))].join("\n"));
