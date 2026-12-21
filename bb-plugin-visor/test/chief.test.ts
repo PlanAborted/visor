@@ -49,7 +49,8 @@ async function setUp({
   kept = [] as DecisionRecord[],
   statuses = [] as string[],
   work = false as boolean | null,
-}: { working?: boolean; handlers?: ChiefDeps["handlers"]; kept?: DecisionRecord[]; statuses?: string[]; work?: boolean | null } = {}) {
+  files = {} as Record<string, string>,
+}: { working?: boolean; handlers?: ChiefDeps["handlers"]; kept?: DecisionRecord[]; statuses?: string[]; work?: boolean | null; files?: Record<string, string> } = {}) {
   const kv = new Map<string, unknown>([["chief", { threadId: CHIEF }]]);
   const tools = new Map<string, Tool>();
   const sent: { threadId: string; mode: string; senderThreadId?: string; text: string; visibility?: string }[] = [];
@@ -173,6 +174,7 @@ async function setUp({
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
     whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
+    readFile: async (path) => files[path] ?? null,
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
     projectAt: async () => null,
@@ -236,6 +238,36 @@ test("the chief's own steering goes as the chief's, beside the user's words", as
   await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps the message");
   assert.match(sent[0]?.text ?? "", /The chief steers: Say in the README/);
   assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.by), ["user", "chief"]);
+});
+
+test("a steer that claims a rule of the user's cites a decision they took or a file that holds it, or it is refused", async () => {
+  const RULES = "/home/me/.claude/CLAUDE.md";
+  const kept = [
+    recordSchema.parse({ id: "u1", at: 1, threadId: CHILD, kind: "question", question: "Where does visor land?", choice: "On main", by: "user" }),
+    recordSchema.parse({ id: "c1", at: 2, threadId: CHILD, kind: "question", question: "Land by pull request?", choice: "Yes", by: "chief" }),
+  ];
+  const { call, sent } = await setUp({ working: false, kept, files: { [RULES]: "## 5\n\nNever push the dotfiles unless\nI ask." } });
+  const steer = (words: string, rule: unknown = null) => call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: words, rule });
+  for (const words of ["Open a pull request: the user's rule is that every change goes through one.", "The user wants every project on pull requests.", "The user’s policy is pull requests."]) {
+    const refused = await steer(words);
+    assert.equal(refused.ok, false, words);
+    assert.match(refused.text, /Your words claim a rule of the user's .*cite it in rule/, words);
+  }
+  assert.match((await steer("The user said to land on main.", { decision: "c1" })).text, /not one the user took themselves/);
+  assert.match((await steer("The user said to land on main.", { decision: "gone" })).text, /No decision gone/);
+  assert.match((await steer("The user's rule: never push.", { file: RULES, text: "Always push." })).text, /does not hold .+Always push\..+: quote the rule as written there/);
+  assert.match((await steer("The user's rule: never push.", { file: "/nowhere.md", text: "Never push." })).text, /cannot be read/);
+  assert.match((await steer("The user's rule: never push.", { file: "CLAUDE.md", text: "Never push." })).text, /absolute path/);
+  assert.equal(sent.length, 0, "a refused steer sends nothing");
+  // A rule cited as written, line breaks aside, goes to the session with the steer.
+  assert.equal((await steer("Do not push: the user's rule says so.", { file: RULES, text: "Never push the dotfiles unless I ask." })).ok, true);
+  assert.equal((await steer("Land on main, as the user said.", { decision: "u1" })).ok, true);
+  // Words that claim no rule, and a steer beside the user's own quoted words, need none.
+  assert.equal((await steer("Add a test for the empty list.")).ok, true);
+  assert.equal((await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, quote: NOTE, steer: "The user said each laptop has its own bb." })).ok, true);
+  await until(() => sent.length, (count) => count === 4, "each steer that passed is sent");
+  assert.ok(sent.some((each) => each.text.includes(`(The user's rule in ${RULES}: "Never push the dotfiles unless I ask.")`)));
+  assert.ok(sent.some((each) => each.text.includes("(The user's decision u1: Where does visor land? On main.)")));
 });
 
 test("a quote and a steer of over 5000 characters each reach the session and the record whole", async () => {

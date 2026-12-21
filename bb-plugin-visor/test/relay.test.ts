@@ -81,6 +81,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
     whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
+    readFile: async () => null,
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
     projectAt: async () => null,

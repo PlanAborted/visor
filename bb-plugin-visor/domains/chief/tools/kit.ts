@@ -48,6 +48,24 @@ export type GoalNamed = z.infer<typeof goalNamedSchema>;
 export const GOAL_DESCRIPTION =
   "goal names the goal the act serves: serves, the bb project whose goal it serves, and fit, limit when it removes what limits that goal today, goal when it serves the goal, none when no goal covers it, off when it goes against a goal, with why.";
 
+/**
+ * Words with which the chief claims a standing rule of the user's. Such a claim cites the rule (ruleSchema), as a
+ * one-task line or the chief's own reading is no rule of theirs.
+ */
+const CLAIMS_RULE = /\bthe user['’]s (?:own |standing )?(?:rule|principle|policy|preference)s?\b|\bthe user (?:said|says|wants|asked|requires|always|never)\b/i;
+
+/** Where a rule of the user's is written: a decision they took (visor_decisions), or a file that holds its words. */
+export const ruleSchema = z.union([
+  z.object({ decision: z.string().trim().min(1) }).strict(),
+  z.object({ file: z.string().trim().min(1), text: z.string().trim().min(1) }).strict(),
+]);
+export type Rule = z.infer<typeof ruleSchema>;
+export const RULE_DESCRIPTION =
+  "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of a file that holds the rule and its words, as written there. Words that claim one with no rule are refused.";
+
+/** Text read as written, whatever its line breaks and runs of spaces. */
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /** A goal named, read against the projects and their goals. */
 export type GoalRead = { projectId: string | null; fit: GoalNamed["fit"]; label: string };
 
@@ -96,5 +114,29 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     return { projectId: project?.id ?? null, fit, label };
   }
 
-  return { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, afterSetUp, readGoal };
+  /**
+   * The rule the chief's words cite, as the line its words carry, or the refusal: a claim of a rule of the user's
+   * with no rule, a decision that is not the user's own, or a file that does not hold the rule's words.
+   */
+  async function citedRule(words: string, rule: Rule | null): Promise<{ line: string | null } | string> {
+    if (!rule) {
+      const claim = CLAIMS_RULE.exec(words);
+      return claim
+        ? `Your words claim a rule of the user's ("${claim[0]}"): cite it in rule, {decision} with the id of a decision they took (visor_decisions), or {file, text} with the file that holds its words. A rule you cannot cite is not theirs: drop the claim.`
+        : { line: null };
+    }
+    if ("decision" in rule) {
+      const taken = (await deps.records.all()).find((each) => each.id === rule.decision);
+      if (!taken) return `No decision ${rule.decision} in the record. Search with visor_decisions.`;
+      if (taken.by !== "user" || taken.overruled) return `Decision ${rule.decision} is not one the user took themselves: only their own decisions are their rules.`;
+      return { line: `The user's decision ${taken.id}: ${taken.question} ${taken.choice}.` };
+    }
+    if (!rule.file.startsWith("/")) return `Give the rule's file as an absolute path, not ${rule.file}.`;
+    const text = await deps.readFile(rule.file).catch(() => null);
+    if (text === null) return `${rule.file} cannot be read: cite a file that holds the rule.`;
+    if (!flat(text).includes(flat(rule.text))) return `${rule.file} does not hold "${rule.text}": quote the rule as written there.`;
+    return { line: `The user's rule in ${rule.file}: "${rule.text}"` };
+  }
+
+  return { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, afterSetUp, readGoal, citedRule };
 }

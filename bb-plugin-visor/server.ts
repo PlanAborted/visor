@@ -365,6 +365,10 @@ export default async function plugin(bb: BbPluginApi) {
     sentShow: show.sentResult,
     showStarted: show.started,
     whereTaskRuns: whereRuns,
+    readFile: async (path) => {
+      const { files } = await host.call("readFiles", { paths: [path] }, { hostId: await context.localHostId() });
+      return files[0]?.text ?? null;
+    },
     createRepo: async (repo) => {
       const hostId = await context.localHostId();
       await host.call("createRepo", repo, { hostId });
