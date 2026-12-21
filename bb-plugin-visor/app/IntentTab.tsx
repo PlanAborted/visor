@@ -5,6 +5,7 @@
 // and Close (StageParts.tsx). What is open is a row of sections.ts.
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
+import { userWordsOf, YOUR_WORDS } from "../read/asked";
 import { intentPaneShows } from "../read/move";
 import { BRIEF_KEY, CRITERIA_KEY, questionKey, UNDERSTANDING_KEY } from "../read/workflow";
 import { useTask } from "./data";
@@ -49,7 +50,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
                 grounding: () => groundingOf(threadId, task.grounding, task.tickets, roots),
                 criteria: () => <CriteriaList criteria={task.interview?.criteria ?? []} tickets={task.tickets} />,
                 judged: () => (task.interview ? <Understanding interview={task.interview} /> : null),
-                words: () => <AskWords>{task.interview?.ask}</AskWords>,
+                words: () => <AskWords>{userWordsOf(task)}</AskWords>,
                 questions: () => (task.interview ? <SettledList threadId={threadId} interview={task.interview} /> : null),
               }}
             />
@@ -78,7 +79,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
           grounding: () => groundingOf(threadId, task.grounding, task.tickets, roots),
           criteria: () => <div data-item={CRITERIA_KEY}><CriteriaList criteria={task.interview?.criteria ?? []} tickets={task.tickets} /></div>,
           judged: () => (task.interview ? <div data-item={UNDERSTANDING_KEY}><Understanding interview={task.interview} /></div> : null),
-          words: () => <AskWords>{task.interview?.ask}</AskWords>,
+          words: () => <AskWords>{userWordsOf(task)}</AskWords>,
           questions: () => (task.interview ? <SettledList threadId={threadId} interview={task.interview} /> : null),
         }}
       />
@@ -89,12 +90,15 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
 /** Your words beside what was built, how it is judged done, and what the chief answered for you. */
 function IntentPage({ threadId, task }: { threadId: string; task: Task }) {
   const understanding = task.interview?.understanding;
+  const words = userWordsOf(task);
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
       <div className={cn("grid grid-cols-2 max-md:grid-cols-1", space.gap[6])}>
-        <Section label="Your words">
-          <AskWords>{task.interview?.ask}</AskWords>
-        </Section>
+        {words ? (
+          <Section label={YOUR_WORDS}>
+            <AskWords>{words}</AskWords>
+          </Section>
+        ) : null}
         <Section label="What was built">
           {task.built ? (
             <Text as="p">{task.built.body.outcome}</Text>

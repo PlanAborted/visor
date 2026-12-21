@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askedOf, CHIEF_STARTED, YOU_ASKED } from "../read/asked.js";
+import { askedOf, CHIEF_STARTED, userWordsOf, YOUR_WORDS } from "../read/asked.js";
+import { interviewSchema } from "../model/index.js";
 
 const SHORT = "Lance une session pour mettre la description du repo.";
 
 test("the user's words head the list, with the chief's ask one press away", () => {
   assert.deepEqual(askedOf({ quote: SHORT, ask: "Set the repo's description to the given text." }), {
-    label: YOU_ASKED,
+    label: YOUR_WORDS,
     words: SHORT,
     folds: false,
     ask: "Set the repo's description to the given text.",
@@ -35,4 +36,11 @@ test("a fault the chief found says the chief started it and shows its ask", () =
 
 test("a task with no record of its start shows nothing", () => {
   assert.equal(askedOf(null), null);
+});
+
+test("the Intent tab's Your words are the user's quote, never the chief's ask", () => {
+  const interview = interviewSchema.parse({ ask: "Show the ask on the task page." });
+  assert.equal(userWordsOf({ asked: { quote: SHORT, ask: "Set the description." }, interview }), SHORT);
+  assert.equal(userWordsOf({ asked: { quote: null, ask: "Fix the hook." }, interview }), null);
+  assert.equal(userWordsOf({ asked: null, interview }), "Show the ask on the task page.");
 });

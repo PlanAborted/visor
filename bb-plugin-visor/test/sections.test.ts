@@ -499,6 +499,14 @@ test("the Intent tab draws the user's words as Your words whenever there is an a
   assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, intended).open), ["words"]);
 });
 
+test("the Intent tab's Your words hide on a task the chief started on its own, whose ask is the chief's", () => {
+  const interview = { ask: "Fix the hook that drops a step's proof", asStated: true };
+  const chiefs = taskSchema.parse({ intent: "A step keeps its proof.", interview, asked: { quote: null, ask: interview.ask } });
+  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, chiefs).open), []);
+  const users = taskSchema.parse({ intent: "A step keeps its proof.", interview, asked: { quote: "Garde la preuve", ask: interview.ask } });
+  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, users).open), ["words"]);
+});
+
 test("the Intent tab's questions count each question Claude dropped of the user's, as its list draws them", () => {
   const branches = [
     { id: "format", question: "Which format?", take: "CSV.", state: "answered", answer: "CSV" },
