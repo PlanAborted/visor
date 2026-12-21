@@ -560,7 +560,8 @@ function asked(task: Task, own: boolean): Said | null {
  */
 function messageRow(task: Task): StepRow | null {
   if (task.outgoing?.status !== "waiting" || isDeferredHold(task.hold)) return null;
-  return { key: MESSAGE_KEY, state: "you", title: "The message", lead: "Drafted, for you to send.", about: sentence(`To ${task.outgoing.body.to}`), sends: true };
+  // The message under the row says where it goes: the row says only that it waits.
+  return { key: MESSAGE_KEY, state: "you", title: "The message", lead: "Drafted, for you to send.", sends: true };
 }
 
 /**
