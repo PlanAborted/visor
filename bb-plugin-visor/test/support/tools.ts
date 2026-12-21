@@ -58,6 +58,12 @@ export const GROUNDING = {
   end: { who: "The shop owner", today: "Copies each entry by hand.", after: "Opens one file of the month's entries.", sources: ["export-code"] },
 };
 
+/** bb's plugins area as it answers for a plugin installed from this folder, which holds every skill a session selects. */
+export const INSTALLED_HERE = {
+  getSource: async () => ({ requested: PLUGIN_SOURCE, resolved: PLUGIN_SOURCE }),
+};
+const PLUGIN_SOURCE = `path:${fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "")}`;
+
 /** The id the fake host gives the Visor plugin thread. */
 export const WORK_PLUGIN_THREAD = "thr_work_plugin";
 
@@ -66,10 +72,11 @@ export const WORK_PLUGIN_THREAD = "thr_work_plugin";
  * the kernel sends each notice from, and a thread's storage on this machine. The test's own stubs come first.
  */
 export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
-  const sdk = given as { threads?: Record<string, unknown>; projects?: { list?: (args?: { includePersonal?: boolean }) => Promise<unknown[]> } };
+  const sdk = given as { threads?: Record<string, unknown>; plugins?: Record<string, unknown>; projects?: { list?: (args?: { includePersonal?: boolean }) => Promise<unknown[]> } };
   const listed = sdk.projects?.list;
   return {
     ...sdk,
+    plugins: { ...INSTALLED_HERE, ...sdk.plugins },
     projects: {
       ...sdk.projects,
       // bb lists its implicit personal project, where the Visor plugin thread is made, only when asked to.

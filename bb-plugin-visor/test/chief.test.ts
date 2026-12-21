@@ -19,7 +19,7 @@ import type { Records } from "../domains/decisions/index.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
 import type { Flow } from "../domains/flow/index.js";
-import { GROUNDING, noticeVia, WORK_PLUGIN_THREAD } from "./support/host.js";
+import { GROUNDING, INSTALLED_HERE, noticeVia, WORK_PLUGIN_THREAD } from "./support/host.js";
 import { threadsOf } from "./support/threads.js";
 import { NOTICE_SIGN } from "../kernel/notice.js";
 import { until } from "./support/until.js";
@@ -91,6 +91,7 @@ async function setUp({
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
+      plugins: INSTALLED_HERE,
       projects: { list: async () => [{ id: PROJECT_ID, name: "Orbit", sources: [] }] },
       threads: {
         interactions: { list: async ({ threadId }: { threadId: string }) => (carded.has(threadId) ? [{ status: "pending" }] : []) },
