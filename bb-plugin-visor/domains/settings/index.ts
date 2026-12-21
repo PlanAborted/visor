@@ -15,6 +15,16 @@ export { CONNECTORS_ENV, providerEnv } from "./env.js";
  */
 const SESSION_CAP = 6;
 
+/**
+ * The share of a task session's window, in percent, at which its context is cleared by default: about 400k tokens of a
+ * 1M window, near Claude Code's auto compaction point for 1M models (code.claude.com/docs/en/model-config), where the
+ * research on context rot and cost put the reset (the task thr_fuc5v3b3tg, compaction-research.md, 2026-12-21).
+ */
+const RESET_SHARE = 40;
+
+/** The tokens at which the chief's context is cleared by default: the same 400k basis as RESET_SHARE. */
+const CHIEF_RESET_TOKENS = 400_000;
+
 /** What the projects setting holds for one folder. */
 /** Where the plugin finds the setup's own tools on each machine, "~" for the home folder there. */
 export const toolsSchema = z
@@ -158,7 +168,7 @@ export const SETTING_DEFINITIONS = {
     label: "Reset a session's context at this share, in percent",
     description:
       "When a task's session ends a turn with its context this full, it saves a few notes, its context is cleared, and it goes on from the task's record. 0 turns resets off.",
-    default: 70,
+    default: RESET_SHARE,
   },
   sessionCap: {
     type: "number",
@@ -172,7 +182,7 @@ export const SETTING_DEFINITIONS = {
     label: "Reset the chief's context at this many tokens",
     description:
       "When the chief ends a turn with its context holding this many tokens, or the share in resetAt, it saves its notes and its context is cleared. 0 leaves the chief on the share alone, and resetAt at 0 turns this off too.",
-    default: 500000,
+    default: CHIEF_RESET_TOKENS,
   },
   sessions: {
     type: "string",

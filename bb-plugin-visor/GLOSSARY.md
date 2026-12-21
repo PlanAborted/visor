@@ -91,7 +91,7 @@ the panes use these words and define none of them again. Each term serves one li
   anything on that list is yours to accept, Automatic or not.
 - **Answer**: an answer task's hand-over: what it found, with its sources.
 - **Reset**: the plugin clears a session's context when it reaches the share the `resetAt` setting
-  names (70% by default), the chief's also at the tokens `chiefResetTokens` names (500k by
+  names (40% by default), the chief's also at the tokens `chiefResetTokens` names (400k by
   default), and once at a change task's build start. The record and the
   *carry-over notes* (what the record does not hold) carry the work on, and the chief's next
   context also holds the last messages of its talk with you.
