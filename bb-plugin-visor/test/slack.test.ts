@@ -1076,6 +1076,17 @@ test("a session drafts a message only into a conversation the task holds, and ne
   assert.equal(outgoing()?.status, "waiting");
 });
 
+test("a drafted message that asks something is refused with nothing tried, and taken with the tries and why, or why it asks no fact", async (t) => {
+  const { harness: fake, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: REACHED } });
+  const asking = { ...DRAFT, text: "Which store does a renewal bill to?" };
+  const refused = await fake.callAgentTool("visor_propose_message", asking, { threadId: "thr_a" } as never);
+  assert.match(JSON.stringify(refused), /The message asks a person\. A fact you could look up is yours to find/);
+  assert.equal(tasks.thr_a!.outgoing, null);
+  const tried = [{ did: "Read the renewal receipts on staging", found: "They name no store" }];
+  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...asking, tried, whyNot: "Only the partner's billing rules say it." }, { threadId: "thr_a" } as never)), /The message v1 is in the Build tab/);
+  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...DRAFT, text: "Can you review it today?", whyNot: "It asks for their review, no fact." }, { threadId: "thr_a" } as never)), /The message v2 is in the Build tab/);
+});
+
 test("a session drafts a message only after draft-copy ran for it, once per draft", async (t) => {
   const timeline: Row[] = [];
   const { harness: fake, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: REACHED }, timeline });
@@ -1200,7 +1211,7 @@ test("a new DM to any colleague opens on the host, is named from Slack, and only
 
 test("a session drafts a new DM at any stage, named as Slack does with its handle, and the DM opens only on the user's send", async (t) => {
   const { harness: fake, tasks, opened, posts, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: {} } });
-  const drafted = await fake.callAgentTool("visor_propose_message", { channel: null, thread: null, person: "U0SAM", text: "Can you check the API key?" }, { threadId: "thr_a" } as never);
+  const drafted = await fake.callAgentTool("visor_propose_message", { channel: null, thread: null, person: "U0SAM", text: "Can you check the API key?", whyNot: "It asks Sam to act, no fact." }, { threadId: "thr_a" } as never);
   assert.match(String(drafted), /in the Intent tab/);
   assert.equal(tasks.thr_a!.outgoing?.body.to, "a new DM with Sam T (@sam, Samuel T, not in the people list)");
   assert.deepEqual(opened, [], "a draft opens no DM");

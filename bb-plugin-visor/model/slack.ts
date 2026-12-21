@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { frame } from "./artifact.js";
 import { line } from "./line.js";
+import { triedSchema, whyNotSchema } from "./tried.js";
 
 /** The visor plugin's slack setting, set only in one laptop's uncommitted local profile. */
 export const slackSettingSchema = z
@@ -140,6 +141,8 @@ export const draftSchema = z
     thread: z.string().trim().min(1).nullable().default(null),
     person: outgoingSchema.shape.person,
     text: messageText,
+    tried: triedSchema,
+    whyNot: whyNotSchema,
   })
   .refine((draft) => (draft.channel === null) !== (draft.person === null), "Give channel, for a conversation the task holds, or person, for a new DM: one of the two.")
   .refine((draft) => draft.person === null || draft.thread === null, "A new DM has no thread: give thread null with person.");

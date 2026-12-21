@@ -2,6 +2,7 @@ import { z } from "zod";
 import { actorSchema } from "./records.js";
 import { groundingId } from "./grounding.js";
 import { line, MAX_DONE_LINES } from "./line.js";
+import { triedSchema, whyNotSchema } from "./tried.js";
 
 // ── The interview: what the user means, found before the task is sized ───
 
@@ -51,6 +52,10 @@ export const mappedBranchSchema = z.object({
   rests: z.array(groundingId).max(MAX_RESTS).default([]),
   /** user: a decision, put to the user. session: a fact the session finds in the code, never asked. */
   whose: z.enum(["user", "session"]).default("user"),
+  /** On a question that proposes asking a person: what the session tried to settle the fact itself (read/tried.ts). */
+  tried: triedSchema,
+  /** Why those tries cannot settle it, or why it asks no fact. */
+  whyNot: whyNotSchema,
 });
 export type MappedBranch = z.infer<typeof mappedBranchSchema>;
 

@@ -54,6 +54,8 @@ const branch = (id: string, dependsOn: string[] = [], whose: "user" | "session" 
   // A question of the user's rests on a fact of the grounding every test task records (GROUNDING).
   rests: whose === "user" ? ["today"] : [],
   whose,
+  tried: [],
+  whyNot: null,
 });
 const UNDERSTANDING = {
   purpose: "The user exports a month of time entries as one CSV file.",

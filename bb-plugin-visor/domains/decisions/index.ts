@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, type Brought, type Decision, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
+import { CHIEF_CHANGED, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
 import { code, DraftTool, messageOf, push, quoted, refuse, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
 import { createRecords, type NewRecord } from "./records.js";
@@ -14,6 +14,7 @@ import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { GO_LABEL } from "../../read/presses.js";
 import { phaseInHand } from "../../read/withdraw.js";
+import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
 const FOLDER_RULE = "An absolute folder, on one line.";
 /** The first option of a switch card: the user's press on it makes the answer task a change task. */
@@ -156,7 +157,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   bb.agents.registerTool({
     name: "visor_ask",
-    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.`,
+    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.`,
     presentation: { label: { pending: "Asking the user", completed: "Asked the user" } },
     parameters: z.object({
       plain: line,
@@ -165,10 +166,14 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       reversible: z.boolean().nullable().default(null),
       precedent: z.string().trim().min(1).nullable().default(null),
       rests: z.array(groundingId).max(6).default([]),
+      tried: triedSchema,
+      whyNot: whyNotSchema,
     }),
-    async execute({ plain, question, options, reversible, precedent, rests }, { threadId }) {
+    async execute({ plain, question, options, reversible, precedent, rests, tried, whyNot }, { threadId }) {
       const task = await readTask(threadId);
-      const refused = briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question");
+      const asking = proposesAsking([plain, question, ...options.flatMap((option) => [option.label, option.effect])]);
+      const refused =
+        briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question") ?? (asking ? triedRefusal("The question", tried, whyNot) : null);
       if (refused) return refuse(refused);
       await addDecision(threadId, { plain, question, options, reversible, precedent, rests, command: null, text: null, toChange: null });
       return "The question is in the task's panel. End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.";
