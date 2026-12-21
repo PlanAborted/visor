@@ -1087,8 +1087,8 @@ test("a drafted message that asks something is refused with nothing tried, and t
   assert.match(JSON.stringify(refused), /The message asks a person\. A fact you could look up is yours to find/);
   assert.equal(tasks.thr_a!.outgoing, null);
   const tried = [{ did: "Read the renewal receipts on staging", found: "They name no store" }];
-  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...asking, tried, whyNot: "Only the partner's billing rules say it." }, { threadId: "thr_a" } as never)), /The message v1 is in the Build tab/);
-  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...DRAFT, text: "Can you review it today?", whyNot: "It asks for their review, no fact." }, { threadId: "thr_a" } as never)), /The message v2 is in the Build tab/);
+  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...asking, tried, whyNot: "Only the partner's billing rules say it." }, { threadId: "thr_a" } as never)), /The message v1 is in the task.s list, under its Intent stage/);
+  assert.match(String(await fake.callAgentTool("visor_propose_message", { ...DRAFT, text: "Can you review it today?", whyNot: "It asks for their review, no fact." }, { threadId: "thr_a" } as never)), /The message v2 is in the task.s list, under its Intent stage/);
 });
 
 test("the drafted message's place in the tool's text is where the task's list holds it, on every kind of task", async (t) => {
