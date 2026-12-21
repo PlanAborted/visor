@@ -19,8 +19,7 @@
 // What the page cannot be: bb's own frame around a pane (its tab bar) is not drawn, so the full gallery's check on
 // that bar (lines) runs there alone; bb's icons are the test
 // runtime's, an empty span with the icon's classes, so an icon's own
-// drawing is not checked; and the sidebar's list of closed threads is empty, as the test runtime gives one thread list
-// to every caller, and that list holds the open threads the task's lists read.
+// drawing is not checked.
 //
 // It builds the plugin (bb plugin build) and the page (Bun), writes <out>/report.md with the time each surface took
 // and each real-size seed's pane over its open-word budget (BUDGET, a report and never a failure), and exits 1 when a
@@ -120,7 +119,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/sidebar') {
     res.setHeader('content-type', 'application/json');
-    return res.end(JSON.stringify({ threads: host.sidebar, all: Object.values(THREADS), projects: host.projects, projectOf: Object.fromEntries(Object.values(THREADS).map((id) => [id, host.projectOf(id)])) }));
+    return res.end(JSON.stringify({ threads: host.sidebar, archived: host.archived, all: Object.values(THREADS), projects: host.projects, projectOf: Object.fromEntries(Object.values(THREADS).map((id) => [id, host.projectOf(id)])) }));
   }
   const file = FILES[url] ?? (url.startsWith('/assets/') ? path.join(BB_ASSETS, path.basename(url)) : null);
   if (!file || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
@@ -656,8 +655,6 @@ function checkNameRoom(measured) {
 const SIDEBAR_WIDTHS = [240, 460];
 const SIDEBAR_DEFAULT = 320;
 const SIDEBAR_RAIL = 49;
-/** The cut check's word for a task's name that does not show whole. */
-const NAME_WHOLE = 'on a name that shows whole';
 
 /** The sidebar's task list, as seen and in full, and its Done group, at 1440, 700 and 390 wide, and on a desk at bb's narrowest and widest sidebar; and its read states. */
 async function sidebar() {
@@ -683,9 +680,6 @@ async function sidebar() {
       for (const width of SIDEBAR_WIDTHS) {
         await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, width - SIDEBAR_RAIL);
         await shoot(page, kind, 'sidebar', `list-${width}`);
-        // A task's name shows whole at bb's first sidebar width, the room visor_begin holds it to: a narrower one cuts it.
-        const shot = captures.at(-1);
-        if (shot?.name === `list-${width}`) shot.read.cut = shot.read.cut.filter((cut) => cut.where !== NAME_WHOLE);
       }
       await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, SIDEBAR_DEFAULT - SIDEBAR_RAIL);
     }

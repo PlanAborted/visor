@@ -27,6 +27,9 @@ function waiting(seed, seeds) {
   return { ...task, steps: task.steps.map((step, index) => (index + 1 === waits.step ? { ...step, waitsOn: threadOf(waits.on), waitsOnName } : step)) };
 }
 
+/** When an archived seed closed: an hour ago, within the reach of the task list's Done group. */
+const CLOSED = Date.now() - 60 * 60_000;
+
 /** A seed's project id: proj_ and its project's name. */
 const projectOf = (name) => `proj_${name.replace(/[^a-z0-9]/g, '')}`;
 
@@ -46,9 +49,9 @@ function listed(id, title, projectId, working) {
 
 /**
  * Starts the plugin on a fake host and sets every seed. Gives back the seeds, each seed's thread by its name, the
- * projects as bb's sidebar lists them and each thread's project, the threads the sidebar lists (a seed marked archive
- * is not listed, as bb lists no archived thread; the chief is), the plugin's rpc as bb's server answers it, and
- * dispose. A seed or record the plugin refuses throws.
+ * projects as bb's sidebar lists them and each thread's project, the threads the sidebar lists (the chief's included,
+ * a seed marked archive left out), the archived seeds as bb lists a thread closed an hour ago, the plugin's rpc as
+ * bb's server answers it, and dispose. A seed or record the plugin refuses throws.
  */
 export async function startFixtureHost(pluginDir) {
   // UI_GALLERY_SEEDS names a file of seeds and records in seeds.py's shape, kept outside the repo (a real task's record).
@@ -128,6 +131,7 @@ export async function startFixtureHost(pluginDir) {
     projectOf: (threadId) => projectIdOf[threadId],
     threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
     sidebar: open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id))),
+    archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : harness.callRpc(method, input)),
     dispose: () => harness.dispose(),
