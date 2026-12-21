@@ -78,6 +78,8 @@
 # What the laptop is not ready for, refused first, in and outside bb, with the one command that fixes it:
 #   aws, cdk       an SSO profile whose login is gone: no cached token, or an expired one that sts cannot
 #                  renew (aws sso login --profile <p>); a token with time left passes with no network call
+#   varlock run,   the 1Password app is not running, or its CLI cannot reach it (op account list fails):
+#   op but reads   open or restart 1Password at the Mac
 #
 # The user's own standing yeses come from the policy file, ~/.claude/bb-policy.json (awsDevProfiles,
 # accountSetupScripts, deployWorkflows): with no file none passes, and a file that cannot be read refuses every
@@ -137,6 +139,8 @@ DEV_LOSS_FLAGS = {"--delete", "--no-deletion-protection"}
 SSO_MARGIN_SECONDS = 60
 # sts answers in about a second; a hook that waits longer stalls every aws command of a session with no network.
 SSO_RENEW_TIMEOUT_SECONDS = 15
+# op account list answers in well under a second when the CLI reaches the app; a hung app stalls the command anyway.
+OP_REACH_TIMEOUT_SECONDS = 10
 DEV_FILES = re.compile(r"AWS_(CONFIG_FILE|SHARED_CREDENTIALS_FILE)")
 DEPLOY = re.compile(r"(^|[:_-])deploy([:_-]|$)")
 CHANGE = re.compile(r"migrat|seed|backfill", re.I)
@@ -287,6 +291,17 @@ def on_dev(args):
     profiles = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--profile"]
     profiles += [a[len("--profile="):] for a in args if a.startswith("--profile=")]
     return bool(profiles) and all(p in DEV_PROFILES for p in profiles)
+
+def onepassword_gone():
+    """state:<fix> when the 1Password app is closed, or its CLI cannot reach it, else None. A Go of such a command
+    otherwise fails late, in the terminal the user pressed Go for."""
+    if subprocess.run(["pgrep", "-x", "1Password"], capture_output=True).returncode != 0:
+        return "state:the 1Password app is not running. Fix: open 1Password at the Mac"
+    try:
+        reached = subprocess.run(["op", "account", "list"], capture_output=True, timeout=OP_REACH_TIMEOUT_SECONDS).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        reached = False
+    return None if reached else "state:the 1Password CLI cannot reach the 1Password app. Fix: quit and open 1Password at the Mac"
 
 def sso_gone(args):
     """state:<fix> when the SSO login of the profile the command uses is gone, else None.
@@ -661,11 +676,11 @@ def check(words, practice):
     if name == "op":
         if not pos or pos[0] in ("whoami", "read", "signin") or pos[1:2] in (["list"], ["get"], ["ls"]):
             return None
-        return "oneway:op " + " ".join(pos[:2])
+        return onepassword_gone() or "oneway:op " + " ".join(pos[:2])
     if name == "varlock":
         if pos[:1] != ["run"]:
             return None
-        return "oneway:varlock run"
+        return onepassword_gone() or "oneway:varlock run"
     if name in READERS:
         return None
     if name in RUNNERS:

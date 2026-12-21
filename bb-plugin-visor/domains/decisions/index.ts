@@ -46,6 +46,8 @@ export interface DecisionsDeps {
   chief: () => { brought(): Promise<Brought[]>; fault(text: string): Promise<void> } | null;
   /** Whether the real-system hook holds a command for the user's Go, asked as on the thread, in its folder. */
   gateHolds: (threadId: string, command: string, folder: string) => Promise<boolean>;
+  /** What the laptop lacks for a command, as the real-system hook names it with its fix, or null when it is ready. */
+  gateUnready: (threadId: string, command: string) => Promise<string | null>;
   /** The work accounts of the user's policy file, read on the host of the thread's environment. */
   workAccounts: (threadId: string) => Promise<WorkAccount[]>;
 }
@@ -63,6 +65,19 @@ export const gateHeld =
   async (threadId: string, command: string, folder: string): Promise<boolean> => {
     const { realSystemHook: hook } = await tools();
     return (await host.call("gateHolds", { threadId, command, folder, hook }, { hostId: await hostOfThread(bb, threadId) })).held;
+  };
+
+/**
+ * What the laptop lacks for a Go card's command (the 1Password app closed, an SSO login gone), as the real-system hook
+ * names it with its fix, asked on the host of the thread's environment. The card's command starts with its cd, which
+ * sets the folder the hook reads.
+ */
+export const gateUnreadyOn =
+  (bb: BbPluginApi, host: HostClient, tools: () => Promise<{ realSystemHook: string }>) =>
+  async (threadId: string, command: string): Promise<string | null> => {
+    const { realSystemHook: hook } = await tools();
+    const { kind, what } = await host.call("gateClass", { threadId, command, folder: "/", hook }, { hostId: await hostOfThread(bb, threadId) });
+    return kind === "state" ? what : null;
   };
 
 /** The work accounts of the policy file on the host of the thread's environment. */
@@ -195,7 +210,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       plain: null,
       question: why,
       options: [
-        { label: GO_LABEL, effect: "This exact command runs once, in this thread's bb terminal." },
+        { label: GO_LABEL, effect: `This exact command runs once, in this thread's bb terminal.${ONE_PASSWORD.test(command) ? " Press Go at the Mac: 1Password asks to approve there." : ""}` },
         { label: "No", effect: "The command does not run." },
       ],
       reversible: false,
@@ -205,6 +220,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       text,
     });
   }
+
+  /** A command that reads secrets through 1Password, whose app asks the user to approve at the Mac. */
+  const ONE_PASSWORD = /(^|[\s;&|(])(varlock|op)\s/;
 
   /** The character no posted text of the user's holds (global CLAUDE.md, response style). */
   const EM_DASH = "\u2014";
@@ -618,6 +636,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const go = decision.command !== null && option.label === GO_LABEL;
       // The user's own words that answered it: what they said to the chief, when the chief passes their answer on, else their note.
       const relayed = said.getStore()?.quote;
+      // A command the laptop is not ready for would fail in the terminal: the press is refused with the fix, and the card waits.
+      const unready = go && decision.command !== null ? await deps.gateUnready(threadId, decision.command) : null;
+      if (unready) throw new Error(`Go did not run: ${unready}, then press Go again.`);
       const key = `${threadId}:${id}`;
       if (pressing.has(key)) throw new Error("That question is already being answered");
       pressing.add(key);
