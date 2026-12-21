@@ -114,7 +114,7 @@ export function usePaneDefaults(task: Task | null | undefined, thread: ThreadSta
     // Nothing waits any more (waitingKey gives ""): the user stays where they are. A new wait decided in the tab the
     // user is on, such as the interview's next question, keeps them there too: it comes in the same tab.
     const onTab = selected?.kind === "plugin" && selected.pluginId === "visor" ? selected.tab.id : null;
-    if (key === "" || staysOnTab(onTab, waitingPanes(task, thread)) || openFixed(panel, home)) shown.current = key;
+    if (key === "" || staysOnTab(onTab, waitingPanes(task, thread), task?.outgoing?.status === "waiting") || openFixed(panel, home)) shown.current = key;
   }, [task, thread, key, open, panel, tabCount, tabs, selectedKey, home, compact, settled]);
 
   // The user's Go runs its command in a bb terminal, which joins the strip a moment later. While its command runs, it

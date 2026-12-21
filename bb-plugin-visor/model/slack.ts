@@ -89,10 +89,10 @@ export const slackLastSchema = z.object({
 });
 export type SlackLast = z.infer<typeof slackLastSchema>;
 
-/** How a label names a colleague the people list does not hold. */
 /** A Slack message's key, its channel and its ts, as the plugin names one to the chief: C123:1700000000.000100. */
 export const SLACK_KEY = /^[A-Z0-9]+:\d+\.\d+$/;
 export const SLACK_KEY_RULE = "A Slack message key reads like C123:1700000000.000100.";
+/** How a label names a colleague the people list does not hold. */
 export const NOT_LISTED = "not in the people list";
 
 /** A Slack thread the plugin brought to a task, as it last read it: one note per thread, kept in the task record. */
@@ -162,7 +162,7 @@ export const slackPersonSchema = z.object({
 });
 export type SlackPerson = z.infer<typeof slackPersonSchema>;
 
-/** A message the session drafted: it waits for the user's two presses in the task's Messages tab, On you and the pane of its stage. */
+/** A message the session drafted: it waits for the user's two presses in the task's Messages tab, On you and the task's list, under the stage in hand. */
 export const outgoingArtifactSchema = z.object({
   kind: z.literal("outgoing"),
   ...frame,

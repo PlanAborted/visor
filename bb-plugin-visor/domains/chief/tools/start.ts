@@ -102,7 +102,7 @@ export function registerStart(kit: ChiefToolKit): void {
       otherCause: line.nullable().default(null),
       quick: z.boolean().default(false),
       unblocks: z.array(z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.")).default([]),
-      slack: z.array(z.string().regex(SLACK_KEY, SLACK_KEY_RULE)).default([]),
+      slack: z.array(z.string().regex(SLACK_KEY, SLACK_KEY_RULE)).default([]).refine((keys) => new Set(keys).size === keys.length, "slack names each message once."),
       model: z.string().trim().min(1).optional(),
       reasoningLevel: z.string().trim().min(1).optional(),
       show: z.string().regex(/^\d+$/, "A show's id is its number, as its detail names it.").optional(),

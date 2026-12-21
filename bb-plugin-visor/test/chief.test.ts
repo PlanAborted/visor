@@ -52,7 +52,8 @@ async function setUp({
   statuses = [] as string[],
   work = false as boolean | null,
   files = {} as Record<string, string>,
-}: { working?: boolean; handlers?: ChiefDeps["handlers"]; kept?: DecisionRecord[]; statuses?: string[]; work?: boolean | null; files?: Record<string, string> } = {}) {
+  folder = null as string | null,
+}: { working?: boolean; handlers?: ChiefDeps["handlers"]; kept?: DecisionRecord[]; statuses?: string[]; work?: boolean | null; files?: Record<string, string>; folder?: string | null } = {}) {
   const kv = new Map<string, unknown>([["chief", { threadId: CHIEF }]]);
   const tools = new Map<string, Tool>();
   const sent: { threadId: string; mode: string; senderThreadId?: string; text: string; visibility?: string }[] = [];
@@ -97,7 +98,7 @@ async function setUp({
     background: { schedule: () => undefined },
     sdk: {
       plugins: INSTALLED_HERE,
-      projects: { list: async () => [{ id: PROJECT_ID, name: "Orbit", sources: [] }] },
+      projects: { list: async () => [{ id: PROJECT_ID, name: "Orbit", sources: folder ? [{ type: "local_path", hostId: "host_1", path: folder }] : [] }] },
       threads: {
         interactions: { list: async ({ threadId }: { threadId: string }) => (carded.has(threadId) ? [{ status: "pending" }] : []) },
         get: async ({ threadId }: { threadId: string }) => {
@@ -121,6 +122,10 @@ async function setUp({
           if (thread) thread.status = "idle";
         },
         archive: async ({ threadId }: { threadId: string }) => ({ archivedThreadIds: [threadId] }),
+        spawn: async () => {
+          threads.thr_started = { status: "active", parentThreadId: CHIEF, archivedAt: null };
+          return { id: "thr_started" };
+        },
         update: async (input: { threadId: string; parentNotifications?: string }) => void updates.push(input),
         list: async ({ threadIds = [] }: { threadIds?: string[] }) =>
           threadIds.map((id) => ({ id, queuedWork: queued.get(id) ?? "none", activity: { activeBackgroundCommandCount: background.get(id) ?? 0, activeBackgroundAgentCount: 0 } })),
@@ -145,6 +150,8 @@ async function setUp({
   const covered: [string, string][] = [];
   // Whether the host fails each landing stop: a test sets it.
   let stopFails = false;
+  // Each Slack message a start routed, with the task it went to.
+  const routedSlack: [string, string][] = [];
   const deps: ChiefDeps = {
     bb,
     stopLanding: async (threadId) => {
@@ -193,7 +200,7 @@ async function setUp({
     startedAs: async () => undefined,
     startTask: (start) => startTask(bb, { ...deps, chiefId: () => CHIEF }, start),
     slackUnroutable: async () => null,
-    routeSlack: async () => "",
+    routeSlack: async (message, threadId) => (routedSlack.push([message, threadId]), `Routed ${message} to ${threadId}.`),
     // As the sessions domain reads it: each task's sent-on key that holds a move.
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
@@ -225,7 +232,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { routedSlack, call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -1928,4 +1935,16 @@ test("the chief's deferral of a working session asks it to end its turn, and an 
   assert.match(archived.text, /Stopped thread/);
   // A thread with no task takes no deferral.
   assert.match((await call("visor_chief_hold", { task: STRANGER, reason: "x", defer: true, quote: NOTE })).text, /not your child/);
+});
+
+test("a start routes the Slack messages its task answers to the new task, each named once", async () => {
+  const { call, routedSlack, userSaid } = await setUp({ folder: "/code/orbit" });
+  const ASKED = "answer Alex in his thread";
+  userSaid.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: ASKED, createdAt: Date.now() });
+  await assert.rejects(call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", ask: "Answer Alex's post", kind: "answer", slack: ["D1:2.0", "D1:2.0"] }), /names each message once/);
+  const started = await call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", ask: "Answer Alex's post", kind: "answer", quote: ASKED, slack: ["D1:2.0"] });
+  assert.equal(started.ok, true, started.text);
+  const child = /on thread (thr_\w+)/.exec(started.text)?.[1];
+  assert.deepEqual(routedSlack, [["D1:2.0", child]]);
+  assert.match(started.text, /It holds 1 Slack message it answers, and their threads' replies reach it\./);
 });

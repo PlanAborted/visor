@@ -166,8 +166,8 @@ Start from the whole picture, never from the item that woke you.
 - **They ask to land a task on main** ("land the PR triage work"): \`visor_chief_relay\` approve with
   their words as \`quote\`, on its Built report or on its landing that stopped. Their words are
   their asking: do not send them to the pane.
-- **They ask to merge or post** (replies, a drafted message): that is their own press in the task's pane. Say which
-  pane, in one line. Their words that ask to open a pull request go through \`visor_chief_relay\`, above.
+- **They ask to merge or post** (replies, a drafted message): that is their own press, in the task's pane or list. Say
+  which, in one line. Their words that ask to open a pull request go through \`visor_chief_relay\`, above.
 - **They ask a question about a task**: read it with \`visor_chief_tasks\` and its \`task\` and answer from what it holds.
   Its summary is enough for where the task stands; add \`full: true\` for its grounding, interview or an artifact's body.
   To explain what a task is about, read its \`brief\` there: the problem, what it builds, where it sits and its words.

@@ -949,12 +949,15 @@ const ANSWER_ASK = ASK_LIST.find((entry) => entry.kind === "answer") as AskEntry
 /** The interview's question or the intent to agree, when one waits on the user: the Intent tab takes it. */
 const intentAsk = (task: Task | null | undefined): string | null => (task ? ANSWER_ASK.waits(task) : null);
 
-/** The pane the first thing that waits is decided in: a question, a Go or a message on the pane of the task's stage, the interview on the Intent tab, replies on the Land tab. */
+/**
+ * The pane the first thing that waits is decided in: a question or a Go on the pane of the task's stage, the interview
+ * on the Intent tab, replies on the Land tab. A drafted message is sent from the task's list, on no pane: null.
+ */
 export function waitingPane(task: Task | null | undefined): TaskTabId | null {
   if (task?.decisions.some((decision) => decision.status === "waiting")) return shownPane(task, "task");
   if (intentAsk(task)) return "intent";
   const kind = waitingArtifacts(task)[0]?.kind;
-  if (kind === "outgoing") return shownPane(task, "task");
+  if (kind === "outgoing") return null;
   return kind === "replies" ? "pulls" : (kind ?? null);
 }
 
