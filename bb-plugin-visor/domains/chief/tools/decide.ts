@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { taskRef } from "./tasks.js";
 import { CHIEF_CHANGED, itemKey, line, type Task } from "../../../model/index.js";
-import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, workIsUsers } from "../../../read/asks.js";
+import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, planIsUsers, workIsUsers } from "../../../read/asks.js";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { chiefRunStopped, landingStopped, SETUP_REFUSAL } from "../../../read/move.js";
 import { chiefMayNot } from "../../../read/chief.js";
@@ -53,6 +53,8 @@ export function registerDecide(kit: ChiefToolKit): void {
     if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a plan or a report is theirs. Bring it with visor_chief_bring.");
     const left = item.kind === "built" && task.built ? builtIsUsers(task.built.body) : null;
     if (left) return refuse(`${left} Bring it with visor_chief_bring.`);
+    const settings = item.kind === "plan" && verdict === "approve" && task.plan ? planIsUsers(task.plan.body) : null;
+    if (settings) return refuse(`The plan is the user's: ${settings}. Bring it with visor_chief_bring.`);
     if (theirs(item.key)) return refuse(THEIRS);
     if (verdict === "answer") return refuse(`A ${item.kind} takes approve or send-back.`);
     if (verdict === "send-back" && !note) return refuse("To send it back, note says what to change.");

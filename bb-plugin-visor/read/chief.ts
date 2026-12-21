@@ -1,7 +1,7 @@
 // What the chief may do with a task that waits on a decision: press its move,
 // decide it in the user's place, or bring it to the user.
 import type { Decision, Task } from "../model/index.js";
-import { automaticTakes, builtIsUsers, workIsUsers, type AskKind } from "./asks.js";
+import { automaticTakes, builtIsUsers, planIsUsers, workIsUsers, type AskKind } from "./asks.js";
 import { chiefRunStopped, itemOf, landingStopped, type Move, type WaitingItem } from "./move.js";
 
 /**
@@ -68,5 +68,7 @@ export function chiefMay(task: Task | null | undefined, move: Move, automatic = 
   }
   // A report that leaves a real-system change not made is the user's under Automatic too.
   if (item.kind === "built" && task.built && builtIsUsers(task.built.body)) return "bring";
+  // So is a plan that changes a settings profile or the policy file.
+  if (item.kind === "plan" && task.plan && planIsUsers(task.plan.body)) return "bring";
   return mayDecide && kind !== null && automaticTakes(kind) ? "decide" : "bring";
 }

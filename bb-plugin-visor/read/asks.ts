@@ -119,7 +119,7 @@ export const ASK_LIST: readonly AskEntry[] = [
   {
     kind: "plan",
     automatic: true,
-    // A heavy plan, or a plan that holds a decision of the user's: planWaits says which.
+    // A heavy plan, a plan that holds a decision of the user's, or one that changes a settings file: planWaits says which.
     is: "a heavy plan",
     pane: "plan",
     // Approve takes a second press on a heavy plan, or one a revert does not undo (planConfirm).
@@ -236,16 +236,45 @@ function takenIn(current: PlanArtifact | null, decision: Plan["decisions"][numbe
 
 /**
  * Why a plan waits on the user, or null when it proceeds. The agreed intent
- * replaces the plan's approval: only a heavy plan, or a decision in it the
- * user did not take yet, is theirs.
+ * replaces the plan's approval: only a heavy plan, a decision in it the user
+ * did not take yet, or a settings file it newly changes (planIsUsers) is theirs.
  */
 export function planWaits(current: PlanArtifact | null, next: Plan, level: TierLevel): string | null {
   if (level === "heavy") return "the task is heavy, and a heavy plan waits for approval";
   // A plan the user sent back is theirs to see again.
   if (current?.status === "sent-back") return "the user sent the last plan back";
+  const settings = planIsUsers(next, current?.status === "approved" ? current.body : null);
+  if (settings) return settings;
   // A decision is the user's taken one only when its question and the option they chose are both still there.
   const untaken = next.decisions.find((decision) => takenIn(current, decision) === null);
   return untaken ? `it holds a decision the user did not take: ${untaken.question}` : null;
+}
+
+/**
+ * The files that set how a project lands, what checks it and what the guards let through: the visor plugin's settings
+ * profiles, a private layer's profile, and the policy file. Ending a step's path is enough, as a linked repo's path
+ * starts with its name.
+ */
+const USERS_SETTINGS = [
+  "settings/default.json",
+  "settings/local.json",
+  "layer/profile.json",
+  "bb-layer/profile.json",
+  "layer/policy.json",
+  "bb-layer/policy.json",
+  "bb-policy.json",
+] as const;
+
+/**
+ * Why a plan is the user's to approve, Automatic or not, or null: a step changes a file of USERS_SETTINGS that the
+ * plan approved before it did not already change.
+ */
+export function planIsUsers(plan: Pick<Plan, "steps">, approved: Pick<Plan, "steps"> | null = null): string | null {
+  const held = new Set(approved?.steps.flatMap((step) => step.files) ?? []);
+  const file = plan.steps
+    .flatMap((step) => step.files)
+    .find((path) => !held.has(path) && USERS_SETTINGS.some((name) => path === name || path.endsWith(`/${name}`)));
+  return file ? `it changes ${file}, which sets how a project lands and checks or what the guards let through, and only the user approves that` : null;
 }
 
 /** The user's choices carried to a revised plan, by the question and the label they chose. */

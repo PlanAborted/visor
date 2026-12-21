@@ -144,8 +144,9 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    folder, set only on your word, runs neither (`domains/build/index.ts#repoChecks`): its land command and its sessions get
    `BB_CRUNCH=1` (`model/host-contract.ts#CRUNCH_ENV`), so its own commit gate and recheck can skip too, and its
    main check still runs on each new main commit. The chief's row and `visor_chief_tasks` name each folder in it (`domains/settings/index.ts#crunchFolders`). A task above light builds only on a plan proposed at
-   its tier (`read/tier.ts#planCovers`). The plan waits for you only when it is heavy or holds a
-   decision of yours (`read/asks.ts#planWaits`). A light plan draws a C4 view of the parts it changes, and a medium or heavy plan every view its report draws (`read/plan.ts#planViewsRefusal`). When a plan renames what you or an agent see, one
+   its tier (`read/tier.ts#planCovers`). The plan waits for you only when it is heavy, holds a
+   decision of yours, or changes a settings profile or the policy file, which the chief cannot approve for you
+   (`read/asks.ts#planWaits`). A light plan draws a C4 view of the parts it changes, and a medium or heavy plan every view its report draws (`read/plan.ts#planViewsRefusal`). When a plan renames what you or an agent see, one
    step names every file of the task's repos that holds the old name, or the plan keeps the
    file with why (`read/plan.ts#sweepRefusal`). Each change the work makes to what a real system
    holds (a budget, a transfer, a ticket, a deploy) is in the plan's `realSystems`, with the step that proposes

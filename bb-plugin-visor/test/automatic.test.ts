@@ -127,6 +127,24 @@ test("under Automatic the chief's plan approval carries its choices and is recor
   ]);
 });
 
+test("under Automatic a plan that changes a project's settings or the policy is the user's, and one that changes neither stays the chief's", async (t) => {
+  for (const [files, chiefs] of [
+    [["settings/local.json"], false],
+    [[".config/bb-layer/policy.json"], false],
+    [["bb-plugin-visor/domains/plan/index.ts"], true],
+  ] as const) {
+    const body = { ...PLAN, decisions: [], steps: [{ title: "Add the list", owner: "claude", files: [...files] }] };
+    const { harness, decide, taskNow, automatic } = await host(t, taskSchema.parse({ plan: { kind: "plan", version: 1, status: "waiting", body }, tier: { level: "medium", why: "two repos" } }));
+    await automatic(true);
+    const row = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as { tasks: { may: string | null }[] };
+    assert.equal(row.tasks[0]?.may, chiefs ? "decide" : "bring", files[0]);
+    const result = await decide({ decision: "approve" });
+    if (!chiefs) assert.match(JSON.stringify(result), new RegExp(`The plan is the user's: it changes ${files[0]}`), files[0]);
+    assert.equal((await taskNow()).plan?.status, chiefs ? "approved" : "waiting", files[0]);
+    await harness.dispose();
+  }
+});
+
 test("under Automatic the chief's interview answer and its yes to the intent are recorded as its own", async (t) => {
   const branch = { id: "format", title: "Format", question: "Which format?", why: "It sets the file.", take: "CSV.", at: 1, takeAt: 1 };
   const { decide, taskNow, records, automatic, toTask } = await host(t, taskSchema.parse({ interview: { ask: "Add an export", branches: [branch], changedAt: 1 } }));
