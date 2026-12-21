@@ -133,6 +133,10 @@ export interface ChiefDeps {
   startedAs(threadId: string, run: SessionRun | undefined): Promise<void>;
   /** Start a task under the chief, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
+  /** Why a Slack message cannot go to a task, or null (the slack domain). */
+  slackUnroutable(message: string): Promise<string | null>;
+  /** Route a Slack message to a task, giving back the line that says so; throws why it cannot (the slack domain). */
+  routeSlack(message: string, threadId: string): Promise<string>;
   /** What the chief brought to the user: it may notify them now. */
   brought?(threadId: string): void;
   /** What the plugin already sent each session on with: the chief's pane shows it. */

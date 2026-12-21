@@ -1,7 +1,7 @@
 // The chief's visor_chief_start: a task the user asked for, or a fault in the setup under Automatic.
 import { basename } from "node:path";
 import { z } from "zod";
-import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
+import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
@@ -86,6 +86,7 @@ export function registerStart(kit: ChiefToolKit): void {
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
+      " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
     parameters: z.object({
@@ -101,6 +102,7 @@ export function registerStart(kit: ChiefToolKit): void {
       otherCause: line.nullable().default(null),
       quick: z.boolean().default(false),
       unblocks: z.array(z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.")).default([]),
+      slack: z.array(z.string().regex(SLACK_KEY, SLACK_KEY_RULE)).default([]),
       model: z.string().trim().min(1).optional(),
       reasoningLevel: z.string().trim().min(1).optional(),
       show: z.string().regex(/^\d+$/, "A show's id is its number, as its detail names it.").optional(),
@@ -109,7 +111,7 @@ export function registerStart(kit: ChiefToolKit): void {
         .strict()
         .optional(),
     }),
-    async execute({ project, title, ask: asked, kind, quote, goal, otherCause, quick, unblocks, model, reasoningLevel, show, newRepo }, { threadId }) {
+    async execute({ project, title, ask: asked, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo }, { threadId }) {
       const denied = notChief(threadId);
       if (denied) return denied;
       if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
@@ -166,6 +168,10 @@ export function registerStart(kit: ChiefToolKit): void {
       if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
       for (const stuck of unblocks) {
         if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
+      }
+      for (const message of slack) {
+        const refused = await deps.slackUnroutable(message);
+        if (refused) return refuse(refused);
       }
       const folders = newRepo ? [newRepo.path] : (found?.sources ?? []).flatMap((source) => ("path" in source ? [source.path] : []));
       for (const path of folders) {
@@ -246,6 +252,11 @@ export function registerStart(kit: ChiefToolKit): void {
             },
           )
         : "";
+      // The task exists by now: a message that cannot be routed is said, never a failed start.
+      const unrouted: string[] = [];
+      for (const message of slack) {
+        await deps.routeSlack(message, childId).catch((cause: unknown) => unrouted.push(` Slack message ${message} is not routed to it (${messageOf(cause)}): route it with visor_chief_slack_route.`));
+      }
       await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
       // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
       // The new task has no key yet: its visor_begin names this wait again.
@@ -254,7 +265,8 @@ export function registerStart(kit: ChiefToolKit): void {
       // A limit no open task owns gets the new task as its owner.
       if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
       const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
-      return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied} You are woken when it needs you.${unrecorded}`;
+      const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
+      return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
     },
   });
 }

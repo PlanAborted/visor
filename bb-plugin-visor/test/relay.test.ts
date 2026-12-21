@@ -66,6 +66,8 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     bb,
     stopLanding: async () => {},
     coverCards: async () => {},
+    slackUnroutable: async () => null,
+    routeSlack: async () => "",
     cardsBehind: async () => [],
     notice: noticeVia(bb),
     records: { all: async () => records, change: async () => records[0] } as unknown as Records,
