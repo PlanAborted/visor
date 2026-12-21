@@ -1,12 +1,12 @@
 // A message to Slack in the user's name. The session drafts it (visor_propose_message); it waits in the task's Messages
-// tab, On you and the pane of the task's stage, where the user edits it, and the user writes their own on the Messages
+// tab, On you and the task's list, under the stage in hand (read/workflow.ts's messageStage), where the user edits it, and the user writes their own on the Messages
 // page or tab; a draft goes out only on the user's two presses (outgoing_decide), one they type on their press of Send (outgoing_write, slack_write). It goes into a conversation the task holds, or as a new DM to a colleague of the
 // workspace, opened only when it is sent; the pane names where it goes from the plugin's record or from Slack, and the
 // thread it starts or answers is followed: its replies come back to the task.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { DraftTool, messageOf, refuse, unvoiced, VOICE_FIRST, waiting, WRITING_RULES, type Kernel } from "../../kernel/index.js";
+import { DraftTool, messageOf, refuse, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
-import { homeOf, TASK_PANES } from "../../read/move.js";
+import { messageStage } from "../../read/workflow.js";
 import { DIRECT_KINDS, lastLine, placeLabel, placeRefusal, slackTime, YOU } from "../../read/slack.js";
 import { asksSomething, triedRefusal } from "../../read/tried.js";
 import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
@@ -64,6 +64,12 @@ const parsed = (message: Outgoing): Outgoing => {
   return checked.data;
 };
 
+/** Where the task's list holds a drafted message, for the session: under the stage in hand, as the list draws it. */
+function messagePlace(task: Task): string {
+  const stage = messageStage(task);
+  return stage ? `the task's list, under its ${stage} stage, with its Send press` : "the task's list, with its Send press";
+}
+
 export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
   /**
    * A message with where it goes, named from the plugin's own record: a conversation the task holds, or a new DM with
@@ -103,7 +109,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
 
   bb.agents.registerTool({
     name: DraftTool.Message,
-    description: `Draft a message to Slack in the user's name, in the task's Messages tab, in the conversation it answers. The user edits it or not and sends it with two presses; you never send. It goes into a conversation of a Slack thread this task holds (visor_show's fromSlack), or as a new DM to a colleague, and the pane names where it goes. ${VOICE_FIRST} Write in Slack's formatting, with @mentions as <@USER_ID>.\n\n${WRITING_RULES}\n- channel: the channel id, as in fromSlack's thread (C123:1700000000.000100 is channel C123); null for a new DM.\n- thread: the thread's root ts to reply in it, or null for a new message.\n- person: the colleague's Slack user id for a new DM (U0123ABCD), from the user's words or a thread; null otherwise.\n- text: the message, exactly as it goes out.\n- tried and whyNot: on a message that asks something, what you tried to settle it yourself and why that cannot, or why it asks no fact (read/tried.ts).`,
+    description: `Draft a message to Slack in the user's name, in the task's Messages tab, in the conversation it answers. The user edits it or not and sends it with two presses; you never send. It goes into a conversation of a Slack thread this task holds (visor_show's fromSlack), or as a new DM to a colleague, and the task's list shows it, with where it goes, under the stage in hand. ${VOICE_FIRST} Write in Slack's formatting, with @mentions as <@USER_ID>.\n\n${WRITING_RULES}\n- channel: the channel id, as in fromSlack's thread (C123:1700000000.000100 is channel C123); null for a new DM.\n- thread: the thread's root ts to reply in it, or null for a new message.\n- person: the colleague's Slack user id for a new DM (U0123ABCD), from the user's words or a thread; null otherwise.\n- text: the message, exactly as it goes out.\n- tried and whyNot: on a message that asks something, what you tried to settle it yourself and why that cannot, or why it asks no fact (read/tried.ts).`,
     presentation: { label: { pending: "Drafting the message", completed: "Drafted the message" } },
     parameters: draftSchema,
     async execute(draft, { threadId }) {
@@ -125,7 +131,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null },
         messageTexts: [...current.messageTexts, message.text],
       }));
-      return waiting("The message", TASK_PANES[homeOf(task)], version);
+      return waitingIn("The message", messagePlace(task), version);
     },
   });
 

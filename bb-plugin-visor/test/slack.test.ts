@@ -15,6 +15,8 @@ import { HOST_TIMEOUT, sleepAware } from "../model/sleep.js";
 import { socketServer, type TestSocket } from "./support/socket.js";
 import { NOTICE_LABEL, type Row } from "../kernel/said.js";
 import { toolRow, VOICED } from "./support/voice.js";
+import { seedTask } from "./support/seeds.js";
+import { MESSAGE_KEY, workflowOf } from "../read/workflow.js";
 
 const ME = "U_ME";
 const reader = (more: Partial<Reader> = {}): Reader => ({ user: ME, groups: ["S_DEVS"], mute: [], wroteIn: new Set(), followed: new Set(), ...more });
@@ -1072,7 +1074,7 @@ test("a session drafts a message only into a conversation the task holds, and ne
   assert.equal(tasks.thr_a!.outgoing, null);
   const outgoing = () => tasks.thr_a!.outgoing as Task["outgoing"];
   const drafted = await fake.callAgentTool("visor_propose_message", DRAFT, { threadId: "thr_a" } as never);
-  assert.match(String(drafted), /The message v1 is in the Build tab, waiting for the user's decision/);
+  assert.match(String(drafted), /The message v1 is in the task.s list, under its Intent stage, with its Send press, waiting for the user.s decision/);
   assert.equal(outgoing()?.status, "waiting");
   // The task keeps the text it proposed, so a report can name the draft (read/proposed.ts).
   assert.deepEqual(tasks.thr_a!.messageTexts, [DRAFT.text]);
@@ -1089,6 +1091,28 @@ test("a drafted message that asks something is refused with nothing tried, and t
   assert.match(String(await fake.callAgentTool("visor_propose_message", { ...DRAFT, text: "Can you review it today?", whyNot: "It asks for their review, no fact." }, { threadId: "thr_a" } as never)), /The message v2 is in the Build tab/);
 });
 
+test("the drafted message's place in the tool's text is where the task's list holds it, on every kind of task", async (t) => {
+  // Each gallery seed's task, with the Slack thread REACHED holds and no message yet: the session drafts one.
+  const kinds = { plan: "x-message-plan", building: "message", built: "x-message-built", answer: "x-message-answer", mechanic: "x-message-mechanic" };
+  const tasks = Object.fromEntries(Object.entries(kinds).map(([id, seed]) => [`thr_${id}`, { ...seedTask(seed), slack: REACHED.slack, outgoing: null }]));
+  const { harness: fake, tasks: held } = await slackOf(t, { url: "ws://unused", tasks });
+  const placed: Record<string, string> = {};
+  for (const id of Object.keys(kinds)) {
+    const said = String(await fake.callAgentTool("visor_propose_message", DRAFT, { threadId: `thr_${id}` } as never));
+    const rows = workflowOf(held[`thr_${id}`] as Task, { working: false, pending: false });
+    const holder = rows.find((row) => row.key === MESSAGE_KEY || row.rows?.some((each) => each.key === MESSAGE_KEY))!;
+    placed[id] = holder.key === MESSAGE_KEY ? "the task's list, with its Send press" : `the task's list, under its ${holder.title} stage, with its Send press`;
+    assert.ok(said.includes(`The message v1 is in ${placed[id]}, waiting for the user's decision`), `${id}: ${said}`);
+  }
+  assert.deepEqual(placed, {
+    plan: "the task's list, under its Build stage, with its Send press",
+    building: "the task's list, under its Build stage, with its Send press",
+    built: "the task's list, under its Evaluate stage, with its Send press",
+    answer: "the task's list, under its Answer stage, with its Send press",
+    mechanic: "the task's list, with its Send press",
+  });
+});
+
 test("a session drafts a message only after draft-copy ran for it, once per draft", async (t) => {
   const timeline: Row[] = [];
   const { harness: fake, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: REACHED }, timeline });
@@ -1099,13 +1123,13 @@ test("a session drafts a message only after draft-copy ran for it, once per draf
   assert.match(await propose(), /Write this draft with the draft-copy skill first/);
   assert.equal(tasks.thr_a!.outgoing, null);
   timeline.push(VOICED);
-  assert.match(await propose(), /The message v1 is in the Build tab/);
+  assert.match(await propose(), /The message v1 is in the task.s list/);
   // bb draws the accepted call as a completed row: the next draft needs draft-copy again.
   timeline.push(toolRow("bb:visor_propose_message", DRAFT));
   assert.match(await propose(), /draft-copy skill has not run since the last draft in the user's name/);
   // A refused call is an error row, so it never stands for a draft.
   timeline.push(toolRow("bb:visor_propose_message", DRAFT, "error"), { kind: "conversation", role: "user", initiator: "user", text: "/draft-copy en français stp" });
-  assert.match(await propose(), /The message v2 is in the Build tab/);
+  assert.match(await propose(), /The message v2 is in the task.s list/);
   // One run stands for one draft, whichever tool took it: a Go's posted words used it up.
   timeline.push(toolRow("bb:visor_propose_message", DRAFT), VOICED, toolRow("bb:visor_go", { text: "Bloqué." }));
   assert.match(await propose(), /draft-copy skill has not run since the last draft in the user's name/);
@@ -1216,7 +1240,7 @@ test("a new DM to any colleague opens on the host, is named from Slack, and only
 test("a session drafts a new DM at any stage, named as Slack does with its handle, and the DM opens only on the user's send", async (t) => {
   const { harness: fake, tasks, opened, posts, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: {} } });
   const drafted = await fake.callAgentTool("visor_propose_message", { channel: null, thread: null, person: "U0SAM", text: "Can you check the API key?", whyNot: "It asks Sam to act, no fact." }, { threadId: "thr_a" } as never);
-  assert.match(String(drafted), /in the Intent tab/);
+  assert.match(String(drafted), /in the task.s list, under its Intent stage/);
   assert.equal(tasks.thr_a!.outgoing?.body.to, "a new DM with Sam T (@sam, Samuel T, not in the people list)");
   assert.deepEqual(opened, [], "a draft opens no DM");
   await assert.rejects(fake.callAgentTool("visor_propose_message", { channel: "C1", thread: null, person: "U0SAM", text: "x" }, { threadId: "thr_a" } as never), /one of the two/);
