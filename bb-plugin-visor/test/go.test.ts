@@ -10,7 +10,7 @@ import { call, refusal } from "./support/tools.js";
 import { BRIEFED, domainHost } from "./support/domain.js";
 import type { Row } from "../kernel/said.js";
 import { toolRow, VOICED } from "./support/voice.js";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,9 +19,14 @@ import { fileURLToPath } from "node:url";
 // no AWS login, so the laptop's own logins decide nothing.
 const home = mkdtempSync(join(tmpdir(), "go-home-"));
 process.env.HOME = home;
-const { gateHolds } = await import("../host/gate.js");
+const { gateClass, gateHolds } = await import("../host/gate.js");
 const hook = fileURLToPath(new URL("../../claude/guards/hooks/gate-real-systems.sh", import.meta.url));
 const holds = (threadId: string, command: string, folder: string) => gateHolds({ threadId, command, folder, hook });
+/** What the hook says the laptop lacks for a card's command, asked as the plugin asks it at a press. */
+const unready = async (threadId: string, command: string) => {
+  const { kind, what } = await gateClass({ threadId, command, folder: "/", hook });
+  return kind === "state" ? what : null;
+};
 /** The work accounts a policy file names: writes on example-org, or under /Users/me/code/work, run as work-login. */
 const workAccounts = async () => [{ org: "example-org", login: "work-login", folder: "/Users/me/code/work" }];
 
@@ -35,11 +40,11 @@ const ON_CARD = `cd '/repo/it'\\''s here' || exit 1\n${COMMAND}`;
 type Created = { scope: unknown; start: unknown; title: string };
 
 /** The decisions domain on its own test host, its rpc and commands served, and a briefed task in TASK. */
-async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1], gateHolds = holds) {
+async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1], gateHolds = holds, gateUnready = unready) {
   const host = domainHost(t, options);
   const { bb, kernel, store } = host;
   const { said, outward, notice } = kernel;
-  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, workAccounts });
+  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, gateUnready, workAccounts });
   host.serve({ handlers: decisions.handlers, commands: decisions.commands });
   await host.seedTask(TASK, { brief: BRIEFED });
   return host;
@@ -311,6 +316,30 @@ test("a command that does not start fails the press, and the card stays waiting"
   assert.equal(after?.status, "waiting");
   assert.equal(after?.answeredBy, null);
   assert.ok(!sent.some((text) => text.includes("My answer")), "the session hears no answer");
+});
+
+test("a Go of a 1Password command says to press at the Mac, and a press with the app closed is refused with the fix before any terminal", async (t) => {
+  // A stand-in pgrep finds no 1Password app, so the real-system hook names it as what the laptop lacks.
+  const bin = mkdtempSync(join(tmpdir(), "go-bin-"));
+  writeFileSync(join(bin, "pgrep"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => void (process.env.PATH = path));
+  const created: Created[] = [];
+  const { harness } = await goHost(t, {
+    sdk: {
+      threads: { get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, archivedAt: null }), update: async () => ({}), list: async () => [], send: async () => ({}) },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
+      terminals: { create: async (args: Created) => (created.push(args), { id: "term_go00000001" }), list: async () => ({ sessions: [] }) },
+    } as never,
+  });
+  await call(harness, "visor_go", { command: "npx varlock run -- node seed.js", folder: FOLDER, why: "Seed staging." }, { threadId: TASK });
+  const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
+  const card = (await taskNow()).decisions[0]!;
+  assert.match(card.options[0]!.effect, /Press Go at the Mac: 1Password asks to approve there\.$/);
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /Go did not run: the 1Password app is not running\. Fix: open 1Password at the Mac, then press Go again\.$/);
+  assert.deepEqual(created, [], "no terminal opens");
+  assert.equal((await taskNow()).decisions[0]?.status, "waiting");
 });
 
 test("two presses at once run the command once", async (t) => {

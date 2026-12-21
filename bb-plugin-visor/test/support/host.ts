@@ -55,6 +55,8 @@ export function workHost(t: TestContext, options: CreateFakePluginHostOptions = 
       if (call.method === "watchContext") return { unwatched: [] };
       // Each Go card these tests ask is for a command the real-system hook holds: go.test.ts asks the hook itself.
       if (call.method === "gateHolds") return { held: true };
+      // The laptop is ready for each Go a press runs here: go.test.ts asks the hook itself with 1Password closed.
+      if (call.method === "gateClass") return { kind: "asked", what: "" };
       // No policy file names a work account: go.test.ts asks with its own.
       if (call.method === "workAccounts") return { accounts: [] };
       // A test with no stub of its own starts its tasks in a git project: answer.test.ts reads the other folders.

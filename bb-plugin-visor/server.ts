@@ -14,7 +14,7 @@ import { createContext } from "./domains/context/index.js";
 import { createSettings } from "./domains/settings/index.js";
 import { createRepos } from "./domains/repos/index.js";
 import { createTickets } from "./domains/tickets/index.js";
-import { accountsOf, createDecisions, gateHeld } from "./domains/decisions/index.js";
+import { accountsOf, createDecisions, gateHeld, gateUnreadyOn } from "./domains/decisions/index.js";
 import { createTasks, SESSION_INSTRUCTIONS } from "./domains/tasks/index.js";
 import { createIntent } from "./domains/intent/index.js";
 import { createPlan } from "./domains/plan/index.js";
@@ -140,7 +140,7 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const { refreshTickets, moveTickets, afterMerge, statusesToMoveTo } = tickets;
   // The questions put to the user, their answers, a Go's command, and the decision record (domains/decisions/).
-  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), workAccounts: accountsOf(bb, host) });
+  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host) });
   const { records, remember } = decisions;
   // An act the user's typed words asked for, run with no press and read back (domains/acts/).
   const acts = createActs(bb, { outward, readTask, ...onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook) });

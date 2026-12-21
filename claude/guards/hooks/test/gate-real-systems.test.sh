@@ -51,7 +51,10 @@ case "$2" in
     *) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$stub/bb" "$stub/gh"
+# A stand-in 1Password: the app runs unless op-closed exists, and the CLI reaches it unless op-unreachable exists.
+printf '#!/bin/sh\n[ "$*" = "-x 1Password" ] && ! [ -e %s/op-closed ]\n' "$stub" > "$stub/pgrep"
+printf '#!/bin/sh\n[ "$*" = "account list" ] && ! [ -e %s/op-unreachable ]\n' "$stub" > "$stub/op"
+chmod +x "$stub/bb" "$stub/gh" "$stub/pgrep" "$stub/op"
 export PATH="$stub:$PATH"
 # A home of its own: the SSO check reads ~/.aws, and the laptop's logins must not decide a test.
 export HOME="$stub/home"
@@ -452,6 +455,21 @@ rm "$HOME/.aws/sso/cache/"*
 
 # A varlock run loads an environment this hook cannot read: it waits for the Go.
 says 'waits for the user.s yes: varlock run' 'npx varlock run -- npx ts-node src/x.ts'
+# With the 1Password app closed, or its CLI unable to reach it, a varlock run or an op write is refused first, naming the
+# fix; an op read and help still pass, and --asked gives the state to the runner of a Go.
+touch "$stub/op-closed"
+for c in 'npx varlock run -- npx ts-node src/x.ts' 'op item delete abc' 'op run -- node x.js'; do
+    says 'cannot work yet: the 1Password app is not running. Fix: open 1Password at the Mac' "$c"
+done
+for c in 'op read op://vault/item/field' 'varlock load' 'op --help'; do
+    expect pass "$c"
+done
+asked=$(jq -n '{tool_name: "Bash", tool_input: {command: "varlock run -- node x.js"}, cwd: ""}' | "$hook" --asked)
+[[ "$asked" == "state:the 1Password app is not running. Fix: open 1Password at the Mac" ]] && echo "ok    --asked names the closed 1Password app" || { echo "FAIL  --asked on a closed 1Password app printed: $asked"; failed=1; }
+rm "$stub/op-closed"
+touch "$stub/op-unreachable"
+says 'the 1Password CLI cannot reach the 1Password app. Fix: quit and open 1Password at the Mac' 'varlock run -- node x.js'
+rm "$stub/op-unreachable"
 
 # With no policy file no standing yes passes; a file that cannot be read, or holds another shape, refuses every command.
 mv "$HOME/.claude/bb-policy.json" "$HOME/.claude/policy.saved"
