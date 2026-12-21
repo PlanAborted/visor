@@ -1,10 +1,11 @@
 // What the pane of a task's stage draws besides its own artifact: the question or Go that waits and the move's one
-// act, on the pane that holds the task's stage now (homeOf): the intent, then the plan, then the steps. Close sits at the foot of
+// act, on the pane that holds the task's stage now (homeOf): the intent, then the plan, then the steps. A drafted
+// message is sent from the task's list (ListTab.tsx), never here. Close sits at the foot of
 // the task's list (ListTab.tsx), with Defer beside it until the task is deferred.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
-import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
+import { hasLanded, isDeferredHold, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
 import { useTaskClosed } from "./data";
 import { ClosedLine } from "./frame";
@@ -15,7 +16,6 @@ import type { Ask } from "./Pane";
 import { useShownMove } from "./chief";
 import { DecisionBody, MoveAction } from "./TaskMove";
 import { CloseNotice, useClose } from "./TaskClose";
-import { SendCard } from "./Messages";
 
 export interface StageParts {
   /** The first question or Go that waits, one at a time. */
@@ -38,14 +38,8 @@ export function useStageParts(threadId: string, task: Task | null | undefined, p
   const asks: Ask[] = decision
     ? [{ key: decision.id, question: decision.question, plain: decision.plain, children: <DecisionBody key={decision.id} threadId={threadId} decision={decision} grounding={task.grounding} more={shown.more} /> }]
     : [];
-  // A drafted message waits on the pane of the task's stage, with the message itself over its press.
-  const sending = !closed && task.outgoing?.status === "waiting" && homeOf(task) === pane;
-  const final = sending
-    ? { question: "Send this message?", action: <SendCard threadId={threadId} artifact={task.outgoing!} /> }
-    : shown.act
-      ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> }
-      : null;
-  return { asks, final, attention: shown.attention || sending };
+  const final = shown.act ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> } : null;
+  return { asks, final, attention: shown.attention };
 }
 
 /** Close at the foot of the task's list, or the line that says the task is closed. */

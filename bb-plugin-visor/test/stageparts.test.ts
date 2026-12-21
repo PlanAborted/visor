@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
 import type { Move } from "../read/move.js";
+import { SEND_MOVE } from "../read/asks.js";
 import { stageShownOf } from "../read/stage.js";
 
 const plan = { kind: "plan", version: 1, status: "approved", body: { intent: "x", changesData: false, renames: [], realSystems: [], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "x", reach: "x" } } };
@@ -42,4 +43,10 @@ test("a closed task's pane draws no question, Go or act: bb refuses every answer
   const asked = taskSchema.parse({ plan, steps: [step("doing")], decisions: [go] });
   assert.deepEqual(stageShownOf(asked, move("task", "decide"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
   assert.deepEqual(stageShownOf(buildStage, move("task", "do"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
+});
+
+test("a drafted message draws nothing on the stage's pane: the task's list sends it", () => {
+  const drafted = taskSchema.parse({ plan, steps: [step("doing")], outgoing: { kind: "outgoing", version: 1, status: "waiting", note: null, body: { channel: "C1", thread: "1.0", to: "the thread", text: "Hi" } } });
+  const shown = stageShownOf(drafted, move("task", "decide", SEND_MOVE), "task", false, false);
+  assert.deepEqual([shown.act, shown.attention], [false, false]);
 });
