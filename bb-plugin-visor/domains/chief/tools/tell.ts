@@ -4,7 +4,7 @@ import { code, messageOf, reachedWith, refuse, RETRY_MS, type Notice } from "../
 import type { Task } from "../../../model/index.js";
 import { automaticOf } from "../state.js";
 import { isDeferredHold } from "../../../read/move.js";
-import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, NOT_SAID, quoteSchema, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
 
 /** A steer that promises the session a word later: nothing keeps such a promise, so the session stalls. */
 const PROMISE_TO_TELL = /\b(you('ll| will)? be (told|notified)|you are told|you('ll| will) hear|I('ll| will) (tell you|let you know|ping you|get back to you))\b/i;
@@ -12,7 +12,7 @@ const PROMISE_TO_TELL = /\b(you('ll| will)? be (told|notified)|you are told|you(
 const NOT_DELIVERED = "A message did not reach its session";
 
 export function registerTell(kit: ChiefToolKit): void {
-  const { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, readGoal } = kit;
+  const { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, readGoal, citedRule } = kit;
   const { bb } = deps;
   const { hold } = store;
   /** Each task's messages still on their way: one waits for the one before it, so a session gets them in order. */
@@ -61,15 +61,17 @@ export function registerTell(kit: ChiefToolKit): void {
     description:
       "Send a message to a task's session, or the same message to each task of a list, at any time, while it works or while it waits: the user's own words as quote (exactly as they wrote them, to you or to a session that passed them on to you; it is checked), your own steering as steer, or both. A working session gets it in its running turn. It answers no question, plan or report that waits on the user: approve, send back, answer and accept go through visor_chief_relay, visor_chief_decide or visor_chief_bring. The user's word that a step waits on goes through it. A held task takes the user's words alone, or your steer when you took the hold under Automatic, which resumes it. Only a thread that is your child: a task of a list that cannot be told is named in the answer, and the others are told. It returns at once and the message goes out in the background, tried again when bb fails: once it arrives, the task's record keeps it (visor_show and visor_chief_tasks show it), and a notice tells you when it cannot get through. Do not check it or send it again. A steer names its goal: " +
       GOAL_DESCRIPTION +
-      " The user's words alone need none.",
+      " The user's words alone need none. " +
+      RULE_DESCRIPTION,
     presentation: { label: { pending: "Telling a session", completed: "Told a session" } },
     parameters: z.object({
       task: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
       quote: quoteSchema.nullable().default(null),
       steer: z.string().trim().min(1).nullable().default(null),
       goal: goalNamedSchema.nullable().default(null),
+      rule: ruleSchema.nullable().default(null),
     }),
-    async execute({ task, quote, steer: given, goal }, { threadId }) {
+    async execute({ task, quote, steer: given, goal, rule }, { threadId }) {
       const denied = notChief(threadId);
       if (denied) return denied;
       if (!quote && !given) return refuse("Give the user's words as quote, your own as steer, or both.");
@@ -79,8 +81,11 @@ export function registerTell(kit: ChiefToolKit): void {
       }
       const served = given && goal ? await readGoal(goal) : null;
       if (typeof served === "string") return refuse(served);
-      // The steer the session gets and the record keeps names the goal it serves.
-      const steer = given && served ? `${given} (Goal: ${served.label}.)` : null;
+      // The user's quoted words beside a steer back what it says they said: only a steer alone must cite a rule.
+      const cited = given && (rule || !quote) ? await citedRule(given, rule) : { line: null };
+      if (typeof cited === "string") return refuse(cited);
+      // The steer the session gets and the record keeps names the goal it serves, and the rule it cites.
+      const steer = given && served ? `${given}${cited.line ? ` (${cited.line})` : ""} (Goal: ${served.label}.)` : null;
       if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
       const at = Date.now();
       const said = [

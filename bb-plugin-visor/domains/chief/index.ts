@@ -119,6 +119,8 @@ export interface ChiefDeps {
   showStarted(threadId: string, showId: string, taskId: string): Promise<void>;
   /** Where a task starts in a project, or why it cannot (the sessions domain). */
   whereTaskRuns: WhereTaskRuns;
+  /** A text file of this machine, or null when it cannot be read (the host's readFiles). */
+  readFile(path: string): Promise<string | null>;
   /** Make a new repo on this machine (the host's createRepo), and name the host it lives on. */
   createRepo(repo: { path: string; origin: string | null }): Promise<{ hostId: string }>;
   /** The GitHub login a folder's work goes out as (the ghLogins setting); empty when none is set. */

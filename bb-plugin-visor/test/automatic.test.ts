@@ -112,6 +112,17 @@ test("under Automatic the chief sends a report back for a drift it rejects with 
   assert.deepEqual((await records()).map((each) => each.kind), ["built"]);
 });
 
+test("under Automatic a send-back whose note claims a rule of the user's must cite it", async (t) => {
+  const { decide, taskNow, automatic } = await host(t, taskSchema.parse({ tier: LIGHT, built: { kind: "built", version: 1, status: "waiting", body: { ...BUILT, drifts: [DRIFT] } } }));
+  await automatic(true);
+  const note = "Drop the second page: the user's rule is one page per task.";
+  assert.match(JSON.stringify(await decide({ decision: "send-back", note })), /Your words claim a rule of the user's/);
+  assert.match(JSON.stringify(await decide({ decision: "send-back", note, rule: { file: "/rules.md", text: "One page per task." } })), /cannot be read/);
+  assert.equal((await taskNow()).built?.status, "waiting");
+  ok(await decide({ decision: "send-back", note: "Drop the second page: the intent asks for one." }));
+  assert.equal((await taskNow()).built?.status, "sent-back");
+});
+
 test("under Automatic the chief's plan approval carries its choices and is recorded as its own", async (t) => {
   const { decide, taskNow, records, automatic } = await host(t, 
     taskSchema.parse({ plan: { kind: "plan", version: 1, status: "waiting", body: PLAN }, tier: { level: "medium", why: "two repos" } }),

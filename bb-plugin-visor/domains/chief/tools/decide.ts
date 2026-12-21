@@ -11,7 +11,7 @@ import { chiefMayNot } from "../../../read/chief.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf, TAKEN_BACK, type ChiefStore } from "../state.js";
 import type { ChiefDeps } from "../index.js";
-import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, type ChiefToolKit } from "./kit.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
 
 const parameters = z.object({
   task: z.string().min(1),
@@ -25,7 +25,11 @@ const parameters = z.object({
   precedent: z.string().min(1).nullable().default(null),
   reason: line,
   goal: goalNamedSchema,
+  rule: ruleSchema.nullable().default(null),
 });
+
+/** A send-back's note with the rule it cites, so the session reads where the rule is written. */
+const withRule = (note: string | null, rule: string | null) => (note && rule ? `${note} (${rule})` : note);
 
 const THEIRS = "It is in the user's queue already: brought to them, or taken back from you. It is theirs.";
 
@@ -43,7 +47,7 @@ interface Deciding {
 }
 
 export function registerDecide(kit: ChiefToolKit): void {
-  const { deps, store, notChief, readGoal } = kit;
+  const { deps, store, notChief, readGoal, citedRule } = kit;
   const { bb, records } = deps;
   const { brought, standingOrGone } = store;
 
@@ -58,11 +62,13 @@ export function registerDecide(kit: ChiefToolKit): void {
     if (theirs(item.key)) return refuse(THEIRS);
     if (verdict === "answer") return refuse(`A ${item.kind} takes approve or send-back.`);
     if (verdict === "send-back" && !note) return refuse("To send it back, note says what to change.");
+    const cited = verdict === "send-back" && note ? await citedRule(note, call.rule) : { line: null };
+    if (typeof cited === "string") return refuse(cited);
     try {
       await deps.asChief(reason, () =>
         item.kind === "plan"
-          ? deps.handlers.plan_decide({ threadId: id, version: item.version, decision: verdict, choices, note })
-          : deps.handlers.built_decide({ threadId: id, version: item.version, decision: verdict, note }),
+          ? deps.handlers.plan_decide({ threadId: id, version: item.version, decision: verdict, choices, note: withRule(note, cited.line) })
+          : deps.handlers.built_decide({ threadId: id, version: item.version, decision: verdict, note: withRule(note, cited.line) }),
       );
     } catch (cause) {
       return refuse(messageOf(cause));
@@ -190,7 +196,8 @@ export function registerDecide(kit: ChiefToolKit): void {
     description:
       "Take what waits on a task in the user's place. With their Automatic switch Off: only answer a question a revert undoes, with precedent, the id of the user's own decision in the record (visor_decisions) that answers the same question. With Automatic On: also the intent interview (answer with branch, or none for the branch it asks now, and words or null to take the session's take; approve to agree the intent written back), a question that changes no code, a plan (approve, with choices for its decisions, or send-back with note) a Built report (approve, or send-back with note naming each drift you reject; on a project that lands on main, approve lands it, and its land command may push that main), and a stopped landing (approve runs it again; it stays yours until a run you started stops, which is the user's), from the user's agreed intent and their record, precedent optional. Nothing of a task in a work folder, and a Go, an open, a post, a merge, a one-way question, a Built report that lists a real-system change not made, an answer task's answer and its switch to a change task (Build this) stay the user's: bring them. reason says in one line what in their intent or record decides it. An approve takes no note. The user sees each of these and can take it back. " +
       GOAL_DESCRIPTION +
-      " The record keeps it beside your reason.",
+      " The record keeps it beside your reason. For a send-back's note: " +
+      RULE_DESCRIPTION,
     presentation: { label: { pending: "Deciding in the user's place", completed: "Decided in the user's place" } },
     parameters,
     async execute(call, { threadId }) {
