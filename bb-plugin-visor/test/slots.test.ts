@@ -1,10 +1,10 @@
 // The heavy-suite slots through the real host and the real heavy-suite, on a cache folder of the test's own: the plugin
 // writes each task's worktree and rank where heavy-suite reads them, and visor_chief_tasks names each slot's holder and
 // waiters by task.
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { SLOTS_CHANGED, taskSchema } from "../model/index.js";
 import { SLOT_READ_MS } from "../domains/ranks/index.js";
@@ -22,6 +22,23 @@ const SESSION = "thr_session";
 const PRACTICE = "thr_practice";
 const TITLES: Record<string, string> = { [HOLDER]: "Show Built pictures", [SESSION]: "Draw the gallery by hand" };
 const HEAVY_SUITE = resolve(import.meta.dirname, "../../bin/heavy-suite");
+
+/**
+ * The test's clock, fixed at a whole second: the plugin counts each run's minutes from Date.now, so a loaded or sleeping
+ * machine that passes real minutes during the test changes none of them. A holder's since is its lock's mtime, which
+ * `hold` sets to this clock.
+ */
+function fixedNow(t: TestContext, apis: "setTimeout"[] = []): number {
+  const now = Math.floor(Date.now() / 1000);
+  t.mock.timers.enable({ apis: ["Date", ...apis], now: now * 1000 });
+  return now;
+}
+
+/** Write a slot's lock as heavy-suite does, held since `since` (epoch seconds). */
+function hold(lock: string, text: string, since: number) {
+  writeFileSync(lock, text);
+  utimesSync(lock, since, since);
+}
 
 /** A file's text, or null before it is written. */
 const readIfAny = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
@@ -42,7 +59,7 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
   // Two live processes heavy-suite reads as its own runs: one holds the slot, one waits on a ticket.
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const [holding, waiting] = [runAs(), runAs()];
   t.after(() => {
     holding.kill();
@@ -104,7 +121,7 @@ test("a task that waits for a slot reads its holder and since, and two waiters o
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const runs = [runAs(), runAs(), runAs()];
   t.after(() => {
     for (const each of runs) each.kill();
@@ -114,9 +131,9 @@ test("a task that waits for a slot reads its holder and since, and two waiters o
   });
   const [holding, waiting, other] = runs;
   const lock = join(cache, "heavy-suite.lock");
-  const now = Math.floor(Date.now() / 1000);
+  const now = fixedNow(t);
   const ticket = (run: typeof holding, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
-  writeFileSync(lock, `${holding!.pid}\t${worktrees[HOLDER]}\tbin/ui-gallery --sharp built\n`);
+  hold(lock, `${holding!.pid}\t${worktrees[HOLDER]}\tbin/ui-gallery --sharp built\n`, now);
   // One waiter, for a minute: no queue yet.
   writeFileSync(ticket(waiting, now - 60), `${worktrees[WAITER]}\tbin/ui-gallery --fast\n`);
 
@@ -165,7 +182,7 @@ test("one waiter past five minutes wakes the chief, and one under it does not", 
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const [holding, waiting] = [runAs(), runAs()];
   t.after(() => {
     holding.kill();
@@ -175,8 +192,8 @@ test("one waiter past five minutes wakes the chief, and one under it does not", 
     if (before.suite === undefined) delete process.env.HEAVY_SUITE;
   });
   const lock = join(cache, "heavy-suite.lock");
-  const now = Math.floor(Date.now() / 1000);
-  writeFileSync(lock, `${holding.pid}\t${dir}/a\tpnpm e2e\n`);
+  const now = fixedNow(t);
+  hold(lock, `${holding.pid}\t${dir}/a\tpnpm e2e\n`, now);
   const ticket = (since: number) => `${lock}.q.1.${since}.${String(waiting.pid).padStart(10, "0")}`;
   writeFileSync(ticket(now - 4 * 60), `${dir}/b\tpnpm check\n`);
   const sent: string[] = [];
@@ -214,7 +231,7 @@ test("a holder's own waiters wake nobody, and a waiter from another task still w
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const runs = [runAs(), runAs(), runAs(), runAs(), runAs()];
   t.after(() => {
     for (const each of runs) each.kill();
@@ -224,9 +241,9 @@ test("a holder's own waiters wake nobody, and a waiter from another task still w
   });
   const [holding, own1, own2, own3, other] = runs;
   const lock = join(cache, "heavy-suite.lock");
-  const now = Math.floor(Date.now() / 1000);
+  const now = fixedNow(t);
   const ticket = (run: typeof holding, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
-  writeFileSync(lock, `${holding!.pid}\t${worktrees[HOLDER]}\tvitest run\n`);
+  hold(lock, `${holding!.pid}\t${worktrees[HOLDER]}\tvitest run\n`, now);
   // Three of the holder's own runs wait, one past five minutes: past both triggers, were they counted.
   writeFileSync(ticket(own1, now - 6 * 60), `${worktrees[HOLDER]}\tplaywright test\n`);
   writeFileSync(ticket(own2, now - 60), `${worktrees[HOLDER]}/apps\tplaywright test\n`);
@@ -276,7 +293,7 @@ test("with no holder, one task's own runs wake nobody, and a run of another task
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const runs = [runAs(), runAs(), runAs(), runAs(), runAs()];
   t.after(() => {
     for (const each of runs) each.kill();
@@ -286,7 +303,7 @@ test("with no holder, one task's own runs wake nobody, and a run of another task
   });
   const [own1, own2, own3, own4, other] = runs;
   const lock = join(cache, "heavy-suite.lock");
-  const now = Math.floor(Date.now() / 1000);
+  const now = fixedNow(t);
   const ticket = (run: typeof own1, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
   // No run holds the slot, and four runs of one task wait, one for 16 minutes: past both triggers, were they counted.
   writeFileSync(ticket(own1, now - 16 * 60), `${worktrees[HOLDER]}\tplaywright test\n`);
@@ -338,7 +355,7 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const runs = [runAs(), runAs(), runAs()];
   t.after(() => {
     for (const each of runs) each.kill();
@@ -347,12 +364,12 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
     if (before.suite === undefined) delete process.env.HEAVY_SUITE;
   });
   const [holding, waiting, own] = runs;
-  const now = Math.floor(Date.now() / 1000);
+  const now = fixedNow(t);
   const gallery = join(cache, "heavy-suite-gallery.lock");
   const heavy = join(cache, "heavy-suite.lock");
   const ticket = (lock: string, run: typeof holding, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
   // The gallery slot: a run no task holds draws, and the waiter's fast gallery waits for it.
-  writeFileSync(gallery, `${holding!.pid}\t${dir}/elsewhere\tnode fast.mjs\n`);
+  hold(gallery, `${holding!.pid}\t${dir}/elsewhere\tnode fast.mjs\n`, now);
   writeFileSync(ticket(gallery, waiting, now - 3 * 60), `${worktrees[WAITER]}\tnode fast.mjs\n`);
   // The heavy slot: no run holds it, and the holder's task waits there: it shows no wait.
   writeFileSync(ticket(heavy, own, now - 60), `${worktrees[HOLDER]}\tpnpm check\n`);
@@ -400,7 +417,7 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
 
   // A run a task's session started, from a folder no task holds (a copy in /tmp), is named by that task.
   const holderOf = async (folder: string, thread: string) => {
-    writeFileSync(gallery, `${holding!.pid}\t${folder}\tnode fast.mjs\t${thread}\n`);
+    hold(gallery, `${holding!.pid}\t${folder}\tnode fast.mjs\t${thread}\n`, now);
     return ((await harness.callRpc("slot_waits", null)) as { holder: string }[])[0]?.holder;
   };
   assert.equal(await holderOf(`${dir}/tmp-copy`, HOLDER), "Show Built pictures");
@@ -419,7 +436,7 @@ test("the slots are read on their own every 20 seconds, and a queue wakes the ch
   mkdirSync(cache);
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
-  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 60"], { stdio: "ignore" });
+  const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
   const [elsewhere, waiting] = [runAs(), runAs()];
   t.after(() => {
     elsewhere.kill();
@@ -430,13 +447,12 @@ test("the slots are read on their own every 20 seconds, and a queue wakes the ch
   });
   const lock = join(cache, "heavy-suite.lock");
   const queue = (run: typeof elsewhere, since: number) => `${lock}.q.1.${since}.${String(run.pid).padStart(10, "0")}`;
-  const now = Math.floor(Date.now() / 1000);
+  const now = fixedNow(t, ["setTimeout"]);
   // Between two holders, the task's run waits behind a run no task holds.
   writeFileSync(queue(elsewhere, now - 7 * 60), `${dir}/elsewhere\tvitest run\n`);
   writeFileSync(queue(waiting, now - 6 * 60), `${join(dir, "waiter")}\tpnpm check\n`);
   const sent: string[] = [];
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
-  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { bb } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
