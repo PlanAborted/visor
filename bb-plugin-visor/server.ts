@@ -223,6 +223,7 @@ export default async function plugin(bb: BbPluginApi) {
     keepChiefTalk: async (talk) => chief?.keepTalk(talk),
     chiefNotes: () => chief?.notes() ?? [],
     waitTarget: tasks.waitTargetOf,
+    wakeChiefFresh: async () => chief?.wake(),
     wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
     notifyChief,
     refuseSends: kernel.refuseSends,

@@ -12,6 +12,7 @@ import entry from "../host.js";
 import plugin from "../server.js";
 import { BRIEF, DRAWN, GROUNDING, call as answered, refusal, workHost } from "./support/host.js";
 import { tempDir } from "./support/repo.js";
+import { CHIEF_FIRST_PROMPT } from "../kernel/said.js";
 
 const CHIEF = "thr_chief";
 const NOTE = "The Belgian price list goes first.";
@@ -33,12 +34,14 @@ async function settled(done: () => boolean): Promise<void> {
 function host(t: TestContext, settings: Record<string, number>, usedTokens: number, window: number, rows: Row[] = []) {
   const queued: { text: string; sender?: string }[] = [];
   const sent: string[] = [];
-  const cleared = { count: 0, refuse: 0 };
+  // A refused clear leaves the thread working, as bb refuses it while a queued message starts its turn: busy says so
+  // until the test ends that turn.
+  const cleared = { count: 0, refuse: 0, busy: false };
   const { bb, harness } = workHost(t, {
     settings,
     sdk: {
       threads: {
-        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: "idle" }),
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: cleared.busy ? "active" : "idle" }),
         update: async () => ({}),
         list: async () => [],
         send: async ({ input, senderThreadId }: { input: { text: string }[]; senderThreadId?: string }) => (
@@ -49,6 +52,7 @@ function host(t: TestContext, settings: Record<string, number>, usedTokens: numb
         clearContext: async () => {
           if (cleared.refuse > 0) {
             cleared.refuse -= 1;
+            cleared.busy = true;
             throw new Error("HTTP 409: Thread is processing another request");
           }
           cleared.count += 1;
@@ -89,7 +93,9 @@ test("the chief is asked for notes before its context is cleared, and its next c
   await idle();
   await settled(() => cleared.count > 0);
   assert.equal(cleared.count, 1);
-  assert.equal(sent.length, 1);
+  // Cleared, the chief is woken at once to read the tasks again: it waits for no one.
+  await settled(() => sent.length > 1);
+  assert.deepEqual(sent.slice(1), [CHIEF_FIRST_PROMPT]);
   assert.equal(await bb.storage.kv.get("task:thr_chief"), undefined);
 
   // Its next context holds the note in the instructions bb gets for its thread.
@@ -208,8 +214,9 @@ test("the chief's context is cleared at the end of the turn it asks its reset in
   await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: CHIEF }) } as never);
   await settled(() => cleared.count > 0);
   assert.equal(cleared.count, 1);
-  // The chief asked itself: the plugin sends it no ask for notes.
-  assert.equal(sent.length, 0);
+  // The chief asked itself: the plugin sends it no ask for notes, only its wake once cleared.
+  await settled(() => sent.length > 0);
+  assert.deepEqual(sent, [CHIEF_FIRST_PROMPT]);
   const config = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: CHIEF } }));
   assert.ok(config.instructions?.includes(`1. ${NOTE} (until tomorrow)`), config.instructions ?? "");
 });
@@ -296,11 +303,13 @@ test("a clear bb refuses while a queued message starts its turn comes at that tu
   await settled(() => false);
   assert.equal(cleared.count, 0);
 
-  // The notice's turn ends: the context is cleared, and the chief was asked once.
+  // The notice's turn ends: the context is cleared, and the chief was asked once, then woken.
+  cleared.busy = false;
   await idle();
   await settled(() => cleared.count > 0);
   assert.equal(cleared.count, 1);
-  assert.equal(sent.length, 1);
+  await settled(() => sent.length > 1);
+  assert.deepEqual(sent.slice(1), [CHIEF_FIRST_PROMPT]);
 });
 
 test("a task session's reset keeps the user's last messages, and visor_show gives them back", async (t) => {
@@ -352,7 +361,7 @@ async function buildHost(t: TestContext) {
   const standards = join(folder, "STANDARDS.md");
   writeFileSync(standards, "Smallest diff that fits the standard.\n");
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
-  const state = { sent: [] as string[], cleared: 0, background: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } };
+  const state = { sent: [] as string[], cleared: 0, clearFails: false, background: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } };
   const { bb, harness } = workHost(t, {
     settings: { resetAt: 70, contextFiles: JSON.stringify({ change: [standards] }) },
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => {
@@ -369,7 +378,10 @@ async function buildHost(t: TestContext) {
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
         // Far below the reset share: only the build start clears it.
         context: async () => ({ usage: { usedTokens: 10, modelContextWindow: 100 } }),
-        clearContext: async () => ((state.cleared += 1), {}),
+        clearContext: async () => {
+          if (state.clearFails) throw new Error("HTTP 500: the provider did not answer");
+          return (state.cleared += 1), {};
+        },
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: folder }) },
       projects: { list: async () => [{ id: "proj_1", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: folder }] }] },
@@ -407,7 +419,7 @@ test("a change task's build starts in a fresh context: cleared after the brief, 
   // At the end of the brief's turn the context is cleared, once, and the session is sent on to step 1.
   await idle();
   assert.equal(state.cleared, 1);
-  assert.match(state.sent.at(-1) ?? "", /Your context was cleared.*Call `visor_show` first.*Carry out step 1: Build the export/s);
+  assert.match(state.sent.at(-1) ?? "", /Your context was cleared.*Call `visor_show` first.*Your notes:\n- Read src\/export\.ts:12 first\..*Carry out step 1: Build the export/s);
   // The fresh context holds no standards: visor_show hands them again, so the step needs no visor_context call.
   const shown = JSON.parse(await call("visor_show", {}));
   assert.deepEqual([shown.contextResets, shown.carryOver], [1, ["Read src/export.ts:12 first."]]);
@@ -419,6 +431,16 @@ test("a change task's build starts in a fresh context: cleared after the brief, 
   // The next turn's end clears nothing more.
   await idle();
   assert.equal(state.cleared, 1);
+});
+
+test("a clear bb refuses on a resting session drops the ask and still sends it on, so it never waits for a word", async (t) => {
+  const { bb, state, idle, planned } = await buildHost(t);
+  await planned();
+  state.clearFails = true;
+  await idle();
+  assert.equal(state.cleared, 0);
+  assert.equal(await bb.storage.kv.get(`reset:${BUILD}`), "");
+  assert.match(state.sent.at(-1) ?? "", /Carry out step 1: Build the export/);
 });
 
 test("a reset waits for a command or an agent the session started, and clears at the end of the turn its result starts", async (t) => {
