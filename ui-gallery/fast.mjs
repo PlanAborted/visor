@@ -852,7 +852,8 @@ async function navPage(p) {
 /** Presses each two-press act once and measures every control in the plugin's regions before and after. */
 async function firstPresses(surfaces) {
   await withPage('desktop', null, async (page) => {
-    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane))) {
+    // A run on a seeds file holds none of the gallery's seeds: it presses only the acts of seeds it drew.
+    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane) && a.seed in host.seeds)) {
       const at = `${act.seed} ${act.pane} ${act.label}`;
       await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
       if (await drawn(page)) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
