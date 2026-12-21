@@ -397,6 +397,8 @@ export default async function plugin(bb: BbPluginApi) {
     onSettingsChange: settings.onChange,
     startedAs,
     startTask: sessions.startTask,
+    slackUnroutable: slack.unroutable,
+    routeSlack: slack.routeToTask,
     brought: (threadId) => notifier.schedule(threadId),
     sentMoves,
     mute: (threadIds) => notifier.mute(threadIds),

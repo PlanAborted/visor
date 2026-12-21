@@ -348,7 +348,7 @@ async function slackOf(t: TestContext, world: World) {
     remember: async () => undefined,
     isDeferred: async (threadId) => (world.deferred ?? []).includes(threadId),
   });
-  return { harness, bb, settings, connects, since, histories, inbox, notices, faults, tasks, closed, posts, told, acts, opened, handlers: slack.handlers };
+  return { harness, bb, settings, connects, since, histories, inbox, notices, faults, tasks, closed, posts, told, acts, opened, handlers: slack.handlers, unroutable: slack.unroutable, routeToTask: slack.routeToTask };
 }
 
 /** Open the link and wait for it, with nothing sent yet. */
@@ -1341,7 +1341,26 @@ test("only the chief routes a Slack message to a task, which then keeps and foll
   assert.ok(told.some((line) => /^> `\[.*\] slack-U_SEB \(not in the people list\): "about the till"`$/.test(line)), told.join("\n"));
   // The task holds it now: the chief lists it no more, and cannot route it again.
   assert.deepEqual((await handlers.slack_talks()).map((each) => [each.channel, each.tasks.map((task) => task.threadId)]), [["D1", ["thr_a"]]]);
-  assert.match(JSON.stringify(await route(CHIEF)), /routed already/);
+  assert.match(JSON.stringify(await route(CHIEF)), /routed to a task already/);
+  link.send(envelope("e1", { channel: "D1", channel_type: "im", user: "U_SEB", ts: "30.0", thread_ts: "2.0" }));
+  await until("the next reply in the thread reaches the task", () => notices.length === 2);
+  assert.equal(notices[1]!.threadId, "thr_a");
+});
+
+test("a message the chief routed to no task can still go to a task later, which then holds and follows its thread", async (t) => {
+  const threads = { "D1:2.0": [post("U_SEB", "about the till", "2.0")] };
+  const { harness: fake, tasks, notices, inbox, link, unroutable, routeToTask } = await linkedWith(t, { threads, tasks: { thr_a: {} } });
+  const route = (task: string | null) => fake.callAgentTool("visor_chief_slack_route", { message: "D1:2.0", task }, { threadId: CHIEF } as never);
+  link.send(envelope("e0", { channel: "D1", channel_type: "im", user: "U_SEB", ts: "2.0", text: "about the till" }));
+  await until("the DM reaches the chief", () => inbox.length === 1);
+  assert.match(String(await route(null)), /to no task/);
+  assert.equal(await unroutable("D1:2.0"), null);
+  assert.match(await routeToTask("D1:2.0", "thr_a"), /Routed D1:2.0 to thr_a/);
+  assert.equal(tasks.thr_a!.slack[0]!.thread, "D1:2.0");
+  assert.equal(notices[0]!.threadId, "thr_a");
+  // Once a task holds it, it is routed: neither the chief's tool nor a start takes it again.
+  assert.match(String(await unroutable("D1:2.0")), /routed to a task already/);
+  assert.match(JSON.stringify(await route("thr_a")), /routed to a task already/);
   link.send(envelope("e1", { channel: "D1", channel_type: "im", user: "U_SEB", ts: "30.0", thread_ts: "2.0" }));
   await until("the next reply in the thread reaches the task", () => notices.length === 2);
   assert.equal(notices[1]!.threadId, "thr_a");
@@ -1369,7 +1388,7 @@ test("a talk on task A, then another subject, then back to A: the return reaches
   const route = (message: string, task: string | null) => fake.callAgentTool("visor_chief_slack_route", { message, task }, { threadId: CHIEF } as never);
   assert.match(String(await route(`${DM}:${sure.ts}`, null)), /to no task/);
   assert.equal((await handlers.slack_conversation({ channel: DM })).posts.find((each) => each.ts === sure.ts)!.route?.how, "none");
-  assert.match(JSON.stringify(await route(`${DM}:${sure.ts}`, TASK)), /routed already/);
+  assert.match(JSON.stringify(await route(`${DM}:${sure.ts}`, null)), /routed already/);
   // A reply in the lunch thread stays with no task: neither the chief nor a session reads it.
   link.send(envelope("e3b", { ...dm, user: "U_ALEX", text: "haha ok", ts: "1110.0", thread_ts: sure.ts }));
   link.send(envelope("e4", { ...dm, user: "U_ALEX", text: back.text, ts: back.ts }));

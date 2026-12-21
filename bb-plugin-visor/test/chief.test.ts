@@ -192,6 +192,8 @@ async function setUp({
     onSettingsChange: () => undefined,
     startedAs: async () => undefined,
     startTask: (start) => startTask(bb, { ...deps, chiefId: () => CHIEF }, start),
+    slackUnroutable: async () => null,
+    routeSlack: async () => "",
     // As the sessions domain reads it: each task's sent-on key that holds a move.
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,

@@ -5,7 +5,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { code, mapAtOnce, messageOf, refuse, type Kernel, type Notice } from "../../kernel/index.js";
-import { chiefThreadSchema, CutBySleep, FOLLOWING, NETWORK_AFTER_WAKE_MS, SLACK_CHANGED, SlackHow, sleptSince, slackColleagueSchema, slackMessageSchema, slackTalkSchema, type ChiefThread, type SlackRoute, type SlackTalk, type SlackTalkRead, type SlackTalkRow, type SlackTask, type SlackTaskPost, type HostClient, type SlackColleague, type SlackLast, type SlackLink, type SlackMembers, type SlackMessage, type SlackNote, type SlackPerson, type SlackPost, type SlackSetting, type SlackThreadPost, type Task } from "../../model/index.js";
+import { chiefThreadSchema, CutBySleep, FOLLOWING, NETWORK_AFTER_WAKE_MS, SLACK_CHANGED, SlackHow, sleptSince, slackColleagueSchema, slackMessageSchema, slackTalkSchema, type ChiefThread, type SlackRoute, type SlackTalk, type SlackTalkRead, type SlackTalkRow, type SlackTask, type SlackTaskPost, type HostClient, type SlackColleague, type SlackLast, type SlackLink, type SlackMembers, type SlackMessage, type SlackNote, type SlackPerson, type SlackPost, type SlackSetting, type SlackThreadPost, type Task, SLACK_KEY, SLACK_KEY_RULE } from "../../model/index.js";
 import { DIRECT_KINDS, lastLine, readable, slackTime, YOU } from "../../read/slack.js";
 import { count, Counted, threadKey, threadOf, Verdict } from "./count.js";
 import { holdLink } from "./link.js";
@@ -544,40 +544,60 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
   }
   const outgoing = createOutgoing(bb, { ...deps, people: colleagues, chiefThread, conversation, wroteAtChief, follow, posting: (channel, text) => void posting.add(`${channel}\n${text}`) });
 
+  /** Why a Slack message cannot go to a task, or null: only one the plugin brought the chief, routed to no task or not yet, can. */
+  async function unroutable(message: string): Promise<string | null> {
+    const [channel, root] = message.split(":") as [string, string];
+    const how = (await talks())[channel]?.roots[root]?.how;
+    return how === SlackHow.Chief || how === SlackHow.None ? null : `${message} is not a Slack message the plugin brought you, or it is routed to a task already.`;
+  }
+
+  /**
+   * Route a message to an open task, in the queue: the task keeps it with its thread, follows the thread so its replies
+   * reach it, and its session is told. Gives back the line that says so; throws why when it cannot.
+   */
+  function routeToTask(message: string, target: string): Promise<string> {
+    const [channel, root] = message.split(":") as [string, string];
+    // The whole routing runs in the queue: a reply read meanwhile finds the message either at the chief or routed.
+    return inQueue(async () => {
+      // The kind is the plugin's own record of the message it brought: never the chief's word, and never another message.
+      const refused = await unroutable(message);
+      if (refused) throw new Error(refused);
+      const talk = (await talks())[channel]!;
+      if (!(await deps.readTask(target))) throw new Error(`${target} carries no task.`);
+      if (!current) throw new Error("The Slack link has not opened on this laptop: no message can be read.");
+      const title = "The chief routed a Slack message to your task";
+      const where = (shown: string) => `Slack thread ${shown} (a ${talk.kind}), oldest first. Its replies now reach you.`;
+      const posts = await deps.host.call("slackThread", { channel, ts: root }, { hostId: current.hostId, timeoutMs: HOST_MS });
+      const context = await contextOf(channel, talk.kind, root, target, current);
+      const { data, note } = await noteOf(channel, talk.kind, root, posts, current.user, [`${title}.`, where(message)], context);
+      await keep(target, note);
+      // The task holds it now: a reply after the task closes reaches the chief again.
+      await choose(target, { channel, kind: talk.kind, root }, SlackHow.Filed);
+      await deps.notice(target, { title, lines: [where(code(message))], data });
+      return `Routed ${message} to ${target}, and told its session.`;
+    });
+  }
+
   bb.agents.registerTool({
     name: "visor_chief_slack_route",
     description:
-      "Route one Slack message the plugin brought you: to the open task it is about, which keeps it with its thread, follows the thread so its replies reach it, and whose session is told; or, with task null, to no task, where it stays in its conversation on the Messages page. message is the key the notice named (channel:ts); task is the task's thread id, or null. Only a message the plugin brought you, and not yet routed, can be routed.",
+      "Route one Slack message the plugin brought you: to the open task it is about, which keeps it with its thread, follows the thread so its replies reach it, and whose session is told; or, with task null, to no task, where it stays in its conversation on the Messages page. message is the key the notice named (channel:ts); task is the task's thread id, or null. Only a message the plugin brought you can be routed: one not yet routed, or, to a task, one you routed to no task. A task you start to answer a message takes it with visor_chief_start's slack.",
     presentation: { label: { pending: "Routing the Slack message", completed: "Routed the Slack message" } },
-    parameters: z.object({ message: z.string().regex(/^[A-Z0-9]+:\d+\.\d+$/, "A Slack message key reads like C123:1700000000.000100."), task: z.string().min(1).nullable() }),
+    parameters: z.object({ message: z.string().regex(SLACK_KEY, SLACK_KEY_RULE), task: z.string().min(1).nullable() }),
     async execute({ message, task: target }, { threadId }) {
       if (threadId !== deps.chiefId()) return refuse("Only the chief routes a Slack message.");
-      const [channel, root] = message.split(":") as [string, string];
-      // The whole routing runs in the queue: a reply read meanwhile finds the message either at the chief or routed.
-      return inQueue(async () => {
-        // The kind is the plugin's own record of the message it brought: never the chief's word, and never another message.
-        const talk = (await talks())[channel];
-        if (talk?.roots[root]?.how !== SlackHow.Chief) return refuse(`${message} is not a Slack message the plugin brought you, or it is routed already.`);
-        if (target === null) {
-          await setTalk(channel, (known) => ({ ...known!, roots: { ...known!.roots, [root]: { task: null, how: SlackHow.None } } }));
-          return `Routed ${message} to no task: it stays in its conversation on the Messages page.`;
-        }
-        if (!(await deps.readTask(target))) return refuse(`${target} carries no task.`);
-        if (!current) return refuse("The Slack link has not opened on this laptop: no message can be read.");
+      if (target !== null) {
         try {
-          const title = "The chief routed a Slack message to your task";
-          const where = (shown: string) => `Slack thread ${shown} (a ${talk.kind}), oldest first. Its replies now reach you.`;
-          const posts = await deps.host.call("slackThread", { channel, ts: root }, { hostId: current.hostId, timeoutMs: HOST_MS });
-          const context = await contextOf(channel, talk.kind, root, target, current);
-          const { data, note } = await noteOf(channel, talk.kind, root, posts, current.user, [`${title}.`, where(message)], context);
-          await keep(target, note);
-          // The task holds it now: a reply after the task closes reaches the chief again.
-          await choose(target, { channel, kind: talk.kind, root }, SlackHow.Filed);
-          await deps.notice(target, { title, lines: [where(code(message))], data });
-          return `Routed ${message} to ${target}, and told its session.`;
+          return await routeToTask(message, target);
         } catch (cause) {
           return refuse(messageOf(cause));
         }
+      }
+      const [channel, root] = message.split(":") as [string, string];
+      return inQueue(async () => {
+        if ((await talks())[channel]?.roots[root]?.how !== SlackHow.Chief) return refuse(`${message} is not a Slack message the plugin brought you, or it is routed already.`);
+        await setTalk(channel, (known) => ({ ...known!, roots: { ...known!.roots, [root]: { task: null, how: SlackHow.None } } }));
+        return `Routed ${message} to no task: it stays in its conversation on the Messages page.`;
       });
     },
   });
@@ -929,5 +949,5 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
     return shown(await deps.host.call("slackThread", { channel, ts: root }, { hostId: link.hostId, timeoutMs: HOST_MS }), link.user);
   }
 
-  return { handlers: { ...outgoing.handlers, slack_people, slack_on, slack_talks, slack_conversation, slack_task_conversation, slack_route, slack_seen, slack_thread, people_list: () => colleagues(), people_set, people_remove } };
+  return { unroutable, routeToTask, handlers: { ...outgoing.handlers, slack_people, slack_on, slack_talks, slack_conversation, slack_task_conversation, slack_route, slack_seen, slack_thread, people_list: () => colleagues(), people_set, people_remove } };
 }

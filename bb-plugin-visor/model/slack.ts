@@ -90,6 +90,9 @@ export const slackLastSchema = z.object({
 export type SlackLast = z.infer<typeof slackLastSchema>;
 
 /** How a label names a colleague the people list does not hold. */
+/** A Slack message's key, its channel and its ts, as the plugin names one to the chief: C123:1700000000.000100. */
+export const SLACK_KEY = /^[A-Z0-9]+:\d+\.\d+$/;
+export const SLACK_KEY_RULE = "A Slack message key reads like C123:1700000000.000100.";
 export const NOT_LISTED = "not in the people list";
 
 /** A Slack thread the plugin brought to a task, as it last read it: one note per thread, kept in the task record. */

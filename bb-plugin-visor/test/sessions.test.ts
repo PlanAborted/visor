@@ -90,6 +90,21 @@ async function proposeHeavy(harness: Awaited<ReturnType<typeof host>>["harness"]
   );
 }
 
+test("a start names the Slack messages its task answers: one the plugin never brought refuses the start, and one routed to no task goes to the new task", async (t) => {
+  const { harness, spawned, bb } = await host(t);
+  const start = (slack: string[]) => harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "code", title: "Answer Alex", ask: "Answer Alex's post", kind: "answer", slack }, { threadId: CHIEF });
+  // No conversation holds this post: the start is refused before any thread is made.
+  assert.match(JSON.stringify(await start(["D0ALEX:1797879799.564339"])), /not a Slack message the plugin brought you/);
+  assert.equal(spawned.length, 0);
+  // The chief routed Alex's post to no task: the start takes it. This test's laptop runs no Slack link, so the route
+  // itself fails once the task exists: the start stands, and says so.
+  await bb.storage.kv.set("slack:conversations", { D0ALEX: { kind: "im", roots: { "1797879799.564339": { task: null, how: "none" } } } });
+  const started = await start(["D0ALEX:1797879799.564339"]);
+  assert.equal(typeof started, "string", JSON.stringify(started));
+  assert.equal(spawned.length, 1);
+  assert.match(String(started), /Slack message D0ALEX:1797879799\.564339 is not routed to it \(The Slack link has not opened on this laptop/);
+});
+
 test("a change task starts on the light values and an answer task on the answer values", async (t) => {
   const { harness, spawned } = await host(t);
   for (const kind of ["change", "answer"]) {
