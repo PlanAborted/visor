@@ -578,7 +578,7 @@ test("the chief starts a task from a show with the show in its ask and records i
   harness.runService(SHOW_SWEEP_SERVICE);
   await until(() => existsSync(agedAtStart), (left) => !left, "the plugin's start's cleanup");
   writeShows();
-  const start = { goal: { fit: "none" }, ask: CHIEF_ASK, kind: "change", quote: ASK };
+  const start = { goal: { fit: "none" }, title: "Start a task", ask: CHIEF_ASK, kind: "change", quote: ASK };
   assert.match(await call(harness, "visor_chief_start", { ...start, show: "42" }, { threadId: "thr_chief" }), /Started a change task/);
   assert.equal(spawned[0]?.projectId, "proj_setup");
   const prompt = spawned[0]?.prompt ?? "";

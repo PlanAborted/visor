@@ -1755,7 +1755,7 @@ test("a start or a decide with no goal, as from a chief whose tools predate it, 
   const { tools } = await setUp({ working: false });
   for (const name of ["visor_chief_start", "visor_chief_decide"]) {
     const parsed = tools.get(name)!.parameters as unknown as { safeParse(input: unknown): { success: boolean; error?: { issues: { message: string }[] } } };
-    const result = parsed.safeParse(name === "visor_chief_start" ? { project: "x", ask: "Fix it", kind: "change" } : { task: CHILD, reason: "It fits." });
+    const result = parsed.safeParse(name === "visor_chief_start" ? { project: "x", title: "Start a task", ask: "Fix it", kind: "change" } : { task: CHILD, reason: "It fits." });
     assert.equal(result.success, false);
     assert.match(result.error?.issues[0]?.message ?? "", /Name the goal the act serves in goal/, name);
   }

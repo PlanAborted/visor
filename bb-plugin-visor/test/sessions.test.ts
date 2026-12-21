@@ -92,7 +92,7 @@ async function proposeHeavy(harness: Awaited<ReturnType<typeof host>>["harness"]
 test("a change task starts on the light values and an answer task on the answer values", async (t) => {
   const { harness, spawned } = await host(t);
   for (const kind of ["change", "answer"]) {
-    const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "code", ask: "Fix the quote check", kind }, { threadId: CHIEF });
+    const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "code", title: "Start a task", ask: "Fix the quote check", kind }, { threadId: CHIEF });
     assert.equal(typeof started, "string", JSON.stringify(started));
   }
   assert.deepEqual(spawned.map(runOf), [SESSIONS.light, SESSIONS.answer]);
@@ -185,7 +185,7 @@ test("an effort the user picks for the chief in bb stays through a reload, the c
 
 test("a model the user picks for a task in bb stays when its tier rises", async (t) => {
   const { harness, spawned, updated, next } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", ask: "Move the prices", kind: "change" }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", title: "Start a task", ask: "Move the prices", kind: "change" }, { threadId: CHIEF });
   const task = `thr_new${spawned.length}`;
   next.set(task, { model: "claude-fable-5-2", reasoningLevel: "medium" });
   await call(harness, "visor_begin", { title: "Move the prices" }, { threadId: task });
@@ -199,7 +199,7 @@ test("a model the user picks for a task in bb stays when its tier rises", async 
 
 test("a setting change reaches a task still on the plugin's values", async (t) => {
   const { harness, spawned, updated, next } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", ask: "Move the prices", kind: "change" }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", title: "Start a task", ask: "Move the prices", kind: "change" }, { threadId: CHIEF });
   const task = `thr_new${spawned.length}`;
   await call(harness, "visor_begin", { title: "Move the prices" }, { threadId: task });
   await call(harness, "visor_ground", GROUNDING, { threadId: task });
@@ -216,7 +216,7 @@ test("a task the chief starts on the user's named effort runs on it with no stic
 });
 async function keepsNamed(t: TestContext, named: Run) {
   const { harness, spawned, updated } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", ask: "Move the prices", kind: "change", ...named }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "code", title: "Start a task", ask: "Move the prices", kind: "change", ...named }, { threadId: CHIEF });
   const task = `thr_new${spawned.length}`;
   assert.deepEqual(runOf(spawned.at(-1) ?? {}), named);
   await call(harness, "visor_begin", { title: "Move the prices" }, { threadId: task });

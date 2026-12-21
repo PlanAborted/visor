@@ -536,6 +536,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         kind: "change",
         tier: null,
         environment,
+        // The answer's own title names the change task until its session names it.
+        title: thread.title,
         ask: agreedAsk({ threadId, title: thread.title ?? threadId, answer, change, storage }),
       });
       const written = await updateTask(threadId, (latest) => ({ ...latest, answer: latest.answer && { ...latest.answer, buildThread: started } }));
