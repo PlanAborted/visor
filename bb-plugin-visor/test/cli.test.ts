@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
 import plugin from "../server.js";
+import { TASK_COMMAND } from "../read/move.js";
 import { commit, fixture, git } from "./support/repo.js";
 import { workHost } from "./support/host.js";
 
@@ -217,4 +218,7 @@ test("a task's thread gets the session's tools, skills and instructions", async 
   for (const name of ["visor_show", "visor_step", "visor_propose_plan", "visor_context", "review_read"]) assert.ok(names.includes(name), name);
   assert.deepEqual(session.skills, ["run-task", "grilling"]);
   assert.match(session.instructions ?? "", /the task's record is your memory/);
+  // The skill's name comes from its one constant, and a first message under an older name still starts the task.
+  assert.ok(session.instructions?.includes(`A task runs on the ${TASK_COMMAND} skill.`), session.instructions ?? "");
+  assert.match(session.instructions ?? "", /starts with a command that no skill of yours carries, an older name of that skill, it is a task's ask/);
 });
