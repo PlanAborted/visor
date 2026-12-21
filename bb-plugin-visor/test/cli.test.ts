@@ -220,5 +220,5 @@ test("a task's thread gets the session's tools, skills and instructions", async 
   assert.match(session.instructions ?? "", /the task's record is your memory/);
   // The skill's name comes from its one constant, and a first message under an older name still starts the task.
   assert.ok(session.instructions?.includes(`A task runs on the ${TASK_COMMAND} skill.`), session.instructions ?? "");
-  assert.match(session.instructions ?? "", /starts with \/work, an older name of that skill, it is a task's ask/);
+  assert.match(session.instructions ?? "", /starts with the command \/work followed by a space, an older name of that skill, it is a task's ask/);
 });
