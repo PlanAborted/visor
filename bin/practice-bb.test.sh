@@ -19,6 +19,9 @@ trap 'PRACTICE_PORT=$PRACTICE_PORT "$practice" remove > /dev/null 2>&1; rm -rf "
 app="$HOME/.local/share/bb-app/node_modules/bb-app/dist"
 mkdir -p "$app" "$tmp/worktree/bb-plugin-visor/node_modules" "$tmp/source"
 echo '{}' > "$tmp/worktree/bb-plugin-visor/package.json"
+# Its install is fresh, so npm-ready installs nothing: the lock, then the install's own record, no older than it.
+echo '{}' > "$tmp/worktree/bb-plugin-visor/package-lock.json"
+echo '{}' > "$tmp/worktree/bb-plugin-visor/node_modules/.package-lock.json"
 echo 'process.exit(0);' > "$app/bb.js"
 cat > "$app/bb-app.js" <<'JS'
 const { execFileSync } = require("node:child_process");
