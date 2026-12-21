@@ -142,6 +142,9 @@ test("a mechanic task that stops short of its ask stays open on the user, and th
   assert.equal(toChief.length, 1);
   assert.match(toChief[0]?.text ?? "", /stopped short of its ask/);
   assert.match(toChief[0]?.text ?? "", /Make the repo and its first commit/);
+  // It steers this task or brings what is left, never starts another one.
+  assert.match(toChief[0]?.text ?? "", /Steer this task on what is left with visor_chief_tell, or bring it to the user with visor_chief_bring/);
+  assert.doesNotMatch(toChief[0]?.text ?? "", /Start the task/);
   await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: "thr_new1" }) } as never);
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(closed, [], "a task that stopped short never closes by itself");

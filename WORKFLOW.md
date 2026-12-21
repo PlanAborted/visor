@@ -422,7 +422,8 @@ an answer task runs, with no intent, plan, steps, report or pull request: the pl
 tools on it (`read/mechanic.ts#mechanicRefusal`). Each outward act the user's words fix runs with `visor_act`, every other one is a Go card, and a choice only the user can make is a
 question card (`visor_ask`). It ends on `visor_finish` and its short
 report (`domains/tasks/index.ts#visor_finish`). A report with part of the ask left undone (`left`) keeps the task open
-in the user's On you and tells the chief what is left, to start the task it needs (`read/move.ts#stoppedShort`).
+in the user's On you and tells the chief what is left, to steer this task on it or bring it to the user, never to start a
+new task (`read/move.ts#stoppedShort`).
 Otherwise the plugin closes it once its session rests and the plugin recorded the end of every Go command of it, since closing archives the
 thread, cuts a command still running and refuses the end's notice (`domains/landing/index.ts#closeFinished`).
 

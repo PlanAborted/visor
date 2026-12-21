@@ -144,10 +144,16 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
   const fixed = await start("visor");
   assert.equal(typeof fixed, "string", JSON.stringify(fixed));
   assert.match(String(fixed), /fault in the setup, under the user's Automatic switch/);
+  // While that task is open, a second start on no quote in the same project is refused and names it.
+  const again = await start("visor");
+  assert.match(JSON.stringify(again), /You started .*thr_new1.* on no quote of the user's, and it is still open: steer it with visor_chief_tell/);
+  // A start on the user's quote is not held by it.
+  const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
+  assert.equal(typeof quoted, "string", JSON.stringify(quoted));
   const elsewhere = await start("pro");
   assert.notEqual(typeof elsewhere, "string");
   assert.match(JSON.stringify(elsewhere), /not the setup/);
-  assert.deepEqual(started, ["proj_setup"]);
+  assert.deepEqual(started, ["proj_setup", "proj_setup"]);
 });
 
 test("a setup folder the host cannot read is not the setup: the start with no quote is refused", async (t) => {

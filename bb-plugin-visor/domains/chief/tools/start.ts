@@ -8,6 +8,7 @@ import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, typ
 import { frozenRefusal } from "../../settings/index.js";
 import { freshWorktree } from "../../sessions/index.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
+import { taskRef } from "./tasks.js";
 
 /** Whether two absolute folders are the same, whatever their trailing slash. */
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
@@ -20,6 +21,17 @@ export function registerStart(kit: ChiefToolKit): void {
   }
 
   const { deps, notChief, saidByUser, readGoal } = kit;
+
+  /** The open task the chief started in the project on no quote of the user's, or null: one runs per project at a time. */
+  async function selfStarted(projectId: string, chiefId: string): Promise<string | null> {
+    for (const id of await deps.openThreads()) {
+      const thread = await kit.deps.bb.sdk.threads.get({ threadId: id }).catch(() => null);
+      if (!thread || thread.archivedAt || thread.parentThreadId !== chiefId || thread.projectId !== projectId) continue;
+      const task = await deps.readTask(id);
+      if (task?.asked && task.asked.quote === null) return id;
+    }
+    return null;
+  }
   const { bb } = deps;
   const nameRefusal = createNameCheck();
 
@@ -46,7 +58,7 @@ export function registerStart(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_start",
     description:
-      "Start a task the user asked for: a new thread in the bb project, running /run-task with their ask. title, a few words that say what the task does, titles the thread from its start, until its session names the task: one too wide for the sidebar is refused. The ask is the session's only brief from you, and it has no length limit: put into it every fact, path, decision and constraint you hold on the work, with its evidence, so the session never finds again what you know. kind, judged from the ask before the task starts; only an answer task changes kind after, to change, on the user's word (visor_switch): mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft, a reply to someone), which runs at once with no intent, plan or steps, asks through Go and question cards, and closes itself on its report, unless the report leaves part of the ask undone, which brings it to you; anything else is answer or change. answer when it writes no file outside the task's storage (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, which it does on a fresh worktree. An ask that makes a new repo is change with newRepo, never mechanic. An answer or mechanic task in a git project runs on a fresh worktree of origin's default branch too, so it shows no pull request but its own and reads current code; in a folder with no git it runs in that folder, where a change task is refused, as it could write no file: the refusal names the projects inside the folder. A project whose folder does not exist takes no task. quick: true on a change task whose ask names the exact change in the user's own projects (such as an ask to make the ticket key in the thread list plain text), never in a work folder: it starts at the quick tier, with no grounding, brief or plan stage, and builds at once; when the change proves larger, it rises to light. quote is the user's own words asking for it, exactly as they wrote them, to you or to a session that passed them on to you. quote is null only for a fault you found in the setup, while the user's Automatic switch is On, in a project that holds visor: the ask names the fault and what shows it. You never start work nobody asked for. " +
+      "Start a task the user asked for: a new thread in the bb project, running /run-task with their ask. title, a few words that say what the task does, titles the thread from its start, until its session names the task: one too wide for the sidebar is refused. The ask is the session's only brief from you, and it has no length limit: put into it every fact, path, decision and constraint you hold on the work, with its evidence, so the session never finds again what you know. kind, judged from the ask before the task starts; only an answer task changes kind after, to change, on the user's word (visor_switch): mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft, a reply to someone), which runs at once with no intent, plan or steps, asks through Go and question cards, and closes itself on its report, unless the report leaves part of the ask undone, which brings it to you; anything else is answer or change. answer when it writes no file outside the task's storage (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, which it does on a fresh worktree. An ask that makes a new repo is change with newRepo, never mechanic. An answer or mechanic task in a git project runs on a fresh worktree of origin's default branch too, so it shows no pull request but its own and reads current code; in a folder with no git it runs in that folder, where a change task is refused, as it could write no file: the refusal names the projects inside the folder. A project whose folder does not exist takes no task. quick: true on a change task whose ask names the exact change in the user's own projects (such as an ask to make the ticket key in the thread list plain text), never in a work folder: it starts at the quick tier, with no grounding, brief or plan stage, and builds at once; when the change proves larger, it rises to light. quote is the user's own words asking for it, exactly as they wrote them, to you or to a session that passed them on to you. quote is null only for a fault you found in the setup, while the user's Automatic switch is On, in a project that holds visor, and no other task you started there with quote null is open: the ask names the fault and what shows it. You never start work nobody asked for. " +
       GOAL_DESCRIPTION +
       " A limit fit on a goal whose limit an open task owns is refused: steer that owner task with visor_chief_tell to take the new scope in, and hold the overlap; otherCause says why this fault has another cause, when it has one. A limit fit on a limit no open task owns makes the new task its owner." +
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
@@ -130,6 +142,12 @@ export function registerStart(kit: ChiefToolKit): void {
           return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
         }
         if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
+        const open = await selfStarted(found.id, threadId);
+        if (open) {
+          return refuse(
+            `You started ${taskRef(open)} in ${found.name} on no quote of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
+          );
+        }
       }
       const served = await readGoal(goal);
       if (typeof served === "string") return refuse(served);
