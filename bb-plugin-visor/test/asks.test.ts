@@ -250,6 +250,7 @@ test("a task runs from its begin to an opened pull request, and the only press o
       if (method === "checkWait") return { state: "ended", exit: 0, output: "12 pass" };
       if (method === "readFiles") return { files: [] };
       if (method === "pullTemplate") return null;
+      if (method === "remoteOf") return { origin: "https://github.com/me/shop.git" };
       if (method === "openPull") return { url: "https://github.com/me/shop/pull/1", number: 1, adopted: false, differs: null };
       if (method === "pullStatus") return { url: "https://github.com/me/shop/pull/1", number: 1, state: "open", checks: "running", review: "none", comments: [], blocked: false };
       throw new Error(`no host method ${method} in this test`);

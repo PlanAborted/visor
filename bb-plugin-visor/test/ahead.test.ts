@@ -15,11 +15,12 @@ import { DRAWN, settled, WORK_PLUGIN_THREAD, workHost } from "./support/host.js"
 
 const TASK = "thr_task";
 
-/** The checkouts of shop and api, each with one commit on main. */
+/** The checkouts of shop and api, each with one commit on main, and an origin: itself, so a fetch reads it. */
 const checkouts = fixture("ahead-", (dir) => {
   for (const name of ["shop", "api"]) {
     git(dir, "init", "-q", "-b", "main", name);
     commit(join(dir, name), "README.md", `${name}\n`);
+    git(join(dir, name), "remote", "add", "origin", ".");
   }
 });
 
@@ -169,6 +170,15 @@ test("a task with commits in one repo of two is asked to draft that one alone, a
   // What the idle event starts is given the two seconds the close takes alone; a close in them would fail this.
   await new Promise((resolve) => setTimeout(resolve, 2000));
   assert.deepEqual(closed, [], "a task with a draft waiting does not close");
+});
+
+test("a repo with no origin remote gets no pull request draft", async (t) => {
+  const { worktrees, taskNow, report, propose } = await taskInTwoRepos(t);
+  commit(worktrees.shop!, "PRICES.md", "coffee 2.00\n");
+  await report();
+  git(worktrees.shop!, "remote", "remove", "origin");
+  assert.match(refusal(await propose(["shop"])) ?? "", /shop: it has no origin remote, so a pull request has nowhere to open/);
+  assert.equal((await taskNow()).pulls, null);
 });
 
 test("a task with commits in every repo drafts each of them", async (t) => {

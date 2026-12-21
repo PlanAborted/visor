@@ -71,6 +71,8 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Liv
         const repo = repos.find((each) => each.name === draft.repo);
         if (!repo) {
           problems.push(`${draft.repo}: not a repo of this task (${repos.map((each) => each.name).join(", ")}).`);
+        } else if (!(await host.call("remoteOf", { path: repo.path }, { hostId })).origin) {
+          problems.push(`${draft.repo}: it has no origin remote, so a pull request has nowhere to open. Tell the user: its folder lands on main once they name landing "main" for it in the visor plugin's projects setting.`);
         } else {
           try {
             const template = await host.call("pullTemplate", { path: repo.path }, { hostId });
