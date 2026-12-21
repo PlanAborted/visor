@@ -498,7 +498,8 @@ classed() { # classed <class> <command>
 for c in 'acli jira workitem assign --key SHOP-2735 --assignee @me' 'acli jira workitem edit --key SHOP-2735 --sprint 812' \
     'trelly cards move other1 --list l1' 'gh pr comment 12 --body hi' 'gh issue edit 3 --add-label bug' \
     'gh workflow run lint.yml -R o/r' \
-    'aws s3api get-object --bucket b --key k out' '~/.config/bin/jira-sprint --key SHOP-2735 --move 7066' "gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'"; do
+    'aws s3api get-object --bucket b --key k out' '~/.config/bin/jira-sprint --key SHOP-2735 --move 7066' \
+    "~/.config/bin/jira-field --key SHOP-2735 --field 'Story Points' --set 3" '~/.config/bin/jira-field --key SHOP-2735 --field customfield_10026 --set=5' "gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'"; do
     classed asked "$c"
     expect deny "$c"
 done
@@ -521,7 +522,8 @@ for c in 'gh pr merge 12' 'gh api -X PUT repos/o/r/pulls/1/merge' 'gh api -X PAT
 done
 # A one-way act still asks visor_go from a session's shell.
 says 'Call visor_go' 'gh issue close 3'
-for c in 'gh pr view 12' 'jira-sprint --key SHOP-1' 'acli jira workitem view SHOP-1' 'aws s3 ls --profile prod' 'trelly cards move own1 --list l1' 'git status'; do
+for c in 'gh pr view 12' 'jira-sprint --key SHOP-1' "jira-field --key SHOP-1 --field 'Story Points'" \
+    "jira-field --key SHOP-1 --field 'Story Points' --set 3 --dry-run" 'acli jira workitem view SHOP-1' 'aws s3 ls --profile prod' 'trelly cards move own1 --list l1' 'git status'; do
     classed pass "$c"
 done
 

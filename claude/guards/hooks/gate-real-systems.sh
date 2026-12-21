@@ -57,6 +57,8 @@
 #                  10 seconds waits.
 #                  A rerun is no proof: a flake is still fixed at its cause (ENGINEERING.md, No rerun loops)
 #   jira-sprint    with --move (a sprint move, which acli lacks); its read passes
+#   jira-field     with --set (a custom field such as story points, which acli refuses); its read and a
+#                  --set with --dry-run pass
 #   bb visor        but its reads (show, edits, records, ...; chief, chief words and chief claims), card, which creates a
 #                  new card (the task's own, or --new) in a folder that sets createTicket on the user's
 #                  standing yes, describe-card, which writes the task's own card's description on the
@@ -656,6 +658,10 @@ def check(words, practice):
     # jira-sprint reads the sprint of a ticket, and with --move moves it there in the name of the user.
     if name == "jira-sprint":
         return "go:jira-sprint --move" if any(w == "--move" or w.startswith("--move=") for w in rest) else None
+    # jira-field reads a field of a ticket, and with --set writes it in the name of the user, but on a dry run.
+    if name == "jira-field":
+        sets = any(w == "--set" or w.startswith("--set=") for w in rest) and "--dry-run" not in rest
+        return "go:jira-field --set" if sets else None
     if name == "aws":
         # sso login and logout sign in on the laptop, through a browser.
         signs_in = pos[:1] == ["configure"] or pos[:1] == ["sso"] and pos[1:2] in (["login"], ["logout"])
