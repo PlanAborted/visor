@@ -24,7 +24,6 @@ const checkouts = fixture("ahead-", (dir) => {
   }
 });
 
-/** The close runs without being awaited, and reads the worktrees with git: wait for it, up to two seconds. */
 /** Resolves once the plugin closes the task: its close runs real git reads, slower under a full suite. A minute without one fails. */
 function closing(archived: Promise<void>): Promise<void> {
   return Promise.race([archived, new Promise<void>((_, reject) => setTimeout(() => reject(new Error("the task did not close within a minute")), 60_000).unref())]);
