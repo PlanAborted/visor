@@ -3,6 +3,6 @@
   "private": true,
   "description": "The bb version a laptop without the desktop app runs. The lockfile pins it and everything it depends on, with their checksums: `npm ci` installs exactly this, and it changes only when this file does.",
   "dependencies": {
-    "bb-app": "0.51.0"
+    "bb-app": "0.52.0"
   }
 }
