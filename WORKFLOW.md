@@ -51,7 +51,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      under it (`domains/chief/tools/start.ts#visor_chief_start`), and `visor_begin` refuses a thread with no task
      whose main checkout lies under it (`domains/tasks/index.ts#visor_begin`). A plain thread with no task is not stopped.
    - A task's name fits on one line of the sidebar: `visor_begin` refuses a name wider than the room a row
-     gives it at 1440, 700 or 390 wide, read in bb's font (`domains/tasks/name.ts#createNameCheck`). The fast
+     gives it at 1440, 700 or 390 wide, and a row wraps a name that does not fit its line (a narrower sidebar,
+     a thread's own title), read in bb's font (`domains/tasks/name.ts#createNameCheck`). The fast
      gallery measures that room on the rows it draws and fails when `name-room.json` holds another
      (`./ui-gallery/fast.mjs#checkNameRoom`).
    - A task takes only the tickets its ask (the thread's first message) or the user in its thread names:

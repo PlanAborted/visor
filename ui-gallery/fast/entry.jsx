@@ -124,7 +124,6 @@ try {
   const sidebarThreads = { status: 'ready', threads, projects, sections: [], experimental_archived: null };
   const listThreads = { ...sidebarThreads, threads: [...threads, ...archived] };
   let shown = null;
-  // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers the same).
   // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers
   // the same), and its terminals, which the seeds have none of.
   const sdk = {

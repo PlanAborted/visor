@@ -684,8 +684,14 @@ async function sidebar() {
       await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, SIDEBAR_DEFAULT - SIDEBAR_RAIL);
     }
     await shootFull(page, kind, 'sidebar', 'list');
-    if (await showDone(page)) await shoot(page, kind, 'sidebar', 'done');
-    else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
+    if (await showDone(page)) {
+      await shoot(page, kind, 'sidebar', 'done');
+      // The Done group lists each closed seed, as bb lists a thread closed within its reach.
+      const listed = await page.$$eval('[data-sidebar-thread-id]', (els) => els.map((el) => el.dataset.sidebarThreadId));
+      for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !listed.includes(threadOf(each)))) {
+        failures.push(`not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
+      }
+    } else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
   })));
   // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
   await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
