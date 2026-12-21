@@ -239,7 +239,7 @@ test("the mute skips a deleted thread and a level the user set, and mutes the re
 });
 
 test("under Automatic, a plan on the chief's own task notifies nothing, and one on another task notifies the user", () => {
-  const plan = { ...taskSchema.parse({}), plan: { kind: "plan", version: 3, status: "waiting" } } as unknown as Task;
+  const plan = { ...taskSchema.parse({}), plan: { kind: "plan", version: 3, status: "waiting", body: { steps: [] } } } as unknown as Task;
   assert.equal(onYouItem(row(plan), chief({ automatic: true })), null);
   assert.equal(onYouItem(row(plan, idle, null), chief({ automatic: true })), "plan:3");
 });
