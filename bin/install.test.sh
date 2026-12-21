@@ -106,8 +106,24 @@ check "it checks the plugins the settings turn on" grep -q "✓ every plugin ~/.
 jq '.enabledPlugins["gone@nowhere"] = true' "$HOME/.claude/settings.json" > "$tmp/s" && mv "$tmp/s" "$HOME/.claude/settings.json"
 rm -f "$state/applied-head"
 apply
-check "an apply whose settings turn on a plugin that is not installed exits 1" [ $? -eq 1 ]
+check "an apply whose settings turn on a plugin that is not installed exits 4, visor applied" [ $? -eq 4 ]
 check "it names the plugin" grep -q "gone@nowhere" "$tmp/out"
 check "it still applies visor, which runs no plugin of another marketplace" [ "$(cat "$state/applied-head" 2> /dev/null)" = "$head" ]
+echo 75 > "$tmp/setup-exit"
+apply
+check "while the move waits, a missing plugin leaves the exit 75" [ $? -eq 75 ]
+echo 0 > "$tmp/setup-exit"
+jq 'del(.enabledPlugins["gone@nowhere"])' "$HOME/.claude/settings.json" > "$tmp/s" && mv "$tmp/s" "$HOME/.claude/settings.json"
+
+# A worktree whose laptop holds the guards by the old id leaves them, and never installs them from the worktree.
+git -C "$repo" worktree add -q "$tmp/tree" 2> /dev/null
+mkdir -p "$tmp/tree/bin" && cp "$repo/bin/install" "$repo/bin/plugins-check" "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$tmp/tree/bin/"
+mkdir -p "$tmp/tree/claude/guards"
+echo "[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins" # name-check: stored text
+echo '{"enabledPlugins":{"guards@bb-setup":true}}' > "$HOME/.claude/settings.json" # name-check: stored text
+rm -f "$tmp/claude-calls"
+"$tmp/tree/bin/install" --apply > "$tmp/out" 2>&1
+check "a worktree says the guards stay by the old id" grep -q "(a worktree leaves it: the main checkout's run moves it)" "$tmp/out"
+check "it changes no plugin" [ ! -e "$tmp/claude-calls" ]
 
 exit $failed

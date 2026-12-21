@@ -117,4 +117,18 @@ config "" '{}'
 setup MOVED=1
 check "unset tools are checked at the plugin's default" grep -q "not on this laptop:.*~/visor/bin/heavy-suite" "$tmp/out"
 
+config "$tools" '{"change":["~/ctx.md"]}'
+setup MOVED=1
+check "a context file given with ~ is missing, as the plugin reads it as written" grep -q "not on this laptop:.*~/ctx.md (a context file" "$tmp/out"
+
+config "$tools" 'not json'
+setup MOVED=1
+check "a setting that is not JSON fails the run" [ $? -eq 1 ]
+check "it says the paths are not checked" grep -q "paths are not checked: its tools or contextFiles setting is not JSON" "$tmp/out"
+
+rm "$tmp/config"
+setup MOVED=1
+check "a run whose bb gives no settings fails" [ $? -eq 1 ]
+check "it says the paths are not checked" grep -q "paths are not checked: bb does not answer" "$tmp/out"
+
 exit $failed

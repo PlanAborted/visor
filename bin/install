@@ -12,7 +12,8 @@
 # Brewfile, Node 24 with npm 12, then the visor plugin and the settings (bin/setup-bb), the guards plugin of Claude
 # Code, and the links Claude Code reads: the working rules, ENGINEERING.md, STANDARDS.md, CONTEXT-FORMAT.md and the
 # reviewer agents. It stops where only the person can act (a sign-in), says in plain words what to do, and exits 3:
-# running it again goes on from there. It exits 1 when a step failed.
+# running it again goes on from there. It exits 1 when a step failed, 75 while the move of the plugin's records waits,
+# and 4 when visor applied but a plugin ~/.claude/settings.json turns on is not installed (bin/plugins-check).
 
 set -uo pipefail
 
@@ -35,6 +36,8 @@ done
 export PATH="$HOME/.bb/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$HOME/.local/bin:$PATH"
 export GIT_TERMINAL_PROMPT=0
 STATE="$HOME/.local/state/visor"
+# The exit of a run that applied visor while a plugin the settings turn on is not installed.
+PLUGINS_MISSING=4
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -266,17 +269,20 @@ else
 fi
 
 # A plugin the settings turn on but Claude Code lacks loads nothing and says nothing: a guard named there is off. It is
-# checked last, so a plugin of another marketplace that this laptop lacks fails the run without stopping visor's apply.
-PLUGINS_CHECK="every plugin ~/.claude/settings.json turns on is installed"
-if "$CORE/bin/plugins-check"; then
-    ok "$PLUGINS_CHECK"
-elif [ "$DRY" = true ]; then
-    would "fail: not $PLUGINS_CHECK"
-else
-    failed "not $PLUGINS_CHECK"
-fi
+# checked last, so a plugin of another marketplace that this laptop lacks never stops visor's apply, and its own exit
+# tells a caller that visor did apply.
+PLUGINS_OK=true
+if "$CORE/bin/plugins-check"; then ok "every plugin ~/.claude/settings.json turns on is installed"; else PLUGINS_OK=false; fi
 
 echo ""
-if [ "$DRY" = true ]; then echo "Dry run: nothing changed."; exit 0; fi
+if [ "$DRY" = true ]; then
+    [ "$PLUGINS_OK" = true ] || would "fail: an enabled plugin is not installed (above)"
+    echo "Dry run: nothing changed."
+    exit 0
+fi
 if [ "${WAITS:-false}" = true ]; then echo "visor waits on the move of the plugin's records: the next apply runs it."; exit 75; fi
+if [ "$PLUGINS_OK" = false ]; then
+    echo -e "${RED}  ✗ an enabled plugin is not installed (above): visor applied, but that plugin loads nothing${NC}"
+    exit "$PLUGINS_MISSING"
+fi
 echo "visor is in place."
