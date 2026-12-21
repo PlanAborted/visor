@@ -11,6 +11,7 @@
 // ("decisions:waiting"). test/sections.test.ts checks every schema field is
 // placed once, and what each pane opens for a given task.
 import { CheckingState, count, type AnswerArtifact, type BuiltArtifact, type KeptDraft, type PeerDraft, type PlanArtifact, type Task } from "../model/index.js";
+import { userWordsOf, YOUR_WORDS } from "../read/asked.js";
 import { draftsLeft } from "../read/asks.js";
 import { currentOf, isAgreed } from "../read/interview.js";
 import { drawsAny, drawsSteps } from "../read/mermaid.js";
@@ -99,7 +100,7 @@ export const INTENT_SECTIONS: readonly SectionRow<IntentSection, Task>[] = [
   },
   // The ask in the user's own words, once a purpose or an intent heads the pane in its place (goalOf).
   // The ask in the user's own words: no goal line heads a tab, so it is here whenever there is one.
-  { id: "words", form: Form.fold, label: "Your words", when: (task) => (task.interview?.ask ? "open" : "hidden"), fields: ["interview.ask:words"] },
+  { id: "words", form: Form.fold, label: YOUR_WORDS, when: (task) => (userWordsOf(task) ? "open" : "hidden"), fields: ["interview.ask:words"] },
   // Each answer the interview settled, which the user can change, each fact from the code, and each question Claude dropped.
   {
     id: "questions", form: Form.fold,

@@ -489,8 +489,8 @@ const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs
 /** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
 // What the task's list opens with: the user's words to the chief, or that the chief started it (app/AskedBlock.tsx).
 const TASK_LIST_WORDS = {
-  mechanic: ['You asked', 'Passe SHOP-73 en Blocked', "The chief's ask"],
-  'your-step': ['You asked', 'Show all', "The chief's ask"],
+  mechanic: ['Your words', 'Passe SHOP-73 en Blocked', "The chief's ask"],
+  'your-step': ['Your words', 'Show all', "The chief's ask"],
   paused: ['The chief started it', 'The nightly coupon job'],
 };
 const PAGE_WORDS = {
