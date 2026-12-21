@@ -78,8 +78,10 @@ export const WRITING_RULES = [
 export const USER_OR_CHIEF = "the decision of the user, or of the chief under Automatic";
 
 /** What a tool that fills a tab answers when the tab waits on a decision, by default the user's: the session ends its turn. */
-export const waiting = (what: string, tab: string, version: number, decider = "the user's decision") =>
-  `${what} v${version} is in the ${tab} tab, waiting for ${decider}. End your turn now with one line saying so. Change nothing until the decision arrives as your next message.`;
+export const waiting = (what: string, tab: string, version: number, decider = "the user's decision") => waitingIn(what, `the ${tab} tab`, version, decider);
+/** waiting, for what waits elsewhere than a tab: `where` names the place, as "the task's list". */
+export const waitingIn = (what: string, where: string, version: number, decider = "the user's decision") =>
+  `${what} v${version} is in ${where}, waiting for ${decider}. End your turn now with one line saying so. Change nothing until the decision arrives as your next message.`;
 
 const ACTS_KEY = "acts";
 /** The mode a message keeps its thread on, as bb takes it. */

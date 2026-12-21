@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SLOW = new Set(["server.ts", "host.ts"]);
 const EVERYTHING = /^(test\/support\/|package(-lock)?\.json$|tsconfig.*\.json$|\.oxlintrc\.json$)/;
 /** Tests that read files from disk rather than import them: each depends on what it reads (WORKFLOW.md cites files anywhere). */
-const READS = { "test/boundary.test.ts": /\.tsx?$/, "test/icons.test.ts": /\.tsx?$/, "test/design-system.test.ts": /^lint\//, "test/context.test.ts": /^(skills\/|\.\.\/settings\/)/, "test/registrations.test.ts": /^\.\.\/\.\.\/home\/\.claude\/hooks\/gate-real-systems\.sh$/, "test/workflow.test.ts": /./, "test/visual.test.ts": /^visual\//, "test/step-list.test.ts": /^\.\.\/ui-gallery\/seed\//, "test/stage-words.test.ts": /^\.\.\/ui-gallery\/seed\// };
+const READS = { "test/boundary.test.ts": /\.tsx?$/, "test/icons.test.ts": /\.tsx?$/, "test/design-system.test.ts": /^lint\//, "test/context.test.ts": /^(skills\/|\.\.\/settings\/)/, "test/registrations.test.ts": /^\.\.\/\.\.\/home\/\.claude\/hooks\/gate-real-systems\.sh$/, "test/workflow.test.ts": /./, "test/visual.test.ts": /^visual\//, "test/step-list.test.ts": /^\.\.\/ui-gallery\/seed\//, "test/slack.test.ts": /^\.\.\/ui-gallery\/seed\//, "test/stage-words.test.ts": /^\.\.\/ui-gallery\/seed\// };
 
 const [asked, base = "main"] = process.argv.slice(2);
 if (asked !== "all" && asked !== "fast" && asked !== "changed") {
