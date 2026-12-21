@@ -23,7 +23,7 @@ test("a line with log in it is no plain line, and a plain one naming a file by i
   assert.match(logProse("bin/ui-gallery --fast built drew the list.") ?? "", /a runner flag/);
   assert.match(logProse("git log -i -E -G over the words finds the commits.") ?? "", /a runner flag \(-i\)/);
   assert.match(logProse("The list loads. It sorts too.") ?? "", /more than one sentence/);
-  assert.match(logProse(`The list loads ${"and sorts ".repeat(30)}.`) ?? "", /characters, over 220/);
+  assert.match(logProse(`The list loads ${"and sorts ".repeat(30)}.`) ?? "", /characters, where it holds at most 220 characters/);
   // The plain lines of real reports pass.
   for (const plain of [
     "bin/toggle-appearance flipped macOS to light and every tool to Latte, then back to Mocha.",

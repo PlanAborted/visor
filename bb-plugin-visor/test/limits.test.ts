@@ -9,6 +9,7 @@ import plugin from "../server.js";
 import { criteriaRefusal } from "../domains/intent/criteria.js";
 import { applyIntent, type IntentInput } from "../domains/intent/index.js";
 import { stepRefusal } from "../domains/tasks/rules.js";
+import { PLAIN_MAX } from "../read/plain.js";
 import { GROUNDING, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
@@ -60,6 +61,16 @@ async function plugged(t: TestContext) {
 }
 
 const tooWide = "WWWW ".repeat(8).trim();
+/** A plain line one character past its limit: words only, so its length alone refuses it. */
+const overPlain = `The ${"export ".repeat(40)}`.slice(0, PLAIN_MAX + 1).trim().padEnd(PLAIN_MAX + 1, "s");
+/** A Built report whose one plain field runs past the limit, every other field plain. */
+const overPlainReport = (field: "outcome" | "approach" | "doneWhen") => ({
+  outcome: field === "outcome" ? overPlain : "The shop exports its time entries.",
+  approach: [field === "approach" ? overPlain : "A button writes the month as a file."],
+  doneWhen: [{ line: 1, met: true, proof: field === "doneWhen" ? overPlain : "The file opened in a sheet.", evidence: [] }],
+  structure: [],
+  visible: false,
+});
 const waiting = { threadId: TASK, number: 1, state: "waiting", proof: null, waitsOn: null, quote: null, onUser: false, heard: true, openKeys: {} } as const;
 const PULL = { repo: "shop", title: "x".repeat(80), why: "Why.", changes: ["A change."], risk: { reversible: true, undo: "A revert undoes all of it.", reach: "The owner." } };
 /** A session's own branch: the tree-size case maps more of them than a tree holds. */
@@ -101,6 +112,16 @@ test("each limit a work tool refuses is stated in the description of the field i
       refusal: async () => applyIntent(null, intent({ ask: "Export the month.", branches: Array.from({ length: 41 }, (_, n) => sessionBranch(n)) as never }), 1).refusal ?? "",
     },
     { tool: "visor_intent", field: ["branches", "changes"], refusal: () => refused(() => harness.callAgentTool("visor_intent", { branches: [branch] }, at)) },
+    {
+      tool: "visor_step",
+      field: ["proof"],
+      refusal: async () => stepRefusal(taskSchema.parse({}), stepSchema.parse({ title: "Build", owner: "claude" }), { ...waiting, state: "done", note: null, proof: overPlain }) ?? "",
+    },
+    ...(["outcome", "approach", "doneWhen"] as const).map((name) => ({
+      tool: "visor_report_built",
+      field: name === "doneWhen" ? ["doneWhen", "proof"] : [name],
+      refusal: () => refused(() => harness.callAgentTool("visor_report_built", overPlainReport(name), at)),
+    })),
   ];
   for (const { tool, field, refusal } of cases) {
     const text = await refusal();

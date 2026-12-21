@@ -2,7 +2,7 @@
 // project's check before a Built report reaches anyone (startChecks, then settle in the background), and carries out the user's Accept or send-back in the Evaluate and Answer tabs.
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerSchema, BUILD_THIS, builtSchema, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
+import { answerSchema, BUILD_THIS, builtSchema, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
 import { code, deciderOf, messageOf, parseJson, refuse, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { builtWaits, decidable } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
@@ -12,6 +12,7 @@ import { draftMessage, hasLanded, nothingToLand, progressOf } from "../../read/m
 import { derivedBuilt } from "../../read/derive.js";
 import { builtProblems, DIAGRAM_FLOOR, doneWhenRefusal, realLeftOf, refusalOf } from "../../read/plan.js";
 import { reviewAgents } from "../../read/tier.js";
+import { PLAIN_MAX, PLAIN_RULE } from "../../read/plain.js";
 import type { Decisions } from "../decisions/index.js";
 import type { Repos } from "../repos/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
@@ -22,7 +23,17 @@ import { landTitleBreaks } from "../../read/title.js";
 import type { TaskStart, WhereTaskRuns } from "../sessions/index.js";
 
 /** A report as a session gives it: How it flows is flow, and the Mermaid source a stored report may hold is no longer given. */
+/**
+ * A line the user reads on the task page, its limit stated where the session reads the field: the handler refuses a
+ * longer one (plainRefusal), as a text field caps no length in its schema (caps.test.ts).
+ */
+const plainLine = line.describe(PLAIN_RULE);
+const doneWhenLine = builtSchema.shape.doneWhen.unwrap().element;
+
 export const reportedBuiltSchema = builtSchema.omit({ diagram: true }).extend({
+  outcome: plainLine,
+  approach: z.array(plainLine).max(MAX_APPROACH).default([]).describe(`1 to ${MAX_APPROACH} lines, each one short plain sentence of at most ${PLAIN_MAX} characters.`),
+  doneWhen: z.array(doneWhenLine.extend({ proof: plainLine })).max(MAX_DONE_LINES).default([]),
   // Not done is the plugin's: the real-system changes the plan left with no step. A session's own lines are refused, never dropped.
   notDone: z
     .array(z.string())

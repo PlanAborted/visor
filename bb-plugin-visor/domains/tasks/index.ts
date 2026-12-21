@@ -20,6 +20,7 @@ import { readWaitEnd, stepWaits, untilText, waitedOn, waitOfStep, type WaitTarge
 import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
+import { PLAIN_RULE } from "../../read/plain.js";
 
 export { createNameCheck, NAME_RULE } from "./name.js";
 export { onYouItem } from "./notify.js";
@@ -354,7 +355,10 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
         .nullable()
         .default(null)
         .describe(`A wait note names only who or what the step waits on, in at most ${WHO_MAX} characters.`),
-      proof: line.nullable().default(null),
+      proof: line
+        .nullable()
+        .default(null)
+        .describe(`On a done step of a change task, the session's own proof is ${PLAIN_RULE.charAt(0).toLowerCase()}${PLAIN_RULE.slice(1)}`),
       detail: z.string().trim().min(1).nullable().default(null),
       waitsOn: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null),
       waitsOnTicket: ticketWaitSchema.nullable().default(null),
