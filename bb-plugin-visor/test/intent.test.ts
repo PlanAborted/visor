@@ -638,7 +638,7 @@ test("a change task edits no repo until its intent is found and its steps are in
   const stated = { ask: "Add an export", branches: [], changedAt: 1, asStated: true };
   const asked = { ask: "Add an export", branches: [{ id: "format", question: "Which format?", take: "CSV.", state: "open", answer: null, dependsOn: [], at: 1 }], changedAt: 1 };
   // Only the plan's status counts here: a heavy plan waits with no steps in force.
-  const waitingPlan = { ...taskSchema.parse({ interview: stated }), plan: { status: "waiting" } } as unknown as Task;
+  const waitingPlan = { ...taskSchema.parse({ interview: stated }), plan: { status: "waiting", body: { steps: [] } } } as unknown as Task;
   const cases: [string, Task, boolean][] = [
     ["begun, nothing recorded", taskSchema.parse({}), false],
     ["a question open", taskSchema.parse({ interview: asked }), false],

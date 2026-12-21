@@ -79,7 +79,7 @@ test("a decision names its press, and asks a decide", () => {
   assert.equal(moveOf({ ...built(), landing: "main" }, idle).text, "Accept and land, or send back what was built");
   // moveOf reads only an artifact's status and how many drafts or replies it holds.
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({}), ...artifact }) as unknown as Task;
-  const plan = waits({ plan: { status: "waiting" } });
+  const plan = waits({ plan: { status: "waiting", body: { steps: [] } } });
   const pulls = waits({ pulls: { status: "waiting", body: { pulls: [{}, {}] } } });
   const replies = waits({ replies: { status: "waiting", body: { replies: [{}] } } });
   const decisions = [moveOf(plan, idle), moveOf(pulls, idle), moveOf(replies, idle), moveOf(undefined, { ...idle, pending: true })];
@@ -141,7 +141,7 @@ test("each Go waits in On you as its own item, and what else the task asks comes
     ["question:g1", "question:g2", "question:q1"],
   );
   // A plan waiting behind a Go is its own item too.
-  const withPlan = { ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked")] }), plan: { status: "waiting", version: 2 } } as unknown as Task;
+  const withPlan = { ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked")] }), plan: { status: "waiting", version: 2, body: { steps: [] } } } as unknown as Task;
   assert.deepEqual(queueOf([row("thr_plan", withPlan)], chief).map((each) => each.item.key), ["question:g1", "plan:2"]);
   // Before the first step a Go is taken on the pane of the task's stage, as the Build tab is not there yet.
   assert.deepEqual(queue.map((each) => each.move.tab), ["intent", "intent"]);
@@ -305,7 +305,7 @@ test("with Automatic On, what the chief takes leaves On you until it brings it, 
     decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: null, status: "waiting", askedAt: 1 }],
   });
   const rows = [
-    row("thr_plan", waits({ plan: { status: "waiting", version: 1 } })),
+    row("thr_plan", waits({ plan: { status: "waiting", version: 1, body: { steps: [] } } })),
     row("thr_built", built()),
     row("thr_may", question(true)),
     row("thr_meaning", meaning),
@@ -828,7 +828,7 @@ test("Done lists the tasks closed within its reach, newest first: an archived th
 });
 
 test("under Automatic, a work folder's question, plan and Built report stay in On you as the user's, and its interview waits on their words", () => {
-  const plan = { ...taskSchema.parse({}), plan: { kind: "plan", version: 1, status: "waiting" } } as unknown as Task;
+  const plan = { ...taskSchema.parse({}), plan: { kind: "plan", version: 1, status: "waiting", body: { steps: [] } } } as unknown as Task;
   const interview = taskSchema.parse({ interview: { ask: "Add an export", branches: [{ id: "format", question: "Which format?", take: "CSV." }] } });
   const on = { ...chief, automatic: true };
   for (const work of [true, null]) {
