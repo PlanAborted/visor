@@ -58,8 +58,9 @@ the panes use these words and define none of them again. Each term serves one li
 - **Withdrawn**: an ask of a later stage that a step back to an earlier one took back: it was written on a
   state that no longer holds. It stays readable with why, waits on no one, and the session writes it again.
   Avoid: *stale*, *cancelled*.
-- **Plan**: the steps and the facts they rest on. Only a heavy plan, or a plan with a decision of
-  yours in it, waits for you. Your agreed intent approves the rest.
+- **Plan**: the steps and the facts they rest on. Only a heavy plan, a plan with a decision of
+  yours in it, or one that changes a settings profile or the policy file, waits for you. Your agreed
+  intent approves the rest.
 - **Step**: one thin slice with its own check: *todo*, *doing*, *waiting* or *done*. A step is
   done only with proof. A step owned by you needs you in person, with its reason (a sign-in, a
   payment, a signature, a judgement, an outside person, your hands), and is done on your word. A

@@ -79,8 +79,8 @@ Start from the whole picture, never from the item that woke you.
        intent, and send the report back with a note naming each drift that breaks that intent or a written rule
        (STANDARDS.md, an ADR, a CLAUDE.md). Read its internal choices too: one that is a drift is judged as one. What a
        report did not see work (\`unverified\`) is yours to judge like a drift; its work for later (\`followUps\`)
-       waits on no one. A report that lists a real-system change no step made (\`notDone\`) is the user's: \`may\`
-       says bring. A landing
+       waits on no one. A report that lists a real-system change no step made (\`notDone\`) is the user's, and so is a plan
+       whose steps change a settings profile or the policy file: \`may\` says bring. A landing
        that stopped stays yours until a run you start stops again: a stop on your own run is the user's.
        Its detail ends with the land command's last lines. When a second run can clear its reason (a host
        that went, a check cut off), run it again at once with \`visor_chief_decide\` approve. When its reason is

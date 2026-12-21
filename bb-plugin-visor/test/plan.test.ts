@@ -1,7 +1,8 @@
 // A plan that stays true to the work (plan.ts): once approved, the session
 // changes it in place with one line of why, and the steps keep what they did.
-// Only a heavy plan, or a decision the user did not take, waits on them. A
-// changed intent stops the building until the user agrees it again.
+// Only a heavy plan, a decision the user did not take, or a settings or policy
+// file it newly changes, waits on them, and the chief cannot approve that last
+// one. A changed intent stops the building until the user agrees it again.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { builtSchema, c4Schema, erSchema, evidenceSchema, outlineSchema, planArtifactSchema, planSchema, stepSchema, storedTaskSchema, taskSchema, type InPerson, type Plan, type Task } from "../model/index.js";
@@ -150,6 +151,20 @@ test("a revision waits on the user only for a heavy task or a decision they did 
   const asking = planSchema.parse({ ...BODY, decisions: [LINK, { ...LINK, question: "Who may open a link?" }] });
   assert.match(planWaits(current, asking, "medium") ?? "", /did not take: Who may open a link\?/);
   assert.deepEqual(carriedChoices(current, asking), [1, 0]);
+});
+
+test("a plan that newly changes a settings profile or the policy file waits on the user", () => {
+  const touching = (...files: string[]) => planSchema.parse({ ...BODY, steps: [{ ...planned("Build the export"), files }] });
+  for (const file of ["settings/local.json", "settings/default.json", ".config/bb-layer/profile.json", "layer/policy.json", "home/.claude/bb-policy.json"]) {
+    assert.match(planWaits(null, touching("src/a.ts", file), "medium") ?? "", new RegExp(`it changes ${file.replaceAll(".", "\\.")}, which sets how a project lands`), file);
+  }
+  for (const file of ["src/settings/local.json.ts", "docs/settings/README.md", "profile.json"]) assert.equal(planWaits(null, touching(file), "medium"), null, file);
+  // A revision of a plan in force that already changed the file does not wait again; one that adds it does.
+  const approved = planArtifactSchema.parse({ kind: "plan", version: 1, status: "approved", body: touching("settings/local.json") });
+  assert.equal(planWaits(approved, touching("settings/local.json", "src/a.ts"), "medium"), null);
+  assert.match(planWaits(approved, touching("settings/local.json", "layer/policy.json"), "medium") ?? "", /layer\/policy\.json/);
+  const proposed = planArtifactSchema.parse({ kind: "plan", version: 1, status: "waiting", body: touching("settings/local.json") });
+  assert.match(planWaits(proposed, touching("settings/local.json"), "medium") ?? "", /settings\/local\.json/);
 });
 
 // ── In the real plugin ───────────────────────────────────────────────────
