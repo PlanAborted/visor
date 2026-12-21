@@ -109,6 +109,8 @@ export const isWorking = (thread: { status: string } | undefined): boolean => th
 
 /** The command that starts a task in a new thread: the chief's visor_chief_start and the user both send it as the first message. */
 export const TASK_COMMAND = "/run-task";
+/** The task command's older names: a thread started under one before the rename is still a task. */
+export const OLD_TASK_COMMANDS = ["/work"] as const; // name-check: stored text
 /** A thread's session waits for a turn or runs one: bb's status for a thread created and not yet run is pending. */
 const IN_A_TURN = new Set(["pending", "starting", "active"]);
 /** Whether a thread's session waits for a turn or runs one. */
