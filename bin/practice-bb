@@ -133,7 +133,7 @@ case "${1:-}" in
             for _ in $(seq 1 30); do answers && break; sleep 2; done
             answers || { echo "practice-bb: no answer on $URL, see $STATE/bb.log" >&2; exit 1; }
         fi
-        (cd "$plugin" && { [ -d node_modules ] || npm ci --include=dev --silent; } && practice plugin build > /dev/null && practice plugin install "$plugin" --yes > /dev/null) ||
+        ("$(dirname "$0")/npm-ready" "$plugin" > /dev/null && cd "$plugin" && practice plugin build > /dev/null && practice plugin install "$plugin" --yes > /dev/null) ||
             { echo "practice-bb: the visor plugin from $plugin did not build or install" >&2; exit 1; }
         echo "Practice bb at $URL, with the visor plugin from $plugin"
         ;;
