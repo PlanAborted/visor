@@ -361,9 +361,27 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
         ok "Set bb's own settings: Claude Code, no telemetry, history kept after a clear, the task list as sidebar"
     fi
 fi
-# 4b. Every path the plugin runs or reads, in the settings it runs on now: its tools, and the files it gives a session.
-#     A path that names nothing fails here, at apply time, not when the plugin first spawns or reads it. show-tell is
-#     built only where the desktop app runs (step 3), so only there is its path checked.
+# 4b. Every path the plugin runs or reads, in the settings it runs on now: its tools, the files it gives a session, and
+#     the scripts a project's check, quickCheck, land and mainCheck commands start. A path that names nothing fails here,
+#     at apply time, not when the plugin first spawns or reads it. show-tell is built only where the desktop app runs
+#     (step 3), so only there is its path checked.
+# command_paths <folder> <command>: the path each part of a project command starts, as its login shell at the folder
+# reads it. A part that starts a bare name (npm, swift) is left to the shell's PATH; a relative path is read only in a
+# folder that is itself a repo, as a parent folder's command runs in each repo under it.
+command_paths() {
+    local folder="$1" parts="$2" part word
+    parts="${parts//&&/$'\n'}"; parts="${parts//||/$'\n'}"; parts="${parts//;/$'\n'}"; parts="${parts//|/$'\n'}"
+    while IFS= read -r part; do
+        read -r word _ <<< "$part" || true
+        word="${word#[\'\"(]}"; word="${word%[\'\")]}"
+        case "$word" in */*) ;; *) continue ;; esac
+        word="${word/#\$HOME\//$HOME/}"; word="${word/#\$\{HOME\}\//$HOME/}"; word="${word/#\~\//$HOME/}"
+        case "$word" in
+            /*) echo "$word" ;;
+            *) [ -e "$folder/.git" ] && echo "$folder/$word" ;;
+        esac
+    done <<< "$parts"
+}
 if [ "$CHECK" != true ]; then
     MISSING=""
     if ! RUNNING=$("${BB[@]}" plugin config visor --json); then
@@ -373,8 +391,11 @@ if [ "$CHECK" != true ]; then
         def setting($key): (.values[$key] // .schema[$key].default) | fromjson;
         (setting("tools") | to_entries[] | select(.key != "showTell" or $app) | "tool \(.value)"),
         (setting("contextFiles") | ((.change // []), (.review // []), (.always // []), ((.folders // {})[])) | .[]
-            | "file \(if type == "object" then .path else . end)")' <<< "$RUNNING"); then
-        todo "The plugin's paths are not checked: its tools or contextFiles setting is not JSON."
+            | "file \(if type == "object" then .path else . end)"),
+        ((.values.projects // .schema.projects.default // "{}") | fromjson | to_entries[] | .key as $folder
+            | .value | (.check, .quickCheck, .land, .mainCheck) | strings | select(. != "none")
+            | "command \($folder)\t\(.)")' <<< "$RUNNING"); then
+        todo "The plugin's paths are not checked: its tools, contextFiles or projects setting is not JSON."
         FAILED=1
     else
         while read -r kind path; do
@@ -382,13 +403,20 @@ if [ "$CHECK" != true ]; then
             # The plugin reads "~" as the home folder in a tool's path only; a context file is read as written.
             if [ "$kind" = tool ] && [ ! -x "${path/#\~\//$HOME/}" ]; then MISSING="$MISSING $path (a tool, not executable or missing),"
             elif [ "$kind" = file ] && [ ! -f "$path" ]; then MISSING="$MISSING $path (a context file, missing),"
+            elif [ "$kind" = command ]; then
+                folder="${path%%$'\t'*}"
+                # A project folder that is not on this laptop runs no command here.
+                [ -d "$folder" ] || continue
+                while IFS= read -r script; do
+                    [ -n "$script" ] && [ ! -x "$script" ] && MISSING="$MISSING $script (a command of $folder, not executable or missing),"
+                done < <(command_paths "$folder" "${path#*$'\t'}")
             fi
         done <<< "$PATHS"
         if [ -n "$MISSING" ]; then
             todo "The visor plugin's settings name paths that are not on this laptop:${MISSING%,}"
             FAILED=1
         else
-            ok "Every tool and context file the visor plugin's settings name is on this laptop"
+            ok "Every tool, context file and project command the visor plugin's settings name is on this laptop"
         fi
     fi
 fi
