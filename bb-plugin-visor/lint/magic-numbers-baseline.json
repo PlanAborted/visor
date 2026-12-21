@@ -112,10 +112,6 @@
     "1000": 1,
     "60_000": 1
   },
-  "domains/settings/index.ts": {
-    "70": 1,
-    "500000": 1
-  },
   "domains/tasks/index.ts": {
     "2": 1,
     "4": 1
