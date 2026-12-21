@@ -26,7 +26,7 @@
 # A fast run's budget is a minute for one surface and five for all thirteen, counted from the end of its wait for the
 # gallery slot, and a run over it is a finding. The full gallery also draws what the fast path does not: each task's
 # panes on its task page, the task page's title bar, the chief thread's header, bb's icons, bb's tab bar around the
-# chief's pane (two tab lines on a phone fail there alone) and the sidebar's closed threads.
+# chief's pane (two tab lines on a phone fail there alone).
 #
 #   ui-gallery [--worktree <path>] [--keep] [--sharp] [surface ...]   surfaces: task intent build built answer land chief sidebar overview reviews messages decisions
 #   ui-gallery [--worktree <path>] --fast [--sharp] [surface ...]     the same captures and checks on fixtures, with no practice bb

@@ -116,10 +116,13 @@ function Probe({ threadIds, tabs }) {
 }
 
 try {
-  const { threads, all, projects, projectOf } = await (await fetch('/sidebar')).json();
+  const { threads, archived, all, projects, projectOf } = await (await fetch('/sidebar')).json();
   const app = await loadPluginApp(() => import('/app.js'));
-  // bb's sidebar lists the threads that are not archived: the task's list reads a thread it does not list as closed.
+  // bb's sidebar lists the threads that are not archived: a pane reads a thread it does not list as closed. The test
+  // runtime gives one list to every caller, whatever lifecycles it asks, so the task list, which asks the archived
+  // threads too, gets its own.
   const sidebarThreads = { status: 'ready', threads, projects, sections: [], experimental_archived: null };
+  const listThreads = { ...sidebarThreads, threads: [...threads, ...archived] };
   let shown = null;
   // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers the same).
   // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers
@@ -143,7 +146,7 @@ try {
     const registration = { tab: app.tabs, list: app.threadLists, page: app.navPanels, overlay: app.appOverlays }[kind].find((each) => each.id === id);
     if (!registration) throw new Error(`the plugin registers no ${kind} ${id}`);
     const props = kind === 'tab' ? { threadId } : kind === 'list' ? { activeThreadId: null, onNavigate: () => {} } : kind === 'page' && threadId ? { subPath: threadId } : {};
-    shown = renderSlot(registration, props, { rpc, pluginId: 'visor', context: { projectId: threadId ? projectOf[threadId] : null, threadId }, sidebarThreads, sdk, servers });
+    shown = renderSlot(registration, props, { rpc, pluginId: 'visor', context: { projectId: threadId ? projectOf[threadId] : null, threadId }, sidebarThreads: kind === 'list' ? listThreads : sidebarThreads, sdk, servers });
     frame(kind, registration.layout, shown.container);
   };
   /**

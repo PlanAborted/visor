@@ -96,7 +96,7 @@ function ChiefRow({
           onClick={onNavigate}
         />
         <span className={cn("pointer-events-none relative flex min-w-0 items-center", space.gap[2])}>
-          <span className="inline-flex size-4 shrink-0 items-center justify-center">
+          <span className="inline-flex h-lh w-4 shrink-0 items-center justify-center self-start">
             <Icon name="Star" aria-hidden="true" className={cn("size-3.5", ink[1])} />
           </span>
           <span data-whole="" className={cn("shrink-0 whitespace-nowrap", type.ask, ink[1])}>Chief</span>
@@ -256,19 +256,19 @@ function Row({
           }}
         />
         <span className={cn("pointer-events-none relative flex min-w-0 items-center", space.gap[2])}>
-          <span className="inline-flex size-4 shrink-0 items-center justify-center">
+          <span className="inline-flex h-lh w-4 shrink-0 items-center justify-center self-start">
             <RowGlyph thread={thread} move={move} allDone={total > 0 && done === total} />
           </span>
-          {/* A task's name holds line one, whole, beside its stage bar: its keys stand on line two. visor_begin refuses a
-              name wider than the room the gallery measures on this line with the bar at its narrowest (name-room.json).
-              A thread with no task shows bb's whole title, which no one measured, so it wraps: bb draws each piece of
-              text of a title in a span that truncates, and a mention as a chip that keeps its own cut. */}
+          {/* A name shows whole beside the stage bar, its keys on the line below. visor_begin refuses a task name wider
+              than the room the gallery measures on this line with the bar at its narrowest (name-room.json), but a row
+              can show a name no one measured (bb's own title before visor_begin, a renamed thread), so a name that does
+              not fit wraps. bb draws each piece of text of a title in a span that truncates, and a mention as a chip
+              that keeps its own cut. */}
           <span
             data-whole=""
             data-row-name=""
             className={cn(
-              "min-w-0",
-              task ? "truncate" : "break-words [&_.truncate.whitespace-pre]:overflow-visible [&_.truncate.whitespace-pre]:whitespace-normal",
+              "min-w-0 break-words [&_.truncate.whitespace-pre]:overflow-visible [&_.truncate.whitespace-pre]:whitespace-normal",
               type.body,
               thread.isUnread && "font-semibold",
               yours ? ink[1] : ink[2],
