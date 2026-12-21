@@ -13,10 +13,10 @@ import { until } from "./support/until.js";
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
 const SESSIONS = {
-  chief: { model: "claude-opus-5-5", reasoningLevel: "high" },
-  light: { model: "claude-opus-5-5", reasoningLevel: "medium" },
-  answer: { model: "claude-opus-5-5", reasoningLevel: "low" },
-  heavy: { model: "claude-opus-5-5", reasoningLevel: "max" },
+  chief: { model: "claude-opus-5-6", reasoningLevel: "high" },
+  light: { model: "claude-opus-5-6", reasoningLevel: "medium" },
+  answer: { model: "claude-opus-5-6", reasoningLevel: "low" },
+  heavy: { model: "claude-opus-5-6", reasoningLevel: "max" },
 };
 
 type Run = { threadId?: string; model?: string; reasoningLevel?: string };
@@ -165,23 +165,23 @@ test("the chief is set to its values once, and again when they change", async (t
   // The plugin's load puts the chief on its values; no schedule runs.
   await until(chiefRuns, (runs) => runs.length === 1, "the chief put on its values at load");
   assert.deepEqual(chiefRuns(), [SESSIONS.chief]);
-  await harness.setSettings({ sessions: JSON.stringify({ ...SESSIONS, chief: { model: "claude-opus-5-5", reasoningLevel: "xhigh" } }) });
+  await harness.setSettings({ sessions: JSON.stringify({ ...SESSIONS, chief: { model: "claude-opus-5-6", reasoningLevel: "xhigh" } }) });
   await until(chiefRuns, (runs) => runs.length === 2, "the chief put on the changed values");
-  assert.deepEqual(chiefRuns(), [SESSIONS.chief, { model: "claude-opus-5-5", reasoningLevel: "xhigh" }]);
+  assert.deepEqual(chiefRuns(), [SESSIONS.chief, { model: "claude-opus-5-6", reasoningLevel: "xhigh" }]);
 });
 
 test("an effort the user picks for the chief in bb stays through a reload, the check and a setting change", async (t) => {
   const { harness: loaded, updated, asked, next } = await host(t);
   await until(() => updated.filter((each) => each.threadId === CHIEF).length, (count) => count === 1, "the chief put on its values at load");
-  next.set(CHIEF, { model: "claude-opus-5-5", reasoningLevel: "max" });
+  next.set(CHIEF, { model: "claude-opus-5-6", reasoningLevel: "max" });
   // A reload disposes the host it replaces and keeps its storage: the replacement removes it.
   const { harness } = await loaded.reload(plugin);
   t.after(() => harness.dispose());
-  await harness.setSettings({ sessions: JSON.stringify({ ...SESSIONS, chief: { model: "claude-opus-5-5", reasoningLevel: "xhigh" } }) });
+  await harness.setSettings({ sessions: JSON.stringify({ ...SESSIONS, chief: { model: "claude-opus-5-6", reasoningLevel: "xhigh" } }) });
   // The change reads the chief's next values, finds the user's pick there, and keeps it.
   await until(() => asked.filter((id) => id === CHIEF).length, (count) => count === 1, "the chief's next values read on the setting's change");
   assert.deepEqual(updated.filter((each) => each.threadId === CHIEF).map(runOf), [SESSIONS.chief]);
-  assert.deepEqual(next.get(CHIEF), { model: "claude-opus-5-5", reasoningLevel: "max" });
+  assert.deepEqual(next.get(CHIEF), { model: "claude-opus-5-6", reasoningLevel: "max" });
 });
 
 test("a model the user picks for a task in bb stays when its tier rises", async (t) => {
@@ -213,7 +213,7 @@ test("a setting change reaches a task still on the plugin's values", async (t) =
 
 test("a task the chief starts on the user's named effort runs on it with no sticky value, and keeps it when its tier rises", async (t) => {
   // One named run differs from the light values, and one equals them: both are the user's, and neither is moved.
-  for (const named of [{ model: "claude-opus-5-5", reasoningLevel: "xhigh" }, SESSIONS.light]) await keepsNamed(t, named);
+  for (const named of [{ model: "claude-opus-5-6", reasoningLevel: "xhigh" }, SESSIONS.light]) await keepsNamed(t, named);
 });
 async function keepsNamed(t: TestContext, named: Run) {
   const { harness, spawned, updated } = await host(t);

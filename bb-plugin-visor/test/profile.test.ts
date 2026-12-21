@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { layered, profileFaults } from "../domains/settings/profile.js";
 
 const HOME = "/Users/me";
-const SHARED = { ghLogins: { "{{HOME}}/code/perso": "me" }, sessions: { chief: { model: "claude-opus-5-5" } } };
+const SHARED = { ghLogins: { "{{HOME}}/code/perso": "me" }, sessions: { chief: { model: "claude-opus-5-6" } } };
 
 test("a profile whose project names a timeout under a minute fails, naming the setting, the folder's key and the reason", () => {
   const own = { projects: { "{{HOME}}/code/perso/app": { check: "true", timeoutMinutes: 0 } } };
