@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # setup-bb and the plugin id's move: on a laptop that still has the plugin work, --check and the landing's own apply
 # (SETUP_BB_FROM_HOOK) only say the move waits, and a run of the user's runs bin/move-plugin-id --apply and stops when
-# the move fails. bb, the desktop app and the move are stand-ins.
+# the move fails. A run fails on a tool or context file the plugin's running settings name that is not on the laptop.
+# bb, the desktop app and the move are stand-ins.
 # Run: bin/setup-bb.test.sh
 set -uo pipefail
 
@@ -26,7 +27,11 @@ case "$*" in
         printf '{"plugins":[{"id":"bb--git"}%s%s]}\n' "$old" "$new" ;;
     "plugin source visor --json") [ -n "${MOVED:-}" ] && echo "{\"resolved\":\"path:$REPO_PLUGIN\"}" && exit 0; exit 1 ;;
     "settings cli-command show") echo "bb is installed at /usr/local/bin/bb" ;;
-    *) exit 1 ;;
+    "plugin config visor --json") [ -n "${CONFIG:-}" ] && cat "$CONFIG" && exit 0; exit 1 ;;
+    # Under CONFIG, the rest of a run passes, so its exit says what the path check found.
+    "theme dir") [ -n "${CONFIG:-}" ] && mkdir -p "$HOME/themes" && echo "$HOME/themes" && exit 0; exit 1 ;;
+    "theme show --json") [ -n "${CONFIG:-}" ] && echo '{"themeId":"catppuccin-vivid"}' && exit 0; exit 1 ;;
+    *) [ -n "${CONFIG:-}" ] && exit 0; exit 1 ;;
 esac
 SH
 # The stand-in move: it logs its arguments and exits as MOVE_EXIT says.
@@ -79,5 +84,37 @@ check "it says nothing of a move" [ -z "$(grep -i 'move' "$tmp/out")" ]
 setup WORK=1 MOVED=1
 check "a move that passes says so" grep -q "Moved the plugin's records to the id visor" "$tmp/out"
 check "and goes on to find visor installed from the repo" grep -q "The visor plugin is installed from" "$tmp/out"
+
+# The paths the plugin's running settings name: its tools and its context files, each on this laptop or named.
+pin=0123456789abcdef0123456789abcdef01234567
+echo "$pin" > "$repo/show-tell.pin"
+mkdir -p "$HOME/.local/share/show-tell/.build/release"
+echo "$pin" > "$HOME/.local/share/show-tell/.build/built-pin"
+for tool in hook heavy .local/share/show-tell/.build/release/show-tell; do printf '#!/bin/sh\n' > "$HOME/$tool"; chmod +x "$HOME/$tool"; done
+touch "$HOME/ctx.md" "$HOME/ctx2.md"
+# config <tools JSON or empty for the default> <contextFiles JSON>: the settings bb answers with.
+config() {
+    jq -n --arg tools "$1" --arg context "$2" '{ok: true,
+        schema: {tools: {default: "{\"realSystemHook\":\"~/visor/claude/guards/hooks/gate-real-systems.sh\",\"heavySuite\":\"~/visor/bin/heavy-suite\",\"showTell\":\"~/.local/share/show-tell/.build/release/show-tell\"}"},
+            contextFiles: {default: "{}"}},
+        values: ({contextFiles: $context} + (if $tools == "" then {} else {tools: $tools} end))}' > "$tmp/config"
+}
+export CONFIG="$tmp/config"
+tools='{"realSystemHook":"~/hook","heavySuite":"~/heavy","showTell":"~/.local/share/show-tell/.build/release/show-tell"}'
+config "$tools" "{\"change\":[\"$HOME/ctx.md\"],\"folders\":{\"$HOME\":[{\"path\":\"$HOME/ctx2.md\",\"when\":\"x\"}]}}"
+setup MOVED=1
+check "settings whose paths are all on this laptop pass the run" [ $? -eq 0 ]
+check "they pass the path check" grep -q "Every tool and context file the visor plugin's settings name is on this laptop" "$tmp/out" || cat "$tmp/out"
+
+config "${tools/~\/heavy/~/gone/bin/heavy-suite}" "{\"always\":[\"$HOME/ctx.md\"],\"folders\":{\"$HOME\":[{\"path\":\"$HOME/gone.md\",\"when\":\"x\"}]}}"
+setup MOVED=1
+check "settings with a missing tool and context file fail the run" [ $? -eq 1 ]
+check "it names the missing tool" grep -q "not on this laptop:.*~/gone/bin/heavy-suite (a tool" "$tmp/out"
+check "it names the missing context file, given as an object" grep -q "not on this laptop:.*$HOME/gone.md (a context file" "$tmp/out"
+check "it names no path that is there" [ -z "$(grep 'not on this laptop' "$tmp/out" | grep -e '~/hook' -e 'ctx.md')" ]
+
+config "" '{}'
+setup MOVED=1
+check "unset tools are checked at the plugin's default" grep -q "not on this laptop:.*~/visor/bin/heavy-suite" "$tmp/out"
 
 exit $failed
