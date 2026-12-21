@@ -168,6 +168,8 @@ export interface SessionsDeps {
   chiefId(): string | null;
   /** Keep the last messages of the chief's talk with the user for its next context (the chief domain). */
   keepChiefTalk(talk: TalkLine[]): Promise<void>;
+  /** The notes the chief keeps, each as a line numbered from 1, the number it keeps or drops it by (the chief domain). */
+  chiefNotes(): readonly string[];
   /** A thread a wait is on, as bb lists it now, and its task (the tasks domain). */
   waitTarget(threadId: string): Promise<WaitTarget>;
   /** Wake the chief for a thread's move (the chief domain); true when it was woken. */
@@ -336,7 +338,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
             title,
             lines: [
               `It holds ${Math.round(usage.usedTokens / 1000)}k tokens, ${share}% of its window.`,
-              `The tasks, the decision record, your notes and the last messages of your talk with the user stay. Add with ${code("visor_chief_carry_over")} the short-lived state none of them holds and you would need, each with its end, and drop by number a note that no longer holds.`,
+              `The tasks, the decision record, your notes and the last messages of your talk with the user stay. Add with ${code("visor_chief_carry_over")} the short-lived state none of them holds and you would need, each with its end.`,
+              ...(deps.chiefNotes().length > 0
+                ? [`Read each note you keep again, and name each number in keep or drop in that call: one that no longer holds rides into every next context.`, ...deps.chiefNotes()]
+                : []),
             ],
             next: "Do nothing else, and end your turn with one line.",
           }
@@ -625,5 +630,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     }
   }
 
-  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

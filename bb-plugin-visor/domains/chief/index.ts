@@ -37,7 +37,7 @@ import type { NewRecord, Records } from "../decisions/index.js";
 import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
 import type { Ranks } from "../ranks/index.js";
 import type { Settings } from "../settings/index.js";
-import { CHIEF_TOOLS, chiefInstructions } from "./instructions.js";
+import { CHIEF_TOOLS, chiefContext, numbered } from "./instructions.js";
 import { createState, retireRules } from "./state.js";
 import { registerTools } from "./tools/index.js";
 import { createCap } from "./cap.js";
@@ -151,6 +151,8 @@ export interface ChiefDeps {
   waitsOnBackground(threadId: string): Promise<boolean>;
   /** Clear a thread's context at the end of its turn; false when resets are off (the sessions domain). */
   askReset(threadId: string): Promise<boolean>;
+  /** Whether a thread's reset is asked and not done yet (the sessions domain). */
+  resetAsked(threadId: string): Promise<boolean>;
   /** Read a task's open pull requests from GitHub now, into its record (the pulls domain). */
   refreshPulls(threadId: string): Promise<void>;
   /** Whether the user set the thread aside until a date (the deferrals domain): the chief is not woken for it until then. */
@@ -262,7 +264,7 @@ export async function createChief(deps: ChiefDeps) {
       ? {
           tools: CHIEF_TOOLS,
           skills: [],
-          instructions: [chiefInstructions(store.carry(), store.talk()), ...(deps.always() ? ["# The user's standing principles", deps.always()] : [])].join("\n\n"),
+          instructions: chiefContext(store.carry(), store.talk(), deps.always()),
         }
       : {
           tools: [...deps.session.tools],
@@ -360,9 +362,11 @@ export async function createChief(deps: ChiefDeps) {
   return {
     id: store.id,
     /** The chief's instructions, with the notes it kept and its last talk: read synchronously when bb builds its session. */
-    instructions: () => chiefInstructions(store.carry(), store.talk()),
+    instructions: () => chiefContext(store.carry(), store.talk(), deps.always()),
     /** Keep the last messages of the chief's talk with the user, at its reset, for its next context. */
     keepTalk: store.setTalk,
+    /** The notes the chief keeps, each as a line numbered from 1, the number it keeps or drops it by. */
+    notes: () => numbered(store.carry()),
     state: store.state,
     brought: store.brought,
     overrule: store.overrule,

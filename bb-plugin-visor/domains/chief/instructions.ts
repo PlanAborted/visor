@@ -388,8 +388,42 @@ export const numbered = (notes: readonly string[]) => notes.map((note, index) =>
 /** How the chief reads a message of its last talk: who wrote it, then its text. */
 const SPEAKER_LABEL: Record<Speaker, string> = { [Speaker.User]: "The user", [Speaker.Agent]: "You" };
 
-/** The chief's instructions, with the notes it kept and the last messages of its talk with the user before its last reset: each new context holds them. */
-export function chiefInstructions(carry: readonly string[], talk: readonly TalkLine[]): string {
+/** The most characters bb takes of a session's instructions: it drops the rest with no word. */
+export const BB_INSTRUCTIONS_LIMIT = 32_768;
+
+/** The heading of the user's standing principles in the chief's instructions. */
+const ALWAYS_HEADING = "# The user's standing principles";
+
+/** The chief's instructions with its notes, the talk given, and the user's standing principles, as one text. */
+function composed(carry: readonly string[], talk: readonly TalkLine[], leftOut: number, always: string): string {
+  return [chiefInstructions(carry, talk, leftOut), ...(always ? [ALWAYS_HEADING, always] : [])].join("\n\n");
+}
+
+/**
+ * How many characters the chief's instructions with these notes and the user's standing principles pass bb's limit
+ * by, before any talk: 0 or less when they fit.
+ */
+export const notesOverrun = (carry: readonly string[], always: string): number => composed(carry, [], 0, always).length - BB_INSTRUCTIONS_LIMIT;
+
+/**
+ * The chief's whole instructions as bb gets them, inside bb's limit, every cut said in the text: the oldest messages
+ * of its last talk leave first, as its notes are what it kept on purpose; past that, the end is cut under a mark.
+ */
+export function chiefContext(carry: readonly string[], talk: readonly TalkLine[], always: string): string {
+  for (let leftOut = 0; leftOut <= talk.length; leftOut += 1) {
+    const text = composed(carry, talk.slice(leftOut), leftOut, always);
+    if (text.length <= BB_INSTRUCTIONS_LIMIT) return text;
+  }
+  const whole = composed(carry, [], talk.length, always);
+  const mark = `\n\n(Cut here: your instructions pass bb's limit of ${BB_INSTRUCTIONS_LIMIT} characters by ${whole.length - BB_INSTRUCTIONS_LIMIT}. Drop notes by number with visor_chief_carry_over, and tell the user.)`;
+  return `${whole.slice(0, BB_INSTRUCTIONS_LIMIT - mark.length)}${mark}`;
+}
+
+/**
+ * The chief's own instructions, with the notes it kept and the last messages of its talk with the user before its
+ * last reset, past the leftOut oldest: each new context holds them.
+ */
+export function chiefInstructions(carry: readonly string[], talk: readonly TalkLine[], leftOut = 0): string {
   const sections = [CHIEF_INSTRUCTIONS];
   if (carry.length > 0) {
     sections.push(
@@ -402,12 +436,13 @@ export function chiefInstructions(carry: readonly string[], talk: readonly TalkL
       ].join("\n"),
     );
   }
-  if (talk.length > 0) {
+  if (talk.length > 0 || leftOut > 0) {
     sections.push(
       [
         "## Your last talk with the user, before your last reset",
         "",
         "The plugin kept these messages, oldest first. The user's next message can go on from them.",
+        ...(leftOut > 0 ? [`It left out the ${leftOut} oldest, as they pass bb's limit of ${BB_INSTRUCTIONS_LIMIT} characters on your instructions.`] : []),
         "",
         ...talk.map((line) => `${SPEAKER_LABEL[line.who]}: ${line.text}`),
       ].join("\n"),

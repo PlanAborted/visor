@@ -102,6 +102,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     always: () => "",
     keepWords,
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
+    resetAsked: async () => false,
     askReset: async () => false,
     isDeferred: async () => false,
     refreshPulls: async () => undefined,

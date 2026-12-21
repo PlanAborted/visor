@@ -5,6 +5,8 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type DecisionRecord, type MainHealth, type Task } from "../model/index.js";
+import { BB_INSTRUCTIONS_LIMIT, chiefContext } from "../domains/chief/instructions.js";
+import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, reopen, type ChiefDeps } from "../domains/chief/index.js";
 import { AGREED_BY_CHIEF } from "../domains/intent/index.js";
 import { recordSchema } from "../model/index.js";
@@ -195,6 +197,7 @@ async function setUp({
     always: () => "",
     keepWords: wordsKeeper(bb),
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
+    resetAsked: async () => false,
     askReset: async () => false,
     isDeferred: async (threadId) => deferred.has(threadId),
     ranks: createRanks(bb, { readTask: async (threadId) => tasks.get(threadId) ?? null, openThreads: async () => [...tasks.keys()], chiefId: () => CHIEF, mainWaits: async () => new Map(), host: { call: async () => ({ written: 0, runs: [] }) } as never, heavySuite: async () => "heavy-suite", reposOf: async () => ({ hostId: "", repos: [] }), changed: () => undefined, notifyChief: async () => undefined }),
@@ -855,6 +858,33 @@ test("the chief's notes come back in the instructions of its next context, and i
   const again = await reload();
   assert.equal(again.instructions(), chief.instructions());
   assert.deepEqual((await again.state()).carry, KEPT);
+});
+
+test("notes that would pass bb's limit on the chief's instructions are refused with the overrun, and a dropping call still passes", async () => {
+  const { call, chief } = await setUp();
+  const room = BB_INSTRUCTIONS_LIMIT - chief.instructions().length;
+  // Each note is a line of its own: enough of them pass the room left.
+  const many = Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Note ${index}: ${"x".repeat(100)}`, until: "tomorrow" }));
+  const refused = await call("visor_chief_carry_over", { notes: many });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /pass bb's limit of 32768 characters by \d+, and bb would drop the rest unseen/);
+  assert.deepEqual((await chief.state()).carry, []);
+  assert.equal((await call("visor_chief_carry_over", { notes: many.slice(0, 1) })).ok, true);
+  assert.equal((await call("visor_chief_carry_over", { drop: [1] })).ok, true);
+});
+
+test("the chief's instructions never pass bb's limit: the oldest talk leaves first, then the end is cut under a mark", () => {
+  const talk = Array.from({ length: 4 }, (_each, index) => ({ who: Speaker.User, text: `Message ${index} ${"y".repeat(400)}` }));
+  const room = BB_INSTRUCTIONS_LIMIT - chiefContext([], [], "").length;
+  const fitting = chiefContext([], talk, "x".repeat(room - 1200));
+  assert.ok(fitting.length <= BB_INSTRUCTIONS_LIMIT);
+  assert.match(fitting, /It left out the \d oldest/);
+  assert.ok(fitting.includes("Message 3") && !fitting.includes("Message 0"));
+  const over = chiefContext([`Stored before the limit ${"z".repeat(300)}`], talk, "x".repeat(room));
+  assert.equal(over.length, BB_INSTRUCTIONS_LIMIT);
+  assert.match(over, /\(Cut here: your instructions pass bb's limit of 32768 characters by \d+\. Drop notes by number with visor_chief_carry_over, and tell the user\.\)$/);
+  assert.equal(chiefContext(["A note"], talk.slice(0, 1), "Always."), chiefContext(["A note"], talk.slice(0, 1), "Always."));
+  assert.ok(chiefContext(["A note"], talk.slice(0, 1), "Always.").endsWith("# The user's standing principles\n\nAlways."));
 });
 
 test("the chief's instructions keep a stopped landing its own until its run stops, and have a fault's cause fixed before the plugin lands it again", async () => {
