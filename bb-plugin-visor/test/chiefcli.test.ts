@@ -140,6 +140,17 @@ test("a skill the installed folder lacks leaves a task session its tools and ins
   assert.equal(faults.length, 1, sent.map((each) => each.text).join("\n---\n"));
 });
 
+test("a task session's instructions name the installed run-task folder, which a plugin reload keeps, and a copy bb holds names none", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "visor-installed-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const installed = await host(t, { chief: "thr_chief", installedFrom: `path:${folder}` });
+  const session = await installed.harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  assert.ok(session.instructions?.includes(`The run-task skill's files are in ${join(folder, "skills", "run-task")}: read its stage files there`), session.instructions ?? "");
+  const copied = await host(t, { chief: "thr_chief", installedFrom: "npm:bb-plugin-visor@0.1.0" });
+  const fromCopy = await copied.harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  assert.ok(!fromCopy.instructions?.includes("The run-task skill's files are in"), fromCopy.instructions ?? "");
+});
+
 test("a missing skill found before the chief exists reaches the chief at the next session start", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "visor-installed-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

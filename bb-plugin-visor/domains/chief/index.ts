@@ -268,9 +268,10 @@ export async function createChief(deps: ChiefDeps) {
         }
       : {
           tools: [...deps.session.tools],
-          skills: sessionSkills(),
+          skills: sessionSkills.selected(),
           instructions: [
             deps.session.instructions,
+            ...[sessionSkills.where()].filter((line) => line !== null),
             ...(deps.always() ? ["# The user's standing principles\nThey hold for every change you plan, write or review.", deps.always()] : []),
           ].join("\n\n"),
         },

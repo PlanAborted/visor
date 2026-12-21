@@ -66,7 +66,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
 
 ## The stages
 
-Read a stage's file, in this skill's folder, when the stage starts, and not before:
+Read a stage's file, in the run-task folder your instructions name (else this skill's folder), when the stage starts, and not before:
 
 | Stage | File |
 |---|---|
