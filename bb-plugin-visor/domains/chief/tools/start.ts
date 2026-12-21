@@ -1,7 +1,7 @@
 // The chief's visor_chief_start: a task the user asked for, or a fault in the setup under Automatic.
 import { basename } from "node:path";
 import { z } from "zod";
-import { BB_APP, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
+import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
@@ -106,6 +106,21 @@ export function registerStart(kit: ChiefToolKit): void {
       const holdsTheSetup = (each: (typeof projects)[number]) =>
         anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
       const listed = `The projects are: ${projects.map((each) => each.name).join(", ")}.`;
+      /** Why a task in the setup would start on old code, or null: its main lacks commits origin's holds, or the fetch failed. */
+      const setupStale = async (each: (typeof projects)[number]): Promise<string | null> => {
+        for (const source of each.sources) {
+          if (!("path" in source) || !(await deps.holdsSetup({ hostId: source.hostId, path: source.path }))) continue;
+          try {
+            const { base, ahead } = await deps.originAhead({ hostId: source.hostId, path: source.path });
+            if (ahead > 0) {
+              return `${source.path}'s ${base} lacks ${count(ahead, "commit")} that origin's ${base} holds: a task there would build on old code. The sync's pull brings it in step; start the task once it has.`;
+            }
+          } catch (cause) {
+            return `Cannot read whether ${source.path} is in step with origin: ${messageOf(cause)}. A task there could build on old code: start it once the fetch reads.`;
+          }
+        }
+        return null;
+      };
       let found: (typeof projects)[number] | undefined;
       if (newRepo) {
         if (kind !== "change") return refuse(`newRepo starts only a change task: ${KIND_NAME[kind]} writes no repo.`);
@@ -149,6 +164,8 @@ export function registerStart(kit: ChiefToolKit): void {
           );
         }
       }
+      const stale = found ? await setupStale(found) : null;
+      if (stale) return refuse(stale);
       const served = await readGoal(goal);
       if (typeof served === "string") return refuse(served);
       const target = served.projectId ? await deps.goals.find(served.projectId) : null;

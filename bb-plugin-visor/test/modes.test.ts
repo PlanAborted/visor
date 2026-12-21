@@ -39,6 +39,7 @@ async function host(t: TestContext) {
       if (method === "repoRoot") return aRepo(input);
       // Every folder reads as the setup's, so the chief starts a task in each with no quote.
       if (method === "missingFiles") return { missing: [] };
+      if (method === "originAhead") return { base: "main", ahead: 0 };
       throw new Error(`no host method ${method} in this test`);
     },
   });
