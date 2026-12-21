@@ -29,9 +29,12 @@ export function logProse(text: string): string | null {
     return found ? [`${what} (${found[0].trim()})`] : [];
   });
   if (SECOND_SENTENCE.test(text)) marks.push("more than one sentence");
-  if (text.length > PLAIN_MAX) marks.push(`${text.length} characters, over ${PLAIN_MAX}`);
+  if (text.length > PLAIN_MAX) marks.push(`${text.length} characters, where it holds at most ${PLAIN_MAX} characters`);
   return marks.length > 0 ? marks.join(", ") : null;
 }
+
+/** What a plain field's description states, so a session knows the limit before a refusal names it. */
+export const PLAIN_RULE = `One short plain sentence of at most ${PLAIN_MAX} characters, with no commit id, path, test total or runner flag.`;
 
 /** Whether a stored line reads as a plain line: an old record's line that does not is shown as raw detail. */
 export const isPlain = (text: string): boolean => logProse(text) === null;

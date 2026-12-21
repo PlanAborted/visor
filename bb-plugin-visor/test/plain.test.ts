@@ -23,7 +23,7 @@ test("a line with log in it is no plain line, and a plain one naming a file by i
   assert.match(logProse("bin/ui-gallery --fast built drew the list.") ?? "", /a runner flag/);
   assert.match(logProse("grep -n -w over the recipes finds the rye.") ?? "", /a runner flag \(-n\)/);
   assert.match(logProse("The list loads. It sorts too.") ?? "", /more than one sentence/);
-  assert.match(logProse(`The list loads ${"and sorts ".repeat(30)}.`) ?? "", /characters, over 220/);
+  assert.match(logProse(`The list loads ${"and sorts ".repeat(30)}.`) ?? "", /characters, where it holds at most 220 characters/);
   // Plain lines pass.
   for (const plain of [
     "The till kept its 4 open orders through a power cut.",
