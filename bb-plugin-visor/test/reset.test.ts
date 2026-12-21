@@ -145,6 +145,23 @@ test("the chief is asked for notes once it holds its token ceiling, below the re
   assert.ok(sent[0]?.startsWith(`${ASK}\n\nIt holds 520k tokens, 52% of its window.`), sent[0]);
 });
 
+test("by default, the chief of a 1M window is asked for notes past 400k tokens and not below", async (t) => {
+  const below = host(t, {}, 380_000, 1_000_000);
+  await below.bb.storage.kv.set("chief", { threadId: CHIEF });
+  await plugin(below.bb);
+  await below.harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: CHIEF }) } as never);
+  await settled(() => below.sent.length > 0);
+  assert.deepEqual(below.sent, []);
+
+  const past = host(t, {}, 420_000, 1_000_000);
+  await past.bb.storage.kv.set("chief", { threadId: CHIEF });
+  await plugin(past.bb);
+  await past.harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: CHIEF }) } as never);
+  await settled(() => past.sent.length > 0);
+  assert.equal(past.sent.length, 1);
+  assert.ok(past.sent[0]?.startsWith(`${ASK}\n\nIt holds 420k tokens, 42% of its window.`), past.sent[0]);
+});
+
 test("the chief's context is cleared at the end of the turn it asks its reset in, on the user's quoted ask, below the share", async (t) => {
   const ASKED = "Reset yourself, you are slow";
   const { bb, harness, sent, cleared } = host(t, { resetAt: 50 }, 100_000, 1_000_000, [said(ASKED, 1)]);
