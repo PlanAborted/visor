@@ -172,6 +172,8 @@ export interface SessionsDeps {
   chiefNotes(): readonly string[];
   /** A thread a wait is on, as bb lists it now, and its task (the tasks domain). */
   waitTarget(threadId: string): Promise<WaitTarget>;
+  /** Ask the chief for its first pass again, as after its context was cleared (the chief domain). */
+  wakeChiefFresh(): Promise<void>;
   /** Wake the chief for a thread's move (the chief domain); true when it was woken. */
   wakeChief(threadId: string): Promise<boolean>;
   /** Send the chief a notice about a task (the chief domain); it throws while there is no chief to tell. */
@@ -301,11 +303,18 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       const lastWords = isChief ? [] : (await typedSince(bb, threadId, 0)).slice(-LAST_WORDS);
       if (isChief) await deps.keepChiefTalk(await lastTalk(bb, threadId, LAST_TALK));
       // bb refuses the clear while a message queued behind the ask starts its turn: the reset stays asked,
-      // and the end of that turn clears.
-      await bb.sdk.threads.clearContext({ threadId });
+      // and the end of that turn clears. A refusal with no turn to end would keep the session asked, and so never
+      // sent on: the ask is dropped, the session goes on in its full context, and a later turn's end asks again.
+      try {
+        await bb.sdk.threads.clearContext({ threadId });
+      } catch (cause) {
+        if (isWorking(await bb.sdk.threads.get({ threadId }))) throw cause;
+        bb.log.warn(`the context of ${threadId} is not cleared, and it goes on uncleared: ${String(cause)}`);
+      }
       await bb.storage.kv.set(resetKey(threadId), "");
       await bb.storage.kv.delete(askedAtKey(threadId));
-      if (isChief) return;
+      // The chief, cleared, waits for no one: it is woken to read the tasks again from its notes.
+      if (isChief) return deps.wakeChiefFresh();
       await deps.forget(threadId);
       const task = await updateTask(threadId, (current) => ({ ...current, resets: current.resets + 1, lastWords }));
       // A session reset in the middle of its own work goes on by itself. One that had handed
@@ -315,7 +324,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
         await notice(threadId, {
           title: "Your context was cleared to keep it small, and the task goes on",
-          lines: [`Call ${code("visor_show")} first: it holds the task and your notes.`],
+          lines: [
+            `Call ${code("visor_show")} first: it holds the task and your notes.`,
+            ...(task.carry.length > 0 ? ["Your notes:", ...task.carry.map((note) => `- ${note}`)] : []),
+          ],
           next: next.action.message,
         });
       }
