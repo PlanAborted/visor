@@ -361,6 +361,37 @@ elif [ "$INSTALLED_NOW" = true ] || [ "$MOVED" = true ] || [ "$MODE" = "--settin
         ok "Set bb's own settings: Claude Code, no telemetry, history kept after a clear, the task list as sidebar"
     fi
 fi
+# 4b. Every path the plugin runs or reads, in the settings it runs on now: its tools, and the files it gives a session.
+#     A path that names nothing fails here, at apply time, not when the plugin first spawns or reads it. show-tell is
+#     built only where the desktop app runs (step 3), so only there is its path checked.
+if [ "$CHECK" != true ]; then
+    MISSING=""
+    if ! RUNNING=$("${BB[@]}" plugin config visor --json); then
+        todo "The plugin's paths are not checked: bb does not answer with the visor plugin's settings."
+        FAILED=1
+    elif ! PATHS=$(jq -r --argjson app "$([ -d "$DESKTOP_APP" ] && echo true || echo false)" '
+        def setting($key): (.values[$key] // .schema[$key].default) | fromjson;
+        (setting("tools") | to_entries[] | select(.key != "showTell" or $app) | "tool \(.value)"),
+        (setting("contextFiles") | ((.change // []), (.review // []), (.always // []), ((.folders // {})[])) | .[]
+            | "file \(if type == "object" then .path else . end)")' <<< "$RUNNING"); then
+        todo "The plugin's paths are not checked: its tools or contextFiles setting is not JSON."
+        FAILED=1
+    else
+        while read -r kind path; do
+            [ -n "$path" ] || continue
+            full="${path/#\~\//$HOME/}"
+            if [ "$kind" = tool ] && [ ! -x "$full" ]; then MISSING="$MISSING $path (a tool, not executable or missing),"
+            elif [ "$kind" = file ] && [ ! -f "$full" ]; then MISSING="$MISSING $path (a context file, missing),"
+            fi
+        done <<< "$PATHS"
+        if [ -n "$MISSING" ]; then
+            todo "The visor plugin's settings name paths that are not on this laptop:${MISSING%,}"
+            FAILED=1
+        else
+            ok "Every tool and context file the visor plugin's settings name is on this laptop"
+        fi
+    fi
+fi
 # bb's sandbox stays off, set on every run so a pull brings it to each laptop: the sessions run in
 # Full Access, which skips it, and a session in auto mode (a project's permissionMode) checks each command itself.
 if [ "$CHECK" != true ]; then
