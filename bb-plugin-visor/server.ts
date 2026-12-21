@@ -49,7 +49,8 @@ export default async function plugin(bb: BbPluginApi) {
     keepProject: async (folder, entry) => {
       const installed = await installedFolder(bb);
       if (!installed) throw new Error("bb installed the visor plugin from no folder, so no settings/local.json keeps the new repo's landing");
-      await host.call("addProfileProject", { profile: join(dirname(installed), "settings", "local.json"), folder, entry }, { hostId: await context.localHostId() });
+      const { added } = await host.call("addProfileProject", { profile: join(dirname(installed), "settings", "local.json"), folder, entry }, { hostId: await context.localHostId() });
+      return added;
     },
   });
   const context = createContext(bb, {

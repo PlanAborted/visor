@@ -493,7 +493,10 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`;
   `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`).
 - It starts a task only on your quoted ask, or with Automatic On to fix a fault in a project that
-  holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`).
+  holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`),
+  one such task per project at a time (`domains/chief/tools/start.ts#selfStarted`). It never starts a task for what a
+  stopped-short task left, not even on the words of its first ask: it brings that to you
+  (`domains/chief/tools/start.ts#stoppedShortOn`).
 - It decides in your place by the Automatic switch (`read/chief.ts#chiefMay`;
   `domains/chief/tools/decide.ts#visor_chief_decide`): Off, only a question a revert undoes, on a decision you took;
   On, every decision a revert undoes, on its own tasks (`read/asks.ts#automaticTakes`).

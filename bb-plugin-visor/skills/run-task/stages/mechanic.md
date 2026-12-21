@@ -23,4 +23,4 @@ on a mechanic task.
 
 When the ask turns out to need more (a repo to make or change, files to copy, something to find first), do not stretch it:
 write no file outside the task's storage. `visor_finish` with what you did, and each part left undone as a line of `left`.
-The task then stays open in the user's On you, and the chief is told what is left, to start the task it needs.
+The task then stays open in the user's On you, and the chief is told what is left, to bring it to the user, who starts the task it needs.

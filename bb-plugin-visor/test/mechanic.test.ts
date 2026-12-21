@@ -142,8 +142,8 @@ test("a mechanic task that stops short of its ask stays open on the user, and th
   assert.equal(toChief.length, 1);
   assert.match(toChief[0]?.text ?? "", /stopped short of its ask/);
   assert.match(toChief[0]?.text ?? "", /Make the repo and its first commit/);
-  // It steers this task or brings what is left, never starts another one.
-  assert.match(toChief[0]?.text ?? "", /Steer this task on what is left with visor_chief_tell, or bring it to the user with visor_chief_bring/);
+  // It brings what is left to the user, and never starts another task for it.
+  assert.match(toChief[0]?.text ?? "", /Bring what is left to the user with visor_chief_bring/);
   assert.doesNotMatch(toChief[0]?.text ?? "", /Start the task/);
   await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: "thr_new1" }) } as never);
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -152,6 +152,11 @@ test("a mechanic task that stops short of its ask stays open on the user, and th
   assert.deepEqual([move.group, move.text], ["needs-you", STOPPED_SHORT]);
   assert.match(await refusal(harness, "visor_finish", { report: "Again.", left: [] }, on), /finished already/);
   assert.equal(sent.filter((each) => each.threadId === CHIEF).length, 1, "a second finish tells the chief nothing more");
+  // The words of its first ask start no task for what it left: that is the user's to start.
+  assert.match(
+    await refusal(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Make the repo", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF }),
+    /stopped short of the ask these words made: bring what it left to the user/,
+  );
   const rows = workflowOf(await taskNow("thr_new1"), { working: false, pending: false });
   assert.deepEqual(rows.filter((row) => row.key.startsWith("left-")).map((row) => [row.state, row.title]), [["you", left[0]]]);
 });

@@ -53,11 +53,11 @@ async function host(t: TestContext, task: Task, project: Record<string, unknown>
       environments: { get: async () => ({ id: "env_task", hostId: "host_1", path: "/worktrees/task", managed: true, isWorktree: true, defaultBranch: "main" }) },
     } as never,
     settings: { projects: projects ?? JSON.stringify({ [SETUP]: { landing: "main", check: "none", ...project } }) },
-    experimental_callHostRpc: ({ method }) => {
+    experimental_callHostRpc: ({ method, input }) => {
       if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "land") return (landed.push(TASK), { state: "started" });
       if (method === "landWait") return landEnds.shift() ?? { state: "landed", commits: [{ repo: "visor", commit: "abc1234" }] };
-      if (method === "readFiles") return { files: [] };
+      if (method === "readFiles") return { files: [{ path: RULES_FILE, text: (input as { paths: string[] }).paths[0] === RULES_FILE ? "One page per task, always." : null }] };
       if (method === "workLeft") return { branch: "task", base: "main", files: 0, commits: 0 };
       if (method === "checkStart") return { files: 0, commit: "abc1234", job: { state: "ended", exit: 0, output: "ok" } };
       if (method === "checkWait") return { state: "ended", exit: 0, output: "ok" };
@@ -75,6 +75,8 @@ async function host(t: TestContext, task: Task, project: Record<string, unknown>
   return { harness, decide, taskNow, records, automatic, landed, toChief, toTask, status };
 }
 
+/** The user's rule file the host reads in these tests. */
+const RULES_FILE = "/home/me/.claude/CLAUDE.md";
 const ok = (result: unknown) => assert.equal(typeof result, "string", JSON.stringify(result));
 
 test("the user's press sets Automatic, and the chief's state says so", async (t) => {
@@ -117,10 +119,11 @@ test("under Automatic a send-back whose note claims a rule of the user's must ci
   await automatic(true);
   const note = "Drop the second page: the user's rule is one page per task.";
   assert.match(JSON.stringify(await decide({ decision: "send-back", note })), /Your words claim a rule of the user's/);
-  assert.match(JSON.stringify(await decide({ decision: "send-back", note, rule: { file: "/rules.md", text: "One page per task." } })), /cannot be read/);
+  assert.match(JSON.stringify(await decide({ decision: "send-back", note, rule: { file: "/home/me/.claude/rules/gone.md", text: "One page per task." } })), /cannot be read/);
   assert.equal((await taskNow()).built?.status, "waiting");
-  ok(await decide({ decision: "send-back", note: "Drop the second page: the intent asks for one." }));
-  assert.equal((await taskNow()).built?.status, "sent-back");
+  // A cited rule rides with the note, so the session reads where it is written.
+  ok(await decide({ decision: "send-back", note, rule: { file: RULES_FILE, text: "One page per task, always." } }));
+  assert.deepEqual([(await taskNow()).built?.status, (await taskNow()).built?.note], ["sent-back", `${note} (The user's rule in ${RULES_FILE}: "One page per task, always.")`]);
 });
 
 test("under Automatic the chief's plan approval carries its choices and is recorded as its own", async (t) => {

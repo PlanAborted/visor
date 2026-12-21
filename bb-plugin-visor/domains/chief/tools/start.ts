@@ -22,13 +22,27 @@ export function registerStart(kit: ChiefToolKit): void {
 
   const { deps, notChief, saidByUser, readGoal } = kit;
 
-  /** The open task the chief started in the project on no quote of the user's, or null: one runs per project at a time. */
+  /**
+   * The open task the chief started in the project on no quote of the user's, or null: one runs per project at a time.
+   * A thread bb cannot read throws, so the start is refused rather than let through.
+   */
   async function selfStarted(projectId: string, chiefId: string): Promise<string | null> {
     for (const id of await deps.openThreads()) {
-      const thread = await kit.deps.bb.sdk.threads.get({ threadId: id }).catch(() => null);
-      if (!thread || thread.archivedAt || thread.parentThreadId !== chiefId || thread.projectId !== projectId) continue;
+      const thread = await kit.deps.bb.sdk.threads.get({ threadId: id });
+      if (thread.archivedAt || thread.parentThreadId !== chiefId || thread.projectId !== projectId) continue;
       const task = await deps.readTask(id);
       if (task?.asked && task.asked.quote === null) return id;
+    }
+    return null;
+  }
+
+  /** The open task of the chief's that stopped short of the ask these words made, or null: what it left is the user's to start. */
+  async function stoppedShortOn(quote: string, chiefId: string): Promise<string | null> {
+    for (const id of await deps.openThreads()) {
+      const task = await deps.readTask(id);
+      if (!task?.finished?.left.length || task.asked?.quote !== quote) continue;
+      const thread = await kit.deps.bb.sdk.threads.get({ threadId: id });
+      if (!thread.archivedAt && thread.parentThreadId === chiefId) return id;
     }
     return null;
   }
@@ -165,11 +179,27 @@ export function registerStart(kit: ChiefToolKit): void {
           return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
         }
         if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
-        const open = await selfStarted(found.id, threadId);
+        let open: string | null;
+        try {
+          open = await selfStarted(found.id, threadId);
+        } catch (cause) {
+          return refuse(`Cannot read whether a task you started on your own is open in ${found.name} (${messageOf(cause)}): start nothing until bb answers.`);
+        }
         if (open) {
           return refuse(
             `You started ${taskRef(open)} in ${found.name} on no quote of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
           );
+        }
+      }
+      if (quote) {
+        let short: string | null;
+        try {
+          short = await stoppedShortOn(quote, threadId);
+        } catch (cause) {
+          return refuse(`Cannot read the tasks these words started (${messageOf(cause)}): start nothing until bb answers.`);
+        }
+        if (short) {
+          return refuse(`${taskRef(short)} stopped short of the ask these words made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
         }
       }
       const stale = found ? await setupStale(found) : null;

@@ -35,6 +35,7 @@
   becomes a decision in the plan; a guard it found no evidence for becomes a question, not a step.
   The plan tool refuses a heavy plan without doubts.
 - The agreed intent stands for the plan's approval: a plan proceeds at once and shows in the Plan
-  pane. Only a heavy plan, or one that holds a decision of the user's, waits for them.
+  pane. Only a heavy plan, one that holds a decision of the user's, or one that changes a settings profile or the
+  policy file, waits for them.
 - **The plan and your notes are the build's only memory.** Once a change task's plan is in force,
   its build starts in a fresh context: write the plan so the build needs nothing else.

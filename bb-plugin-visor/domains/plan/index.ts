@@ -6,7 +6,7 @@ import { z } from "zod";
 import { itemKey, line, planSchema, stakesSchema, type Plan, type PlanArtifact, type RpcInput, type Task, type Tier } from "../../model/index.js";
 import { MAX_DONE_LINES } from "../../model/line.js";
 import { deciderOf, messageOf, parseJson, refuse, USER_OR_CHIEF, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
-import { carriedChoices, decidable, planWaits } from "../../read/asks.js";
+import { carriedChoices, decidable, planIsUsers, planWaits } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { doneLines, provenLines, sizingRefusal } from "../../read/interview.js";
 import { derived } from "../../read/derive.js";
@@ -215,7 +215,9 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
       const version = approved && revision ? await proposeRevision(threadId, current, plan, tier, revision) : await proposePlan(threadId, plan, tier);
       // A plan that waits again withdraws what waited from a later phase.
       const again = held && writeAgain((await readTask(threadId)) ?? held, held);
-      return withCard(threadId, [waiting(`Plan (${tier.level}: ${waits})`, "Build", version, USER_OR_CHIEF), again].filter(Boolean).join(" "));
+      // A plan that changes a settings file is the user's alone: the chief brings it under Automatic too.
+      const decider = planIsUsers(plan, approved ? current.body : null) ? undefined : USER_OR_CHIEF;
+      return withCard(threadId, [waiting(`Plan (${tier.level}: ${waits})`, "Build", version, decider), again].filter(Boolean).join(" "));
     },
   });
 
