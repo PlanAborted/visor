@@ -52,7 +52,7 @@ async function host(t: TestContext, home: string) {
   return { harness, spawned, created };
 }
 
-const start = (newRepo: object, more: object = {}) => ({ goal: { fit: "none" }, ask: ASK, kind: "change", quote: ASK, newRepo, ...more });
+const start = (newRepo: object, more: object = {}) => ({ goal: { fit: "none" }, title: "Start a task", ask: ASK, kind: "change", quote: ASK, newRepo, ...more });
 
 test("a new repo with github starts a change task on a worktree of a fresh repo whose origin names the folder's login", async (t) => {
   const home = tempDir(t, "newrepo-");

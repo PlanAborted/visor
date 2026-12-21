@@ -270,7 +270,7 @@ test("a stopped landing whose fix closes without landing is not run again, and i
   assert.match(told()[0]?.text ?? "", /is closed, without landing/);
 });
 
-test("a wait the chief ties with unblocks names the new task by its title once it begins, and never by its thread id", async (t) => {
+test("a wait the chief ties with unblocks names the new task by the chief's title, then by its own once it begins, and never by its thread id", async (t) => {
   const STUCK = "thr_stuck";
   const FIX = "thr_new1";
   const ASK = "Fix the fault the stuck task hit";
@@ -293,10 +293,10 @@ test("a wait the chief ties with unblocks names the new task by its title once i
   await bb.storage.kv.set("index", [STUCK]);
   await bb.storage.kv.set(`task:${STUCK}`, taskSchema.parse({ keys: ["SHOP-3275"], steps: [{ title: "Open the PR", owner: "claude", state: "done", proof: "ran" }] }));
   await plugin(bb);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK, unblocks: [STUCK] }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Fix the fault", ask: ASK, kind: "change", quote: ASK, unblocks: [STUCK] }, { threadId: CHIEF });
   const stuckMove = async () => moveOf((await harness.callRpc("task_get", { threadId: STUCK } as never)) as Task, { working: false, pending: false }).text;
-  // The new task has no key and no title yet: the line names no task, and never shows its thread id.
-  assert.equal(await stuckMove(), "Waits on a task not named");
+  // The new task has the title the chief gave it at its start, until its session names it.
+  assert.equal(await stuckMove(), "Waits on Fix the fault");
   await call(harness, "visor_begin", { title: "Reread stale PR cards" }, { threadId: FIX });
   // The line keeps the sidebar's room for who it waits on (WHO_MAX), so a long title ends in an ellipsis.
   assert.equal(await stuckMove(), "Waits on Reread stale PR…");

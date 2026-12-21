@@ -174,7 +174,7 @@ test("visor_chief_start with unblocks ties the stuck task a wait on the new task
   await bb.storage.kv.set("index", [STUCK, OTHER]);
   for (const id of [STUCK, OTHER]) await bb.storage.kv.set(`task:${id}`, taskSchema.parse({}));
   await plugin(bb);
-  const start = { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK };
+  const start = { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "change", quote: ASK };
   assert.match(await refusal(harness, "visor_chief_start", { ...start, unblocks: ["thr_nowhere"] }, { threadId: "thr_chief" }), /holds no open task/);
   assert.match(await call(harness, "visor_chief_start", { ...start, unblocks: [STUCK] }, { threadId: "thr_chief" }), /thr_stuck waits on it/);
   const waits = taskSchema.parse(await bb.storage.kv.get(`task:${STUCK}`)).waits;

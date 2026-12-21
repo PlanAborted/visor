@@ -13,7 +13,7 @@ const SETUP = "/code/setup";
 const ASK = "Make the ticket key in the thread list plain text";
 
 async function host(t: TestContext, projects = "{}") {
-  const spawned: { environment: unknown; prompt?: string }[] = [];
+  const spawned: { environment: unknown; prompt?: string; title?: string }[] = [];
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
@@ -21,7 +21,7 @@ async function host(t: TestContext, projects = "{}") {
         timeline: async () => ({ rows: [{ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: ASK, createdAt: 1 }], timelinePage: { olderCursor: null } }),
         list: async () => [],
         update: async () => ({}),
-        spawn: async (args: { environment: unknown; prompt?: string }) => (spawned.push(args), { id: `thr_new${spawned.length}` }),
+        spawn: async (args: { environment: unknown; prompt?: string; title?: string }) => (spawned.push(args), { id: `thr_new${spawned.length}` }),
         send: async () => ({}),
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
@@ -38,7 +38,7 @@ async function host(t: TestContext, projects = "{}") {
 
 test("a change the chief flags quick starts at the quick tier, and sizes with no grounding or brief", async (t) => {
   const { harness, task } = await host(t);
-  assert.match(await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /Started a change task at the quick tier/);
+  assert.match(await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /Started a change task at the quick tier/);
   assert.equal((await task()).tier?.level, "quick");
   assert.match(await call(harness, "visor_begin", { title: "Plain ticket keys" }, { threadId: TASK }), /stages\/quick\.md/);
   await call(harness, "visor_intent", { ask: ASK, asStated: true }, { threadId: TASK });
@@ -60,16 +60,25 @@ test("a long ask starts its task whole: the /run-task prompt and the recorded in
   const { harness, spawned, task } = await host(t);
   const long = `${ASK}. ${"Keep the key at /code/setup/app/Sidebar.tsx, as the user decided on 2026-11-28. ".repeat(80)}`.trim();
   assert.ok(long.length > 5000);
-  assert.match(await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: long, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /Started a change task/);
+  assert.match(await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: long, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /Started a change task/);
   assert.equal(spawned[0]?.prompt, `/run-task ${long}`);
   await call(harness, "visor_begin", { title: "Plain ticket keys" }, { threadId: TASK });
   await call(harness, "visor_intent", { ask: long, asStated: true }, { threadId: TASK });
   assert.equal((await task()).interview?.ask, long);
 });
 
+test("a task the chief starts carries the chief's few words as its title from its start, and a title too wide for the sidebar is refused", async (t) => {
+  const { harness, spawned } = await host(t);
+  const start = { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK };
+  assert.match(await refusal(harness, "visor_chief_start", { ...start, title: "Make the ticket key in the thread list plain text everywhere" }, { threadId: CHIEF }), /fit on one line of the sidebar/);
+  assert.equal(spawned.length, 0);
+  assert.match(await call(harness, "visor_chief_start", { ...start, title: "Plain ticket keys" }, { threadId: CHIEF }), /Started a change task/);
+  assert.equal(spawned[0]?.title, "Plain ticket keys");
+});
+
 test("a quick task whose plan does not name its change grounds and writes its brief, then rises to light", async (t) => {
   const { harness, task } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF });
   await call(harness, "visor_begin", { title: "Plain ticket keys" }, { threadId: TASK });
   await call(harness, "visor_intent", { ask: ASK, asStated: true }, { threadId: TASK });
   const unnamed = {
@@ -90,11 +99,11 @@ test("a quick task whose plan does not name its change grounds and writes its br
 
 test("the chief cannot flag quick in a work folder, nor on a task that is not a change", async (t) => {
   const work = await host(t, JSON.stringify({ [SETUP]: { work: true } }));
-  assert.match(await refusal(work.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /is a work folder/);
+  assert.match(await refusal(work.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "change", quote: ASK, quick: true }, { threadId: CHIEF }), /is a work folder/);
   assert.equal(work.spawned.length, 0);
   // Without the flag, the work folder's task starts with no tier, and keeps the whole flow.
-  await call(work.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
+  await call(work.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.equal((await work.task()).tier, null);
   const own = await host(t);
-  assert.match(await refusal(own.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", ask: ASK, kind: "answer", quote: ASK, quick: true }, { threadId: CHIEF }), /quick flags only a change task/);
+  assert.match(await refusal(own.harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Start a task", ask: ASK, kind: "answer", quote: ASK, quick: true }, { threadId: CHIEF }), /quick flags only a change task/);
 });

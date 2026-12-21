@@ -71,7 +71,7 @@ async function host(t: TestContext) {
 
 test("the chief starts a mechanic task in a git project on a worktree of the default branch, never the checkout's branch, and the task is mechanic from its first moment", async (t) => {
   const { harness, spawned, taskNow } = await host(t);
-  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   assert.match(String(started), /Started a mechanic task on thread thr_new1/);
   assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
   assert.equal((await taskNow("thr_new1")).kind, "mechanic");
@@ -80,7 +80,7 @@ test("the chief starts a mechanic task in a git project on a worktree of the def
 
 test("a mechanic task refuses an intent, a plan, a step and a report, and edits no repo", async (t) => {
   const { harness } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   const refused = async (tool: string, input: Record<string, unknown>) => assert.match(await refusal(harness, tool, input, on), /This is a mechanic task/, tool);
   await refused("visor_intent", { asStated: true, ask: ASK, intent: "SHOP-2990 reads Blocked.", done: ["It reads Blocked."] });
@@ -101,7 +101,7 @@ test("a mechanic task refuses an intent, a plan, a step and a report, and edits 
 
 test("a mechanic task with no brief asks a question card, which waits on the user until answered", async (t) => {
   const { harness, taskNow } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   const asked = await harness.callAgentTool("visor_ask", { plain: "Which status do you want?", question: "Which status?", options: [{ label: "Blocked", effect: "a" }, { label: "On hold", effect: "b" }], reversible: true }, on);
   assert.match(String(asked), /The question is in the task's panel/);
@@ -114,7 +114,7 @@ test("a mechanic task with no brief asks a question card, which waits on the use
 
 test("a mechanic task finishes on its report once no Go waits, and closes once its session rests", async (t) => {
   const { harness, closed, archived, taskNow } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   // Until it finishes, a mechanic task at rest is sent on to finish its ask: it never waits to be sized.
   assert.equal(moveOf(await taskNow("thr_new1"), { working: false, pending: false }).text, "Send Claude on to finish the ask");
@@ -134,7 +134,7 @@ test("a mechanic task finishes on its report once no Go waits, and closes once i
 
 test("a mechanic task that stops short of its ask stays open on the user, and the chief is told what is left", async (t) => {
   const { harness, closed, taskNow, sent } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   const left = ["Make the repo and its first commit: a mechanic task writes no repo."];
   assert.match(await call(harness, "visor_finish", { report: "Scrubbed the copy; stopped before git init.", left }, on), /stays open in the user's On you/);
@@ -167,7 +167,7 @@ test("a mechanic task runs on the answer task's session values: it changes no re
 // A close that never comes fails at the time limit, not by hanging the run.
 test("a mechanic task whose Go ends after its report closes only once the plugin recorded the Go's end", { timeout: 10_000 }, async (t) => {
   const { harness, closed, archived, taskNow } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   await call(harness, "visor_go", { command: "acli jira workitem transition --key SHOP-2990 --status Blocked", folder: CHECKOUT, why: "Move SHOP-2990 to Blocked." }, on);
   const card = (await taskNow("thr_new1")).decisions[0];

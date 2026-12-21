@@ -51,7 +51,7 @@ async function host(t: TestContext) {
 test("a task starts in Full Access, and in auto in a folder that names auto", async (t) => {
   const { harness, spawned } = await host(t);
   for (const project of ["visor", "pro"]) {
-    await call(harness, "visor_chief_start", { goal: { fit: "none" }, project, ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+    await call(harness, "visor_chief_start", { goal: { fit: "none" }, project, title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   }
   assert.deepEqual(
     spawned.map(({ projectId, permissionMode }) => ({ projectId, permissionMode })),

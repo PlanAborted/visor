@@ -21,6 +21,7 @@ import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 
+export { createNameCheck, NAME_RULE } from "./name.js";
 export { onYouItem } from "./notify.js";
 export { stepRefusal, type StepMove } from "./rules.js";
 export { builtOnPress, switchQuestion, switchRefusal, SwitchRefused } from "./switch.js";
@@ -154,7 +155,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   }
   /**
    * The name a Waits on line gives the thread a wait is on: its task's ticket keys, else its thread's title. Null,
-   * logged, while it has neither, as for a task the chief just started: visor_begin names its waits once it begins.
+   * logged, while it has neither: visor_begin names its waits once it begins.
    */
   async function waitNameOf(on: string): Promise<string | null> {
     const name = (await readTask(on))?.keys.join(", ") || (await bb.sdk.threads.get({ threadId: on })).title || null;

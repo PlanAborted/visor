@@ -29,14 +29,16 @@ import { restartForToolNames } from "./tool-names.js";
 export type SpawnEnvironment = Parameters<BbPluginApi["sdk"]["threads"]["spawn"]>[0]["environment"];
 
 /**
- * A task to start: its bb project, its kind and tier from its first moment, where it runs, its ask after /run-task, and
- * the model or effort the user named for it, if any.
+ * A task to start: its bb project, its kind and tier from its first moment, where it runs, its title until its session
+ * names it, its ask after /run-task, and the model or effort the user named for it, if any.
  */
 export interface TaskStart {
   projectId: string;
   kind: TaskKind;
   tier: Tier | null;
   environment: SpawnEnvironment;
+  /** Null when the starter has no title yet: bb then shows the thread by its first message until visor_begin. */
+  title: string | null;
   ask: string;
   /** What the chief started it on, kept on the task for the user to read; absent for a task the plugin starts. */
   asked?: Asked;
@@ -102,7 +104,7 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
 /** Start a task under the chief, on its kind's model and effort, and answer its thread. */
-export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, ask, asked, named }: TaskStart): Promise<string> {
+export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, named }: TaskStart): Promise<string> {
   const prompt = `${TASK_COMMAND} ${ask}`;
   const run = (await deps.sessions())[sessionKindOf({ kind, tier })];
   // A spawn's values set the first turn only, and later turns take the last turn's: the user's next pick in bb carries on.
@@ -115,6 +117,8 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
     // bb wakes the chief only when the child fails, is interrupted or blocks on a card; the plugin wakes it when it can act (wakeFor).
     parentNotifications: "stuck",
     environment,
+    // bb shows a thread with no title by its first message: the raw /run-task ask.
+    ...(title ? { title } : {}),
     prompt,
   });
   if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);

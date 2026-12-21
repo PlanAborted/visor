@@ -111,7 +111,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
   const start = async (quote: string, ask = "Let a session mark the user's step done", goal: object = { fit: "none" }, otherCause: string | null = null) => {
     const tool = tools.get("visor_chief_start");
     if (!tool) throw new Error("no tool visor_chief_start");
-    const result = await tool.execute(tool.parameters.parse({ project: "visor", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
+    const result = await tool.execute(tool.parameters.parse({ project: "visor", title: "Start a task", ask, kind: "change", quote, goal, otherCause }), { threadId: CHIEF });
     return typeof result === "string" ? { ok: true, text: result } : { ok: false, text: JSON.stringify(result) };
   };
   const relay = async (input: Record<string, unknown>) => {

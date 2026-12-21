@@ -140,7 +140,7 @@ test("with a step left, a question waiting, work left in its worktree, its sessi
 test("under Automatic the chief starts a task with no quote in the setup's project, and nowhere else", async (t) => {
   const { harness, started } = await landedTask(t, { automatic: true });
   const start = (project: string) =>
-    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project, ask: "Fix the quote check: it misses older pages", kind: "change" }, { threadId: CHIEF });
+    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project, title: "Start a task", ask: "Fix the quote check: it misses older pages", kind: "change" }, { threadId: CHIEF });
   const fixed = await start("visor");
   assert.equal(typeof fixed, "string", JSON.stringify(fixed));
   assert.match(String(fixed), /fault in the setup, under the user's Automatic switch/);
@@ -152,14 +152,14 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
 
 test("a setup folder the host cannot read is not the setup: the start with no quote is refused", async (t) => {
   const { harness, started } = await landedTask(t, { automatic: true, unreadable: true });
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.match(JSON.stringify(result), /not the setup/);
   assert.deepEqual(started, []);
 });
 
 test("with Automatic Off, the chief starts nothing without the user's quote", async (t) => {
   const { harness, started } = await landedTask(t);
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.notEqual(typeof result, "string");
   assert.match(JSON.stringify(result), /Automatic switch is Off/);
   assert.deepEqual(started, []);
