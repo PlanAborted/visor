@@ -100,7 +100,7 @@ apply
 check "an apply once visor runs from here passes" [ $? -eq 0 ] || cat "$tmp/out"
 check "it records the head it applied" [ "$(cat "$state/applied-head" 2> /dev/null)" = "$head" ]
 check "it records the settings it applied" [ -s "$state/settings-inputs" ]
-check "it checks the plugins the settings turn on" grep -q "every plugin ~/.claude/settings.json turns on is installed" "$tmp/out"
+check "it checks the plugins the settings turn on" grep -q "✓ every plugin ~/.claude/settings.json turns on is installed" "$tmp/out"
 
 # A plugin the settings turn on that Claude Code lacks fails the apply, by its id.
 jq '.enabledPlugins["gone@nowhere"] = true' "$HOME/.claude/settings.json" > "$tmp/s" && mv "$tmp/s" "$HOME/.claude/settings.json"
@@ -108,6 +108,6 @@ rm -f "$state/applied-head"
 apply
 check "an apply whose settings turn on a plugin that is not installed exits 1" [ $? -eq 1 ]
 check "it names the plugin" grep -q "gone@nowhere" "$tmp/out"
-check "it records no applied head" [ ! -e "$state/applied-head" ]
+check "it still applies visor, which runs no plugin of another marketplace" [ "$(cat "$state/applied-head" 2> /dev/null)" = "$head" ]
 
 exit $failed
