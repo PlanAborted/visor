@@ -23,7 +23,7 @@ one, `visor_show` gives the interview and what comes next.
   source by its absolute path, and name it in the question's `rests` and its row's `rests`: the pane draws it beside its answer, and your reply shows them side by side (SKILL.md, Anything visual).
   A question the grounding answers is no question. The tree always covers how they judge it done, what they do not want, and who and what else it touches.
 - **A fact is yours.** Map it with `whose: "session"`, send a sub-agent with a fresh context to
-  find it, and record it in `settled`, with where you read it. Never ask the user for a fact.
+  find it, and record it in `settled`, with where you read it. Never ask anyone (the user, a colleague, the PO, a partner) a fact you could look up: a question that asks a person carries `tried` and `whyNot`.
   A decision is theirs for good: when the code shows what it does today, say so in your take.
 - **The user answers in the pane while you work.** Each answer reaches you as a notice, in your
   running turn. Keep the tree right behind them: after an answer in their own words, or a fact,

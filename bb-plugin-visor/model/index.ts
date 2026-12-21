@@ -30,3 +30,4 @@ export * from "./host-contract.js";
 export * from "./now.js";
 export * from "./rpc.js";
 export * from "./sleep.js";
+export * from "./tried.js";
