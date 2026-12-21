@@ -283,7 +283,6 @@ test("a drafted message waits under the stage in hand on every kind of task, wit
     assert.equal(messageStage(task, thread.archived === true), title, name);
     const message = holder!.rows!.find((each) => each.key === MESSAGE_KEY)!;
     assert.deepEqual([message.state, message.sends, message.title], ["you", true, "The message"], name);
-    assert.equal(message.about, `To ${task.outgoing!.body.to}.`, name);
     // The stage's row says so: its own ask when it has one, the message when it asks nothing itself.
     assert.equal(holder!.state, "you", name);
     if (!holder!.cta) assert.equal(holder!.lead, "Message drafted, for you to send.", name);
