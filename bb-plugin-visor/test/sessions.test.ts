@@ -97,7 +97,8 @@ test("a start names the Slack messages its task answers: one the plugin never br
   assert.match(JSON.stringify(await start(["D0ALEX:1797879799.564339"])), /not a Slack message the plugin brought you/);
   assert.equal(spawned.length, 0);
   // The chief routed Alex's post to no task: the start takes it. This test's laptop runs no Slack link, so the route
-  // itself fails once the task exists: the start stands, and says so.
+  // itself fails once the task exists: the start stands, and says so. The route read the new task first: a wrong
+  // thread id fails earlier, as "carries no task".
   await bb.storage.kv.set("slack:conversations", { D0ALEX: { kind: "im", roots: { "1797879799.564339": { task: null, how: "none" } } } });
   const started = await start(["D0ALEX:1797879799.564339"]);
   assert.equal(typeof started, "string", JSON.stringify(started));

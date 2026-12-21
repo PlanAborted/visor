@@ -101,6 +101,9 @@ export const UNDERSTANDING_KEY = "intent-understanding";
 export const CRITERIA_KEY = "intent-criteria";
 /** The key of the row of a drafted message, under the stage in hand. */
 export const MESSAGE_KEY = "message";
+/** What the stage row of a drafted message says: alone, or after the stage's own ask. */
+const MESSAGE_LEAD = "Message drafted, for you to send.";
+const MESSAGE_TOO = "A message waits too.";
 /** The keys of the Evaluate stage's rows: each done-when line by its number, the departures, each project's check by its place. */
 export const doneWhenKey = (line: number) => `done-when-${line}`;
 export const DRIFTS_KEY = "drifts";
@@ -550,7 +553,7 @@ function asked(task: Task, own: boolean): Said | null {
       ? { state: "you", live: false, lead: "Needs your Go.", about: `${sentence(first.question)}${more}`, cta: "See the command" }
       : { state: "you", live: false, lead: "Question, for you to decide.", about: `${sentence(first.plain ?? first.question)}${more}`, cta: "See the question" };
   }
-  if (messageRow(task) && !own) return { state: "you", live: false, lead: "Message drafted, for you to send." };
+  if (messageRow(task) && !own) return { state: "you", live: false, lead: MESSAGE_LEAD };
   return null;
 }
 
@@ -568,10 +571,10 @@ function messageRow(task: Task): StepRow | null {
  * The stage a drafted message waits under in the task's list, by its name: the stage in hand, the last one once every
  * stage is over. null on a mechanic task, which has no stages.
  */
-export function messageStage(task: Task, archived = false): string | null {
+export function messageStage(task: Task): string | null {
   if (task.kind === "mechanic") return null;
   const stages = stagesOf(task);
-  return stages[stageIndex(stageInHand(task, archived), stages.length)]!;
+  return stages[stageIndex(stageInHand(task, false), stages.length)]!;
 }
 
 /** The index of the stage in hand among a list's stages: the last one once every stage is over. */
@@ -587,7 +590,7 @@ function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
     cta: decision.status === "waiting" ? "See the command" : undefined,
     opens: "build",
   }));
-  const message = messageRow(task);
+  const message = thread.archived ? null : messageRow(task);
   const report: StepRow = task.finished
     ? { key: "report", state: "done", title: "Report", about: task.finished.report }
     : { key: "report", state: thread.working ? "working" : "todo", live: thread.working, title: "Report" };
@@ -614,19 +617,27 @@ function stageRows(task: Task, thread: ThreadState, now: number): StepRow[] {
   const on: On = { task, thread, move: moveOf(task, thread), at: stageInHand(task, thread.archived === true), now };
   const drawn = task.kind === "answer" ? [intentRow(on), buildRow(on), answerRow(on)] : [intentRow(on), buildRow(on), builtRow(on), landRow(on)];
   const stages = drawn.map((stage, index) => (index < on.at ? overStage(stage) : stage));
-  if (on.at >= OVER) return stages;
   const index = stageIndex(on.at, stages.length);
-  const message = messageRow(task);
+  // A drafted message waits under the stage in hand, the last one once every stage is over; a closed task sends none.
+  const message = thread.archived ? null : messageRow(task);
   const listed = message ? stages.map((stage, each) => (each === index ? { ...stage, rows: [message, ...(stage.rows ?? [])] } : stage)) : stages;
+  if (on.at >= OVER) return listed.map((stage, each) => (each === index && message ? { ...stage, state: "you", lead: MESSAGE_LEAD } : stage));
   const aside = setAside(on);
   const own = listed[index]?.state === "you" && listed[index]?.cta !== undefined && listed[index]?.acts === undefined;
   const ask = aside ? null : asked(task, own);
   const over = aside ?? ask;
-  if (!over) return listed;
+  if (!over) return message ? listed.map((stage, each) => (each === index ? alsoSends(stage) : stage)) : listed;
   // A question or a Go is decided in the tab read/move.ts names for it: its press opens that tab, and the row itself
   // still opens its stage's. A message is sent from its own row, under the stage.
   const pane = ask?.cta ? waitingPane(task) : null;
-  return listed.map((stage, each) => (each === index ? { ...stage, lead: undefined, about: undefined, cta: undefined, acts: undefined, ...over, pressOpens: pane ? TAB_OF[pane] : undefined } : stage));
+  const shown = (stage: StepRow): StepRow => ({ ...stage, lead: undefined, about: undefined, cta: undefined, acts: undefined, ...over, pressOpens: pane ? TAB_OF[pane] : undefined });
+  return listed.map((stage, each) => (each !== index ? stage : message ? alsoSends(shown(stage)) : shown(stage)));
+}
+
+/** The stage row of a drafted message says so, after its own ask when it has one. */
+function alsoSends(stage: StepRow): StepRow {
+  if (stage.lead === MESSAGE_LEAD) return stage;
+  return { ...stage, state: "you", lead: stage.lead ? `${stage.lead} ${MESSAGE_TOO}` : MESSAGE_LEAD };
 }
 
 /**
@@ -639,10 +650,11 @@ export function waitsIn(rows: readonly StepRow[], tab: ListTab): boolean {
 
 /**
  * Whether a new wait leaves the user on the tab they are on (selected, a tab's id): only when everything that waits is
- * decided there, such as the interview's next question in the Intent tab. A wait elsewhere brings the list forward.
+ * decided there, such as the interview's next question in the Intent tab. A wait elsewhere brings the list forward,
+ * and so does a drafted message (sending), which waits in the list itself.
  */
-export function staysOnTab(selected: string | null, waiting: readonly TaskTabId[]): boolean {
-  return selected !== null && waiting.length > 0 && waiting.every((pane) => TAB_OF[pane] === selected);
+export function staysOnTab(selected: string | null, waiting: readonly TaskTabId[], sending = false): boolean {
+  return !sending && selected !== null && waiting.length > 0 && waiting.every((pane) => TAB_OF[pane] === selected);
 }
 
 /** Every closable tab of a task's list, by its id. */

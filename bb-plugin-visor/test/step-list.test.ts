@@ -276,21 +276,21 @@ test("a stage at work opens its own view even before it holds anything to read, 
 test("a drafted message waits under the stage in hand on every kind of task, with its own row that sends it", () => {
   const under = { "x-message-intent": "Intent", "x-message-plan": "Build", message: "Build", "x-message-built": "Evaluate", "x-message-answer": "Answer" } as const;
   for (const [name, title] of Object.entries(under)) {
-    const { task, thread } = seeded(name);
+    const { task } = seeded(name);
     const rows = rowsOf(name);
     const holder = rows.find((row) => row.rows?.some((each) => each.key === MESSAGE_KEY));
     assert.equal(holder?.title, title, name);
-    assert.equal(messageStage(task, thread.archived === true), title, name);
+    assert.equal(messageStage(task), title, name);
     const message = holder!.rows!.find((each) => each.key === MESSAGE_KEY)!;
     assert.deepEqual([message.state, message.sends, message.title], ["you", true, "The message"], name);
-    // The stage's row says so: its own ask when it has one, the message when it asks nothing itself.
+    // The stage's row says so: after its own ask when it has one, alone when it asks nothing itself.
     assert.equal(holder!.state, "you", name);
-    if (!holder!.cta) assert.equal(holder!.lead, "Message drafted, for you to send.", name);
+    assert.match(holder!.lead ?? "", holder!.cta ? / A message waits too\.$/ : /^Message drafted, for you to send\.$/, name);
     // Only one row in the list sends the message.
     assert.equal(flat(rows).filter((row) => row.sends).length, 1, name);
   }
   // An answer that waits keeps its own press, and the message waits beside it.
-  assert.deepEqual([stage("x-message-answer", "Answer").lead, stage("x-message-answer", "Answer").cta], [stage("answer", "Answer").lead, "See the answer"]);
+  assert.deepEqual([stage("x-message-answer", "Answer").lead, stage("x-message-answer", "Answer").cta], [`${stage("answer", "Answer").lead} A message waits too.`, "See the answer"]);
   // A mechanic task has no stages: the message is a row of its own, before the report.
   const mechanic = rowsOf("x-message-mechanic");
   assert.equal(messageStage(seeded("x-message-mechanic").task), null);
@@ -306,4 +306,22 @@ test("a sent or deferred message has no row, and a task without one lists none",
   const { task, thread } = seeded("message");
   const deferred = { ...task, hold: { by: "user" as const, how: "deferred" as const, why: "Later.", at: NOW, resumes: "user" as const, quote: null } };
   assert.ok(!flat(workflowOf(taskSchema.parse(deferred), thread, NOW)).some((row) => row.sends));
+});
+
+test("a drafted message waits under the last stage once every stage is over, and a closed task lists none", () => {
+  for (const [name, title] of [["merged", "Land"], ["landed", "Land"], ["x-answer-agreed", "Answer"], ["x-answer-built", "Answer"]] as const) {
+    const { task, thread } = seeded(name);
+    const drafted = taskSchema.parse({ ...task, outgoing: seedTask("message").outgoing });
+    const rows = workflowOf(drafted, thread, NOW);
+    const holder = rows.find((row) => row.rows?.some((each) => each.key === MESSAGE_KEY));
+    assert.equal(holder?.title, title, name);
+    assert.equal(messageStage(drafted), title, name);
+    assert.deepEqual([holder!.state, holder!.lead], ["you", "Message drafted, for you to send."], name);
+    assert.ok(!flat(workflowOf(drafted, { ...thread, archived: true }, NOW)).some((row) => row.sends), `${name}: closed`);
+  }
+});
+
+test("a drafted message brings the list forward, whatever tab the user is on", () => {
+  assert.equal(staysOnTab("build", ["task"], true), false);
+  assert.equal(staysOnTab("build", ["task"]), true);
 });
