@@ -6,7 +6,7 @@ import { z } from "zod";
 import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, stepStateSchema, taskKindSchema, taskSchema, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind } from "../../model/index.js";
 import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { editRefusal, frontierOf, nextOf } from "../../read/interview.js";
-import { afterLandingLeft, hasLanded, inATurn, isWorking, progressOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
+import { afterLandingLeft, hasLanded, inATurn, isWorking, OLD_TASK_COMMANDS, progressOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
 import type { SessionKind } from "../sessions/index.js";
 import type { Context } from "../context/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
@@ -55,7 +55,7 @@ function waitingSince(step: Step, state: StepState): number | null {
  */
 export const SESSION_INSTRUCTIONS = [
   "When this thread carries a task (visor_show answers with one), the task's record is your memory. Call visor_show first whenever you do not know where the task stands, as after your context was cleared: it holds the intent, the plan, the steps with their proof, the decisions, what the chief told you, your carry-over notes, and after a reset the user's last messages and where to read your earlier replies.",
-  `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with a command that no skill of yours carries, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
+  `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with ${OLD_TASK_COMMANDS.join(" or ")}, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
 ].join("\n\n");
 
 /** What visor_step answers once a step changed: where the task stands, and what the session does next. */
