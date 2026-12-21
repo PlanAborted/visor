@@ -1,5 +1,5 @@
 // The task's own tab: its tickets, tier and priority (TaskFacts.tsx), what the user asked (AskedBlock.tsx), then its workflow as one list
-// (read/workflow.ts, drawn by ui/StepList), and Close and Defer at its foot. A row shows its stage (LIST_TAB_VIEWS): beside
+// (read/workflow.ts, drawn by ui/StepList) with a drafted message and its Send press under its row, and Close and Defer at its foot. A row shows its stage (LIST_TAB_VIEWS): beside
 // the list on the task page (TaskPage.tsx), or as a closable tab of the thread view's side panel, which closes once
 // what waited on the user in it was decided (panel.tsx's useCloseDecided).
 import { useContext, type FunctionComponent } from "react";
@@ -11,8 +11,9 @@ import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { AskedBlock } from "./AskedBlock";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
-import { useSay, useTask, useThreadState } from "./data";
+import { useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { IntentTab, useIntentTabVisible } from "./IntentTab";
+import { SendCard } from "./Messages";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
 import { PlanTab } from "./PlanTab";
 import { useOpenOnPage } from "./route";
@@ -30,6 +31,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const say = useSay(threadId);
   const press = useAct();
   const selection = useContext(RowSelector);
+  const closed = useTaskClosed(threadId);
   if (!task) return null;
   const rows = workflowOf(task, thread);
   // A press that acts in place says the user's word in the thread: the move's own act, or Go on for a held task.
@@ -57,7 +59,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
     <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
       <TaskFacts threadId={threadId} task={task} />
       <AskedBlock task={task} />
-      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} />
+      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} sending={task.outgoing && !closed ? <SendCard threadId={threadId} artifact={task.outgoing} /> : null} />
       <Failed reason={press.error} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (

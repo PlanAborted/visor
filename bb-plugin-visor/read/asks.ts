@@ -62,7 +62,7 @@ export const answerMove = (question: string) => `Answer: ${question}`;
 /** The move of one go card: each waits in On you as its own item (queueOf). */
 export const goMove = (question: string) => `Go or no: ${question}`;
 export const AGREE_MOVE = "Agree or correct the intent";
-/** The move of a drafted message: the ask of the pane of the task's stage, and the task's Messages tab, take it. */
+/** The move of a drafted message: the task's list, under the message's row, and the task's Messages tab take it. */
 export const SEND_MOVE = "Send or send back the message";
 /** The On you item of an interview question, by its version: a rewritten question is a new item. */
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
@@ -184,7 +184,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     },
   },
   {
-    // A message to Slack goes out in the user's name, as the pane shows it, only on this press.
+    // A message to Slack goes out in the user's name, as the task's list shows it, only on this press.
     kind: "send",
     automatic: false,
     is: "a one-way act",

@@ -2,6 +2,7 @@
 // question or Go that waits and the move's one act. The stage's pane is
 // the intent, then the plan, then the steps (homeOf). app/StageParts.tsx draws what this decides.
 import type { Decision, Task } from "../model/index.js";
+import { SEND_MOVE } from "./asks.js";
 import { homeOf, isDeferredHold, type Move, type TaskTabId } from "./move.js";
 
 export interface StageShown {
@@ -31,7 +32,8 @@ export function stageShownOf(task: Task | null | undefined, move: Move, pane: Ta
   const decision = open[0] ?? null;
   const more = Math.max(open.length - 1, 0);
   if (drawsOwnAsk) return { ...NOTHING, decision, more, attention: decision !== null };
-  const takenHere = move.ask !== null && (pane === "task" ? move.tab !== "intent" : move.tab === pane);
+  // A drafted message is sent from the task's list, under its row: the pane holds no part of it.
+  const takenHere = move.ask !== null && move.text !== SEND_MOVE && (pane === "task" ? move.tab !== "intent" : move.tab === pane);
   const act = decision === null && takenHere;
   return { decision, more, act, attention: decision !== null || takenHere };
 }

@@ -2,13 +2,13 @@
 //
 // Every row is a thing and its state. The state is the row's mark, one of eight, and, when the mark is not enough,
 // one line under its title: a lead in the state's colour ("Drafted, for you to approve.") and what it is about. A row
-// that waits on the user carries one press, which opens the tab where they read it and decide: the list itself holds
-// no decision. A row opens its tab on a press, and a stage row shows it with a chevron; a fold row opens in place, as the
+// that waits on the user carries one press, which opens the tab where they read it and decide. A row opens its tab on a press, and a stage row shows it with a chevron; a fold row opens in place, as the
 // steps it holds. The steps of a stage follow it
 // one step in, on a rail of their own, with the same row height and the same gap as the stages, so the two levels read
-// as one list. When a tab holds the rest, a row's line is cut at two lines, and at three on a row that waits on the
+// as one list. The one thing the list holds besides its rows is a drafted message, with its Send press, under its own
+// row: it is sent where the task waits. When a tab holds the rest, a row's line is cut at two lines, and at three on a row that waits on the
 // user: the list never grows with what a thing says.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Chip } from "./Box";
@@ -29,6 +29,8 @@ interface Folds {
   open: (key: string) => void;
   /** Whether a row's press marks an item of its own in its view. */
   itemOf: (key: string) => boolean;
+  /** The drafted message and its Send press, drawn under the row that sends it. */
+  sending: ReactNode;
 }
 
 const LABEL: Record<RowState, string> = {
@@ -144,6 +146,7 @@ function Row({ row, stage, first, last, on, selected, folds, items }: { row: Ste
             {row.link && !row.linkTitle ? <ExternalLink url={row.link.url}>{row.link.label}</ExternalLink> : null}
           </div>
         ) : null}
+        {row.sends && folds.sending ? <div data-sends={row.key} className="pb-2 max-md:pb-3">{folds.sending}</div> : null}
         {row.rows?.length ? <Rows rows={row.rows} stage={false} on={on} selected={selected} folds={folds} items={items} /> : null}
       </div>
     </li>
@@ -164,10 +167,11 @@ function Rows({ rows, stage, on, selected, folds, items }: { rows: readonly Step
 
 /**
  * The list: its stages, each followed by its steps, the row the user selected marked. items: the list is drawn in a
- * stage's view, and each row is the item of the task list's row of its key.
+ * stage's view, and each row is the item of the task list's row of its key. sending: the drafted message and its Send
+ * press, which the list draws under the row of the message.
  */
-export function StepList({ rows, on, selected = null, items = false, itemOf = () => false }: { rows: readonly StepRow[]; on?: Presses; selected?: string | null; items?: boolean; itemOf?: (key: string) => boolean }) {
+export function StepList({ rows, on, selected = null, items = false, itemOf = () => false, sending = null }: { rows: readonly StepRow[]; on?: Presses; selected?: string | null; items?: boolean; itemOf?: (key: string) => boolean; sending?: ReactNode }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const folds: Folds = { opened, open: (key) => setOpened((keys) => new Set([...keys, key])), itemOf };
+  const folds: Folds = { opened, open: (key) => setOpened((keys) => new Set([...keys, key])), itemOf, sending };
   return <Rows rows={rows} stage on={on} selected={selected} folds={folds} items={items} />;
 }
