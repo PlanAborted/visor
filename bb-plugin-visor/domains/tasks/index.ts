@@ -509,7 +509,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
             title: "A mechanic task stopped short of its ask",
             lines: [report],
             data: { intro: "What is left", lines: left },
-            next: "Start the task what is left needs with visor_chief_start, quoting the user's ask, and tell the user. They close this one from the foot of its list.",
+            next: "Steer this task on what is left with visor_chief_tell, or bring it to the user with visor_chief_bring: never start a new task for it. The user closes this one from the foot of its list.",
           })
           .then(
             () => "the chief is told what is left",
