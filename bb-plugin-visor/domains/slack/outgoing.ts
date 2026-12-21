@@ -123,6 +123,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       const version = await deps.propose(threadId, "outgoing", (current, next) => ({
         ...current,
         outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null },
+        messageTexts: [...current.messageTexts, message.text],
       }));
       return waiting("The message", TASK_PANES[homeOf(task)], version);
     },
@@ -220,7 +221,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       // The draft is claimed before it leaves: a second press elsewhere, as on the phone and the desk at once, finds it decided.
       await deps.updateTask(threadId, (latest) => {
         if (latest.outgoing?.version !== version || latest.outgoing.status !== "waiting") throw new Error(`Message v${version} is already decided`);
-        return { ...latest, outgoing: { ...latest.outgoing, body: message, status: "approved", note: null } };
+        return { ...latest, outgoing: { ...latest.outgoing, body: message, status: "approved", note: null }, messageTexts: [...latest.messageTexts, message.text] };
       });
       let sent: { ts: string; channel: string };
       try {

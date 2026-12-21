@@ -34,7 +34,8 @@ export async function createSessionSkills(
     }
     return SESSION_SKILLS.filter((id) => !absent.includes(id));
   };
-  return { selected, where: () => (folder === null ? null : skillFolderLine(folder)) };
+  // A folder that lacks the task skill names nowhere to read it, as selected drops it.
+  return { selected, where: () => (folder === null || !existsSync(join(folder, "skills", "run-task", "SKILL.md")) ? null : skillFolderLine(folder)) };
 }
 
 /**

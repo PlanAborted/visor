@@ -441,6 +441,10 @@ test("a clear bb refuses on a resting session drops the ask and still sends it o
   assert.equal(state.cleared, 0);
   assert.equal(await bb.storage.kv.get(`reset:${BUILD}`), "");
   assert.match(state.sent.at(-1) ?? "", /Carry out step 1: Build the export/);
+  // It keeps its context: it is not told it was cleared, and no reset is counted.
+  assert.match(state.sent.at(-1) ?? "", /Your context was not cleared, and the task goes on/);
+  assert.doesNotMatch(state.sent.at(-1) ?? "", /cleared to keep it small/);
+  assert.equal((await bb.storage.kv.get<{ resets: number }>(`task:${BUILD}`))?.resets, 0);
 });
 
 test("a reset waits for a command or an agent the session started, and clears at the end of the turn its result starts", async (t) => {

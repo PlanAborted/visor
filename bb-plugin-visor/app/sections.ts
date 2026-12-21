@@ -147,6 +147,8 @@ const TASK_DROPPED = [
   // The own card's Steps checklist mirrors the steps, which the pane shows: a failed write is said to the session.
   "cardSteps",
   "lastWords",
+  // The texts of the messages proposed and sent are the report check's record: the pane shows the message itself.
+  "messageTexts",
   "messages",
   // The task's Messages tab draws the Slack threads and the drafted message (app/MessagesTab.tsx).
   "slack",
