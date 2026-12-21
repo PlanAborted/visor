@@ -8,7 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { PermissionMode } from "../model/index.js";
 import { createChief, type ChiefDeps } from "../domains/chief/index.js";
 import plugin from "../server.js";
-import { aRepo, call, noticeVia, workHost } from "./support/host.js";
+import { aRepo, call, INSTALLED_HERE, noticeVia, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const SETUP = "/code/visor";
@@ -73,6 +73,7 @@ test("the chief starts in its project's mode, and its wake and notices carry tha
     agents: { registerTool: () => undefined, configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
+      plugins: INSTALLED_HERE,
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_code", archivedAt: null, deletedAt: null }),
         spawn: async (args: { projectId: string; permissionMode?: string }) => (spawned.push(args), { id: CHIEF }),

@@ -10,7 +10,7 @@ import { createGoals } from "../domains/goals/index.js";
 import type { Records } from "../domains/decisions/index.js";
 import { CHIEF_FIRST_PROMPT, userSaid, wordsKeeper } from "../kernel/said.js";
 import { FolderGit, whereTaskRuns, startTask, waitsOnBackground } from "../domains/sessions/index.js";
-import { noticeVia } from "./support/host.js";
+import { INSTALLED_HERE, noticeVia } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const SESSION = "thr_session";
@@ -40,6 +40,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
+      plugins: INSTALLED_HERE,
       projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [] }] },
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, status: "idle", archivedAt: null }),

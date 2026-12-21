@@ -26,7 +26,7 @@
 //   no leave: every tool still checks what it may do.
 //
 // The domain's files: instructions.ts (what the chief is told), state.ts (what it keeps, and how a
-// task reads to it), tools/ (its tools, one file each), wake.ts (its thread made, reached and woken). Its index also gives
+// task reads to it), tools/ (its tools, one file each), wake.ts (its thread made, reached and woken), skills.ts (the skills a session selects). Its index also gives
 // each thread the tools of its part: the chief's in the chief's thread, a task session's everywhere else.
 import type { Acts } from "../acts/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -43,6 +43,7 @@ import { registerTools } from "./tools/index.js";
 import { createCap } from "./cap.js";
 import { createWake } from "./wake.js";
 import { createEvents, TaskEvent } from "./events.js";
+import { createSessionSkills } from "./skills.js";
 import type { Goals } from "../goals/index.js";
 import type { Flow } from "../flow/index.js";
 import type { WaitTarget } from "../../read/waits.js";
@@ -168,6 +169,12 @@ export async function createChief(deps: ChiefDeps) {
   const events = createEvents(deps, store);
   registerTools(deps, store, wake.notify, wake.forgetWake);
   const cap = createCap(deps, store);
+  // A skill the installed folder lacks goes to the chief: the session still gets its tools and instructions without it.
+  const sessionSkills = await createSessionSkills(bb, (ids) => {
+    const text = `The visor plugin's installed folder lacks the skills ${ids.join(", ")}: task sessions run without them until the plugin is installed again.`;
+    bb.log.error(text);
+    void wake.fault(text).catch((cause) => bb.log.error(`the missing skills not brought to the chief: ${String(cause)}`));
+  });
   // A session that starts or rests changes how many work: the cap pauses or resumes by rank.
   for (const event of ["thread.active", "thread.idle"] as const) {
     bb.events.on(event, ({ thread }) => {
@@ -250,7 +257,7 @@ export async function createChief(deps: ChiefDeps) {
         }
       : {
           tools: [...deps.session.tools],
-          skills: ["run-task", "grilling"],
+          skills: sessionSkills(),
           instructions: [
             deps.session.instructions,
             ...(deps.always() ? ["# The user's standing principles\nThey hold for every change you plan, write or review.", deps.always()] : []),

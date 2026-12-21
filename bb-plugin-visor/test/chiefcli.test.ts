@@ -3,6 +3,9 @@
 // bb is the SDK's fake host.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { CHIEF_FIRST_PROMPT } from "../kernel/said.js";
 import plugin from "../server.js";
@@ -16,7 +19,7 @@ const KEPT = [
   { id: "r3", kind: "take-ticket", folder: "/code/work", quote: "and take them in pro", at: 3 },
 ];
 
-async function host(t: TestContext, { chief = null as string | null, rules = KEPT as unknown[], pushFails = false } = {}) {
+async function host(t: TestContext, { chief = null as string | null, rules = KEPT as unknown[], pushFails = false, installedFrom = null as string | null } = {}) {
   const spawned: { title?: string; pinned?: boolean; prompt: string }[] = [];
   const updates: { threadId: string; parentThreadId?: string; parentNotifications?: string }[] = [];
   const sent: { threadId: string; text: string }[] = [];
@@ -37,6 +40,7 @@ async function host(t: TestContext, { chief = null as string | null, rules = KEP
       },
       projects: { list: async () => [{ id: "proj_1", name: "dotfiles", sources: [] }] },
       plugins: {
+        ...(installedFrom ? { getSource: async () => ({ requested: installedFrom, resolved: installedFrom }) } : {}),
         callRpc: async ({ input }: { input: { title: string; body: string } }) => {
           if (pushFails) throw new Error("push-notifications is not installed");
           pushed.push(input);
@@ -117,6 +121,23 @@ test("the chief's thread gets only the chief's tools, and a task's thread none o
   assert.deepEqual(chief.skills, []);
   const session = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
   assert.ok(!session.tools.some((tool) => tool.name.startsWith("chief_")));
+});
+
+test("a skill the installed folder lacks leaves a task session its tools and instructions, and reaches the chief once", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "visor-installed-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, "skills", "grilling"), { recursive: true });
+  writeFileSync(join(folder, "skills", "grilling", "SKILL.md"), "---\nname: grilling\n---\n");
+  const { harness, sent } = await host(t, { chief: "thr_chief", installedFrom: `path:${folder}` });
+  const resolve = () => harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  const session = await resolve();
+  await resolve();
+  await new Promise((settled) => setImmediate(settled));
+  assert.deepEqual(session.skills, ["grilling"]);
+  assert.ok(session.tools.some((tool) => tool.name === "visor_step"));
+  assert.ok(session.instructions);
+  const faults = sent.filter((each) => each.threadId === "thr_chief" && each.text.includes("lacks the skills run-task"));
+  assert.equal(faults.length, 1, sent.map((each) => each.text).join("\n---\n"));
 });
 
 test("bb visor chief claims reads the chief's reply against the open tasks, and prints nothing for another thread's", async (t) => {

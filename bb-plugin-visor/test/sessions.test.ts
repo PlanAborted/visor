@@ -7,7 +7,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createChief, type ChiefDeps } from "../domains/chief/index.js";
 import { readSessions } from "../domains/sessions/index.js";
 import plugin from "../server.js";
-import { BRIEF, DRAWN, GROUNDING, call, workHost } from "./support/host.js";
+import { BRIEF, DRAWN, GROUNDING, INSTALLED_HERE, call, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const CHIEF = "thr_chief";
@@ -133,7 +133,7 @@ test("the chief starts on the chief's values", async () => {
     events: { on: () => undefined },
     agents: { registerTool: () => undefined, configure: () => undefined },
     background: { schedule: () => undefined },
-    sdk: { threads: { spawn: async (args: Run) => (spawned.push(args), { id: CHIEF }) } },
+    sdk: { plugins: INSTALLED_HERE, threads: { spawn: async (args: Run) => (spawned.push(args), { id: CHIEF }) } },
   } as unknown as BbPluginApi;
   const deps = {
     bb,
