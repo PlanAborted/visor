@@ -595,7 +595,7 @@ test("once the intent is agreed, the plan and the report tools refuse what skips
   for (const number of [1, 2]) {
     assert.equal((await call("visor_step", { number, state: "done", proof: "The test passed." })).refused, false);
   }
-  const report = { ...DRAWN, outcome: "The user exports a month as CSV.", approach: ["A command writes the month."], changes: [{ text: "An export command." }], tryIt: ["Export a month."], visible: false };
+  const report = { ...DRAWN, drafts: [], outcome: "The user exports a month as CSV.", approach: ["A command writes the month."], changes: [{ text: "An export command." }], tryIt: ["Export a month."], visible: false };
   assert.match((await call("visor_report_built", report)).text, /Answer done-when line 1 once/);
   // The specs passed and nothing ran the real path: the report is refused until a run, a picture or a reason backs the line.
   const specsOnly = { line: 1, met: true, proof: "The specs pass.", evidence: [{ kind: "test", command: "npm test", output: "12 pass" }] };

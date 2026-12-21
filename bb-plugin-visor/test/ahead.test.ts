@@ -94,7 +94,7 @@ async function taskInTwoRepos(t: TestContext, folder: { reviewers?: string[]; lo
     const result = await harness.callAgentTool(
       "visor_report_built",
       {
-        ...DRAWN, outcome: "The shop shows its price list.",
+        ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
         approach: ["The page reads the prices from the shop."],
         changes: [{ text: "The page lists each price." }],
         visible: false,

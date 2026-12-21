@@ -34,7 +34,8 @@ function answerFor({ tool, lines, input }: Replayed): string | null {
     if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n");
     return refusalOf(planProblems(derived({ ...parsed.data, diagram: null }), done, done));
   }
-  const parsed = reportedBuiltSchema.safeParse(input);
+  // The cases hold no drafts: a report names none.
+  const parsed = reportedBuiltSchema.safeParse({ drafts: [], ...(input as object) });
   if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n");
   // The cases hold no plain lines and no approach: their check is proven in plain.test.ts, and left out here.
   const built = derived({ ...parsed.data, diagram: null });

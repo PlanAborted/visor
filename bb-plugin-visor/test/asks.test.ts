@@ -31,7 +31,7 @@ const PLAN_BODY = {
   ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "The shop only." },
 };
 const BUILT_BODY = {
-  ...DRAWN, outcome: "It exports.",
+  ...DRAWN, drafts: [], outcome: "It exports.",
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "An export." }],
   tryIt: ["Export a month."],

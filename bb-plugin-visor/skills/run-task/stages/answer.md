@@ -18,6 +18,8 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
   one sentence, the mockups and pictures of what it found or proposes, each done-when line met or
   not with its evidence, the findings with their sources, the draft or report as a Markdown file in storage (the Answer tab draws it whole),
   what stays unknown, what you read, and the change it leads to.
+- **A draft to a colleague.** A reply or a message the answer drafts for someone (a Slack DM or a thread reply, in
+  any language) goes through draft-copy, then `visor_propose_message`, never only into the answer or the chat; `drafts` names it.
 - **Mockups and pictures.** A mockup goes in the answer's `mockups`, never only in the chat: the
   `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. Screenshots and recordings
   go in its `media`. The Answer tab draws both first, under the answer line.

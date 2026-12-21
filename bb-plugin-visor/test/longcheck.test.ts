@@ -16,7 +16,7 @@ import { TASK, listThreads, taskOnMain, until } from "./support/task-on-main.js"
 const SECOND_RUN_MS = 1000;
 
 const REPORT = {
-  ...DRAWN, outcome: "The shop shows its price list.",
+  ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "The page lists each price." }],
   tryIt: ["Open the shop."],

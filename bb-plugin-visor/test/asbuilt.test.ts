@@ -46,6 +46,7 @@ const PLAN = {
   structure: [C4_COMPONENT],
 };
 const BUILT = {
+  drafts: [],
   outcome: "The shop shares its price list.",
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "A share link." }],

@@ -65,6 +65,7 @@ const tooWide = "WWWW ".repeat(8).trim();
 const overPlain = `The ${"export ".repeat(40)}`.slice(0, PLAIN_MAX + 1).trim().padEnd(PLAIN_MAX + 1, "s");
 /** A Built report whose one plain field runs past the limit, every other field plain. */
 const overPlainReport = (field: "outcome" | "approach" | "doneWhen") => ({
+  drafts: [],
   outcome: field === "outcome" ? overPlain : "The shop exports its time entries.",
   approach: [field === "approach" ? overPlain : "A button writes the month as a file."],
   doneWhen: [{ line: 1, met: true, proof: field === "doneWhen" ? overPlain : "The file opened in a sheet.", evidence: [] }],
