@@ -220,6 +220,7 @@ export default async function plugin(bb: BbPluginApi) {
     forget: (threadId) => context.forget(threadId),
     chiefId: () => chief?.id() ?? null,
     keepChiefTalk: async (talk) => chief?.keepTalk(talk),
+    chiefNotes: () => chief?.notes() ?? [],
     waitTarget: tasks.waitTargetOf,
     wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
     notifyChief,
@@ -440,6 +441,7 @@ export default async function plugin(bb: BbPluginApi) {
     notice,
     waitsOnBackground: sessions.waitsOnBackground,
     askReset: sessions.askReset,
+    resetAsked: sessions.resetAsked,
     refreshPulls: async (threadId) => void (await pulls.refreshPulls(threadId, await requireTask(threadId))),
   });
   chief = theChief;

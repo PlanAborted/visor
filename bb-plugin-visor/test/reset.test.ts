@@ -98,6 +98,39 @@ test("the chief is asked for notes before its context is cleared, and its next c
   assert.ok(config.instructions?.includes(`1. ${NOTE} (until tomorrow)`), config.instructions ?? "");
 });
 
+test("at a reset the chief reads each kept note again by number, keeps or drops each, and its next context fits bb's limit", async (t) => {
+  // Talk long enough that the whole of it would pass bb's limit on the chief's instructions.
+  const long = (word: string) => `${word} ${"and the next fact of the work ".repeat(60)}`.trim();
+  const talk = [said(long("First"), 1), replied(long("Second"), 2), said(long("Third"), 3), replied("Last: yes.", 4)];
+  const { bb, harness, sent, cleared, start } = host(t, { resetAt: 50 }, 600_000, 1_000_000, talk);
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
+  await bb.storage.kv.set("chief-carry", ["Resume SKY-12 once the user is back (until the user's next message)", "Remind the user of the invoice (until 2026-12-01)"]);
+  await plugin(bb);
+  const idle = () => harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: CHIEF }) } as never);
+  await idle();
+  await settled(() => sent.length > 0);
+  // The ask lists each kept note by its number.
+  assert.match(sent[0] ?? "", /name each number in keep or drop/);
+  assert.match(sent[0] ?? "", /1\. Resume SKY-12 once the user is back/);
+  assert.match(sent[0] ?? "", /2\. Remind the user of the invoice/);
+  start();
+  const carry = (input: object) => harness.callAgentTool("visor_chief_carry_over", input, { threadId: CHIEF });
+  // A call that leaves a kept note unread is refused, and names it.
+  const unread = JSON.stringify(await carry({ notes: [{ note: NOTE, until: "tomorrow" }], keep: [1] }));
+  assert.match(unread, /Your reset is asked: name each kept note in keep or drop\. Not named yet:\\n2\. Remind the user of the invoice/);
+  assert.match(JSON.stringify(await carry({ keep: [1], drop: [1, 2] })), /Note 1 is in keep and in drop/);
+  assert.equal(typeof (await carry({ notes: [{ note: NOTE, until: "tomorrow" }], keep: [1], drop: [2] })), "string");
+  await idle();
+  await settled(() => cleared.count > 0);
+  const instructions = (await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: CHIEF } }))).instructions ?? "";
+  assert.ok(instructions.length <= 32_768, String(instructions.length));
+  assert.ok(instructions.includes("1. Resume SKY-12") && instructions.includes(`2. ${NOTE}`) && !instructions.includes("invoice"), instructions.slice(-2000));
+  // The oldest talk leaves first, and the instructions say so; the newest stays.
+  assert.match(instructions, /It left out the \d oldest, as they pass bb's limit of 32768 characters/);
+  assert.ok(instructions.includes("You: Last: yes."));
+  assert.ok(!instructions.includes("The user: First"));
+});
+
 test("the chief's next context holds the last messages of its talk with the user, its replies in order, and no notice", async (t) => {
   const WAKE = "A task's move changed.";
   const talk = [
