@@ -148,6 +148,24 @@ if [ -n "$LAYER_ARG" ]; then
         step "link $LAYER_DIR as the private layer" ln -sfn "$LAYER_DIR" "$CORE/layer"
     fi
 fi
+MAIN_CHECKOUT=false
+[ "$(git -C "$CORE" rev-parse --git-dir)" = "$(git -C "$CORE" rev-parse --git-common-dir)" ] && MAIN_CHECKOUT=true
+# The layer's bin/pre-push, when it has one, runs before every push of this repo, by hand or by the visor plugin, as
+# a git config hook beside the repo's own .githooks. Only the main checkout sets it: every worktree shares the
+# config, and bb deletes a worktree with its task. hook.leak-check is the name the dotfiles once set it under.
+LAYER_PUSH="$CORE/layer/bin/pre-push"
+if [ -x "$LAYER_PUSH" ] && [ "$MAIN_CHECKOUT" = true ]; then
+    if [ "$(git -C "$CORE" config hook.layer-pre-push.command)" = "$LAYER_PUSH" ] &&
+        [ "$(git -C "$CORE" config hook.layer-pre-push.event)" = pre-push ] &&
+        ! git -C "$CORE" config --get-regexp '^hook\.leak-check\.' > /dev/null; then
+        ok "The layer's pre-push runs before every push of this repo"
+    else
+        step "run the layer's pre-push before every push of this repo" sh -c '
+            git -C "$1" config --remove-section hook.leak-check 2> /dev/null
+            git -C "$1" config hook.layer-pre-push.event pre-push && git -C "$1" config hook.layer-pre-push.command "$2"' \
+            _ "$CORE" "$LAYER_PUSH"
+    fi
+fi
 
 # 7. The files Claude Code reads, as links into this repo. A link elsewhere is replaced; a file of the person's own
 #    is left alone and named.
@@ -191,8 +209,6 @@ done
 PLUGINS_JSON=$(claude plugin list --json 2> /dev/null)
 GUARDS_FROM=$(jq -r 'first(.[] | select(.id == "guards@visor") | .readFromFolder // "nowhere") // empty' <<< "$PLUGINS_JSON")
 OLD_GUARDS=$(jq -r 'first(.[] | select(.id == "guards@bb-setup") | .id) // empty' <<< "$PLUGINS_JSON") # name-check: stored text
-MAIN_CHECKOUT=false
-[ "$(git -C "$CORE" rev-parse --git-dir)" = "$(git -C "$CORE" rev-parse --git-common-dir)" ] && MAIN_CHECKOUT=true
 if [ -n "$OLD_GUARDS" ] && [ "$MAIN_CHECKOUT" = true ]; then
     step "move the guards plugin to the id guards@visor" sh -c 'claude plugin uninstall "$2" --scope user > /dev/null &&
         claude plugin marketplace remove "${2#guards@}" > /dev/null &&
