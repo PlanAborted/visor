@@ -211,7 +211,7 @@ test("an answer task links no repo and reports nothing as built", async (t) => {
   assert.match(refusal(await harness.callAgentTool("visor_link_repo", { project: "notes" }, { threadId: thread })) ?? "", /An answer task changes no repo/);
   const built = await harness.callAgentTool(
     "visor_report_built",
-    { outcome: "Nothing.", changes: [{ text: "Nothing." }], visible: false },
+    { drafts: [], outcome: "Nothing.", changes: [{ text: "Nothing." }], visible: false },
     { threadId: thread },
   );
   assert.match(refusal(built) ?? "", /answer task: it builds nothing/);
@@ -232,6 +232,7 @@ test("an answer task's last step sends it to its answer, and its move asks for t
 // ── The answer: the user agrees, which closes the task, or replies ───────
 
 const ANSWER = {
+  drafts: [],
   answer: "Both apps sign in by email code; Android also keeps a password.",
   findings: [{ text: "iOS signs in by email code only.", source: "LoginViewModel.swift:42" }],
   document: "drafts.md",
@@ -265,6 +266,8 @@ test("the answer is refused on a change task, before the last step, and with a d
   for (const number of [1, 2]) await call(harness, "visor_step", { number, state: "done", proof: "Read the login code." }, { threadId: thread });
   const missing = await harness.callAgentTool("visor_report_answer", { ...ANSWER, document: "nowhere.md" }, { threadId: thread });
   assert.match(refusal(missing) ?? "", /Not found, or empty, in \/storage: nowhere.md/);
+  // A draft to a colleague the task never proposed with visor_propose_message is refused.
+  assert.match(refusal(await harness.callAgentTool("visor_report_answer", { ...ANSWER, drafts: ["Hi Seb, the login keeps a password."] }, { threadId: thread })) ?? "", /not the message the task proposed/);
   // A mockup or a picture not in storage is refused the same way, each named.
   const pictures = { ...ANSWER, mockups: [{ file: "mockups/index.html", caption: "The board." }], media: [{ file: "shots/now.png", caption: "Today.", before: "shots/then.png" }] };
   assert.match(refusal(await harness.callAgentTool("visor_report_answer", pictures, { threadId: thread })) ?? "", /Not found, or empty, in \/storage: mockups\/index\.html, shots\/now\.png, shots\/then\.png/);

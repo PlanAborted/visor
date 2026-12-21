@@ -59,7 +59,7 @@ test("a project with no check sends the session to pick and set one, and never t
   const result = await harness.callAgentTool(
     "visor_report_built",
     {
-      ...DRAWN, outcome: "The shop shows its price list.",
+      ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
       approach: ["The page reads the prices from the shop."],
       changes: [{ text: "The page lists each price." }],
       tryIt: ["Open the shop."],
@@ -138,7 +138,7 @@ test("a task in a worktree of another repo than its bb project runs that repo's 
   const result = await harness.callAgentTool(
     "visor_report_built",
     {
-      ...DRAWN, outcome: "The shop shows its price list.",
+      ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
       approach: ["The page reads the prices from the shop."],
       changes: [{ text: "The page lists each price." }],
       tryIt: ["Open the shop."],
@@ -207,7 +207,7 @@ test("a report runs the project's quick check at every tier", async (t) => {
       harness,
       "visor_report_built",
       {
-        ...DRAWN, outcome: "The shop shows its price list.",
+        ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
         approach: ["The page reads the prices from the shop."],
         changes: [{ text: "The page lists each price." }],
         tryIt: ["Open the shop."],

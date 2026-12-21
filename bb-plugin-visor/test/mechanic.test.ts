@@ -94,7 +94,7 @@ test("a mechanic task refuses an intent, a plan, a step and a report, and edits 
     changesData: false, renames: [], realSystems: [],
   });
   await refused("visor_step", { number: 1, state: "doing" });
-  await refused("visor_report_answer", { answer: "It reads Blocked.", findings: [{ text: "It reads Blocked.", source: "SHOP-2990" }], read: ["The ticket."] });
+  await refused("visor_report_answer", { drafts: [], answer: "It reads Blocked.", findings: [{ text: "It reads Blocked.", source: "SHOP-2990" }], read: ["The ticket."] });
   const edits = await harness.runCli(["edits", "thr_new1"]);
   assert.match(edits.stdout ?? "", /^no\nThis is a mechanic task/);
 });

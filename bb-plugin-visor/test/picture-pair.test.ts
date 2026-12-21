@@ -75,7 +75,7 @@ test("visor_report_built refuses an unpaired picture and a before not in storage
   );
   await call(harness, "visor_step", { number: 1, state: "done", proof: "Opened the link and saw the list." }, context);
   const built = {
-    ...DRAWN, outcome: "The shop shares its price list.",
+    ...DRAWN, drafts: [], outcome: "The shop shares its price list.",
     approach: ["The page reads the prices from the shop."],
     visible: true,
     doneWhen: [{ line: 1, met: true, proof: "The list shows the link.", evidence: [{ kind: "seen", file: "proof/after.png" }] }],

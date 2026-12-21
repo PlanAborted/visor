@@ -101,6 +101,7 @@ export async function taskOnMain(
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   /** The session's Built report, as visor_report_built takes it, with the fields a test adds. */
   const reported = (extra: Record<string, unknown> = {}) => ({
+    drafts: [],
     outcome: "The shop shows its price list.",
     approach: ["The page reads the prices from the shop."],
     changes: [{ text: "The page lists each price." }],
