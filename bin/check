@@ -95,6 +95,7 @@ fi
 { touches bin/check || touches bin/check.test.sh; } && run "check tests" bash bin/check.test.sh
 reaches bin/setup-bb bin/setup-bb.test.sh && run "setup-bb tests" bash bin/setup-bb.test.sh
 reaches bin/install bin/install.test.sh && run "install tests" bash bin/install.test.sh
+reaches bin/plugins-check bin/plugins-check.test.sh && run "plugins-check tests" bash bin/plugins-check.test.sh
 reaches bin/heavy-suite bin/heavy-suite.test.sh && run "heavy-suite tests" bash bin/heavy-suite.test.sh
 reaches bin/npm-ready bin/npm-ready.test.sh && run "npm-ready tests" bash bin/npm-ready.test.sh
 reaches bin/practice-bb bin/practice-bb.test.sh && run "practice-bb tests" bash bin/practice-bb.test.sh

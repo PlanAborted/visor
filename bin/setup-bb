@@ -379,9 +379,9 @@ if [ "$CHECK" != true ]; then
     else
         while read -r kind path; do
             [ -n "$path" ] || continue
-            full="${path/#\~\//$HOME/}"
-            if [ "$kind" = tool ] && [ ! -x "$full" ]; then MISSING="$MISSING $path (a tool, not executable or missing),"
-            elif [ "$kind" = file ] && [ ! -f "$full" ]; then MISSING="$MISSING $path (a context file, missing),"
+            # The plugin reads "~" as the home folder in a tool's path only; a context file is read as written.
+            if [ "$kind" = tool ] && [ ! -x "${path/#\~\//$HOME/}" ]; then MISSING="$MISSING $path (a tool, not executable or missing),"
+            elif [ "$kind" = file ] && [ ! -f "$path" ]; then MISSING="$MISSING $path (a context file, missing),"
             fi
         done <<< "$PATHS"
         if [ -n "$MISSING" ]; then

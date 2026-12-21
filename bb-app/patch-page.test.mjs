@@ -10,7 +10,7 @@ import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
 const SCRIPT = fileURLToPath(new URL("./patch-page.mjs", import.meta.url));
 
-// The parts of bb's page the patch reads, the same from 0.49.0 to 0.51.0.
+// The parts of bb's page the patch reads, the same from 0.49.0 to 0.52.0.
 const PAGE = `<!doctype html>
 <html>
   <head>
