@@ -96,7 +96,7 @@ test("a new repo with no GitHub gets its own entry that lands on main, with ever
   const kept: [string, unknown][] = [];
   const projects = { "/code": { landing: "pull-request", land: "bin/land", check: "npm test", work: true }, "/code/other": { landing: "pull-request" } };
   const { bb } = workHost(t, { settings: { projects: JSON.stringify(projects) } });
-  const settings = createSettings(bb, { folderOf: async () => undefined, keepProject: async (folder, entry) => void kept.push([folder, entry]) });
+  const settings = createSettings(bb, { folderOf: async () => undefined, keepProject: async (folder, entry) => (kept.push([folder, entry]), true) });
   await settings.landOnMain("/code/fresh");
   assert.deepEqual(kept, [["/code/fresh", { check: "npm test", work: true, landing: "main" }]]);
   assert.deepEqual([(await settings.projectAt("/code/fresh"))?.landing, (await settings.projectAt("/code/fresh"))?.check], ["main", "npm test"]);
@@ -108,4 +108,9 @@ test("a new repo with no GitHub gets its own entry that lands on main, with ever
   const failing = createSettings(other.bb, { folderOf: async () => undefined, keepProject: async () => assert.fail("no profile") });
   await assert.rejects(failing.landOnMain("/code/later"), /no profile/);
   assert.equal((await failing.projectAt("/code/later"))?.landing, "pull-request");
+  // A profile that holds the folder already keeps its own entry, and the live setting stays as the next apply sets it.
+  const held = workHost(t, { settings: { projects: JSON.stringify(projects) } });
+  const holding = createSettings(held.bb, { folderOf: async () => undefined, keepProject: async () => false });
+  await assert.rejects(holding.landOnMain("/code/held"), /holds an entry for \/code\/held already/);
+  assert.equal((await holding.projectAt("/code/held"))?.landing, "pull-request");
 });

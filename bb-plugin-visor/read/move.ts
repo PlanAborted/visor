@@ -372,7 +372,7 @@ export const CARD_IN_THREAD = "Answer the card in the thread";
 export const FIND_INTENT = "Send Claude on to find the intent";
 export const SIZE_TASK = "Send Claude on to size the task";
 export const FINISH_ASK = "Send Claude on to finish the ask";
-export const STOPPED_SHORT = "Stopped short of its ask: steer it on what is left, or close it";
+export const STOPPED_SHORT = "Stopped short of its ask: start a task for what is left, or close it";
 export const LANDING_UNSET = "Name how this project lands in the visor plugin's projects setting: until then nothing is drafted or landed";
 
 const START_STEP = "Start step ";

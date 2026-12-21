@@ -54,9 +54,14 @@ export const GOAL_DESCRIPTION =
  * chief's own reading is no rule of theirs, and the user's quoted words back no standing rule.
  */
 const CLAIMS_STANDING =
-  /\bthe user['’]s (?:[\w-]+ ){0,3}(?:rule|principle|policy|preference|standard)s?\b|\bthe user['’]s [\w./-]*\.md\b/i;
+  /\buser['’]s (?:[\w-]+ ){0,3}(?:rule|principle|policy|preference|standard)s?\b|\b(?:rule|principle|policy|preference|standard)s? of the user['’]s\b|\buser['’]s [\w./-]*\.md\b/i;
 /** Words with which the chief says what the user said or wants: the user's own quoted words beside them back these. */
-const CLAIMS_WORDS = /\bthe user (?:said|says|wants|wanted|asked|requires|required|prefers|preferred|always|never)\b/i;
+const CLAIMS_WORDS = /\bthe user (?:has |had )?(?:said|says|wants|wanted|asked|requires|required|prefers|preferred|ruled|decided|always|never)\b/i;
+
+/** The files that hold the user's rules: their instructions, principles, standing yeses, policy, rules and records. */
+const RULE_FILE = /(?:^|\/)(?:CLAUDE\.md|AGENTS\.md|ENGINEERING\.md|STANDARDS\.md|chief\.md|(?:bb-)?policy\.json)$|\/rules\/[^/]+$|\/docs\/adr\/[^/]+$/;
+/** The fewest words a cited rule holds: one or two words match nearly any file, and prove no rule. */
+const RULE_MIN_WORDS = 3;
 
 /** Where a rule of the user's is written: a decision they took (visor_decisions), or a file that holds its words. */
 export const ruleSchema = z.union([
@@ -65,7 +70,7 @@ export const ruleSchema = z.union([
 ]);
 export type Rule = z.infer<typeof ruleSchema>;
 export const RULE_DESCRIPTION =
-  "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of a file that holds the rule and its words, as written there. Words that claim one with no rule are refused, and the user's quoted words beside a steer back what they said, never a standing rule of theirs.";
+  "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of the user's rule file (CLAUDE.md, AGENTS.md, ENGINEERING.md, STANDARDS.md, chief.md, a policy, rules/, docs/adr/) and the rule's whole sentence, as written there. Words that claim one with no rule are refused, and the user's quoted words beside a steer back what they said, never a standing rule of theirs.";
 
 /** Text read as written, whatever its line breaks and runs of spaces. */
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -136,6 +141,8 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
       return { line: `The user's decision ${taken.id}: ${taken.question} ${taken.choice}.` };
     }
     if (!rule.file.startsWith("/")) return `Give the rule's file as an absolute path, not ${rule.file}.`;
+    if (!RULE_FILE.test(rule.file)) return `${rule.file} holds no rule of the user's: cite their CLAUDE.md, AGENTS.md, ENGINEERING.md, STANDARDS.md, chief.md, policy, a file of a rules/ folder or a record of docs/adr/.`;
+    if (flat(rule.text).split(" ").length < RULE_MIN_WORDS) return `Quote the rule's whole sentence in text, not "${rule.text}".`;
     const text = await deps.readFile(rule.file).catch(() => null);
     if (text === null) return `${rule.file} cannot be read: cite a file that holds the rule.`;
     if (!flat(text).includes(flat(rule.text))) return `${rule.file} does not hold "${rule.text}": quote the rule as written there.`;

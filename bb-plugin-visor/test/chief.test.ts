@@ -73,6 +73,8 @@ async function setUp({
   const stops: string[] = [];
   // The threads whose session holds a card for the user.
   const carded = new Set<string>();
+  // The user's always file, as the chief's instructions end with it.
+  let alwaysNow = "";
   // What bb does before it takes a sent message: a test holds it, or throws to fail the send.
   let beforeSend: (threadId: string) => Promise<void> = async () => undefined;
   const userSaid = [
@@ -194,7 +196,7 @@ async function setUp({
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
     session: { tools: [], instructions: "" },
-    always: () => "",
+    always: () => alwaysNow,
     keepWords: wordsKeeper(bb),
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
     resetAsked: async () => false,
@@ -221,7 +223,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook) };
+  return { call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -251,7 +253,7 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
     recordSchema.parse({ id: "u1", at: 1, threadId: CHILD, kind: "question", question: "Where does visor land?", choice: "On main", by: "user" }),
     recordSchema.parse({ id: "c1", at: 2, threadId: CHILD, kind: "question", question: "Land by pull request?", choice: "Yes", by: "chief" }),
   ];
-  const { call, sent } = await setUp({ working: false, kept, files: { [RULES]: "## 5\n\nNever push the dotfiles unless\nI ask." } });
+  const { call, sent } = await setUp({ working: false, kept, files: { [RULES]: "## 5\n\nNever push the dotfiles unless\nI ask.", "/tmp/brief.md": "Never push the dotfiles." } });
   const steer = (words: string, rule: unknown = null) => call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD, steer: words, rule });
   for (const words of [
     "Open a pull request: the user's rule is that every change goes through one.",
@@ -260,6 +262,10 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
     "Keep to the user's one-task rule.",
     "Per the user's CLAUDE.md, land by pull request.",
     "The user prefers pull requests.",
+    "One task per ask is a rule of the user's.",
+    "As the user has said, one page.",
+    "User's rule: one task.",
+    "As the user ruled, one page.",
   ]) {
     const refused = await steer(words);
     assert.equal(refused.ok, false, words);
@@ -267,9 +273,11 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
   }
   assert.match((await steer("The user said to land on main.", { decision: "c1" })).text, /not one the user took themselves/);
   assert.match((await steer("The user said to land on main.", { decision: "gone" })).text, /No decision gone/);
-  assert.match((await steer("The user's rule: never push.", { file: RULES, text: "Always push." })).text, /does not hold .+Always push\..+: quote the rule as written there/);
-  assert.match((await steer("The user's rule: never push.", { file: "/nowhere.md", text: "Never push." })).text, /cannot be read/);
+  assert.match((await steer("The user's rule: never push.", { file: RULES, text: "Always push the dotfiles." })).text, /does not hold .+Always push the dotfiles\..+: quote the rule as written there/);
+  assert.match((await steer("The user's rule: never push.", { file: "/nowhere/CLAUDE.md", text: "Never push the dotfiles." })).text, /cannot be read/);
   assert.match((await steer("The user's rule: never push.", { file: "CLAUDE.md", text: "Never push." })).text, /absolute path/);
+  assert.match((await steer("The user's rule: never push.", { file: "/tmp/brief.md", text: "Never push the dotfiles." })).text, /holds no rule of the user's/);
+  assert.match((await steer("The user's rule: never push.", { file: RULES, text: "Never push" })).text, /Quote the rule's whole sentence/);
   assert.equal(sent.length, 0, "a refused steer sends nothing");
   // A rule cited as written, line breaks aside, goes to the session with the steer.
   assert.equal((await steer("Do not push: the user's rule says so.", { file: RULES, text: "Never push the dotfiles unless I ask." })).ok, true);
@@ -871,7 +879,7 @@ test("the chief's notes come back in the instructions of its next context, and i
 });
 
 test("notes that would pass bb's limit on the chief's instructions are refused with the overrun, and a dropping call still passes", async () => {
-  const { call, chief } = await setUp();
+  const { call, chief, setAlways } = await setUp();
   const room = BB_INSTRUCTIONS_LIMIT - chief.instructions().length;
   // Each note is a line of its own: enough of them pass the room left.
   const many = Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Note ${index}: ${"x".repeat(100)}`, until: "tomorrow" }));
@@ -879,8 +887,13 @@ test("notes that would pass bb's limit on the chief's instructions are refused w
   assert.equal(refused.ok, false);
   assert.match(refused.text, /pass bb's limit of 32768 characters by \d+, and bb would drop the rest unseen/);
   assert.deepEqual((await chief.state()).carry, []);
-  assert.equal((await call("visor_chief_carry_over", { notes: many.slice(0, 1) })).ok, true);
-  assert.equal((await call("visor_chief_carry_over", { drop: [1] })).ok, true);
+  // Notes kept past the limit once the user's always file grew: a call that only drops passes, one that adds is refused.
+  assert.equal((await call("visor_chief_carry_over", { notes: many.slice(0, 2) })).ok, true);
+  setAlways("w".repeat(room));
+  assert.equal((await call("visor_chief_carry_over", { notes: [{ note: "One more", until: "tomorrow" }], drop: [1] })).ok, false);
+  const dropped = await call("visor_chief_carry_over", { drop: [1] });
+  assert.equal(dropped.ok, true, dropped.text);
+  assert.equal((await chief.state()).carry.length, 1);
 });
 
 test("the chief's instructions never pass bb's limit: the oldest talk leaves first, then the end is cut under a mark", () => {
@@ -893,7 +906,6 @@ test("the chief's instructions never pass bb's limit: the oldest talk leaves fir
   const over = chiefContext([`Stored before the limit ${"z".repeat(300)}`], talk, "x".repeat(room));
   assert.equal(over.length, BB_INSTRUCTIONS_LIMIT);
   assert.match(over, /\(Cut here: your instructions pass bb's limit of 32768 characters by \d+\. Drop notes by number with visor_chief_carry_over, and tell the user\.\)$/);
-  assert.equal(chiefContext(["A note"], talk.slice(0, 1), "Always."), chiefContext(["A note"], talk.slice(0, 1), "Always."));
   assert.ok(chiefContext(["A note"], talk.slice(0, 1), "Always.").endsWith("# The user's standing principles\n\nAlways."));
 });
 
