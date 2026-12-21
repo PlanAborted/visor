@@ -201,3 +201,17 @@ test("a main checkout that diverged from its upstream reads red with why", async
   assert.equal((await health()).passed, false);
   assert.match((await health()).output, /main diverged from origin/);
 });
+
+test("originAhead counts what origin's main holds that the checkout's lacks, after a fetch, and throws on a fetch that fails", async (t) => {
+  const dir = shop(t);
+  const origin = join(dir, "shop");
+  const checkout = join(dir, "clone");
+  git(dir, "clone", "-q", origin, checkout);
+  const originAhead = (entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>).originAhead!;
+  assert.deepEqual(await originAhead({ checkout }), { base: "main", ahead: 0 });
+  commit(origin, "state", "green\n");
+  commit(origin, "notes.md", "a note\n");
+  assert.deepEqual(await originAhead({ checkout }), { base: "main", ahead: 2 });
+  git(checkout, "remote", "set-url", "origin", join(dir, "gone"));
+  await assert.rejects(originAhead({ checkout }));
+});

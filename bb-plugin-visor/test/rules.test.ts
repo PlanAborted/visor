@@ -18,7 +18,7 @@ const SETUP = "/code/visor";
 const typed = (text: string) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text });
 const CLOSE_THEM = "Close them yourself if they don’t need me";
 
-async function landedTask(t: TestContext, { automatic = false, unreadable = false, stepLeft = false, filesLeft = 0, landed = true, asked = false, status = "idle", merged = false, onGitHub = "merged" } = {}) {
+async function landedTask(t: TestContext, { automatic = false, unreadable = false, originAhead = 0 as number | Error, stepLeft = false, filesLeft = 0, landed = true, asked = false, status = "idle", merged = false, onGitHub = "merged" } = {}) {
   const archived: string[] = [];
   const started: string[] = [];
   const { bb, harness } = workHost(t, {
@@ -63,6 +63,10 @@ async function landedTask(t: TestContext, { automatic = false, unreadable = fals
         return { missing: (input as { root: string }).root === SETUP ? [] : ["bb-plugin-visor/package.json"] };
       }
       if (method === "repoRemote") return { owner: "me", repo: "visor" };
+      if (method === "originAhead") {
+        if (originAhead instanceof Error) throw originAhead;
+        return { base: "main", ahead: originAhead };
+      }
       if (method === "mergePull") return { merged: true };
       if (method === "pullFacts") return { facts: "{}" };
       if (method === "pullStatus") return { url: "https://github.com/me/visor/pull/1", number: 1, state: onGitHub, checks: "passing", review: "approved", comments: [], blocked: false };
@@ -154,6 +158,22 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
   assert.notEqual(typeof elsewhere, "string");
   assert.match(JSON.stringify(elsewhere), /not the setup/);
   assert.deepEqual(started, ["proj_setup", "proj_setup"]);
+});
+
+test("a task in the setup starts only while its main holds what origin's main holds, and its fetch reads", async (t) => {
+  for (const [behind, refusal] of [
+    [3, /\/code\/visor's main lacks 3 commits that origin's main holds: a task there would build on old code\. The sync's pull brings it in step/],
+    [new Error("could not read from remote repository"), /Cannot read whether \/code\/visor is in step with origin: could not read from remote repository/],
+  ] as const) {
+    const { harness, started } = await landedTask(t, { automatic: true, originAhead: behind });
+    // Both the chief's own start and one on the user's quote are refused.
+    const own = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+    assert.match(JSON.stringify(own), refusal);
+    const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
+    assert.match(JSON.stringify(quoted), refusal);
+    assert.deepEqual(started, []);
+    await harness.dispose();
+  }
 });
 
 test("a setup folder the host cannot read is not the setup: the start with no quote is refused", async (t) => {

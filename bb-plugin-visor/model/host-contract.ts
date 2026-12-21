@@ -349,6 +349,14 @@ export const hostContract = defineRpcContract({
       z.object({ state: z.literal(MainScratchState.ready), commit: z.string(), scratch: z.string().min(1) }),
     ]),
   },
+  /**
+   * How many commits origin's default branch holds that the checkout's own branch of that name lacks, read after a
+   * fetch of origin. A fetch that fails throws.
+   */
+  originAhead: {
+    input: z.object({ checkout: z.string().min(1) }).strict(),
+    output: z.object({ base: z.string(), ahead: z.number().int().min(0) }),
+  },
   /** Remove a main check's scratch worktree once its job ended. */
   mainCheckDone: {
     input: z.object({ checkout: z.string().min(1), scratch: z.string().min(1) }).strict(),

@@ -566,6 +566,7 @@ test("the chief starts a task from a show with the show in its ask and records i
       if (method === "showFolders") return showFolders(input as never);
       if (method === "showDelete") return showDelete(input as never);
       if (method === "repoRoot") return aRepo(input);
+      if (method === "originAhead") return { base: "main", ahead: 0 };
       if (method === "missingFiles") {
         const { root, files } = input as { root: string; files: string[] };
         return { missing: root === SETUP ? [] : files };

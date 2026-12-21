@@ -44,7 +44,12 @@ async function follow(checkout: string, on: string, base: string): Promise<Stuck
   return null;
 }
 
-export const mainHealthHandlers: Pick<HostHandlers, "mainCheck" | "mainCheckDone"> = {
+export const mainHealthHandlers: Pick<HostHandlers, "mainCheck" | "mainCheckDone" | "originAhead"> = {
+  originAhead: async ({ checkout }) => {
+    const { base } = await baseOf({ checkout, base: null });
+    await git(checkout, "fetch", "--quiet", "origin", base);
+    return { base, ahead: Number((await git(checkout, "rev-list", "--count", `${base}..origin/${base}`)).trim()) };
+  },
   mainCheck: async ({ checkout, base, worktree, known }) => {
     const branch = await baseOf({ checkout, base });
     if (!worktree) {

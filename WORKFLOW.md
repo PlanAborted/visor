@@ -523,7 +523,9 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   (`domains/chief/tools/kit.ts#citedRule`). Each start, decision and steer names the goal
   it serves, which the record keeps (`domains/chief/tools/kit.ts#readGoal`). A start on a limit that an open task
   owns is refused unless the chief names another cause: the owner takes the new symptom in
-  (`domains/chief/tools/start.ts#otherCause`).
+  (`domains/chief/tools/start.ts#otherCause`). A start in the setup first fetches origin, and is refused while
+  origin's main holds commits the setup's main lacks, or the fetch fails: the sync's pull brings it in step
+  (`host/mainhealth.ts#originAhead`).
 - Under Automatic, at most `sessionCap` of its children work at once, by the order of their priority: the cap pauses
   the last in that order past it at a safe point, as a hold of the chief's, and resumes it when a place frees (`domains/chief/cap.ts#createCap`).
 - Its standing wishes (act on your latest word, act on small things) are in its instructions
