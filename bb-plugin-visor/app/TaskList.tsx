@@ -96,7 +96,7 @@ function ChiefRow({
           onClick={onNavigate}
         />
         <span className={cn("pointer-events-none relative flex min-w-0 items-center", space.gap[2])}>
-          <span className="inline-flex h-lh w-4 shrink-0 items-center justify-center self-start">
+          <span className="inline-flex size-4 shrink-0 items-center justify-center">
             <Icon name="Star" aria-hidden="true" className={cn("size-3.5", ink[1])} />
           </span>
           <span data-whole="" className={cn("shrink-0 whitespace-nowrap", type.ask, ink[1])}>Chief</span>

@@ -87,7 +87,7 @@ export async function startFixtureHost(pluginDir) {
     settings: { slack: JSON.stringify({ enabled: true, mute: [] }), projects: JSON.stringify(landingOf) },
     sdk: {
       threads: {
-        get: async ({ threadId }) => ({ id: threadId, projectId: projectIdOf[threadId], environmentId: null, title: titleOf[threadId] ?? threadId, status: working.has(threadId) ? 'active' : 'idle', archivedAt: open.includes(threadId) ? null : CREATED, parentThreadId: null }),
+        get: async ({ threadId }) => ({ id: threadId, projectId: projectIdOf[threadId], environmentId: null, title: titleOf[threadId] ?? threadId, status: working.has(threadId) ? 'active' : 'idle', archivedAt: open.includes(threadId) ? null : CLOSED, parentThreadId: null }),
         list: async ({ threadIds = open } = {}) => threadIds.filter((id) => open.includes(id)).map((id) => ({ id, archivedAt: null, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } })),
         update: async () => ({}),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
