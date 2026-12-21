@@ -61,6 +61,8 @@ links as `layer/` (never committed). For example:
   logins, your context files and your projects
 - `routines.json`: scheduled sessions of your own, such as a weekly review of your pull requests
 - `skills/`: skills of your own; one with a shared skill's name replaces it
+- `bin/pre-push`: a script the main checkout's `bin/install` sets to run before every push of this repo, such as a
+  check that no private word reaches GitHub
 - `policy.json`, which you link yourself (`ln -s <folder>/policy.json ~/.claude/bb-policy.json`): what the guards
   may let through for you, such as deploys to a dev account you name
 

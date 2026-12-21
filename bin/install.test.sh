@@ -115,6 +115,17 @@ check "while the move waits, a missing plugin leaves the exit 75" [ $? -eq 75 ]
 echo 0 > "$tmp/setup-exit"
 jq 'del(.enabledPlugins["gone@nowhere"])' "$HOME/.claude/settings.json" > "$tmp/s" && mv "$tmp/s" "$HOME/.claude/settings.json"
 
+# A layer with bin/pre-push: the main checkout's apply runs it before every push, in place of the dotfiles' old hook.
+mkdir -p "$tmp/layer/bin" && printf '#!/bin/sh\n' > "$tmp/layer/bin/pre-push" && chmod +x "$tmp/layer/bin/pre-push"
+git -C "$repo" config hook.leak-check.event pre-push && git -C "$repo" config hook.leak-check.command /gone
+"$repo/bin/install" --apply --layer "$tmp/layer" > "$tmp/out" 2>&1
+check "an apply with a layer's pre-push sets it as the repo's pre-push hook" \
+    [ "$(git -C "$repo" config hook.layer-pre-push.event) $(git -C "$repo" config hook.layer-pre-push.command)" = "pre-push $repo/layer/bin/pre-push" ]
+check "it drops the old hook" [ -z "$(git -C "$repo" config --get-regexp '^hook\.leak-check\.')" ]
+"$repo/bin/install" --apply > "$tmp/out" 2>&1
+check "the next apply says the hook is set" grep -q "The layer's pre-push runs before every push of this repo" "$tmp/out"
+git -C "$repo" config --remove-section hook.layer-pre-push
+
 # A worktree whose laptop holds the guards by the old id leaves them, and never installs them from the worktree.
 git -C "$repo" worktree add -q "$tmp/tree" 2> /dev/null
 mkdir -p "$tmp/tree/bin" && cp "$repo/bin/install" "$repo/bin/plugins-check" "$repo/bin/setup-bb" "$repo/bin/npm-ready" "$tmp/tree/bin/"
@@ -122,7 +133,8 @@ mkdir -p "$tmp/tree/claude/guards"
 echo "[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins" # name-check: stored text
 echo '{"enabledPlugins":{"guards@bb-setup":true}}' > "$HOME/.claude/settings.json" # name-check: stored text
 rm -f "$tmp/claude-calls"
-"$tmp/tree/bin/install" --apply > "$tmp/out" 2>&1
+"$tmp/tree/bin/install" --apply --layer "$tmp/layer" > "$tmp/out" 2>&1
+check "a worktree sets no pre-push hook" [ -z "$(git -C "$repo" config --get-regexp '^hook\.')" ]
 check "a worktree says the guards stay by the old id" grep -q "(a worktree leaves it: the main checkout's run moves it)" "$tmp/out"
 check "it changes no plugin" [ ! -e "$tmp/claude-calls" ]
 
