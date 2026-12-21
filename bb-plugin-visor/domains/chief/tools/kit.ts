@@ -49,10 +49,14 @@ export const GOAL_DESCRIPTION =
   "goal names the goal the act serves: serves, the bb project whose goal it serves, and fit, limit when it removes what limits that goal today, goal when it serves the goal, none when no goal covers it, off when it goes against a goal, with why.";
 
 /**
- * Words with which the chief claims a standing rule of the user's. Such a claim cites the rule (ruleSchema), as a
- * one-task line or the chief's own reading is no rule of theirs.
+ * Words with which the chief claims a standing rule of the user's, a few words between allowed ("the user's one-task
+ * rule"), or names a file of theirs as the rule. Such a claim cites the rule (ruleSchema), as a one-task line or the
+ * chief's own reading is no rule of theirs, and the user's quoted words back no standing rule.
  */
-const CLAIMS_RULE = /\bthe user['’]s (?:own |standing )?(?:rule|principle|policy|preference)s?\b|\bthe user (?:said|says|wants|asked|requires|always|never)\b/i;
+const CLAIMS_STANDING =
+  /\bthe user['’]s (?:[\w-]+ ){0,3}(?:rule|principle|policy|preference|standard)s?\b|\bthe user['’]s [\w./-]*\.md\b/i;
+/** Words with which the chief says what the user said or wants: the user's own quoted words beside them back these. */
+const CLAIMS_WORDS = /\bthe user (?:said|says|wants|wanted|asked|requires|required|prefers|preferred|always|never)\b/i;
 
 /** Where a rule of the user's is written: a decision they took (visor_decisions), or a file that holds its words. */
 export const ruleSchema = z.union([
@@ -61,7 +65,7 @@ export const ruleSchema = z.union([
 ]);
 export type Rule = z.infer<typeof ruleSchema>;
 export const RULE_DESCRIPTION =
-  "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of a file that holds the rule and its words, as written there. Words that claim one with no rule are refused.";
+  "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of a file that holds the rule and its words, as written there. Words that claim one with no rule are refused, and the user's quoted words beside a steer back what they said, never a standing rule of theirs.";
 
 /** Text read as written, whatever its line breaks and runs of spaces. */
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -116,11 +120,11 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
 
   /**
    * The rule the chief's words cite, as the line its words carry, or the refusal: a claim of a rule of the user's
-   * with no rule, a decision that is not the user's own, or a file that does not hold the rule's words.
+   * with no rule (beside the user's quoted words, only a claim of a standing rule), a decision that is not the user's own, or a file that does not hold the rule's words.
    */
-  async function citedRule(words: string, rule: Rule | null): Promise<{ line: string | null } | string> {
+  async function citedRule(words: string, rule: Rule | null, quoted = false): Promise<{ line: string | null } | string> {
     if (!rule) {
-      const claim = CLAIMS_RULE.exec(words);
+      const claim = CLAIMS_STANDING.exec(words) ?? (quoted ? null : CLAIMS_WORDS.exec(words));
       return claim
         ? `Your words claim a rule of the user's ("${claim[0]}"): cite it in rule, {decision} with the id of a decision they took (visor_decisions), or {file, text} with the file that holds its words. A rule you cannot cite is not theirs: drop the claim.`
         : { line: null };

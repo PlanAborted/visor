@@ -522,8 +522,8 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   with no `waitsOn` link (`domains/chief/tools/tasks.ts#staleWaits`), and each open wait with where its target
   stands (`domains/chief/tools/tasks.ts#openWaits`). It never promises a session to tell it later: `visor_chief_tell`
   refuses that steer (`domains/chief/tools/tell.ts#PROMISE_TO_TELL`). A steer or a send-back that claims a rule of
-  the user's cites a decision they took or a file that holds its words, or it is refused
-  (`domains/chief/tools/kit.ts#citedRule`). Each start, decision and steer names the goal
+  the user's cites a decision they took or a file that holds its words, or it is refused, the user's quoted words
+  beside it included (`domains/chief/tools/kit.ts#citedRule`). Each start, decision and steer names the goal
   it serves, which the record keeps (`domains/chief/tools/kit.ts#readGoal`). A start on a limit that an open task
   owns is refused unless the chief names another cause: the owner takes the new symptom in
   (`domains/chief/tools/start.ts#otherCause`). A start in the setup first fetches origin, and is refused while
@@ -532,7 +532,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
 - Under Automatic, at most `sessionCap` of its children work at once, by the order of their priority: the cap pauses
   the last in that order past it at a safe point, as a hold of the chief's, and resumes it when a place frees (`domains/chief/cap.ts#createCap`).
 - Its standing wishes (act on your latest word, act on small things) are in its instructions
-  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end, and notes that would pass bb's limit of 32768 characters on its instructions. At a reset it names each kept note in keep or drop, as the ask lists them. Its instructions never pass that limit: the oldest talk leaves first, then the end is cut under a mark that says so (`domains/chief/instructions.ts#chiefContext`). The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).
+  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end, and notes that would pass bb's limit of 32768 characters on its instructions. At a reset, the plugin's or the user's, it names each kept note in keep or drop, as the ask lists them. Its instructions never pass that limit: the oldest talk leaves first, then the end is cut under a mark that says so (`domains/chief/instructions.ts#chiefContext`). The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).
 
 ## What the plugin cannot close
 
