@@ -143,6 +143,12 @@ test("a skill the installed folder lacks leaves a task session its tools and ins
 test("a task session's instructions name the installed run-task folder, which a plugin reload keeps, and a copy bb holds names none", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "visor-installed-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
+  // A folder that lacks the task skill names nowhere to read it.
+  const bare = await host(t, { chief: "thr_chief", installedFrom: `path:${folder}` });
+  const fromBare = await bare.harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
+  assert.ok(!fromBare.instructions?.includes("The run-task skill's files are in"), fromBare.instructions ?? "");
+  mkdirSync(join(folder, "skills", "run-task"), { recursive: true });
+  writeFileSync(join(folder, "skills", "run-task", "SKILL.md"), "---\nname: run-task\n---\n");
   const installed = await host(t, { chief: "thr_chief", installedFrom: `path:${folder}` });
   const session = await installed.harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
   assert.ok(session.instructions?.includes(`The run-task skill's files are in ${join(folder, "skills", "run-task")}: read its stage files there`), session.instructions ?? "");

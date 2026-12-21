@@ -278,7 +278,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
    * message queued before the ask runs its turn first, and that turn's end clears nothing. Whoever
    * holds the move then sends the next message, and the session starts from
    * visor_show. The chief keeps notes of the user's words the same way; its next
-   * context holds them in its instructions, and it waits for its next wake.
+   * context holds them in its instructions, and it is woken at once to read the tasks again.
    */
   async function considerReset(threadId: string, working = false): Promise<void> {
     const { resetAt, chiefResetTokens } = await deps.settings();
@@ -305,29 +305,33 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       // bb refuses the clear while a message queued behind the ask starts its turn: the reset stays asked,
       // and the end of that turn clears. A refusal with no turn to end would keep the session asked, and so never
       // sent on: the ask is dropped, the session goes on in its full context, and a later turn's end asks again.
+      let cleared = true;
       try {
         await bb.sdk.threads.clearContext({ threadId });
       } catch (cause) {
         if (isWorking(await bb.sdk.threads.get({ threadId }))) throw cause;
         bb.log.warn(`the context of ${threadId} is not cleared, and it goes on uncleared: ${String(cause)}`);
+        cleared = false;
       }
       await bb.storage.kv.set(resetKey(threadId), "");
       await bb.storage.kv.delete(askedAtKey(threadId));
-      // The chief, cleared, waits for no one: it is woken to read the tasks again from its notes.
-      if (isChief) return deps.wakeChiefFresh();
-      await deps.forget(threadId);
-      const task = await updateTask(threadId, (current) => ({ ...current, resets: current.resets + 1, lastWords }));
+      // The chief, cleared, waits for no one: it is woken to read the tasks again from its notes. Uncleared, it keeps
+      // its context and waits for its next wake.
+      if (isChief) return cleared ? deps.wakeChiefFresh() : undefined;
+      // An uncleared session keeps what it knows: no reset is counted, and it is only sent on.
+      if (cleared) await deps.forget(threadId);
+      const task = cleared ? await updateTask(threadId, (current) => ({ ...current, resets: current.resets + 1, lastWords })) : await readTask(threadId);
+      if (!task) return;
       // A session reset in the middle of its own work goes on by itself. One that had handed
       // something over waits, as before, for whoever holds the move.
       const next = moveOf(task, { working: false, pending: false });
       if (next.action) {
         await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
         await notice(threadId, {
-          title: "Your context was cleared to keep it small, and the task goes on",
-          lines: [
-            `Call ${code("visor_show")} first: it holds the task and your notes.`,
-            ...(task.carry.length > 0 ? ["Your notes:", ...task.carry.map((note) => `- ${note}`)] : []),
-          ],
+          title: cleared ? "Your context was cleared to keep it small, and the task goes on" : "Your context was not cleared, and the task goes on",
+          lines: cleared
+            ? [`Call ${code("visor_show")} first: it holds the task and your notes.`, ...(task.carry.length > 0 ? ["Your notes:", ...task.carry.map((note) => `- ${note}`)] : [])]
+            : [],
           next: next.action.message,
         });
       }

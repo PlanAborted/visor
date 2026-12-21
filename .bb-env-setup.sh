@@ -11,7 +11,8 @@ plugin=bb-plugin-visor
 log="$(mktemp "${TMPDIR:-/tmp}/bb-env-setup.XXXXXX")"
 trap 'rm -f "$log"' EXIT
 
-for folder in "$plugin" ui-gallery; do
+# The plugin comes last, so the log holds its install when its SQLite binding is checked below.
+for folder in ui-gallery "$plugin"; do
     bin/npm-ready "$folder" > "$log" 2>&1
     installed=$?
     cat "$log"

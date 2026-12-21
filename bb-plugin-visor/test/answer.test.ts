@@ -267,7 +267,7 @@ test("the answer is refused on a change task, before the last step, and with a d
   const missing = await harness.callAgentTool("visor_report_answer", { ...ANSWER, document: "nowhere.md" }, { threadId: thread });
   assert.match(refusal(missing) ?? "", /Not found, or empty, in \/storage: nowhere.md/);
   // A draft to a colleague the task never proposed with visor_propose_message is refused.
-  assert.match(refusal(await harness.callAgentTool("visor_report_answer", { ...ANSWER, drafts: ["Hi Seb, the login keeps a password."] }, { threadId: thread })) ?? "", /not the message the task proposed/);
+  assert.match(refusal(await harness.callAgentTool("visor_report_answer", { ...ANSWER, drafts: ["Hi Seb, the login keeps a password."] }, { threadId: thread })) ?? "", /not a message the task proposed/);
   // A mockup or a picture not in storage is refused the same way, each named.
   const pictures = { ...ANSWER, mockups: [{ file: "mockups/index.html", caption: "The board." }], media: [{ file: "shots/now.png", caption: "Today.", before: "shots/then.png" }] };
   assert.match(refusal(await harness.callAgentTool("visor_report_answer", pictures, { threadId: thread })) ?? "", /Not found, or empty, in \/storage: mockups\/index\.html, shots\/now\.png, shots\/then\.png/);

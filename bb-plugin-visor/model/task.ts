@@ -185,6 +185,8 @@ export const taskSchema = z.object({
   replies: repliesArtifactSchema.nullable().default(null),
   /** The message to Slack the session drafted last, waiting or decided. */
   outgoing: outgoingArtifactSchema.nullable().default(null),
+  /** Each text a message to Slack held when the session proposed it or the user sent it, so a report can name an earlier one. */
+  messageTexts: z.array(z.string()).default([]),
   /** Pull requests that exist, one per repo. */
   opened: z.array(pullSchema).default([]),
   /** Repos linked to the task beyond the thread's own. */
@@ -274,6 +276,7 @@ export const storedTaskSchema = z.object({
   pulls: pullsArtifactSchema.nullable().catch(null),
   replies: repliesArtifactSchema.nullable().catch(null),
   outgoing: outgoingArtifactSchema.nullable().catch(null),
+  messageTexts: z.array(z.string()).catch([]),
   opened: z.array(pullSchema).catch([]),
   repos: z.array(repoSchema).catch([]),
   carry: z.array(z.string()).catch([]),

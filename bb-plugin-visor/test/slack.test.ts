@@ -1074,6 +1074,8 @@ test("a session drafts a message only into a conversation the task holds, and ne
   const drafted = await fake.callAgentTool("visor_propose_message", DRAFT, { threadId: "thr_a" } as never);
   assert.match(String(drafted), /The message v1 is in the Build tab, waiting for the user's decision/);
   assert.equal(outgoing()?.status, "waiting");
+  // The task keeps the text it proposed, so a report can name the draft (read/proposed.ts).
+  assert.deepEqual(tasks.thr_a!.messageTexts, [DRAFT.text]);
 });
 
 test("a drafted message that asks something is refused with nothing tried, and taken with the tries and why, or why it asks no fact", async (t) => {
@@ -1119,6 +1121,8 @@ test("a drafted message goes out only through the user's decision, as they edite
   assert.deepEqual(acts, ["slackPost thr_a"]);
   assert.equal(tasks.thr_a!.outgoing?.status, "approved");
   assert.equal(tasks.thr_a!.outgoing?.body.text, "Yes, merged this morning.");
+  // The text proposed and the text the user sent are both kept, so a report can name either (read/proposed.ts).
+  assert.deepEqual(tasks.thr_a!.messageTexts, [DRAFT.text, "Yes, merged this morning."]);
   assert.match(told[0]!.lines.join("\n"), /I sent the message to the thread of .* UTC in channel C1, with Renee \(PO\), as I edited it/);
   link.send(JSON.stringify({ type: "events_api", envelope_id: "e9", payload: { event: reply } }));
   await until("the reply reaches the task", () => notices.length === 1);

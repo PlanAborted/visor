@@ -2,7 +2,7 @@
 // colleague's, the PO's or a partner's. A question that routes a fact to a person (a drafted message that asks, an
 // interview question or a card that proposes asking someone) carries what the session tried to settle it, and why that
 // cannot settle it. This guards against honest routing, the session asking before it looked, not against a session
-// that writes tries it never ran: their account is kept beside the question, where the user reads it.
+// that writes tries it never ran.
 
 /** A proposal to ask a person: a verb of asking within a few words of who would be asked. */
 const ASKS_A_PERSON = /\b(ask|asks|asking|check with|confirm with|verify with|message|messages|email|ping|reach out to|write to)\b[^.?!]{0,40}\b(PO|product owner|partner|partners|colleague|colleagues|client|clients|vendor|team|support|customer|stakeholder|the user)\b/i;

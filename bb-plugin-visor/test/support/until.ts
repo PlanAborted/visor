@@ -12,6 +12,8 @@ import { scheduler } from "node:timers/promises";
  * fails the test.
  */
 export const HANG_MS = 300_000;
+/** The most a wait lasts, however its read keeps changing: a read that changes at each look and never ends still fails. */
+const CEILING_MS = 4 * HANG_MS;
 /** How often a test reads the state again while it waits. Its pause stays real in a test that mocks setTimeout. */
 const LOOK_MS = 50;
 
@@ -22,12 +24,14 @@ const LOOK_MS = 50;
 export async function until<T>(now: () => Promise<T> | T, done: (value: T) => boolean, what: string): Promise<T> {
   // What a read printed: a read that returns the same object it changed in place still shows its change.
   let last: string | undefined;
+  const ceiling = performance.now() + CEILING_MS;
   for (let end = performance.now() + HANG_MS; ; ) {
     const value = await now();
     if (done(value)) return value;
     const printed = inspect(value, { depth: 6 });
     if (printed !== last) [last, end] = [printed, performance.now() + HANG_MS];
     if (performance.now() > end) throw new Error(`${what} did not happen, and its read stayed ${printed} for ${HANG_MS / 1000} s`);
+    if (performance.now() > ceiling) throw new Error(`${what} did not happen in ${CEILING_MS / 1000} s, its read still changing: ${printed}`);
     await scheduler.wait(LOOK_MS);
   }
 }

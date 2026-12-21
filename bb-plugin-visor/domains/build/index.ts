@@ -35,7 +35,8 @@ const doneWhenLine = builtSchema.shape.doneWhen.unwrap().element;
 const draftsSchema = z
   .array(z.string().trim().min(1))
   .max(4)
-  .describe("Each draft message to a colleague (a Slack DM or a thread reply, in any language) this report holds, word for word as you proposed it with visor_propose_message; [] when it holds none.");
+  .default([])
+  .describe("Each draft message to a colleague (a Slack DM or a thread reply, in any language) this report holds, word for word as you proposed it with visor_propose_message, or as the user sent it; [] when it holds none.");
 
 /** The answer as the session reports it: the stored answer, and the drafts it holds. */
 export const reportedAnswerSchema = answerSchema.safeExtend({ drafts: draftsSchema });
