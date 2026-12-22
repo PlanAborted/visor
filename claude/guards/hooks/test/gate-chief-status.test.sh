@@ -37,9 +37,11 @@ export BB_THREAD_ID=thr_chief
 
 failed=0
 expect_pass() { # expect_pass <reply> [stop_hook_active] [read|unread]: no output, exit 0, and the read ran or not
-    local reply=$1 again=${2:-false} want=${3:-read} out code got
+    local reply=$1 again=${2:-false} want=${3:-read} input out code got
     : > "$reads"
-    out=$(jq -n --arg m "$reply" --argjson a "$again" '{last_assistant_message: $m, stop_hook_active: $a}' | "$hook" 2>"$stub/stderr")
+    input=$(jq -n --arg m "$reply" --argjson a "$again" '{last_assistant_message: $m, stop_hook_active: $a}')
+    # Never a pipe: outside bb the hook exits without reading, and a jq still writing then fails with SIGPIPE (141).
+    out=$("$hook" 2>"$stub/stderr" <<<"$input")
     code=$?
     if [[ -s "$reads" ]]; then got=read; else got=unread; fi
     if [[ $code -ne 0 || -n "$out" || "$got" != "$want" ]]; then
