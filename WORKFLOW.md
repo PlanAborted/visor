@@ -293,8 +293,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      an answer, PR drafts or replies are refused while the task stands back in a stage they do not end
      (`read/withdraw.ts#laterRefusal`). A Slack message, a push and a merge belong to no stage, and stay.
    - A question holds what was handed over before it. While a question of the session's waits on you, and while the
-     session works on your answer, a Built report, an answer and pull request drafts stay readable and can be sent back,
-     but ask for no approval (`read/held.ts#heldBy`): On you lists only the question, the Accept, Agree and Open presses
+     session works on your answer, a Built report, an answer and pull request drafts stay readable, and your words still
+     send them back, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, Agree and Open presses
      are refused (`read/asks.ts#decidable`), and so is the chief's relay of them
      (`domains/chief/tools/relay.ts#registerRelay`). They ask again once the session rests on your answer
      (`domains/sessions/index.ts#settleAnswer`). An answer that adds a build step, or a step opened again, withdraws

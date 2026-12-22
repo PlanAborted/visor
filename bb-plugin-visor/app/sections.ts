@@ -140,6 +140,8 @@ const TASK_DROPPED = [
   "mergeHandled",
   // A task opened again shows it in its move and its steps: the words that opened it are the session's to read.
   "reopened",
+  // Since when the session works on an answer: each held artifact's own pane says that it waits (HeldNote in StageParts.tsx).
+  "settling",
   "carry",
   "resets",
   // The own card's Steps checklist mirrors the steps, which the pane shows: a failed write is said to the session.
