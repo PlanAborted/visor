@@ -130,7 +130,7 @@ const TASK_DROPPED = [
   "reads",
   // Answered questions are the Decisions page's records.
   "decisions:answered",
-  // The words a task was started on are its first message, which the Chat tab shows: the list says what the task does.
+  // The session's own copy of the ask, which the Chat tab shows as the first message: the list says what the task does.
   "interview.ask",
   "interview.asStated",
   "interview.changedAt",

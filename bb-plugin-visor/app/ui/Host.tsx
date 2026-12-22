@@ -30,8 +30,8 @@ export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
 }
 
 /**
- * A text a session or the chief wrote, drawn as the document it is: what only looks like markup in it, such as a tag
- * or a path, shows as text (written.ts). A file or a pull request's body, which holds HTML on purpose, takes Markdown.
+ * A one-line text a session wrote, drawn with its code, bold and links: what only looks like markup in it, such as a
+ * tag or a path, shows as text (written.ts). A file or a pull request's body, which holds HTML on purpose, takes Markdown.
  */
 export function Written({ children }: { children: string }) {
   return <Markdown content={asWritten(children)} />;

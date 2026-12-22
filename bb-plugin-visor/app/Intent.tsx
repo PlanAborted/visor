@@ -534,10 +534,8 @@ function IntentStatus({
 }
 
 /**
- * The intent of a task, for the top of its pane. Agreed: the purpose, as the
- * goal. Before that: the task's name as the goal, the ask in the user's own words under it, and the
- * question they answer now as their ask; then the intent written back, which
- * their yes agrees. A question can open again while the session plans or
+ * The intent of a task, for the top of its pane: the question the user answers now as their ask, then the intent
+ * written back, which their yes agrees. A question can open again while the session plans or
  * builds. What the interview settled is the Intent tab's Questions and answers (sections.ts).
  */
 export function useIntent(task: Task | null | undefined, threadId: string): IntentParts {
