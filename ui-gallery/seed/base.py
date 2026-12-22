@@ -780,7 +780,7 @@ def drafted(to, text, channel=None, thread=None, person=None):
 seeds["x-message-plan"] = ("shop", "SHOP-38 Refund a bake, a DM", base(
     **{**seeds["heavy-plan"][2], "outgoing": drafted("a new DM with Marie (PO)", "Hi Marie, does a refund also cover the tip, or the bake alone?", person="U0MARIE")},
 ))
-seeds["x-message-built"] = ("kit", "Fix double bookings, a reply", base(
+seeds["x-message-built"] = ("kit", "Bookings, a reply", base(
     **{**seeds["built"][2], "outgoing": drafted("the thread of 2026-12-02 14:13 UTC in channel C0KIT, with Marie (PO)", "Fixed: a slot that crosses midnight is now refused on both days.", channel="C0KIT", thread="1764680000.000200")},
 ))
 seeds["x-message-answer"] = ("notes-folder", "Stripe or Square, a reply", base(
