@@ -311,11 +311,19 @@ async function panes(surface, visible) {
             // A closed task's session refuses every message: its page draws nothing that sends to it.
             const refusedOnPage = await refusedOn(page, name);
             if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
-            const listWords = TASK_LIST_WORDS[name] ?? [];
-            if (listWords.length) {
-              const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
-              const missing = listWords.filter((word) => !text.includes(word));
-              if (missing.length) failures.push(`${kind}/${name}--page: lacks ${missing.join(', ')}`);
+            const list = TASK_LISTS[name];
+            if (list) {
+              const said = () => page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
+              const closed = await said();
+              if (list.head && !closed.includes(list.head)) failures.push(`${kind}/${name}--page: the list does not open on "${list.head}"`);
+              const early = list.asked.filter((word) => closed.includes(word));
+              if (early.length) failures.push(`${kind}/${name}--page: shows ${early.join(', ')} with its fold closed`);
+              await page.getByRole('button', { name: 'What was asked', exact: true }).click();
+              await shoot(page, kind, surface, name, 'page-asked');
+              const open = await said();
+              const missing = list.asked.filter((word) => !open.includes(word));
+              if (missing.length) failures.push(`${kind}/${name}--page-asked: lacks ${missing.join(', ')}`);
+              await page.getByRole('button', { name: 'What was asked', exact: true }).click();
             }
             // A seed with a live thread's events: each row at work pressed opens with what works on it now.
             if (host.seeds[name].events) {
@@ -486,19 +494,27 @@ const PAGE_ROWS = {
 const ONCE_ON_PAGE = ['How it did it'];
 /** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
 const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
-/** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
-// What the task's list opens with: the user's words to the chief, or that the chief started it (app/AskedBlock.tsx).
-const TASK_LIST_WORDS = {
-  mechanic: ['Your words', 'Passe SHOP-73 en Blocked', "The chief's ask"],
-  'your-step': ['Your words', 'Show all', "The chief's ask"],
-  paused: ['The chief started it', 'The nightly coupon job'],
+/**
+ * What a task's list opens on (app/TaskHead.tsx) and what its fold at the foot holds (app/AskedFold.tsx), one seed per
+ * case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force, with a
+ * summary and on a task older than summaries; the brief of a task the user started; and no head yet.
+ */
+const TASK_LISTS = {
+  mechanic: { head: 'The sync ticket moves to Blocked', asked: ['Your words', 'Passe SHOP-73 en Blocked', "The chief's ask", 'waits on their production API key'] },
+  'setup-failed': { head: 'When staff close a bay, its bookings move', asked: ['The chief started it on its own', '3 customers came to a closed bay'] },
+  'interview-preparing': { head: 'and when the plan ends.', asked: ['Your words', 'Il manque la date', "The chief's ask", 'Ask the user what'] },
+  paused: { head: 'Expired coupon codes no longer show', asked: ['The chief started it on its own', 'The nightly coupon job'] },
+  'your-step': { head: "Last year's bookings show in the history", asked: ['Your words', "Quand un client de l'an dernier", "The chief's ask"] },
+  'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", asked: ['Your words'] },
+  'interview-long-ask': { head: null, asked: ['Your words', 'Clear out the stale ones'] },
 };
+/** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
 const PAGE_WORDS = {
   'built/built': ['How you know', 'Not verified', 'Not done', 'Decided on its own', 'How it did it', 'Show diff', 'The full report'],
   'built/x-chief-kept': ['Decided on its own', 'The chief, for you: Accepted', 'Take it back', 'How it did it'],
   // A real record stored before the plain lines: its log sentences read as raw detail.
   'built/real-asked-acts-skip-go': ['How you know', 'Raw detail', 'Decided on its own', 'How it did it'],
-  'intent/built': ['Your words', 'What was built', 'Done when', 'The chief, for you', 'All the intent rests on'],
+  'intent/built': ['What was built', 'Done when', 'The chief, for you', 'All the intent rests on'],
   'land/x-land-rest': ['Now: wait for Claude to rest', 'What is left'],
   'land/x-land-queued': ["Now: wait for the repo's turn, behind Bake time on receipts"],
   'land/x-land-rebasing': ['Now: rebase on main'],

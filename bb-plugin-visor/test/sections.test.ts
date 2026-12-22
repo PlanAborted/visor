@@ -195,7 +195,7 @@ test("the diff folds in the Build tab until a report exists, and a task that is 
   assert.deepEqual(ids(sectionsOf(TASK_SECTIONS, planned).fold), ["sources"]);
 });
 
-test("the Intent tab opens the brief, the criteria and every answer so far, and once agreed how the work is judged done and the user's words", () => {
+test("the Intent tab opens the brief, the criteria and every answer so far, and once agreed how the work is judged done", () => {
   const brief = { problem: "No export exists.", build: "An export.", where: { epic: null, screen: null, before: [], after: [] }, words: [], links: [], version: 1, revision: null, at: 1 };
   const interview = {
     ask: "Add an export",
@@ -205,18 +205,18 @@ test("the Intent tab opens the brief, the criteria and every answer so far, and 
     statedAt: 2,
   };
   const steps = [{ title: "Build it", owner: "claude" }];
-  // Stated and not agreed yet: the ask to agree holds the intent's parts, and the ask itself steps down from the goal.
+  // Stated and not agreed yet: the ask to agree holds the intent's parts.
   const stated = sectionsOf(INTENT_SECTIONS, taskSchema.parse({ brief, interview }));
-  assert.deepEqual([ids(stated.open), ids(stated.fold)], [["brief", "criteria", "words", "questions"], []]);
-  assert.equal(stated.open[3]?.label, "Questions and answers, 1");
+  assert.deepEqual([ids(stated.open), ids(stated.fold)], [["brief", "criteria", "questions"], []]);
+  assert.equal(stated.open[2]?.label, "Questions and answers, 1");
   const agreed = sectionsOf(INTENT_SECTIONS, taskSchema.parse({ brief, interview: { ...interview, agreed: { quote: "Yes", at: 3 } }, steps }));
-  assert.deepEqual([ids(agreed.open), ids(agreed.fold)], [["brief", "criteria", "judged", "words", "questions"], []]);
+  assert.deepEqual([ids(agreed.open), ids(agreed.fold)], [["brief", "criteria", "judged", "questions"], []]);
   // How the work is judged done carries its own labels (Done when, Not wanted), so it gets no heading over them.
   assert.equal(agreed.open[2]?.bare, true);
-  // While a question waits, the brief and the grounding fold under it, and the ask stays in view as the user's words.
+  // While a question waits, the brief and the grounding fold under it.
   const grounding = { sources: [{ id: "s", kind: "file", ref: "/a.ts", seen: "x" }], consumers: [{ id: "u", who: "x", via: "x", sources: ["s"] }], facts: [{ id: "f", text: "x", sources: ["s"] }], end: { who: "x", today: "x", after: "x", sources: ["s"] }, at: 1 };
   const asking = sectionsOf(INTENT_SECTIONS, taskSchema.parse({ brief, grounding, interview: { ask: "Add an export", branches: [{ id: "format", question: "Which format?", take: "CSV." }] } }));
-  assert.deepEqual([ids(asking.open), ids(asking.fold)], [["words"], ["brief", "grounding"]]);
+  assert.deepEqual([ids(asking.open), ids(asking.fold)], [[], ["brief", "grounding"]]);
   // None of it stays on the Build tab, which keeps its steps and a withdrawn question.
   const withdrawn = { id: "q1", question: "Zip it?", options: [{ label: "Yes", effect: "x" }, { label: "No", effect: "y" }], status: "withdrawn", why: "The file is small.", askedAt: 1 };
   const task = sectionsOf(TASK_SECTIONS, taskSchema.parse({ brief, interview: { ...interview, agreed: { quote: "Yes", at: 3 } }, steps, decisions: [withdrawn] }));
@@ -486,21 +486,12 @@ test("a light plan with no context or approach still opens its steps and its ris
   assert.deepEqual([ids(shown.open), ids(shown.fold)], [["steps", "risk"], []]);
 });
 
-test("the Intent tab draws the user's words as Your words whenever there is an ask, as no goal line heads a tab", () => {
-  const understanding = { purpose: "The user exports a month as CSV.", done: ["The file downloads."] };
-  // A question opened again after the intent was written back: no purpose stands, and the ask still shows as the user's words.
-  const reopened = taskSchema.parse({ interview: { ask: "Add an export", branches: [{ id: "zip", question: "Zip it?", take: "No.", at: 3 }], understanding, statedAt: 2, changedAt: 3 } });
-  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, reopened).open), ["words"]);
-  const intended = taskSchema.parse({ intent: "The typo is gone.", interview: { ask: "Fix the typo", asStated: true } });
-  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, intended).open), ["words"]);
-});
-
-test("the Intent tab's Your words hide on a task the chief started on its own, whose ask is the chief's", () => {
-  const interview = { ask: "Fix the hook that drops a step's proof", asStated: true };
-  const chiefs = taskSchema.parse({ intent: "A step keeps its proof.", interview, asked: { quote: null, ask: interview.ask } });
-  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, chiefs).open), []);
-  const users = taskSchema.parse({ intent: "A step keeps its proof.", interview, asked: { quote: "Garde la preuve", ask: interview.ask } });
-  assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, users).open), ["words"]);
+test("the Intent tab never draws what the task was started on, which the list keeps in one fold", () => {
+  const interview = { ask: "Fix the typo", asStated: true };
+  for (const asked of [null, { quote: "Corrige la faute", ask: "Fix the typo" }, { quote: null, ask: "Fix the typo" }]) {
+    const shown = sectionsOf(INTENT_SECTIONS, taskSchema.parse({ intent: "The typo is gone.", interview, asked }));
+    assert.deepEqual([ids(shown.open), ids(shown.fold)], [[], []]);
+  }
 });
 
 test("the Intent tab's questions count each question Claude dropped of the user's, as its list draws them", () => {
@@ -511,8 +502,8 @@ test("the Intent tab's questions count each question Claude dropped of the user'
   ];
   const shown = sectionsOf(INTENT_SECTIONS, taskSchema.parse({ interview: { ask: "Add an export", branches } }));
   // No brief: its row hides.
-  assert.deepEqual(ids(shown.open), ["words", "questions"]);
-  assert.equal(shown.open[1]?.label, "Questions and answers, 2");
+  assert.deepEqual(ids(shown.open), ["questions"]);
+  assert.equal(shown.open[0]?.label, "Questions and answers, 2");
 });
 
 

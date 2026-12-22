@@ -1,15 +1,14 @@
 // The Intent tab: what the user means. The question they answer now, or the
 // intent written back for their yes, then all it rests on, open: the brief, the
-// ticket's criteria, how the work is judged done, their own words and every
-// answer so far. While the task stands on its Intent stage, the pane also takes a question or Go, the move's act
+// ticket's criteria, how the work is judged done and every answer so far. What the task was started on is the
+// list's (AskedFold.tsx). While the task stands on its Intent stage, the pane also takes a question or Go, the move's act
 // and Close (StageParts.tsx). What is open is a row of sections.ts.
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
-import { userWordsOf, YOUR_WORDS } from "../read/asked";
 import { intentPaneShows } from "../read/move";
 import { BRIEF_KEY, CRITERIA_KEY, questionKey, UNDERSTANDING_KEY } from "../read/workflow";
 import { useTask } from "./data";
-import { AskWords, CriteriaList, SettledList, Understanding, useIntent } from "./Intent";
+import { CriteriaList, SettledList, Understanding, useIntent } from "./Intent";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
 import { groundingOf } from "./Grounding";
@@ -31,7 +30,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
   // The short form holds what the intent is judged by; any other row (the brief, a question) opens the whole pane.
   const onPage = useShortView((key) => key === UNDERSTANDING_KEY);
   if (!task || !intentPaneShows(task)) return null;
-  // On the task page, once nothing waits on the user here, the view sets their words beside what was built.
+  // On the task page, once nothing waits on the user here, the view opens with what was built.
   if (onPage && !intent.ask && stage.asks.length === 0 && !stage.final && task.interview?.understanding) {
     return (
       <PaneFrame className={cn("flex flex-col", space.gap[8])}>
@@ -50,7 +49,6 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
                 grounding: () => groundingOf(threadId, task.grounding, task.tickets, roots),
                 criteria: () => <CriteriaList criteria={task.interview?.criteria ?? []} tickets={task.tickets} />,
                 judged: () => (task.interview ? <Understanding interview={task.interview} /> : null),
-                words: () => <AskWords>{userWordsOf(task)}</AskWords>,
                 questions: () => (task.interview ? <SettledList threadId={threadId} interview={task.interview} /> : null),
               }}
             />
@@ -79,7 +77,6 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
           grounding: () => groundingOf(threadId, task.grounding, task.tickets, roots),
           criteria: () => <div data-item={CRITERIA_KEY}><CriteriaList criteria={task.interview?.criteria ?? []} tickets={task.tickets} /></div>,
           judged: () => (task.interview ? <div data-item={UNDERSTANDING_KEY}><Understanding interview={task.interview} /></div> : null),
-          words: () => <AskWords>{userWordsOf(task)}</AskWords>,
           questions: () => (task.interview ? <SettledList threadId={threadId} interview={task.interview} /> : null),
         }}
       />
@@ -87,26 +84,18 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
   );
 }
 
-/** Your words beside what was built, how it is judged done, and what the chief answered for you. */
+/** What was built, how it is judged done, and what the chief answered for you. */
 function IntentPage({ threadId, task }: { threadId: string; task: Task }) {
   const understanding = task.interview?.understanding;
-  const words = userWordsOf(task);
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
-      <div className={cn("grid grid-cols-2 max-md:grid-cols-1", space.gap[6])}>
-        {words ? (
-          <Section label={YOUR_WORDS}>
-            <AskWords>{words}</AskWords>
-          </Section>
-        ) : null}
-        <Section label="What was built">
-          {task.built ? (
-            <Text as="p">{task.built.body.outcome}</Text>
-          ) : (
-            <p className={cn(type.body, ink[3])}>Not built yet. Agreed: {understanding?.purpose}</p>
-          )}
-        </Section>
-      </div>
+      <Section label="What was built">
+        {task.built ? (
+          <Text as="p">{task.built.body.outcome}</Text>
+        ) : (
+          <p className={cn(type.body, ink[3])}>Not built yet. Agreed: {understanding?.purpose}</p>
+        )}
+      </Section>
       {task.interview ? <div data-item={UNDERSTANDING_KEY}><Understanding interview={task.interview} /></div> : null}
       <ChiefLines threadId={threadId} kinds={["intent"]} />
     </div>

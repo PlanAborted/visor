@@ -183,15 +183,20 @@ seeds["interview-writing"] = ("shop", "Credits, written back", base(
                                   if each["state"] == "open" else each for each in seeds["interview"][2]["interview"]["branches"]]}},
 ))
 
-# ── Working: the session prepares the next question, a fact it looks up still open ──
+# ── Working: the session prepares the next question, a fact it looks up still open. The intent is asked again after a
+# first one, so the list opens on the chief's summary and never on the older intent ──
 seeds["interview-preparing"] = ("shop", "Credits, next ask", base(
     **{**seeds["interview"][2],
+       "intent": "The email receipt shows the bakes left on the plan.",
+       "asked": {"quote": "Il manque la date de fin aussi.",
+                 "ask": "The receipt must also say when the plan ends. Ask the user what a customer with no bake left reads.",
+                 "summary": "The email receipt tells a customer how many bakes are left on their plan, and when the plan ends."},
        "interview": {**seeds["interview"][2]["interview"],
                      "branches": [{**each, "whose": "session"} if each["id"] == "zero-left" else each
                                   for each in seeds["interview"][2]["interview"]["branches"]]}},
 ))
 
-# ── On you: a long ask in paragraphs, before an intent stands: the task's name heads it ──
+# ── On you: a long ask in paragraphs, before an intent stands: the list opens on its stages, and its fold holds the ask ──
 seeds["interview-long-ask"] = ("shop", "Clean stale bookings", base(
     **{**seeds["interview"][2],
        "keys": [],
@@ -398,7 +403,8 @@ seeds["go-text"] = ("shop", "Say why sync stops", base(
 seeds["mechanic"] = ("shop", "SHOP-73 Block the sync ticket", base(
     kind="mechanic", keys=["SHOP-73"],
     asked={"quote": "Passe SHOP-73 en Blocked, on attend toujours la clé API du partenaire.",
-           "ask": "Move SHOP-73 to Blocked: the partner sync waits on their production API key. Ask the user's Go before the transition."},
+           "ask": "Move SHOP-73 to Blocked: the partner sync waits on their production API key. Ask the user's Go before the transition.",
+           "summary": "The sync ticket moves to Blocked, so the team sees that it waits on the partner's API key."},
     decisions=[{"id": "q1", "question": "Move SHOP-73 to Blocked?",
                 "options": [{"label": "Go", "effect": "This exact command runs once, in this thread's bb terminal."},
                             {"label": "No", "effect": "The command does not run."}],
@@ -425,7 +431,8 @@ seeds["your-step"] = ("shop", "Import old bookings", base(
 # ── On you: a held task ──────────────────────────────────────────────────
 seeds["paused"] = ("shop", "Drop old coupons", base(
     asked={"quote": None,
-           "ask": "The nightly coupon job leaves expired codes in the staff app: 14 showed on the Coupons screen this morning, all past their end date. Make the app hide a code once it ends."},
+           "ask": "The nightly coupon job leaves expired codes in the staff app: 14 showed on the Coupons screen this morning, all past their end date. Make the app hide a code once it ends.",
+           "summary": "The staff app hides a coupon code once it ends."},
     tier=LIGHT, intent="Expired coupon codes no longer show in the staff app.",
     interview=interview("Clean up the old coupon codes", "Expired coupon codes no longer show in the staff app.",
                         ["The coupon list shows only live codes."], asStated=True),
@@ -628,6 +635,9 @@ seeds["land-stopped"] = ("kit", "Staff calendar view", base(
 
 # ── On you: bb could not set up the workspace ───────────────────────────
 seeds["setup-failed"] = ("kit", "Bay closures", base(
+    # The chief started it on its own, and no intent stands yet: the list opens on the summary.
+    asked={"quote": None, "ask": "Closing a bay leaves its bookings on it: 3 customers came to a closed bay on Monday. Move them to the other bays.",
+           "summary": "When staff close a bay, its bookings move to the other bays. No customer comes to a closed bay."},
     interview={"ask": "Staff close a bay for a day, and its bookings move to the other bays.", "asStated": True, "changedAt": NOW - 40 * M,
                "understanding": None, "statedAt": None, "agreed": None, "branches": []},
     setupFailed={"reason": "An earlier setup has an unknown outcome. Archive its threads, inspect the workspace, then run bb environment cleanup env_kit0001 --recover.",
