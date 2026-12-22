@@ -319,7 +319,7 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
       }
     : null;
   // The replies are the pane's decision when no draft waits; with drafts waiting, they are an ask of their own before them.
-  const repliesAsk = repliesWaiting ? { question: "Post the replies?", action: replies.footer } : null;
+  const repliesAsk = repliesWaiting ? { question: task.replies?.body.replies.length === 0 ? "Correct the description?" : "Post the replies?", action: replies.footer } : null;
   const shown = sectionsOf(PULLS_SECTIONS, task);
   const afterwards = onPage && task.built ? leftOf(task.built, task.steps) : [];
   const sentBack = artifact?.status === "sent-back" && artifact.note ? artifact.note : null;

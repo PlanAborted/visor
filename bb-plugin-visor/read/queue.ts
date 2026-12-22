@@ -1,7 +1,7 @@
 // The chief's queue: what waits on the user across tasks, in the order they
 // take it, and how each task's move reads once the chief takes it from them.
 import { count, itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
-import { AGREE_MOVE, asksOf, goMove, SEND_MOVE, type AskKind } from "./asks.js";
+import { AGREE_MOVE, asksOf, CORRECT_MOVE, goMove, SEND_MOVE, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
 import { ASKS, alreadySent, CARD_IN_THREAD, FIND_INTENT, FINISH_ASK, HELD, STOPPED_SHORT, isDeferredHold, isWorking, itemOf, LANDING_UNSET, retold, shownPane, SIZE_TASK, type Ask, type Move, type WaitingItem } from "./move.js";
 
@@ -189,7 +189,7 @@ const NOUNS: Record<AskKind | "do", Count> = {
   answer: noun("question"),
   go: noun("Go"),
   open: noun("PR draft", (item) => item.task!.pulls!.body.pulls.length),
-  post: noun("reply", (item) => item.task!.replies!.body.replies.length),
+  post: noun("reply", (item) => Math.max(1, item.task!.replies!.body.replies.length)),
   send: noun("message"),
   plan: noun("plan"),
   built: noun("build to accept"),
@@ -231,6 +231,7 @@ export const SIDEBAR_LINES: readonly { full: string | RegExp; line: string | ((m
   { full: "Agree with the answer, build it, or reply", line: "Agree or build the answer" },
   { full: "Open or send back the PR draft", line: "Open the PR draft" },
   { full: /^Open or send back (\d+) PR drafts$/, line: (match) => `Open ${match[1]} PR drafts` },
+  { full: CORRECT_MOVE, line: "Correct the PR description" },
   { full: "Post or send back the reply", line: "Post the reply" },
   { full: SEND_MOVE, line: "Send the message" },
   { full: /^Post or send back (\d+) replies$/, line: (match) => `Post ${match[1]} replies` },

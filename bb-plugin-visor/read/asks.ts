@@ -63,6 +63,8 @@ export const answerMove = (question: string) => `Answer: ${question}`;
 export const goMove = (question: string) => `Go or no: ${question}`;
 export const AGREE_MOVE = "Agree or correct the intent";
 /** The move of a drafted message: the task's list, under the message's row, and the task's Messages tab take it. */
+/** The move of a post that holds no reply, only a correction of the pull request's description. */
+export const CORRECT_MOVE = "Post or send back the correction of the PR description";
 export const SEND_MOVE = "Send or send back the message";
 /** The On you item of an interview question, by its version: a rewritten question is a new item. */
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
@@ -180,6 +182,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     waits: (task) => {
       if (task.replies?.status !== "waiting") return null;
       const count = task.replies.body.replies.length;
+      if (count === 0) return CORRECT_MOVE;
       return count === 1 ? "Post or send back the reply" : `Post or send back ${count} replies`;
     },
   },

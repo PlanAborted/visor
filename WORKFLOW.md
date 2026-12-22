@@ -193,6 +193,11 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      on the repo's template (`domains/pulls/drafts.ts#visor_propose_pulls`), with a title of at most 72 characters
      (`model/drafts.ts#pullDraftSchema`). Once the session rests, the plugin pushes what it committed, a rebase too, with a lease on GitHub's head
      (`domains/pulls/live.ts#pushFixes`, `host/pulls.ts#pushPull`).
+     In a review round the session reads the open comments and the pull request's description
+     (`domains/pulls/replies.ts#visor_review_comments`), and drafts a reply to each comment with a correction of each passage
+     of the description its fixes made false (`domains/pulls/replies.ts#createReplies`). Your Post corrects those passages
+     alone, then posts the replies (`model/drafts.ts#corrected`, `host/pulls.ts#correctDescription`). A passage GitHub no longer holds exactly once stops the post
+     before any reply goes out.
      Once the last one merges, the tickets move and get the QA plan, once
      (`domains/tickets/index.ts#afterMerge`). A ticket moves only from a status the plugin knows comes
      before the target, so one moved on by hand stays (`domains/tickets/index.ts#moveTickets`). After that one
@@ -690,7 +695,7 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 | Write the task's steps as the Steps checklist on its own Trello card | A plan comes into force, a step changes, or its session runs `bb visor card-steps`, in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#mirrorSteps`) |
 | Move the task's own Trello card to the board's done list | The task lands on main, merges, finishes as a mechanic task or closes after it ended, or the chief archives it as covered by a landed task (with a comment naming that task), in a folder that sets `createTicket`, and no other open task still works on the card | 0 (`domains/tickets/index.ts#finishCards`) |
 | Create a further Trello card and name it with its key | A session files a card in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#createNewCard`) |
-| Push commits, post the replies, resolve their conversations | You post the replies | 2 (`read/asks.ts#ASK_LIST`) |
+| Push commits, correct the passages of the pull request's description a review round made false, post the replies, resolve their conversations | You post the replies | 2 (`read/asks.ts#ASK_LIST`) |
 | Send a message to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You send the drafted message in the task's list, under the stage in hand, in its Messages tab or in On you | 2 (`read/asks.ts#ASK_LIST`). A hook refuses a session's command that names the Slack token or Slack's Web API; a script file passes it, the hole that The hooks outside the plugin names |
 | Send a message you typed to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You type it in the task's Messages tab and send it: typing it is your act already | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#outgoing_write`) |
 | Send a message to Slack in your name with no task, into a thread no task holds, as a new message in a conversation bb received (a channel's whole membership reads it) or as a new DM to a colleague | You write it on the Messages page and send it | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#slack_write`). Its replies reach the chief. A reply in a thread a task holds goes through that task, as the row above |
