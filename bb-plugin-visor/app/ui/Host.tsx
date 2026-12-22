@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { FOLD_ROW } from "./Choice";
 import { ink, line, radius, space, surface, tone, type } from "./tokens";
+import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
 
 // A Markdown file sits on the pane's type scale: its text and its headings at the body's size (type.body in
@@ -26,6 +27,14 @@ export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
       <BbMarkdown {...props} />
     </div>
   );
+}
+
+/**
+ * A text a session or the chief wrote, drawn as the document it is: what only looks like markup in it, such as a tag
+ * or a path, shows as text (written.ts). A file or a pull request's body, which holds HTML on purpose, takes Markdown.
+ */
+export function Written({ children }: { children: string }) {
+  return <Markdown content={asWritten(children)} />;
 }
 
 /** A recording plays in place; anything else draws as a picture. */

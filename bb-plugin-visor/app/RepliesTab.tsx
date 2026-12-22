@@ -13,7 +13,7 @@ import { useRead, useTaskClosed } from "./data";
 import { DecideBar } from "./frame";
 import { postedLine } from "./fold";
 import { withdrawnLine } from "./sections";
-import { Avatar, change, ChoiceRow, Disclosure, Failed, FilePath, ink, KeepMark, radius, Section, space, surface, Text, type } from "./ui";
+import { Avatar, change, ChoiceRow, Disclosure, Failed, FilePath, ink, KeepMark, radius, Section, space, surface, Text, type, Written } from "./ui";
 
 /**
  * Who wrote the comment a reply answers: their GitHub picture, with their name and role from the people list when their
@@ -71,7 +71,9 @@ function ReplyCard({
             <FilePath path={reply.where} />
           </span>
           <span className={cn(space.px[2], space.py[1], radius.box, surface.box, type.label, ink[2])}>{reply.comment}</span>
-          <span className={cn(type.body, ink[1], fate === "drop" && "line-through")}>{reply.reply}</span>
+          <span className={cn("block [&_p]:m-0", ink[1], fate === "drop" && "line-through")}>
+            <Written>{reply.reply}</Written>
+          </span>
           {reply.asks ? <span className={cn(type.label, ink[2])}>Asks the reviewer back: the conversation stays open.</span> : null}
         </span>
       </ChoiceRow>

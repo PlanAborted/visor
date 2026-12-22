@@ -419,8 +419,18 @@ seeds["your-step"] = ("shop", "Import old bookings", base(
     asked={"quote": "Quand un client de l'an dernier ouvre son historique, il voit rien avant janvier. J'aimerais qu'on importe les réservations de 2025 depuis l'ancien système, "
                     "toutes, même celles annulées, parce que l'équipe s'en sert pour voir qui revient. Je peux te sortir l'export CSV de l'ancien outil, "
                     "dis-moi juste quel format il te faut.\n\nEt fais attention aux numéros de téléphone, certains sont mal saisis.",
-           "ask": "Import last year's bookings from the old system into each customer's history, cancelled ones included (the team uses them to see who comes back). "
-                  "The user exports the CSV from the old tool: tell them the columns you need. Some phone numbers are badly typed: refuse those rows by line."},
+           # Every kind of markup an ask holds, and text that only looks like markup: a tag, a path, a pattern.
+           "ask": "Import last year's bookings into each customer's history, **cancelled ones included**: the team uses them to see who comes back.\n\n"
+                  "## Scope\n\n"
+                  "- The user exports the CSV from the old tool: tell them the columns you need.\n"
+                  "- Some phone numbers are badly typed: refuse those rows by line, as `import.js` does for an email.\n"
+                  "  - A row with no `<phone>` is refused too.\n\n"
+                  "### Order\n\n"
+                  "1. Import a sample of 20 rows.\n"
+                  "2. Import the export on a copy of the database.\n\n"
+                  "```sh\nnode import.js --file <export.csv> --dry-run\n```\n\n"
+                  "Keep the <customer id> of the old system. The old scripts are in (~/shop/old) and (~/shop/tools), their tests in src/**/*.test.ts and lib/**/*.test.ts, "
+                  "and [the old tool's notes](https://example.com/old-tool) name each column."},
     interview=interview("Import last year's bookings from the old system", "Last year's bookings show in the history of each customer.",
                         ["A customer from 2025 sees their 2025 bakes."], asStated=True),
     steps=[step("Write the CSV importer", check="The importer reads a sample file of 20 rows.", proof="node import.js sample.csv exited 0 and imported 20 rows into the local copy: 18 new customers, 2 updated by email, 0 rejected. A row with a bad phone (555-01) is refused with line 14 named, in test/import.test.ts (5 pass). The real export of 3 400 rows was not run (commit 2d81f6e)."),
@@ -706,7 +716,7 @@ seeds["replies"] = ("shop", "Hours on booking", base(
         {"thread": "PRRT_1", "reviewer": {"login": "marie-dev", "name": "Marie Tremblay", "avatar": picture("#b5651d")}, "where": "src/hours.ts:18", "comment": "Holidays are not handled: the page says open on Christmas.",
          "reply": "Fixed: the hours now read the holidays table, and Christmas shows Closed.", "change": "hours.ts reads holidays and returns Closed.", "asks": False},
         {"thread": "PRRT_2", "reviewer": {"login": "julia-torres", "name": "Julia Torres", "avatar": picture("#3b7dd8")}, "where": "apps/storefront-web/src/features/booking/components/opening-hours/OpeningHoursBannerWithHolidayOverrides.tsx:44", "comment": "Use the shared Banner component instead of a new div.",
-         "reply": "Done: the hours use Banner with the info tone.", "change": "The hours banner renders Banner.", "asks": False},
+         "reply": "Done: the hours use `Banner` with the **info** tone.", "change": "The hours banner renders Banner.", "asks": False},
         {"thread": "PRRT_3", "reviewer": {"login": "copilot-pull-request-reviewer", "name": None, "avatar": picture("#6e40c9")}, "where": "src/hours.ts:5", "comment": "Should the hours come from the CMS instead of a constant?",
          "reply": "The CMS has no hours field yet. Do you want a ticket to add one, or is the constant fine for now?", "change": None, "asks": True}]}},
 ))
