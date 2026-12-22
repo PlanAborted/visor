@@ -292,6 +292,17 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      withdrawn plan is proposed again before any step starts (`domains/tasks/rules.ts#stepRefusal`), and a report,
      an answer, PR drafts or replies are refused while the task stands back in a stage they do not end
      (`read/withdraw.ts#laterRefusal`). A Slack message, a push and a merge belong to no stage, and stay.
+   - A question holds what was handed over before it. While a question of the session's waits on you, and while the
+     session works on your answer, a Built report, an answer and pull request drafts stay readable and can be sent back,
+     but ask for no approval (`read/held.ts#heldBy`): On you lists only the question, the Accept, Agree and Open presses
+     are refused (`read/asks.ts#decidable`), and so is the chief's relay of them
+     (`domains/chief/tools/relay.ts#registerRelay`). They ask again once the session rests on your answer
+     (`domains/sessions/index.ts#settleAnswer`). An answer that adds a build step, or a step opened again, withdraws
+     them, and the session writes a new version once the step is done (`read/withdraw.ts#withdrawOutbuilt`). A Go and
+     the card that makes an answer task a change hold nothing.
+   - A question or a Go is said on the row of the stage whose pane draws it, and its press opens that pane, in every
+     stage and once every stage is over (`read/move.ts#homeOf`). In On you a task's question comes before its one-way
+     acts (`read/queue.ts#queueOf`).
 
 A move that decides nothing reaches the session from the plugin, once, and never on a held task
 (`domains/sessions/index.ts#sendOn`). A task whose workspace bb could not set up is sent nothing either, as a message

@@ -17,7 +17,37 @@ def load():
         sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
-    return {**seeds, **closed(seeds)}
+    return {**seeds, **held(seeds), **closed(seeds)}
+
+
+# The seeds drawn again beside a question the session asked since, by the held copy's name: the report, the answer and
+# the pull request drafts ask for no approval until it is answered (read/held.ts), and a task whose stages are all over
+# still says that a question waits. The settling copy is answered, and its session works on the answer.
+HELD = {"x-held-report": ("built", "Late bay question"), "x-held-answer": ("answer", "Card fees, asked"),
+        "x-held-draft": ("pulls", "One draft, asked"), "x-held-drafts": ("pulls", "Two drafts, asked"),
+        "x-held-over": ("merged", "Merged, then asked"), "x-held-settling": ("pulls", "Drafts, answered")}
+
+
+def held(seeds):
+    """The copies of HELD, at rest but for the settling one, outside the word budget, with no wait on another seed."""
+    now = int(time.time() * 1000)
+    asked = {"id": "h1", "plain": "The print shop asks for a second page with the member prices. Does it ship in this change?",
+             "question": "Do the member prices ship in this change?",
+             "options": [{"label": "Yes, in this change", "effect": "Claude adds the page, then hands the work over again."},
+                         {"label": "No, later", "effect": "This change ships as it is."}],
+             "reversible": True, "status": "waiting", "askedAt": now - 6 * 60_000, "command": None}
+    answered = {**asked, "status": "answered", "answeredBy": "user", "choice": 1, "answeredAt": now - 60_000}
+    copies = {}
+    for name, (of, title) in HELD.items():
+        seed = {k: v for k, v in seeds[of].items() if k not in ("realSize", "slotWait", "priority", "waits")}
+        task = {**seed["task"], "decisions": [answered if name == "x-held-settling" else asked]}
+        if name == "x-held-settling":
+            seed["working"] = True
+            task["settling"] = now - 60_000
+        if name == "x-held-draft":
+            task["pulls"] = {**task["pulls"], "body": {"pulls": task["pulls"]["body"]["pulls"][:1]}}
+        copies[name] = {**seed, "title": title, "task": task}
+    return copies
 
 
 # The seeds drawn again as closed tasks, by the closed copy's name: each waits on the user in its own way (a plan, a

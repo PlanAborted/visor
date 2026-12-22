@@ -10,7 +10,7 @@ import { createGoals } from "../domains/goals/index.js";
 import type { Records } from "../domains/decisions/index.js";
 import { CHIEF_FIRST_PROMPT, userSaid, wordsKeeper } from "../kernel/said.js";
 import { FolderGit, whereTaskRuns, startTask, waitsOnBackground } from "../domains/sessions/index.js";
-import { INSTALLED_HERE, noticeVia } from "./support/host.js";
+import { INSTALLED_HERE, listedOpen, noticeVia } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const SESSION = "thr_session";
@@ -44,6 +44,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
       projects: { list: async () => [{ id: "proj_setup", name: "visor", sources: [] }] },
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, status: "idle", archivedAt: null }),
+        list: listedOpen,
         timeline: async ({ threadId }: { threadId: string }) => ({ rows: timelines[threadId] ?? [], timelinePage: { olderCursor: null } }),
         // bb shows what the plugin sends with the user's marks, as it shows what they type.
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void (timelines[threadId] ??= []).push(typed(input[0]?.text ?? "")),
@@ -293,4 +294,32 @@ test("the user's words that ask to open the pull request open it through the chi
   const opened = await relay({ quote: "ok open the PR", decision: "approve" });
   assert.ok(opened.ok, opened.text);
   assert.deepEqual(decided, [{ threadId: SESSION, version: 1, decision: "approve", note: null }]);
+});
+
+test("the user's words approve no report and open no drafts while a question of the task waits, or its answer is worked on", async () => {
+  const question = { id: "q1", question: "Do both fixes ship?", options: [{ label: "Yes", effect: "Both." }, { label: "No", effect: "One." }], askedAt: 1 };
+  const waiting = { decisions: [{ ...question, status: "waiting" }] };
+  const settling = { decisions: [{ ...question, status: "answered", answeredBy: "user", choice: 0 }], settling: 1 };
+  const steps = [{ title: "Build it", owner: "claude", state: "done", proof: "Seen." }];
+  const drafts = { kind: "pulls", version: 1, status: "waiting", body: { pulls: [{ repo: "shop", title: "feat: export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" } }] } };
+  const parts = {
+    built_decide: { landing: "main", steps, built: { ...BUILT, status: "waiting" } },
+    pulls_decide: { landing: "pull-request", steps, built: BUILT, pulls: drafts },
+  };
+  for (const [name, handed] of Object.entries(parts)) {
+    const run = async (more: object) => {
+      const task = taskSchema.parse({ ...handed, ...more });
+      const called: string[] = [];
+      const handler = (each: string) => async () => (called.push(each), task);
+      const handlers = { built_decide: handler("built_decide"), pulls_decide: handler("pulls_decide"), decision_answer: handler("decision_answer") };
+      const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("looks good, open the PR now")], { tasks: new Map([[SESSION, task]]), handlers });
+      return { result: await relay({ quote: "looks good, open the PR now", decision: "approve" }), called };
+    };
+    for (const [held, words] of [[waiting, /a question of this task waits/], [settling, /Claude works on the user's answer/]] as const) {
+      const { result, called } = await run(held);
+      assert.deepEqual([result.ok, called], [false, []], name);
+      assert.match(result.text, words, name);
+    }
+    assert.deepEqual((await run({})).called, [name], `${name}: with no question, the relay carries it`);
+  }
 });
