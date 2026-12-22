@@ -279,7 +279,7 @@ export function builtSections(threadId: string, artifact: BuiltArtifact, done: r
       <ui.Lines>
         {built.reviewedBy.map((review, index) => (
           <ui.Line key={index} mark={<Icon name="Check" aria-hidden="true" className={cn("size-3.5", ui.ink[3])} />}>
-            <span className={cn(ui.type.code, ui.ink[2])}>{review.agent}: </span>
+            <span className={cn(ui.type.code, ui.ink[2])}>{review.agent}{review.finished ? ", on the finished code" : ""}: </span>
             {review.verdict}
           </ui.Line>
         ))}
