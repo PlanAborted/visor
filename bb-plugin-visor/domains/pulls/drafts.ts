@@ -3,7 +3,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type Pull, type RpcInput, type Template } from "../../model/index.js";
-import { refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
+import { messageOf, refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
 import { decidable, draftsLeft, draftsToOpen, isLive, pullsToUpdate } from "../../read/asks.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
@@ -145,74 +145,83 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const updated = toUpdate.map((pull) => pull.repo);
       const onlyUpdates = toOpen.length === 0;
       const found: string[] = [];
+      const wrote: string[] = [];
       let written = task;
       let ended: string | null = null;
       // The store approves the drafts on the write that leaves none to open or to write (settleUntaken).
       const record = async (pull: Pull) => {
         written = await updateTask(threadId, (latest) => ({ ...latest, opened: withPull(latest.opened, pull) }));
+        wrote.push(pull.repo);
       };
       const left = draftsLeft(task);
-      for (const draft of [...left.filter((each) => updated.includes(each.repo)), ...left.filter((each) => !updated.includes(each.repo))]) {
-        const open = toUpdate.find((pull) => pull.repo === draft.repo);
-        const repo = repos.find((each) => each.name === draft.repo);
-        if (!repo) throw new Error(`${draft.repo} is not a repo of this task`);
-        if (draft.body === "") throw new Error(`The ${draft.repo} draft was made before bodies followed the repo's template: send it back to draft again`);
-        if (open) {
-          // A one-way act never judges a stale read: the pull request may have merged since the last one.
-          written = await refreshPulls(threadId, await requireTask(threadId), draft.repo);
-          const fresh = written.opened.find((pull) => pull.url === open.url);
-          if (!fresh || !isLive(fresh)) {
-            ended ??= `The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`;
+      const writeAll = async () => {
+        for (const draft of [...left.filter((each) => updated.includes(each.repo)), ...left.filter((each) => !updated.includes(each.repo))]) {
+          const open = toUpdate.find((pull) => pull.repo === draft.repo);
+          const repo = repos.find((each) => each.name === draft.repo);
+          if (!repo) throw new Error(`${draft.repo} is not a repo of this task`);
+          if (draft.body === "") throw new Error(`The ${draft.repo} draft was made before bodies followed the repo's template: send it back to draft again`);
+          if (open) {
+            // A one-way act never judges a stale read: the pull request may have merged since the last one.
+            written = await refreshPulls(threadId, await requireTask(threadId), draft.repo);
+            const fresh = written.opened.find((pull) => pull.url === open.url);
+            if (!fresh || !isLive(fresh)) {
+              ended ??= `The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`;
+              continue;
+            }
+            await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
             continue;
           }
-          await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
-          continue;
+          const { url, number, adopted, differs } = await outward("openPull", threadId, async () => host.call(
+            "openPull",
+            {
+              path: repo.path,
+              title: draft.title,
+              body: draft.body,
+              base: draft.base,
+              reviewers: draft.reviewers,
+              login: await loginFor(repo.path),
+              gh: await ghFor(repo.path),
+            },
+            { hostId, timeoutMs: 120_000 },
+          ));
+          await record({
+            repo: draft.repo, url, number, state: "open", checks: "none", review: "none", comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, draftVersion: version, mergeCommit: null, head: null, readAt: null,
+          });
+          if (adopted) found.push(draft.repo);
         }
-        const { url, number, adopted, differs } = await outward("openPull", threadId, async () => host.call(
-          "openPull",
-          {
-            path: repo.path,
-            title: draft.title,
-            body: draft.body,
-            base: draft.base,
-            reviewers: draft.reviewers,
-            login: await loginFor(repo.path),
-            gh: await ghFor(repo.path),
-          },
-          { hostId, timeoutMs: 120_000 },
-        ));
-        await record({
-          repo: draft.repo, url, number, state: "open", checks: "none", review: "none", comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, draftVersion: version, mergeCommit: null, head: null, readAt: null,
-        });
-        if (adopted) found.push(draft.repo);
-      }
-      // One that ended meanwhile fails the press only when no other took this version: a write in the user's name is always recorded.
-      if (ended !== null && written.pulls?.status !== "approved") throw new Error(ended);
+      };
+      const failed = await writeAll().then(() => null, (cause: unknown) => ({ cause }));
+      if (wrote.length === 0) throw failed?.cause ?? new Error(ended ?? "No draft was written");
+      // What this press wrote in the user's name is recorded and said even when a later draft fails: the store may
+      // approve the drafts before any other press, once the pull request of the one that failed ends.
       await remember(threadId, task, [
         {
           item: itemKey("pulls", version),
           kind: "pulls",
-          question: `Pull request drafts v${version}: ${pulls.body.pulls.map((draft) => draft.title).join("; ")}`,
-          choice: onlyUpdates ? "Updated" : "Opened",
+          question: `Pull request drafts v${version}: ${pulls.body.pulls.filter((draft) => wrote.includes(draft.repo)).map((draft) => draft.title).join("; ")}`,
+          choice: wrote.every((repo) => updated.includes(repo)) ? "Updated" : "Opened",
           recommended: true,
           note,
           reversible: false,
         },
       ]);
       const missed = written.opened.filter((pull) => !isLive(pull) && pull.draftVersion !== version && pulls.body.pulls.some((draft) => draft.repo === pull.repo));
-      // A press that only updates names the pull requests it wrote on; one that opens names them all.
-      const opened = written.opened.filter((pull) => (!onlyUpdates || updated.includes(pull.repo)) && !missed.includes(pull));
+      // Every pull request that holds this version, those an earlier press wrote on included.
+      const opened = written.opened.filter((pull) => pull.draftVersion === version);
       const differing = opened.filter((pull) => pull.differs);
       const done = onlyUpdates
-        ? `The new draft is written on the pull request${updated.length === 1 ? "" : "s"}:`
+        ? `The new draft is written on the pull request${opened.length === 1 ? "" : "s"}:`
         : opened.length === 1 ? "The pull request is open:" : "The pull requests are open:";
+      const next = failed ? "Wait for the user's next press, which goes on with the rest." : differing.length > 0 ? "Wait for the user's press on the difference." : "Nothing more to do until reviews or checks come back.";
       await tell(threadId, [
         done,
         ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
         ...missed.map((pull) => `- ${pull.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
-        differing.length > 0 ? "Wait for the user's press on the difference." : "Nothing more to do until reviews or checks come back.",
+        ...(failed ? [`- Not written yet: ${draftsLeft(written).map((draft) => draft.repo).join(", ")}. ${messageOf(failed.cause)}`] : []),
+        next,
       ]);
+      if (failed) throw failed.cause;
       // A new draft on an open pull request moves no ticket: its first open did, and a review may have moved it on since.
       if (onlyUpdates) return refreshPulls(threadId, written).catch(() => written);
       // The pull requests are open: nothing about the tickets fails that act.

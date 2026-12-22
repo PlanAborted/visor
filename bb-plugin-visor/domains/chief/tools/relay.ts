@@ -9,15 +9,24 @@ import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
 /** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
-/** The verb with a pull request as its object, a repo's name between them or not: "any update on the PR?" asks for news, and "update the tests in the PR" names another write. */
-const UPDATES = /\bupdate\s+((the|that|this|my|your|our|both|all|\d+)\s+)*((?!(on|in|with|from|to|for|about|of)\b)[\w-]+\s+)?(prs?|pull requests?)\b/i;
+/** "update … PR", with the words between them: a noun ("any update since PR 586?") asks for news. */
+const UPDATES = /(?<!\b(?:an|any|the)\s+)\bupdate\s+((?:(?!\bupdate\b).)*?)\b(?:prs?|pull requests?)\b/gi;
+/** Words that may stand between the verb and the pull request, beside the names of the repos it is in. */
+const POINTS_AT = /^(the|that|this|my|your|our|both|all|and|\d+)$/i;
 const PULL_REQUEST = /\b(prs?|pull requests?)\b/i;
 /** Words that hold the act back: "don't open the PR yet", "do not open it", "wait before you open". */
 const HELD_BACK = /\b(don'?t|do not|not|never|no|wait|hold)\b/i;
-const asksTo = (act: RegExp, quote: string): boolean => act.test(quote) && PULL_REQUEST.test(quote) && !HELD_BACK.test(quote.replace(/[‘’]/g, "'"));
+const heldBack = (quote: string): boolean => HELD_BACK.test(quote.replace(/[‘’]/g, "'"));
+const asksToOpen = (quote: string): boolean => OPENS.test(quote) && PULL_REQUEST.test(quote) && !heldBack(quote);
+/** Only a pointing word or one of these repos may stand between the verb and "PR": "update the tests in the PR" names another write. */
+const asksToUpdate = (quote: string, repos: readonly string[]): boolean =>
+  !heldBack(quote) &&
+  [...quote.matchAll(UPDATES)].some(([, between = ""]) =>
+    between.split(/[\s,]+/).every((word) => word === "" || POINTS_AT.test(word) || repos.some((repo) => repo.toLowerCase() === word.toLowerCase())),
+  );
 /** The user's words ask for what approving the drafts does: "open the PR" opens, "update the pull request" writes a new draft on an open one, and drafts that do both need both words. */
 export const asksForDrafts = (quote: string, task: Task): boolean =>
-  (draftsToOpen(task).length === 0 || asksTo(OPENS, quote)) && (pullsToUpdate(task).length === 0 || asksTo(UPDATES, quote)) && draftsLeft(task).length > 0;
+  (draftsToOpen(task).length === 0 || asksToOpen(quote)) && (pullsToUpdate(task).length === 0 || asksToUpdate(quote, pullsToUpdate(task).map((pull) => pull.repo))) && draftsLeft(task).length > 0;
 
 export function registerRelay(kit: ChiefToolKit): void {
   const { deps, store, notChief, saidByUser } = kit;

@@ -423,6 +423,35 @@ test("a press that wrote one draft and finds the other's pull request merged rec
   assert.match(sent.join("\n"), /written on the pull request.*\n- shop: \S+\n- api: its pull request is merged or closed, so its draft was written nowhere\./);
 });
 
+test("a press that wrote one draft and failed on the other records the one it wrote and tells the session, whatever comes next", async (t) => {
+  const url = "https://github.com/me/api/pull/2";
+  const on = async () => {
+    const now = { down: true, merged: false };
+    const plugin = await pluginWith(t, { landing: "pull-request", repos: [{ name: "api", path: "/work/api", base: "main" }], pulls: secondOf(SECOND, { ...SECOND, repo: "api", title: "feat: rename the api" }), opened: [{ ...PULL, draftVersion: 1 }, { ...PULL, repo: "api", url, draftVersion: 1 }] }, {}, [VOICED], {
+      updatePull: (input) => {
+        if (input.path === "/work/api" && now.down) throw new Error("GitHub is down");
+        return { differs: null };
+      },
+      pullStatus: (input) => (input.path === "/work/api" ? { ...PULL, url, state: now.merged ? "merged" : "open" } : PULL),
+    });
+    const press = () => plugin.harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+    const records = async () => (JSON.parse((await plugin.harness.runCli(["records"])).stdout) as { choice: string; question: string }[]).map((each) => `${each.choice}: ${each.question}`);
+    await assert.rejects(press(), /GitHub is down/);
+    return { ...plugin, now, press, records };
+  };
+  const shopWritten = `Updated: Pull request drafts v2: ${SECOND.title}`;
+  const read = await on();
+  assert.match(read.sent.join("\n"), /written on the pull request:\n- shop: \S+\n- Not written yet: api\. GitHub is down\nWait for the user's next press/);
+  read.now.merged = true;
+  await read.harness.runSchedule("pulls");
+  assert.deepEqual([(await read.taskNow()).pulls?.status, await read.records()], ["approved", [shopWritten]]);
+  const again = await on();
+  again.now.down = false;
+  await again.press();
+  assert.deepEqual((await again.records()).sort(), ["Updated: Pull request drafts v2: feat: rename the api", shopWritten].sort());
+  assert.match(again.sent.at(-1) ?? "", /written on the pull requests:\n- shop: \S+\n- api: /);
+});
+
 test("drafts whose every pull request merged while they waited are withdrawn with why, take no press, and none is drafted again", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1 }] }, { state: "merged" }, [VOICED], { updatePull: () => ({ differs: null }) }, { projects: JSON.stringify({ "/work/shop": { landing: "pull-request" } }) });
   const press = () => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
