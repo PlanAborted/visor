@@ -41,7 +41,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      and the plugin puts a thread with no parent under the chief (`domains/tasks/index.ts#visor_begin`).
    - The task's list opens on what the task does, in a sentence or two (`read/asked.ts#headOf`): the task's intent, else
      the summary the chief must write as it starts the task (`read/asked.ts#summaryProblem` holds its limit), else what the
-     brief builds. Your words and the chief's ask show on no pane: the Chat tab holds the task's first message.
+     brief builds. The chief's ask shows only in the Chat tab, as the task's first message, and the words
+     of yours the chief quoted stay in the task's record.
    - The chief can flag a change task quick when its ask names the exact change in your own projects: it
      starts at the quick tier, with no grounding or brief (`read/brief.ts#briefRefusal`), and `visor_chief_start`
      refuses the flag in a work folder (`domains/chief/tools/start.ts#visor_chief_start`).

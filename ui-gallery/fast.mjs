@@ -487,7 +487,7 @@ const PAGE_ROWS = {
 const ONCE_ON_PAGE = ['How it did it'];
 /** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
 const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
-/** The labels that once headed the user's words and the chief's ask: no page draws a section or a fold for them. */
+/** Labels no task page draws: a section, or a closed fold, for what the task was started on. */
 const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
 /**
  * What a task's list opens on (app/TaskHead.tsx), and the words it was started on, which its page never shows. One seed
@@ -500,7 +500,7 @@ const TASK_LISTS = {
   'interview-preparing': { head: 'and when the plan ends.', never: ['Il manque la date', 'Ask the user what'] },
   paused: { head: 'Expired coupon codes no longer show', never: ['The nightly coupon job'] },
   'your-step': { head: "Last year's bookings show in the history", never: ["Quand un client de l'an dernier", 'tell them the columns you need'] },
-  'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", never: [] },
+  'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", never: ['Customers ask how many bakes they have left'] },
 };
 /** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
 const PAGE_WORDS = {

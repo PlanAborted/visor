@@ -486,7 +486,7 @@ test("a light plan with no context or approach still opens its steps and its ris
   assert.deepEqual([ids(shown.open), ids(shown.fold)], [["steps", "risk"], []]);
 });
 
-test("the Intent tab never draws what the task was started on, which the list keeps in one fold", () => {
+test("the Intent tab never draws what the task was started on", () => {
   const interview = { ask: "Fix the typo", asStated: true };
   const brief = { problem: "A word is misspelled.", build: "The right word.", where: { epic: null, screen: null, before: [], after: [] }, words: [], links: [], version: 1, revision: null, at: 1 };
   for (const asked of [null, { quote: "Corrige la faute", ask: "Fix the typo" }, { quote: null, ask: "Fix the typo" }]) {
