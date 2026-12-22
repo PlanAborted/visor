@@ -178,6 +178,8 @@ export const taskSchema = z.object({
   /** Set while the session waits on the plugin's background ticket reads; null otherwise. */
   reads: readsSchema.nullable().default(null),
   decisions: z.array(decisionSchema).default([]),
+  /** When a question last stopped waiting beside a report, an answer or drafts, until the session rests on it: they are held meanwhile (read/held.ts). */
+  settling: z.number().nullable().default(null),
   plan: planArtifactSchema.nullable().default(null),
   built: builtArtifactSchema.nullable().default(null),
   /** What an answer task found or drafted. */
@@ -298,6 +300,7 @@ export const storedTaskSchema = z.object({
   finished: finishedSchema.nullable().catch(null),
   checking: checkingSchema.nullable().catch(null),
   buildStarted: z.number().nullable().catch(null),
+  settling: z.number().nullable().catch(null),
   phases: z.array(phaseSchema).catch([]),
   landTrail: z.array(landEntrySchema).catch([]),
 });

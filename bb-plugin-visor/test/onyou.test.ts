@@ -123,7 +123,7 @@ const go = (id: string, question: string) => ({
   command: `cd '/tmp' || exit 1\n${id}`,
 });
 
-test("each Go waits in On you as its own item, and what else the task asks comes after them as one", () => {
+test("each Go waits in On you as its own item, after the task's question and before anything else it asks", () => {
   const twoGos = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), go("g2", "Post the comment on SHOP-1")] });
   const queue = queueOf([row("thr_gos", twoGos)], chief);
   assert.deepEqual(
@@ -135,11 +135,11 @@ test("each Go waits in On you as its own item, and what else the task asks comes
   );
   // Each item carries the whole task, for the panes it opens.
   assert.equal(queue[0]?.task?.decisions.length, 2);
-  // A question of the task's own is one more item, never hidden behind a Go nor hiding one.
+  // A question of the task's own is one more item, before each Go: its answer may change what the Go is for.
   const withQuestion = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions, go("g2", "Post the comment")] });
   assert.deepEqual(
     queueOf([row("thr_mixed", withQuestion)], chief).map((each) => each.item.key),
-    ["question:g1", "question:g2", "question:q1"],
+    ["question:q1", "question:g1", "question:g2"],
   );
   // A plan waiting behind a Go is its own item too.
   const withPlan = { ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked")] }), plan: { status: "waiting", version: 2, body: { steps: [] } } } as unknown as Task;
@@ -149,19 +149,28 @@ test("each Go waits in On you as its own item, and what else the task asks comes
   assert.deepEqual(queueOf([row("thr_plan", withPlan)], chief).map((each) => each.move.tab), ["plan", "plan"]);
 });
 
-test("an open, a post and a merge each wait in On you as their own item, beside a Go and a question", () => {
+test("an open, a post and a merge each wait in On you as their own item, and a question holds the open and comes first", () => {
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions] }), ...artifact }) as unknown as Task;
   const both = waits({ pulls: { status: "waiting", version: 3, body: { pulls: [{}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } });
   const queue = queueOf([row("thr_acts", both)], chief);
   assert.deepEqual(
     queue.map((each) => [each.item.key, each.move.text, each.move.tab, each.may]),
     [
-      ["question:g1", "Go or no: Move SHOP-1 to Blocked", "task", "bring"],
-      ["pulls:3", "Open or send back the PR draft", "pulls", "bring"],
-      ["replies:2", "Post or send back 2 replies", "pulls", "bring"],
       ["question:q1", "Decide: Which copy?", "task", "decide"],
+      ["question:g1", "Go or no: Move SHOP-1 to Blocked", "task", "bring"],
+      ["replies:2", "Post or send back 2 replies", "pulls", "bring"],
     ],
   );
+  // With the question answered, the open waits as its own item again.
+  assert.deepEqual(
+    queueOf([row("thr_acts", { ...both, decisions: both.decisions.filter((each) => each.command !== null) })], chief).map((each) => [each.item.key, each.move.text]),
+    [["question:g1", "Go or no: Move SHOP-1 to Blocked"], ["pulls:3", "Open or send back the PR draft"], ["replies:2", "Post or send back 2 replies"]],
+  );
+  // The question ranks as it did among other tasks: one the chief may still answer comes last, and its task's acts with it.
+  assert.deepEqual(queueOf([row("thr_acts", both), row("thr_built", built())], chief).map((each) => each.thread.id), ["thr_built", "thr_acts", "thr_acts", "thr_acts"]);
+  // Once the chief brought it, it leads with its acts behind it, whenever each was brought.
+  const broughtBoth = { ...chief, brought: [{ threadId: "thr_acts", item: "question:g1", guess: null, why: "Yours", at: 1 }, { threadId: "thr_acts", item: "question:q1", guess: null, why: "Yours", at: 2 }] };
+  assert.deepEqual(queueOf([row("thr_built", built()), row("thr_acts", both)], broughtBoth).map((each) => each.item.key).slice(0, 2), ["question:q1", "question:g1"]);
   // What is left after the acts is read without them: the interview's question behind an open is its own item, never the open again.
   const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
   const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, body: { pulls: [{}] } } } as unknown as Task;
@@ -183,17 +192,17 @@ test("the sidebar lists a task once, naming everything that waits on it, in the 
   } as unknown as Task;
   const queue = queueOf([row("thr_all", all), row("thr_built", built())], chief);
   // The chief pane keeps a card per item.
-  assert.equal(queue.length, 6);
+  assert.equal(queue.length, 5);
   assert.deepEqual(
     byTask(queue).map((each) => [each.thread.id, askOf(each), each.item.key, each.move.tab, each.move.text]),
     [
-      ["thr_all", "decide", "question:g1", "task", "Go or no on 2 commands +4"],
       ["thr_built", "decide", "built:1", "built", "Accept the work"],
+      ["thr_all", "decide", "question:q1", "task", "Decide 1 question +3"],
     ],
   );
-  // A Go and a question: the Go leads, and the question is counted.
+  // A Go and a question: the question leads, and the Go is counted.
   const goAndQuestion = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions] });
-  assert.deepEqual(byTask(queueOf([row("thr_two", goAndQuestion)], chief)).map((each) => each.move.text), ["Go or no on 1 command +1"]);
+  assert.deepEqual(byTask(queueOf([row("thr_two", goAndQuestion)], chief)).map((each) => each.move.text), ["Decide 1 question +1"]);
   // An open leads with its own move, and the interview's question behind it is counted.
   const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
   const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, body: { pulls: [{}] } } } as unknown as Task;

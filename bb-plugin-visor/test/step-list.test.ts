@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema, type Task } from "../model/index.js";
-import { moveOf, stageInHand, waitingPane, type ThreadState } from "../read/move.js";
-import { BRIEF_KEY, checkKey, decidedTabs, doneWhenKey, DRIFTS_KEY, MESSAGE_KEY, messageStage, staysOnTab, STEPS_SHOWN, waitsIn, workflowOf, type StepRow } from "../read/workflow.js";
+import { isDeferredHold, moveOf, stageInHand, STAGES, type TaskTabId, type ThreadState } from "../read/move.js";
+import { stageShownOf } from "../read/stage.js";
+import { BRIEF_KEY, checkKey, decidedTabs, doneWhenKey, DRIFTS_KEY, MESSAGE_KEY, messageStage, staysOnTab, STEPS_SHOWN, tabOfPane, waitsIn, workflowOf, type StepRow } from "../read/workflow.js";
 import { SEEDS, seedTask } from "./support/seeds.js";
 
 const NOW = Date.now();
@@ -50,7 +51,7 @@ test("every See press opens a tab, and only a press that acts in place opens non
     for (const row of flat(rowsOf(name))) {
       if (!row.cta) continue;
       if (row.acts) assert.ok(["Send Claude on", "Resume", "Bring it back"].includes(row.cta), `${name}: ${row.cta}`);
-      else assert.ok(row.pressOpens ?? row.opens, `${name}: ${row.key} "${row.cta}" opens no tab`);
+      else assert.ok(row.opens, `${name}: ${row.key} "${row.cta}" opens no tab`);
     }
   }
 });
@@ -79,7 +80,8 @@ test("a stage that is over is one line, with only its rows not done under it and
 test("a finished Build says how many steps wait after the landing, which Land lists", () => {
   assert.equal(stage("built", "Build").about, "2 steps done, 1 more after the landing.");
   // A step still running under a finished Build is counted as not done.
-  assert.equal(stage("x-built-go", "Build").about, "1 of 2 steps done.");
+  const { task, thread } = seeded("x-built-go");
+  assert.equal(workflowOf({ ...task, decisions: [] }, thread, NOW).find((row) => row.title === "Build")!.about, "1 of 2 steps done.");
 });
 
 test("the Intent row says no intent once its stage is over: the head of the list says it", () => {
@@ -119,13 +121,11 @@ test("a question, a draft and a report each wait on their stage, with the press 
   assert.deepEqual([stage("answer", "Answer").cta, stage("answer", "Answer").opens], ["See the answer", "answer"]);
 });
 
-test("a question of the session's takes the stage in hand, and opens the tab it is decided in", () => {
-  const { task } = seeded("question");
+test("a question of the session's says so on its stage's row, whose press opens the tab that draws it", () => {
   const row = flat(rowsOf("question")).find((each) => each.lead === "Question, for you to decide.")!;
   assert.ok(row, "the question shows");
   assert.equal(row.cta, "See the question");
-  const pane = waitingPane(task);
-  assert.equal(row.pressOpens, pane === "plan" || pane === "task" ? "build" : pane);
+  assert.equal(row.opens, "build");
 });
 
 test("a landing shows on Land: a pull request's link and its replies, a stopped landing on main", () => {
@@ -332,4 +332,56 @@ test("a drafted message waits under the last stage once every stage is over, and
 test("a drafted message brings the list forward, whatever tab the user is on", () => {
   assert.equal(staysOnTab("build", ["task"], true), false);
   assert.equal(staysOnTab("build", ["task"]), true);
+});
+
+// ── One rule places a question: the row that says it, the pane that draws it and the press that opens it ──
+
+const QUESTION = { id: "ask", question: "Do both fixes ship?", options: [{ label: "Yes", effect: "Both." }, { label: "No", effect: "One." }], status: "waiting", askedAt: 1, command: null };
+const GO = { ...QUESTION, id: "go", question: "Run the backfill?", command: "aws s3 ls" };
+const PANES: readonly TaskTabId[] = ["intent", "plan", "task", "built", "answer", "pulls"];
+
+test("a question or a Go is said on the row of the stage whose pane draws it, in every stage and kind of task, and on no other", () => {
+  const stages = new Set<string>();
+  for (const name of Object.keys(SEEDS)) {
+    const { task: seed, thread } = seeded(name);
+    if (thread.archived || seed.kind === "mechanic" || isDeferredHold(seed.hold)) continue;
+    for (const asked of [[QUESTION], [GO], [GO, QUESTION], [QUESTION, { ...QUESTION, id: "ask2" }]]) {
+      for (const state of [thread, { ...thread, working: true }, { ...thread, working: false, pending: true }]) {
+        const task = taskSchema.parse({ ...seed, decisions: asked });
+        const says = `${name}: ${asked.map((each) => each.id).join("+")}`;
+        const rows = workflowOf(task, state, NOW);
+        const holder = rows.filter((row) => row.asks);
+        assert.equal(holder.length, 1, says);
+        const move = moveOf(task, state);
+        const drawn = PANES.filter((pane) => stageShownOf(task, move, pane, task[pane as "plan"]?.status === "waiting", false).decision !== null);
+        assert.equal(drawn.length, 1, `${says}: one pane draws it`);
+        assert.equal(holder[0]!.opens, tabOfPane(drawn[0]!), `${says}: its press opens the pane that draws it`);
+        assert.notEqual(holder[0]!.state, "done", says);
+        assert.match(holder[0]!.lead!, asked.some((each) => each.command === null) ? /[Qq]uestion/ : /Go/, says);
+        // The question comes before a Go on the row and in the pane alike.
+        assert.equal(stageShownOf(task, move, drawn[0]!, false, false).decision?.id, asked.some((each) => each.id === "ask") ? "ask" : "go", says);
+        assert.ok(!rows.some((row) => !row.asks && /Do both fixes|Run the backfill/.test(`${row.lead} ${row.about}`)), `${says}: no other row repeats it`);
+        assert.equal(waitsIn(rows, holder[0]!.opens!), true, says);
+        stages.add(`${STAGES[stageInHand(task, false)] ?? "over"}>${holder[0]!.key}`);
+      }
+    }
+  }
+  // The seeds reach a question before the plan, and one on Build with each later stage in hand or every stage over.
+  for (const each of ["Intent>intent", "Build>build", "Evaluate>build", "Land>build", "over>build"]) assert.ok(stages.has(each), `${each} in ${[...stages].join(", ")}`);
+});
+
+test("a held task that a question waits on keeps its Resume press and says the question waits too", () => {
+  const { task, thread } = seeded("question");
+  const held = { ...task, hold: { by: "user" as const, how: "paused" as const, why: "Later.", at: NOW, resumes: "user" as const, quote: null } };
+  const build = workflowOf(held, thread, NOW).find((row) => row.key === "build")!;
+  assert.deepEqual([build.acts, build.cta], ["resume", "Resume"]);
+  assert.match(build.lead!, / A question waits too\.$/);
+});
+
+test("a merge that waits while the build is in hand again is said on Land", () => {
+  const pull = { repo: "shop", url: "https://github.com/me/shop/pull/1", state: "open", review: "approved", checks: "passing" };
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], opened: [pull], reopened: { at: 1, why: "A change." } });
+  const land = workflowOf(task, { working: false, pending: false }, NOW).find((row) => row.key === "land")!;
+  assert.ok(stageInHand(task, false) < 3, "an earlier stage is in hand");
+  assert.deepEqual([land.state, land.lead, land.cta, land.opens], ["you", "Merge shop.", "See the pull request", "land"]);
 });

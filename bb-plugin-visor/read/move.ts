@@ -5,6 +5,7 @@
 // queue.ts, and the sidebar's groups in sidebar.ts.
 import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
+import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
 import { planCovers } from "./tier.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
@@ -242,7 +243,9 @@ const sentBack = (artifact: { status: string } | null) => artifact?.status === "
 const withdrawn = (artifact: { status: string } | null) => artifact?.status === "withdrawn";
 const OVER_STAGE = STAGES.length;
 /** The steps of the build: a step that runs only after the landing belongs to Land. */
-export const buildSteps = (task: Task) => task.steps.filter((step) => !step.afterLanding);
+export const buildSteps = (task: Pick<Task, "steps">) => task.steps.filter((step) => !step.afterLanding);
+/** Whether a step of the build is not done. */
+const undoneBuildStep = (task: Pick<Task, "steps">) => buildSteps(task).some((step) => step.state !== "done");
 
 /**
  * The stage the task's list holds in hand, as the sidebar's Track draws it: an index into STAGES (an answer task's
@@ -262,6 +265,8 @@ export function stageInHand(task: Task | null | undefined, archived: boolean): n
   if (stage >= OVER_STAGE) return OVER_STAGE;
   // A plan that waits for the user, or that they sent back, is the build's draft again, whatever was built or drafted before.
   if (task.plan && task.plan.status !== "approved") return BUILD_STAGE;
+  // A build step added after the drafts withdrew them: the build is in hand again until it is done.
+  if (withdrawn(task.pulls) && undoneBuildStep(task)) return BUILD_STAGE;
   // A report that waits again on the user is evaluated again, whatever was drafted from it.
   if (stage === LAND_STAGE) return task.built?.status === "waiting" ? BUILT_STAGE : LAND_STAGE;
   if (sentBack(task.built) || sentBack(task.answer)) return BUILD_STAGE;
@@ -299,6 +304,7 @@ export function claudeDoes(task: Task, stage: number): string {
     if (!task.plan) return "Claude drafts the plan";
     return task.reopened ? "Claude works on the change" : "Claude works on the plan";
   }
+  if (stage !== OVER_STAGE && heldBy(task) === HeldBy.answer) return "Claude works on your answer";
   if (stage === BUILT_STAGE) {
     if (task.kind === "answer") return "Claude writes the answer";
     if (task.checking?.state === CheckingState.running) return CHECK_RUNS;
@@ -327,10 +333,16 @@ export function intentPaneShows(task: Task | null | undefined): boolean {
   return !!task && task.kind !== "mechanic";
 }
 
-/** The pane of the stage a task stands on, which its thread opens on when nothing waits: Task once it shows, else Plan once a plan came, else Intent. */
+/**
+ * The pane that draws a task's question, its Go and its move's act, whatever stage is in hand: Intent before a plan, then
+ * the Build tab, which draws the plan while it is the build's draft and the steps once it is approved and they run. The
+ * task's list says a question on this pane's stage (workflow.ts).
+ */
 export function homeOf(task: Task | null | undefined): TaskTabId {
-  if (!task || taskPaneShows(task)) return "task";
-  return task.plan ? "plan" : "intent";
+  if (!task) return "task";
+  const runs = taskPaneShows(task);
+  if (task.plan && (task.plan.status !== "approved" || !runs)) return "plan";
+  return runs ? "task" : "intent";
 }
 
 /** A pane to take something in, or the stage's pane while the Build tab is not there yet. */
@@ -555,6 +567,15 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   // A task with no step, no plan and nothing handed over is not sized yet: it never reads done.
   const handed = task.built !== null || task.answer !== null || task.opened.length > 0;
   if (task.steps.length === 0 && task.plan === null && !handed) return unsized(task, thread);
+
+  // A session that stopped before it rested on the user's answer, as a turn that failed: what the answer holds waits on it.
+  if (heldBy(task) === HeldBy.answer && !thread.working) {
+    return move("needs-you", "Go on with your answer", "task", {
+      label: "Go on with your answer",
+      next: "go on with your answer",
+      message: "The user answered your question, and what you handed over before it is held until you rest on the answer. Read it with visor_show, do what it asks (a step it adds goes in the plan, with revision), or say that it changes nothing, and end your turn.",
+    });
+  }
 
   // On a project that lands on main, the plugin lands what the user accepted.
   // A task opened again for a change builds it: its last landing is behind it.
@@ -908,12 +929,12 @@ function unsized(task: Task, thread: ThreadState): Move {
   });
 }
 
-/** The artifacts of a task that wait for the user's decision, in that order. */
+/** The artifacts of a task that wait for the user's decision, in that order; one a question holds asks for none. */
 export function waitingArtifacts(task: Task | null | undefined): { kind: DecidedKind; version: number }[] {
   if (!task) return [];
   return DECIDED_KINDS.flatMap((kind) => {
     const artifact = task[kind];
-    return artifact?.status === "waiting" ? [{ kind, version: artifact.version }] : [];
+    return artifact?.status === "waiting" && !isHeld(task, kind) ? [{ kind, version: artifact.version }] : [];
   });
 }
 
@@ -950,18 +971,6 @@ const ANSWER_ASK = ASK_LIST.find((entry) => entry.kind === "answer") as AskEntry
 const intentAsk = (task: Task | null | undefined): string | null => (task ? ANSWER_ASK.waits(task) : null);
 
 /**
- * The pane the first thing that waits is decided in: a question or a Go on the pane of the task's stage, the interview
- * on the Intent tab, replies on the Land tab. A drafted message is sent from the task's list, on no pane: null.
- */
-export function waitingPane(task: Task | null | undefined): TaskTabId | null {
-  if (task?.decisions.some((decision) => decision.status === "waiting")) return shownPane(task, "task");
-  if (intentAsk(task)) return "intent";
-  const kind = waitingArtifacts(task)[0]?.kind;
-  if (kind === "outgoing") return null;
-  return kind === "replies" ? "pulls" : (kind ?? null);
-}
-
-/**
  * Each pane that holds something waiting on the user, as On you lists it: every ask, and the move on the user, such as
  * a stopped landing or a card in the thread. An ask of the Build tab counts on the pane of the task's stage.
  */
@@ -980,7 +989,7 @@ export type WaitingItem =
 
 export function itemOf(task: Task | null | undefined, move: Move): WaitingItem | null {
   if (!task || move.group !== "needs-you") return null;
-  const question = task.decisions.find((decision) => decision.status === "waiting");
+  const [question] = waitingDecisions(task);
   if (question) return { kind: "question", key: itemKey("question", question.id), id: question.id };
   const artifact = waitingArtifacts(task)[0];
   if (artifact) return { ...artifact, key: itemKey(artifact.kind, artifact.version) };

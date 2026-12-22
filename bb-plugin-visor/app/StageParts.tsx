@@ -5,15 +5,17 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
-import { hasLanded, isDeferredHold, type TaskTabId } from "../read/move";
+import { HELD_LINE, HeldBy } from "../read/held";
+import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
 import { useTaskClosed } from "./data";
 import { ClosedLine } from "./frame";
-import { Failed, ink, line, space, TextLink, type, useAct } from "./ui";
+import { Failed, ink, line, space, Text, TextLink, type, useAct } from "./ui";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { Ask } from "./Pane";
 import { useShownMove } from "./chief";
+import { useOpenPane } from "./panel";
 import { DecisionBody, MoveAction } from "./TaskMove";
 import { CloseNotice, useClose } from "./TaskClose";
 
@@ -40,6 +42,17 @@ export function useStageParts(threadId: string, task: Task | null | undefined, p
     : [];
   const final = shown.act ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> } : null;
   return { asks, final, attention: shown.attention };
+}
+
+/** On a report, an answer or drafts a question holds (read/held.ts), in place of their decision: what they wait on, and the way to the question. */
+export function HeldNote({ task, by }: { task: Task; by: HeldBy }) {
+  const open = useOpenPane();
+  return (
+    <div data-held={by} className={cn("flex flex-col items-start", space.gap[2])}>
+      <Text as="p">{HELD_LINE[by]}</Text>
+      {by === HeldBy.question ? <TextLink onClick={() => open(homeOf(task))}>See the question</TextLink> : null}
+    </div>
+  );
 }
 
 /** Close at the foot of the task's list, or the line that says the task is closed. */

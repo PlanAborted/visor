@@ -6,7 +6,7 @@
 import { useContext, type FunctionComponent } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { moveOf, panesOf, taskPaneShows } from "../read/move";
+import { homeOf, moveOf, panesOf } from "../read/move";
 import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
@@ -45,9 +45,8 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const move = moveOf(task, thread);
   const act = (row: StepRow) => {
     if (!row.acts) {
-      const tab = row.pressOpens ?? row.opens;
-      if (!tab) return;
-      openStage(tab);
+      if (!row.opens) return;
+      openStage(row.opens);
       // A See press selects its row as a row's press does, and takes the keyboard to the item's first button.
       selection?.select(row.key, true);
       return;
@@ -96,8 +95,7 @@ export function useListTabVisible({ threadId }: ExperimentalThreadTabProps): boo
 export function BuildView(props: ExperimentalThreadTabProps) {
   const task = useTask(props.threadId);
   if (!task) return null;
-  const draft = task.plan !== null && (task.plan.status !== "approved" || !taskPaneShows(task));
-  return draft ? <PlanTab {...props} /> : <TaskTab {...props} />;
+  return homeOf(task) === "plan" ? <PlanTab {...props} /> : <TaskTab {...props} />;
 }
 
 function useBuildVisible({ threadId }: ExperimentalThreadTabProps): boolean {

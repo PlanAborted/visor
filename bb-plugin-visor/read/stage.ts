@@ -3,6 +3,7 @@
 // the intent, then the plan, then the steps (homeOf). app/StageParts.tsx draws what this decides.
 import type { Decision, Task } from "../model/index.js";
 import { SEND_MOVE } from "./asks.js";
+import { waitingDecisions } from "./held.js";
 import { homeOf, isDeferredHold, type Move, type TaskTabId } from "./move.js";
 
 export interface StageShown {
@@ -28,7 +29,7 @@ export function stageShownOf(task: Task | null | undefined, move: Move, pane: Ta
   if (!task || closed || homeOf(task) !== pane) return NOTHING;
   // A deferred task asks nothing until the user brings it back: the task's list says so, and its pane asks no question.
   if (isDeferredHold(task.hold)) return NOTHING;
-  const open = task.decisions.filter((decision) => decision.status === "waiting");
+  const open = waitingDecisions(task);
   const decision = open[0] ?? null;
   const more = Math.max(open.length - 1, 0);
   if (drawsOwnAsk) return { ...NOTHING, decision, more, attention: decision !== null };

@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { CHIEF_APPROVE_TAKES_NO_NOTE } from "../../../read/asks.js";
+import { heldRefusal } from "../../../read/held.js";
 import { landingStopped } from "../../../read/move.js";
 import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
@@ -35,6 +36,8 @@ export function registerRelay(kit: ChiefToolKit): void {
       if (decision === "approve" && note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       if (!(await saidByUser(quote))) return refuse(NOT_SAID);
       const each = await standingOrGone(id);
+      const held = each?.task && decision === "approve" ? heldRefusal(each.task) : null;
+      if (held) return refuse(held);
       const item = each?.item;
       if (!each?.task || !item) return refuse("Nothing on that task waits on the user.");
       const task = each.task;

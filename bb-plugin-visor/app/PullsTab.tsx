@@ -14,6 +14,7 @@ import { ago, ClosedLine, PaneFrame, Danger, DecideBar, EmptyPane } from "./fram
 import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line, line, Lines, LINK, Markdown, radius, Section, space, surface, Text, type, useAct } from "./ui";
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
+import { heldBy } from "../read/held";
 import { draftsLeft, isLive, livePulls } from "../read/asks";
 import { mergeRefusal } from "../read/merge";
 import { draftPullKey, pullKey } from "../read/workflow";
@@ -23,6 +24,7 @@ import { DRAFT_SECTIONS, PULLS_SECTIONS, sectionsOf, withdrawnLine, type Shown }
 import { CheckRun } from "./BuiltSections";
 import { leftOf } from "./BuiltPage";
 import { RowSelector } from "./panel";
+import { HeldNote } from "./StageParts";
 import { TaskDiff } from "./TaskDiff";
 import { MoveLine } from "./TaskMove";
 
@@ -309,7 +311,8 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   // A closed task's session takes no decision: the drafts and replies stay to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = closed && (artifact?.status === "waiting" || task.replies?.status === "waiting");
-  const pullsWaiting = artifact?.status === "waiting" && !closed;
+  const held = artifact?.status === "waiting" && !closed ? heldBy(task) : null;
+  const pullsWaiting = artifact?.status === "waiting" && !closed && !held;
   const repliesWaiting = replies.footer !== null;
   const openPulls = livePulls(task).length;
   const pullsAsk = pullsWaiting
@@ -331,8 +334,9 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
       lines
       brief={briefOf(task)}
       status={
-        refused || afterwards.length > 0 ? (
+        refused || held || afterwards.length > 0 ? (
           <>
+            {held ? <HeldNote task={task} by={held} /> : null}
             {refused ? <ClosedLine /> : null}
             {afterwards.length > 0 ? (
               <Section label="What is left">

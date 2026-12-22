@@ -21,13 +21,11 @@ const levelsSchema = z.object({ threads: z.record(z.string(), z.object({ own: z.
 const IDLE = "idle";
 
 /**
- * The item of a task that is the user's in their On you, by its key, or null. A question the
+ * The first item of a task that is the user's in their On you, by its key, or null. A question the
  * chief can still answer from the user's earlier decisions is theirs only once the chief brings it.
  */
 export function onYouItem(row: QueueRow, chief: ChiefState | null): string | null {
-  const [queued] = queueOf([row], chief);
-  if (!queued || (queued.may === "decide" && !queued.brought)) return null;
-  return queued.item.key;
+  return queueOf([row], chief).find((queued) => queued.may !== "decide" || queued.brought)?.item.key ?? null;
 }
 
 export interface NotifierDeps {

@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { BUILD_THIS, type AnswerArtifact, type Ticket } from "../model";
+import { heldBy } from "../read/held";
 import { answerShown, panesOf } from "../read/move";
 import { useIsChief } from "./chief";
 import { useRead, useTask, useTaskClosed } from "./data";
@@ -20,6 +21,7 @@ import { briefOf } from "./Brief";
 import { ANSWER_SECTIONS, sectionsOf, withdrawnLine } from "./sections";
 import { Source, usePathRoots, type PathRoots } from "./CitedPath";
 import { Seen } from "./BuiltSections";
+import { HeldNote } from "./StageParts";
 
 /** Each of the user's done-when lines, met or not, with its evidence: a checklist, a line not met first, as on Built. */
 function DoneWhen({ answer, done }: { answer: AnswerArtifact["body"]; done: readonly string[] }) {
@@ -145,14 +147,15 @@ function AgreedBuild({ threadId, artifact, change }: { threadId: string; artifac
   );
 }
 
-function AnswerPane({ brief, threadId, artifact, replaced, done, tickets }: { brief: ReactNode; threadId: string; artifact: AnswerArtifact; replaced: boolean; done: readonly string[]; tickets: readonly Ticket[] }) {
+/** held: the line that says a question holds the answer; null when nothing does. */
+function AnswerPane({ held, brief, threadId, artifact, replaced, done, tickets }: { held: ReactNode; brief: ReactNode; threadId: string; artifact: AnswerArtifact; replaced: boolean; done: readonly string[]; tickets: readonly Ticket[] }) {
   const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   const answer = artifact.body;
   // A closed task's session takes no decision: the answer stays to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = !replaced && closed && artifact.status === "waiting";
-  const waiting = !replaced && artifact.status === "waiting" && !closed;
+  const waiting = !replaced && artifact.status === "waiting" && !closed && !held;
   const withdrawn = withdrawnLine(artifact);
   return (
     <PaneFrame>
@@ -172,7 +175,9 @@ function AnswerPane({ brief, threadId, artifact, replaced, done, tickets }: { br
             <AgreedBuild threadId={threadId} artifact={artifact} change={answer.change} />
           ) : refused ? (
             <ClosedLine />
-          ) : null
+          ) : (
+            held
+          )
         }
         notice={
           artifact.status === "sent-back" && artifact.note ? (
@@ -246,7 +251,8 @@ export function AnswerTab({ threadId }: ExperimentalThreadTabProps) {
   if (task === undefined) return null;
   const shown = answerShown(task);
   if (!task || !shown) return <EmptyPane>No answer yet.</EmptyPane>;
-  return <AnswerPane threadId={threadId} artifact={shown.artifact} replaced={shown.replaced} brief={briefOf(task)} done={shown.done} tickets={task.tickets} />;
+  const by = !shown.replaced && shown.artifact.status === "waiting" ? heldBy(task) : null;
+  return <AnswerPane held={by ? <HeldNote task={task} by={by} /> : null} threadId={threadId} artifact={shown.artifact} replaced={shown.replaced} brief={briefOf(task)} done={shown.done} tickets={task.tickets} />;
 }
 
 export function useAnswerTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {

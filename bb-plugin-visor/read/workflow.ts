@@ -12,10 +12,11 @@
 // the stage in hand moves back, and each later stage keeps one line that says what it holds from before. A later ask
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
 import { count, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
-import { commentsOnYou, draftsLeft, mergeable } from "./asks.js";
+import { asksOf, commentsOnYou, draftsLeft, mergeable, type AskKind } from "./asks.js";
+import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, moveOf, nothingToLand, progressOf, pullName, pullStateOf, STAGES, stageInHand, taskPaneShows, waitingPane, type Move, type TaskTabId, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, moveOf, nothingToLand, progressOf, pullName, pullStateOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
 
@@ -56,8 +57,8 @@ export interface StepRow {
   linkTitle?: boolean;
   /** The tab a press on the row opens, to read. */
   opens?: ListTab;
-  /** The tab its "See …" press opens when the decision lies in another tab than the row's: a question of the session's. */
-  pressOpens?: ListTab;
+  /** A question or a Go waits in the row's tab, whatever else the row says. */
+  asks?: boolean;
   /** The row's press acts in place instead of opening the tab. */
   acts?: RowAct;
   /** A stage's steps. */
@@ -138,6 +139,12 @@ function fromMove({ move, thread, now }: On, resting: string): Said {
   if (move.action) return { state: "you", lead: "Claude rests.", about: `Send it on to ${move.action.next}.`, cta: "Send Claude on", acts: "send" };
   if (move.group === "needs-you") return { state: "you", about: sentence(move.text) };
   return { state: "working", about: resting || undefined };
+}
+
+/** What the row of a report, an answer or a draft says while a question or its answer holds it: that it is drafted, and what it waits on. */
+function heldSaid(on: On, drafted: string): Said {
+  const said = fromMove(on, "");
+  return { ...said, lead: said.lead ? `${drafted} ${said.lead}` : drafted };
 }
 
 /**
@@ -312,7 +319,7 @@ function builtRows(task: Task): StepRow[] {
   const rows: StepRow[] = [...built.body.doneWhen]
     .sort((a, b) => a.line - b.line)
     .map((answer) => ({ key: doneWhenKey(answer.line), state: answer.met ? "done" : "stopped", title: lines[answer.line - 1] ?? `Line ${answer.line}`, about: answer.met ? undefined : (claimOf(answer, built.body.media).shown ?? undefined), opens }));
-  if (built.body.drifts.length > 0) rows.push({ key: DRIFTS_KEY, state: built.status === "waiting" ? "you" : "done", title: `Departs from the plan, ${built.body.drifts.length}`, opens });
+  if (built.body.drifts.length > 0) rows.push({ key: DRIFTS_KEY, state: built.status !== "waiting" ? "done" : heldBy(task) ? "other" : "you", title: `Departs from the plan, ${built.body.drifts.length}`, opens });
   const several = built.ran.length > 1;
   built.ran.forEach((check, index) => {
     const none = runsNoCheck(check.command);
@@ -333,7 +340,7 @@ function builtRow(on: On): StepRow {
         ? `Report v${built.version} sent back${built.note ? `: “${built.note}”` : "."}`
         : built?.status === "withdrawn"
           ? `Report v${built.version} withdrawn${built.note ? `: ${lowerFirst(built.note)}` : "."}`
-          : built && task.reopened
+          : built && (task.reopened || (built.status === "approved" && task.pulls?.status === "withdrawn"))
             ? `Report v${built.version} accepted before the change.`
             : undefined;
     return { ...base, state: "todo", about: back };
@@ -343,6 +350,7 @@ function builtRow(on: On): StepRow {
     return { ...base, state: "done", about: `${who}${built.body.drifts.length > 0 ? `, with ${departures} from the plan` : ""}.` };
   }
   if (on.at > BUILT) return { ...base, state: "done" };
+  if (built?.status === "waiting" && heldBy(task)) return { ...base, ...heldSaid(on, "Report drafted.") };
   if (built?.status === "waiting") {
     const lines = built.body.doneWhen;
     const met = lines.length > 0 ? `${lines.filter((line) => line.met).length} of ${count(lines.length, "done-when line")} met` : "";
@@ -354,7 +362,7 @@ function builtRow(on: On): StepRow {
   // What failed and needs a press of the user's waits on them: it carries their mark, and its words say what failed.
   if (task.checking?.state === "refused") {
     const said = fromMove(on, "");
-    return { ...base, ...said, state: "you", lead: "The check refused the report.", about: said.acts ? "Claude rests: send it on to fix it." : said.about };
+    return { ...base, ...said, state: said.state === "other" ? "other" : "you", lead: "The check refused the report.", about: said.acts ? "Claude rests: send it on to fix it." : said.about };
   }
   const writes = sentence(claudeDoes(task, BUILT));
   const said = fromMove(on, writes);
@@ -374,6 +382,7 @@ function answerRow(on: On): StepRow {
     return { ...base, state: "todo", about };
   }
   if (answer?.status === "approved") return { ...base, state: "done", about: answer.body.answer };
+  if (answer?.status === "waiting" && heldBy(on.task)) return { ...base, ...heldSaid(on, "Drafted.") };
   if (answer?.status === "waiting") return { ...base, state: "you", lead: "Drafted, for you to agree.", about: answer.body.answer, cta: "See the answer" };
   const writes = sentence(claudeDoes(on.task, BUILT));
   const said = fromMove(on, writes);
@@ -465,7 +474,8 @@ function landRow(on: On): StepRow {
   const drafts = task.pulls?.status === "waiting" ? draftsLeft(task) : [];
   const several = task.opened.length + drafts.length > 1;
   const pulls = task.opened.map((pull) => ({ pull, row: pullRow(task, pull, thread, on.move) }));
-  const draftRows = drafts.map((draft): StepRow => ({ key: draftPullKey(draft.repo), state: "you", title: several ? `${draft.repo} pull request` : "Pull request", lead: "Drafted, for you to open.", about: several ? undefined : draft.title }));
+  const ask: Said = heldBy(task) ? heldSaid(on, "Drafted.") : { state: "you", lead: "Drafted, for you to open.", cta: "See the draft" };
+  const draftRows = drafts.map((draft): StepRow => ({ key: draftPullKey(draft.repo), title: several ? `${draft.repo} pull request` : "Pull request", ...ask, about: ask.about ?? (several ? undefined : draft.title) }));
   const things = [...pulls.map(({ row }) => row), ...draftRows];
   if (things.length === 0) {
     const said = fromMove(on, "Claude drafts the pull request.");
@@ -509,21 +519,28 @@ function pullStageRows(task: Task, on: On, pulls: { pull: Pull; row: StepRow }[]
     if (inIt.length === 1) {
       // A stage with one thing is that thing: its row takes the thing's state, line, press and link.
       const [thing] = inIt as [StepRow];
-      return { ...row, key: thing.key, state: thing.state, live: thing.live, lead: thing.lead, about: thing.about, cta: thing.cta ?? (isDraftPull(thing.key) ? "See the draft" : undefined), acts: thing.acts, link: thing.link, opens: thing.opens ?? row.opens };
+      return { ...row, key: thing.key, state: thing.state, live: thing.live, lead: thing.lead, about: thing.about, cta: thing.cta, acts: thing.acts, link: thing.link, opens: thing.opens ?? row.opens };
     }
     if (stage.stage === PullStage.open && pulls.length === 0) {
       // Several drafts and none open yet: the stage's line names their repos, and no row repeats it.
-      return { ...row, state: "you", live: false, lead: `${count(drafts.length, "pull request")} drafted, for you to open.`, about: `${drafts.map((draft) => repoOfDraftPull(draft.key)).join(", ")}.`, cta: "See the drafts" };
+      const repos = `${drafts.map((draft) => repoOfDraftPull(draft.key)).join(", ")}.`;
+      return { ...row, ...draftsSaid(drafts), about: [drafts[0]!.about, repos].filter(Boolean).join(" ") };
     }
     return {
       ...row,
+      ...(stage.stage === PullStage.open ? draftsSaid(drafts) : undefined),
       state,
       live,
-      lead: stage.stage === PullStage.open ? `${count(drafts.length, "pull request")} drafted, for you to open.` : undefined,
-      cta: stage.stage === PullStage.open ? "See the drafts" : undefined,
-      rows: several ? inIt.map((each) => (isDraftPull(each.key) ? { ...each, cta: undefined } : { ...each, linkTitle: true, opens: each.cta && !each.acts ? each.opens : undefined })) : undefined,
+      rows: several ? inIt.map((each) => (isDraftPull(each.key) ? { ...each, cta: undefined, acts: undefined } : { ...each, linkTitle: true, opens: each.cta && !each.acts ? each.opens : undefined })) : undefined,
     };
   });
+}
+
+/** What the Open stage says of several drafts, which all wait on the same thing: the user's press, or what holds them. */
+function draftsSaid(drafts: readonly StepRow[]): Said {
+  const { state, live, acts, cta } = drafts[0]!;
+  const lead = `${count(drafts.length, "pull request")} drafted${state === "you" && !acts ? ", for you to open" : ""}.`;
+  return { state, live: live ?? false, lead, cta: state === "you" && !acts ? "See the drafts" : cta, acts };
 }
 
 /** What sets the whole task aside, on the row of the stage in hand: a hold, a deferral, a workspace bb could not set up, a card in the thread. */
@@ -540,22 +557,25 @@ function setAside({ task, thread, now }: On): Said | null {
   return null;
 }
 
+/** What the row of the stage that draws the session's questions and Gos says of them: the first one, and how many follow. */
+function askedSaid(task: Task): Said | null {
+  const [first, ...rest] = waitingDecisions(task);
+  if (!first) return null;
+  const more = rest.length > 0 ? ` Then ${rest.length} more.` : "";
+  return first.command !== null
+    ? { state: "you", live: false, lead: "Needs your Go.", about: `${sentence(first.question)}${more}`, cta: "See the command" }
+    : { state: "you", live: false, lead: "Question, for you to decide.", about: `${sentence(first.plain ?? first.question)}${more}`, cta: "See the question" };
+}
+
 /**
- * A question or a Go of the session's waits on the stage in hand, whichever it is: its row says the first one, and its
- * press opens it. A message drafted for Slack waits there too, as a row of its own under the stage (messageRow), and the
- * stage's row says so when it asks nothing itself. The stage's own state shows again once they are answered.
+ * The move of the stage in hand while a question or a Go waits on another stage's row: the task's move without it, so no
+ * row says it twice. A move of the user's, and a report or a draft the question holds, wait on that answer instead.
  */
-function asked(task: Task, own: boolean): Said | null {
-  const waiting = task.decisions.filter((decision) => decision.status === "waiting");
-  const [first] = waiting;
-  if (first) {
-    const more = waiting.length > 1 ? ` Then ${waiting.length - 1} more.` : "";
-    return first.command !== null
-      ? { state: "you", live: false, lead: "Needs your Go.", about: `${sentence(first.question)}${more}`, cta: "See the command" }
-      : { state: "you", live: false, lead: "Question, for you to decide.", about: `${sentence(first.plain ?? first.question)}${more}`, cta: "See the question" };
-  }
-  if (messageRow(task) && !own) return { state: "you", live: false, lead: MESSAGE_LEAD };
-  return null;
+function moveBeside(task: Task, thread: ThreadState, stage: string): Move {
+  const [first] = waitingDecisions(task);
+  const beside = moveOf({ ...task, decisions: task.decisions.filter((decision) => decision.status !== "waiting") }, thread);
+  if (beside.group !== "needs-you" && !heldBy(task)) return beside;
+  return { ...retold(beside, `Waits on your ${first?.command != null ? "Go" : "answer"} in ${stage}`), group: "waiting", ask: null, action: null, since: null };
 }
 
 /**
@@ -587,8 +607,8 @@ function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
     key: `act-${index}`,
     state: decision.status === "waiting" ? "you" : decision.status === "withdrawn" ? "skipped" : "done",
     title: decision.why ?? decision.question,
-    lead: decision.status === "waiting" ? "Needs your Go." : undefined,
-    cta: decision.status === "waiting" ? "See the command" : undefined,
+    lead: decision.status !== "waiting" ? undefined : decision.command === null ? "Question, for you to decide." : "Needs your Go.",
+    cta: decision.status !== "waiting" ? undefined : decision.command === null ? "See the question" : "See the command",
     opens: "build",
   }));
   const message = thread.archived ? null : messageRow(task);
@@ -614,25 +634,53 @@ export function workflowOf(task: Task, thread: ThreadState, now: number = Date.n
   return stageRows(task, thread, now).map((stage) => (stage.state === "working" && !stage.opens ? { ...stage, opens: stage.key as ListTab } : stage));
 }
 
+/** The press of an ask that waits on a stage the task does not have in hand. */
+const SEE: Partial<Record<AskKind, string>> = { plan: "See the plan", built: "See the report", agree: "See the answer", open: "See the draft", post: "See the replies", merge: "See the pull request" };
+
+/** What a stage's row says in place of its own state. */
+const saying = (stage: StepRow, said: Said): StepRow => ({ ...stage, live: undefined, lead: undefined, about: undefined, cta: undefined, acts: undefined, ...said });
+
+/**
+ * The stages, each saying what waits in its own tab. A question or a Go waits on the stage whose pane draws it (homeOf),
+ * whatever stage is in hand; a drafted message waits under the stage in hand, the last one once every stage is over. A
+ * hold, a failed setup or a card in the thread takes the row of the stage in hand.
+ */
 function stageRows(task: Task, thread: ThreadState, now: number): StepRow[] {
-  const on: On = { task, thread, move: moveOf(task, thread), at: stageInHand(task, thread.archived === true), now };
-  const drawn = task.kind === "answer" ? [intentRow(on), buildRow(on), answerRow(on)] : [intentRow(on), buildRow(on), builtRow(on), landRow(on)];
-  const stages = drawn.map((stage, index) => (index < on.at ? overStage(stage) : stage));
-  const index = stageIndex(on.at, stages.length);
-  // A drafted message waits under the stage in hand, the last one once every stage is over; a closed task sends none.
+  const at = stageInHand(task, thread.archived === true);
+  // A closed task and a deferred one ask nothing.
+  const silent = thread.archived === true || isDeferredHold(task.hold);
+  const question = silent ? null : askedSaid(task);
+  const home = TAB_OF[homeOf(task)];
+  const names = stagesOf(task);
+  const inHand = stageIndex(at, names.length);
+  const draw = (on: On) => (task.kind === "answer" ? [intentRow(on), buildRow(on), answerRow(on)] : [intentRow(on), buildRow(on), builtRow(on), landRow(on)]);
+  const on: On = { task, thread, move: moveOf(task, thread), at, now };
+  const homeAt = STAGE_TABS.indexOf(home);
+  const drawn = draw(question && homeAt !== inHand ? { ...on, move: moveBeside(task, thread, names[homeAt]!) } : on);
+  const aside = at < OVER ? setAside(on) : null;
+  const asks = silent ? [] : asksOf(task, thread.working);
   const message = thread.archived ? null : messageRow(task);
-  const listed = message ? stages.map((stage, each) => (each === index ? { ...stage, rows: [message, ...(stage.rows ?? [])] } : stage)) : stages;
-  if (on.at >= OVER) return listed.map((stage, each) => (each === index && message ? { ...stage, state: "you", lead: MESSAGE_LEAD } : stage));
-  const aside = setAside(on);
-  const own = listed[index]?.state === "you" && listed[index]?.cta !== undefined && listed[index]?.acts === undefined;
-  const ask = aside ? null : asked(task, own);
-  const over = aside ?? ask;
-  if (!over) return message ? listed.map((stage, each) => (each === index ? alsoSends(stage) : stage)) : listed;
-  // A question or a Go is decided in the tab read/move.ts names for it: its press opens that tab, and the row itself
-  // still opens its stage's. A message is sent from its own row, under the stage.
-  const pane = ask?.cta ? waitingPane(task) : null;
-  const shown = (stage: StepRow): StepRow => ({ ...stage, lead: undefined, about: undefined, cta: undefined, acts: undefined, ...over, pressOpens: pane ? TAB_OF[pane] : undefined });
-  return listed.map((stage, each) => (each !== index ? stage : message ? alsoSends(shown(stage)) : shown(stage)));
+  return drawn.map((own, index) => {
+    const mine = index === inHand;
+    let stage = index < at ? overStage(own) : own;
+    const later = index > at ? asks.find((ask) => TAB_OF[ask.entry.pane] === stage.key && SEE[ask.entry.kind]) : undefined;
+    if (later) stage = saying(stage, { state: "you", lead: sentence(later.text), cta: SEE[later.entry.kind] });
+    if (mine && aside) stage = saying(stage, aside);
+    if (question && index === homeAt) stage = { ...(mine && aside ? besideAside(stage, question) : saying(stage, question)), asks: true };
+    if (!mine || !message) return stage;
+    const asksItself = stage.asks || aside !== null || (stage.state === "you" && stage.cta !== undefined && stage.acts === undefined);
+    const said = at >= OVER && !stage.asks ? { ...stage, lead: undefined } : asksItself ? stage : saying(stage, { state: "you" });
+    return alsoSends({ ...said, rows: [message, ...(stage.rows ?? [])] });
+  });
+}
+
+/** The tab of each stage, in the order of its rows; an answer task's Research is its Build. */
+const STAGE_TABS: readonly ListTab[] = ["intent", "build", "built", "land"];
+
+/** A row that sets the task aside and holds a question too: the press that resumes the task stays, and with none the question's shows. */
+function besideAside(stage: StepRow, question: Said): StepRow {
+  const too = question.cta === "See the command" ? "A Go waits too." : "A question waits too.";
+  return { ...stage, state: stage.acts ? stage.state : "you", lead: `${stage.lead} ${too}`, cta: stage.cta ?? question.cta };
 }
 
 /** The stage row of a drafted message says so, after its own ask when it has one. */
@@ -646,7 +694,7 @@ function alsoSends(stage: StepRow): StepRow {
  * on the user with no See press (a card in the chat, a workspace bb could not set up) is decided elsewhere.
  */
 export function waitsIn(rows: readonly StepRow[], tab: ListTab): boolean {
-  return rows.some((row) => ((row.pressOpens ?? row.opens) === tab && row.state === "you" && row.cta !== undefined && row.acts === undefined) || waitsIn(row.rows ?? [], tab));
+  return rows.some((row) => (row.opens === tab && (row.asks === true || (row.state === "you" && row.cta !== undefined && row.acts === undefined))) || waitsIn(row.rows ?? [], tab));
 }
 
 /**
