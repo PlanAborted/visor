@@ -104,11 +104,42 @@ export type Reviewer = z.infer<typeof reviewerSchema>;
 export const storedReplySchema = replySchema.extend({ reviewer: reviewerSchema.nullable().default(null) });
 export type Reply = z.infer<typeof storedReplySchema>;
 
+/** One passage of a pull request's description that is no longer true, and its corrected text; an empty text takes the passage out. */
+export const correctionSchema = z.object({
+  /** The passage exactly as GitHub holds it, long enough to be found once. */
+  was: z.string().min(1),
+  now: z.string().refine((text) => !text.includes("\u2014"), "No em dash."),
+});
+export type Correction = z.infer<typeof correctionSchema>;
+
+/**
+ * A description with each correction made, in order, and the passages not found exactly once, which change nothing.
+ * Only the passages change: a bot can add its own part to a description at each push, and a whole body written over it would erase that.
+ */
+export function corrected(description: string, corrections: readonly Correction[]): { text: string; notFound: string[] } {
+  const notFound: string[] = [];
+  let text = description;
+  for (const { was, now } of corrections) {
+    const [before, after, ...again] = text.split(was);
+    if (after === undefined || again.length > 0) notFound.push(was);
+    else text = `${before}${now}${after}`;
+  }
+  return { text, notFound };
+}
+
 export const repliesArtifactSchema = z.object({
   kind: z.literal("replies"),
   ...frame,
-  body: z.object({ repo: repoName, replies: z.array(storedReplySchema).min(1).max(30) }),
+  body: z.object({
+    repo: repoName,
+    /** None when a review asked for changes with no comment, and only the description needs a correction. */
+    replies: z.array(storedReplySchema).max(30),
+    /** The corrections of the pull request's description, which go out with the replies. */
+    description: z.array(correctionSchema).default([]),
+  }),
   /** Whether the user posts each reply, by index. */
   kept: z.array(z.boolean()).default([]),
+  /** Whether the corrections are on GitHub: a post that failed after them does not write them again. */
+  described: z.boolean().default(false),
 });
 export type RepliesArtifact = z.infer<typeof repliesArtifactSchema>;

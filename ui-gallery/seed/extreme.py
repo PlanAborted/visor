@@ -268,6 +268,28 @@ seeds["x-replies-sent"] = dict(project="shop", title="Price on slot picker", tas
         {"thread": "PRRT_12", "where": "src/prices.ts:9", "comment": "Nit: rename rate to price.",
          "reply": "Kept as rate, since the table calls it rate.", "change": None, "asks": False}]}}))
 
+# ── Corrections of the pull request's description: with a reply, alone after a change request with no comment, and already posted ──
+def reviewed(key, number, title, intent, replies, **more):
+    """A task whose pull request a colleague reviewed, with what its session drafted for the review."""
+    return dict(project="shop", title=title, task=base(
+        keys=[key], tier=LIGHT, intent=intent,
+        interview=interview(f"{key} {title}", intent, ["The page shows it."], asStated=True),
+        steps=[step(title, check="The page shows it.", proof="The booking page showed it at both widths.")],
+        opened=[{"repo": "shop", "url": f"https://github.com/demo/shop/pull/{number}", "number": number, "state": "open", "checks": "passing",
+                 "review": "changes", "blocked": False, "readAt": NOW - 2 * M, "comments": more.pop("comments", [])}],
+        replies={"kind": "replies", "version": 1, "status": "waiting", "note": None, "kept": [], **more, "body": {"repo": "shop", **replies}}))
+
+RETRY = {"was": "The payment call retries 3 times.", "now": "The payment call runs once: a retry could charge twice."}
+LONG_CORRECTIONS = [RETRY,
+    {"was": "- `apps/storefront-web/src/features/booking/components/opening-hours/OpeningHoursBannerWithHolidayOverrides.tsx` reads the holidays from a constant\n- The constant holds 2026 only",
+     "now": "- `apps/storefront-web/src/features/booking/components/opening-hours/OpeningHoursBannerWithHolidayOverrides.tsx` reads the holidays from the holidays table\n- The table holds each year the shop entered"},
+    {"was": "\nQA: set the clock to 2026-12-25.", "now": ""}]
+CHARGE_REPLY = {"thread": "PRRT_20", "where": "src/payments/charge.ts:41", "comment": "Can a retry charge the card twice?", "reply": "Yes, so I removed the retry: the call now runs once.", "change": "charge.ts calls the gateway once.", "asks": False}
+seeds["x-replies-corrected"] = reviewed("SHOP-67", 146, "Charge at booking", "A customer pays when they book.", {"replies": [CHARGE_REPLY], "description": LONG_CORRECTIONS},
+    comments=[thread("shop", 146, "PRRT_20", "src/payments/charge.ts:41", "marie-dev")])
+seeds["x-correction-alone"] = reviewed("SHOP-68", 147, "Refund at the till", "Staff refund a booking at the till.", {"replies": [], "description": [RETRY]})
+seeds["x-correction-sent"] = reviewed("SHOP-69", 148, "Tip at checkout", "A customer adds a tip at checkout.", {"replies": [CHARGE_REPLY], "description": [RETRY]}, status="approved", kept=[True], described=True)
+
 # ── Opened pull requests: one can merge, one fails its checks and conflicts, one waits on a push ──
 seeds["x-pulls-opened"] = dict(project="shop", title="Block bay to clean", task=base(
     keys=["SHOP-66"], tier=MEDIUM, intent="Staff can block a bay for cleaning, and customers cannot book it while it is blocked.", landing="pull-request",

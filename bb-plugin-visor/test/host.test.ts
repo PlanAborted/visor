@@ -80,7 +80,7 @@ const thread = (id: string, path: string | null, line: number | null, lastAuthor
 
 test("the review threads are the ones not resolved, with where each one is and whose word it waits on", async (t) => {
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7" }),
+    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", body: "Renames it.\r\nRetries once.\r\n" }),
     "api graphql": threadsReply([
       thread("T1", "src/a.ts", 12, "reviewer"),
       thread("T2", null, null, "reviewer"),
@@ -91,6 +91,7 @@ test("the review threads are the ones not resolved, with where each one is and w
   const answer = await handlers.reviewThreads!({ path: tmpdir(), gh: gh.command });
   const reviewer = { login: "reviewer", name: "Ana Reviewer", avatar: AVATAR };
   assert.deepEqual(answer, {
+    description: "Renames it.\nRetries once.\n",
     threads: [
       { thread: "T1", where: "src/a.ts:12", author: "reviewer", reviewer, body: "asks on T1", url: "https://github.com/me/shop/pull/7#T1", waitsOn: "user", last: "T1_last", replies: [{ author: "reviewer", body: "last" }] },
       { thread: "T2", where: "the pull request", author: "reviewer", reviewer, body: "asks on T2", url: "https://github.com/me/shop/pull/7#T2", waitsOn: "user", last: "T2_last", replies: [{ author: "reviewer", body: "last" }] },
@@ -104,7 +105,7 @@ test("the review threads are the ones not resolved, with where each one is and w
 // PR #512: the card said 11 comments while visor_review_comments listed 8. The pull read keeps the same threads it lists.
 test("the pull read keeps every unresolved thread visor_review_comments lists, each with whose word it waits on", async (t) => {
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", statusCheckRollup: [], latestReviews: [], commits: [] }),
+    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", body: "", state: "OPEN", statusCheckRollup: [], latestReviews: [], commits: [] }),
     "api graphql": threadsReply([
       thread("T1", "src/a.ts", 12, "reviewer"),
       thread("T2", null, null, "reviewer"),
@@ -128,7 +129,7 @@ test("the pull read keeps every unresolved thread visor_review_comments lists, e
 // A folder can post as a ghLogins account other than gh's active one: the user's reply there is the user's word, never a reviewer's.
 test("a last word by the folder's posting login reads as the user's, even when gh's active account is another", async (t) => {
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", statusCheckRollup: [], latestReviews: [], commits: [] }),
+    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", body: "", state: "OPEN", statusCheckRollup: [], latestReviews: [], commits: [] }),
     "api graphql": threadsReply([thread("T1", "src/a.ts", 12, "own-login"), thread("T2", "src/b.ts", 3, "me")]),
   });
   const status = (await handlers.pullStatus!({ path: tmpdir(), gh: gh.command, login: "own-login" })) as { comments: { thread: string; waitsOn: string }[] };
@@ -143,7 +144,7 @@ test("a review thread's replies are the words after its first comment since the 
   const followed = { ...thread("T1", "src/a.ts", 12, "ana", false, ana), recent: { nodes: [said("T1_first", "ana", "asks on T1"), said("c2", "me", "Renamed it."), said("c3", "ana", "Rename the test too."), said("c4", "ana", "And its file.")] } };
   const fresh = { ...thread("T2", "src/b.ts", 3, "ana", false, ana), recent: { nodes: [said("T2_first", "ana", "asks on T2"), said("d2", "ana", "Any news?")] } };
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7" }),
+    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", body: "" }),
     "api graphql": threadsReply([followed, fresh]),
   });
   const { threads } = (await handlers.reviewThreads!({ path: tmpdir(), gh: gh.command, login: "" })) as { threads: { thread: string; replies: unknown[]; last: string }[] };
@@ -158,7 +159,7 @@ test("an open thread whose last word is the user's question back stays listed, w
   const asked = thread("PRRT_kwDOUka2yM7BW2uk", "apps/api/src/a.ts", 40, "me");
   asked.recent.nodes[1]!.body = "I'm checking with her, will come back here?";
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 473, url: "https://github.com/me/shop/pull/473" }),
+    "pr view": JSON.stringify({ number: 473, url: "https://github.com/me/shop/pull/473", body: "" }),
     "api graphql": threadsReply([asked]),
   });
   const { threads } = (await handlers.reviewThreads!({ path: tmpdir(), gh: gh.command })) as { threads: { thread: string; waitsOn: string }[] };
@@ -167,7 +168,7 @@ test("an open thread whose last word is the user's question back stays listed, w
 
 test("a review thread's reviewer has no name when GitHub gives none, and is null when GitHub names no author", async (t) => {
   const gh = fakeTool(t, {
-    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7" }),
+    "pr view": JSON.stringify({ number: 7, url: "https://github.com/me/shop/pull/7", body: "" }),
     "api graphql": threadsReply([
       thread("T1", "src/a.ts", 1, "copilot", false, { login: "copilot", avatarUrl: AVATAR }),
       thread("T2", "src/a.ts", 2, "ana", false, { login: "ana", avatarUrl: AVATAR, name: "" }),
@@ -200,6 +201,27 @@ test("the replies push the branch first, post each reply as the repo's login, an
     { token: "token-of-work-login", mutation: "resolveReviewThread", thread: "thread=T1" },
     { token: "token-of-work-login", mutation: "addPullRequestReviewThreadReply", thread: "thread=T2" },
   ]);
+});
+
+test("a correction changes only its passage of the description GitHub holds now, as the repo's login", async (t) => {
+  const url = "https://github.com/me/shop/pull/7";
+  const body = "Renames the price.\r\nRetries 3 times, for $1.\r\nLogs it.\r\n<!-- a bot's summary, added since -->";
+  const gh = fakeTool(t, { "pr view": JSON.stringify({ url, body }), "pr edit": "" });
+  await handlers.correctDescription!({ path: tmpdir(), login: "work-login", gh: gh.command, corrections: [{ was: "Retries 3 times, for $1.", now: "Retries once, for $&." }, { was: "Logs it.\n", now: "" }] });
+  const edits = gh.calls().filter((call) => call.args[1] === "edit");
+  const file = edits[0]!.args.at(-1)!;
+  assert.deepEqual(edits.map((call) => call.args), [["pr", "edit", url, "--body-file", file]]);
+  assert.equal(edits[0]!.files[file], "Renames the price.\nRetries once, for $&.\n<!-- a bot's summary, added since -->");
+  assert.equal(edits[0]!.token, "token-of-work-login");
+});
+
+test("a passage the description no longer holds, or holds twice, writes nothing, though another is found", async (t) => {
+  for (const body of ["Renames the price.", "Renames the price. Retries. Retries."]) {
+    const gh = fakeTool(t, { "pr view": JSON.stringify({ url: "https://github.com/me/shop/pull/7", body }) });
+    const corrections = [{ was: "Renames the price.", now: "Renames the cost." }, { was: "Retries.", now: "Retries once." }];
+    await assert.rejects(handlers.correctDescription!({ path: tmpdir(), login: "", gh: gh.command, corrections }), /nothing was posted\. Not found exactly once: "Retries\."/);
+    assert.equal(gh.calls().some((call) => call.args[1] === "edit"), false);
+  }
 });
 
 test("the pull's facts are gh's own answer about who merged or closed it, and when", async (t) => {

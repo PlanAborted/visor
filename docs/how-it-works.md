@@ -363,7 +363,10 @@ sequenceDiagram
 ```
 
 A project's settings say how its work lands: on main, or as pull requests that you open with a press and its
-confirm. A conflict or a failing check goes back to the session, three tries at most. Then it goes to the chief with
+confirm. When a colleague reviews a pull request, the session fixes what is clear, then drafts the replies and corrects
+each line of the description that is no longer true. Your one Post sends both.
+
+A conflict or a failing check goes back to the session, three tries at most. Then it goes to the chief with
 Automatic on, or to you with it off.
 
 *Held by* `model/built.ts#LandStage`, `#LAND_TRIES`.

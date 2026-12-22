@@ -68,6 +68,7 @@ test("fixture tasks raise each kind of ask, in the order the user takes them", (
     ["an answer replied to", { kind: "answer", answer: { kind: "answer", version: 1, status: "sent-back", note: "x", body: ANSWER_BODY } }, []],
     ["drafts to open", { pulls: { kind: "pulls", version: 1, status: "waiting", body: { pulls: [{ repo: "shop", title: "feat: export", why: "x", changes: ["x"], ...DRAWN, risk: { reversible: true, undo: "x", reach: "x" } }] } } }, ["open"]],
     ["replies to post", { replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [{ thread: "t1", where: "a.ts:1", comment: "x", reply: "Done." }] } } }, ["post"]],
+    ["a correction alone to post", { replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [], description: [{ was: "x", now: "y" }] } } }, ["post"]],
     ["an approved pull request", { opened: [{ ...PULL, review: "approved", checks: "passing" }] }, ["merge"]],
     ["one a branch rule blocks", { opened: [{ ...PULL, review: "approved", checks: "passing", blocked: true }] }, []],
     ["one with an unanswered comment", { opened: [{ ...PULL, review: "approved", checks: "passing", comments: threadsOf(1) }] }, []],

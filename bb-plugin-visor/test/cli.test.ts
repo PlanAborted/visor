@@ -23,7 +23,7 @@ async function host(t: TestContext, place: { isWorktree: boolean } = { isWorktre
   const pushed: unknown[] = [];
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
   const github: Record<string, unknown> = {
-    reviewThreads: { threads: [{ thread: "c1", where: "README.md:1", author: "ana", reviewer: { login: "ana", name: "Ana", avatar: "https://avatars.githubusercontent.com/u/1?s=64&v=4" }, body: "Say more.", url: "https://github.com/o/shop/pull/1#c1" }] },
+    reviewThreads: { description: "", threads: [{ thread: "c1", where: "README.md:1", author: "ana", reviewer: { login: "ana", name: "Ana", avatar: "https://avatars.githubusercontent.com/u/1?s=64&v=4" }, body: "Say more.", url: "https://github.com/o/shop/pull/1#c1" }] },
     pullFacts: { facts: "merged by ana" },
   };
   const { bb, harness } = workHost(t, {

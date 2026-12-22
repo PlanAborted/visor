@@ -452,7 +452,7 @@ export const PULLS_SECTIONS: readonly SectionRow<PullsSection, Task>[] = [
   { id: "opened", form: Form.checklist, whole: true, label: "Pull requests", when: (task) => (task.opened.length > 0 ? "open" : "hidden"), fields: ["opened"] },
   {
     id: "replies", form: Form.ask, whole: true,
-    label: (task) => `Replies to the review on ${task.replies?.body.repo ?? ""}`,
+    label: (task) => `${task.replies?.body.replies.length === 0 ? "Correction of the description" : "Replies to the review"} on ${task.replies?.body.repo ?? ""}`,
     when: (task) => (task.replies ? "open" : "hidden"),
     fields: ["replies"],
   },
@@ -479,9 +479,9 @@ export const DRAFTS_FRAME: FrameMap = {
   dropped: ["kind", "version"],
 };
 
-/** The replies as a whole: the repo in the section's label, one card per reply, and Post. */
+/** The replies as a whole: the repo in the section's label, one card per reply, the corrections of the description, and Post. */
 export const REPLIES_FRAME: FrameMap = {
-  slots: { label: ["body.repo"], cards: ["body.replies"], toggles: ["kept"], band: ["status"], notice: ["note"] },
+  slots: { label: ["body.repo"], cards: ["body.replies"], corrections: ["body.description", "described"], toggles: ["kept"], band: ["status"], notice: ["note"] },
   dropped: ["kind", "version"],
 };
 

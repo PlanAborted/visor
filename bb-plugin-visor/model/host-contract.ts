@@ -6,7 +6,7 @@ import { z } from "zod";
 export const isNormalFolder = (path: string): boolean => /^(\/[^/]+)+$/.test(path) && !/\/\.\.?(\/|$)/.test(path);
 import { landWaitSchema } from "./built.js";
 import { prioritySchema } from "./rank.js";
-import { reviewerSchema } from "./drafts.js";
+import { correctionSchema, reviewerSchema } from "./drafts.js";
 import { differsSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
 import { reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
@@ -157,6 +157,8 @@ export const hostContract = defineRpcContract({
     /** login: the account the folder posts replies as (the ghLogins setting), whose word is the user's; empty for gh's active account. */
     input: z.object({ path: z.string().min(1), gh: z.string().min(1), login: z.string() }).strict(),
     output: z.object({
+      /** The pull request's description as GitHub holds it, with \n line ends. */
+      description: z.string(),
       threads: z.array(
         pullThreadSchema.extend({
           // A host on an older plugin reads no reviewer.
@@ -170,6 +172,11 @@ export const hostContract = defineRpcContract({
       ),
     }),
     experimental_retryable: true,
+  },
+  /** Correct passages of the pull request's description, and write nothing when one is not found exactly once. */
+  correctDescription: {
+    input: z.object({ path: z.string().min(1), login: z.string(), gh: z.string().min(1), corrections: z.array(correctionSchema).min(1) }).strict(),
+    output: z.object({}),
   },
   postReplies: {
     input: z

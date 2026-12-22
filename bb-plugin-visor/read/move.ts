@@ -627,7 +627,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
       {
         label: "Hand the review to Claude",
         next: "draft the replies",
-        message: `Reviewers commented on the ${commented.repo} pull request (${commented.url}). Read the comments with visor_review_comments, fix what is clear and commit it, then draft every reply with visor_propose_replies. Post nothing.`,
+        message: `Reviewers commented on the ${commented.repo} pull request (${commented.url}). Read the comments with visor_review_comments, fix what is clear and commit it, then draft every reply with visor_propose_replies, with a correction of each passage of the description that is no longer true. Post nothing.`,
       },
     );
   }
@@ -637,7 +637,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     return keyed(asked.head, "needs-you", `Answer the change request on ${asked.repo}`, "task", {
       label: "Hand the change request to Claude",
       next: "answer the change request",
-      message: `A reviewer requested changes on the ${asked.repo} pull request (${asked.url}), and no commit came after it. Read the review with gh pr view ${asked.url} --json reviews, fix what is clear and commit it, and ask the user with visor_ask what is theirs. Post nothing: the plugin pushes your commits once you rest.`,
+      message: `A reviewer requested changes on the ${asked.repo} pull request (${asked.url}), and no commit came after it. Read the review with gh pr view ${asked.url} --json reviews, fix what is clear and commit it, and ask the user with visor_ask what is theirs. Then read the description with visor_review_comments, and when a passage of it is no longer true, propose its correction with visor_propose_replies. Post nothing: the plugin pushes your commits once you rest.`,
     });
   }
   // Each pull request's wait is its row's on the Land tab: the Build tab draws none of them. The row names the stage

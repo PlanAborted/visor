@@ -42,6 +42,8 @@ export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', '
 // The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
 export const TWO_PRESS = [
   { seed: 'replies', pane: 'land', label: /^Post \d+ repl/ },
+  { seed: 'x-replies-corrected', pane: 'land', label: /^Post \d+ repl/, file: 'replies-corrected' },
+  { seed: 'x-correction-alone', pane: 'land', label: /^Correct the description/, file: 'correction-alone' },
   // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
   { seed: 'message', pane: 'task', label: /^SendConfirm/ },
   { seed: 'x-message-intent', pane: 'task', label: /^SendConfirm/, file: 'message-intent' },

@@ -420,6 +420,8 @@ test("the replies to a review show under the pull requests they answer", () => {
   const shown = sectionsOf(PULLS_SECTIONS, task);
   assert.deepEqual(ids(shown.open), ["opened", "replies"]);
   assert.equal(shown.open[1]?.label, "Replies to the review on api");
+  const alone = pulls([draft("api")], { opened: [pull("api")], replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "api", replies: [], description: [{ was: "It retries.", now: "It runs once." }] } } });
+  assert.equal(sectionsOf(PULLS_SECTIONS, alone).open[1]?.label, "Correction of the description on api");
 });
 
 test("a draft opens who reviews it and the body that goes out, which holds what changed and the QA plan, folds why, and names a danger only when one-way", () => {

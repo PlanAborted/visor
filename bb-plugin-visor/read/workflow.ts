@@ -410,6 +410,7 @@ function pullRow(task: Task, pull: Pull, thread: ThreadState, move: Move): StepR
   if (pull.state === "merged") return { ...base, state: "done", about: "Merged." };
   if (pull.state === "closed") return { ...base, state: "skipped", about: "Closed without a merge." };
   const replies = task.replies?.status === "waiting" && task.replies.body.repo === pull.repo ? task.replies : null;
+  if (replies?.body.replies.length === 0) return { ...base, state: "you", lead: "A correction of its description is drafted, for you to post.", cta: "See the correction" };
   if (replies) return { ...base, state: "you", lead: `${replies.body.replies.length} ${replies.body.replies.length === 1 ? "reply" : "replies"} drafted, for you to post.`, cta: "See the replies" };
   if (pull.push) return { ...base, state: "working", about: thread.working ? "A fix is committed: the plugin pushes it once Claude rests." : "The plugin pushes the committed fix." };
   if (mergeable(task)?.repo === pull.repo) return { ...base, state: "you", lead: "Approved, for you to merge.", cta: "See the pull request" };

@@ -1,7 +1,6 @@
 ## 5. Review and drift, in this session
 
-Every task reviews its diff before hand-over. The plugin refuses a report without the agents it needs,
-and names them: none when every repo is in crunch. A report waits for the user on a project that lands on main, when it departs from the plan, or when it lists something you did not see work (`unverified`). Work for later goes in `followUps`, which waits on no one; Not done is the plugin's, the real-system changes no step made.
+The plugin refuses a report without the review agents it needs, and names them: none when every repo is in crunch. A report waits for the user on a project that lands on main, when it departs from the plan, or when it lists something you did not see work (`unverified`). Work for later goes in `followUps`, which waits on no one; Not done is the plugin's, the real-system changes no step made.
 
 - **Review**: spawn, in parallel, `verification-skeptic` at every tier, `correctness-critic` at medium and
   heavy or when a change above quick shows on a screen or is in a work project, and `security-reviewer` at heavy. Brief each with: the ticket keys, the repo path, the diff command the agent runs (after you fetch `origin <base>`:
@@ -12,10 +11,8 @@ and names them: none when every repo is in crunch. A report waits for the user o
   is wrong, its fix), a one-sentence verdict for `reviewedBy`, and the skeptic's drifts and internal choices. Never your reasoning, never the
   diff pasted. Fix each unambiguous blocker; ask each ambiguous one with `visor_ask`. A second pass checks only
   what you patched. Light reviews once at the end; medium too, or every two or three steps on a long plan; heavy, every step.
-- **Last pass**, heavy only: once every step is reviewed and every fix is committed, spawn one new
-  `correctness-critic` on the whole diff, briefed as the first was, with no word of the earlier findings. Fix only
-  what changes behaviour or security, once, with no re-check. List it in `reviewedBy` as a further entry with
-  `finished` true, beside the critic's first one: the plugin refuses a heavy report without it.
+- **Last pass**, heavy only: with every fix committed, spawn one new `correctness-critic` on the whole diff, briefed as the first, with no word
+  of the earlier findings. Fix only what changes behaviour or security, once, with no re-check, and list it in `reviewedBy` with `finished` true, beside the first.
 - **Drift**: `verification-skeptic` also returns the drifts and the internal choices, apart from its findings. Copy each into the report's `drifts` or `internals` and do not fix it: the user reads both, and the chief judges the drifts under Automatic.
 
 ## 6. Hand it over
@@ -30,8 +27,7 @@ WORKFLOW.md, README or scripts), or "none", set it as the refusal says, and say 
 - **Proof**: each done-when line (with none agreed, the intent is line 1) rests on evidence. A met
   line needs a `run` (the real thing ran on the laptop: its command and output; a doc or a config
   is read back), a `seen` (a picture in `media`), or a `cannot` (why no press of the user can run it: a partner down, production). A `test` stands beside them, never alone: the plugin refuses a line met on specs alone. A check that needs the user at the Mac (1Password, Touch ID, sudo) is a `visor_go` card saying what they do there, never a `cannot`: its `run` once pressed, or the line not met if they decline.
-- **Checks**: the plugin runs and shows the project's check itself. List only what you ran beyond
-  it, exactly as you ran it; leave the field out when there is none.
+- **Checks**: the plugin runs and shows the project's check. List only what you ran beyond it, exactly as you ran it.
 - **Pictures**: for a change on a screen, take them yourself under `$BB_THREAD_STORAGE` (`proof/…png`,
   `.gif` for a recording), one at least with its `before` on the base branch (`new` for a view that
   did not exist), look at each one, and list them. The user is never asked to take them.

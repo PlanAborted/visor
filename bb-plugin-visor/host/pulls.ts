@@ -2,7 +2,7 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Differs, type HostHandlers, type PullThread, type Reviewer, TEMPLATE_NAME, TEMPLATE_PLACES, WaitsOn } from "../model/index.js";
+import { corrected, type Differs, type HostHandlers, type PullThread, type Reviewer, TEMPLATE_NAME, TEMPLATE_PLACES, WaitsOn } from "../model/index.js";
 import { git, gh, ghAs, type Gh } from "./run.js";
 
 /** GitHub's state of a pull request that is still open, in gh's JSON. */
@@ -78,8 +78,11 @@ function ghFailure(cause: unknown): string {
   return typeof stderr === "string" && stderr.trim() !== "" ? stderr.trim() : String(cause);
 }
 
+/** GitHub ends the lines of a text typed on its site with \r\n: with \n alone, a passage reads the same wherever it was typed. */
+const withPlainLineEnds = (text: string) => text.replace(/\r\n/g, "\n");
+
 /** A text as GitHub gives it back, so a line ending or a trailing newline is no difference. */
-const textOf = (text: string) => text.replace(/\r\n/g, "\n").trim();
+const textOf = (text: string) => withPlainLineEnds(text).trim();
 
 /** How the pull request on GitHub differs from the draft; null when it matches. */
 function differsOf(pull: PullText, draft: { title: string; body: string; reviewers: string[] }, refused: string | null): Differs | null {
@@ -284,19 +287,20 @@ async function headSeen(command: string, path: string, head: string): Promise<bo
 
 export const pullHandlers: Pick<
   HostHandlers,
-  "reviewThreads" | "postReplies" | "pullFacts" | "pullTemplate" | "openPull" | "updatePull" | "pullStatus" | "pushPull" | "mergePull" | "pullMergeCommit"
+  "reviewThreads" | "correctDescription" | "postReplies" | "pullFacts" | "pullTemplate" | "openPull" | "updatePull" | "pullStatus" | "pushPull" | "mergePull" | "pullMergeCommit"
 > = {
   pullMergeCommit: async ({ path, gh: command, url }) => {
     const pull = JSON.parse(await gh(command, path, "pr", "view", url, "--json", "mergeCommit")) as { mergeCommit?: { oid?: string } | null };
     return { commit: pull.mergeCommit?.oid ?? null };
   },
-  // The unresolved review threads of the branch's pull request: what a
-  // reviewer asked, where, and whose word each waits on, read from the
-  // machine with the folder's login.
+  // The description of the branch's pull request, and its unresolved review
+  // threads: what a reviewer asked, where, and whose word each waits on, read
+  // from the machine with the folder's login.
   reviewThreads: async ({ path, gh: command, login }) => {
-    const pull = JSON.parse(await gh(command, path, "pr", "view", "--json", "number,url")) as { url: string };
+    const pull = JSON.parse(await gh(command, path, "pr", "view", "--json", "number,url,body")) as { url: string; body: string };
     const threads = await openThreads(command, path, pull.url, login);
     return {
+      description: withPlainLineEnds(pull.body),
       threads: threads.map((thread) => ({
         ...pullThreadOf(thread),
         reviewer: thread.reviewer,
@@ -304,6 +308,17 @@ export const pullHandlers: Pick<
         replies: thread.replies.map((reply) => ({ ...reply, body: reply.body.slice(0, COMMENT_CHARS) })),
       })),
     };
+  },
+
+  correctDescription: async ({ path, login, gh: command, corrections }) => {
+    const as = await ghAs(command, path, login);
+    const pull = JSON.parse(await as("pr", "view", "--json", "url,body")) as { url: string; body: string };
+    const { text, notFound } = corrected(withPlainLineEnds(pull.body), corrections);
+    if (notFound.length > 0) {
+      throw new Error(`The description of ${pull.url} changed since this was drafted, so nothing was posted. Not found exactly once: ${notFound.map((was) => JSON.stringify(was)).join(", ")}. Send it back to draft the correction again.`);
+    }
+    await withBodyFile(text, (file) => as("pr", "edit", pull.url, "--body-file", file));
+    return {};
   },
 
   // The user's press: the commits behind the replies go up first, then each reply.

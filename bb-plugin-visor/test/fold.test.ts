@@ -37,9 +37,11 @@ test("an output the host cut says so, and its first line, a part of a longer one
 });
 
 test("posted replies fold into one line that names what went out, and a drop only when one was dropped", () => {
-  assert.equal(postedLine(1, 0, 1), "1 reply posted, 1 conversation resolved");
-  assert.equal(postedLine(2, 1, 2), "2 replies posted, 2 conversations resolved, 1 dropped");
-  assert.equal(postedLine(3, 0, 1), "3 replies posted, 1 conversation resolved");
+  assert.equal(postedLine(1, 0, 1, false), "1 reply posted, 1 conversation resolved");
+  assert.equal(postedLine(2, 1, 2, false), "2 replies posted, 2 conversations resolved, 1 dropped");
+  assert.equal(postedLine(3, 0, 1, false), "3 replies posted, 1 conversation resolved");
+  assert.equal(postedLine(1, 0, 1, true), "1 reply posted, 1 conversation resolved, description corrected");
+  assert.equal(postedLine(0, 0, 0, true), "Description corrected");
 });
 
 test("the decision the chief pane names is the user's newest whole one, never the chief's, a part of one, or one with no choice", () => {

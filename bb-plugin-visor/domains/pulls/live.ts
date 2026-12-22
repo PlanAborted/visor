@@ -14,7 +14,7 @@ import { checksWaitOutside, isWorking, mergeOver, moveOf } from "../../read/move
 import type { PullsDeps } from "./index.js";
 
 /** How long a write on GitHub (a merge, a push, an update) may take on the host: a push of a large branch takes most of it. */
-const GH_WRITE_MS = 120_000;
+export const GH_WRITE_MS = 120_000;
 /** How long checks may wait on someone outside before the plugin sends the session to check whether the wait cleared: a spent budget or a down runner clears within the hour or needs a person. */
 const OUTSIDE_RECHECK_MS = 60 * 60_000;
 /** How often a task is read again while its checks have not finished: a read right after a push can come before GitHub registers the head's checks (the user's choice, 2026-12-15). */

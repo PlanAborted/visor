@@ -25,13 +25,15 @@ export function subChecks(output: string): SubChecks {
   return { checks, cut };
 }
 
-/** What went out once the replies are posted, in one line: "2 replies posted, 2 conversations resolved, 1 dropped". */
-export function postedLine(posted: number, dropped: number, resolved: number): string {
-  return [
+/** What went out once the replies are posted, in one line: "2 replies posted, 2 conversations resolved, 1 dropped, description corrected". */
+export function postedLine(posted: number, dropped: number, resolved: number, corrected: boolean): string {
+  const replied = [
     `${posted} ${posted === 1 ? "reply" : "replies"} posted`,
     `${resolved} ${resolved === 1 ? "conversation" : "conversations"} resolved`,
     ...(dropped > 0 ? [`${dropped} dropped`] : []),
-  ].join(", ");
+  ];
+  const line = [...(posted + dropped > 0 ? replied : []), ...(corrected ? ["description corrected"] : [])].join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 /** Records that go with another record of the same decision: a plan's choices, a report's departures, one reply of many. */

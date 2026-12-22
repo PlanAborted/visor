@@ -35,6 +35,10 @@ const REPLIES = [
   { thread: "t3", where: "c.ts:3", comment: "Drop the log", reply: "Dropped it." },
 ];
 
+/** The pull request's description on GitHub: its second line is what a fix makes false. */
+const DESCRIPTION = "The price has its new name.\nIt retries 3 times.\n<!-- bot summary -->";
+const CORRECTION = { was: "It retries 3 times.", now: "It retries once." };
+
 /** The reviewer GitHub gives for t1; it names no author for the other threads. */
 const ANA = { login: "ana", name: "Ana Lee", avatar: "https://avatars.githubusercontent.com/u/1?s=64&v=4" };
 
@@ -66,7 +70,8 @@ async function pluginWith(
       const replies = input.replies as { resolve: boolean }[];
       return { posted: replies.length, resolved: replies.filter((reply) => reply.resolve).length };
     },
-    reviewThreads: () => ({ threads: REPLIES.map((reply) => ({ thread: reply.thread, where: reply.where, author: "reviewer", reviewer: reply.thread === "t1" ? ANA : null, body: reply.comment, url: PULL.url })) }),
+    correctDescription: () => ({}),
+    reviewThreads: () => ({ description: DESCRIPTION, threads: REPLIES.map((reply) => ({ thread: reply.thread, where: reply.where, author: "reviewer", reviewer: reply.thread === "t1" ? ANA : null, body: reply.comment, url: PULL.url })) }),
     missingFiles: () => ({ missing: [] }),
     readFiles: (input) => ({ files: (input.paths as string[]).map((path) => ({ path, text: null })) }),
     ...more,
@@ -104,7 +109,7 @@ async function pluginWith(
 test("the replies are drafted only after draft-copy ran for them", async (t) => {
   const timeline: Row[] = [];
   const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, {}, timeline);
-  const draft = { repo: "shop", replies: REPLIES };
+  const draft = { repo: "shop", replies: REPLIES, description: [] };
   assert.match(await refusal(harness, "visor_propose_replies", draft, { threadId: TASK }), /Write this draft with the draft-copy skill first/);
   assert.equal((await taskNow()).replies, null);
   timeline.push(VOICED);
@@ -135,25 +140,83 @@ test("the replies the user keeps are posted, each resolving its conversation unl
 
 test("proposed replies keep the reviewer GitHub gave for each comment, the session naming none", async (t) => {
   const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, {});
-  await call(harness, "visor_propose_replies", { repo: "shop", replies: REPLIES.slice(0, 2) }, { threadId: TASK });
+  await call(harness, "visor_propose_replies", { repo: "shop", replies: REPLIES.slice(0, 2), description: [] }, { threadId: TASK });
   const stored = (await taskNow()).replies?.body.replies;
   assert.deepEqual(stored?.map((reply) => [reply.thread, reply.reviewer]), [["t1", ANA], ["t2", null]]);
 });
 
 test("an open conversation the user spoke last in is listed as waiting on the reviewer, and takes a follow-up reply", async (t) => {
   const asked = { thread: "PRRT_kwDOUka2yM7BW2uk", where: "a.ts:40", author: "sam", reviewer: null, body: "Is this the rule Renée wants?", url: PULL.url, waitsOn: "reviewer" };
-  const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, {}, [VOICED], { reviewThreads: () => ({ threads: [asked] }) });
+  const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, {}, [VOICED], { reviewThreads: () => ({ description: DESCRIPTION, threads: [asked] }) });
   const listed = await call(harness, "visor_review_comments", { repo: "shop" }, { threadId: TASK });
   assert.match(listed, /1 of these conversations is open and waits on the reviewer/);
   assert.match(listed, /"thread": "PRRT_kwDOUka2yM7BW2uk"[\s\S]*"waitsOn": "reviewer"/);
   assert.doesNotMatch(listed, /No unresolved/);
   const followUp = { thread: asked.thread, where: asked.where, comment: "Is this the rule?", reply: "Renée confirmed it." };
-  assert.match(await call(harness, "visor_propose_replies", { repo: "shop", replies: [followUp] }, { threadId: TASK }), /The reply, v1 is in the Land tab/);
+  assert.match(await call(harness, "visor_propose_replies", { repo: "shop", replies: [followUp], description: [] }, { threadId: TASK }), /The reply, v1 is in the Land tab/);
   assert.deepEqual((await taskNow()).replies?.body.replies.map((reply) => reply.thread), [asked.thread]);
   assert.match(
-    await refusal(harness, "visor_propose_replies", { repo: "shop", replies: [{ ...followUp, thread: "PRRT_gone", where: "b.ts:1" }] }, { threadId: TASK }),
+    await refusal(harness, "visor_propose_replies", { repo: "shop", replies: [{ ...followUp, thread: "PRRT_gone", where: "b.ts:1" }], description: [] }, { threadId: TASK }),
     /Not an open conversation of this pull request \(resolved, or not of it\): b\.ts:1/,
   );
+});
+
+test("every read of a review gives the description, also with no comment open", async (t) => {
+  const { harness } = await pluginWith(t, { opened: [PULL] }, {});
+  const withComments = await call(harness, "visor_review_comments", { repo: "shop" }, { threadId: TASK });
+  assert.ok(withComments.includes(JSON.stringify(DESCRIPTION)));
+  const { harness: quiet } = await pluginWith(t, { opened: [PULL] }, {}, [VOICED], { reviewThreads: () => ({ description: DESCRIPTION, threads: [] }) });
+  const withNone = await call(quiet, "visor_review_comments", { repo: "shop" }, { threadId: TASK });
+  assert.match(withNone, /No unresolved review comment/);
+  assert.ok(withNone.includes(JSON.stringify(DESCRIPTION)));
+});
+
+test("a correction names a passage the description holds once, and replies may be none only with one", async (t) => {
+  const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, {});
+  const propose = (replies: unknown[], description: unknown[]) => ({ repo: "shop", replies, description });
+  assert.match(await refusal(harness, "visor_propose_replies", propose([], []), { threadId: TASK }), /Nothing to post/);
+  assert.match(await refusal(harness, "visor_propose_replies", propose(REPLIES, [{ was: "It retries 5 times.", now: "x" }]), { threadId: TASK }), /Not found exactly once .*"It retries 5 times\."/);
+  assert.match(await refusal(harness, "visor_propose_replies", propose(REPLIES, [{ was: "e", now: "x" }]), { threadId: TASK }), /Not found exactly once/);
+  assert.equal((await taskNow()).replies, null);
+  assert.match(await call(harness, "visor_propose_replies", propose([], [CORRECTION]), { threadId: TASK }), /The correction, v1 is in the Land tab/);
+  assert.deepEqual((await taskNow()).replies?.body, { repo: "shop", replies: [], description: [CORRECTION] });
+});
+
+test("Post corrects the description before any reply, and the session hears it", async (t) => {
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: REPLIES, description: [CORRECTION] }, kept: [true, true, true], note: null };
+  const { harness, sent, taskNow, calls, called } = await pluginWith(t, { opened: [PULL], replies }, {});
+  await harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [], note: null });
+  assert.deepEqual(called("correctDescription").map((each) => each.input.corrections), [[CORRECTION]]);
+  assert.deepEqual(calls.map((each) => each.method).filter((method) => ["correctDescription", "postReplies"].includes(method)), ["correctDescription", "postReplies"]);
+  assert.match(sent.join("\n"), /posted 3 replies[\s\S]*description is corrected/);
+  assert.deepEqual([(await taskNow()).replies?.status, (await taskNow()).replies?.described], ["approved", true]);
+});
+
+test("a correction alone is posted with no reply said to have gone out", async (t) => {
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [], description: [CORRECTION] }, kept: [], note: null };
+  const { harness, sent, called } = await pluginWith(t, { opened: [PULL], replies }, {});
+  await harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [], note: null });
+  assert.equal(called("correctDescription").length, 1);
+  assert.match(sent.join("\n"), /I pushed the branch of the shop pull request\.\nThe pull request's description is corrected\./);
+  assert.doesNotMatch(sent.join("\n"), /repl(y|ies) on|conversation/);
+});
+
+test("a passage GitHub no longer holds stops the post, and a post that failed after the correction does not write it again", async (t) => {
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: REPLIES, description: [CORRECTION] }, kept: [true, true, true], note: null };
+  const decide = { threadId: TASK, version: 1, decision: "approve", kept: [], note: null };
+  const gone = await pluginWith(t, { opened: [PULL], replies }, {}, [VOICED], { correctDescription: () => { throw new Error("the description changed"); } });
+  await assert.rejects(gone.harness.callRpc("replies_decide", decide), /the description changed/);
+  assert.equal(gone.called("postReplies").length, 0);
+  assert.equal((await gone.taskNow()).replies?.status, "waiting");
+
+  let refusing = true;
+  const retried = await pluginWith(t, { opened: [PULL], replies }, {}, [VOICED], { postReplies: () => { if (refusing) throw new Error("GitHub is down"); return { posted: 3, resolved: 2 }; } });
+  await assert.rejects(retried.harness.callRpc("replies_decide", decide), /GitHub is down/);
+  assert.deepEqual([(await retried.taskNow()).replies?.status, (await retried.taskNow()).replies?.described], ["waiting", true]);
+  refusing = false;
+  await retried.harness.callRpc("replies_decide", decide);
+  assert.equal(retried.called("correctDescription").length, 1);
+  assert.equal((await retried.taskNow()).replies?.status, "approved");
 });
 
 test("replies sent back post nothing and go back to the session with the user's note", async (t) => {

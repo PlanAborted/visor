@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
+import { CORRECT_MOVE } from "../read/asks.js";
 import { alreadySent, ASKS, HELD, homeOf, itemOf, LANDING_UNSET, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { stageShownOf } from "../read/stage.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, sidebarLineOf, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
@@ -250,6 +251,7 @@ test("the sidebar says each long move of the user's as a verb and its object, an
     ["Accept and land, or send back what was built", "Accept and land the work"],
     ["Open or send back 3 PR drafts", "Open 3 PR drafts"],
     ["Post or send back 2 replies", "Post 2 replies"],
+    [CORRECT_MOVE, "Correct the PR description"],
     ["Fix the checks on staff-app", "Fix the checks"],
     ["Rebase shop on main", "Rebase the branch"],
     ["Answer 1 review comment on kit", "Answer 1 comment"],
