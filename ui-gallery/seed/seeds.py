@@ -17,7 +17,7 @@ def load():
         sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
-    return {**seeds, **held(seeds), **closed(seeds)}
+    return {**seeds, **held(seeds), **redrafted(seeds), **closed(seeds)}
 
 
 # The seeds drawn again beside a question the session asked since, by the held copy's name: the report, the answer and
@@ -48,6 +48,19 @@ def held(seeds):
             task["pulls"] = {**task["pulls"], "body": {"pulls": task["pulls"]["body"]["pulls"][:1]}}
         copies[name] = {**seed, "title": title, "task": task}
     return copies
+
+
+def redrafted(seeds):
+    """A second version of the drafts, which waits over the pull request the first one opened: alone, and beside a repo with none open yet."""
+    one = seeds["x-pulls-differs"]
+    pull = {**one["task"]["opened"][0], "differs": None, "draftVersion": 1}
+    draft = one["task"]["pulls"]["body"]["pulls"][0]
+    again = {**one["task"], "opened": [pull], "pulls": {**one["task"]["pulls"], "version": 2, "status": "waiting", "body": {"pulls": [{**draft, "title": "[SHOP-74] feat(bay): count down the bake and say when it ends"}]}}}
+    two = seeds["pulls"]
+    first = two["task"]["pulls"]["body"]["pulls"][0]["repo"]
+    both = {**two["task"], "opened": [{**pull, "repo": first}], "pulls": {**two["task"]["pulls"], "version": 2}}
+    plain = {k: v for k, v in two.items() if k not in ("realSize", "slotWait", "priority", "waits")}
+    return {"x-redraft": {**one, "title": "Bay timer, redrafted", "task": again}, "x-redraft-more": {**plain, "title": "Drafts, one open", "task": both}}
 
 
 # The seeds drawn again as closed tasks, by the closed copy's name: each waits on the user in its own way (a plan, a
