@@ -479,7 +479,7 @@ export const hostContract = defineRpcContract({
     /** login: as reviewThreads takes it. */
     input: z.object({ path: z.string().min(1), gh: z.string().min(1), login: z.string() }).strict(),
     // differs is the task's record of the user's press, never a status: a read leaves it as it is.
-    output: pullSchema.omit({ repo: true, readAt: true, outside: true, differs: true }).nullable(),
+    output: pullSchema.omit({ repo: true, readAt: true, outside: true, differs: true, draftVersion: true }).nullable(),
     experimental_retryable: true,
   },
   /** Read text files of the machine, for the context the plugin hands to sessions. A file that cannot be read comes back null. */

@@ -1,7 +1,7 @@
 // The chief's queue: what waits on the user across tasks, in the order they
 // take it, and how each task's move reads once the chief takes it from them.
 import { count, itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
-import { AGREE_MOVE, asksOf, CORRECT_MOVE, goMove, SEND_MOVE, type AskKind } from "./asks.js";
+import { AGREE_MOVE, asksOf, CORRECT_MOVE, draftsLeft, goMove, SEND_MOVE, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
 import { ASKS, alreadySent, CARD_IN_THREAD, FIND_INTENT, FINISH_ASK, HELD, STOPPED_SHORT, isDeferredHold, isWorking, itemOf, LANDING_UNSET, retold, shownPane, SIZE_TASK, type Ask, type Move, type WaitingItem } from "./move.js";
 
@@ -188,7 +188,7 @@ const NOUNS: Record<AskKind | "do", Count> = {
   question: noun("question", (item) => item.task!.decisions.filter((each) => each.status === "waiting" && each.command === null).length),
   answer: noun("question"),
   go: noun("Go"),
-  open: noun("PR draft", (item) => item.task!.pulls!.body.pulls.length),
+  open: noun("PR draft", (item) => draftsLeft(item.task!).length),
   post: noun("reply", (item) => Math.max(1, item.task!.replies!.body.replies.length)),
   send: noun("message"),
   plan: noun("plan"),
@@ -232,6 +232,9 @@ export const SIDEBAR_LINES: readonly { full: string | RegExp; line: string | ((m
   { full: "Open or send back the PR draft", line: "Open the PR draft" },
   { full: /^Open or send back (\d+) PR drafts$/, line: (match) => `Open ${match[1]} PR drafts` },
   { full: CORRECT_MOVE, line: "Correct the PR description" },
+  { full: /^Update the pull request, or .+$/, line: "Update the PR" },
+  { full: /^Update (\d+) pull requests, or .+$/, line: (match) => `Update ${match[1]} PRs` },
+  { full: /^Open (\d+) and update (\d+) pull requests?, or .+$/, line: (match) => `Open ${match[1]}, update ${count(Number(match[2]), "PR")}` },
   { full: "Post or send back the reply", line: "Post the reply" },
   { full: SEND_MOVE, line: "Send the message" },
   { full: /^Post or send back (\d+) replies$/, line: (match) => `Post ${match[1]} replies` },

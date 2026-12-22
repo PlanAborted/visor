@@ -42,9 +42,28 @@ const waitingQuestions = (task: Task, go: boolean) =>
   task.decisions.filter((decision) => decision.status === "waiting" && (decision.command !== null) === go);
 /** Whether a pull request is still open, as a draft or for review: not merged, not closed. */
 export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
-/** The drafts still to open: a draft leaves the pane once its pull request exists. */
-export function draftsLeft(task: Pick<Task, "pulls" | "opened">): KeptDraft[] {
-  return (task.pulls?.body.pulls ?? []).filter((draft) => !task.opened.some((pull) => pull.repo === draft.repo));
+type Drafted = Pick<Task, "pulls" | "opened">;
+const draftsOf = (task: Drafted): KeptDraft[] => task.pulls?.body.pulls ?? [];
+/** The drafts whose repo has no pull request yet: approving them opens one. */
+export const draftsToOpen = (task: Drafted): KeptDraft[] => draftsOf(task).filter((draft) => !task.opened.some((pull) => pull.repo === draft.repo));
+/** The pull requests still open whose repo has a newer draft the user did not approve yet: approving it writes the draft on them. */
+export function pullsToUpdate(task: Drafted): Pull[] {
+  if (!task.pulls || task.pulls.status === "approved") return [];
+  const { version } = task.pulls;
+  return task.opened.filter((pull) => isLive(pull) && pull.draftVersion !== version && draftsOf(task).some((draft) => draft.repo === pull.repo));
+}
+/** The drafts still to approve: a draft leaves the pane once a pull request holds it. */
+export function draftsLeft(task: Drafted): KeptDraft[] {
+  const left = new Set([...draftsToOpen(task), ...pullsToUpdate(task)].map((each) => each.repo));
+  return draftsOf(task).filter((draft) => left.has(draft.repo));
+}
+/** What approving the drafts does, as its press says it: it opens a pull request, writes a new draft on an open one, or both. */
+export function draftsPress(task: Drafted): string {
+  const opens = draftsToOpen(task).length;
+  const updates = pullsToUpdate(task).length;
+  if (opens > 0 && updates > 0) return `Open ${opens} and update ${count(updates, "pull request")}`;
+  const n = updates || opens;
+  return `${updates > 0 ? "Update" : "Open"} ${n === 1 ? "the pull request" : `${n} pull requests`}`;
 }
 
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
@@ -167,8 +186,10 @@ export const ASK_LIST: readonly AskEntry[] = [
     act: "decide",
     waits: (task) => {
       if (task.pulls?.status !== "waiting" || heldBy(task)) return null;
-      const count = task.pulls.body.pulls.length;
-      return count === 1 ? "Open or send back the PR draft" : `Open or send back ${count} PR drafts`;
+      const updates = pullsToUpdate(task).length;
+      if (updates > 0) return `${draftsPress(task)}, or send back the draft${draftsLeft(task).length === 1 ? "" : "s"}`;
+      const drafts = draftsToOpen(task).length || draftsOf(task).length;
+      return drafts === 1 ? "Open or send back the PR draft" : `Open or send back ${drafts} PR drafts`;
     },
   },
   {

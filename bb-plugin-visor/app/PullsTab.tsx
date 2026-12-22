@@ -1,6 +1,6 @@
 // The Land tab: each repo's pull request, as a draft to open and
-// then as one row to follow until it is merged. A draft leaves once its pull
-// request exists (PULLS_SECTIONS, DRAFT_SECTIONS). Opening and merging leave
+// then as one row to follow until it is merged. A draft leaves once a pull
+// request holds it (PULLS_SECTIONS, DRAFT_SECTIONS). Opening and merging leave
 // the laptop, so each takes a second press.
 import { useReplies } from "./RepliesTab";
 import { useContext, type ReactNode } from "react";
@@ -15,7 +15,7 @@ import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line,
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { heldBy } from "../read/held";
-import { draftsLeft, isLive, livePulls } from "../read/asks";
+import { draftsLeft, draftsPress, draftsToOpen, isLive, livePulls, pullsToUpdate } from "../read/asks";
 import { mergeRefusal } from "../read/merge";
 import { draftPullKey, pullKey } from "../read/workflow";
 import { Pane } from "./Pane";
@@ -244,11 +244,20 @@ function Draft({ draft, showRepo }: { draft: KeptDraft; showRepo: boolean }) {
   );
 }
 
-/** The press that opens the drafts, or sends them back with a note: a one-way act, so Open takes a second press. */
+/** What the press on the drafts commits to on GitHub, before its second press. */
+function draftsConfirm(task: Task, ticketMove: string): string {
+  const opens = draftsToOpen(task).length;
+  const updates = pullsToUpdate(task).length;
+  const write = `rites the new ${updates === 1 ? "draft's" : "drafts'"} title, body and reviewers on the open ${updates === 1 ? "pull request" : "pull requests"}`;
+  if (opens === 0 && updates > 0) return `W${write}, in your name. Press again to confirm.`;
+  const open = `Pushes ${opens === 1 ? "the branch" : "each branch"} to GitHub and opens ${opens === 1 ? "the pull request" : "the pull requests"} in your name.`;
+  return `${open}${updates > 0 ? ` W${write}.` : ""}${ticketMove} Press again to confirm.`;
+}
+
+/** The press that opens the drafts or writes them on their open pull requests, or sends them back with a note: a one-way act, so it takes a second press. */
 function OpenDecide({ threadId, task, artifact }: { threadId: string; task: Task; artifact: PullsArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
   const config = useConfig(threadId);
-  const left = draftsLeft(task).length;
   const ticketMove =
     task.keys.length > 0 && config?.openedStatus
       ? ` Then moves ${task.keys.join(", ")} to ${config.openedStatus}.`
@@ -256,15 +265,15 @@ function OpenDecide({ threadId, task, artifact }: { threadId: string; task: Task
   return (
     <DecideBar
       key={artifact.version}
-      approveLabel={left === 1 ? "Open the pull request" : `Open ${left} pull requests`}
-      confirm={`Pushes ${left === 1 ? "the branch" : "each branch"} to GitHub and opens ${left === 1 ? "the pull request" : "the pull requests"} in your name.${ticketMove} Press again to confirm.`}
+      approveLabel={draftsPress(task)}
+      confirm={draftsConfirm(task, ticketMove)}
       showIn={threadId}
       onDecide={(decision, note, showId) => rpc.call("pulls_decide", { threadId, version: artifact.version, decision, note, ...(showId ? { showId } : {}) })}
     />
   );
 }
 
-/** The open as a card of its own in On you: each draft as it goes out in the user's name, and the press. */
+/** The drafts as a card of their own in On you: each draft as it goes out in the user's name, and the press. */
 export function OpenCard({ threadId, task }: { threadId: string; task: Task }) {
   const drafts = draftsLeft(task);
   const showRepo = spansRepos([...task.opened.map((pull) => pull.repo), ...drafts.map((draft) => draft.repo)]);
@@ -279,8 +288,9 @@ export function OpenCard({ threadId, task }: { threadId: string; task: Task }) {
   );
 }
 
-/** The draft a pull request opened from, when the task still holds it. */
-const draftOf = (task: Task, pull: Pull): KeptDraft | null => task.pulls?.body.pulls.find((draft) => draft.repo === pull.repo) ?? null;
+/** The approved draft of a pull request, which its Update writes: a newer one the user did not approve yet has its own press. */
+const draftOf = (task: Task, pull: Pull): KeptDraft | null =>
+  task.pulls?.status === "approved" ? (task.pulls.body.pulls.find((draft) => draft.repo === pull.repo) ?? null) : null;
 
 /**
  * A merge as a card of its own in On you: the pull request it acts on, its state line and its press, as
@@ -307,7 +317,6 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   const refresh = useAct();
   const replies = useReplies(threadId, task.replies);
   const drafts = draftsLeft(task);
-  const left = drafts.length;
   // A closed task's session takes no decision: the drafts and replies stay to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = closed && (artifact?.status === "waiting" || task.replies?.status === "waiting");
@@ -317,7 +326,7 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   const openPulls = livePulls(task).length;
   const pullsAsk = pullsWaiting
     ? {
-        question: left === 1 ? "Open the pull request?" : `Open ${left} pull requests?`,
+        question: `${draftsPress(task)}?`,
         action: artifact ? <OpenDecide threadId={threadId} task={task} artifact={artifact} /> : null,
       }
     : null;

@@ -4,21 +4,21 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type Pull, type RpcInput, type Template } from "../../model/index.js";
 import { refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
-import { decidable } from "../../read/asks.js";
+import { decidable, draftsLeft, draftsToOpen, pullsToUpdate } from "../../read/asks.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
 import type { Live } from "./live.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { laterRefusal, undoneRefusal } from "../../read/withdraw.js";
 
-export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Live["refreshPulls"]) {
+export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, writeDraft }: Pick<Live, "refreshPulls" | "writeDraft">) {
   const { host, outward, tell, readTask, updateTask, requireTask, propose, remember, reposOf, loginFor, projectAt, ghFor, moveTickets, statusesToMoveTo } = deps;
 
-  /** The task's open pulls as they stand, with each pull in `opened` that they lack added at the end. */
-  const withOpened = (current: readonly Pull[], opened: readonly Pull[]): Pull[] => [
-    ...current,
-    ...opened.filter((pull) => !current.some((each) => each.url === pull.url)),
-  ];
+  /** The task's pulls as they stand, with this one added at the end, or its draft's version and difference recorded on it. */
+  const withPull = (current: readonly Pull[], pull: Pull): Pull[] =>
+    current.some((each) => each.url === pull.url)
+      ? current.map((each) => (each.url === pull.url ? { ...each, differs: pull.differs, draftVersion: pull.draftVersion } : each))
+      : [...current, pull];
 
   /**
    * The draft's reviewers with the folder's own from the projects setting, each once in any case,
@@ -134,16 +134,26 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Liv
         ]);
         return sentBack;
       }
-      // Open each one in turn, keeping what is already open, so a failure
-      // halfway is retried from where it stopped.
+      // Write each new draft on its open pull request, then open the others, recording each as it is done: a failure
+      // halfway leaves the drafts waiting, and the next press goes on from where it stopped. The opens come last, so
+      // a press that goes on after one still knows it opens, and moves the tickets.
       const { hostId, repos } = await reposOf(threadId, task);
-      let opened = task.opened;
+      const toOpen = draftsToOpen(task).map((draft) => draft.repo);
+      const toUpdate = pullsToUpdate(task);
+      const updated = toUpdate.map((pull) => pull.repo);
+      const onlyUpdates = toOpen.length === 0 && updated.length > 0;
       const found: string[] = [];
-      for (const draft of pulls.body.pulls) {
-        if (opened.some((pull) => pull.repo === draft.repo)) continue;
+      const record = (pull: Pull) => updateTask(threadId, (latest) => ({ ...latest, opened: withPull(latest.opened, pull) }));
+      const left = draftsLeft(task);
+      for (const draft of [...left.filter((each) => updated.includes(each.repo)), ...left.filter((each) => !updated.includes(each.repo))]) {
+        const open = toUpdate.find((pull) => pull.repo === draft.repo);
         const repo = repos.find((each) => each.name === draft.repo);
         if (!repo) throw new Error(`${draft.repo} is not a repo of this task`);
         if (draft.body === "") throw new Error(`The ${draft.repo} draft was made before bodies followed the repo's template: send it back to draft again`);
+        if (open) {
+          await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
+          continue;
+        }
         const { url, number, adopted, differs } = await outward("openPull", threadId, async () => host.call(
           "openPull",
           {
@@ -157,16 +167,13 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Liv
           },
           { hostId, timeoutMs: 120_000 },
         ));
-        opened = [
-          ...opened,
-          { repo: draft.repo, url, number, state: "open", checks: "none", review: "none", comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, mergeCommit: null, head: null, readAt: null },
-        ];
+        await record({
+          repo: draft.repo, url, number, state: "open", checks: "none", review: "none", comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, draftVersion: version, mergeCommit: null, head: null, readAt: null,
+        });
         if (adopted) found.push(draft.repo);
-        await updateTask(threadId, (latest) => ({ ...latest, opened: withOpened(latest.opened, opened) }));
       }
       const written = await updateTask(threadId, (latest) => ({
         ...latest,
-        opened: withOpened(latest.opened, opened),
         pulls: { ...pulls, status: "approved", note },
       }));
       await remember(threadId, task, [
@@ -174,19 +181,26 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Liv
           item: itemKey("pulls", version),
           kind: "pulls",
           question: `Pull request drafts v${version}: ${pulls.body.pulls.map((draft) => draft.title).join("; ")}`,
-          choice: "Opened",
+          choice: onlyUpdates ? "Updated" : "Opened",
           recommended: true,
           note,
           reversible: false,
         },
       ]);
+      // A press that only updates names the pull requests it wrote on; one that opens names them all.
+      const opened = written.opened.filter((pull) => !onlyUpdates || updated.includes(pull.repo));
       const differing = opened.filter((pull) => pull.differs);
+      const done = onlyUpdates
+        ? `The new draft is written on the pull request${updated.length === 1 ? "" : "s"}:`
+        : opened.length === 1 ? "The pull request is open:" : "The pull requests are open:";
       await tell(threadId, [
-        opened.length === 1 ? "The pull request is open:" : "The pull requests are open:",
-        ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : ""}`),
+        done,
+        ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
         differing.length > 0 ? "Wait for the user's press on the difference." : "Nothing more to do until reviews or checks come back.",
       ]);
+      // A new draft on an open pull request moves no ticket: its first open did, and a review may have moved it on since.
+      if (onlyUpdates) return refreshPulls(threadId, written).catch(() => written);
       // The pull requests are open: nothing about the tickets fails that act.
       const moved = await statusesToMoveTo(threadId).then((statuses) => moveTickets(threadId, written, statuses.opened)).catch((cause) => {
         bb.log.warn(`tickets not moved: ${String(cause)}`);

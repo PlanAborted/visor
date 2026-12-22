@@ -1,17 +1,22 @@
 // The chief's visor_chief_relay: a decision the user gave in words, carried out on the task.
 import { z } from "zod";
 import { messageOf, refuse } from "../../../kernel/index.js";
-import { CHIEF_APPROVE_TAKES_NO_NOTE } from "../../../read/asks.js";
+import { CHIEF_APPROVE_TAKES_NO_NOTE, draftsLeft, draftsPress, draftsToOpen, pullsToUpdate } from "../../../read/asks.js";
 import { heldRefusal } from "../../../read/held.js";
 import { landingStopped } from "../../../read/move.js";
+import type { Task } from "../../../model/index.js";
 import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
-/** The user's words ask to open a pull request: they name opening and a pull request, as "open the PR" or "open the pull requests" does. */
+/** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
+const UPDATES = /\bupdate\b/i;
 const PULL_REQUEST = /\b(prs?|pull requests?)\b/i;
-/** Words that hold the open back: "don't open the PR yet", "do not open it", "wait before you open". */
+/** Words that hold the act back: "don't open the PR yet", "do not open it", "wait before you open". */
 const HELD_BACK = /\b(don'?t|do not|not|never|no|wait|hold)\b/i;
-export const asksToOpen = (quote: string): boolean => OPENS.test(quote) && PULL_REQUEST.test(quote) && !HELD_BACK.test(quote.replace(/[‘’]/g, "'"));
+const asksTo = (act: RegExp, quote: string): boolean => act.test(quote) && PULL_REQUEST.test(quote) && !HELD_BACK.test(quote.replace(/[‘’]/g, "'"));
+/** The user's words ask for what approving the drafts does: "open the PR" opens, "update the pull request" writes a new draft on an open one, and drafts that do both need both words. */
+export const asksForDrafts = (quote: string, task: Task): boolean =>
+  (draftsToOpen(task).length === 0 || asksTo(OPENS, quote)) && (pullsToUpdate(task).length === 0 || asksTo(UPDATES, quote)) && draftsLeft(task).length > 0;
 
 export function registerRelay(kit: ChiefToolKit): void {
   const { deps, store, notChief, saidByUser } = kit;
@@ -20,7 +25,7 @@ export function registerRelay(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_relay",
     description:
-      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; send-back for pull request drafts, replies and a drafted message. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
+      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; a new draft of a pull request already open takes words that ask to update it (\"update the PR\"), and drafts that do both take both words; send-back for pull request drafts, replies and a drafted message. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
     presentation: { label: { pending: "Relaying the user's decision", completed: "Relayed the user's decision" } },
     parameters: z.object({
       task: z.string().min(1),
@@ -60,12 +65,14 @@ export function registerRelay(kit: ChiefToolKit): void {
             if (decision === "send-back" && !note) throw new Error("To send it back, note says what to change, in the user's words.");
             if (item.kind === "plan") await deps.handlers.plan_decide({ threadId: id, version: item.version, decision, choices, note });
             else if (item.kind === "built") await deps.handlers.built_decide({ threadId: id, version: item.version, decision, note });
-            else if (decision === "approve" && item.kind === "pulls" && asksToOpen(quote)) {
+            else if (decision === "approve" && item.kind === "pulls" && asksForDrafts(quote, task)) {
               await deps.handlers.pulls_decide({ threadId: id, version: item.version, decision, note: null });
             } else if (decision === "approve") {
               throw new Error(
                 item.kind === "pulls"
-                  ? "Their words do not ask to open the pull request: opening it waits for their words that say so (open the PR), or their Open press in the Land tab."
+                  ? pullsToUpdate(task).length > 0
+                    ? `Their words do not ask for all this press does (${draftsPress(task)}): it waits for their words that say so, or their press in the Land tab.`
+                    : "Their words do not ask to open the pull request: opening it waits for their words that say so (open the PR), or their Open press in the Land tab."
                   : item.kind === "outgoing"
                     ? "Sending a message is the user's own press, in the task's Messages tab or On you. You cannot relay it."
                     : "Posting replies is the user's own press in the Land tab. You cannot relay it.",

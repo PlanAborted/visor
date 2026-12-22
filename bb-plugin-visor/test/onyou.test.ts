@@ -8,6 +8,7 @@ import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { CORRECT_MOVE } from "../read/asks.js";
 import { alreadySent, ASKS, HELD, homeOf, itemOf, LANDING_UNSET, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { stageShownOf } from "../read/stage.js";
+import { draftsPress } from "../read/asks.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, sidebarLineOf, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
 import { isAside, sidebarGroupsOf } from "../read/sidebar.js";
 import plugin from "../server.js";
@@ -261,6 +262,9 @@ test("the sidebar says each long move of the user's as a verb and its object, an
     [HELD, "Resume the task"],
     ["Accept and land, or send back what was built", "Accept and land the work"],
     ["Open or send back 3 PR drafts", "Open 3 PR drafts"],
+    ["Update the pull request, or send back the draft", "Update the PR"],
+    ["Update 2 pull requests, or send back the drafts", "Update 2 PRs"],
+    ["Open 1 and update 2 pull requests, or send back the drafts", "Open 1, update 2 PRs"],
     ["Post or send back 2 replies", "Post 2 replies"],
     [CORRECT_MOVE, "Correct the PR description"],
     ["Fix the checks on staff-app", "Fix the checks"],
@@ -271,6 +275,22 @@ test("the sidebar says each long move of the user's as a verb and its object, an
     ["Do your step 6", "Do your step 6"],
   ];
   assert.deepEqual(lines.map(([full]) => sidebarLineOf(full)), lines.map(([, line]) => line));
+});
+
+test("the drafts' ask and its press say what they do: open, update with a new draft, or both", () => {
+  const draft = (repo: string) => ({ repo, title: "feat: export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" } });
+  const pull = (repo: string, state = "open") => ({ repo, url: `https://github.com/me/${repo}/pull/1`, number: 1, state, checks: "running", draftVersion: 1 });
+  const task = (repos: string[], opened: object[]) => taskSchema.parse({ landing: "pull-request", opened, pulls: { kind: "pulls", version: 2, status: "waiting", body: { pulls: repos.map(draft) } } });
+  const cases: [Task, string, string, string][] = [
+    [task(["api"], []), "Open the pull request", "Open or send back the PR draft", "Open the PR draft"],
+    [task(["api"], [pull("api")]), "Update the pull request", "Update the pull request, or send back the draft", "Update the PR"],
+    [task(["api", "web"], [pull("api"), pull("web")]), "Update 2 pull requests", "Update 2 pull requests, or send back the drafts", "Update 2 PRs"],
+    [task(["api", "web"], [pull("api")]), "Open 1 and update 1 pull request", "Open 1 and update 1 pull request, or send back the drafts", "Open 1, update 1 PR"],
+  ];
+  for (const [each, press, ask, line] of cases) {
+    const [item] = queueOf([row("thr_t", each)], chief);
+    assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, sidebarLineOf(item?.move.text ?? "")], [press, "open", ask, line]);
+  }
 });
 
 test("a task that waits on anyone else, a thread or the checks is not in On you", () => {

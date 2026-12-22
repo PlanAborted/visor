@@ -407,15 +407,20 @@ test("a draft leaves the Land tab once its pull request is open, and what the dr
   const waiting = pulls([draft("api"), draft("web")]);
   assert.deepEqual([ids(sectionsOf(PULLS_SECTIONS, waiting).open), ids(sectionsOf(PULLS_SECTIONS, waiting).fold)], [["drafts"], ["changes"]]);
   assert.equal(sectionsOf(PULLS_SECTIONS, waiting).fold[0]?.label, "What it changes");
-  const one = pulls([draft("api"), draft("web")], { opened: [pull("api")] });
+  const one = pulls([draft("api"), draft("web")], { opened: [{ ...pull("api"), draftVersion: 1 }] });
   assert.deepEqual([ids(sectionsOf(PULLS_SECTIONS, one).open), draftsLeft(one).map((each) => each.repo)], [["opened", "drafts"], ["web"]]);
-  const both = pulls([draft("api"), draft("web")], { opened: [pull("api"), pull("web")] });
+  const both = pulls([draft("api"), draft("web")], { opened: [{ ...pull("api"), draftVersion: 1 }, { ...pull("web"), draftVersion: 1 }] });
   assert.deepEqual([ids(sectionsOf(PULLS_SECTIONS, both).open), ids(sectionsOf(PULLS_SECTIONS, both).fold)], [["opened"], []]);
+});
+
+test("a new draft of an open pull request shows in the Land tab until the user approves it, and one of a merged pull request never does", () => {
+  const second = (status: string, state = "open") => pulls([draft("api")], { opened: [{ ...pull("api"), state, draftVersion: 1 }], pulls: { kind: "pulls", version: 2, status, body: { pulls: [draft("api")] } } });
+  assert.deepEqual([second("waiting"), second("sent-back"), second("approved"), second("waiting", "merged")].map((task) => draftsLeft(task).length), [1, 1, 0, 0]);
 });
 
 test("the replies to a review show under the pull requests they answer", () => {
   const reply = { thread: "t1", where: "src/export.ts:12", comment: "Why a stream?", reply: "A month can hold many rows." };
-  const task = pulls([draft("api")], { opened: [pull("api")], replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "api", replies: [reply] } } });
+  const task = pulls([draft("api")], { opened: [{ ...pull("api"), draftVersion: 1 }], replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "api", replies: [reply] } } });
   const shown = sectionsOf(PULLS_SECTIONS, task);
   assert.deepEqual(ids(shown.open), ["opened", "replies"]);
   assert.equal(shown.open[1]?.label, "Replies to the review on api");

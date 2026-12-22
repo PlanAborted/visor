@@ -96,7 +96,7 @@ async function pluginWith(
         timeline: async () => ({ rows: timeline, timelinePage: { olderCursor: null } }),
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/work/shop" }) },
-      projects: { list: async () => [] },
+      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: "/work/shop" }] }] },
     } as never,
   } as never);
   await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ title: "Rename the price", ...task }));
@@ -366,6 +366,83 @@ test("an Open over a pull request already on the branch records it with how it d
   assert.equal((await taskNow()).opened[0]?.differs, null, "a pull request that matches its draft after the update shows no difference");
   await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false }), /matches its draft/);
   assert.equal(called("updatePull").length, 1);
+});
+
+/** The second version of the shop's draft, which waits while the pull request opened from the first one is open. */
+const SECOND = { ...DRAFT, title: "feat: rename the price and the total", body: "## Why\nBuyers read two old names." };
+const secondOf = (...drafts: object[]) => ({ kind: "pulls", version: 2, status: "waiting", body: { pulls: drafts }, note: null });
+
+test("approving a new draft of an open pull request writes it there, records how it still differs, and moves no ticket", async (t) => {
+  const { harness, called, taskNow, sent } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, number: 1, draftVersion: 1, differs: DIFFERS }] }, { number: 1 }, [VOICED], {
+    updatePull: () => ({ differs: { title: null, body: null, reviewers: ["bo"], refused: "No such user." } }),
+  });
+  await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  const [update] = called("updatePull");
+  assert.deepEqual([update?.input.url, update?.input.title, update?.input.body, update?.input.reviewers], [PULL.url, SECOND.title, SECOND.body, ["ana", "bo"]]);
+  const task = await taskNow();
+  assert.deepEqual([task.pulls?.status, task.opened.length, task.opened[0]?.draftVersion, task.opened[0]?.differs?.reviewers], ["approved", 1, 2, ["bo"]]);
+  assert.match(sent.join("\n"), /The new draft is written on the pull request:\n- shop: /);
+  assert.match(sent.join("\n"), /asking the reviewers failed: No such user\./);
+  const records = JSON.parse((await harness.runCli(["records"])).stdout) as { choice: string }[];
+  assert.deepEqual(records.map((each) => each.choice), ["Updated"]);
+});
+
+test("a new draft GitHub did not take stays waiting with the reason, and the next press writes it", async (t) => {
+  let down = true;
+  const { harness, called, taskNow, sent } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1 }] }, {}, [VOICED], {
+    updatePull: () => {
+      if (down) throw new Error("GitHub is down");
+      return { differs: null };
+    },
+  });
+  const press = () => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  await assert.rejects(press(), /GitHub is down/);
+  assert.deepEqual([(await taskNow()).pulls?.status, (await taskNow()).opened[0]?.draftVersion, sent.length], ["waiting", 1, 0]);
+  down = false;
+  await press();
+  assert.deepEqual([(await taskNow()).pulls?.status, (await taskNow()).opened[0]?.draftVersion, called("updatePull").length], ["approved", 2, 2]);
+});
+
+test("a press that goes on after a failure writes no draft twice, and leaves a merged pull request alone", async (t) => {
+  const api = { ...PULL, repo: "api", url: "https://github.com/me/api/pull/2", draftVersion: 1, state: "merged" };
+  const { harness, called, taskNow } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND, { ...SECOND, repo: "api" }), opened: [{ ...PULL, draftVersion: 2 }, api] }, {});
+  await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  assert.deepEqual([called("updatePull").length, called("openPull").length, (await taskNow()).pulls?.status], [0, 0, "approved"]);
+});
+
+test("an update that fails opens nothing, so the press after it opens the rest and moves the ticket, which an update alone never does", async (t) => {
+  const settings = { projects: JSON.stringify({ "/work/shop": { landing: "pull-request", tracker: { kind: "jira", command: "acli" } } }), ticketStatuses: JSON.stringify({ opened: "In Review", merged: "MERGED" }) };
+  const ticket = { key: "SHOP-1", summary: "Rename it", status: "In Progress", text: "", url: null };
+  const api = { ...SECOND, repo: "api" };
+  let down = true;
+  const on = (drafts: object[]) =>
+    pluginWith(t, { landing: "pull-request", keys: ["SHOP-1"], tickets: [ticket], repos: [{ name: "api", path: "/work/api", base: "main" }], pulls: secondOf(...drafts), opened: [{ ...PULL, draftVersion: 1 }] }, {}, [VOICED], {
+      openPull: () => ({ url: "https://github.com/me/api/pull/2", number: 2, adopted: false, differs: null }),
+      updatePull: () => {
+        if (down) throw new Error("GitHub is down");
+        return { differs: null };
+      },
+      ticketRead: () => ({ summary: ticket.summary, status: ticket.status, url: null, text: "", urls: [], links: [] }),
+      ticketMove: () => ({ moved: true }),
+    }, settings);
+  const both = await on([api, SECOND]);
+  const press = (harness: typeof both.harness) => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  await assert.rejects(press(both.harness), /GitHub is down/);
+  assert.equal(both.called("openPull").length, 0);
+  down = false;
+  await press(both.harness);
+  assert.deepEqual([both.called("openPull").length, both.called("updatePull").length, both.called("ticketMove").map((call) => call.input.status)], [1, 2, ["In Review"]]);
+  assert.match(both.sent.join("\n"), /The pull requests are open:\n- shop: \S+ \(already open: the new draft is written on it\)\n- api: /);
+  assert.deepEqual((await both.taskNow()).opened.map((pull) => [pull.repo, pull.draftVersion]), [["shop", 2], ["api", 2]]);
+  const alone = await on([SECOND]);
+  await press(alone.harness);
+  assert.deepEqual([alone.called("updatePull").length, alone.called("ticketMove").length], [1, 0]);
+});
+
+test("a new draft the user did not approve is never written by the Update of an older difference", async (t) => {
+  const { harness, called } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1, differs: DIFFERS }] }, {}, [VOICED], { updatePull: () => ({ differs: null }) });
+  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false }), /only a draft you approved is written/);
+  assert.equal(called("updatePull").length, 0);
 });
 
 test("Keep it as it is clears the difference and writes nothing on GitHub", async (t) => {
