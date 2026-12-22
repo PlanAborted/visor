@@ -82,6 +82,12 @@ test("a finished Build says how many steps wait after the landing, which Land li
   assert.equal(stage("x-built-go", "Build").about, "1 of 2 steps done.");
 });
 
+test("the Intent row says no intent once its stage is over: the head of the list says it", () => {
+  assert.ok(seedTask("built").intent);
+  const row = stage("built", "Intent");
+  assert.deepEqual([row.state, row.about], ["done", undefined]);
+});
+
 test("a step that waits on another task names it by the wait's name, never its thread id", () => {
   const task = taskSchema.parse({ steps: [{ title: "Land", owner: "claude", state: "waiting", note: "the fix lands", waitsOn: "thr_fix", waitsOnName: "SHOP-12" }] });
   const step = flat(workflowOf(task, { working: false, pending: false }, NOW)).find((row) => row.title === "Land")!;

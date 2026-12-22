@@ -144,7 +144,7 @@ test("with a step left, a question waiting, work left in its worktree, its sessi
 test("under Automatic the chief starts a task with no quote in the setup's project, and nowhere else", async (t) => {
   const { harness, started } = await landedTask(t, { automatic: true });
   const start = (project: string) =>
-    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project, title: "Start a task", ask: "Fix the quote check: it misses older pages", kind: "change" }, { threadId: CHIEF });
+    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project, title: "Start a task", summary: "The work you asked for is done.", ask: "Fix the quote check: it misses older pages", kind: "change" }, { threadId: CHIEF });
   const fixed = await start("visor");
   assert.equal(typeof fixed, "string", JSON.stringify(fixed));
   assert.match(String(fixed), /fault in the setup, under the user's Automatic switch/);
@@ -152,7 +152,7 @@ test("under Automatic the chief starts a task with no quote in the setup's proje
   const again = await start("visor");
   assert.match(JSON.stringify(again), /You started .*thr_new1.* on no quote of the user's, and it is still open: steer it with visor_chief_tell/);
   // A start on the user's quote is not held by it.
-  const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
+  const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", summary: "The work you asked for is done.", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
   assert.equal(typeof quoted, "string", JSON.stringify(quoted));
   const elsewhere = await start("pro");
   assert.notEqual(typeof elsewhere, "string");
@@ -167,9 +167,9 @@ test("a task in the setup starts only while its main holds what origin's main ho
   ] as const) {
     const { harness, started } = await landedTask(t, { automatic: true, originAhead: behind });
     // Both the chief's own start and one on the user's quote are refused.
-    const own = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+    const own = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", summary: "The work you asked for is done.", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
     assert.match(JSON.stringify(own), refusal);
-    const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
+    const quoted = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", summary: "The work you asked for is done.", ask: "Close the landed tasks", kind: "change", quote: CLOSE_THEM }, { threadId: CHIEF });
     assert.match(JSON.stringify(quoted), refusal);
     assert.deepEqual(started, []);
     await harness.dispose();
@@ -178,14 +178,14 @@ test("a task in the setup starts only while its main holds what origin's main ho
 
 test("a setup folder the host cannot read is not the setup: the start with no quote is refused", async (t) => {
   const { harness, started } = await landedTask(t, { automatic: true, unreadable: true });
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", summary: "The work you asked for is done.", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.match(JSON.stringify(result), /not the setup/);
   assert.deepEqual(started, []);
 });
 
 test("with Automatic Off, the chief starts nothing without the user's quote", async (t) => {
   const { harness, started } = await landedTask(t);
-  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
+  const result = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "visor", title: "Start a task", summary: "The work you asked for is done.", ask: "Fix the quote check", kind: "change" }, { threadId: CHIEF });
   assert.notEqual(typeof result, "string");
   assert.match(JSON.stringify(result), /Automatic switch is Off/);
   assert.deepEqual(started, []);

@@ -84,14 +84,14 @@ async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain
 
 test("the chief starts no task in a frozen repo, and names its live folder", async (t) => {
   const { harness, spawned } = await host(t, JSON.stringify({ [NOTES]: { frozen: "/live/notes" } }));
-  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.match(JSON.stringify(started), /\/code\/notes is frozen: its work moved to \/live\/notes/);
   assert.deepEqual(spawned, [], "no thread starts");
 });
 
 test("the chief starts an answer task in a folder with no git in that folder, and the task is an answer task from its first moment", async (t) => {
   const { harness, spawned, show } = await host(t);
-  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF });
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF });
   assert.match(String(started), /Started an answer task on thread thr_new1/);
   assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "unmanaged", path: NOTES } });
   assert.equal((await show("thr_new1")).kind, "answer");
@@ -100,7 +100,7 @@ test("the chief starts an answer task in a folder with no git in that folder, an
 for (const kind of ["answer", "mechanic"]) {
   test(`the chief starts ${kind === "answer" ? "an" : "a"} ${kind} task in a git project on a worktree of the default branch, never on the checkout's branch`, async (t) => {
     const { harness, spawned } = await host(t, "{}", "repo");
-    await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
+    await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
     // bb shows a thread the pull request of its environment's branch: a fresh worktree has none, and holds origin's default branch.
     assert.deepEqual(spawned[0]?.environment, { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
   });
@@ -109,7 +109,7 @@ for (const kind of ["answer", "mechanic"]) {
 test("the chief starts no answer task when it cannot read whether the folder is a git repo", async (t) => {
   const { harness, spawned } = await host(t, "{}", "unread");
   await assert.rejects(
-    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF }),
+    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF }),
     /The host is not connected/,
   );
   assert.deepEqual(spawned, [], "no thread starts in the checkout");
@@ -117,7 +117,7 @@ test("the chief starts no answer task when it cannot read whether the folder is 
 
 test("a change task in a git project starts on the project's default, a worktree of its own checkout", async (t) => {
   const { harness, spawned, show } = await host(t, "{}", "repo");
-  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.match(String(started), /Started a change task/);
   // bb cuts it from the checkout, so local commits not yet on origin, or a repo with no origin, still build.
   assert.deepEqual(spawned[0]?.environment, { type: "project-default" });
@@ -128,7 +128,7 @@ test("a change task in a git project starts on the project's default, a worktree
 
 test("a change task in a folder with no git is refused, naming the projects of the repos inside it", async (t) => {
   const { harness, spawned } = await host(t);
-  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
+  const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF });
   assert.match(JSON.stringify(started), /The bb project notes is at \/code\/notes, which is not a git repo: a change task there can write no file\. Start it in the bb project of the repo it changes: site\./);
   assert.deepEqual(spawned, [], "no thread starts");
 });
@@ -136,7 +136,7 @@ test("a change task in a folder with no git is refused, naming the projects of t
 for (const kind of ["change", "answer", "mechanic"]) {
   test(`${kind === "answer" ? "an" : "a"} ${kind} task in a project whose folder does not exist is refused`, async (t) => {
     const { harness, spawned } = await host(t, "{}", "missing");
-    const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
+    const started = await harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind, quote: ASK }, { threadId: CHIEF });
     assert.match(JSON.stringify(started), /The bb project notes is at \/code\/notes, which does not exist: no task can start there/);
     assert.deepEqual(spawned, [], "no thread starts");
   });
@@ -145,7 +145,7 @@ for (const kind of ["change", "answer", "mechanic"]) {
 test("a start that names no kind is refused, so a chief whose tool list predates the kind cannot misfile an answer task", async (t) => {
   const { harness, spawned } = await host(t);
   await assert.rejects(
-    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: "QA SHOP-2934 on staging", quote: ASK }, { threadId: CHIEF }),
+    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: "QA SHOP-2934 on staging", quote: ASK }, { threadId: CHIEF }),
     /kind: Name the task.s kind, judged from the ask: mechanic when the ask names every act/,
   );
   assert.deepEqual(spawned, [], "no thread starts");
@@ -153,7 +153,7 @@ test("a start that names no kind is refused, so a chief whose tool list predates
 
 test("visor_begin keeps the kind the chief gave, and refuses another, pointing an answer task to visor_switch", async (t) => {
   const { harness, show } = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "answer", quote: ASK }, { threadId: CHIEF });
   const kept = await harness.callAgentTool("visor_begin", { title: "Self-evaluation draft" }, { threadId: "thr_new1" });
   assert.match(String(kept), /Named, as an answer task/);
   assert.equal((await show("thr_new1")).kind, "answer");

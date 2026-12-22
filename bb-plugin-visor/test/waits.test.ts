@@ -293,7 +293,7 @@ test("a wait the chief ties with unblocks names the new task by the chief's titl
   await bb.storage.kv.set("index", [STUCK]);
   await bb.storage.kv.set(`task:${STUCK}`, taskSchema.parse({ keys: ["SHOP-3275"], steps: [{ title: "Open the PR", owner: "claude", state: "done", proof: "ran" }] }));
   await plugin(bb);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Fix the fault", ask: ASK, kind: "change", quote: ASK, unblocks: [STUCK] }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "setup", title: "Fix the fault", summary: "The work you asked for is done.", ask: ASK, kind: "change", quote: ASK, unblocks: [STUCK] }, { threadId: CHIEF });
   const stuckMove = async () => moveOf((await harness.callRpc("task_get", { threadId: STUCK } as never)) as Task, { working: false, pending: false }).text;
   // The new task has the title the chief gave it at its start, until its session names it.
   assert.equal(await stuckMove(), "Waits on Fix the fault");

@@ -1,6 +1,33 @@
-// What the task page says the chief started a task on: the user's own words, or, for a fault the chief found under
-// Automatic, that the chief started it and its ask. A long text folds to its first lines, with a press to read it all.
+// What a task's list says of the task itself: at its head, what the task does (headOf); and what it was started on, the
+// record of the ask (askedOf). The chief's summary, which heads a task until its intent is in force, states its limit here.
 import type { Asked, Task } from "../model/index.js";
+import { interviewRuns } from "./interview.js";
+import { sentencesIn } from "./plain.js";
+
+/** The longest summary, in characters: four lines of about 60 on a phone (390 wide), so the stages stay in view. */
+export const SUMMARY_MAX = 240;
+/** The most sentences of a summary: the user asked for one or two (2026-12-22). */
+export const SUMMARY_SENTENCES = 2;
+/** What the summary's description states, so the chief knows the limit before a refusal names it. */
+export const SUMMARY_RULE = `One or two plain sentences, at most ${SUMMARY_MAX} characters in all.`;
+
+/** Why a summary is refused, or null when it fits. */
+export function summaryProblem(text: string): string | null {
+  const sentences = sentencesIn(text);
+  const over = [...(sentences > SUMMARY_SENTENCES ? [`${sentences} sentences`] : []), ...(text.length > SUMMARY_MAX ? [`${text.length} characters`] : [])];
+  return over.length > 0 ? `summary holds ${over.join(" and ")}. ${SUMMARY_RULE} Put the rest in ask.` : null;
+}
+
+/**
+ * What the task does, in a sentence or two, or null while nothing says it. The intent in force comes first, as it
+ * follows each change the user agrees; while the user is asked for the intent, an older one is out of force and the
+ * summary stands. A task with neither, such as one the user started, says what its brief builds. The user's words and
+ * the chief's ask never head a task: the words are often a fragment, and the ask is written for the session.
+ */
+export function headOf(task: Pick<Task, "intent" | "interview" | "plan" | "asked" | "brief">): string | null {
+  const intent = interviewRuns(task.interview) ? null : (task.intent ?? (task.plan?.status === "approved" ? task.plan.body.intent : null));
+  return intent ?? task.asked?.summary ?? task.brief?.build ?? null;
+}
 
 /** The lines a folded text shows: enough for a sentence or two, so the steps stay in view on a phone. */
 export const FOLD_LINES = 4;

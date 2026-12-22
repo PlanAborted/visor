@@ -2,6 +2,7 @@
 // the task record that stores it, takes a 100-word value whole. A word count, a one-sentence rule or a character cap
 // costs the session a refusal and a retry; the tools' descriptions ask for short writing, as guidance. Only an
 // identifier keeps a bound or a format: an id, a ticket key, a path, a web address, a repo name, a pull request's title.
+// One text keeps a limit, on the user's word (2026-12-22): the summary that heads a task, a sentence or two.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { z } from "zod";
@@ -45,6 +46,9 @@ const IDENTIFIERS = new Set([
   "visor_chief_slack_route.message",
   "visor_propose_message.person",
 ]);
+
+/** The one text field with a limit: the head of a task's page, stated in its description (read/asked.ts, SUMMARY_RULE). */
+const LIMITED = "visor_chief_start.summary";
 
 /** A stored field named as an identifier: an id, a repo, a web address, a file path. */
 const ID_NAMES = /\.(id|repo|url|path|files\[\])$/;
@@ -115,13 +119,14 @@ async function registered(t: TestContext): Promise<{ name: string; parameters: z
   return tools;
 }
 
-test("every text field of every tool takes 100 words whole, but the identifiers", async (t) => {
+test("every text field of every tool takes 100 words whole, but the identifiers and the summary", async (t) => {
   const tools = await registered(t);
   assert.ok(tools.some((tool) => tool.name === "visor_intent") && tools.some((tool) => tool.name === "visor_chief_decide"));
   const found = new Map<string, boolean>();
   for (const tool of tools) textFields(tool.parameters, tool.name, found);
-  const refused = [...found].filter(([path, took]) => !took && !IDENTIFIERS.has(path)).map(([path]) => path);
+  const refused = [...found].filter(([path, took]) => !took && !IDENTIFIERS.has(path) && path !== LIMITED).map(([path]) => path);
   assert.deepEqual(refused, [], "These fields refuse or cut a 100-word value");
+  assert.equal(found.get(LIMITED), false);
   // The fields that refused a session on 2026-11-29 are among those checked.
   for (const path of ["visor_brief.problem", "visor_brief.build", "visor_intent.branches[].plain", "visor_intent.branches[].why", "visor_intent.branches[].changes[].answer", "visor_intent.branches[].changes[].effect", "visor_intent.branches[].take", "visor_intent.branches[].title", "visor_intent.understanding.purpose", "visor_intent.understanding.done[]", "visor_propose_plan.steps[].title", "visor_chief_decide.reason", "visor_chief_bring.guess", "visor_chief_carry_over.notes[].note", "visor_chief_goal.purpose"]) {
     assert.equal(found.get(path), true, path);

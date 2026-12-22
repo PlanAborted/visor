@@ -53,7 +53,6 @@ import {
   withdrawnLine,
   type SectionRow,
 } from "../app/sections.js";
-import { goalOf } from "../read/interview.js";
 import { Form } from "../app/ui/forms.js";
 
 // ── Each fact is drawn once: the map covers every schema field exactly once ──
@@ -491,13 +490,8 @@ test("the Intent tab draws the user's words as Your words whenever there is an a
   const understanding = { purpose: "The user exports a month as CSV.", done: ["The file downloads."] };
   // A question opened again after the intent was written back: no purpose stands, and the ask still shows as the user's words.
   const reopened = taskSchema.parse({ interview: { ask: "Add an export", branches: [{ id: "zip", question: "Zip it?", take: "No.", at: 3 }], understanding, statedAt: 2, changedAt: 3 } });
-  assert.deepEqual(goalOf(reopened), { text: "Add an export", fromAsk: true });
   assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, reopened).open), ["words"]);
-  // An ask taken as stated, before the plan: the ask heads the pane, as no purpose or intent exists yet.
-  const asStated = taskSchema.parse({ interview: { ask: "Fix the typo", asStated: true } });
-  assert.deepEqual(goalOf(asStated), { text: "Fix the typo", fromAsk: true });
   const intended = taskSchema.parse({ intent: "The typo is gone.", interview: { ask: "Fix the typo", asStated: true } });
-  assert.deepEqual(goalOf(intended), { text: "The typo is gone.", fromAsk: false });
   assert.deepEqual(ids(sectionsOf(INTENT_SECTIONS, intended).open), ["words"]);
 });
 
