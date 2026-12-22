@@ -39,6 +39,9 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    - The chief starts a task on your quoted ask, with its kind, and refuses a start with no kind
      (`domains/chief/tools/start.ts#visor_chief_start`, `#KIND_NEEDED`). Your own `/run-task` names the task with `visor_begin`,
      and the plugin puts a thread with no parent under the chief (`domains/tasks/index.ts#visor_begin`).
+   - The task's list opens on what the task does, in a sentence or two (`read/asked.ts#headOf`): the intent in force, else
+     the summary the chief must write as it starts the task (`read/asked.ts#summaryProblem` holds its limit), else what the
+     brief builds. Your words and the chief's ask stay in one fold at the list's foot (`app/AskedFold.tsx#AskedFold`).
    - The chief can flag a change task quick when its ask names the exact change in your own projects: it
      starts at the quick tier, with no grounding or brief (`read/brief.ts#briefRefusal`), and `visor_chief_start`
      refuses the flag in a work folder (`domains/chief/tools/start.ts#visor_chief_start`).

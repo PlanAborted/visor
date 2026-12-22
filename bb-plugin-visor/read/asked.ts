@@ -1,6 +1,6 @@
 // What a task's list says of the task itself: at its head, what the task does (headOf); and what it was started on, the
-// record of the ask (askedOf). The chief's summary, which heads a task until its intent is in force, states its limit here.
-import type { Asked, Task } from "../model/index.js";
+// record of the ask (recordOf). The chief's summary, which heads a task until its intent is in force, states its limit here.
+import type { Task } from "../model/index.js";
 import { interviewRuns } from "./interview.js";
 import { sentencesIn } from "./plain.js";
 
@@ -29,41 +29,22 @@ export function headOf(task: Pick<Task, "intent" | "interview" | "plan" | "asked
   return intent ?? task.asked?.summary ?? task.brief?.build ?? null;
 }
 
-/** The lines a folded text shows: enough for a sentence or two, so the steps stay in view on a phone. */
-export const FOLD_LINES = 4;
-/**
- * A text over this many characters folds: four lines of about 60 characters on a phone (390 wide), five or six in the
- * desk's 240 to 320 wide list. A list dragged wider can fold a text that fits, and Show all then adds nothing.
- */
-const FOLD_CHARS = 240;
-
-/** One name for the user's own words, in the list and in the Intent tab. */
+/** The fold at the foot of the list that holds the record of the ask. */
+export const WHAT_WAS_ASKED = "What was asked";
 export const YOUR_WORDS = "Your words";
-export const CHIEF_STARTED = "The chief started it";
+export const CHIEFS_ASK = "The chief's ask";
+export const CHIEF_STARTED = "The chief started it on its own";
 
-export interface AskedView {
-  label: string;
-  /** The words under the label: the user's quote, or the chief's ask when there is none. */
-  words: string;
-  /** Whether the words fold to FOLD_LINES until the user opens them. */
-  folds: boolean;
-  /** The chief's ask, one press away under the user's words; null when the words are the ask, or say the same. */
+/** The record of what a task was started on. */
+export interface AskedRecord {
+  /** The user's words, as they typed them; null for a task the chief started on its own. */
+  words: string | null;
+  /** The chief's ask, written for the session; null when no chief started the task, or when it says the same as the words. */
   ask: string | null;
 }
 
-/** Whether a text is too long to show whole at the top of the list. */
-const foldsAt = (text: string): boolean => text.length > FOLD_CHARS || text.split("\n").length > FOLD_LINES;
-
-/** What the list opens with; null for a task the chief did not start, or one started before the plugin kept it. */
-export function askedOf(asked: Asked | null): AskedView | null {
-  if (!asked) return null;
-  const words = asked.quote ?? asked.ask;
-  const ask = asked.quote && asked.ask.trim() !== asked.quote.trim() ? asked.ask : null;
-  return { label: asked.quote ? YOUR_WORDS : CHIEF_STARTED, words, folds: foldsAt(words), ask };
+/** What the task was started on, or null while nothing keeps it. A task the user started keeps their words in its interview. */
+export function recordOf({ asked, interview }: Pick<Task, "asked" | "interview">): AskedRecord | null {
+  if (!asked) return interview?.ask ? { words: interview.ask, ask: null } : null;
+  return { words: asked.quote, ask: asked.ask.trim() === asked.quote?.trim() ? null : asked.ask };
 }
-
-/**
- * The user's own words, as the Intent tab shows them: the quote a task the chief started kept, or the session's record
- * of the ask for a task started another way. Null for a task the chief started on its own, whose ask is the chief's.
- */
-export const userWordsOf = (task: Pick<Task, "asked" | "interview">): string | null => (task.asked ? task.asked.quote : (task.interview?.ask ?? null));

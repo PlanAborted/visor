@@ -11,7 +11,6 @@
 // ("decisions:waiting"). test/sections.test.ts checks every schema field is
 // placed once, and what each pane opens for a given task.
 import { CheckingState, count, type AnswerArtifact, type BuiltArtifact, type KeptDraft, type PeerDraft, type PlanArtifact, type Task } from "../model/index.js";
-import { userWordsOf, YOUR_WORDS } from "../read/asked.js";
 import { draftsLeft } from "../read/asks.js";
 import { currentOf, isAgreed } from "../read/interview.js";
 import { drawsAny, drawsSteps } from "../read/mermaid.js";
@@ -70,7 +69,7 @@ export function sectionsOf<Id extends string, On>(rows: readonly SectionRow<Id, 
 
 const settledCount = (task: Task) => task.interview?.branches.filter((branch) => branch.state === "answered" || branch.state === "settled" || (branch.state === "dropped" && branch.whose === "user")).length ?? 0;
 
-export type IntentSection = "brief" | "grounding" | "criteria" | "judged" | "words" | "questions";
+export type IntentSection = "brief" | "grounding" | "criteria" | "judged" | "questions";
 
 /** A question of the user's waits on the Intent tab. */
 const asking = (task: Task) => currentOf(task.interview) !== null;
@@ -98,9 +97,6 @@ export const INTENT_SECTIONS: readonly SectionRow<IntentSection, Task>[] = [
     fields: ["interview.understanding.done:agreed", "interview.understanding.notWanted:agreed", "interview.understanding.touches:agreed"],
     bare: true,
   },
-  // The ask in the user's own words, once a purpose or an intent heads the pane in its place (goalOf).
-  // The ask in the user's own words: no goal line heads a tab, so it is here whenever there is one.
-  { id: "words", form: Form.fold, label: YOUR_WORDS, when: (task) => (userWordsOf(task) ? "open" : "hidden"), fields: ["interview.ask:words"] },
   // Each answer the interview settled, which the user can change, each fact from the code, and each question Claude dropped.
   {
     id: "questions", form: Form.fold,
@@ -159,11 +155,10 @@ const TASK_DROPPED = [
   "buildStarted",
 ];
 
-/** The goal at the top of both panes: the purpose once stated, the intent, or, before either, the ask in the user's words under the task's name. */
-/** The goal: the task's list says it on its Intent row once agreed (read/workflow.ts), and no tab heads with it. */
+/** The goal: the task's list opens on it once agreed (app/TaskHead.tsx), and no tab heads with it. */
 const GOAL = ["intent", "interview.understanding.purpose"];
-/** The list opens with what the chief started the task on: the user's words, and its ask. */
-const LIST = [...GOAL, "asked"];
+/** The list opens on what the task does, and its foot folds what it was started on (app/AskedFold.tsx). */
+const LIST = [...GOAL, "asked", "interview.ask"];
 
 export const INTENT_FRAME: FrameMap = {
   slots: {
@@ -237,7 +232,6 @@ export const TASK_FRAME: FrameMap = {
       "brief",
       "grounding",
       "interview.criteria",
-      "interview.ask:words",
       "interview.branches:open",
       "interview.branches:settled",
       "interview.understanding.done:unagreed",
