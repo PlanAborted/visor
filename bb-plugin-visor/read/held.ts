@@ -40,32 +40,43 @@ export function heldBy(task: Task): HeldBy | null {
 /** Whether a question or its answer holds an artifact of this kind. */
 export const isHeld = (task: Task, kind: string): boolean => (HELD_KINDS as readonly string[]).includes(kind) && heldBy(task) !== null;
 
-/** Why a held artifact takes no approval, as its pane says it. */
-export const HELD_LINE: Record<HeldBy, string> = {
-  [HeldBy.question]: "Waits on your answer to a question, which may change it.",
-  [HeldBy.answer]: "Waits while Claude works on your answer, which may change it.",
-};
+/** Why a held artifact takes no approval, as its pane says it. A task set aside works on no answer until it resumes. */
+export function heldLine(task: Pick<Task, "hold">, by: HeldBy): string {
+  if (by === HeldBy.question) return "Waits on your answer to a question, which may change it.";
+  return task.hold
+    ? "Waits for Claude to work on your answer, which may change it. The task is on hold: resume it first."
+    : "Waits while Claude works on your answer, which may change it.";
+}
 
-/** Why a press or a relay that approves what a question holds is refused, or null when nothing holds it. */
-export function heldRefusal(task: Task): string | null {
+/** Why a press or a relay that decides what a question holds is refused, or null when nothing holds it. */
+export function questionHoldRefusal(task: Task): string | null {
   const by = heldBy(task);
   if (by === null) return null;
-  return by === HeldBy.question
-    ? "Not yet: a question of this task waits for the user's answer, which may change this work. Answer it first."
+  if (by === HeldBy.question) return "Not yet: a question of this task waits for the user's answer, which may change this work. Answer it first.";
+  return task.hold
+    ? "Not yet: Claude has the user's answer to a question still to work on, which may change this work, and the task is on hold. It asks again once the task resumes and Claude rests."
     : "Not yet: Claude works on the user's answer to a question, which may change this work. It asks again once Claude rests.";
 }
 
 /** The task held from now on for an answer the session only just heard: a rest before it heard the answer ends no hold. */
 export const heldFrom = (task: Task, now: number): Task => (waitingOf(task).length === 0 ? task : { ...task, settling: now });
 
+/** Whether a question's answer stands otherwise than it did: it stopped waiting, or the user's own answer replaced the chief's. */
+function answeredSince(before: Task, after: Task): boolean {
+  return before.decisions.some((was) => {
+    const now = after.decisions.find((each) => each.id === was.id);
+    if (holds(was)) return !now || !waits(now);
+    return isQuestion(was) && was.toChange === null && was.status === "answered" && now?.status === "answered" && (now.answeredBy !== was.answeredBy || now.choice !== was.choice);
+  });
+}
+
 /**
- * When a question last stopped waiting while a report, an answer or drafts waited, kept until the session rests on it.
+ * When a question's answer last changed while a report, an answer or drafts waited, kept until the session rests on it.
  * Null once none of them waits, or the session wrote a new version of one, which it wrote with the answer at hand.
  */
 export function settlingOf(before: Task, after: Task, now: number): number | null {
   const waiting = waitingOf(after);
   if (waiting.length === 0) return null;
-  const stopped = before.decisions.some((was) => holds(was) && !after.decisions.some((each) => each.id === was.id && waits(each)));
-  if (stopped) return now;
+  if (answeredSince(before, after)) return now;
   return waiting.some((kind) => before[kind]?.version !== after[kind]?.version) ? null : after.settling;
 }

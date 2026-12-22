@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
-import { HELD_LINE, HeldBy } from "../read/held";
+import { HeldBy, heldLine } from "../read/held";
 import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
 import { useTaskClosed } from "./data";
@@ -49,7 +49,7 @@ export function HeldNote({ task, by }: { task: Task; by: HeldBy }) {
   const open = useOpenPane();
   return (
     <div data-held={by} className={cn("flex flex-col items-start", space.gap[2])}>
-      <Text as="p">{HELD_LINE[by]}</Text>
+      <Text as="p">{heldLine(task, by)}</Text>
       {by === HeldBy.question ? <TextLink onClick={() => open(homeOf(task))}>See the question</TextLink> : null}
     </div>
   );

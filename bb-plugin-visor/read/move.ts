@@ -8,6 +8,7 @@ import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, comments
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
 import { planCovers } from "./tier.js";
+import { undoneRefusal } from "./withdraw.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
 export type MoveGroup = "needs-you" | "working" | "waiting" | "resting";
@@ -244,8 +245,6 @@ const withdrawn = (artifact: { status: string } | null) => artifact?.status === 
 const OVER_STAGE = STAGES.length;
 /** The steps of the build: a step that runs only after the landing belongs to Land. */
 export const buildSteps = (task: Pick<Task, "steps">) => task.steps.filter((step) => !step.afterLanding);
-/** Whether a step of the build is not done. */
-const undoneBuildStep = (task: Pick<Task, "steps">) => buildSteps(task).some((step) => step.state !== "done");
 
 /**
  * The stage the task's list holds in hand, as the sidebar's Track draws it: an index into STAGES (an answer task's
@@ -266,7 +265,7 @@ export function stageInHand(task: Task | null | undefined, archived: boolean): n
   // A plan that waits for the user, or that they sent back, is the build's draft again, whatever was built or drafted before.
   if (task.plan && task.plan.status !== "approved") return BUILD_STAGE;
   // A build step added after the drafts withdrew them: the build is in hand again until it is done.
-  if (withdrawn(task.pulls) && undoneBuildStep(task)) return BUILD_STAGE;
+  if (withdrawn(task.pulls) && undoneRefusal(task) !== null) return BUILD_STAGE;
   // A report that waits again on the user is evaluated again, whatever was drafted from it.
   if (stage === LAND_STAGE) return task.built?.status === "waiting" ? BUILT_STAGE : LAND_STAGE;
   if (sentBack(task.built) || sentBack(task.answer)) return BUILD_STAGE;
