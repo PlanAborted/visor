@@ -12,7 +12,7 @@
 // the stage in hand moves back, and each later stage keeps one line that says what it holds from before. A later ask
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
 import { count, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
-import { asksOf, commentsOnYou, draftsLeft, mergeable, type AskKind } from "./asks.js";
+import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
@@ -413,11 +413,16 @@ const landingStep = (row: StageRow, now: number): StepRow => ({
   code: row.line !== null,
 });
 
+/** Whether a new draft of an open pull request waits for the user's press, which writes it on GitHub. */
+const redrafted = (task: Task, pull: Pull): boolean => task.pulls?.status === "waiting" && pullsToUpdate(task).includes(pull);
+
 /** A pull request as a thing with a state, under the landing stage it is in: its link and what it waits on, then merged. */
-function pullRow(task: Task, pull: Pull, thread: ThreadState, move: Move): StepRow {
+function pullRow(on: On, pull: Pull): StepRow {
+  const { task, thread, move } = on;
   const base = { key: pullKey(pull), title: pullName(pull), link: { label: pullName(pull), url: pull.url }, opens: "land" as const };
   if (pull.state === "merged") return { ...base, state: "done", about: "Merged." };
   if (pull.state === "closed") return { ...base, state: "skipped", about: "Closed without a merge." };
+  if (redrafted(task, pull)) return { ...base, ...(heldBy(task) ? heldSaid(on, "Redrafted.") : { state: "you" as const, lead: "Redrafted, for you to update.", cta: "See the draft" }) };
   const replies = task.replies?.status === "waiting" && task.replies.body.repo === pull.repo ? task.replies : null;
   if (replies?.body.replies.length === 0) return { ...base, state: "you", lead: "A correction of its description is drafted, for you to post.", cta: "See the correction" };
   if (replies) return { ...base, state: "you", lead: `${replies.body.replies.length} ${replies.body.replies.length === 1 ? "reply" : "replies"} drafted, for you to post.`, cta: "See the replies" };
@@ -452,7 +457,7 @@ function landRow(on: On): StepRow {
   if (on.at > LAND) {
     if (task.land?.state === "landed") return { ...base, state: "done", about: sentence(landText(task.land)), rows: [...landingRows(task, now), ...afterRows] };
     if (allMerged(task)) {
-      const pulls = task.opened.map((pull) => ({ pull, row: pullRow(task, pull, thread, on.move) }));
+      const pulls = task.opened.map((pull) => ({ pull, row: pullRow(on, pull) }));
       return { ...base, state: "done", about: `Merged: ${task.opened.map(pullName).join(", ")}.`, rows: [...pullStageRows(task, on, pulls, [], pulls.length > 1), ...afterRows] };
     }
     return { ...base, state: "done", about: nothingToLand(task) ? "No repo changed: nothing to land." : undefined };
@@ -471,9 +476,9 @@ function landRow(on: On): StepRow {
     return { ...base, ...(on.move.group === "waiting" ? { state: "other" as const } : { state: "working" as const, live: true }), rows };
   }
   // Through pull requests: each is one row, drafted until the user opens it, then open with its link.
-  const drafts = task.pulls?.status === "waiting" ? draftsLeft(task) : [];
+  const drafts = task.pulls?.status === "waiting" ? draftsToOpen(task) : [];
   const several = task.opened.length + drafts.length > 1;
-  const pulls = task.opened.map((pull) => ({ pull, row: pullRow(task, pull, thread, on.move) }));
+  const pulls = task.opened.map((pull) => ({ pull, row: pullRow(on, pull) }));
   const ask: Said = heldBy(task) ? heldSaid(on, "Drafted.") : { state: "you", lead: "Drafted, for you to open.", cta: "See the draft" };
   const draftRows = drafts.map((draft): StepRow => ({ key: draftPullKey(draft.repo), title: several ? `${draft.repo} pull request` : "Pull request", ...ask, about: ask.about ?? (several ? undefined : draft.title) }));
   const things = [...pulls.map(({ row }) => row), ...draftRows];
@@ -483,7 +488,7 @@ function landRow(on: On): StepRow {
   }
   const stages = pullStageRows(task, on, pulls, draftRows, several);
   if (allMerged(task) && afterRows.length > 0) return { ...base, ...fromMove(on, ""), about: `Merged: ${task.opened.map(pullName).join(", ")}. ${left()} left after it.`, rows: [...stages.filter(isLeft), ...afterRows] };
-  const current = stages.find((row) => row.state !== "done" && row.state !== "skipped" && row.state !== "todo");
+  const current = stages.find((row) => row.state === "you") ?? stages.find((row) => row.state !== "done" && row.state !== "skipped" && row.state !== "todo");
   const merged = task.opened.filter((pull) => pull.state === "merged").length;
   return {
     ...base,
@@ -510,7 +515,10 @@ function pullStageRows(task: Task, on: On, pulls: { pull: Pull; row: StepRow }[]
     if (stage.state !== StageState.now) {
       // A pull request ahead of the landing, or one past it, is named under the stage it is in, with its state.
       const names = pulls.filter(({ row: each }) => inIt.includes(each)).map(({ pull }) => `${pullName(pull)}: ${lowerFirst(pullStateOf(pull).text)}`);
-      return names.length > 0 ? { ...row, about: `${stage.state === StageState.toCome ? "Here already: " : ""}${names.join("; ")}.` } : row;
+      const named = names.length > 0 ? { ...row, about: `${stage.state === StageState.toCome ? "Here already: " : ""}${names.join("; ")}.` } : row;
+      // A new draft of one of them waits on the user whatever stage the landing is in: the stage's row says it.
+      const asked = pulls.find(({ pull, row: each }) => inIt.includes(each) && redrafted(task, pull))?.row;
+      return asked ? { ...named, state: asked.state, live: asked.live, lead: asked.lead, cta: asked.cta, acts: asked.acts, opens: asked.opens } : named;
     }
     if (stage.stage === PullStage.tickets) return { ...row, state: "working", live: true, about: "The plugin moves the tickets and posts the QA plan." };
     const yours = inIt.find((each) => each.state === "you");

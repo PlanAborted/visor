@@ -90,13 +90,15 @@ function differsOf(pull: PullText, draft: { title: string; body: string; reviewe
     ...pull.reviewRequests.flatMap((request) => (request.login ? [request.login] : [])),
     ...pull.latestReviews.flatMap((review) => (review.author ? [review.author.login] : [])),
   ].map((name) => name.toLowerCase()));
+  const missing = draft.reviewers.filter((reviewer) => !asked.has(reviewer.toLowerCase()));
   const differs = {
     title: textOf(pull.title) === textOf(draft.title) ? null : pull.title,
     body: textOf(pull.body) === textOf(draft.body) ? null : pull.body,
-    reviewers: draft.reviewers.filter((reviewer) => !asked.has(reviewer.toLowerCase())),
-    refused,
+    reviewers: missing,
+    // GitHub can refuse the ask while its own code-owner requests land: with every reviewer asked, nothing failed.
+    refused: missing.length > 0 ? refused : null,
   };
-  const same = differs.title === null && differs.body === null && differs.reviewers.length === 0 && refused === null;
+  const same = differs.title === null && differs.body === null && missing.length === 0;
   return same ? null : differs;
 }
 

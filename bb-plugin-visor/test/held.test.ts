@@ -32,7 +32,7 @@ const BUILT_BODY = {
 };
 const reportIn = (status: string) => ({ kind: "built", version: 1, status, body: BUILT_BODY });
 const DONE = [{ title: "Build it", owner: "claude", state: "done", proof: "Seen." }];
-const OPENED = { repo: "api", url: "https://github.com/me/api/pull/1", number: 1, state: "open", review: "waiting", checks: "passing" };
+const OPENED = { repo: "api", url: "https://github.com/me/api/pull/1", number: 1, state: "open", review: "waiting", checks: "passing", draftVersion: 1 };
 
 /** A task of each kind of thing a question holds, by its name, and the row of the list that says it. */
 const HANDED: Record<string, { parts: object; row: string; lead: string }> = {
@@ -41,6 +41,7 @@ const HANDED: Record<string, { parts: object; row: string; lead: string }> = {
   "one draft": { parts: { landing: "pull-request", built: reportIn("approved"), pulls: pullsOf("shop") }, row: "land", lead: "Drafted." },
   "several drafts": { parts: { landing: "pull-request", built: reportIn("approved"), pulls: pullsOf("shop", "api") }, row: "land", lead: "2 pull requests drafted." },
   "one opened and one draft": { parts: { landing: "pull-request", built: reportIn("approved"), pulls: pullsOf("shop", "api"), opened: [OPENED] }, row: "land", lead: "Drafted." },
+  "a new draft of an open one": { parts: { landing: "pull-request", built: reportIn("approved"), pulls: { ...pullsOf("api"), version: 2 }, opened: [OPENED] }, row: "land", lead: "Redrafted." },
 };
 const taskWith = (parts: object, more: object = {}): Task => taskSchema.parse({ steps: DONE, ...parts, ...more });
 const flat = (rows: readonly StepRow[]): StepRow[] => rows.flatMap((row) => [row, ...flat(row.rows ?? [])]);

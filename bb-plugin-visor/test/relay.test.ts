@@ -296,6 +296,26 @@ test("the user's words that ask to open the pull request open it through the chi
   assert.deepEqual(decided, [{ threadId: SESSION, version: 1, decision: "approve", note: null }]);
 });
 
+test("a new draft of an open pull request takes the user's words to update it, and drafts that do both take both words", async () => {
+  const draft = (repo: string) => ({ repo, title: "feat: add the export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" }, body: "Body." });
+  const opened = [{ repo: "app", url: "https://github.com/me/app/pull/1", number: 1, state: "open", draftVersion: 1 }];
+  const said = ["open the PR", "update the PR", "open the api PR and update the app PR", "don't update the PR"];
+  const taken = async (repos: string[]) => {
+    const task = taskSchema.parse({ landing: "pull-request", opened, pulls: { kind: "pulls", version: 2, status: "waiting", body: { pulls: repos.map(draft) } } });
+    const decided: unknown[] = [];
+    const handlers = { pulls_decide: async (input: unknown) => (decided.push(input), task) };
+    const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), ...said.map((quote) => typed(quote))], { tasks: new Map([[SESSION, task]]), handlers });
+    const results = [];
+    for (const quote of said) results.push(await relay({ quote, decision: "approve" }));
+    assert.equal(decided.length, results.filter((each) => each.ok).length);
+    return results;
+  };
+  const update = await taken(["app"]);
+  assert.deepEqual(update.map((each) => each.ok), [false, true, true, false]);
+  assert.match(update[0]!.text, /do not ask for all this press does \(Update the pull request\)/);
+  assert.deepEqual((await taken(["app", "api"])).map((each) => each.ok), [false, false, true, false]);
+});
+
 test("the user's words approve no report and open no drafts while a question of the task waits, or its answer is worked on", async () => {
   const question = { id: "q1", question: "Do both fixes ship?", options: [{ label: "Yes", effect: "Both." }, { label: "No", effect: "One." }], askedAt: 1 };
   const waiting = { decisions: [{ ...question, status: "waiting" }] };

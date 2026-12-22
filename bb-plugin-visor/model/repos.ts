@@ -104,6 +104,8 @@ export const pullSchema = z.object({
     .default(null),
   /** How the pull request on GitHub differs from the task's draft, read when the press opened or found it; null once it matches or the user kept it as it is. */
   differs: differsSchema.nullable().default(null),
+  /** The version of the pull request drafts the user last approved onto it; null on one opened before the plugin kept it. */
+  draftVersion: z.number().int().nullable().default(null),
   /** The commit the merge put on its base branch, as GitHub names it; null until it merged. */
   mergeCommit: z.string().nullable().default(null),
   /** The pull request's head commit on GitHub at the last read; null before a read. */

@@ -109,6 +109,27 @@ test("a stage lists at most its folded steps, whatever the build holds", () => {
   assert.match(build.rows!.at(-1)!.title, /^\d+ more steps$/);
 });
 
+test("a new draft of an open pull request asks for its press on that pull request's row, whatever stage the landing is in", () => {
+  const draft = (repo: string) => ({ repo, title: "feat: export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" } });
+  const pull = (repo: string, more: object) => ({ repo, url: `https://github.com/me/${repo}/pull/1`, number: 1, state: "open", draftVersion: 1, ...more });
+  const running = { checks: "running" };
+  const inReview = { checks: "passing", review: "waiting" };
+  const land = (repos: string[], opened: object[], status = "waiting") =>
+    workflowOf(taskSchema.parse({
+      landing: "pull-request", steps: [{ title: "Build it", owner: "claude", state: "done", proof: "Seen." }], built: { ...seedTask("pulls").built, status: "approved" }, opened,
+      pulls: { kind: "pulls", version: 2, status, body: { pulls: repos.map(draft) } },
+    }), { working: false, pending: false }, NOW).find((row) => row.key === "land")!;
+  const asks = (row: StepRow) => flat([row]).filter((each) => each.lead === "Redrafted, for you to update." && each.cta === "See the draft").length;
+  for (const [name, row] of Object.entries({
+    "one, its checks running": land(["api"], [pull("api", running)]),
+    "past the stage in hand": land(["api"], [pull("web", running), pull("api", inReview)]),
+    "beside a draft to open": land(["api", "web"], [pull("api", inReview)]),
+  })) {
+    assert.deepEqual([row.state, asks(row)], ["you", 1], `${name}: ${JSON.stringify(row)}`);
+  }
+  assert.equal(asks(land(["api"], [pull("api", running)], "sent-back")), 0, "a draft sent back is Claude's to write again");
+});
+
 test("a question, a draft and a report each wait on their stage, with the press that opens its tab", () => {
   assert.match(stage("interview", "Intent").lead!, /^Question \d+ of \d+, for you to answer\.$/);
   assert.equal(stage("interview", "Intent").opens, "intent");

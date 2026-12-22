@@ -423,6 +423,16 @@ test("a reviewer GitHub refuses leaves the pull request it opened kept, with the
   assert.deepEqual(answer, { url: PR_URL, number: 473, adopted: false, differs: { title: null, body: null, reviewers: ["omar-dev"], refused: refusal } });
 });
 
+test("an ask of the reviewers GitHub refused while every one of them was asked already is no failure", async (t) => {
+  const { work } = repoWithOrigin(t);
+  const gh = fakeTool(t, { "pr list": "[]", "pr create": `${PR_URL}\n`, "pr edit": "", "api --method POST": `${FAILS}gh: Validation Failed (HTTP 422)\n`, "pr view": pullView(["ana", "bo"]) });
+  const input = { path: work, ...DRAFT, login: "work-login", gh: gh.command, reviewers: ["ana", "bo"] };
+  assert.equal(((await handlers.openPull!({ ...input, base: "main" })) as { differs: unknown }).differs, null);
+  assert.equal(gh.calls().filter(isAsk).length, 1, "the reviewers were asked, and GitHub refused");
+  const edited = fakeTool(t, { "pr list": "[]", "pr create": `${PR_URL}\n`, "api --method POST": `${FAILS}gh: Validation Failed (HTTP 422)\n`, "pr view": pullView(["ana", "bo"], [], { ...DRAFT, title: "Edited" }) });
+  assert.deepEqual(((await handlers.openPull!({ ...input, gh: edited.command, base: "main" })) as { differs: unknown }).differs, { title: "Edited", body: null, reviewers: [], refused: null });
+});
+
 test("a press whose open gh answers with already exists keeps that pull request, and asks nothing on it", async (t) => {
   const { work } = repoWithOrigin(t);
   const gh = fakeTool(t, {

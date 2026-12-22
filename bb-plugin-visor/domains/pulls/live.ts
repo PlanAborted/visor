@@ -4,7 +4,7 @@
 // A session records here that a pull request's failed checks wait on someone outside the task (visor_checks_wait).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { line, shortCommit, warnAwake, type Pull, type RpcInput, type Task } from "../../model/index.js";
+import { line, shortCommit, warnAwake, type KeptDraft, type Pull, type RpcInput, type Task } from "../../model/index.js";
 import { ticketWaits } from "../../read/waits.js";
 import { code, messageOf, refuse, SLOW_READ_CRON, type Command, type Notice } from "../../kernel/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -43,6 +43,16 @@ function outsideRecheck(pull: Pull & { outside: NonNullable<Pull["outside"]> }):
 
 export function createLive(bb: BbPluginApi, deps: PullsDeps) {
   const { host, outward, readTask, updateTask, requireTask, openThreads, reposOf, loginFor, ghFor, refreshTickets, afterMerge, closeFinished, moved, sendOnce, forgetSent, remember } = deps;
+
+  /** Write a draft's title, body and reviewers on its open pull request, in the user's name, and read how GitHub still differs from it. */
+  async function writeDraft(threadId: string, hostId: string, path: string, url: string, draft: KeptDraft): Promise<Pull["differs"]> {
+    const { differs } = await outward("updatePull", threadId, async () => host.call(
+      "updatePull",
+      { path, url, title: draft.title, body: draft.body, reviewers: draft.reviewers, login: await loginFor(path), gh: await ghFor(path) },
+      { hostId, timeoutMs: GH_WRITE_MS },
+    ));
+    return differs;
+  }
 
   /** Read each open pull request from GitHub. A read that fails keeps the last one, except for the repo named in `strict`, whose failed or empty read throws: a one-way act never judges a stale read. */
   async function refreshPulls(threadId: string, task: Task, strict: string | null = null): Promise<Task> {
@@ -177,15 +187,11 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       }
       const draft = task.pulls?.body.pulls.find((each) => each.repo === name);
       if (!draft) throw new Error(`The ${name} pull request has no draft to write on it`);
+      if (task.pulls?.status !== "approved") throw new Error(`The ${name} draft is ${task.pulls?.status}: only a draft you approved is written on its pull request`);
       const { hostId, repos } = await reposOf(threadId, task);
       const repo = repos.find((each) => each.name === name);
       if (!repo) throw new Error(`${name} is not a repo of this task`);
-      const { differs } = await outward("updatePull", threadId, async () => host.call(
-        "updatePull",
-        { path: repo.path, url: pull.url, title: draft.title, body: draft.body, reviewers: draft.reviewers, login: await loginFor(repo.path), gh: await ghFor(repo.path) },
-        { hostId, timeoutMs: GH_WRITE_MS },
-      ));
-      const updated = await record(differs);
+      const updated = await record(await writeDraft(threadId, hostId, repo.path, pull.url, draft));
       await remember(threadId, updated, [
         { kind: "pulls", question: `Update the ${name} pull request to its draft: ${pull.url}`, choice: "Updated", recommended: null, note: null, reversible: false },
       ]);
@@ -336,7 +342,7 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
     },
   };
 
-  return { refreshPulls, repoOf, handlers, refresh, prFacts };
+  return { refreshPulls, writeDraft, repoOf, handlers, refresh, prFacts };
 }
 
 export type Live = ReturnType<typeof createLive>;

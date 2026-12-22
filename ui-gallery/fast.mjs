@@ -202,7 +202,7 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
 }
 
 /** The presses that send to a task's session, by the start of their names; a waiting decision's options and any text box join them. */
-const SENDS = ['Approve', 'Accept', 'Agree', 'Send', 'Send back', 'Reply', 'Take it back', 'Change', 'New message', 'Mark as done', 'Mark as not done', 'I did it', 'Resume', 'Open the pull request', 'Open \\d+ pull requests', 'Post', 'Yes, that is right', 'Build this'];
+const SENDS = ['Approve', 'Accept', 'Agree', 'Send', 'Send back', 'Reply', 'Take it back', 'Change', 'New message', 'Mark as done', 'Mark as not done', 'I did it', 'Resume', 'Open the pull request', 'Open \\d+ pull requests', 'Update the pull request', 'Update \\d+ pull requests', 'Open \\d+ and update \\d+ pull requests?', 'Post', 'Yes, that is right', 'Build this'];
 
 /** What a closed task's view draws that its session refuses: bb sends nothing to an archived thread. Empty on an open seed. */
 async function refusedOn(page, name) {

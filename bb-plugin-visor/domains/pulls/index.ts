@@ -47,7 +47,7 @@ export interface PullsDeps {
 
 export function createPulls(bb: BbPluginApi, deps: PullsDeps) {
   const live = createLive(bb, deps);
-  const drafts = createDrafts(bb, deps, live.refreshPulls);
+  const drafts = createDrafts(bb, deps, live);
   const replies = createReplies(bb, deps, live.refreshPulls, live.repoOf);
   return {
     handlers: { ...drafts.handlers, ...replies.handlers, ...live.handlers },

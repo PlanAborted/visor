@@ -468,7 +468,7 @@ export const PULLS_SECTIONS: readonly SectionRow<PullsSection, Task>[] = [
  */
 export const PULL_ROW: FrameMap = {
   slots: { row: ["repo", "url", "state", "checks", "review", "comments", "conflict", "blocked", "outside", "readAt"], differs: ["differs"] },
-  dropped: ["number", "base", "changesAsked", "failedRun", "push", "mergeCommit", "head"],
+  dropped: ["number", "base", "changesAsked", "failedRun", "push", "mergeCommit", "head", "draftVersion"],
 };
 
 /** The drafts as a whole: one decision, Open, over every draft. */
