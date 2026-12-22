@@ -896,7 +896,8 @@ seeds["x-pulls-merged-real"] = dict(project="big", title="SHOP-88 Fleet change l
         "landTitle": None,
         "reviewedBy": [{"agent": "verification-skeptic", "verdict": "Pass: all four done-when lines delivered, no blocker. Two low findings: an early date in a rare case (listed as a drift), and no test runs the real accept write."},
                        {"agent": "correctness-critic", "verdict": "Three behaviour findings fixed in b17d9c3: the lock read ran per driver instead of once per request, the date lost its type, and FleetHub's message was swallowed. A naming note on the adapter is left under the stop rule."},
-                       {"agent": "security-reviewer", "verdict": "No blocker: the owner id comes from the session, never the body, and the 429 names no other owner's data. The recorded FleetHub answers in the fixtures hold no real phone or name."}]},
+                       {"agent": "security-reviewer", "verdict": "No blocker: the owner id comes from the session, never the body, and the 429 names no other owner's data. The recorded FleetHub answers in the fixtures hold no real phone or name."},
+                       {"agent": "correctness-critic", "finished": True, "verdict": "No blocker in the finished code: the lock read, the date type and the error text hold together across the four files."}]},
         "ran": [{"repo": "shop", "command": "npm run check", "commit": "e07b6a1", "exit": 0, "output": "  ✓ lint\n  ✓ types\n  ✓ unit 412\n  ✓ integration 188\n", "at": NOW - 26 * H}]},
     pulls={"kind": "pulls", "version": 1, "status": "approved", "note": None, "body": {"pulls": [
         {"repo": "shop", "title": "[SHOP-88] feat(api): show the fleet driver swap lock and its end date",

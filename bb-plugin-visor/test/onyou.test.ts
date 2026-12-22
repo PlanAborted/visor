@@ -206,6 +206,8 @@ test("a row's head says its first item's act in a few words, and the tail counts
   // An open names every draft it holds, and the post's replies are counted after it.
   const acts = { ...taskSchema.parse({}), pulls: { status: "waiting", version: 3, body: { pulls: [{}, {}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } } as unknown as Task;
   assert.deepEqual(text(acts), ["Open 2 PR drafts +2"]);
+  const corrects = { ...acts, replies: { status: "waiting", version: 2, body: { replies: [] } } } as unknown as Task;
+  assert.deepEqual(text(corrects), ["Open 2 PR drafts +1"], "a post of a correction alone still counts");
   // A brought question that leads counts every question the task holds, and the Go after it as one more.
   const questions = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions, { ...question(true).decisions[0]!, id: "q2" }] });
   const queue = queueOf([row("thr_t", questions)], chief);

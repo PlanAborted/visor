@@ -241,7 +241,7 @@ flowchart TD
 | Intent interview, when the ask is not clear | no | yes | yes | yes |
 | Plan | the intent and one step | plus a C4 view of the parts it changes | plus every view the report will draw | plus a doubt pass on its decisions |
 | The plan waits for your yes | no | only with a choice of yours | only with a choice of yours | always |
-| Review agents | 1 | 1, or 2 when it shows on a screen | 2 | 3 |
+| Review agents | 1 | 1, or 2 when it shows on a screen or is in a work project | 2 | 3, then a last pass on the finished code |
 | The project's check at hand-over and landing | yes | yes | yes | yes |
 
 > **Why it works this way** (principle 6). Ceremony costs your attention, so it goes where a mistake costs most.

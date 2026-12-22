@@ -4,7 +4,7 @@
 // them, with the corrections, in the Land tab.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { corrected, correctionSchema, itemKey, replySchema, taskSchema, WaitsOn, type Reviewer, type RpcInput } from "../../model/index.js";
+import { corrected, correctionSchema, itemKey, replySchema, taskSchema, WaitsOn, type Correction, type RepliesArtifact, type Reviewer, type RpcInput, type Task } from "../../model/index.js";
 import { DraftTool, refuse, short, unvoiced, VOICE_FIRST, waiting, WRITING_RULES, type Command } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
 import type { PullsDeps } from "./index.js";
@@ -20,6 +20,26 @@ const describedForSession = (description: string) =>
   description.trim() === ""
     ? "The pull request has no description."
     : `The pull request's description follows, as GitHub holds it. Once your fixes are committed, read each line of it against the head commit. A passage that is no longer true goes in visor_propose_replies as a correction in description, also when there is no comment to reply to.\n\n${JSON.stringify(description)}`;
+
+/** The question the decision record keeps for a post: its replies, and each correction of the description, which only this record holds. */
+function recordedAs({ version, body }: RepliesArtifact): string {
+  const corrections = body.description.map(({ was, now }) => `${was} -> ${now === "" ? "(taken out)" : now}`).join("; ");
+  if (body.replies.length === 0) return `Correction v${version} of the description on ${body.repo}: ${corrections}`;
+  return `Replies v${version} on ${body.repo}${corrections === "" ? "" : `, with the description corrected: ${corrections}`}`;
+}
+
+/**
+ * The task once a repo's description is corrected on GitHub, with its draft and what differs from it corrected too:
+ * Update the pull request writes the draft's whole body, so an old draft would put the false passage back.
+ */
+function withDescription(task: Task, repo: string, corrections: readonly Correction[]): Task {
+  const fix = (body: string) => corrected(body, corrections).text;
+  return {
+    ...task,
+    pulls: task.pulls && { ...task.pulls, body: { pulls: task.pulls.body.pulls.map((draft) => (draft.repo === repo ? { ...draft, body: fix(draft.body) } : draft)) } },
+    opened: task.opened.map((pull) => (pull.repo === repo && pull.differs?.body ? { ...pull, differs: { ...pull.differs, body: fix(pull.differs.body) } } : pull)),
+  };
+}
 
 export function createReplies(
   bb: BbPluginApi,
@@ -127,17 +147,17 @@ export function createReplies(
           {
             item: itemKey("replies", version),
             kind: "replies",
-            question: `Replies v${version} on ${replies.body.repo}`,
+            question: recordedAs(replies),
             choice: "Sent back",
             recommended: false,
             note,
           },
         ]);
         await tell(threadId, [
-          `The replies (v${version}) are sent back.`,
+          replies.body.replies.length === 0 ? `The correction of the description (v${version}) is sent back.` : `The replies (v${version}) are sent back.`,
           ...(replies.described ? ["The description's corrections are already on GitHub: read it again before you correct more."] : []),
           `Change: ${note ?? "see the conversation"}`,
-          "Revise them and propose them again with visor_propose_replies.",
+          "Revise and propose again with visor_propose_replies.",
         ]);
         return sentBack;
       }
@@ -157,7 +177,7 @@ export function createReplies(
           { path: repo.path, login: await loginFor(repo.path), gh: await ghFor(repo.path), corrections },
           { hostId, timeoutMs: GH_WRITE_MS },
         ));
-        await updateTask(threadId, (latest) => ({ ...latest, replies: { ...replies, described: true } }));
+        await updateTask(threadId, (latest) => withDescription({ ...latest, replies: { ...replies, described: true } }, repo.name, corrections));
       }
       const { posted, resolved } = await outward("postReplies", threadId, async () => host.call(
         "postReplies",
@@ -178,7 +198,7 @@ export function createReplies(
         {
           item: itemKey("replies", version),
           kind: "replies",
-          question: `Replies v${version} on ${replies.body.repo}`,
+          question: recordedAs(replies),
           choice: dropped === 0 ? "Posted" : `Posted ${posted} of ${replies.body.replies.length}`,
           recommended: dropped === 0,
           note,
@@ -190,13 +210,6 @@ export function createReplies(
           options: ["Post", "Drop"],
           choice: calls[index] ? "Post" : "Drop",
           recommended: calls[index] === true,
-          reversible: false,
-        })),
-        ...corrections.map(({ was, now }) => ({
-          kind: "reply" as const,
-          question: `Description: ${was} -> ${now === "" ? "(taken out)" : now}`,
-          choice: "Post",
-          recommended: true,
           reversible: false,
         })),
       ]);
