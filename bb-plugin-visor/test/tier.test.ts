@@ -76,16 +76,18 @@ test("a report a review thread held reads back as waiting on the user", () => {
   assert.equal(stored.built?.status, "waiting");
 });
 
-test("every tier needs verification-skeptic, and a change that shows on a screen needs correctness-critic", () => {
-  assert.deepEqual(reviewAgents("light", false), ["verification-skeptic"]);
-  assert.deepEqual(reviewAgents("light", true), ["verification-skeptic", "correctness-critic"]);
-  assert.deepEqual(reviewAgents("medium", true), ["verification-skeptic", "correctness-critic"]);
-  assert.deepEqual(reviewAgents("heavy", true), ["verification-skeptic", "correctness-critic", "security-reviewer"]);
+test("every tier needs verification-skeptic, and a change on a screen or in a work project needs correctness-critic", () => {
+  assert.deepEqual(reviewAgents("light", { visible: false, work: false }), ["verification-skeptic"]);
+  assert.deepEqual(reviewAgents("light", { visible: true, work: false }), ["verification-skeptic", "correctness-critic"]);
+  assert.deepEqual(reviewAgents("light", { visible: false, work: true }), ["verification-skeptic", "correctness-critic"]);
+  assert.deepEqual(reviewAgents("light", { visible: false, work: null }), ["verification-skeptic", "correctness-critic"]);
+  assert.deepEqual(reviewAgents("medium", { visible: true, work: true }), ["verification-skeptic", "correctness-critic"]);
+  assert.deepEqual(reviewAgents("heavy", { visible: true, work: true }), ["verification-skeptic", "correctness-critic", "security-reviewer"]);
 });
 
 test("a quick change runs verification-skeptic alone, on a screen too, and builds with no plan of its tier", () => {
-  assert.deepEqual(reviewAgents("quick", false), ["verification-skeptic"]);
-  assert.deepEqual(reviewAgents("quick", true), ["verification-skeptic"]);
+  assert.deepEqual(reviewAgents("quick", { visible: false, work: false }), ["verification-skeptic"]);
+  assert.deepEqual(reviewAgents("quick", { visible: true, work: false }), ["verification-skeptic"]);
   assert.equal(planCovers({ tier: { level: "quick", why: "named" }, plan: null }), true);
 });
 

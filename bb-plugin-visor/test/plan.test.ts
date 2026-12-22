@@ -295,7 +295,7 @@ test("a named plan in the user's own projects sizes quick: no reset, one review 
   const held = taskSchema.parse(await kv.get(`task:${TASK}`));
   assert.equal(held.tier?.level, "quick");
   assert.deepEqual(panesOf(held), ["intent", "plan"]);
-  assert.deepEqual(reviewAgents(held.tier?.level ?? "light", true), ["verification-skeptic"]);
+  assert.deepEqual(reviewAgents(held.tier?.level ?? "light", { visible: true, work: held.work }), ["verification-skeptic"]);
 });
 
 test("a named plan that holds a decision of the user's is not quick", async (t) => {
