@@ -1,8 +1,7 @@
 // The Intent tab: what the user means. The question they answer now, or the
 // intent written back for their yes, then all it rests on, open: the brief, the
-// ticket's criteria, how the work is judged done and every answer so far. What the task was started on is the
-// list's (AskedFold.tsx). While the task stands on its Intent stage, the pane also takes a question or Go, the move's act
-// and Close (StageParts.tsx). What is open is a row of sections.ts.
+// ticket's criteria, how the work is judged done and every answer so far. While the task stands on its Intent stage, the
+// pane also takes a question or Go, the move's act and Close (StageParts.tsx). What is open is a row of sections.ts.
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
 import { intentPaneShows } from "../read/move";

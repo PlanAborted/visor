@@ -1,14 +1,14 @@
 // The task's own tab: its tickets, tier and priority (TaskFacts.tsx), what it does (TaskHead.tsx), then its workflow as one list
-// (read/workflow.ts, drawn by ui/StepList) with a drafted message and its Send press under its row, and what was asked (AskedFold.tsx), Close and Defer at its foot. A row shows its stage (LIST_TAB_VIEWS): beside
-// the list on the task page (TaskPage.tsx), or as a closable tab of the thread view's side panel, which closes once
-// what waited on the user in it was decided (panel.tsx's useCloseDecided).
+// (read/workflow.ts, drawn by ui/StepList) with a drafted message and its Send press under its row, and Close and Defer
+// at its foot. A row shows its stage (LIST_TAB_VIEWS): beside the list on the task page (TaskPage.tsx), or as a closable
+// tab of the thread view's side panel, which closes once what waited on the user in it was decided (panel.tsx's
+// useCloseDecided).
 import { useContext, type FunctionComponent } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { moveOf, panesOf, taskPaneShows } from "../read/move";
 import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
-import { AskedFold } from "./AskedFold";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
 import { useSay, useTask, useTaskClosed, useThreadState } from "./data";
@@ -70,7 +70,6 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
           </TextLink>
         </div>
       ) : null}
-      <AskedFold task={task} />
       <StageClose threadId={threadId} task={task} />
     </div>
   );
