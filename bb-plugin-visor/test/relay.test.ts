@@ -327,19 +327,23 @@ test("the user's words approve no report and open no drafts while a question of 
     pulls_decide: { landing: "pull-request", steps, built: BUILT, pulls: drafts },
   };
   for (const [name, handed] of Object.entries(parts)) {
-    const run = async (more: object) => {
+    const run = async (more: object, said: object = { decision: "approve" }) => {
       const task = taskSchema.parse({ ...handed, ...more });
       const called: string[] = [];
       const handler = (each: string) => async () => (called.push(each), task);
       const handlers = { built_decide: handler("built_decide"), pulls_decide: handler("pulls_decide"), decision_answer: handler("decision_answer") };
       const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("looks good, open the PR now")], { tasks: new Map([[SESSION, task]]), handlers });
-      return { result: await relay({ quote: "looks good, open the PR now", decision: "approve" }), called };
+      return { result: await relay({ quote: "looks good, open the PR now", ...said }), called };
     };
     for (const [held, words] of [[waiting, /a question of this task waits/], [settling, /Claude works on the user's answer/]] as const) {
       const { result, called } = await run(held);
       assert.deepEqual([result.ok, called], [false, []], name);
       assert.match(result.text, words, name);
     }
+    // The question is the task's item then: a send-back is refused for the hold too, with the way to pass it on.
+    const back = await run(waiting, { decision: "send-back", note: "Name the file." });
+    assert.deepEqual([back.result.ok, back.called], [false, []], name);
+    assert.match(back.result.text, /a question of this task waits.*visor_chief_tell/s, name);
     assert.deepEqual((await run({})).called, [name], `${name}: with no question, the relay carries it`);
   }
 });

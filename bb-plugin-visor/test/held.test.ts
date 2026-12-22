@@ -5,13 +5,13 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { asksOf } from "../read/asks.js";
-import { HELD_LINE, heldBy, HeldBy, heldRefusal, settlingOf } from "../read/held.js";
-import { itemOf, moveOf, waitingKey, type ThreadState } from "../read/move.js";
-import { workflowOf, type StepRow } from "../read/workflow.js";
+import { heldBy, HeldBy, heldLine, questionHoldRefusal, settlingOf } from "../read/held.js";
+import { itemOf, moveOf, stageInHand, STAGES, waitingKey, type ThreadState } from "../read/move.js";
+import { DRIFTS_KEY, workflowOf, type StepRow } from "../read/workflow.js";
 import { withdrawLater } from "../read/withdraw.js";
 import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
-import { call, DRAWN, refusal, workHost } from "./support/host.js";
+import { BRIEF, call, DRAWN, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const TASK = "thr_task";
@@ -102,6 +102,10 @@ test("the hold on an answer starts when a question stops waiting, and a new vers
   const answered = taskWith(parts, { decisions: [ANSWERED] });
   assert.equal(settlingOf(asked, answered, NOW), NOW);
   assert.equal(settlingOf(asked, { ...asked, decisions: [] }, NOW), NOW, "a question withdrawn may have changed the work too");
+  // The user's own answer takes the place of the chief's: the session works on another answer than the one it rested on.
+  const chiefs = taskWith(parts, { decisions: [{ ...ANSWERED, answeredBy: "chief" }] });
+  assert.equal(settlingOf(chiefs, answered, NOW), NOW);
+  assert.equal(settlingOf(chiefs, taskWith(parts, { decisions: [{ ...ANSWERED, answeredBy: "chief", choice: 1 }] }), NOW), NOW);
   const settling = { ...answered, settling: NOW };
   assert.equal(settlingOf(settling, settling, NOW + 1), NOW, "another write keeps it");
   assert.equal(settlingOf(settling, { ...settling, built: { ...settling.built!, version: 2 } }, NOW + 1), null);
@@ -221,6 +225,48 @@ test("a step of the user's still to do withdraws nothing, and one of Claude's wi
   }
 });
 
+test("a rest from before the answer keeps the hold", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const on = await pluginOn(t, "main", { ...HANDED.report!.parts, decisions: [ANSWERED], settling: NOW + 1 });
+  await on.rest();
+  await on.quiet();
+  assert.equal((await on.task()).settling, NOW + 1);
+  t.mock.timers.setTime(NOW + 1);
+  await on.rest();
+  await on.quiet();
+  assert.equal((await on.task()).settling, null);
+});
+
+test("a question asked beside what was handed over tells the session that it is held", async (t) => {
+  const asked = { plain: "Does the export hold both fixes?", question: "Do both fixes ship?", options: OPTIONS };
+  const said = async (parts: object) => {
+    const on = await pluginOn(t, "main", { ...parts, brief: { ...BRIEF, version: 1, at: 1 } });
+    return call(on.harness, "visor_ask", asked, { threadId: TASK });
+  };
+  assert.match(await said(HANDED.report!.parts), /asks for no approval until you rest on the answer/);
+  assert.doesNotMatch(await said({}), /asks for no approval/);
+});
+
+test("the list says what a hold, a withdrawn draft and a refused check leave of the report's row", () => {
+  const rowsOf = (parts: object, more: object) => flat(workflowOf(taskWith(parts, more), REST, NOW));
+  const drifted = { landing: "main", built: { ...reportIn("waiting"), body: { ...BUILT_BODY, drifts: [{ text: "It writes two files.", why: "The shop reads two." }] } } };
+  const drift = (more: object) => rowsOf(drifted, more).find((row) => row.key === DRIFTS_KEY)?.state;
+  assert.deepEqual([drift({}), drift({ decisions: [QUESTION] })], ["you", "other"], "a held report's departures ask for nothing");
+
+  // The build gained a step after the report was accepted and the drafts were withdrawn: the build is in hand again.
+  const regained = { ...HANDED["one draft"]!.parts, pulls: { ...pullsOf("shop"), status: "withdrawn", note: "The build gained work" }, steps: [...DONE, { title: "Add the second fix", owner: "claude" }] };
+  const task = taskWith({}, regained);
+  assert.equal(STAGES[stageInHand(task, false)], "Build");
+  assert.equal(workflowOf(task, REST, NOW).find((row) => row.key === "built")?.about, "Report v1 accepted before the change.");
+  const theirs = { ...task, steps: task.steps.map((step, index) => (index === 1 ? { ...step, owner: "you" as const } : step)) };
+  assert.notEqual(STAGES[stageInHand(theirs, false)], "Build", "a step of the user's withdraws no draft, so it takes no stage back");
+
+  const refused = { landing: "main", checking: { state: "refused", at: 1, endedAt: 2, outcome: "lint failed", body: BUILT_BODY } };
+  const checkRow = (more: object) => workflowOf(taskWith(refused, more), REST, NOW).find((row) => row.key === "built")!;
+  assert.equal(checkRow({}).state, "you");
+  assert.equal(checkRow({ decisions: [QUESTION] }).state, "other", "the question comes first, on its own row");
+});
+
 test("a step opened again withdraws the drafts and tells the session, which can draft none until it is done", async (t) => {
   const on = await pluginOn(t, "pull-request", { ...HANDED["one draft"]!.parts, decisions: [ANSWERED], settling: 2 });
   const said = await call(on.harness, "visor_step", { number: 1, state: "doing" }, { threadId: TASK });
@@ -235,8 +281,14 @@ test("a step opened again withdraws the drafts and tells the session, which can 
 
 test("the pane and the refusal give each reason its own words", () => {
   const { parts } = HANDED.report!;
-  assert.match(HELD_LINE.question, /your answer to a question/);
-  assert.match(heldRefusal(taskWith(parts, { decisions: [QUESTION] }))!, /Answer it first/);
-  assert.match(heldRefusal(taskWith(parts, { settling: 1 }))!, /once Claude rests/);
-  assert.equal(heldRefusal(taskWith(parts)), null);
+  const settling = taskWith(parts, { settling: 1 });
+  assert.match(heldLine(settling, HeldBy.question), /your answer to a question/);
+  assert.match(heldLine(settling, HeldBy.answer), /while Claude works/);
+  assert.match(questionHoldRefusal(taskWith(parts, { decisions: [QUESTION] }))!, /Answer it first/);
+  assert.match(questionHoldRefusal(settling)!, /once Claude rests/);
+  assert.equal(questionHoldRefusal(taskWith(parts)), null);
+  // On a task set aside Claude works on nothing: only its resume ends the wait.
+  const paused = taskWith(parts, { settling: 1, hold: { how: "paused", by: "user", why: "Later", at: 1, resumes: "user", quote: null } });
+  assert.match(heldLine(paused, HeldBy.answer), /resume it first/);
+  assert.match(questionHoldRefusal(paused)!, /once the task resumes/);
 });

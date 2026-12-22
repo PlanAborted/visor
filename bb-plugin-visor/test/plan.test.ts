@@ -4,6 +4,7 @@
 // file it newly changes, waits on them, and the chief cannot approve that last
 // one. A changed intent stops the building until the user agrees it again.
 import { test, type TestContext } from "node:test";
+import { seedTask } from "./support/seeds.js";
 import assert from "node:assert/strict";
 import { builtSchema, c4Schema, erSchema, evidenceSchema, outlineSchema, planArtifactSchema, planSchema, stepSchema, storedTaskSchema, taskSchema, type InPerson, type Plan, type Task } from "../model/index.js";
 import { panesOf } from "../read/move.js";
@@ -243,6 +244,21 @@ test("a plan with no decision of the user's proceeds at once, changes in place w
   const dropping = await call("visor_propose_plan", { ...BODY, steps: [planned("Add an import")], revision: "Only the import is left." });
   assert.ok(dropping.refused, dropping.text);
   assert.match(dropping.text, /"Build the export" is done/);
+});
+
+test("a revision that adds a step names the report it withdrew, to write again", async (t) => {
+  const { call, task, setUp, kv } = await host(t);
+  await setUp("visor_begin", { title: "The task" });
+  await setUp("visor_ground", GROUNDING);
+  await setUp("visor_brief", BRIEF);
+  await setUp("visor_intent", { ask: "Add an export of the time entries", asStated: true });
+  await setUp("visor_propose_plan", BODY);
+  const before = await task();
+  const reported = { ...before, steps: before.steps.map((step) => ({ ...step, state: "done", proof: "Seen." })), built: { ...seedTask("built").built!, status: "waiting" } };
+  await kv.set(`task:${TASK}`, reported);
+  const revised = await call("visor_propose_plan", { ...BODY, steps: [...BODY.steps, planned("Add an import")], revision: "An import of the same file." });
+  assert.match(revised.text, /Plan v2 applies now.*Built report v\d+, to report again with visor_report_built/s);
+  assert.equal((await task()).built?.status, "withdrawn");
 });
 
 test("a change task's plan in force asks for the brief once, by the tool's answer or by the approval", async (t) => {

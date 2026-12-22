@@ -3,7 +3,7 @@
 // that is theirs, and an answer task's answer. Everything else proceeds, then presents. One entry per ask
 // kind: an iteration of what asks the user is one edit here, with one test.
 import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
-import { heldBy, heldRefusal, isHeld } from "./held.js";
+import { heldBy, isHeld, questionHoldRefusal } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
 import { mergeRefusal } from "./merge.js";
 
@@ -389,6 +389,6 @@ export function decidable<Kind extends DecidedKind>(
   if (!artifact) throw new Error(words.none);
   if (artifact.version !== version) throw new Error(`${words.now} v${artifact.version}; read ${words.is === "are" ? "them" : "it"} again`);
   if (artifact.status !== "waiting") throw new Error(`${words.one} v${version} ${words.is} already ${artifact.status}`);
-  if (decision === "approve" && isHeld(task, kind)) throw new Error(heldRefusal(task)!);
+  if (decision === "approve" && isHeld(task, kind)) throw new Error(questionHoldRefusal(task)!);
   return artifact as NonNullable<Task[Kind]>;
 }

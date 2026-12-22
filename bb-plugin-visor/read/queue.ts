@@ -105,8 +105,8 @@ interface Act<Row> {
 
 /**
  * What a task's row asks of the user, as items. Each Go, the open and the post wait as an item of their own, and so
- * does a push or a merge that is the row's own move. What else waits is one row after them, read on the task without
- * those acts. A push or a merge behind another ask comes once the asks before it are answered.
+ * does a push or a merge that is the row's own move. What else waits is one row of its own, read on the task without
+ * those acts: queueOf puts a question before them, and anything else after. A push or a merge behind another ask comes once the asks before it are answered.
  */
 function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Row | null } {
   const task = row.task;

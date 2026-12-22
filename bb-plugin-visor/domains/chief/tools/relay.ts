@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { CHIEF_APPROVE_TAKES_NO_NOTE, draftsLeft, draftsPress, draftsToOpen, pullsToUpdate } from "../../../read/asks.js";
-import { heldRefusal } from "../../../read/held.js";
+import { questionHoldRefusal } from "../../../read/held.js";
 import { landingStopped } from "../../../read/move.js";
 import type { Task } from "../../../model/index.js";
 import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
@@ -41,8 +41,9 @@ export function registerRelay(kit: ChiefToolKit): void {
       if (decision === "approve" && note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       if (!(await saidByUser(quote))) return refuse(NOT_SAID);
       const each = await standingOrGone(id);
-      const held = each?.task && decision === "approve" ? heldRefusal(each.task) : null;
-      if (held) return refuse(held);
+      // The item is the question then, so without this a send-back of the report it holds reads as an answer to it.
+      const held = each?.task && decision !== "answer" ? questionHoldRefusal(each.task) : null;
+      if (held) return refuse(decision === "send-back" ? `${held} To pass on what the user wants changed now, use visor_chief_tell.` : held);
       const item = each?.item;
       if (!each?.task || !item) return refuse("Nothing on that task waits on the user.");
       const task = each.task;
