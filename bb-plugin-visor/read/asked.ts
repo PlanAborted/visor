@@ -1,5 +1,5 @@
-// What a task's list says of the task itself: at its head, what the task does (headOf); and what it was started on, the
-// record of the ask (recordOf). The chief's summary, which heads a task until its intent is in force, states its limit here.
+// What the head of a task's list says: what the task does (headOf). The chief's summary, which heads a task until its
+// intent is in force, states its limit here.
 import type { Task } from "../model/index.js";
 import { interviewRuns } from "./interview.js";
 import { sentencesIn } from "./plain.js";
@@ -29,24 +29,4 @@ export function headOf({ intent, interview, asked, replaced, brief }: Pick<Task,
   const stands = interviewRuns(interview) ? null : intent;
   const summary = replaced ? null : asked?.summary;
   return stands ?? summary ?? brief?.build ?? null;
-}
-
-/** The fold at the foot of the list that holds the record of the ask. */
-export const WHAT_WAS_ASKED = "What was asked";
-export const YOUR_WORDS = "Your words";
-export const CHIEFS_ASK = "The chief's ask";
-export const CHIEF_STARTED = "The chief started it on its own";
-
-/** The record of what a task was started on. */
-export interface AskedRecord {
-  /** The user's words, as they typed them; null for a task the chief started on its own. */
-  words: string | null;
-  /** The chief's ask, written for the session; null when no chief started the task, or when it says the same as the words. */
-  ask: string | null;
-}
-
-/** What the task was started on, or null while nothing keeps it. A task the user started keeps their words in its interview. */
-export function recordOf({ asked, interview }: Pick<Task, "asked" | "interview">): AskedRecord | null {
-  if (!asked) return interview?.ask ? { words: interview.ask, ask: null } : null;
-  return { words: asked.quote, ask: asked.ask.trim() === asked.quote?.trim() ? null : asked.ask };
 }

@@ -313,17 +313,10 @@ async function panes(surface, visible) {
             if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
             const list = TASK_LISTS[name];
             if (list) {
-              const said = () => page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
-              const closed = await said();
-              if (list.head && !closed.includes(list.head)) failures.push(`${kind}/${name}--page: the list does not open on "${list.head}"`);
-              const early = list.asked.filter((word) => closed.includes(word));
-              if (early.length) failures.push(`${kind}/${name}--page: shows ${early.join(', ')} with its fold closed`);
-              await page.getByRole('button', { name: 'What was asked', exact: true }).click();
-              await shoot(page, kind, surface, name, 'page-asked');
-              const open = await said();
-              const missing = list.asked.filter((word) => !open.includes(word));
-              if (missing.length) failures.push(`${kind}/${name}--page-asked: lacks ${missing.join(', ')}`);
-              await page.getByRole('button', { name: 'What was asked', exact: true }).click();
+              const said = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
+              if (!said.includes(list.head)) failures.push(`${kind}/${name}--page: the list does not open on "${list.head}"`);
+              const copied = [...ASK_LABELS, ...list.never].filter((word) => said.includes(word));
+              if (copied.length) failures.push(`${kind}/${name}--page: shows what the task was started on: ${copied.join(', ')}`);
             }
             // A seed with a live thread's events: each row at work pressed opens with what works on it now.
             if (host.seeds[name].events) {
@@ -494,19 +487,20 @@ const PAGE_ROWS = {
 const ONCE_ON_PAGE = ['How it did it'];
 /** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
 const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
+/** The labels that once headed the user's words and the chief's ask: no page draws a section or a fold for them. */
+const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
 /**
- * What a task's list opens on (app/TaskHead.tsx) and what its fold at the foot holds (app/AskedFold.tsx), one seed per
- * case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force, with a
- * summary and on a task older than summaries; the brief of a task the user started; and no head yet.
+ * What a task's list opens on (app/TaskHead.tsx), and the words it was started on, which its page never shows. One seed
+ * per case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force, with
+ * a summary and on a task older than summaries; and the brief of a task the user started.
  */
 const TASK_LISTS = {
-  mechanic: { head: 'The sync ticket moves to Blocked', asked: ['Your words', 'Passe SHOP-73 en Blocked', "The chief's ask", 'waits on their production API key'] },
-  'setup-failed': { head: 'When staff close a bay, its bookings move', asked: ['The chief started it on its own', '3 customers came to a closed bay'] },
-  'interview-preparing': { head: 'and when the plan ends.', asked: ['Your words', 'Il manque la date', "The chief's ask", 'Ask the user what'] },
-  paused: { head: 'Expired coupon codes no longer show', asked: ['The chief started it on its own', 'The nightly coupon job'] },
-  'your-step': { head: "Last year's bookings show in the history", asked: ['Your words', "Quand un client de l'an dernier", "The chief's ask"] },
-  'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", asked: ['Your words'] },
-  'interview-long-ask': { head: null, asked: ['Your words', 'Clear out the stale ones'] },
+  mechanic: { head: 'The sync ticket moves to Blocked', never: ['Passe SHOP-73 en Blocked', 'waits on their production API key'] },
+  'setup-failed': { head: 'When staff close a bay, its bookings move', never: ['3 customers came to a closed bay'] },
+  'interview-preparing': { head: 'and when the plan ends.', never: ['Il manque la date', 'Ask the user what'] },
+  paused: { head: 'Expired coupon codes no longer show', never: ['The nightly coupon job'] },
+  'your-step': { head: "Last year's bookings show in the history", never: ["Quand un client de l'an dernier", 'tell them the columns you need'] },
+  'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", never: [] },
 };
 /** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
 const PAGE_WORDS = {

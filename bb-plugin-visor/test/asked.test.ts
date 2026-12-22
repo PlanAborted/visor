@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headOf, recordOf } from "../read/asked.js";
+import { headOf } from "../read/asked.js";
 import { taskSchema } from "../model/index.js";
 
 const SHORT = "Lance une session pour mettre la description du repo.";
-
-// ── The head of the list ──
 
 const SUMMARY = "The repo page says what the repo is for.";
 const INTENT = "A visitor reads on the repo page what the repo is for.";
@@ -45,21 +43,4 @@ test("a change task that came from research never opens on the research's summar
   const change = taskSchema.parse({ asked: ASKED, replaced: { answer, intent: null, done: [] }, brief });
   assert.equal(headOf(change), BUILDS);
   assert.equal(headOf({ ...change, replaced: null }), SUMMARY);
-});
-
-// ── The record of what was asked ──
-
-test("the record keeps the user's words and the chief's ask, and says an ask once when both are the same", () => {
-  assert.deepEqual(recordOf(taskSchema.parse({ asked: ASKED })), { words: SHORT, ask: ASKED.ask });
-  assert.deepEqual(recordOf(taskSchema.parse({ asked: { ...ASKED, ask: ` ${SHORT}\n` } })), { words: SHORT, ask: null });
-});
-
-test("the record of a task the chief started on its own holds its ask, and no words of the user's", () => {
-  // The session's interview restates the ask: it is the chief's, never the user's words.
-  assert.deepEqual(recordOf(taskSchema.parse({ asked: { ...ASKED, quote: null }, interview: { ask: SHORT } })), { words: null, ask: ASKED.ask });
-});
-
-test("the record of a task the user started holds the words its interview kept, and nothing before them", () => {
-  assert.deepEqual(recordOf(taskSchema.parse({ interview: { ask: SHORT } })), { words: SHORT, ask: null });
-  assert.equal(recordOf(taskSchema.parse({})), null);
 });

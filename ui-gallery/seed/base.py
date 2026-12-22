@@ -196,22 +196,6 @@ seeds["interview-preparing"] = ("shop", "Credits, next ask", base(
                                   for each in seeds["interview"][2]["interview"]["branches"]]}},
 ))
 
-# ── On you: a long ask in paragraphs, before an intent stands: the list opens on its stages, and its fold holds the ask ──
-seeds["interview-long-ask"] = ("shop", "Clean stale bookings", base(
-    **{**seeds["interview"][2],
-       "keys": [],
-       "interview": {**seeds["interview"][2]["interview"],
-                     "ask": "The booking list on the staff app fills up with bookings nobody will ever bake: a customer books, "
-                            "never comes, and the booking stays there for months. Staff scroll past dozens of them every morning "
-                            "to find today's cars, and new staff think the shop is overbooked.\n\n"
-                            "Clear out the stale ones. A booking whose time passed more than a week ago and that nobody "
-                            "checked in should leave the list. Keep it in the customer's history, though: we still need it "
-                            "for the no-show count and for the monthly report the owner reads.\n\n"
-                            "Also:\n- do not touch bookings that were paid ahead\n- tell staff somewhere that old bookings "
-                            "were cleared, so nobody thinks a car vanished\n\n"
-                            "If a partner booked it through the fleet app, ask me first before it goes."}},
-))
-
 # ── On you: a heavy plan to approve ──────────────────────────────────────
 refund_plan = {
     "intent": "A customer whose bake we cancel gets their money back on their card within five days.",
@@ -288,7 +272,7 @@ refund_plan = {
                                 {"from": "pending", "to": "failed", "event": "Stripe declines the refund", "change": "added"},
                                 {"from": "failed", "to": "pending", "event": "staff retry", "change": "added"}]}],
     "decisions": [
-        {"plain": "When the shop cancels a bake, who decides the customer gets money back?", "question": "Who can trigger a refund?", "options": [
+        {"plain": "When the shop cancels a bake, who decides the customer gets money back?", "question": "Who can trigger `POST /refunds/<id>`: **any** staff member, or a role named in src/roles/**/*.ts?", "options": [
             {"label": "Any cancel by the shop", "effect": "Every cancel by staff refunds at once, with no second check."},
             {"label": "A manager only", "effect": "Staff cancels wait until a manager confirms the refund."}]},
         {"plain": "Does a customer ever get back only part of the price?", "question": "Does a partial refund exist?", "options": [
@@ -419,18 +403,8 @@ seeds["your-step"] = ("shop", "Import old bookings", base(
     asked={"quote": "Quand un client de l'an dernier ouvre son historique, il voit rien avant janvier. J'aimerais qu'on importe les réservations de 2025 depuis l'ancien système, "
                     "toutes, même celles annulées, parce que l'équipe s'en sert pour voir qui revient. Je peux te sortir l'export CSV de l'ancien outil, "
                     "dis-moi juste quel format il te faut.\n\nEt fais attention aux numéros de téléphone, certains sont mal saisis.",
-           # Every kind of markup an ask holds, and text that only looks like markup: a tag, a path, a pattern.
-           "ask": "Import last year's bookings into each customer's history, **cancelled ones included**: the team uses them to see who comes back.\n\n"
-                  "## Scope\n\n"
-                  "- The user exports the CSV from the old tool: tell them the columns you need.\n"
-                  "- Some phone numbers are badly typed: refuse those rows by line, as `import.js` does for an email.\n"
-                  "  - A row with no `<phone>` is refused too.\n\n"
-                  "### Order\n\n"
-                  "1. Import a sample of 20 rows.\n"
-                  "2. Import the export on a copy of the database.\n\n"
-                  "```sh\nnode import.js --file <export.csv> --dry-run\n```\n\n"
-                  "Keep the <customer id> of the old system. The old scripts are in (~/shop/old) and (~/shop/tools), their tests in src/**/*.test.ts and lib/**/*.test.ts, "
-                  "and [the old tool's notes](https://example.com/old-tool) name each column."},
+           "ask": "Import last year's bookings from the old system into each customer's history, cancelled ones included (the team uses them to see who comes back). "
+                  "The user exports the CSV from the old tool: tell them the columns you need. Some phone numbers are badly typed: refuse those rows by line."},
     interview=interview("Import last year's bookings from the old system", "Last year's bookings show in the history of each customer.",
                         ["A customer from 2025 sees their 2025 bakes."], asStated=True),
     steps=[step("Write the CSV importer", check="The importer reads a sample file of 20 rows.", proof="node import.js sample.csv exited 0 and imported 20 rows into the local copy: 18 new customers, 2 updated by email, 0 rejected. A row with a bad phone (555-01) is refused with line 14 named, in test/import.test.ts (5 pass). The real export of 3 400 rows was not run (commit 2d81f6e)."),

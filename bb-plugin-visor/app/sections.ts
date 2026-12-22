@@ -130,6 +130,8 @@ const TASK_DROPPED = [
   "reads",
   // Answered questions are the Decisions page's records.
   "decisions:answered",
+  // The words a task was started on are its first message, which the Chat tab shows: the list says what the task does.
+  "interview.ask",
   "interview.asStated",
   "interview.changedAt",
   "interview.statedAt",
@@ -157,8 +159,8 @@ const TASK_DROPPED = [
 
 /** The goal: the task's list opens on it once agreed (app/TaskHead.tsx), and no tab heads with it. */
 const GOAL = ["intent", "interview.understanding.purpose"];
-/** The list opens on what the task does, and its foot folds what it was started on (app/AskedFold.tsx). */
-const LIST = [...GOAL, "asked", "interview.ask"];
+/** The list opens on what the task does: of what the chief started it on, only the summary shows. */
+const LIST = [...GOAL, "asked"];
 
 export const INTENT_FRAME: FrameMap = {
   slots: {
