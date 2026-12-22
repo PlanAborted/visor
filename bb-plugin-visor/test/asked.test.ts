@@ -40,6 +40,13 @@ test("the intent in force heads the task, and one asked again gives the head bac
   assert.equal(headOf(taskSchema.parse({ asked: ASKED, intent: INTENT, interview: { ask: SHORT, asStated: true } })), INTENT);
 });
 
+test("a change task that came from research never opens on the research's summary", () => {
+  const answer = { kind: "answer", version: 1, status: "approved", body: { answer: "The page is blank.", read: ["The repo page."], findings: [{ text: "No description is set.", source: "The repo page" }] } };
+  const change = taskSchema.parse({ asked: ASKED, replaced: { answer, intent: null, done: [] }, brief });
+  assert.equal(headOf(change), BUILDS);
+  assert.equal(headOf({ ...change, replaced: null }), SUMMARY);
+});
+
 // ── The record of what was asked ──
 
 test("the record keeps the user's words and the chief's ask, and says an ask once when both are the same", () => {

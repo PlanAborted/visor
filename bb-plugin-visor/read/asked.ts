@@ -19,14 +19,16 @@ export function summaryProblem(text: string): string | null {
 }
 
 /**
- * What the task does, in a sentence or two, or null while nothing says it. The intent in force comes first, as it
- * follows each change the user agrees; while the user is asked for the intent, an older one is out of force and the
- * summary stands. A task with neither, such as one the user started, says what its brief builds. The user's words and
- * the chief's ask never head a task: the words are often a fragment, and the ask is written for the session.
+ * What the task does, in a sentence or two, or null while nothing says it. The task's intent comes first, as it follows
+ * each change of it; while the user is asked for the intent, an older one is out of force and the summary stands. A
+ * summary of the research a change task came from (replaced) says nothing of the change. A task with neither, such as
+ * one the user started, says what its brief builds. The user's words and the chief's ask never head a task: the words
+ * are often a fragment, and the ask is written for the session.
  */
-export function headOf(task: Pick<Task, "intent" | "interview" | "plan" | "asked" | "brief">): string | null {
-  const intent = interviewRuns(task.interview) ? null : (task.intent ?? (task.plan?.status === "approved" ? task.plan.body.intent : null));
-  return intent ?? task.asked?.summary ?? task.brief?.build ?? null;
+export function headOf({ intent, interview, asked, replaced, brief }: Pick<Task, "intent" | "interview" | "asked" | "replaced" | "brief">): string | null {
+  const stands = interviewRuns(interview) ? null : intent;
+  const summary = replaced ? null : asked?.summary;
+  return stands ?? summary ?? brief?.build ?? null;
 }
 
 /** The fold at the foot of the list that holds the record of the ask. */

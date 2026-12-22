@@ -86,14 +86,13 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
 
 /** What was built, how it is judged done, and what the chief answered for you. */
 function IntentPage({ threadId, task }: { threadId: string; task: Task }) {
-  const understanding = task.interview?.understanding;
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
       <Section label="What was built">
         {task.built ? (
           <Text as="p">{task.built.body.outcome}</Text>
         ) : (
-          <p className={cn(type.body, ink[3])}>Not built yet. Agreed: {understanding?.purpose}</p>
+          <p className={cn(type.body, ink[3])}>Not built yet.</p>
         )}
       </Section>
       {task.interview ? <div data-item={UNDERSTANDING_KEY}><Understanding interview={task.interview} /></div> : null}

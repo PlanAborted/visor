@@ -716,7 +716,7 @@ seeds["replies"] = ("shop", "Hours on booking", base(
         {"thread": "PRRT_1", "reviewer": {"login": "marie-dev", "name": "Marie Tremblay", "avatar": picture("#b5651d")}, "where": "src/hours.ts:18", "comment": "Holidays are not handled: the page says open on Christmas.",
          "reply": "Fixed: the hours now read the holidays table, and Christmas shows Closed.", "change": "hours.ts reads holidays and returns Closed.", "asks": False},
         {"thread": "PRRT_2", "reviewer": {"login": "julia-torres", "name": "Julia Torres", "avatar": picture("#3b7dd8")}, "where": "apps/storefront-web/src/features/booking/components/opening-hours/OpeningHoursBannerWithHolidayOverrides.tsx:44", "comment": "Use the shared Banner component instead of a new div.",
-         "reply": "Done: the hours use `Banner` with the **info** tone.", "change": "The hours banner renders Banner.", "asks": False},
+         "reply": "Done: the hours use `Banner` with the **info** tone, as [its page](https://example.com/banner) shows.", "change": "The hours banner renders Banner.", "asks": False},
         {"thread": "PRRT_3", "reviewer": {"login": "copilot-pull-request-reviewer", "name": None, "avatar": picture("#6e40c9")}, "where": "src/hours.ts:5", "comment": "Should the hours come from the CMS instead of a constant?",
          "reply": "The CMS has no hours field yet. Do you want a ticket to add one, or is the constant fine for now?", "change": None, "asks": True}]}},
 ))
