@@ -9,6 +9,8 @@ import { erSchema, flowSchema, outlineSchema, statesSchema, structureSchema } fr
 
 /** The agents, in ~/.claude/agents, that review a diff in the builder's session. */
 export const reviewAgentSchema = z.enum(["verification-skeptic", "correctness-critic", "security-reviewer"]);
+/** The most reviews a report lists: each agent once, and the last pass on the finished code. */
+const MAX_REVIEWS = reviewAgentSchema.options.length + 1;
 export type ReviewAgent = z.infer<typeof reviewAgentSchema>;
 
 /**
@@ -152,8 +154,11 @@ export const builtSchema = z.object({
   followUps: z.array(line).max(MAX_LEFT).default([]),
   /** The squash title the landing gives a project whose landTitle rule asks for one (read/title.ts). */
   landTitle: z.string().trim().min(1).nullable().default(null),
-  /** The review agents the builder ran on its diff, and what each concluded. */
-  reviewedBy: z.array(z.object({ agent: reviewAgentSchema, verdict: line })).max(3).default([]),
+  /**
+   * The review agents the builder ran on its diff, and what each concluded. finished marks the last pass: a new
+   * agent that read the code after every fix was committed.
+   */
+  reviewedBy: z.array(z.object({ agent: reviewAgentSchema, verdict: line, finished: z.boolean().default(false) })).max(MAX_REVIEWS).default([]),
 });
 export type Built = z.infer<typeof builtSchema>;
 

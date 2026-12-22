@@ -80,3 +80,11 @@ export function reviewAgents(level: TierLevel, change: { visible: boolean; work:
   const addsCritic = level !== "quick" && (change.visible || change.work !== false);
   return addsCritic && !agents.includes("correctness-critic") ? [...agents, "correctness-critic"] : agents;
 }
+
+/**
+ * Whether a report also needs the last pass: a new correctness-critic that reads the finished code once every fix is
+ * committed. A heavy task is reviewed step by step, so no earlier agent read its code whole.
+ */
+export function needsLastPass(level: TierLevel): boolean {
+  return level === "heavy";
+}

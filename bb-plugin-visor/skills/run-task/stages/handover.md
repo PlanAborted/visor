@@ -12,6 +12,10 @@ and names them: none when every repo is in crunch. A report waits for the user o
   is wrong, its fix), a one-sentence verdict for `reviewedBy`, and the skeptic's drifts and internal choices. Never your reasoning, never the
   diff pasted. Fix each unambiguous blocker; ask each ambiguous one with `visor_ask`. A second pass checks only
   what you patched. Light reviews once at the end; medium too, or every two or three steps on a long plan; heavy, every step.
+- **Last pass**, heavy only: once every step is reviewed and every fix is committed, spawn one new
+  `correctness-critic` on the whole diff, briefed as the first was, with no word of the earlier findings. Fix only
+  what changes behaviour or security, once, with no re-check. List it in `reviewedBy` as a further entry with
+  `finished` true, beside the critic's first one: the plugin refuses a heavy report without it.
 - **Drift**: `verification-skeptic` also returns the drifts and the internal choices, apart from its findings. Copy each into the report's `drifts` or `internals` and do not fix it: the user reads both, and the chief judges the drifts under Automatic.
 
 ## 6. Hand it over

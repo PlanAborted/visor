@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { storedTaskSchema, taskSchema } from "../model/index.js";
 import { moveOf } from "../read/move.js";
-import { raised, repoCount, reviewAgents, tierOf, planCovers } from "../read/tier.js";
+import { needsLastPass, raised, repoCount, reviewAgents, tierOf, planCovers } from "../read/tier.js";
 
 const calm = { approachOpen: false, wideReach: false, named: false };
 const own = { reversible: true, work: false } as const;
@@ -83,6 +83,10 @@ test("every tier needs verification-skeptic, and a change on a screen or in a wo
   assert.deepEqual(reviewAgents("light", { visible: false, work: null }), ["verification-skeptic", "correctness-critic"]);
   assert.deepEqual(reviewAgents("medium", { visible: true, work: true }), ["verification-skeptic", "correctness-critic"]);
   assert.deepEqual(reviewAgents("heavy", { visible: true, work: true }), ["verification-skeptic", "correctness-critic", "security-reviewer"]);
+});
+
+test("only a heavy task needs a last pass on its finished code", () => {
+  assert.deepEqual((["quick", "light", "medium", "heavy"] as const).filter(needsLastPass), ["heavy"]);
 });
 
 test("a quick change runs verification-skeptic alone, on a screen too, and builds with no plan of its tier", () => {

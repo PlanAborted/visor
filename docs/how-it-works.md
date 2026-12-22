@@ -326,13 +326,19 @@ flowchart TD
   V --> F[The session fixes what they find]
   K --> F
   R --> F
-  F --> CK[The plugin runs the project's check on the last commit]
+  F --> HF{Heavy?}
+  HF -- yes --> L[A new correctness-critic: the finished code, whole]
+  L --> CK
+  HF -- no --> CK[The plugin runs the project's check on the last commit]
   CK --> BR[The Built report, for you]
 ```
 
 A quick task runs the first agent alone, on a screen too, and its session captures the screen it changed.
 
-*Held by* `read/tier.ts#reviewAgents`.
+A heavy task is reviewed step by step, so once every fix is committed a new critic reads the finished code whole,
+and hears nothing of the earlier findings.
+
+*Held by* `read/tier.ts#reviewAgents`, `#needsLastPass`.
 
 > **Why it works this way** (principles 5 and 6).
 > - *No access to the session's reasoning.* An agent handed a conclusion tends to confirm it. A fresh reader sees

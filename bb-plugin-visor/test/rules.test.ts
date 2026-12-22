@@ -263,6 +263,9 @@ const REVIEWED = [
   { agent: "correctness-critic", verdict: "Holds." },
 ];
 
+const HEAVY_REVIEWED = [...REVIEWED, { agent: "security-reviewer", verdict: "Holds." }];
+const LAST_PASS = { agent: "correctness-critic", verdict: "Holds on the finished code.", finished: true };
+
 test("a medium report needs its review agents, on main or by pull request", async (t) => {
   for (const each of [{}, { landing: "pull-request" as const }]) {
     const { report } = await reportedTask(t, each);
@@ -290,6 +293,22 @@ test("a light report in a work project needs correctness-critic with nothing on 
   const work = await reportedTask(t, { level: "light", landing: "pull-request", work: true });
   assert.match(JSON.stringify(await work.report([], [skeptic])), /light, in a work project: run the correctness-critic agent on the diff/);
   assert.match(String(await work.report([], REVIEWED)), /proceeds: nothing in it is the user's/);
+});
+
+test("a heavy report needs a last critic pass on its finished code, beside the critic's first pass", async (t) => {
+  const { harness, report } = await reportedTask(t, { level: "heavy", landing: "pull-request" });
+  assert.match(JSON.stringify(await report([], HEAVY_REVIEWED)), /no agent read its finished code: with every fix committed, run one new correctness-critic/);
+  // The last pass alone does not stand for the first one, whose findings were fixed before it.
+  const lastAlone = HEAVY_REVIEWED.filter((each) => each.agent !== "correctness-critic");
+  assert.match(JSON.stringify(await report([], [...lastAlone, LAST_PASS])), /heavy: run the correctness-critic agent on the diff/);
+  assert.equal(typeof (await report([], [...HEAVY_REVIEWED, LAST_PASS])), "string");
+  const task = taskSchema.parse(await harness.callRpc("task_get", { threadId: TASK }));
+  assert.deepEqual(task.built?.body.reviewedBy.map((each) => each.finished), [false, false, false, true]);
+});
+
+test("a crunch heavy report needs no last pass", async (t) => {
+  const { report } = await reportedTask(t, { level: "heavy", crunch: true });
+  assert.match(String(await report()), /What was built, v1 is in the Evaluate tab/);
 });
 
 test("a real-system change the plan proposes in no step is in the report's not-done list, and keeps the report for the user", async (t) => {
@@ -331,7 +350,7 @@ test("a light and a heavy hand-over carry the skeptic's drift list, and the user
     { text: "The check runs before the commit.", why: "The plan put it after the commit." },
   ];
   for (const level of ["light", "heavy"] as const) {
-    const reviewedBy = level === "light" ? [{ agent: "verification-skeptic", verdict: "Holds, with two drifts." }] : [...REVIEWED, { agent: "security-reviewer", verdict: "Holds." }];
+    const reviewedBy = level === "light" ? [{ agent: "verification-skeptic", verdict: "Holds, with two drifts." }] : [...HEAVY_REVIEWED, LAST_PASS];
     const { harness, report, builtAtSend } = await reportedTask(t, { level, landing: "pull-request" });
     assert.match(String(await report(SKEPTIC_DRIFTS, reviewedBy)), /waiting for the user's decision/, level);
     const read = async () => ((await harness.callRpc("task_get", { threadId: TASK })) as { built: { status: string; body: { drifts: unknown[] } } }).built;
