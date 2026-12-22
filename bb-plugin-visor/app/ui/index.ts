@@ -19,4 +19,4 @@ export { BlastDot, FateChip, FaultLine, type FateKind, type FaultTone } from "./
 export { AskGlyph, Deck, DeckSliver, DeckTop, Legend, PersonRow, Pips, TileNote, type DeckHow } from "./Deck";
 export * from "./tokens";
 export { Form } from "./forms";
-export { Diff, Markdown, MermaidOpener, Picture } from "./Host";
+export { Diff, Markdown, MermaidOpener, Picture, Written } from "./Host";

@@ -19,7 +19,7 @@ import { ClosedLine } from "./frame";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { GroundedOn, picturedOf, SourceLines, SourcePicture } from "./Grounding";
 import type { Ask } from "./Pane";
-import { Button, ButtonBar, Chip, Choice, Disclosure, Failed, ink, Line, Lines, NoteField, reasonOf, SendBox, Section, space, Text, TextLink, TicketKey, tone, type, useArming } from "./ui";
+import { Button, ButtonBar, Chip, Choice, Disclosure, Failed, ink, Line, Lines, NoteField, reasonOf, SendBox, Section, space, Text, TextLink, TicketKey, tone, type, useArming, Written } from "./ui";
 
 function Part({ label, lines }: { label: string; lines: readonly string[] }) {
   if (lines.length === 0) return null;
@@ -256,12 +256,12 @@ function Question({
           {/* The plain line heads the ask; the question as Claude wrote it is here, for the user who wants its exact terms. */}
           {branch.plain ? (
             <Section label="Claude's wording">
-              <Text as="p">{branch.question}</Text>
+              <Written>{branch.question}</Written>
             </Section>
           ) : null}
           {branch.why ? (
             <Section label="Why Claude asks">
-              <Text as="p">{branch.why}</Text>
+              <Written>{branch.why}</Written>
             </Section>
           ) : null}
           <GroundedOn threadId={threadId} grounding={grounding} rests={branch.rests} drawn={loose.map((source) => source.id)} pictured={byAnswer} />

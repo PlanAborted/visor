@@ -7,7 +7,7 @@
 // and each file one row), the evidence and a change to an answer open on one more press.
 import { useContext, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Card, Disclosure, ink, Section, space, Text, tone, type } from "./ui";
+import { Card, Disclosure, ink, Section, space, Text, tone, type, Written } from "./ui";
 import type { Shown } from "./sections";
 import { RowSelector } from "./panel";
 
@@ -65,7 +65,7 @@ export function Numbered({
       }
     >
       {/* The plain line heads the ask; the question as Claude wrote it follows, for the user who wants its exact terms. */}
-      {plain ? <Text as="p" role="label" ink={2}>{question}</Text> : null}
+      {plain ? <Written>{question}</Written> : null}
       {children}
     </Card>
   );
