@@ -5,8 +5,7 @@ What follows the report is how the project lands, as the `projects` setting name
 - **pull-request**: the report goes on unless it departs from the plan. `visor_propose_pulls`,
   one draft per repo the plugin's message names (its branch holds commits ahead of its base), and end your turn.
   The user opens them. When no repo holds a commit, draft nothing: the task closes once its after-landing steps are done.
-  When the work changes after a pull request is open, propose its draft again: the user's press writes it there.
-  First bring each branch up to date with its base and run the checks again.
+  First bring each branch up to date with its base and run the checks again. When work outside a review round changes one already open, draft it again: the user's press writes it there.
   Read each repo's pull request template (`pull_request_template.md`, any case, in `.github/`,
   the root or `docs/`) and fill every section of it from the diff and the ticket, one `sections`
   entry per heading, in its order. Carry why, changes and qa into the sections that ask for
