@@ -67,16 +67,6 @@ export function statedOf(interview: Interview | null | undefined): Understanding
   return interview.branches.some(open) ? null : interview.understanding;
 }
 
-/**
- * A task's headline: the purpose of the understanding that stands, else the task's intent, else the ask in the
- * user's own words (fromAsk), else none.
- */
-export function goalOf(task: Pick<Task, "intent" | "interview">): { text: string; fromAsk: boolean } | null {
-  const text = statedOf(task.interview)?.purpose ?? task.intent;
-  if (text) return { text, fromAsk: false };
-  return task.interview?.ask ? { text: task.interview.ask, fromAsk: true } : null;
-}
-
 /** Whether the interview runs: it has questions, and the user has not agreed the intent yet. */
 export function interviewRuns(interview: Interview | null | undefined): interview is Interview {
   return Boolean(interview && interview.branches.length > 0 && !isAgreed(interview));

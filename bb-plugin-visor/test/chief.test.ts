@@ -1850,10 +1850,25 @@ test("a start or a decide with no goal, as from a chief whose tools predate it, 
   const { tools } = await setUp({ working: false });
   for (const name of ["visor_chief_start", "visor_chief_decide"]) {
     const parsed = tools.get(name)!.parameters as unknown as { safeParse(input: unknown): { success: boolean; error?: { issues: { message: string }[] } } };
-    const result = parsed.safeParse(name === "visor_chief_start" ? { project: "x", title: "Start a task", ask: "Fix it", kind: "change" } : { task: CHILD, reason: "It fits." });
+    const result = parsed.safeParse(name === "visor_chief_start" ? { project: "x", title: "Start a task", summary: "The work you asked for is done.", ask: "Fix it", kind: "change" } : { task: CHILD, reason: "It fits." });
     assert.equal(result.success, false);
     assert.match(result.error?.issues[0]?.message ?? "", /Name the goal the act serves in goal/, name);
   }
+});
+
+test("a start with no summary, as from a chief whose tools predate it, or with one past its limit, is told what a summary holds", async () => {
+  const { tools } = await setUp({ working: false });
+  const schema = tools.get("visor_chief_start")!.parameters as unknown as { safeParse(input: unknown): { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } };
+  const start = { goal: { fit: "none" }, project: "x", title: "Start a task", ask: "Fix it", kind: "change" };
+  const refused = (more: object) => schema.safeParse({ ...start, ...more }).error?.issues.map((issue) => [issue.path[0], issue.message]) ?? [];
+  const [missing] = refused({});
+  assert.equal(missing?.[0], "summary");
+  assert.match(String(missing?.[1]), /One or two plain sentences, at most 240 characters[\s\S]*shows no summary parameter/);
+  assert.match(String(refused({ summary: " " })[0]?.[1]), /Say what the task does in summary/);
+  assert.match(String(refused({ summary: "It adds a field. It shows it. It tests it." })[0]?.[1]), /summary holds 3 sentences\./);
+  assert.match(String(refused({ summary: "m".repeat(241) })[0]?.[1]), /summary holds 241 characters\./);
+  assert.deepEqual(refused({ summary: "The list shows live codes only. An ended code hides." }), []);
+  assert.deepEqual(refused({ summary: "m".repeat(240) }), []);
 });
 
 test("the user's deferral through the chief: the task reads Deferred, off On you, the chief's steer cannot resume it, and the user's word brings it back", async () => {
@@ -1941,8 +1956,8 @@ test("a start routes the Slack messages its task answers to the new task, each n
   const { call, routedSlack, userSaid } = await setUp({ folder: "/code/orbit" });
   const ASKED = "answer Alex in his thread";
   userSaid.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: ASKED, createdAt: Date.now() });
-  await assert.rejects(call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", ask: "Answer Alex's post", kind: "answer", slack: ["D1:2.0", "D1:2.0"] }), /names each message once/);
-  const started = await call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", ask: "Answer Alex's post", kind: "answer", quote: ASKED, slack: ["D1:2.0"] });
+  await assert.rejects(call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", summary: "The work you asked for is done.", ask: "Answer Alex's post", kind: "answer", slack: ["D1:2.0", "D1:2.0"] }), /names each message once/);
+  const started = await call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Answer Alex", summary: "The work you asked for is done.", ask: "Answer Alex's post", kind: "answer", quote: ASKED, slack: ["D1:2.0"] });
   assert.equal(started.ok, true, started.text);
   const child = /on thread (thr_\w+)/.exec(started.text)?.[1];
   assert.deepEqual(routedSlack, [["D1:2.0", child]]);

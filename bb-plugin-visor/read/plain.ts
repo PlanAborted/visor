@@ -19,8 +19,11 @@ const LOG_MARKS: readonly { what: string; pattern: RegExp }[] = [
   { what: "a runner flag", pattern: /(^|\s)--?[a-z]\b|(^|\s)--[a-z]/i },
 ];
 
-/** A sentence ends and another starts: a stop, then a capital. */
-const SECOND_SENTENCE = /[.!?]\s+[A-Z]/;
+/** Where a sentence ends and another starts: a stop, then a capital. */
+const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z])/;
+
+/** How many sentences a text holds. */
+export const sentencesIn = (text: string): number => text.split(SENTENCE_BREAK).length;
 
 /** What makes this text no plain line, as the refusal says it, or null when it is one. */
 export function logProse(text: string): string | null {
@@ -28,7 +31,7 @@ export function logProse(text: string): string | null {
     const found = text.match(pattern);
     return found ? [`${what} (${found[0].trim()})`] : [];
   });
-  if (SECOND_SENTENCE.test(text)) marks.push("more than one sentence");
+  if (sentencesIn(text) > 1) marks.push("more than one sentence");
   if (text.length > PLAIN_MAX) marks.push(`${text.length} characters, where it holds at most ${PLAIN_MAX} characters`);
   return marks.length > 0 ? marks.join(", ") : null;
 }

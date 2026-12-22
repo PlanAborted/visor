@@ -20,6 +20,7 @@ import { useOpenOnPage } from "./route";
 import { PullsTab } from "./PullsTab";
 import { StageClose } from "./StageParts";
 import { TaskFacts } from "./TaskFacts";
+import { TaskHead } from "./TaskHead";
 import { GO_ON } from "./TaskMove";
 import { TaskTab } from "./TaskTab";
 import { Failed, ink, space, StepList, TextLink, type, useAct } from "./ui";
@@ -58,6 +59,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   return (
     <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
       <TaskFacts threadId={threadId} task={task} />
+      <TaskHead task={task} />
       <AskedBlock task={task} />
       <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} sending={task.outgoing && !closed ? <SendCard threadId={threadId} artifact={task.outgoing} /> : null} />
       <Failed reason={press.error} />

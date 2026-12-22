@@ -89,7 +89,7 @@ test("a brief of a task with no ticket, epic or screen holds only what the task 
 
 test("a mechanic task refuses a brief: it asks no question", async (t) => {
   const harness = await host(t);
-  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
+  await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   assert.match(await refusal(harness, "visor_brief", BRIEF, { threadId: "thr_mechanic" }), /This is a mechanic task/);
 });
 

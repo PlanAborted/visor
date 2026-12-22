@@ -98,8 +98,11 @@ export type Hold = z.infer<typeof holdSchema>;
 export const setupFailedSchema = z.object({ reason: z.string(), at: z.number(), told: z.boolean().default(false) });
 export type SetupFailed = z.infer<typeof setupFailedSchema>;
 
-/** What the chief started a task on: the user's own words (null for a fault the chief found under Automatic) and its ask. */
-export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string() });
+/**
+ * What the chief started a task on: the user's own words (null for a fault the chief found under Automatic), its ask,
+ * and what the task does, in a sentence or two for the user; null on a task started with no summary.
+ */
+export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null) });
 export type Asked = z.infer<typeof askedSchema>;
 
 /**

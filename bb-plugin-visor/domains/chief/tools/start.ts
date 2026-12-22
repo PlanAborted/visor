@@ -7,6 +7,7 @@ import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 import { frozenRefusal } from "../../settings/index.js";
 import { freshWorktree } from "../../sessions/index.js";
+import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
 import { taskRef } from "./tasks.js";
 
@@ -77,6 +78,7 @@ export function registerStart(kit: ChiefToolKit): void {
   }
   const KIND_NEEDED =
     "Name the task's kind, judged from the ask: mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft), answer when it writes no file outside the task's storage and something must be found (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, in a repo or a new one (newRepo). If your visor_chief_start shows no kind parameter, pass it anyway; if it is still refused, tell the user your session must restart.";
+  const SUMMARY_NEEDED = `Say what the task does in summary, for the user. ${SUMMARY_RULE} If your visor_chief_start shows no summary parameter, pass it anyway; if it is still refused, tell the user your session must restart.`;
   bb.agents.registerTool({
     name: "visor_chief_start",
     description:
@@ -95,6 +97,15 @@ export function registerStart(kit: ChiefToolKit): void {
       title: line.describe(`The task's title from its start, until its session names the task: ${NAME_RULE}`),
       /** What goes after /run-task: the ticket key and the ask. */
       ask: z.string().trim().min(3),
+      summary: z
+        .string({ error: SUMMARY_NEEDED })
+        .trim()
+        .min(1, SUMMARY_NEEDED)
+        .superRefine((text, ctx) => {
+          const problem = summaryProblem(text);
+          if (problem) ctx.addIssue({ code: "custom", message: problem });
+        })
+        .describe(`What the task does, for the user: it heads the task's page from its start until an intent is in force. ${SUMMARY_RULE} Write in English, whatever language they spoke, in the active voice and with no idiom, and name what changes for them. No task id, no ticket key alone and no file path.`),
       // No default: a call that names no kind, such as one from a chief whose tool list predates it, is refused, never started as a change.
       kind: z.enum(taskKindSchema.options, { error: KIND_NEEDED }),
       quote: quoteSchema.nullable().default(null),
@@ -111,7 +122,7 @@ export function registerStart(kit: ChiefToolKit): void {
         .strict()
         .optional(),
     }),
-    async execute({ project, title, ask: asked, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo }, { threadId }) {
+    async execute({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo }, { threadId }) {
       const denied = notChief(threadId);
       if (denied) return denied;
       if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
@@ -239,7 +250,7 @@ export function registerStart(kit: ChiefToolKit): void {
         environment,
         title,
         ask,
-        asked: { quote, ask: asked },
+        asked: { quote, ask: asked, summary },
         named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
       });
       // The task exists by now, so a failed record never fails the start: a second start would make a second task.

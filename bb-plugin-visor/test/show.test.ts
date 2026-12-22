@@ -579,16 +579,16 @@ test("the chief starts a task from a show with the show in its ask and records i
   harness.runService(SHOW_SWEEP_SERVICE);
   await until(() => existsSync(agedAtStart), (left) => !left, "the plugin's start's cleanup");
   writeShows();
-  const start = { goal: { fit: "none" }, title: "Start a task", ask: CHIEF_ASK, kind: "change", quote: ASK };
+  const start = { goal: { fit: "none" }, title: "Start a task", summary: "The work you asked for is done.", ask: CHIEF_ASK, kind: "change", quote: ASK };
   assert.match(await call(harness, "visor_chief_start", { ...start, show: "42" }, { threadId: "thr_chief" }), /Started a change task/);
   assert.equal(spawned[0]?.projectId, "proj_setup");
   const prompt = spawned[0]?.prompt ?? "";
   assert.ok(prompt.startsWith(`/run-task ${CHIEF_ASK}\n\nThe user's show:\n`), prompt);
   assert.match(prompt, /0:00 Ce lien ici\./);
   assert.match(prompt, /0:04 "ici": frame \S+frame-2\.jpg, pointer at 415,432 over bb · Chief, zoom \S+frame-2-zoom\.jpg/);
-  // The task keeps the user's words and the chief's ask, without the show the session reads from its prompt.
+  // The task keeps the user's words, the chief's ask and its summary, without the show the session reads from its prompt.
   const { asked } = (await harness.callRpc("task_get", { threadId: "thr_new1" })) as Task;
-  assert.deepEqual(asked, { quote: ASK, ask: CHIEF_ASK });
+  assert.deepEqual(asked, { quote: ASK, ask: CHIEF_ASK, summary: "The work you asked for is done." });
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "43" }, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", start, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "44" }, { threadId: "thr_chief" }), /Cannot read show 44/);

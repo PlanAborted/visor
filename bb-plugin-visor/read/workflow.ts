@@ -13,7 +13,7 @@
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
 import { count, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
 import { commentsOnYou, draftsLeft, mergeable } from "./asks.js";
-import { awaitsAgreement, currentOf, goalOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
+import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
 import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, moveOf, nothingToLand, progressOf, pullName, pullStateOf, STAGES, stageInHand, taskPaneShows, waitingPane, type Move, type TaskTabId, type ThreadState } from "./move.js";
 import { agoAt, lastedFor } from "./time.js";
@@ -166,7 +166,7 @@ function intentRow(on: On): StepRow {
   const { interview } = task;
   const sub = intentRows(task);
   const base = { key: "intent", title: "Intent", opens: "intent" as const, rows: sub.length > 0 ? sub : undefined };
-  if (on.at > INTENT) return { ...base, state: "done", about: goalOf(task)?.text ?? task.plan?.body.intent };
+  if (on.at > INTENT) return { ...base, state: "done" };
   const current = currentOf(interview);
   if (current && interview) {
     const asked = interview.branches.filter((branch) => branch.whose === "user");
