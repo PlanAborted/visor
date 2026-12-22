@@ -241,6 +241,7 @@ export function createContext(bb: BbPluginApi, deps: ContextDeps) {
       kind: task.kind,
       level: task.tier?.level ?? null,
       visible: task.built?.body.visible ?? null,
+      work: task.work,
       found: { ...(await host.call("sources", { folder: place.path }, { hostId: place.hostId })), skills: `${folder}/skills/run-task` },
       handed: await contextFor(threadId),
       records: await recordsOf(threadId),

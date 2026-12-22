@@ -112,8 +112,8 @@ test("a folder that is not a git repo lists no file deeper, and its own files st
 
 const FOUND = { start: ["/h/.claude/CLAUDE.md"], later: [], skills: "/p/skills/run-task", agents: "/h/.claude/agents", home: "/h" };
 const RECORD = { path: "/r/docs/adr/0001-thin.md", when: "when your work touches what it decides (1. Keep handlers thin)" };
-const sources = (kind: "change" | "answer", level: "light" | "medium" | "heavy" | null, visible: boolean | null) =>
-  taskSources({ hostId: "host_1", kind, level, visible, found: FOUND, handed: ["/h/.claude/STANDARDS.md"], records: [RECORD] });
+const sources = (kind: "change" | "answer", level: "light" | "medium" | "heavy" | null, visible: boolean | null, work = false) =>
+  taskSources({ hostId: "host_1", kind, level, visible, work, found: FOUND, handed: ["/h/.claude/STANDARDS.md"], records: [RECORD] });
 
 test("each tier's helper agents, with what each reads beyond the session's start files", () => {
   const agents = (s: ReturnType<typeof sources>) => s.agents.map((agent) => [agent.name, agent.when]);
@@ -122,6 +122,10 @@ test("each tier's helper agents, with what each reads beyond the session's start
     ["correctness-critic", "when the change shows on a screen"],
   ]);
   assert.deepEqual(agents(sources("change", "light", false)), [["verification-skeptic", "when it reviews its diff"]]);
+  assert.deepEqual(agents(sources("change", "light", null, true)), [
+    ["verification-skeptic", "when it reviews its diff"],
+    ["correctness-critic", "when it reviews its diff"],
+  ]);
   assert.deepEqual(agents(sources("change", "light", true)), [
     ["verification-skeptic", "when it reviews its diff"],
     ["correctness-critic", "when it reviews its diff"],

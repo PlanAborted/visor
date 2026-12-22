@@ -94,15 +94,17 @@ export function stageFiles(kind: TaskKind, level: TierLevel | null): { file: str
  * What a task's session receives, and each of the user's helper agents
  * (~/.claude/agents) its tier spawns, from the rules that hand each source: what Claude Code loads (found on the
  * machine), what the plugin hands, the run-task skill's stage files, and the
- * agents with what their brief points them at. A light task runs
- * correctness-critic only when its change shows on a screen, which its
- * report says; before it, the agent shows with that condition.
+ * agents with what their brief points them at. A light task in the
+ * user's own projects runs correctness-critic only when its change shows on a
+ * screen, which its report says; before it, the agent shows with that condition.
  */
 export function taskSources(on: {
   hostId: string;
   kind: TaskKind;
   level: TierLevel | null;
   visible: boolean | null;
+  /** Whether the task's project is a work folder; null when the projects setting could not be read. */
+  work: boolean | null;
   found: { start: readonly string[]; later: readonly { path: string; when: string }[]; skills: string; agents: string; home: string };
   handed: readonly ContextEntry[];
   records: readonly ContextEntry[];
@@ -119,8 +121,8 @@ export function taskSources(on: {
   ];
   const level = on.level ?? "light";
   // Before the report says whether the change shows on a screen, the agents that would then join show with that condition.
-  const always: string[] = on.kind !== "change" ? [] : reviewAgents(level, on.visible ?? false);
-  const onScreen: string[] = on.kind !== "change" || on.visible !== null ? [] : reviewAgents(level, true).filter((name) => !always.includes(name));
+  const always: string[] = on.kind !== "change" ? [] : reviewAgents(level, { visible: on.visible ?? false, work: on.work });
+  const onScreen: string[] = on.kind !== "change" || on.visible !== null ? [] : reviewAgents(level, { visible: true, work: on.work }).filter((name) => !always.includes(name));
   const named = [...always, ...onScreen, ...(on.level === "heavy" ? ["doubt-pass"] : [])];
   const records = on.records.map((entry): Source => ({ path: entryPath(entry), how: "pointer", when: "when the brief carries the records line" }));
   return {

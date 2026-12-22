@@ -71,10 +71,12 @@ const REVIEW_AGENTS: Record<TierLevel, ReviewAgent[]> = {
 
 /**
  * The agents a report needs: its tier's, and correctness-critic for a change that shows on a screen, whose design
- * system it checks. A quick change keeps verification-skeptic alone, on a screen too: the user chose it, and its
- * session captures the screen it changes (skills/run-task/stages/quick.md).
+ * system it checks, or that a colleague reviews: one in a work project. A project whose setting could not be read
+ * (work null) counts as work. A quick change keeps verification-skeptic alone, on a screen too: the user chose it,
+ * and its session captures the screen it changes (skills/run-task/stages/quick.md).
  */
-export function reviewAgents(level: TierLevel, visible: boolean): ReviewAgent[] {
+export function reviewAgents(level: TierLevel, change: { visible: boolean; work: boolean | null }): ReviewAgent[] {
   const agents = REVIEW_AGENTS[level];
-  return visible && level !== "quick" && !agents.includes("correctness-critic") ? [...agents, "correctness-critic"] : agents;
+  const addsCritic = level !== "quick" && (change.visible || change.work !== false);
+  return addsCritic && !agents.includes("correctness-critic") ? [...agents, "correctness-critic"] : agents;
 }

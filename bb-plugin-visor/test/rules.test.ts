@@ -192,7 +192,7 @@ test("with Automatic Off, the chief starts nothing without the user's quote", as
 });
 
 // A report: the review agents its tier needs, then it waits on the user or proceeds.
-async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull-request", level = "medium" as "light" | "medium" | "heavy", crunch = false, realSystems = [] as unknown[] } = {}) {
+async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull-request", level = "medium" as "light" | "medium" | "heavy", crunch = false, work = false, realSystems = [] as unknown[] } = {}) {
   /** The stored report's status at each message to the session, as the session would read it then. */
   const builtAtSend: (string | undefined)[] = [];
   const { bb, harness } = workHost(t, {
@@ -214,7 +214,7 @@ async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull
       },
     } as never,
     // The plugin reads a task's landing from this setting, never from the stored task.
-    settings: { projects: JSON.stringify({ [SETUP]: { landing, check: "npm test", crunch } }) },
+    settings: { projects: JSON.stringify({ [SETUP]: { landing, check: "npm test", crunch, work } }) },
     experimental_callHostRpc: ({ method }) => {
       if (method === "repoRoot") return { root: "/worktrees/task", checkout: SETUP, name: "visor", branch: "task" };
       if (method === "missingFiles") return { missing: [] };
@@ -283,6 +283,13 @@ test("a light report needs verification-skeptic, and one that shows on a screen 
   const hidden = await reportedTask(t, { level: "light", landing: "pull-request" });
   assert.match(JSON.stringify(await hidden.report()), /light: run the verification-skeptic agent/);
   assert.match(String(await hidden.report([], [{ agent: "verification-skeptic", verdict: "Holds." }])), /proceeds: nothing in it is the user's/);
+});
+
+test("a light report in a work project needs correctness-critic with nothing on a screen", async (t) => {
+  const skeptic = { agent: "verification-skeptic", verdict: "Holds." };
+  const work = await reportedTask(t, { level: "light", landing: "pull-request", work: true });
+  assert.match(JSON.stringify(await work.report([], [skeptic])), /light, in a work project: run the correctness-critic agent on the diff/);
+  assert.match(String(await work.report([], REVIEWED)), /proceeds: nothing in it is the user's/);
 });
 
 test("a real-system change the plan proposes in no step is in the report's not-done list, and keeps the report for the user", async (t) => {

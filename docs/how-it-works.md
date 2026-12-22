@@ -319,7 +319,7 @@ Fresh agents read the diff before you do. They get the diff and the intent, neve
 ```mermaid
 flowchart TD
   D[The task's diff] --> V[verification-skeptic: does it meet each done-when line?]
-  D --> Q{Medium or heavy, or above quick and on a screen?}
+  D --> Q{Medium or heavy, or above quick and on a screen or in a work project?}
   Q -- yes --> K[correctness-critic: the standards and the design system]
   D --> H{Heavy?}
   H -- yes --> R[security-reviewer]

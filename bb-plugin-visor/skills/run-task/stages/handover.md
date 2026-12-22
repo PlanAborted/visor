@@ -4,7 +4,7 @@ Every task reviews its diff before hand-over. The plugin refuses a report withou
 and names them: none when every repo is in crunch. A report waits for the user on a project that lands on main, when it departs from the plan, or when it lists something you did not see work (`unverified`). Work for later goes in `followUps`, which waits on no one; Not done is the plugin's, the real-system changes no step made.
 
 - **Review**: spawn, in parallel, `verification-skeptic` at every tier, `correctness-critic` at medium and
-  heavy or when a change above quick shows on a screen, and `security-reviewer` at heavy. Brief each with: the ticket keys, the repo path, the diff command the agent runs (after you fetch `origin <base>`:
+  heavy or when a change above quick shows on a screen or is in a work project, and `security-reviewer` at heavy. Brief each with: the ticket keys, the repo path, the diff command the agent runs (after you fetch `origin <base>`:
   `git -C <repo> diff $(git -C <repo> merge-base HEAD <base> origin/<base>)`, only what the branch changed
   since it left its base), the steps and their checks, one sentence on what the change guards against and
   who writes its inputs, the repo's rule files, its records line (`docs/adr/`, when visor_begin listed
