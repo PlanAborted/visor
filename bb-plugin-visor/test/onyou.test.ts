@@ -291,7 +291,7 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
     const [item] = queueOf([row("thr_t", each)], chief);
     // The words before the second press name each write on GitHub, and only those.
     const confirm = draftsConfirm(each, " Moves it.");
-    assert.deepEqual([/opens/.test(confirm), /Writes the new .*what others added there/.test(confirm), / Moves it\./.test(confirm)], [/^Open/.test(press), /pdate/.test(press), /^Open/.test(press)], confirm);
+    assert.deepEqual([/opens/.test(confirm), /Writes the new .*what others added there/.test(confirm), / Moves it\./.test(confirm)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], confirm);
     assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, sidebarLineOf(item?.move.text ?? "")], [press, "open", ask, line]);
   }
 });
