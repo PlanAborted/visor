@@ -13,7 +13,7 @@ import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { GO_LABEL } from "../../read/presses.js";
-import { waitingOf } from "../../read/held.js";
+import { heldFrom, waitingOf } from "../../read/held.js";
 import { phaseInHand } from "../../read/withdraw.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
@@ -688,6 +688,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         },
         { mode: "steer-if-active" },
       );
+      // The session may have rested between the answer's write and its notice: it works on the answer only from here.
+      if (decision.command === null && decision.toChange === null) written = await updateTask(threadId, (latest) => heldFrom(latest, Date.now()));
       if (terminal) outsidePress(() => watchGo(threadId, id, terminal));
       await remember(threadId, task, [
         {

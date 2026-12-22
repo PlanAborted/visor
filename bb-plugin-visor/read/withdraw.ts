@@ -82,9 +82,9 @@ export function writeAgain(after: Task, before: Task | null): string | null {
   return lines.length === 0 ? null : `A step back withdrew what was written before it: ${lines.join("; ")}. Write each again from the new state: the agreed intent, the plan in force, or the note that sent it back.`;
 }
 
-/** Why nothing that hands the build over stands while a step of it is not done, or null when every one is. */
+/** Why nothing that hands the build over stands while a step of Claude's in it is not done, or null when none is left: a step of the user's holds no report. */
 export function undoneRefusal(task: Pick<Task, "steps">): string | null {
-  const at = task.steps.findIndex((step) => !step.afterLanding && step.state !== "done");
+  const at = task.steps.findIndex((step) => step.owner === "claude" && !step.afterLanding && step.state !== "done");
   return at < 0 ? null : `Step ${at + 1} is not done: finish it, or drop it from the plan with a revision, then hand the work over.`;
 }
 

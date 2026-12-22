@@ -8,6 +8,7 @@ import { asksOf } from "../read/asks.js";
 import { HELD_LINE, heldBy, HeldBy, heldRefusal, settlingOf } from "../read/held.js";
 import { itemOf, moveOf, waitingKey, type ThreadState } from "../read/move.js";
 import { workflowOf, type StepRow } from "../read/workflow.js";
+import { withdrawLater } from "../read/withdraw.js";
 import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
 import { call, DRAWN, refusal, workHost } from "./support/host.js";
@@ -110,7 +111,7 @@ test("the hold on an answer starts when a question stops waiting, and a new vers
 
 /** The plugin on a task that rests with the parts given, with bb's own state of its thread to change. */
 async function pluginOn(t: TestContext, landing: "main" | "pull-request", parts: object) {
-  const thread = { status: "idle", background: 0 };
+  const thread = { status: "idle", background: 0, beforeSend: async (): Promise<void> => undefined };
   const opens: string[] = [];
   const threadNow = (id: string) => ({ id, projectId: "proj_shop", environmentId: "env_1", title: id, status: thread.status, archivedAt: null, activity: { activeBackgroundCommandCount: thread.background, activeBackgroundAgentCount: 0 } });
   const { bb, harness } = workHost(t, {
@@ -120,7 +121,7 @@ async function pluginOn(t: TestContext, landing: "main" | "pull-request", parts:
         get: async ({ threadId }: { threadId: string }) => threadNow(threadId),
         update: async () => ({}),
         list: async ({ threadIds = [] }: { threadIds?: string[] }) => threadIds.map(threadNow),
-        send: async () => ({}),
+        send: async () => (await thread.beforeSend(), {}),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
         context: async () => ({ usage: null }),
       },
@@ -196,6 +197,27 @@ test("an idle keeps the hold while the thread works, runs a background command, 
   await on.bb.storage.kv.set(`task:${TASK}`, stored);
   await on.rest();
   await on.settledNow();
+});
+
+test("a rest between the answer's write and its notice ends no hold", async (t) => {
+  const on = await pluginOn(t, "main", { ...HANDED.report!.parts, decisions: [QUESTION] });
+  on.thread.beforeSend = async () => {
+    on.thread.beforeSend = async () => undefined;
+    await on.rest();
+    await on.settledNow();
+  };
+  await on.press("decision_answer", ANSWER);
+  assert.notEqual((await on.task()).settling, null);
+  await assert.rejects(on.press("built_decide", APPROVE), refusedBy(HeldBy.answer));
+});
+
+test("a step of the user's still to do withdraws nothing, and one of Claude's withdraws each thing handed over", () => {
+  const left = (owner: string) => [...DONE, { title: "Ring the shop", owner }];
+  for (const [name, { parts }] of Object.entries(HANDED)) {
+    const theirs = taskWith(parts, { steps: left("you") });
+    assert.equal(withdrawLater(theirs), theirs, name);
+    assert.equal(approvalsOf(withdrawLater(taskWith(parts, { steps: left("claude") }))).length, 0, name);
+  }
 });
 
 test("a step opened again withdraws the drafts and tells the session, which can draft none until it is done", async (t) => {
