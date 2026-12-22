@@ -217,6 +217,10 @@ test("a plan waiting again withdraws a waiting answer, PR drafts and replies, an
   const merged = withdrawLater({ ...landing, opened: [{ repo: "shop", state: "merged" }] as never });
   assert.equal(merged.pulls?.status, "withdrawn");
   assert.doesNotMatch(writeAgain(merged, landing) ?? "", /PR drafts/);
+  // One the user's press already wrote is approved, though the other's pull request merged before its own write.
+  const both = { ...drafts, body: { pulls: [{ repo: "shop" }, { repo: "api" }] } };
+  const partly = withdrawLater({ ...landing, pulls: both as never, opened: [{ repo: "shop", state: "open", draftVersion: 3 }, { repo: "api", state: "merged", draftVersion: 2 }] as never });
+  assert.deepEqual([partly.pulls?.status, partly.pulls?.note], ["approved", null]);
   const answering = { ...beforeBack, kind: "answer", plan: { ...beforeBack.plan!, status: "approved" }, answer: { kind: "answer", version: 4, status: "waiting", note: null, body: ANSWER_BODY } } as never as Task;
   const answerBack = withdrawLater({ ...answering, plan: { ...answering.plan!, version: 2, status: "sent-back" } });
   assert.equal(answerBack.answer?.status, "withdrawn");

@@ -146,12 +146,10 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const onlyUpdates = toOpen.length === 0;
       const found: string[] = [];
       let written = task;
-      // The write that records the last draft approves them all, so no failure leaves drafts that wait with nothing to press.
+      let ended: string | null = null;
+      // The store approves the drafts on the write that leaves none to open or to write (settleUntaken).
       const record = async (pull: Pull) => {
-        written = await updateTask(threadId, (latest) => {
-          const next = { ...latest, opened: withPull(latest.opened, pull) };
-          return draftsLeft(next).length > 0 ? next : { ...next, pulls: { ...pulls, status: "approved" as const, note } };
-        });
+        written = await updateTask(threadId, (latest) => ({ ...latest, opened: withPull(latest.opened, pull) }));
       };
       const left = draftsLeft(task);
       for (const draft of [...left.filter((each) => updated.includes(each.repo)), ...left.filter((each) => !updated.includes(each.repo))]) {
@@ -161,8 +159,12 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         if (draft.body === "") throw new Error(`The ${draft.repo} draft was made before bodies followed the repo's template: send it back to draft again`);
         if (open) {
           // A one-way act never judges a stale read: the pull request may have merged since the last one.
-          const fresh = (await refreshPulls(threadId, await requireTask(threadId), draft.repo)).opened.find((pull) => pull.url === open.url);
-          if (!fresh || !isLive(fresh)) throw new Error(`The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`);
+          written = await refreshPulls(threadId, await requireTask(threadId), draft.repo);
+          const fresh = written.opened.find((pull) => pull.url === open.url);
+          if (!fresh || !isLive(fresh)) {
+            ended ??= `The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`;
+            continue;
+          }
           await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
           continue;
         }
@@ -184,6 +186,8 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         });
         if (adopted) found.push(draft.repo);
       }
+      // One that ended meanwhile fails the press only when no other took this version: a write in the user's name is always recorded.
+      if (ended !== null && written.pulls?.status !== "approved") throw new Error(ended);
       await remember(threadId, task, [
         {
           item: itemKey("pulls", version),
@@ -195,9 +199,9 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
           reversible: false,
         },
       ]);
+      const missed = written.opened.filter((pull) => !isLive(pull) && pull.draftVersion !== version && pulls.body.pulls.some((draft) => draft.repo === pull.repo));
       // A press that only updates names the pull requests it wrote on; one that opens names them all.
-      const opened = written.opened.filter((pull) => !onlyUpdates || updated.includes(pull.repo));
-      const missed = pulls.body.pulls.filter((draft) => !toOpen.includes(draft.repo) && !updated.includes(draft.repo) && written.opened.some((pull) => pull.repo === draft.repo && !isLive(pull)));
+      const opened = written.opened.filter((pull) => (!onlyUpdates || updated.includes(pull.repo)) && !missed.includes(pull));
       const differing = opened.filter((pull) => pull.differs);
       const done = onlyUpdates
         ? `The new draft is written on the pull request${updated.length === 1 ? "" : "s"}:`
@@ -206,7 +210,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         done,
         ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
-        ...missed.map((draft) => `- ${draft.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
+        ...missed.map((pull) => `- ${pull.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
         differing.length > 0 ? "Wait for the user's press on the difference." : "Nothing more to do until reviews or checks come back.",
       ]);
       // A new draft on an open pull request moves no ticket: its first open did, and a review may have moved it on since.

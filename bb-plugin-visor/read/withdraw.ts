@@ -91,18 +91,24 @@ export function undoneRefusal(task: Pick<Task, "steps">): string | null {
   return at < 0 ? null : `Step ${at + 1} is not done: finish it, or drop it from the plan with a revision, then hand the work over.`;
 }
 
-/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, a hand-over of a build with a step not done, or drafts no pull request can take. */
+/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, a hand-over of a build with a step not done, or drafts no pull request can take. Drafts whose last pull request took them are approved in the same write. */
 export function withdrawLater(task: Task): Task {
-  return withdrawUntaken(withdrawOutbuilt(withdrawLaterPhases(task)));
+  return settleUntaken(withdrawOutbuilt(withdrawLaterPhases(task)));
 }
 
 /** Why drafts are withdrawn, or not taken, once each of their repos' pull requests ended. */
 export const NO_PULL_TAKES = "Every pull request these drafts are for is merged or closed, so nothing takes them.";
 
-/** The task with its waiting drafts withdrawn when none is left to open or to write; the same task otherwise. */
-function withdrawUntaken(task: Task): Task {
-  if (task.pulls?.status !== "waiting" || draftsLeft(task).length > 0) return task;
-  return { ...task, pulls: { ...task.pulls, status: "withdrawn", note: NO_PULL_TAKES } };
+/**
+ * The task whose waiting drafts have none left to open or to write: approved when a pull request holds this version, as
+ * only the user's press writes it there, so no failure after the last write leaves them waiting; else withdrawn. The
+ * same task while one is left.
+ */
+function settleUntaken(task: Task): Task {
+  const { pulls } = task;
+  if (pulls?.status !== "waiting" || draftsLeft(task).length > 0) return task;
+  const taken = task.opened.some((pull) => pull.draftVersion === pulls.version);
+  return { ...task, pulls: taken ? { ...pulls, status: "approved" } : { ...pulls, status: "withdrawn", note: NO_PULL_TAKES } };
 }
 
 /** The task with the waiting report, answer and drafts withdrawn when a build step is not done; the same task when none is. */
