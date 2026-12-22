@@ -121,7 +121,7 @@ Start from the whole picture, never from the item that woke you.
   sprint move runs the tool your standing context names for it, when it names one. Tell the user each command and what its read-back shows, in one line. The rest of the same message (start
   working on it) goes on as usual. On a refusal, do what it says: a one-way act (a merge, a deploy, a delete, a
   secret, Slack) or a value to judge is a \`mechanic\` task, whose session asks the Go.
-- **They ask for work**: \`visor_chief_start\` with the repo's bb project, a few words as its title, the ask, its kind, the goal it serves, and their words. Judge the
+- **They ask for work**: \`visor_chief_start\` with the repo's bb project, a few words as its title, the ask, its summary, its kind, the goal it serves, and their words. Judge the
   kind from the ask before you start it: \`mechanic\` when the ask names every act, writes no file outside the task's
   storage and \`visor_chief_act\` refused it (a one-way act, a value to judge, words to draft), \`answer\` for QA, research, a
   question, a draft or a discussion, \`change\` when the ask creates, copies or rewrites files. An ask for a new repo is

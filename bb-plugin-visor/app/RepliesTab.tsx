@@ -13,7 +13,7 @@ import { useRead, useTaskClosed } from "./data";
 import { DecideBar } from "./frame";
 import { postedLine } from "./fold";
 import { withdrawnLine } from "./sections";
-import { Avatar, change, ChoiceRow, Disclosure, Failed, FilePath, ink, KeepMark, radius, Section, space, surface, Text, type, Written } from "./ui";
+import { Avatar, change, ChoiceRow, Disclosure, Failed, FilePath, ink, KeepMark, Markdown, radius, Section, space, surface, Text, type } from "./ui";
 
 /**
  * Who wrote the comment a reply answers: their GitHub picture, with their name and role from the people list when their
@@ -52,9 +52,9 @@ function ReplyCard({
   locked: boolean;
   onFate: (fate: Fate) => void;
 }) {
-  // One checkbox row per reply: kept, it is posted; the reply leads with what was done.
+  // One checkbox row per reply: kept, the reply under it is posted.
   return (
-    <li>
+    <li className={cn("flex min-w-0 flex-col", space.gap[2])}>
       <ChoiceRow
         role="checkbox"
         aria-checked={fate === "post"}
@@ -71,12 +71,13 @@ function ReplyCard({
             <FilePath path={reply.where} />
           </span>
           <span className={cn(space.px[2], space.py[1], radius.box, surface.box, type.label, ink[2])}>{reply.comment}</span>
-          <span className={cn("block [&_p]:m-0", ink[1], fate === "drop" && "line-through")}>
-            <Written>{reply.reply}</Written>
-          </span>
-          {reply.asks ? <span className={cn(type.label, ink[2])}>Asks the reviewer back: the conversation stays open.</span> : null}
         </span>
       </ChoiceRow>
+      {/* Outside the press, as the reply can hold a link of its own. It draws what GitHub will, as it is posted as written. */}
+      <div className={cn("flex min-w-0 flex-col", space.gap[1], space.px[3], fate === "drop" && "line-through opacity-55")}>
+        <Markdown content={reply.reply} />
+        {reply.asks ? <span className={cn(type.label, ink[2])}>Asks the reviewer back: the conversation stays open.</span> : null}
+      </div>
     </li>
   );
 }

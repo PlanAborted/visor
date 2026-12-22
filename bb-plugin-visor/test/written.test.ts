@@ -10,13 +10,14 @@ test("a text's own markup reaches the renderer as written", () => {
     "",
     "- one",
     "  1. two",
-    "* three with **bold**, *leaning* and ~~struck~~",
+    "* three with **bold**, *leaning* and ~~struck~~ (~/a)",
     "",
     "Read [the notes](https://example.com/a_b?x=1&amp=2) or https://example.com/~sam/__init__ and <https://example.com/x>.",
     "",
     "> quoted, 2 > 1, a & b, snake_case_name",
   ].join("\n");
-  assert.equal(asWritten(text), text);
+  // Only the line ends of the list change, which a list reads as before.
+  assert.equal(asWritten(text).replaceAll("  \n", "\n"), text);
 });
 
 test("a tag, a comment, an entity and a placeholder show as text", () => {
@@ -24,10 +25,21 @@ test("a tag, a comment, an entity and a placeholder show as text", () => {
   assert.equal(asWritten("<!-- gone --> and &lt;b&gt; and &#39;"), "\\<!-- gone --> and \\&lt;b\\&gt; and \\&#39;");
 });
 
-test("a path keeps its characters", () => {
-  assert.equal(asWritten("(~/a) and (~/b)"), "(\\~/a) and (\\~/b)");
+test("a file's pattern and a dunder name keep their characters", () => {
   assert.equal(asWritten("src/**/*.ts and lib/**/*.ts"), "src/\\*\\*/\\*.ts and lib/\\*\\*/\\*.ts");
+  assert.equal(asWritten("visor_*, chief_* and {a,b}*.ts"), "visor_\\*, chief_\\* and {a,b}\\*.ts");
+  assert.equal(asWritten("*.ts,(*.md), feature-*.ts, test*.ts, a*b and c*d"), "\\*.ts,(\\*.md), feature-\\*.ts, test\\*.ts, a\\*b and c\\*d");
   assert.equal(asWritten("pkg/__init__.py"), "pkg/\\_\\_init\\_\\_.py");
+});
+
+test("a tag right after a web address shows as text, and the address stays whole", () => {
+  assert.equal(asWritten("GET https://api.shop.test/users/<id>/orders"), "GET <https://api.shop.test/users/>\\<id>/orders");
+  assert.equal(asWritten("www.shop.test/users/<id>"), "www\\.shop.test/users/\\<id>");
+  assert.equal(asWritten("www.shop.test/__x__"), "www.shop.test/__x__");
+});
+
+test("a line ends where its writer ended it, and a paragraph where a blank line does", () => {
+  assert.equal(asWritten("one\ntwo\n\nthree"), "one  \ntwo\n\nthree");
 });
 
 test("code stays as it is, in a span, in a span over two lines and in a fence, a list's fence too", () => {
