@@ -114,10 +114,10 @@ test("a new draft of an open pull request asks for its press on that pull reques
   const pull = (repo: string, more: object) => ({ repo, url: `https://github.com/me/${repo}/pull/1`, number: 1, state: "open", draftVersion: 1, ...more });
   const running = { checks: "running" };
   const inReview = { checks: "passing", review: "waiting" };
-  const land = (repos: string[], opened: object[], status = "waiting") =>
+  const land = (repos: string[], opened: object[], status = "waiting", more: object = {}) =>
     workflowOf(taskSchema.parse({
       landing: "pull-request", steps: [{ title: "Build it", owner: "claude", state: "done", proof: "Seen." }], built: { ...seedTask("pulls").built, status: "approved" }, opened,
-      pulls: { kind: "pulls", version: 2, status, body: { pulls: repos.map(draft) } },
+      pulls: { kind: "pulls", version: 2, status, body: { pulls: repos.map(draft) } }, ...more,
     }), { working: false, pending: false }, NOW).find((row) => row.key === "land")!;
   const asks = (row: StepRow) => flat([row]).filter((each) => each.lead === "Redrafted, for you to update." && each.cta === "See the draft").length;
   for (const [name, row] of Object.entries({
@@ -127,6 +127,8 @@ test("a new draft of an open pull request asks for its press on that pull reques
   })) {
     assert.deepEqual([row.state, asks(row)], ["you", 1], `${name}: ${JSON.stringify(row)}`);
   }
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "api", replies: [{ thread: "t1", where: "a.ts:1", comment: "Why?", reply: "So." }] }, kept: [true] };
+  assert.match(flat([land(["api"], [pull("api", running)], "waiting", { replies })]).find((row) => row.cta === "See the draft")?.about ?? "", /^1 reply drafted too, for you to post\.$/, "the replies that wait on the same pull request are said too");
   assert.equal(asks(land(["api"], [pull("api", running)], "sent-back")), 0, "a draft sent back is Claude's to write again");
 });
 

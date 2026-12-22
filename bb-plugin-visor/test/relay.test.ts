@@ -299,7 +299,7 @@ test("the user's words that ask to open the pull request open it through the chi
 test("a new draft of an open pull request takes the user's words to update it, and drafts that do both take both words", async () => {
   const draft = (repo: string) => ({ repo, title: "feat: add the export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" }, body: "Body." });
   const opened = [{ repo: "app", url: "https://github.com/me/app/pull/1", number: 1, state: "open", draftVersion: 1 }];
-  const said = ["open the PR", "update the PR", "open the api PR and update the app PR", "don't update the PR"];
+  const said = ["open the PR", "update the PR", "open the api PR and update the app PR", "don't update the PR", "any update on the PR?"];
   const taken = async (repos: string[]) => {
     const task = taskSchema.parse({ landing: "pull-request", opened, pulls: { kind: "pulls", version: 2, status: "waiting", body: { pulls: repos.map(draft) } } });
     const decided: unknown[] = [];
@@ -311,9 +311,25 @@ test("a new draft of an open pull request takes the user's words to update it, a
     return results;
   };
   const update = await taken(["app"]);
-  assert.deepEqual(update.map((each) => each.ok), [false, true, true, false]);
+  assert.deepEqual(update.map((each) => each.ok), [false, true, true, false, false]);
   assert.match(update[0]!.text, /do not ask for all this press does \(Update the pull request\)/);
-  assert.deepEqual((await taken(["app", "api"])).map((each) => each.ok), [false, false, true, false]);
+  assert.deepEqual((await taken(["app", "api"])).map((each) => each.ok), [false, false, true, false, false]);
+});
+
+test("the user's words send the replies back while a question's answer still holds a draft", async () => {
+  const draft = { repo: "shop", title: "feat: export", why: "x", changes: ["x"], risk: { reversible: true, undo: "x", reach: "x" } };
+  const reply = { thread: "t1", where: "a.ts:1", comment: "Rename it", reply: "Renamed it." };
+  const task = taskSchema.parse({
+    landing: "pull-request", settling: 1, opened: [{ repo: "shop", url: "https://github.com/me/shop/pull/1", number: 1, state: "open", draftVersion: 1 }],
+    pulls: { kind: "pulls", version: 2, status: "waiting", body: { pulls: [draft] } },
+    replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [reply] }, kept: [true] },
+  });
+  const decided: unknown[] = [];
+  const handlers = { replies_decide: async (input: unknown) => (decided.push(input), task) };
+  const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("send the replies back, too long")], { tasks: new Map([[SESSION, task]]), handlers });
+  const back = await relay({ quote: "send the replies back, too long", decision: "send-back", note: "too long" });
+  assert.ok(back.ok, back.text);
+  assert.equal(decided.length, 1);
 });
 
 test("the user's words approve no report and open no drafts while a question of the task waits, or its answer is worked on", async () => {

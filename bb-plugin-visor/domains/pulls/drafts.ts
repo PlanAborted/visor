@@ -1,15 +1,15 @@
 // A task's pull request drafts: the session drafts one per repo that holds commits, in the repo's own
-// template (visor_propose_pulls), and the user opens them or sends them back in the Land tab.
+// template (visor_propose_pulls), and the user opens them, writes a new version on a pull request already open, or sends them back in the Land tab.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type Pull, type RpcInput, type Template } from "../../model/index.js";
 import { refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
-import { decidable, draftsLeft, draftsToOpen, pullsToUpdate } from "../../read/asks.js";
+import { decidable, draftsLeft, draftsToOpen, isLive, pullsToUpdate } from "../../read/asks.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
 import type { Live } from "./live.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
-import { laterRefusal, undoneRefusal } from "../../read/withdraw.js";
+import { laterRefusal, NO_PULL_TAKES, undoneRefusal } from "../../read/withdraw.js";
 
 export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, writeDraft }: Pick<Live, "refreshPulls" | "writeDraft">) {
   const { host, outward, tell, readTask, updateTask, requireTask, propose, remember, reposOf, loginFor, projectAt, ghFor, moveTickets, statusesToMoveTo } = deps;
@@ -37,7 +37,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
 
   bb.agents.registerTool({
     name: "visor_propose_pulls",
-    description: `Draft the pull request of each repo the task changed, in the fixed structure of the Land tab. The user opens them there; you never push and never open one.\n\n${WRITING_RULES}\n- repo: the repo's folder name, as visor_show lists it.\n- title: at most ${TITLE_MAX} characters, lowercase after the prefix, no period at the end. With a ticket: "[KEY] type(scope): description", type being feat, fix, chore, docs, refactor, test or perf.\n- why: why the work is happening, for a reader who does not know the history.\n- changes: what changed for the user and why it matters. For a bug, the symptom, not the root cause. Only what the diff does.\n- risk: whether a revert undoes it, and who or what would notice a mistake. In doubt, a revert does not undo it.\n- qa: manual actions only, one action per line, verb first, a condition before its action. Empty when nothing is left to test by hand.\n- reviewers: the GitHub logins to ask for review, when the project's context names them for this work. Otherwise empty. The plugin adds the reviewers the projects setting names for the folder itself.
+    description: `Draft the pull request of each repo the task changed, in the fixed structure of the Land tab. The user opens them there, and a new version of one whose pull request is open is written on it by the same press; you never push and never open one.\n\n${WRITING_RULES}\n- repo: the repo's folder name, as visor_show lists it.\n- title: at most ${TITLE_MAX} characters, lowercase after the prefix, no period at the end. With a ticket: "[KEY] type(scope): description", type being feat, fix, chore, docs, refactor, test or perf.\n- why: why the work is happening, for a reader who does not know the history.\n- changes: what changed for the user and why it matters. For a bug, the symptom, not the root cause. Only what the diff does.\n- risk: whether a revert undoes it, and who or what would notice a mistake. In doubt, a revert does not undo it.\n- qa: manual actions only, one action per line, verb first, a condition before its action. Empty when nothing is left to test by hand.\n- reviewers: the GitHub logins to ask for review, when the project's context names them for this work. Otherwise empty. The plugin adds the reviewers the projects setting names for the folder itself.
 - sections: the body, in the repo's own pull request template (.github/, the repo's root or docs/, named pull_request_template.md in any case). One per section of the template, by its heading as it reads, in its order. The plugin keeps every heading, HTML comment, checklist item and rule, and puts the section where the template's placeholder stood. carries: the pane field the section carries (why, changes or qa), each in one section; the ticket links go with why. text: what the section says beyond that, from the diff and the ticket, in Markdown, one paragraph or list item per line, no heading of its own; it can run as long as the section needs. A section that does not apply says why. checked: the checklist items this change meets, as the template words them. Merge danger and the change outline follow the template's last section by themselves. A repo with no template takes no sections: its body takes the plugin's own shape, and the pane says so.`,
     presentation: { label: { pending: "Drafting the pull requests", completed: "Drafted the pull requests" } },
     parameters: z.object({ pulls: z.array(pullDraftSchema).min(1).max(6) }),
@@ -54,6 +54,8 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       if (task.landing !== "pull-request") {
         return refuse("This project names no landing in the visor plugin's projects setting, so nothing is drafted or landed. Tell the user to name \"pull-request\" or \"main\" for it.");
       }
+      // A draft of a repo whose pull request ended is written nowhere: with no other, there is nothing to press.
+      if (pulls.every((draft) => task.opened.some((pull) => pull.repo === draft.repo && !isLive(pull)))) return refuse(`${NO_PULL_TAKES} A further change is a new task.`);
       const { hostId, repos } = await reposOf(threadId, task);
       const problems: string[] = [];
       // Only a repo whose branch holds commits ahead of its base, as the plugin read them with the report, gets a pull request.
@@ -141,9 +143,16 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const toOpen = draftsToOpen(task).map((draft) => draft.repo);
       const toUpdate = pullsToUpdate(task);
       const updated = toUpdate.map((pull) => pull.repo);
-      const onlyUpdates = toOpen.length === 0 && updated.length > 0;
+      const onlyUpdates = toOpen.length === 0;
       const found: string[] = [];
-      const record = (pull: Pull) => updateTask(threadId, (latest) => ({ ...latest, opened: withPull(latest.opened, pull) }));
+      let written = task;
+      // The write that records the last draft approves them all, so no failure leaves drafts that wait with nothing to press.
+      const record = async (pull: Pull) => {
+        written = await updateTask(threadId, (latest) => {
+          const next = { ...latest, opened: withPull(latest.opened, pull) };
+          return draftsLeft(next).length > 0 ? next : { ...next, pulls: { ...pulls, status: "approved" as const, note } };
+        });
+      };
       const left = draftsLeft(task);
       for (const draft of [...left.filter((each) => updated.includes(each.repo)), ...left.filter((each) => !updated.includes(each.repo))]) {
         const open = toUpdate.find((pull) => pull.repo === draft.repo);
@@ -151,6 +160,9 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         if (!repo) throw new Error(`${draft.repo} is not a repo of this task`);
         if (draft.body === "") throw new Error(`The ${draft.repo} draft was made before bodies followed the repo's template: send it back to draft again`);
         if (open) {
+          // A one-way act never judges a stale read: the pull request may have merged since the last one.
+          const fresh = (await refreshPulls(threadId, await requireTask(threadId), draft.repo)).opened.find((pull) => pull.url === open.url);
+          if (!fresh || !isLive(fresh)) throw new Error(`The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`);
           await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
           continue;
         }
@@ -172,10 +184,6 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         });
         if (adopted) found.push(draft.repo);
       }
-      const written = await updateTask(threadId, (latest) => ({
-        ...latest,
-        pulls: { ...pulls, status: "approved", note },
-      }));
       await remember(threadId, task, [
         {
           item: itemKey("pulls", version),
@@ -189,6 +197,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       ]);
       // A press that only updates names the pull requests it wrote on; one that opens names them all.
       const opened = written.opened.filter((pull) => !onlyUpdates || updated.includes(pull.repo));
+      const missed = pulls.body.pulls.filter((draft) => !toOpen.includes(draft.repo) && !updated.includes(draft.repo) && written.opened.some((pull) => pull.repo === draft.repo && !isLive(pull)));
       const differing = opened.filter((pull) => pull.differs);
       const done = onlyUpdates
         ? `The new draft is written on the pull request${updated.length === 1 ? "" : "s"}:`
@@ -197,6 +206,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         done,
         ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
+        ...missed.map((draft) => `- ${draft.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
         differing.length > 0 ? "Wait for the user's press on the difference." : "Nothing more to do until reviews or checks come back.",
       ]);
       // A new draft on an open pull request moves no ticket: its first open did, and a review may have moved it on since.

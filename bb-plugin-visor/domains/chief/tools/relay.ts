@@ -2,14 +2,15 @@
 import { z } from "zod";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { CHIEF_APPROVE_TAKES_NO_NOTE, draftsLeft, draftsPress, draftsToOpen, pullsToUpdate } from "../../../read/asks.js";
-import { questionHoldRefusal } from "../../../read/held.js";
+import { heldBy, HeldBy, questionHoldRefusal } from "../../../read/held.js";
 import { landingStopped } from "../../../read/move.js";
 import type { Task } from "../../../model/index.js";
 import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
 /** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
-const UPDATES = /\bupdate\b/i;
+/** The verb, with what it updates: "any update on the PR?" asks for news. */
+const UPDATES = /\bupdate\s+(the|that|this|my|both|all|its?|prs?|pull|#?\d)\b/i;
 const PULL_REQUEST = /\b(prs?|pull requests?)\b/i;
 /** Words that hold the act back: "don't open the PR yet", "do not open it", "wait before you open". */
 const HELD_BACK = /\b(don'?t|do not|not|never|no|wait|hold)\b/i;
@@ -41,10 +42,11 @@ export function registerRelay(kit: ChiefToolKit): void {
       if (decision === "approve" && note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       if (!(await saidByUser(quote))) return refuse(NOT_SAID);
       const each = await standingOrGone(id);
-      // The item is the question then, so without this a send-back of the report it holds reads as an answer to it.
-      const held = each?.task && decision !== "answer" ? questionHoldRefusal(each.task) : null;
-      if (held) return refuse(decision === "send-back" ? `${held} To pass on what the user wants changed now, use visor_chief_tell.` : held);
       const item = each?.item;
+      // What a question holds is not the task's item: the question is, or nothing once it is answered. Any other item (replies, a message) takes its own decision.
+      const other = !!each?.task && !!item && item.kind !== "move" && heldBy(each.task) === HeldBy.answer;
+      const held = each?.task && decision !== "answer" && !other ? questionHoldRefusal(each.task) : null;
+      if (held) return refuse(decision === "send-back" ? `${held} To pass on what the user wants changed now, use visor_chief_tell.` : held);
       if (!each?.task || !item) return refuse("Nothing on that task waits on the user.");
       const task = each.task;
       try {

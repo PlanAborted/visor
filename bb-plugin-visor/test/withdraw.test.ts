@@ -204,7 +204,7 @@ test("a withdrawn Go card or switch card is asked again with its own tool, and a
 // ── Every later ask, every line the session hears, every move and row that follows ──
 
 test("a plan waiting again withdraws a waiting answer, PR drafts and replies, and the session hears each, by its tool", () => {
-  const drafts = { kind: "pulls", version: 3, status: "waiting", note: null, body: { pulls: [] } };
+  const drafts = { kind: "pulls", version: 3, status: "waiting", note: null, body: { pulls: [{ repo: "shop" }] } };
   const replies = { version: 2, status: "waiting", note: null, kept: [], body: { repo: "shop", replies: [] } };
   const report = taskSchema.parse(JSON.parse(readFileSync(new URL("./replay/thr_qba2i944v7.json", import.meta.url), "utf8"))).built!;
   const landing: Task = { ...buildDone, built: { ...report, status: "approved" }, pulls: drafts as never, replies: replies as never };
@@ -213,6 +213,10 @@ test("a plan waiting again withdraws a waiting answer, PR drafts and replies, an
   assert.deepEqual([back.pulls?.status, back.replies?.status], ["withdrawn", "withdrawn"]);
   const said = writeAgain(back, landing) ?? "";
   assert.match(said, /PR drafts v3, to draft again with visor_propose_pulls; replies v2, to draft again with visor_propose_replies/);
+  // Once every pull request they are for merged, no session is told to draft them again: nothing would take them.
+  const merged = withdrawLater({ ...landing, opened: [{ repo: "shop", state: "merged" }] as never });
+  assert.equal(merged.pulls?.status, "withdrawn");
+  assert.doesNotMatch(writeAgain(merged, landing) ?? "", /PR drafts/);
   const answering = { ...beforeBack, kind: "answer", plan: { ...beforeBack.plan!, status: "approved" }, answer: { kind: "answer", version: 4, status: "waiting", note: null, body: ANSWER_BODY } } as never as Task;
   const answerBack = withdrawLater({ ...answering, plan: { ...answering.plan!, version: 2, status: "sent-back" } });
   assert.equal(answerBack.answer?.status, "withdrawn");

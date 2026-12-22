@@ -403,11 +403,25 @@ test("a new draft GitHub did not take stays waiting with the reason, and the nex
   assert.deepEqual([(await taskNow()).pulls?.status, (await taskNow()).opened[0]?.draftVersion, called("updatePull").length], ["approved", 2, 2]);
 });
 
-test("a press that goes on after a failure writes no draft twice, and leaves a merged pull request alone", async (t) => {
+test("a new draft of a merged pull request is written nowhere, and the session hears so while the open one takes its own", async (t) => {
   const api = { ...PULL, repo: "api", url: "https://github.com/me/api/pull/2", draftVersion: 1, state: "merged" };
-  const { harness, called, taskNow } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND, { ...SECOND, repo: "api" }), opened: [{ ...PULL, draftVersion: 2 }, api] }, {});
+  const { harness, called, taskNow, sent } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND, { ...SECOND, repo: "api" }), opened: [{ ...PULL, draftVersion: 1 }, api] }, {}, [VOICED], { updatePull: () => ({ differs: null }) });
   await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
-  assert.deepEqual([called("updatePull").length, called("openPull").length, (await taskNow()).pulls?.status], [0, 0, "approved"]);
+  assert.deepEqual([called("updatePull").map((call) => call.input.url), (await taskNow()).pulls?.status], [[PULL.url], "approved"]);
+  assert.match(sent.join("\n"), /- api: its pull request is merged or closed, so its draft was written nowhere\./);
+});
+
+test("drafts whose every pull request merged while they waited are withdrawn with why, take no press, and none is drafted again", async (t) => {
+  const { harness, called, taskNow } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1 }] }, { state: "merged" }, [VOICED], { updatePull: () => ({ differs: null }) }, { projects: JSON.stringify({ "/work/shop": { landing: "pull-request" } }) });
+  const press = () => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  // The stored read still says open: the press reads GitHub first.
+  await assert.rejects(press(), /pull request is merged: its new draft was not written/);
+  assert.equal(called("updatePull").length, 0);
+  const { pulls } = await taskNow();
+  assert.deepEqual([pulls?.status, pulls?.note], ["withdrawn", "Every pull request these drafts are for is merged or closed, so nothing takes them."]);
+  await assert.rejects(press(), /already withdrawn/);
+  const { body: _body, ...handed } = SECOND;
+  assert.match(await refusal(harness, "visor_propose_pulls", { pulls: [handed] }, { threadId: TASK }), /A further change is a new task/);
 });
 
 test("an update that fails opens nothing, so the press after it opens the rest and moves the ticket, which an update alone never does", async (t) => {

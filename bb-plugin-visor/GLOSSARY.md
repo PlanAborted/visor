@@ -159,7 +159,7 @@ the panes use these words and define none of them again. Each term serves one li
   message you typed, which takes one.
 - **Your word**: words you typed, which the plugin finds in what you wrote (`said.ts`). The chief
   can carry them out as a press, except to merge, post or send a message. Words that ask to open a
-  task's pull request open it.
+  task's pull request open it, and words that ask to update it write its new draft on it.
 - **Asked act**: an act your words name and fix: each value of its command comes from your words,
   the task's tickets or pull requests, or a read it ran first. It runs with no press (`visor_act`,
   `visor_chief_act`) and is read back: its reply shows the command and the read-back, and `bb visor acts`
@@ -167,9 +167,9 @@ the panes use these words and define none of them again. Each term serves one li
   or migration on staging or production, an `aws` write outside a dev account the policy names, a
   delete, archive, close or force push, IAM, sign-in, secrets or billing, Slack or email, and a
   write to the plugin's record.
-- **One-way act**: what a revert does not undo: land on main, open a pull request, push, post,
+- **One-way act**: what a revert does not undo: land on main, open a pull request or write a new draft on it, push, post,
   send a message, merge, and a real-system command. Your press or your word gives it: your word
-  only for an *asked act* or an open. One push needs no press: the plugin pushes a
+  only for an *asked act*, an open or an update of a pull request. One push needs no press: the plugin pushes a
   resting session's commits to its task's own open pull request, with a lease on GitHub's head.
 - **Go card**: your Go for one command a guard keeps for you (a real system, a `bb visor` write, a
   move of the dotfiles' master) that your words did not fix, or that keeps its card whatever they say. You pick Go, and your Answer runs it in the task's bb terminal.

@@ -7,9 +7,12 @@
 // A build step that is not done (one an answer added, or one opened again) withdraws what hands the build over, the
 // report, the answer and the pull request drafts, and nothing else: a question asked beside them still stands.
 //
+// Drafts whose every pull request merged or closed while they waited are withdrawn too: a press on them could write nowhere.
+//
 // A Slack message (outgoing) belongs to no phase, and the push and merge asks read the pull requests as GitHub holds
 // them: neither is withdrawn here.
 import { askPhaseSchema, type AskPhase, type Decision, type Task } from "../model/index.js";
+import { draftsLeft } from "./asks.js";
 import { HELD_KINDS } from "./held.js";
 import { isAgreed } from "./interview.js";
 
@@ -73,7 +76,7 @@ export function writeAgain(after: Task, before: Task | null): string | null {
     withdrawn("plan") ? `plan v${plan?.version}, to propose again with visor_propose_plan` : null,
     withdrawn("built") ? `Built report v${built?.version}, to report again with visor_report_built once the build is done` : null,
     withdrawn("answer") ? `answer v${answer?.version}, to report again with visor_report_answer` : null,
-    withdrawn("pulls") ? `PR drafts v${pulls?.version}, to draft again with visor_propose_pulls` : null,
+    withdrawn("pulls") && draftsLeft(after).length > 0 ? `PR drafts v${pulls?.version}, to draft again with visor_propose_pulls` : null,
     withdrawn("replies") ? `replies v${replies?.version}, to draft again with visor_propose_replies` : null,
     ...after.decisions
       .filter((decision) => decision.status === "withdrawn" && decision.why?.endsWith(AGAIN) && before?.decisions.find((each) => each.id === decision.id)?.status === "waiting")
@@ -88,9 +91,18 @@ export function undoneRefusal(task: Pick<Task, "steps">): string | null {
   return at < 0 ? null : `Step ${at + 1} is not done: finish it, or drop it from the plan with a revision, then hand the work over.`;
 }
 
-/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, or a hand-over of a build with a step not done. */
+/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, a hand-over of a build with a step not done, or drafts no pull request can take. */
 export function withdrawLater(task: Task): Task {
-  return withdrawOutbuilt(withdrawLaterPhases(task));
+  return withdrawUntaken(withdrawOutbuilt(withdrawLaterPhases(task)));
+}
+
+/** Why drafts are withdrawn, or not taken, once each of their repos' pull requests ended. */
+export const NO_PULL_TAKES = "Every pull request these drafts are for is merged or closed, so nothing takes them.";
+
+/** The task with its waiting drafts withdrawn when none is left to open or to write; the same task otherwise. */
+function withdrawUntaken(task: Task): Task {
+  if (task.pulls?.status !== "waiting" || draftsLeft(task).length > 0) return task;
+  return { ...task, pulls: { ...task.pulls, status: "withdrawn", note: NO_PULL_TAKES } };
 }
 
 /** The task with the waiting report, answer and drafts withdrawn when a build step is not done; the same task when none is. */
