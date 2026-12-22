@@ -139,7 +139,7 @@ function Row({ row, stage, first, last, on, selected, folds, items }: { row: Ste
         {row.cta || (row.link && !row.linkTitle) ? (
           <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 max-md:pb-3", stage ? type.body : type.label)}>
             {row.cta ? (
-              <Button kind="secondary" data-press={row.acts ?? row.pressOpens ?? row.opens} onClick={() => on?.press(row)}>
+              <Button kind="secondary" data-press={row.acts ?? row.opens} onClick={() => on?.press(row)}>
                 {row.cta}
               </Button>
             ) : null}

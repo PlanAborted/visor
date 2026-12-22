@@ -375,6 +375,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     );
   }
   bb.events.on("thread.idle", ({ thread }) => {
+    const restedAt = Date.now();
     void (async () => {
       // The plugin's own stop (its restart for the tools' new names) is no stop press of the user's, and the restart
       // sends the session on itself: a move sent now starts a turn before bb confirms the stop, which then fails.
@@ -383,6 +384,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         return;
       }
       await holdOwnStop(thread.id);
+      await settleAnswer(thread.id, restedAt);
       await considerReset(thread.id);
       // The chief is woken only when it can act, and never for a move the plugin just sent.
       if (!(await sendOn(thread.id))) {
@@ -407,6 +409,17 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       notice: deps.notice,
       notifyChief: deps.notifyChief,
     });
+
+  /**
+   * The session rested on the user's answer: the report or drafts it held ask again, unless the answer withdrew them.
+   * An answer given after this rest, a held task and one whose background work runs keep the hold until a later rest.
+   */
+  async function settleAnswer(threadId: string, restedAt: number): Promise<void> {
+    const rested = (task: Task | null) => task !== null && task.settling !== null && task.settling <= restedAt && !task.hold;
+    if (!rested(await readTask(threadId))) return;
+    if (isWorking(await bb.sdk.threads.get({ threadId })) || (await waitsOnBackground(bb, threadId))) return;
+    await updateTask(threadId, (latest) => (rested(latest) ? { ...latest, settling: null } : latest));
+  }
 
   /** The user's stop press in a task's thread holds the task, as the chief's stop does: the plugin sends it on no more. */
   async function holdOwnStop(threadId: string): Promise<void> {

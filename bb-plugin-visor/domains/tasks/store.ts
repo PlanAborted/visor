@@ -6,6 +6,7 @@ import { serial } from "../../kernel/index.js";
 import { isAgreed } from "../../read/interview.js";
 import { withPhase } from "../../read/flow.js";
 import { withLandTrail } from "../../read/landing.js";
+import { settlingOf } from "../../read/held.js";
 import { withdrawLater } from "../../read/withdraw.js";
 import { waitFacts } from "../../read/waits.js";
 import type { SessionKind } from "../sessions/index.js";
@@ -131,9 +132,11 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   /** Write a thread's task. Runs inside the thread's turn. */
   async function putTask(threadId: string, given: Task): Promise<Task> {
     // A step back to an earlier phase withdraws the later asks before the phase is read: they no longer wait on the user.
-    const task = withLandTrail(withPhase(withdrawLater(given), Date.now()), Date.now());
+    const phased = withLandTrail(withPhase(withdrawLater(given), Date.now()), Date.now());
     const before = await bb.storage.kv.get<Pick<Task, "kind" | "tier">>(taskKey(threadId));
     const factsBefore = before ? storedTaskSchema.safeParse(before) : null;
+    // A question that stops waiting, however it was answered, holds what was handed over before it until the session rests.
+    const task = factsBefore?.success ? { ...phased, settling: settlingOf({ ...factsBefore.data, landing: null, work: null }, phased, Date.now()) } : phased;
     // A part read as its fallback and written back unchanged keeps its stored value, so a write never erases what a read could not parse.
     const kept: Record<string, unknown> = {};
     for (const [part, raw] of droppedParts(before)) {

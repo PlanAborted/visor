@@ -21,6 +21,8 @@ import { BUILT_SECTIONS, sectionsOf, withdrawnLine, type BuiltSection, type Show
 import { builtItems, builtSections } from "./BuiltSections";
 import { BuiltPage, leftOf } from "./BuiltPage";
 import { RowSelector, useShortView } from "./panel";
+import { HeldNote } from "./StageParts";
+import { heldBy, type HeldBy } from "../read/held";
 import { panesOf } from "../read/move";
 import { provenLines } from "../read/interview";
 import { doneWhenKey, DRIFTS_KEY, landingKey, landingRows, type StepRow } from "../read/workflow";
@@ -84,7 +86,10 @@ function BuiltPane({
   landing,
   land,
   stages,
+  held,
 }: {
+  /** The line that says a question holds the report, with what holds it; null when nothing does. */
+  held: ReactNode;
   /** The stages of the landing on main, each the item of its row under Land. */
   stages: readonly StepRow[];
   brief: ReactNode;
@@ -100,7 +105,7 @@ function BuiltPane({
   // A closed task's session takes no decision: the report stays to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = closed && artifact.status === "waiting";
-  const waiting = artifact.status === "waiting" && !closed;
+  const waiting = artifact.status === "waiting" && !closed && !held;
   const unmet = unmetOf(artifact);
   const stopped = land?.state === "stopped";
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
@@ -133,7 +138,7 @@ function BuiltPane({
             ) : null
           }
           band={band}
-          status={refused && !folded ? <ClosedLine /> : null}
+          status={folded ? null : refused ? <ClosedLine /> : held}
           asks={folded ? [] : stopped && land ? [{ key: "land", question: "Land again?", children: <Landing threadId={threadId} land={land} /> }] : []}
           final={
             !folded && waiting
@@ -164,7 +169,7 @@ function BuiltPane({
               {sentBack ? <p className={cn(ui.type.body, ui.ink[1])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
               {land && (stopped || land.state === "blocked") ? <Landing threadId={threadId} land={land} /> : null}
               {waiting ? decideBar : null}
-              {refused ? <ClosedLine /> : null}
+              {refused ? <ClosedLine /> : held}
             </>
           }
           full={report(true)}
@@ -287,7 +292,8 @@ export function BuiltTab({ threadId }: ExperimentalThreadTabProps) {
   const onPage = useShortView((key) => key === DRIFTS_KEY || (task?.built?.body.doneWhen.some((answer) => doneWhenKey(answer.line) === key) ?? false));
   if (task === undefined) return null;
   if (!task?.built) return <EmptyPane>Nothing is built yet.</EmptyPane>;
-  return <BuiltPane onPage={onPage} threadId={threadId} artifact={task.built} brief={briefOf(task)} done={provenLines(task)} landing={task.landing} land={task.land} stages={task.landing === "main" && !task.reopened ? landingRows(task).map((row) => ({ ...row, opens: undefined })) : []} />;
+  const by: HeldBy | null = task.built.status === "waiting" ? heldBy(task) : null;
+  return <BuiltPane held={by ? <HeldNote task={task} by={by} /> : null} onPage={onPage} threadId={threadId} artifact={task.built} brief={briefOf(task)} done={provenLines(task)} landing={task.landing} land={task.land} stages={task.landing === "main" && !task.reopened ? landingRows(task).map((row) => ({ ...row, opens: undefined })) : []} />;
 }
 
 export function useBuiltTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {

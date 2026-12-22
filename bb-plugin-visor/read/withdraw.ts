@@ -4,9 +4,13 @@
 // written on a state that may no longer hold: it is withdrawn, kept readable with why, and the session writes it again
 // from the new state. The rule is an invariant the store applies on every write, never a step of each back-move.
 //
+// A build step that is not done (one an answer added, or one opened again) withdraws what hands the build over, the
+// report, the answer and the pull request drafts, and nothing else: a question asked beside them still stands.
+//
 // A Slack message (outgoing) belongs to no phase, and the push and merge asks read the pull requests as GitHub holds
 // them: neither is withdrawn here.
 import { askPhaseSchema, type AskPhase, type Decision, type Task } from "../model/index.js";
+import { HELD_KINDS } from "./held.js";
 import { isAgreed } from "./interview.js";
 
 const order = (phase: AskPhase) => askPhaseSchema.options.indexOf(phase);
@@ -78,8 +82,27 @@ export function writeAgain(after: Task, before: Task | null): string | null {
   return lines.length === 0 ? null : `A step back withdrew what was written before it: ${lines.join("; ")}. Write each again from the new state: the agreed intent, the plan in force, or the note that sent it back.`;
 }
 
-/** The task with every waiting ask of a later phase than the one in hand withdrawn; the same task when none is. */
+/** Why nothing that hands the build over stands while a step of it is not done, or null when every one is. */
+export function undoneRefusal(task: Pick<Task, "steps">): string | null {
+  const at = task.steps.findIndex((step) => !step.afterLanding && step.state !== "done");
+  return at < 0 ? null : `Step ${at + 1} is not done: finish it, or drop it from the plan with a revision, then hand the work over.`;
+}
+
+/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, or a hand-over of a build with a step not done. */
 export function withdrawLater(task: Task): Task {
+  return withdrawOutbuilt(withdrawLaterPhases(task));
+}
+
+/** The task with the waiting report, answer and drafts withdrawn when a build step is not done; the same task when none is. */
+function withdrawOutbuilt(task: Task): Task {
+  const waits = HELD_KINDS.filter((kind) => task[kind]?.status === "waiting");
+  if (waits.length === 0 || undoneRefusal(task) === null) return task;
+  const note = withdrawnWhy("The build gained work");
+  return waits.reduce((next, kind) => ({ ...next, [kind]: { ...next[kind], status: "withdrawn" as const, note } }), task);
+}
+
+/** The task with every waiting ask of a later phase than the one in hand withdrawn; the same task when none is. */
+function withdrawLaterPhases(task: Task): Task {
   const { phase, back } = phaseInHand(task);
   if (!back) return task;
   const later = (of: AskPhase) => order(of) > order(phase);

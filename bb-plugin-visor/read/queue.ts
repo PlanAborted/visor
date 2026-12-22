@@ -20,6 +20,8 @@ export type Queued<Row extends QueueRow> = Row & {
   may: ChiefMay | null;
   /** Set once the chief brought it, with its one line of why. */
   brought: Brought | undefined;
+  /** On a one-way act, the question of the same task it comes after: the answer may change what the act does. */
+  after?: Queued<Row>;
 };
 
 
@@ -28,7 +30,8 @@ export type Queued<Row extends QueueRow> = Row & {
  * session's question, then the user's own acts, a word for the chief included. Within each, what the chief
  * brought comes first, oldest first, and a question the chief may still
  * answer from an earlier decision comes last. What the chief sends on by
- * itself is not the user's, nor is a task that waits on anyone else.
+ * itself is not the user's, nor is a task that waits on anyone else. A task's
+ * one-way acts never come before its question, wherever the question ranks.
  */
 const broughtFor = (chief: ChiefState, threadId: string, key: string) =>
   chief.brought.find((each) => each.threadId === threadId && each.item === key);
@@ -149,30 +152,27 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
     // A deferred task asks nothing until the user's word brings it back, a card in its thread included.
     if (isDeferredHold(whole.task.hold)) continue;
     const { acts, rest } = splitActs(whole);
-    for (const { row, item, kind } of acts) {
-      items.push({ ...row, item, kind, may: "bring", brought: chief ? broughtFor(chief, row.thread.id, item.key) : undefined });
-    }
-    if (!rest) continue;
-    const item = rest.thread.hasPendingInteraction
-      ? ({ kind: "move", key: itemKey("move", rest.move.text) } as const)
-      : itemOf(rest.task, rest.move);
-    if (!item) continue;
-    const may = rest.thread.hasPendingInteraction ? "bring" : chiefMay(rest.task, rest.move, (chief?.automatic ?? false) && rest.thread.parentThreadId === chief?.threadId);
-    if (chiefTakes(rest, chief) || chiefSendsOn(rest, chief) || chiefSteers(rest, chief)) continue;
-    const kind = rest.task ? (asksOf(rest.task).find((each) => each.text === rest.move.text)?.entry.kind ?? null) : null;
-    items.push({
-      ...rest,
-      // The item is read on its share of the task: the panes it opens read the whole.
-      task: whole.task,
-      item,
-      kind,
-      may,
-      brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined,
-    });
+    const own = rest && restItem(rest, whole.task, chief);
+    const taken = acts.map(({ row, item, kind }): Queued<Row> => ({ ...row, item, kind, may: "bring", brought: chief ? broughtFor(chief, row.thread.id, item.key) : undefined }));
+    if (own?.kind === "question") items.push(own, ...taken.map((act) => ({ ...act, after: own })));
+    else items.push(...taken, ...(own ? [own] : []));
   }
-  const rank = (each: Queued<Row>) =>
-    ASKS.indexOf(askOf(each)) * 3 + (each.brought ? 0 : each.may === "decide" ? 2 : 1);
-  return items.sort((a, b) => rank(a) - rank(b) || (a.brought?.at ?? 0) - (b.brought?.at ?? 0));
+  const rank = (each: Queued<Row>): number =>
+    Math.max(ASKS.indexOf(askOf(each)) * 3 + (each.brought ? 0 : each.may === "decide" ? 2 : 1), each.after ? rank(each.after) : 0);
+  const broughtAt = (each: Queued<Row>): number => Math.max(each.brought?.at ?? 0, each.after?.brought?.at ?? 0);
+  return items.sort((a, b) => rank(a) - rank(b) || broughtAt(a) - broughtAt(b));
+}
+
+/** The item of a task's row past its acts, or null when nothing of it is the user's now. */
+function restItem<Row extends QueueRow>(rest: Row, whole: Task, chief: ChiefState | null): Queued<Row> | null {
+  const item = rest.thread.hasPendingInteraction
+    ? ({ kind: "move", key: itemKey("move", rest.move.text) } as const)
+    : itemOf(rest.task, rest.move);
+  if (!item || chiefTakes(rest, chief) || chiefSendsOn(rest, chief) || chiefSteers(rest, chief)) return null;
+  const may = rest.thread.hasPendingInteraction ? "bring" : chiefMay(rest.task, rest.move, (chief?.automatic ?? false) && rest.thread.parentThreadId === chief?.threadId);
+  const kind = rest.task ? (asksOf(rest.task).find((each) => each.text === rest.move.text)?.entry.kind ?? null) : null;
+  // The item is read on its share of the task: the panes it opens read the whole.
+  return { ...rest, task: whole, item, kind, may, brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined };
 }
 
 /** How many of a noun an item holds, by its kind: one or several. */

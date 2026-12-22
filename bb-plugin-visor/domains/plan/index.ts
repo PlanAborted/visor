@@ -205,7 +205,9 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
             revisions: [...(current?.revisions ?? []), ...(approved && revision ? [{ version, why: revision, at: Date.now() }] : [])],
           },
         }));
-        if (approved) return withCard(threadId, `Plan v${version} applies now: ${revision} The Build tab shows it, and the steps keep their state. Go on.`);
+        // A step the revision adds withdraws a report or drafts that waited: the session writes them again once it is done.
+        const again = held && writeAgain((await readTask(threadId)) ?? held, held);
+        if (approved) return withCard(threadId, [`Plan v${version} applies now: ${revision} The Build tab shows it, and the steps keep their state. Go on.`, again].filter(Boolean).join(" "));
         const proceeds = `Plan v${version} (${tier.level}) proceeds: nothing in it is the user's to decide, and the Build tab shows it.`;
         return withCard(
           threadId,

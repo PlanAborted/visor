@@ -3,6 +3,7 @@
 // that is theirs, and an answer task's answer. Everything else proceeds, then presents. One entry per ask
 // kind: an iteration of what asks the user is one edit here, with one test.
 import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
+import { heldBy, heldRefusal, isHeld } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
 import { mergeRefusal } from "./merge.js";
 
@@ -141,7 +142,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     whileWorking: false,
     act: "decide",
     waits: (task) =>
-      task.built?.status !== "waiting"
+      task.built?.status !== "waiting" || heldBy(task)
         ? null
         : `${task.landing === "main" ? "Accept and land, or send back" : "Accept or send back"} what was built`,
   },
@@ -154,7 +155,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     presses: 1,
     whileWorking: false,
     act: "decide",
-    waits: (task) => (task.answer?.status !== "waiting" ? null : task.answer.body.change ? "Agree with the answer, build it, or reply" : "Agree with the answer, or reply"),
+    waits: (task) => (task.answer?.status !== "waiting" || heldBy(task) ? null : task.answer.body.change ? "Agree with the answer, build it, or reply" : "Agree with the answer, or reply"),
   },
   {
     kind: "open",
@@ -165,7 +166,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     whileWorking: true,
     act: "decide",
     waits: (task) => {
-      if (task.pulls?.status !== "waiting") return null;
+      if (task.pulls?.status !== "waiting" || heldBy(task)) return null;
       const count = task.pulls.body.pulls.length;
       return count === 1 ? "Open or send back the PR draft" : `Open or send back ${count} PR drafts`;
     },
@@ -351,7 +352,8 @@ export const CHIEF_APPROVE_TAKES_NO_NOTE = "An approve takes no note, as no sess
 
 /**
  * The artifact a press decides: the one the pane showed (version), still waiting. Throws, for the pane to show,
- * when an approve carries a note, there is none, a newer one replaced it, or it was already decided.
+ * when an approve carries a note, there is none, a newer one replaced it, it was already decided, or a question holds
+ * its approval (held.ts).
  */
 export function decidable<Kind extends DecidedKind>(
   task: Task,
@@ -366,5 +368,6 @@ export function decidable<Kind extends DecidedKind>(
   if (!artifact) throw new Error(words.none);
   if (artifact.version !== version) throw new Error(`${words.now} v${artifact.version}; read ${words.is === "are" ? "them" : "it"} again`);
   if (artifact.status !== "waiting") throw new Error(`${words.one} v${version} ${words.is} already ${artifact.status}`);
+  if (decision === "approve" && isHeld(task, kind)) throw new Error(heldRefusal(task)!);
   return artifact as NonNullable<Task[Kind]>;
 }

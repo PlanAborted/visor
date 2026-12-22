@@ -9,7 +9,7 @@ import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
 import type { Live } from "./live.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
-import { laterRefusal } from "../../read/withdraw.js";
+import { laterRefusal, undoneRefusal } from "../../read/withdraw.js";
 
 export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Live["refreshPulls"]) {
   const { host, outward, tell, readTask, updateTask, requireTask, propose, remember, reposOf, loginFor, projectAt, ghFor, moveTickets, statusesToMoveTo } = deps;
@@ -45,7 +45,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, refreshPulls: Liv
       const mechanic = mechanicRefusal(await readTask(threadId));
       if (mechanic) return refuse(mechanic);
       const task = (await readTask(threadId)) ?? taskSchema.parse({});
-      const stepped = laterRefusal(task, "land");
+      const stepped = laterRefusal(task, "land") ?? undoneRefusal(task);
       if (stepped) return refuse(stepped);
       // Only a project that lands by pull request drafts one: the projects setting says so, not the session.
       if (task.landing === "main") {

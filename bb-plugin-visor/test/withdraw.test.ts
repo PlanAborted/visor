@@ -81,12 +81,13 @@ const decision = (id: string, phase: AskPhase | null): Decision =>
   taskSchema.parse({ decisions: [{ id, question: `Question ${id}?`, options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], status: "waiting", askedAt: 1, phase }] }).decisions[0]!;
 const artifact = (status: string) => ({ version: 1, status, note: null });
 const built = (status: string) => ({ ...beforeBack, plan: { ...beforeBack.plan!, status: "approved" }, built: { ...artifact(status), kind: "built" } }) as never as Task;
+/** The replayed task's plan in force with its build done, as a report or an answer finds it. */
+const buildDone: Task = { ...beforeBack, plan: { ...beforeBack.plan!, status: "approved" }, steps: beforeBack.steps.map((step) => ({ ...step, state: "done" })) };
 const waitingOf = (task: Task) => task.decisions.filter((each) => each.status === "waiting").map((each) => each.id);
 
 test("a plan waiting again withdraws a waiting report and the build's questions, and keeps the plan's own", () => {
   const report = taskSchema.parse(JSON.parse(readFileSync(new URL("./replay/thr_qba2i944v7.json", import.meta.url), "utf8"))).built!;
-  const before: Task = { ...beforeBack, plan: { ...beforeBack.plan!, status: "approved" } };
-  const evaluating: Task = { ...before, built: { ...report, status: "waiting" }, decisions: [decision("p", "plan"), decision("b", "build"), decision("e", "evaluate"), decision("old", null)] };
+  const evaluating: Task = { ...buildDone, built: { ...report, status: "waiting" }, decisions: [decision("p", "plan"), decision("b", "build"), decision("e", "evaluate"), decision("old", null)] };
   assert.equal(withdrawLater(evaluating), evaluating, "going forward withdraws nothing");
   for (const status of ["waiting", "sent-back"] as const) {
     const back = withdrawLater({ ...evaluating, plan: { ...evaluating.plan!, version: 2, status } });
@@ -206,7 +207,7 @@ test("a plan waiting again withdraws a waiting answer, PR drafts and replies, an
   const drafts = { kind: "pulls", version: 3, status: "waiting", note: null, body: { pulls: [] } };
   const replies = { version: 2, status: "waiting", note: null, kept: [], body: { repo: "shop", replies: [] } };
   const report = taskSchema.parse(JSON.parse(readFileSync(new URL("./replay/thr_qba2i944v7.json", import.meta.url), "utf8"))).built!;
-  const landing: Task = { ...beforeBack, plan: { ...beforeBack.plan!, status: "approved" }, built: { ...report, status: "approved" }, pulls: drafts as never, replies: replies as never };
+  const landing: Task = { ...buildDone, built: { ...report, status: "approved" }, pulls: drafts as never, replies: replies as never };
   assert.equal(withdrawLater(landing), landing);
   const back = withdrawLater({ ...landing, plan: { ...landing.plan!, version: 2, status: "waiting" } });
   assert.deepEqual([back.pulls?.status, back.replies?.status], ["withdrawn", "withdrawn"]);

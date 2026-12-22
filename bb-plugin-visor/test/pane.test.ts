@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
-import { homeOf, moveOf, panesOf, runningGoTerminal, taskPaneShows, terminalsToOpen, waitingKey, waitingPane, waitingPanes } from "../read/move.js";
+import { homeOf, moveOf, panesOf, runningGoTerminal, taskPaneShows, terminalsToOpen, waitingKey, waitingPanes } from "../read/move.js";
 import { createStore } from "../domains/tasks/store.js";
 import { workHost } from "./support/host.js";
 
@@ -70,33 +70,32 @@ test("a move or an ask of the Build tab is taken on the stage's pane while the B
 
 test("a new question turns the panel to the pane of the task's stage, and each new one brings it forward again", () => {
   const planWaits = taskSchema.parse({ plan });
-  assert.equal(waitingPane(planWaits), "plan");
+  assert.equal(waitingPanes(planWaits, rests)[0], "plan");
   const asked = taskSchema.parse({ plan, decisions: [question("q1")] });
-  assert.equal(waitingPane(asked), "plan");
-  assert.equal(waitingPane(taskSchema.parse({ decisions: [question("q1")] })), "intent");
-  assert.equal(waitingPane(taskSchema.parse({ plan: approved, steps: [step("doing")], decisions: [question("q1")] })), "task");
+  assert.equal(waitingPanes(asked, rests)[0], "plan");
+  assert.equal(waitingPanes(taskSchema.parse({ decisions: [question("q1")] }), rests)[0], "intent");
+  assert.equal(waitingPanes(taskSchema.parse({ plan: approved, steps: [step("doing")], decisions: [question("q1")] }), rests)[0], "task");
   // The key the panel watches changes with each new question, so a second one brings the pane forward again.
   assert.notEqual(waitingKey(asked), waitingKey(planWaits));
   assert.notEqual(waitingKey(taskSchema.parse({ plan, decisions: [question("q2")] })), waitingKey(asked));
 });
 
 test("a task where nothing waits turns the panel nowhere", () => {
-  assert.equal(waitingPane(taskSchema.parse({})), null);
   assert.equal(waitingKey(taskSchema.parse({})), "");
 });
 
 test("a question of the interview or the intent to agree turns the panel to the Intent tab, and each new one brings it forward again", () => {
   const branch = (id: string, at = 1) => ({ id, question: `What about ${id}?`, take: "Yes.", at });
   const asking = taskSchema.parse({ interview: { ask: "Add an export", branches: [branch("format")] } });
-  assert.equal(waitingPane(asking), "intent");
+  assert.equal(waitingPanes(asking, rests)[0], "intent");
   const reworded = taskSchema.parse({ interview: { ask: "Add an export", branches: [branch("format", 2)] } });
   assert.notEqual(waitingKey(reworded), waitingKey(asking));
   const stated = taskSchema.parse({ interview: { ask: "a", branches: [{ ...branch("format"), state: "answered", answer: "Yes" }], understanding: { purpose: "x", done: ["y"] }, statedAt: 2 } });
-  assert.equal(waitingPane(stated), "intent");
+  assert.equal(waitingPanes(stated, rests)[0], "intent");
   // A question of the session's own comes first, on the stage's pane.
-  assert.equal(waitingPane(taskSchema.parse({ ...asking, decisions: [question("q1")] })), "intent");
+  assert.equal(waitingPanes(taskSchema.parse({ ...asking, decisions: [question("q1")] }), rests)[0], "intent");
   // Once agreed, nothing of the intent waits.
-  assert.equal(waitingPane(taskSchema.parse({ ...stated, interview: { ...stated.interview, agreed: { quote: "yes", at: 3 } } })), null);
+  assert.equal(waitingKey(taskSchema.parse({ ...stated, interview: { ...stated.interview, agreed: { quote: "yes", at: 3 } } })), "");
 });
 
 test("the Build tab stays once shown, when its only started step goes back to todo", async (t) => {
