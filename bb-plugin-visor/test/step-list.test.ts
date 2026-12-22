@@ -129,6 +129,8 @@ test("a new draft of an open pull request asks for its press on that pull reques
   }
   const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "api", replies: [{ thread: "t1", where: "a.ts:1", comment: "Why?", reply: "So." }] }, kept: [true] };
   assert.match(flat([land(["api"], [pull("api", running)], "waiting", { replies })]).find((row) => row.cta === "See the draft")?.about ?? "", /^1 reply drafted too, for you to post\.$/, "the replies that wait on the same pull request are said too");
+  const correction = { ...replies, body: { repo: "api", replies: [], description: [{ was: "Old.", now: "New." }] }, kept: [] };
+  assert.match(flat([land(["api"], [pull("api", running)], "waiting", { replies: correction })]).find((row) => row.cta === "See the draft")?.about ?? "", /^A correction of its description is drafted too, for you to post\.$/, "a correction with no reply is said as one");
   assert.equal(asks(land(["api"], [pull("api", running)], "sent-back")), 0, "a draft sent back is Claude's to write again");
 });
 
