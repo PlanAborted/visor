@@ -38,6 +38,13 @@ test("a question the chief can still answer notifies only once the chief brings 
   assert.equal(onYouItem(row(asking(true)), brought), "question:q1");
 });
 
+test("a Go behind a question the chief can still answer notifies, as the first item that is the user's", () => {
+  const both = asking(true);
+  const go = taskSchema.parse({ decisions: [{ ...both.decisions[0], id: "g1", question: "Run the backfill?", command: "aws s3 ls" }] }).decisions[0]!;
+  assert.equal(onYouItem(row({ ...both, decisions: [...both.decisions, go] }), chief()), "question:g1");
+  assert.equal(onYouItem(row({ ...both, decisions: [go, asking(false).decisions[0]!] }), chief()), "question:q1");
+});
+
 test("an intent the chief was woken for and left notifies once the plugin brings it at the chief's turn end", () => {
   const rewritten = taskSchema.parse({
     interview: {

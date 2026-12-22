@@ -13,6 +13,7 @@ import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { GO_LABEL } from "../../read/presses.js";
+import { waitingOf } from "../../read/held.js";
 import { phaseInHand } from "../../read/withdraw.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
@@ -176,7 +177,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question") ?? (asking ? triedRefusal("The question", tried, whyNot) : null);
       if (refused) return refuse(refused);
       await addDecision(threadId, { plain, question, options, reversible, precedent, rests, command: null, text: null, toChange: null });
-      return "The question is in the task's panel. End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.";
+      const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
+      return `The question is in the task's panel.${holds} End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.`;
     },
   });
 

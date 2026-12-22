@@ -141,6 +141,9 @@ the panes use these words and define none of them again. Each term serves one li
   *Decide* (a press in a pane), *Answer* (a session's question, in your own words) and *Do* (an
   act of yours, a word you give the chief included). The chief *brings* each item with one line
   on why it is yours.
+- **Held by a question**: a report, an answer or pull request drafts that ask for no approval, because a
+  question of the session's waits on you or the session works on your answer. You can still read
+  them and send them back.
 - **Decision record**: every decision you took, searchable. A session cites one before it asks
   again.
 - **Automatic**: the switch in the chief thread's header and on a task page's title bar. Off,

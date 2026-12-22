@@ -419,7 +419,8 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       const written = await updateTask(threadId, (latest) => ({ ...latest, steps: mark(latest.steps) }));
       if (state === "doing") await deps.takeStale(threadId);
       const unmirrored = await deps.mirrorSteps(threadId);
-      return [stepReply(task.kind, number, state, written), unmirrored].filter(Boolean).join("\n");
+      // A step opened again withdraws what handed the build over.
+      return [stepReply(task.kind, number, state, written), writeAgain(written, task), unmirrored].filter(Boolean).join("\n");
     },
   });
 

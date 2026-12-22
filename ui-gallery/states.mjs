@@ -37,7 +37,7 @@ const NO_TASK = { status: 200, contentType: 'application/json', body: JSON.strin
 const REFUSED = { status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'The plugin host did not answer.' } }) };
 
 /** The seeds the light pass draws on their panes: a few of every pane, at desk width. */
-export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', 'x-replies-sent', 'message', 'x-message-sent', 'x-message-intent', 'x-message-plan', 'x-message-built', 'x-message-answer', 'x-message-mechanic', 'x-steps-40q', 'heavy-plan', 'x-plan-medium', 'x-plan-revised', 'x-plan-withdrawn', 'x-plan-sweep', 'pulls', 'x-pulls-opened', 'x-pulls-withdrawn', 'merged', 'answer', 'x-answer-draft', 'x-answer-agreed', 'x-answer-buildable', 'x-answer-built', 'x-answer-replied', 'x-answer-switch', 'x-answer-replaced'];
+export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', 'x-replies-sent', 'message', 'x-message-sent', 'x-message-intent', 'x-message-plan', 'x-message-built', 'x-message-answer', 'x-message-mechanic', 'x-steps-40q', 'heavy-plan', 'x-plan-medium', 'x-plan-revised', 'x-plan-withdrawn', 'x-plan-sweep', 'pulls', 'x-pulls-opened', 'x-pulls-withdrawn', 'x-held-report', 'x-held-draft', 'merged', 'answer', 'x-answer-draft', 'x-answer-agreed', 'x-answer-buildable', 'x-answer-built', 'x-answer-replied', 'x-answer-switch', 'x-answer-replaced'];
 
 // The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
 export const TWO_PRESS = [
@@ -53,7 +53,7 @@ export const TWO_PRESS = [
   { seed: 'x-pulls-opened', pane: 'land', label: /^Merge/ },
   { seed: 'x-pulls-differs', pane: 'land', label: /^Update the pull request/, file: 'differs' },
   // A question picks its option first (an option row's name holds its effect too: Go, then what Go does), then Answer arms.
-  { seed: 'go', pane: 'build', pick: /^GoThe script/, label: /^AnswerConfirm/ },
+  { seed: 'go-text', pane: 'build', pick: /^GoThis exact command/, label: /^AnswerConfirm/ },
   { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
   // A line not met makes Accept a two-press act.
   { seed: 'built', pane: 'built', label: /^Accept/ },

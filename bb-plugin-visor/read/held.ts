@@ -18,6 +18,8 @@ export type HeldKind = (typeof HELD_KINDS)[number];
 
 const waits = (decision: Decision) => decision.status === "waiting";
 const isQuestion = (decision: Decision) => decision.command === null;
+/** Whether a decision waits on the user and may change the work: a question that is no switch card. */
+const holds = (decision: Decision) => waits(decision) && isQuestion(decision) && decision.toChange === null;
 
 /** The questions and Gos that wait on the user, in the order they take them: the questions first, as one may change what a Go is for. */
 export function waitingDecisions(task: Pick<Task, "decisions">): Decision[] {
@@ -26,12 +28,12 @@ export function waitingDecisions(task: Pick<Task, "decisions">): Decision[] {
 }
 
 /** The report, the answer and the drafts that wait for a decision, held or not. */
-const waitingOf = (task: Task): HeldKind[] => HELD_KINDS.filter((kind) => task[kind]?.status === "waiting");
+export const waitingOf = (task: Task): HeldKind[] => HELD_KINDS.filter((kind) => task[kind]?.status === "waiting");
 
 /** What holds a task's report, answer or drafts, or null when nothing does or none of them waits. */
 export function heldBy(task: Task): HeldBy | null {
   if (waitingOf(task).length === 0) return null;
-  if (task.decisions.some((decision) => waits(decision) && isQuestion(decision))) return HeldBy.question;
+  if (task.decisions.some(holds)) return HeldBy.question;
   return task.settling === null ? null : HeldBy.answer;
 }
 
@@ -60,7 +62,7 @@ export function heldRefusal(task: Task): string | null {
 export function settlingOf(before: Task, after: Task, now: number): number | null {
   const waiting = waitingOf(after);
   if (waiting.length === 0) return null;
-  const stopped = before.decisions.some((was) => waits(was) && isQuestion(was) && !after.decisions.some((each) => each.id === was.id && waits(each)));
+  const stopped = before.decisions.some((was) => holds(was) && !after.decisions.some((each) => each.id === was.id && waits(each)));
   if (stopped) return now;
   return waiting.some((kind) => before[kind]?.version !== after[kind]?.version) ? null : after.settling;
 }

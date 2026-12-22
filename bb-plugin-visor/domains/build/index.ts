@@ -94,9 +94,6 @@ const RETRY_PAUSE_MS = 5_000;
 /** A report's outcome: the session's answer, whether it is a refusal, and whether a later report replaced it, which asks nothing of the session. */
 type Outcome = { text: string; refused: boolean; replaced?: boolean; ran?: Ran[] };
 
-/** The task without its switch cards: Build this is the user's answer to one, so the card holds nothing against that press. */
-const besideSwitch = (task: Task): Task => ({ ...task, decisions: task.decisions.filter((decision) => decision.toChange === null) });
-
 export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
   const { host, said, tell, notice, openThreads, readTask, updateTask, requireTask, propose, closeTask, switchToChange, remember, reposOf, aheadOf, projectAt, startTask, whereTaskRuns } = deps;
   const acceptedHandlers: ((accepted: Accepted) => void)[] = [];
@@ -508,11 +505,11 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     answer_build: async ({ threadId, version }: RpcInput<"answer_build">) => {
       const task = await requireTask(threadId);
       if (task.answer?.status === "approved" && task.answer.version === version) return buildAgreed(threadId, task, task.answer);
-      const answer = decidable(besideSwitch(task), "answer", version, "approve", null);
+      const answer = decidable(task, "answer", version, "approve", null);
       const change = answer.body.change;
       if (!change) throw new Error("This answer names no change to build");
       // Refused, and nothing written, when the task moved since the read: a switch, an Agree, a reply or a new version in between.
-      const switchedSays = await switchToChange(threadId, change, (latest) => decidable(besideSwitch(latest), "answer", version, "approve", null));
+      const switchedSays = await switchToChange(threadId, change, (latest) => decidable(latest, "answer", version, "approve", null));
       // A switch card the session put waits no more: the user's press answered it, as their typed words would.
       const written = await updateTask(threadId, (latest) => ({
         ...latest,
