@@ -411,6 +411,18 @@ test("a new draft of a merged pull request is written nowhere, and the session h
   assert.match(sent.join("\n"), /- api: its pull request is merged or closed, so its draft was written nowhere\./);
 });
 
+test("a press that wrote one draft and finds the other's pull request merged records what it wrote, and says what it did not", async (t) => {
+  const url = "https://github.com/me/api/pull/2";
+  const { harness, called, taskNow, sent } = await pluginWith(t, { landing: "pull-request", repos: [{ name: "api", path: "/work/api", base: "main" }], pulls: secondOf(SECOND, { ...SECOND, repo: "api" }), opened: [{ ...PULL, draftVersion: 1 }, { ...PULL, repo: "api", url, draftVersion: 1 }] }, {}, [VOICED], {
+    updatePull: () => ({ differs: null }),
+    pullStatus: (input) => (input.path === "/work/api" ? { ...PULL, url, state: "merged" } : PULL),
+  });
+  await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+  assert.deepEqual([called("updatePull").map((call) => call.input.url), (await taskNow()).pulls?.status], [[PULL.url], "approved"]);
+  assert.deepEqual((JSON.parse((await harness.runCli(["records"])).stdout) as { choice: string }[]).map((each) => each.choice), ["Updated"]);
+  assert.match(sent.join("\n"), /written on the pull request.*\n- shop: \S+\n- api: its pull request is merged or closed, so its draft was written nowhere\./);
+});
+
 test("drafts whose every pull request merged while they waited are withdrawn with why, take no press, and none is drafted again", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1 }] }, { state: "merged" }, [VOICED], { updatePull: () => ({ differs: null }) }, { projects: JSON.stringify({ "/work/shop": { landing: "pull-request" } }) });
   const press = () => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });

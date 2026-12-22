@@ -9,8 +9,8 @@ import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
 /** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
-/** The verb, with what it updates: "any update on the PR?" asks for news. */
-const UPDATES = /\bupdate\s+(the|that|this|my|both|all|its?|prs?|pull|#?\d)\b/i;
+/** The verb with a pull request as its object, a repo's name between them or not: "any update on the PR?" asks for news, and "update the tests in the PR" names another write. */
+const UPDATES = /\bupdate\s+((the|that|this|my|your|our|both|all|\d+)\s+)*((?!(on|in|with|from|to|for|about|of)\b)[\w-]+\s+)?(prs?|pull requests?)\b/i;
 const PULL_REQUEST = /\b(prs?|pull requests?)\b/i;
 /** Words that hold the act back: "don't open the PR yet", "do not open it", "wait before you open". */
 const HELD_BACK = /\b(don'?t|do not|not|never|no|wait|hold)\b/i;
@@ -88,7 +88,8 @@ export function registerRelay(kit: ChiefToolKit): void {
       } catch (cause) {
         return refuse(messageOf(cause));
       }
-      return "Done as the user said, and recorded as their decision.";
+      // The chief hears which item it was: with a draft held, the item may be another than the one the user meant.
+      return `Done as the user said, on what waits there (${each.move.text}), and recorded as their decision.`;
     },
   });
 }
