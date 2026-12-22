@@ -66,7 +66,7 @@ function answeredSince(before: Task, after: Task): boolean {
   return before.decisions.some((was) => {
     const now = after.decisions.find((each) => each.id === was.id);
     if (holds(was)) return !now || !waits(now);
-    return isQuestion(was) && was.toChange === null && was.status === "answered" && now?.status === "answered" && (now.answeredBy !== was.answeredBy || now.choice !== was.choice);
+    return isQuestion(was) && was.toChange === null && was.status === "answered" && now?.status === "answered" && now.answeredBy !== was.answeredBy;
   });
 }
 

@@ -95,7 +95,7 @@ function differsOf(pull: PullText, draft: { title: string; body: string; reviewe
     title: textOf(pull.title) === textOf(draft.title) ? null : pull.title,
     body: textOf(pull.body) === textOf(draft.body) ? null : pull.body,
     reviewers: missing,
-    // GitHub can refuse the ask while its own code-owner requests land: with every reviewer asked, nothing failed.
+    // GitHub can answer the ask with a 422 though every reviewer is asked, as when its own code-owner requests land at once: nothing failed then.
     refused: missing.length > 0 ? refused : null,
   };
   const same = differs.title === null && differs.body === null && missing.length === 0;

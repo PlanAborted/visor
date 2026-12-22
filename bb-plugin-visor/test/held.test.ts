@@ -105,7 +105,6 @@ test("the hold on an answer starts when a question stops waiting, and a new vers
   // The user's own answer takes the place of the chief's: the session works on another answer than the one it rested on.
   const chiefs = taskWith(parts, { decisions: [{ ...ANSWERED, answeredBy: "chief" }] });
   assert.equal(settlingOf(chiefs, answered, NOW), NOW);
-  assert.equal(settlingOf(chiefs, taskWith(parts, { decisions: [{ ...ANSWERED, answeredBy: "chief", choice: 1 }] }), NOW), NOW);
   const settling = { ...answered, settling: NOW };
   assert.equal(settlingOf(settling, settling, NOW + 1), NOW, "another write keeps it");
   assert.equal(settlingOf(settling, { ...settling, built: { ...settling.built!, version: 2 } }, NOW + 1), null);

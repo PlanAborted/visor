@@ -66,6 +66,16 @@ export function draftsPress(task: Drafted): string {
   return `${updates > 0 ? "Update" : "Open"} ${n === 1 ? "the pull request" : `${n} pull requests`}`;
 }
 
+/** What the press on the drafts commits to on GitHub, before its second press. */
+export function draftsConfirm(task: Drafted, ticketMove: string): string {
+  const opens = draftsToOpen(task).length;
+  const updates = pullsToUpdate(task).length;
+  const write = `Writes the new ${updates === 1 ? "draft over the open pull request's" : "drafts over the open pull requests'"} title and body, what others added there included, and asks for review`;
+  if (opens === 0) return `${write}, in your name. Press again to confirm.`;
+  const open = `Pushes ${opens === 1 ? "the branch" : "each branch"} to GitHub and opens ${opens === 1 ? "the pull request" : "the pull requests"} in your name.`;
+  return `${open}${updates > 0 ? ` ${write}.` : ""}${ticketMove} Press again to confirm.`;
+}
+
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
 /** How many of a pull request's unresolved review conversations wait on the user's word: someone else spoke last. */
 export const commentsOnYou = (pull: Pick<Pull, "comments">): number => pull.comments.filter((thread) => thread.waitsOn === WaitsOn.user).length;
@@ -188,7 +198,8 @@ export const ASK_LIST: readonly AskEntry[] = [
       if (task.pulls?.status !== "waiting" || heldBy(task)) return null;
       const updates = pullsToUpdate(task).length;
       if (updates > 0) return `${draftsPress(task)}, or send back the draft${draftsLeft(task).length === 1 ? "" : "s"}`;
-      const drafts = draftsToOpen(task).length || draftsOf(task).length;
+      const drafts = draftsToOpen(task).length;
+      if (drafts === 0) return null;
       return drafts === 1 ? "Open or send back the PR draft" : `Open or send back ${drafts} PR drafts`;
     },
   },

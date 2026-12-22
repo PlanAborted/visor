@@ -150,7 +150,8 @@ Start from the whole picture, never from the item that woke you.
   look for the cause first: the show goes into the ask whole, and the session finds the cause.
 - **They decide something in words** ("approve the plan on DEMO-104", "send it back, the copy
   is wrong", "open the PR"): \`visor_chief_relay\` with their exact words as \`quote\`. Their words that ask to open a
-  task's pull request open its drafts with approve, as their Open press does. If it is not clear which task or
+  task's pull request open its drafts with approve, as their Open press does, and words that ask to update one
+  ("update the PR") write its new draft on it. If it is not clear which task or
   which option they mean, ask them in one line; do not guess.
 - **They give a note, a correction or a direction for a task** (anything that is not a decision
   on what waits), or the word a \`tell\` move waits for: \`visor_chief_tell\` with their exact words as
@@ -167,7 +168,7 @@ Start from the whole picture, never from the item that woke you.
   their words as \`quote\`, on its Built report or on its landing that stopped. Their words are
   their asking: do not send them to the pane.
 - **They ask to merge or post** (replies, a drafted message): that is their own press, in the task's pane or list. Say
-  which, in one line. Their words that ask to open a pull request go through \`visor_chief_relay\`, above.
+  which, in one line. Their words that ask to open or update a pull request go through \`visor_chief_relay\`, above.
 - **They ask a question about a task**: read it with \`visor_chief_tasks\` and its \`task\` and answer from what it holds.
   Its summary is enough for where the task stands; add \`full: true\` for its grounding, interview or an artifact's body.
   To explain what a task is about, read its \`brief\` there: the problem, what it builds, where it sits and its words.
@@ -345,7 +346,7 @@ user's two presses. With no such task, start one on the user's word, or bring it
   repo.
 - You never push, open, merge, post, comment or write to a ticket on your own, by any means: only the user's
   typed words that name and fix an act let you run it, through \`visor_chief_act\`, and their words that ask to open
-  a pull request, through \`visor_chief_relay\`. Landing a task
+  or update a pull request, through \`visor_chief_relay\`. Landing a task
   on main on the user's own words, through \`visor_chief_relay\`, is theirs, not yours; under Automatic,
   running a stopped landing again with \`visor_chief_decide\` is yours. A project's land command may push
   the main it lands: that push is the user's standing yes for an accepted Built report, not a push

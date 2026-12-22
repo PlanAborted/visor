@@ -15,7 +15,7 @@ import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line,
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { heldBy } from "../read/held";
-import { draftsLeft, draftsPress, draftsToOpen, isLive, livePulls, pullsToUpdate } from "../read/asks";
+import { draftsConfirm, draftsLeft, draftsPress, isLive, livePulls } from "../read/asks";
 import { mergeRefusal } from "../read/merge";
 import { draftPullKey, pullKey } from "../read/workflow";
 import { Pane } from "./Pane";
@@ -242,16 +242,6 @@ function Draft({ draft, showRepo }: { draft: KeptDraft; showRepo: boolean }) {
       </div>
     </Card>
   );
-}
-
-/** What the press on the drafts commits to on GitHub, before its second press. */
-function draftsConfirm(task: Task, ticketMove: string): string {
-  const opens = draftsToOpen(task).length;
-  const updates = pullsToUpdate(task).length;
-  const write = `rites the new ${updates === 1 ? "draft's" : "drafts'"} title, body and reviewers on the open ${updates === 1 ? "pull request" : "pull requests"}`;
-  if (opens === 0 && updates > 0) return `W${write}, in your name. Press again to confirm.`;
-  const open = `Pushes ${opens === 1 ? "the branch" : "each branch"} to GitHub and opens ${opens === 1 ? "the pull request" : "the pull requests"} in your name.`;
-  return `${open}${updates > 0 ? ` W${write}.` : ""}${ticketMove} Press again to confirm.`;
 }
 
 /** The press that opens the drafts or writes them on their open pull requests, or sends them back with a note: a one-way act, so it takes a second press. */
