@@ -1,6 +1,6 @@
 // What a question holds. A question the session asks the user may change the work, so while it waits, and while the
 // session works on its answer, the report, the answer or the pull request drafts written before it ask for no approval:
-// they stay to read, and the user's words still send them back. Any question holds them, as no field tells which ones bear on the work: one the
+// they stay to read. Any question holds them, as no field tells which ones bear on the work: one the
 // session forgot would leave a one-way press live. A Go holds none, as its command changes nothing of the work.
 //
 // The hold ends in one of three ways: the session rests with nothing changed and they ask again (settling, cleared by
@@ -54,6 +54,9 @@ export function heldRefusal(task: Task): string | null {
     ? "Not yet: a question of this task waits for the user's answer, which may change this work. Answer it first."
     : "Not yet: Claude works on the user's answer to a question, which may change this work. It asks again once Claude rests.";
 }
+
+/** The task held from now on for an answer the session only just heard: a rest before it heard the answer ends no hold. */
+export const heldFrom = (task: Task, now: number): Task => (waitingOf(task).length === 0 ? task : { ...task, settling: now });
 
 /**
  * When a question last stopped waiting while a report, an answer or drafts waited, kept until the session rests on it.
