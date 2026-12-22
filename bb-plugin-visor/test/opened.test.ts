@@ -192,6 +192,40 @@ test("Post corrects the description before any reply, and the session hears it",
   assert.deepEqual([(await taskNow()).replies?.status, (await taskNow()).replies?.described], ["approved", true]);
 });
 
+test("a posted correction is recorded with its text, and never as a reviewer's point the retro reads", async (t) => {
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: REPLIES.slice(0, 1), description: [CORRECTION] }, kept: [true], note: null };
+  const { harness } = await pluginWith(t, { opened: [PULL], replies }, {});
+  await harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [], note: null });
+  const records = (await harness.callRpc("records_all", null)) as { kind: string; question: string }[];
+  assert.ok(records.some((each) => each.kind === "replies" && each.question.includes("It retries 3 times. -> It retries once.")));
+  const { stdout } = await harness.runCli(["reviews", "2020-01-01"]);
+  assert.deepEqual((JSON.parse(stdout ?? "") as { repliesOnMine: { exchange: string }[] }).repliesOnMine.map((each) => each.exchange), ["Rename it -> Renamed it."]);
+});
+
+test("Update after a correction writes the corrected description, never the draft's old passage", async (t) => {
+  const draft = { repo: "shop", title: "feat: rename the price", why: "Buyers read the old name.", changes: ["The price has its new name."], risk: { reversible: true, undo: "A revert brings the old name back.", reach: "The shop's buyers." }, body: "Renames.\nIt retries 3 times." };
+  const pulls = { kind: "pulls", version: 1, status: "approved", body: { pulls: [draft] }, note: null };
+  const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [], description: [CORRECTION] }, kept: [], note: null };
+  const opened = [{ ...PULL, differs: { title: null, body: DESCRIPTION, reviewers: ["ana"], refused: "GitHub refused ana" } }];
+  const { harness, called, taskNow } = await pluginWith(t, { opened, pulls, replies }, {}, [VOICED], { updatePull: () => ({ differs: null }) });
+  await harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [], note: null });
+  assert.equal((await taskNow()).opened[0]?.differs?.body, "The price has its new name.\nIt retries once.\n<!-- bot summary -->");
+  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false });
+  assert.equal(called("updatePull")[0]?.input.body, "Renames.\nIt retries once.");
+});
+
+test("every reply dropped still posts the correction, and a send-back after it tells the session it is already there", async (t) => {
+  const body = { repo: "shop", replies: REPLIES, description: [CORRECTION] };
+  const dropped = await pluginWith(t, { opened: [PULL], replies: { kind: "replies", version: 1, status: "waiting", body, kept: [], note: null } }, {});
+  await dropped.harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [false, false, false], note: null });
+  assert.equal(dropped.called("correctDescription").length, 1);
+  assert.deepEqual(dropped.called("postReplies")[0]?.input.replies, []);
+  assert.match(dropped.sent.join("\n"), /description is corrected[\s\S]*I dropped 3/);
+  const back = await pluginWith(t, { opened: [PULL], replies: { kind: "replies", version: 1, status: "waiting", body: { ...body, replies: [] }, described: true, kept: [], note: null } }, {});
+  await back.harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "send-back", kept: [], note: "Say why" });
+  assert.match(back.sent.join("\n"), /The correction of the description \(v1\) is sent back\.\nThe description's corrections are already on GitHub/);
+});
+
 test("a correction alone is posted with no reply said to have gone out", async (t) => {
   const replies = { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [], description: [CORRECTION] }, kept: [], note: null };
   const { harness, sent, called } = await pluginWith(t, { opened: [PULL], replies }, {});
@@ -227,7 +261,7 @@ test("replies sent back post nothing and go back to the session with the user's 
   const task = await taskNow();
   assert.equal(task.replies?.status, "sent-back");
   assert.deepEqual(task.replies?.kept, [false, true, true]);
-  assert.match(sent.join("\n"), /The replies \(v1\) are sent back\.\nChange: Softer tone\nRevise them and propose them again with visor_propose_replies/);
+  assert.match(sent.join("\n"), /The replies \(v1\) are sent back\.\nChange: Softer tone\nRevise and propose again with visor_propose_replies/);
 });
 
 test("a decision is written before the session hears of it, so the task it reads then holds it", async (t) => {
@@ -419,7 +453,7 @@ test("a reviewer's new reply in a conversation already sent on sends the resting
   const status: Partial<Pull> = { review: "waiting", comments: [{ ...conversation, last: "PRRC_ana_1" }] };
   // What the host reads of the conversation for visor_review_comments: its first comment, and the words since the user last spoke.
   let replies = [{ author: "ana", body: "Rename it." }];
-  const reviewThreads = () => ({ threads: [{ ...conversation, reviewer: null, body: "Rename the price.", replies }] });
+  const reviewThreads = () => ({ description: DESCRIPTION, threads: [{ ...conversation, reviewer: null, body: "Rename the price.", replies }] });
   const { harness, sent } = await pluginWith(t, { opened: [PULL] }, status, [VOICED], { reviewThreads });
   await harness.runSchedule("pulls");
   assert.equal(sent.length, 1, "sent on once");

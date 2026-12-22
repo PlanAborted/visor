@@ -219,7 +219,7 @@ test("a passage the description no longer holds, or holds twice, writes nothing,
   for (const body of ["Renames the price.", "Renames the price. Retries. Retries."]) {
     const gh = fakeTool(t, { "pr view": JSON.stringify({ url: "https://github.com/me/shop/pull/7", body }) });
     const corrections = [{ was: "Renames the price.", now: "Renames the cost." }, { was: "Retries.", now: "Retries once." }];
-    await assert.rejects(handlers.correctDescription!({ path: tmpdir(), login: "", gh: gh.command, corrections }), /nothing was posted\. Not found exactly once: "Retries\."/);
+    await assert.rejects(handlers.correctDescription!({ path: tmpdir(), login: "", gh: gh.command, corrections }), /no reply was posted\..*Not found exactly once: "Retries\."/);
     assert.equal(gh.calls().some((call) => call.args[1] === "edit"), false);
   }
 });

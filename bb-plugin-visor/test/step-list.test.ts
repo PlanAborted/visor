@@ -126,6 +126,8 @@ test("a landing shows on Land: a pull request's link and its replies, a stopped 
   // The stage the landing is in carries its one pull request's press and link, under the Land row.
   const replies = stage("replies", "Land").rows!.find((row) => row.state === "you")!;
   assert.equal(replies.cta, "See the replies");
+  const correction = stage("x-correction-alone", "Land").rows!.find((row) => row.state === "you")!;
+  assert.deepEqual([correction.lead, correction.cta], ["A correction of its description is drafted, for you to post.", "See the correction"]);
   assert.ok(replies.link?.url.startsWith("https://"), "the pull request's link");
   assert.equal(stage("pulls", "Land").opens, "land");
   const stopped = stage("land-stopped", "Land");

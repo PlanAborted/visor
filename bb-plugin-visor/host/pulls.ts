@@ -315,7 +315,7 @@ export const pullHandlers: Pick<
     const pull = JSON.parse(await as("pr", "view", "--json", "url,body")) as { url: string; body: string };
     const { text, notFound } = corrected(withPlainLineEnds(pull.body), corrections);
     if (notFound.length > 0) {
-      throw new Error(`The description of ${pull.url} changed since this was drafted, so nothing was posted. Not found exactly once: ${notFound.map((was) => JSON.stringify(was)).join(", ")}. Send it back to draft the correction again.`);
+      throw new Error(`The description of ${pull.url} is not as it was when this was drafted, so no reply was posted. It changed since, or an earlier press already corrected it. Not found exactly once: ${notFound.map((was) => JSON.stringify(was)).join(", ")}. Send this back, so the session reads the description again.`);
     }
     await withBodyFile(text, (file) => as("pr", "edit", pull.url, "--body-file", file));
     return {};
