@@ -66,7 +66,7 @@ never asks the user. It edits the laptop's own profile in this repo's main check
 laptop's profile names none yet, it starts from the live folders no other profile names (`bb plugin config visor --json`), never from
 an empty object. The longest folder wins whole, so a new entry for a project's folder copies every
 key of the entry that covered it before. A check can start a script that only the task's branch holds:
-`bin/setup-bb` says so and passes, and fails on a script that main deleted or no branch holds. `bb plugin config visor | grep ^projects` reads the setting
+`bin/setup-bb` says so and passes, and fails on a script that main deleted or no branch holds, and on a `mainCheck` script that main lacks. `bb plugin config visor | grep ^projects` reads the setting
 back.
 
 A repo whose work moved elsewhere gets an entry with `"frozen": "<live folder>"` in the laptop's own

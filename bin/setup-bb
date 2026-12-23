@@ -382,16 +382,20 @@ command_paths() {
         esac
     done <<< "$parts"
 }
-# on_a_branch_only <folder> <script>: a task's branch brings the script, which the checkout's history never held. The
-# plugin runs a project's commands in the task's worktree, so the script is there when it runs. A script the checkout
-# once held was moved or deleted, and stays missing.
+# on_a_branch_only <folder> <script>: a task's branch brings the script, runnable, and the checkout's history never held it.
+# The plugin runs check, quickCheck and land in the task's worktree, so the script is there when it runs. A script the
+# checkout once held was moved or deleted, and stays missing.
 on_a_branch_only() {
-    [ -e "$1/.git" ] && [[ "$2" == "$1/"* ]] &&
-        [ -z "$(git -C "$1" rev-list -1 HEAD -- "$2" 2>&1)" ] &&
-        [ -n "$(git -C "$1" rev-list -1 --branches -- "$2" 2> /dev/null)" ]
+    local branch
+    [ -e "$1/.git" ] && [[ "$2" == "$1/"* ]] && [ -z "$(git -C "$1" rev-list -1 HEAD -- "$2" 2>&1)" ] || return 1
+    while IFS= read -r branch; do
+        [[ "$(git -C "$1" ls-tree "$branch" -- "${2#"$1/"}")" == "100755 "* ]] && return
+    done < <(git -C "$1" for-each-ref --format='%(refname)' refs/heads)
+    return 1
 }
 if [ "$CHECK" != true ]; then
     MISSING=""
+    AWAITED=false
     if ! RUNNING=$("${BB[@]}" plugin config visor --json); then
         todo "The plugin's paths are not checked: bb does not answer with the visor plugin's settings."
         FAILED=1
@@ -401,8 +405,8 @@ if [ "$CHECK" != true ]; then
         (setting("contextFiles") | ((.change // []), (.review // []), (.always // []), ((.folders // {})[])) | .[]
             | "file \(if type == "object" then .path else . end)"),
         ((.values.projects // .schema.projects.default // "{}") | fromjson | to_entries[] | .key as $folder
-            | .value | (.check, .quickCheck, .land, .mainCheck) | strings | select(. != "none")
-            | "command \($folder)\t\(.)")' <<< "$RUNNING"); then
+            | .value | (((.check, .quickCheck, .land) | ["command", .]), (.mainCheck | ["mainCommand", .]))
+            | select(.[1] | type == "string" and . != "none") | "\(.[0]) \($folder)\t\(.[1])")' <<< "$RUNNING"); then
         todo "The plugin's paths are not checked: its tools, contextFiles or projects setting is not JSON."
         FAILED=1
     else
@@ -411,13 +415,15 @@ if [ "$CHECK" != true ]; then
             # The plugin reads "~" as the home folder in a tool's path only; a context file is read as written.
             if [ "$kind" = tool ] && [ ! -x "${path/#\~\//$HOME/}" ]; then MISSING="$MISSING $path (a tool, not executable or missing),"
             elif [ "$kind" = file ] && [ ! -f "$path" ]; then MISSING="$MISSING $path (a context file, missing),"
-            elif [ "$kind" = command ]; then
+            elif [ "$kind" = command ] || [ "$kind" = mainCommand ]; then
                 folder="${path%%$'\t'*}"
                 # A project folder that is not on this laptop runs no command here.
                 [ -d "$folder" ] || continue
                 while IFS= read -r script; do
                     [ -n "$script" ] && [ ! -x "$script" ] || continue
-                    if on_a_branch_only "$folder" "$script"; then
+                    # mainCheck runs on main's own head, so a script only a branch holds is missing there.
+                    if [ "$kind" = command ] && on_a_branch_only "$folder" "$script"; then
+                        AWAITED=true
                         todo "$script is on a task's branch only: a command of $folder runs it there until it lands."
                     else
                         MISSING="$MISSING $script (a command of $folder, not executable or missing),"
@@ -428,7 +434,7 @@ if [ "$CHECK" != true ]; then
         if [ -n "$MISSING" ]; then
             todo "The visor plugin's settings name paths that are not on this laptop:${MISSING%,}"
             FAILED=1
-        else
+        elif [ "$AWAITED" = false ]; then
             ok "Every tool, context file and project command the visor plugin's settings name is on this laptop"
         fi
     fi
