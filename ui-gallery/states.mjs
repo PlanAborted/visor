@@ -41,10 +41,6 @@ export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', '
 
 // The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
 export const TWO_PRESS = [
-  { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
-  { seed: 'x-pulls-opened', pane: 'land', label: /^Merge/ },
-  { seed: 'x-pulls-differs', pane: 'land', label: /^Update the pull request/, file: 'differs' },
-  { seed: 'x-redraft', pane: 'land', label: /^Update the pull request/, file: 'redraft' },
   // A line not met makes Accept a two-press act.
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
@@ -77,8 +73,8 @@ export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land
 // `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`; `command` when the press runs
 // one), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press
 // (`label`) when it takes two, and with its folds open. `quiet` and `sendBack` are the quiet press that opens a field,
-// and `sends` the one call its press then makes, with the fields it must hold. A kind that moves onto the sheet adds its
-// seed here.
+// and `sends` the one call its press then makes, with the fields it must hold. One with neither a pick nor a tick is drawn as
+// it opens. A kind that moves onto the sheet adds its seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   // An answer in the user's own words, with no option picked.
@@ -92,6 +88,12 @@ export const SHEETS = [
   { seed: 'x-message-intent', pane: 'task', tick: true, label: /^Send to / },
   { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
   { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
+  { seed: 'pulls', pane: 'land', tick: true, label: /^Open 2 pull requests/, sendBack: /^Ask for changes/, sends: { rpc: 'pulls_decide', holds: { version: 1, decision: 'approve', note: null } } },
+  { seed: 'x-redraft', pane: 'land', tick: true, label: /^Update the pull request/, sends: { rpc: 'pulls_decide', holds: { version: 2, decision: 'approve', note: null } } },
+  { seed: 'x-merge-ready', pane: 'land', tick: true, label: /^Merge shop #150/, sends: { rpc: 'pull_merge', holds: { repo: 'shop', head: '7d3a9c1e42' } } },
+  { seed: 'x-pulls-differs', pane: 'land', tick: true, label: /^Update the pull request/, sends: { rpc: 'pull_update', holds: { repo: 'shop', keep: false, seen: { title: '[SHOP-74] feat(bay): show a timer', body: '## Why\nCustomers want a timer.' } } } },
+  { seed: 'x-merge-text', pane: 'land', tick: true, label: /^Update the pull request/, sends: { rpc: 'pull_update', holds: { repo: 'shop', keep: false } } },
+  { seed: 'x-pulls-differs-bare', pane: 'land' },
   { seed: 'heavy-plan', pane: 'build', pick: [/^A manager only/, /^Full refunds only/], label: /^Approve the plan/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [1, 0] } } },
   { seed: 'x-built-go', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/, quiet: /^Do not run it/ },
   { seed: 'go-text', pane: 'build', tick: true, command: true, label: /^Run it on the Jira ticket SHOP-61/ },
@@ -327,7 +329,6 @@ export function withFixtures(ctx, threads) {
 export const NOTE_TYPED = [
   { seed: 'answer', pane: 'answer', label: /^Agree/ },
   { seed: 'built', pane: 'built', label: /^Accept/ },
-  { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
 ];
 
 /** Types a note in the shown pane's decide bar, then clears it. Gives back a failure line when the primary press stays on, or null. shot() captures. */

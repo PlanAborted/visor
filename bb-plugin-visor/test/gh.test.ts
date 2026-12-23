@@ -46,13 +46,18 @@ test("the pull read names a conflict, its base, and a change request no commit c
 test("the pull read names who approves it, and not who asked for changes", async (t) => {
   const dir = tempDir(t, "gh-approved-");
   const fake = join(dir, "gh");
-  const latestReviews = [
-    { author: { login: "marie-dev" }, state: "APPROVED", submittedAt: "2026-11-19T09:00:00Z" },
-    { author: { login: "omar-dev" }, state: "CHANGES_REQUESTED", submittedAt: "2026-11-19T10:00:00Z" },
+  const by = (login: string, state: string) => ({ author: { login }, state });
+  const reviews = [
+    by("marie-dev", "APPROVED"),
+    by("omar-dev", "APPROVED"),
+    by("julia-torres", "DISMISSED"),
+    by("omar-dev", "CHANGES_REQUESTED"),
+    // A comment after an approval leaves it in force.
+    by("marie-dev", "COMMENTED"),
     // GitHub names no author once the account is gone.
-    { author: null, state: "APPROVED", submittedAt: "2026-11-19T11:00:00Z" },
+    { author: null, state: "APPROVED" },
   ];
-  const pull = { number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", isDraft: false, statusCheckRollup: [], mergeStateStatus: "CLEAN", baseRefName: "main", latestReviews, commits: [] };
+  const pull = { number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", isDraft: false, statusCheckRollup: [], mergeStateStatus: "CLEAN", baseRefName: "main", latestReviews: [], reviews, commits: [] };
   writeFileSync(fake, `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then cat <<'JSON'\n${JSON.stringify(pull)}\nJSON\nexit 0; fi\nexit 1\n`);
   chmodSync(fake, 0o755);
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<{ approvedBy: string[] } | null>>;

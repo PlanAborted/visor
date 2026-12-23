@@ -1,8 +1,8 @@
 // The Land tab: each repo's pull request, as a draft to open and
 // then as one row to follow until it is merged. A draft leaves once a pull
-// request holds it (PULLS_SECTIONS, DRAFT_SECTIONS). Opening and merging leave
-// the laptop, so each takes a second press.
-import { askSheet } from "./asks";
+// request holds it (PULLS_SECTIONS, DRAFT_SECTIONS). What waits on the user is a
+// sheet (app/asks/open.tsx, app/asks/merge.tsx); OpenCard and PullActCard are
+// the same acts as cards of On you.
 import { useReplies } from "./RepliesTab";
 import { useContext, type ReactNode } from "react";
 import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { KeptDraft, Pull, PullsArtifact, RepliesArtifact, Task } from "../model";
 import { shortCommit } from "../model/built";
-import { useConfig, useTask, useTaskClosed } from "./data";
+import { useConfig, useTask, useTaskClosed, useThreadState } from "./data";
 import { ago, ClosedLine, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
 import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line, line, Lines, LINK, Markdown, radius, Section, space, surface, Text, type, useAct } from "./ui";
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
@@ -19,10 +19,14 @@ import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from 
 import { heldBy } from "../read/held";
 import { approvedDraft, draftsConfirm, draftsLeft, draftsPress, isLive, livePulls } from "../read/asks";
 import { differsToSettle, mergeRefusal, textDiffers } from "../read/merge";
+import { mergeAsked } from "../read/pullsheets";
 import { draftPullKey, pullKey } from "../read/workflow";
-import { Pane } from "./Pane";
+import { askSheet } from "./asks";
+import { DiffersSheet, MergeSheet } from "./asks/merge";
+import { DraftTexts } from "./asks/open";
+import { Pane, type Ask } from "./Pane";
 import { briefOf } from "./Brief";
-import { DRAFT_SECTIONS, PULLS_SECTIONS, sectionsOf, withdrawnLine, type Shown } from "./sections";
+import { DRAFT_SECTIONS, PULLS_SECTIONS, sectionsOf, withdrawnLine, type PullsSection, type Shown } from "./sections";
 import { CheckRun } from "./BuiltSections";
 import { leftOf } from "./BuiltPage";
 import { RowSelector } from "./panel";
@@ -54,7 +58,50 @@ function PullThreads({ pull, replies }: { pull: Pull; replies: RepliesArtifact |
   );
 }
 
-/** One opened pull request: its name, one line of its state, its open review conversations, and its Merge when it can be pressed. */
+/** What one opened pull request says: its name, one line of its state, its open review conversations, and when it was read. */
+function PullFacts({ pull, replies }: { pull: Pull; replies: RepliesArtifact | null }) {
+  const hint = rowHint(pull);
+  return (
+    <>
+      <div className={cn("flex items-start", space.gap[2])}>
+        {/* A link on a phone pads itself to a 44 px target: its marks sit level with its first line. */}
+        <span className={cn("flex h-[18px] shrink-0 items-center max-md:h-12", space.gap[2])}>
+          <PullGlyph pull={pull} className="size-4" />
+        </span>
+        <a href={pull.url} target="_blank" rel="noreferrer" className={cn(LINK, "min-w-0 flex-1 [overflow-wrap:anywhere]", type.body)}>
+          {pullName(pull)}
+        </a>
+      </div>
+      <MoveLine move={pullCardLine(pull)} />
+      {pull.comments.length > 0 && isLive(pull) ? <PullThreads pull={pull} replies={replies} /> : null}
+      {hint ? <Text as="p" ink={2} className={cn(space.pl[6], "[overflow-wrap:anywhere]")}>{hint}</Text> : null}
+      {pull.readAt ? <Text as="p" role="label" ink={3}>Read from GitHub {ago(pull.readAt)} ago</Text> : null}
+    </>
+  );
+}
+
+/**
+ * One opened pull request in the pane, with the sheet that settles its text. `asked`: its sheet already stands at the
+ * pane's head. Its merge is offered whenever GitHub lets it through, even while nobody approved it: folded, as the pane
+ * asks for one merge at a time (mergeAsked).
+ */
+function PullRow({ threadId, task, pull, asked }: { threadId: string; task: Task; pull: Pull; asked: boolean }) {
+  const settle = differsToSettle(pull);
+  const canMerge = pull.state === "open" && mergeRefusal(pull) === null;
+  return (
+    <Card as="li" item={pullKey(pull)}>
+      <PullFacts pull={pull} replies={task.replies} />
+      {settle && !asked ? <DiffersSheet threadId={threadId} task={task} pull={pull} differs={settle} /> : null}
+      {canMerge && !asked ? (
+        <Disclosure label="Merge it">
+          <MergeSheet threadId={threadId} task={task} pull={pull} />
+        </Disclosure>
+      ) : null}
+    </Card>
+  );
+}
+
+/** One opened pull request as its card in On you: what it says, and its Merge when it can be pressed. */
 function OpenedPull({
   threadId,
   pull,
@@ -82,24 +129,11 @@ function OpenedPull({
   const seen = pull.head ?? "";
   const armed = press.armedOn(seen);
   const blocked = pull.state === "open" ? mergeRefusal(pull) : null;
-  const hint = rowHint(pull);
   const settle = differsToSettle(pull);
   const merge = () => press.confirm(() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head }), { key: seen });
   return (
     <Card as="li" item={pullKey(pull)}>
-      <div className={cn("flex items-start", space.gap[2])}>
-        {/* A link on a phone pads itself to a 44 px target: its marks sit level with its first line. */}
-        <span className={cn("flex h-[18px] shrink-0 items-center max-md:h-12", space.gap[2])}>
-          <PullGlyph pull={pull} className="size-4" />
-        </span>
-        <a href={pull.url} target="_blank" rel="noreferrer" className={cn(LINK, "min-w-0 flex-1 [overflow-wrap:anywhere]", type.body)}>
-          {pullName(pull)}
-        </a>
-      </div>
-      <MoveLine move={pullCardLine(pull)} />
-      {pull.comments.length > 0 && isLive(pull) ? <PullThreads pull={pull} replies={replies} /> : null}
-      {hint ? <Text as="p" ink={2} className={cn(space.pl[6], "[overflow-wrap:anywhere]")}>{hint}</Text> : null}
-      {pull.readAt ? <Text as="p" role="label" ink={3}>Read from GitHub {ago(pull.readAt)} ago</Text> : null}
+      <PullFacts pull={pull} replies={replies} />
       {settle ? <PullDiffers threadId={threadId} pull={pull} differs={settle} draft={draft} /> : null}
       {/* Merge shows only when it can be pressed: the state line, and the hint for a branch rule, say why it cannot. */}
       {pull.state === "open" && !blocked ? (
@@ -123,8 +157,9 @@ function PullDiffers({ threadId, pull, differs, draft }: { threadId: string; pul
   const rpc = useRpc<typeof rpcContract>();
   const act = useAct();
   const armed = act.armedOn("update");
-  const update = () => act.confirm(() => rpc.call("pull_update", { threadId, repo: pull.repo, keep: false }), { key: "update" });
-  const keep = () => act.run(() => rpc.call("pull_update", { threadId, repo: pull.repo, keep: true }), { key: "keep" });
+  const seen = { title: differs.title, body: differs.body };
+  const update = () => act.confirm(() => rpc.call("pull_update", { threadId, repo: pull.repo, keep: false, seen }), { key: "update" });
+  const keep = () => act.run(() => rpc.call("pull_update", { threadId, repo: pull.repo, keep: true, seen }), { key: "keep" });
   // Update writes the draft: with no draft left, only Keep can answer.
   const writes = draft !== null && (differs.title !== null || differs.body !== null || differs.reviewers.length > 0);
   return (
@@ -314,23 +349,26 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   const drafts = draftsLeft(task);
   // A closed task's session takes no decision: the drafts and replies stay to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
+  const thread = useThreadState(threadId);
   const refused = closed && (artifact?.status === "waiting" || task.replies?.status === "waiting");
   const held = artifact?.status === "waiting" && !closed ? heldBy(task) : null;
-  const pullsWaiting = artifact?.status === "waiting" && !closed && !held;
+  const pullsWaiting = artifact?.status === "waiting" && !closed && !held && drafts.length > 0;
   const repliesWaiting = task.replies?.status === "waiting" && !closed;
   const openPulls = livePulls(task).length;
-  const pullsAsk = pullsWaiting
-    ? {
-        question: `${draftsPress(task)}?`,
-        action: artifact ? <OpenDecide threadId={threadId} task={task} artifact={artifact} /> : null,
-      }
-    : null;
-  const shown = sectionsOf(PULLS_SECTIONS, task);
+  const toMerge = mergeAsked(task, thread);
+  // Beside drafts that wait, the replies come first. Each sheet draws its own question.
+  const sheets: Ask[] = [
+    ...(repliesWaiting ? [{ key: "replies", question: "", sheet: askSheet("post", threadId, task) }] : []),
+    ...(pullsWaiting ? [{ key: "open", question: "", sheet: askSheet("open", threadId, task) }] : []),
+    ...(toMerge ? [{ key: "merge", question: "", sheet: askSheet("merge", threadId, task) }] : []),
+  ];
+  // A sheet draws all of what it asks: it is then no section of the pane.
+  const onSheet: PullsSection[] = [...(pullsWaiting ? (["drafts", "changes"] as const) : []), ...(repliesWaiting ? (["replies"] as const) : [])];
+  const table = sectionsOf(PULLS_SECTIONS, task);
+  const shown = { open: table.open.filter((section) => !onSheet.includes(section.id)), fold: table.fold.filter((section) => !onSheet.includes(section.id)) };
   const afterwards = onPage && task.built ? leftOf(task.built, task.steps) : [];
   const sentBack = artifact?.status === "sent-back" && artifact.note ? artifact.note : null;
   const withdrawn = artifact ? withdrawnLine(artifact) : null;
-  // A repo chip says something only when the pull requests span more than one repo.
-  const showRepo = spansRepos([...task.opened.map((pull) => pull.repo), ...drafts.map((draft) => draft.repo)]);
   const body = (
     <Pane
       lines
@@ -362,26 +400,14 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
             ? { tone: "muted" }
             : { label: "Merged", tone: "success" }
       }
-      asks={
-        // Beside drafts that wait, the replies come first. Their sheet draws its own question.
-        repliesWaiting ? [{ key: "replies", question: "", sheet: askSheet("post", threadId, task) }] : []
-      }
-      final={pullsAsk}
-      shown={repliesWaiting ? { ...shown, open: shown.open.filter((section) => section.id !== "replies") } : shown}
+      asks={sheets}
+      shown={shown}
       draw={{
         opened: () => (
           <>
             <ul className={cn("flex flex-col", space.gap[2])}>
               {task.opened.map((pull) => (
-                <OpenedPull
-                  key={pull.repo}
-                  threadId={threadId}
-                  pull={pull}
-                  keys={task.keys}
-                  isLast={task.opened.filter((each) => each.state !== "merged").length === 1}
-                  draft={approvedDraft(task, pull.repo)}
-                  replies={task.replies}
-                />
+                <PullRow key={pull.repo} threadId={threadId} task={task} pull={pull} asked={pull.url === toMerge?.url} />
               ))}
             </ul>
             <div>
@@ -411,13 +437,7 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
             <TaskDiff threadId={threadId} />
           </div>
         ),
-        drafts: () => (
-          <div className={cn("flex flex-col", space.gap[4])}>
-            {drafts.map((draft) => (
-              <Draft key={draft.repo} draft={draft} showRepo={showRepo} />
-            ))}
-          </div>
-        ),
+        drafts: () => <DraftTexts drafts={drafts} />,
       }}
     />
   );

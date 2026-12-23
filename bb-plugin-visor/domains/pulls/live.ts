@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { differsInNothing, line, shortCommit, warnAwake, type Differs, type KeptDraft, type Pull, type RpcInput, type Task } from "../../model/index.js";
+import { differsInNothing, line, shortCommit, warnAwake, type Differs, type KeptDraft, type Pull, type SeenText, type RpcInput, type Task } from "../../model/index.js";
 import { ticketWaits } from "../../read/waits.js";
 import { code, messageOf, refuse, SLOW_READ_CRON, type Command, type Notice } from "../../kernel/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -58,14 +58,13 @@ function stillDiffers(recorded: Differs, read: Differs | null): Differs | null {
 export function createLive(bb: BbPluginApi, deps: PullsDeps) {
   const { host, outward, readTask, updateTask, requireTask, openThreads, reposOf, loginFor, ghFor, refreshTickets, afterMerge, closeFinished, moved, sendOnce, forgetSent, remember } = deps;
 
-  /** Write a draft's title, body and reviewers on its open pull request, in the user's name, and read how GitHub still differs from it. */
-  async function writeDraft(threadId: string, hostId: string, path: string, url: string, draft: KeptDraft): Promise<Pull["differs"]> {
-    const { differs } = await outward("updatePull", threadId, async () => host.call(
+  /** Write a draft's title, body and reviewers on its open pull request, in the user's name, and read how GitHub still differs from it. Given the text the user saw, it writes nothing over another: `unseen`. */
+  async function writeDraft(threadId: string, hostId: string, path: string, url: string, draft: KeptDraft, seen: SeenText | null = null): Promise<{ differs: Pull["differs"]; unseen?: true }> {
+    return outward("updatePull", threadId, async () => host.call(
       "updatePull",
-      { path, url, title: draft.title, body: draft.body, reviewers: draft.reviewers, login: await loginFor(path), gh: await ghFor(path) },
+      { path, url, title: draft.title, body: draft.body, reviewers: draft.reviewers, seen, login: await loginFor(path), gh: await ghFor(path) },
       { hostId, timeoutMs: GH_WRITE_MS },
     ));
-    return differs;
   }
 
   /** Read each open pull request from GitHub. A read that fails keeps the last one, except for the repo named in `strict`, whose failed or empty read throws: a one-way act never judges a stale read. */
@@ -195,7 +194,7 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       return after;
     },
 
-    pull_update: async ({ threadId, repo: name, keep }: RpcInput<"pull_update">) => {
+    pull_update: async ({ threadId, repo: name, keep, seen }: RpcInput<"pull_update">) => {
       const task = await requireTask(threadId);
       const pull = task.opened.find((each) => each.repo === name);
       if (!pull) throw new Error(`${name} has no pull request`);
@@ -216,7 +215,9 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       const { hostId, repos } = await reposOf(threadId, task);
       const repo = repos.find((each) => each.name === name);
       if (!repo) throw new Error(`${name} is not a repo of this task`);
-      const updated = await record(await writeDraft(threadId, hostId, repo.path, pull.url, draft));
+      const { differs, unseen } = await writeDraft(threadId, hostId, repo.path, pull.url, draft, seen);
+      const updated = await record(differs);
+      if (unseen) throw new Error(`The ${name} pull request's text changed on GitHub since you read it, so nothing was written: read it again`);
       await remember(threadId, updated, [
         { kind: "pulls", question: `Update the ${name} pull request to its draft: ${pull.url}`, choice: "Updated", recommended: null, note: null, reversible: false },
       ]);

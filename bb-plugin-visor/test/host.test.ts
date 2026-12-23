@@ -532,7 +532,7 @@ test("a pull request already open whose text differs only by line endings matche
 test("an update writes the draft's title and body, asks only the reviewers it lacks, and answers what still differs", async (t) => {
   const { work } = repoWithOrigin(t);
   const gh = fakeTool(t, { "pr view": pullView(["ana"]), "pr edit": "" });
-  const answer = await handlers.updatePull!({ path: work, url: PR_URL, ...DRAFT, reviewers: ["ana", "bo"], login: "work-login", gh: gh.command });
+  const answer = await handlers.updatePull!({ path: work, url: PR_URL, ...DRAFT, reviewers: ["ana", "bo"], seen: { title: null, body: null }, login: "work-login", gh: gh.command });
   assert.deepEqual(gh.calls().filter(isAsk).map((call) => call.args), [ASK_REVIEWERS("bo")]);
   // The stand-in GitHub still lacks bo when read after the update: the answer names him.
   assert.deepEqual(answer, { differs: { title: null, body: null, reviewers: ["bo"], refused: null } });
@@ -541,6 +541,16 @@ test("an update writes the draft's title and body, asks only the reviewers it la
   assert.deepEqual(edits.map((call) => call.args), [["pr", "edit", PR_URL, "--title", DRAFT.title, "--body-file", file]]);
   assert.equal(edits[0]!.files[file], DRAFT.body);
   assert.equal(edits[0]!.token, "token-of-work-login");
+});
+
+test("an update writes nothing over a title or a body the user did not see", async (t) => {
+  const { work } = repoWithOrigin(t);
+  const gh = fakeTool(t, { "pr view": pullView(["ana"], [], { title: "Edited", body: DRAFT.body }), "pr edit": "" });
+  const update = (seen: object) => handlers.updatePull!({ path: work, url: PR_URL, ...DRAFT, reviewers: ["ana"], seen, login: "work-login", gh: gh.command });
+  assert.deepEqual(await update({ title: "The title read before", body: null }), { differs: { title: "Edited", body: null, reviewers: [], refused: null }, unseen: true });
+  assert.equal(gh.calls().some((call) => isCall(call, "pr", "edit")), false);
+  await update({ title: "Edited", body: null });
+  assert.equal(gh.calls().some((call) => isCall(call, "pr", "edit")), true);
 });
 
 for (const state of ["MERGED", "CLOSED"]) {
