@@ -35,7 +35,7 @@ export function registerRelay(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_relay",
     description:
-      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; a new draft of a pull request already open takes words that ask to update it (\"update the PR\"), and drafts that do both take both words; send-back for pull request drafts, replies and a drafted message; drop, only for a drafted message, when their words say they do not want it sent (\"drop it\", \"I already answered\"): nothing is sent and the session writes no new version, while a send-back asks for one, so never send back a message they want gone. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
+      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; a new draft of a pull request already open takes words that ask to update it (\"update the PR\"), and drafts that do both take both words; send-back for pull request drafts, replies and a drafted message; drop, only for a drafted message, whatever else waits on the task, when their words say they do not want it sent (\"drop it\", \"I already answered\"): nothing is sent and the session writes no new version, while a send-back asks for one, so never send back a message they want gone. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
     presentation: { label: { pending: "Relaying the user's decision", completed: "Relayed the user's decision" } },
     parameters: z.object({
       task: z.string().min(1),
@@ -51,6 +51,18 @@ export function registerRelay(kit: ChiefToolKit): void {
       if (decision === "approve" && note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       if (!(await saidByUser(quote))) return refuse(NOT_SAID);
       const each = await standingOrGone(id);
+      // A drop names the drafted message itself, whatever else waits on the task before it.
+      if (decision === "drop") {
+        if (note) return refuse("A drop takes no note, as no new version is written: send the message back with the note, or drop it with none.");
+        const drafted = each?.task?.outgoing;
+        if (drafted?.status !== "waiting") return refuse("No drafted message waits on that task: only a drafted message is dropped.");
+        try {
+          await deps.asSaid(quote, () => deps.handlers.outgoing_decide({ threadId: id, version: drafted.version, decision, text: "", note: null }));
+        } catch (cause) {
+          return refuse(messageOf(cause));
+        }
+        return `Dropped the message v${drafted.version} to ${drafted.body.to}, as the user said: nothing was sent.`;
+      }
       const item = each?.item;
       // What a question holds is not the task's item: the question is, or nothing once it is answered. Any other item (replies, a message) takes its own decision.
       const other = !!each?.task && !!item && item.kind !== "move" && heldBy(each.task) === HeldBy.answer;
@@ -72,9 +84,6 @@ export function registerRelay(kit: ChiefToolKit): void {
             if (!landingStopped(task)) throw new Error(`"${each.move.text}" is the user's own press in the task's pane. You cannot relay it.`);
             if (decision !== "approve") throw new Error("A stopped landing takes approve, which lands it again.");
             await deps.handlers.land_again({ threadId: id });
-          } else if (decision === "drop") {
-            if (item.kind !== "outgoing") throw new Error("Only a drafted message is dropped: send this back with a note.");
-            await deps.handlers.outgoing_decide({ threadId: id, version: item.version, decision, text: "", note: null });
           } else {
             if (decision === "answer") throw new Error(`A ${item.kind} takes approve or send-back.`);
             if (decision === "send-back" && !note) throw new Error("To send it back, note says what to change, in the user's words.");

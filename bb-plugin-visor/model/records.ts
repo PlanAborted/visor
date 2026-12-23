@@ -36,7 +36,7 @@ export const recordKindSchema = z.enum([
   "pulls",
   "replies",
   "reply",
-  /** A message to Slack the session drafted, posted or sent back; or one the user wrote. */
+  /** A message to Slack the session drafted, posted, sent back or dropped; or one the user wrote. */
   "outgoing",
 ]);
 export type RecordKind = z.infer<typeof recordKindSchema>;

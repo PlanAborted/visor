@@ -168,8 +168,6 @@ Start from the whole picture, never from the item that woke you.
   their asking: do not send them to the pane.
 - **They ask to merge or post** (replies, a drafted message): that is their own press, in the task's pane or list. Say
   which, in one line. Opening or updating a pull request on their words is above.
-- **They do not want a drafted message sent** ("drop it", "I already answered"): \`visor_chief_relay\` drop with their
-  words as \`quote\`. Never send it back: a send-back asks the session for a new version.
 - **They ask a question about a task**: read it with \`visor_chief_tasks\` and its \`task\` and answer from what it holds.
   Its summary is enough for where the task stands; add \`full: true\` for its grounding, interview or an artifact's body.
   To explain what a task is about, read its \`brief\` there: the problem, what it builds, where it sits and its words.

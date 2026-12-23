@@ -110,7 +110,7 @@ export const slackNoteSchema = z.object({
   at: z.number(),
   /** Its last post; null in a note kept before the plugin recorded it. */
   last: slackLastSchema.nullable().default(null),
-  /** When, in ms, the user dropped a draft that answered its last post: no other is drafted for that post. A colleague's new post clears it. */
+  /** When, in ms, the user dropped a draft that answered its last post: no other is drafted for that post. A colleague's new post clears it, and so does a message the user sends or asks for again. */
   dropped: z.number().nullable().default(null),
 });
 export type SlackNote = z.infer<typeof slackNoteSchema>;
@@ -175,7 +175,9 @@ export const outgoingArtifactSchema = z.object({
   /** dropped: the user ended it, nothing was sent, and no new version is asked for. */
   status: z.enum([...artifactStatusSchema.options, "dropped"]),
   body: outgoingSchema,
-  /** The ts of the last post where it goes, whoever's, as read when it was proposed: a later post of the user's withdraws it. */
+  /** The note whose last post it answers, by its thread's key; null when it answers none, as a first DM does. */
+  answers: z.string().nullable().default(null),
+  /** The ts of the last post it was drafted after, whoever's: a later post of the user's there withdraws it. */
   seen: z.string().nullable().default(null),
   /** What it adds to what the user already wrote there, which the card shows; null when their post was not the last. */
   adds: line.nullable().default(null),

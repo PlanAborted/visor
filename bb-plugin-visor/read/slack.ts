@@ -47,6 +47,12 @@ export function noteAnswered(task: Pick<Task, "slack">, message: Pick<Outgoing, 
   return notes.length > 0 ? notes.reduce(laterNote) : null;
 }
 
+/** The notes once a draft that answered one of them is dropped, or, with at null, once the user asks for one again: that note, and each other of its conversation whose last post is the same one. */
+export function markDropped(notes: readonly SlackNote[], answered: SlackNote, at: number | null): SlackNote[] {
+  const same = (note: SlackNote) => note.thread === answered.thread || (channelOf(note) === channelOf(answered) && !!note.last && note.last.ts === answered.last?.ts);
+  return notes.map((note) => (same(note) ? { ...note, dropped: at } : note));
+}
+
 /** A post the user wrote: its conversation, its channel_type, and its thread's root, which is its own ts outside a thread. */
 export interface OwnPost {
   channel: string;

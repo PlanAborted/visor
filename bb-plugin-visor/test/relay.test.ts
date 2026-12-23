@@ -279,7 +279,7 @@ test("sending a drafted message is the user's own press: the chief cannot relay 
   assert.deepEqual(decided, [{ threadId: SESSION, version: 1, decision: "send-back", text: "", note: "make the message shorter" }]);
 });
 
-test("the user's words drop a drafted message through the chief, with no note, and drop nothing else", async () => {
+test("the user's words drop a drafted message through the chief, with no note, whatever else waits there, and drop nothing else", async () => {
   const outgoing = { kind: "outgoing", version: 5, status: "waiting", body: { channel: "C1", thread: "2.0", to: "the thread in C1", text: "Done, it is merged." } };
   const drafted = taskSchema.parse({ outgoing });
   const planned = taskSchema.parse({ plan: { kind: "plan", version: 1, status: "waiting", body: { intent: "x", context: [{ text: "x" }], approach: [{ text: "x" }], steps: [{ title: "x", owner: "claude" }], risk: { reversible: true, undo: "x", reach: "x" } } } });
@@ -289,11 +289,17 @@ test("the user's words drop a drafted message through the chief, with no note, a
   const chief = (task: Task) => chiefWith([typed(CHIEF_FIRST_PROMPT), typed(said)], { tasks: new Map([[SESSION, task]]), handlers: { outgoing_decide: decide, plan_decide: decide } });
   const plan = await (await chief(planned)).relay({ quote: said, decision: "drop" });
   assert.equal(plan.ok, false);
-  assert.match(plan.text, /Only a drafted message is dropped/);
+  assert.match(plan.text, /only a drafted message is dropped/);
   assert.deepEqual(decided, []);
   const dropped = await (await chief(drafted)).relay({ quote: said, decision: "drop" });
   assert.ok(dropped.ok, dropped.text);
-  assert.deepEqual(decided, [{ threadId: SESSION, version: 5, decision: "drop", text: "", note: null }]);
+  const noted = await (await chief(drafted)).relay({ quote: said, decision: "drop", note: "I answered it" });
+  assert.equal(noted.ok, false);
+  assert.match(noted.text, /A drop takes no note/);
+  const beside = await (await chief({ ...planned, outgoing: drafted.outgoing })).relay({ quote: said, decision: "drop" });
+  assert.ok(beside.ok, beside.text);
+  const drop = { threadId: SESSION, version: 5, decision: "drop", text: "", note: null };
+  assert.deepEqual(decided, [drop, drop]);
 });
 
 test("the user's words that ask to open the pull request open it through the chief; other words leave the open to their press", async () => {
