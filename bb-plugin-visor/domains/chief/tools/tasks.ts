@@ -44,6 +44,8 @@ function summaryOf(task: Task) {
   return {
     kind: task.kind,
     keys: task.keys,
+    // A part of a group lands on the group's branch, never on main.
+    group: task.group && { branch: task.group.branch, part: task.group.part },
     // Comments and attachments are counted here and given whole on full true, as the summary stays small.
     tickets: task.tickets.map((ticket) => ({
       key: ticket.key,

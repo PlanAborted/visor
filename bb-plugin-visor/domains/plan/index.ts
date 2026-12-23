@@ -15,6 +15,7 @@ import { raised, repoCount, tierOf } from "../../read/tier.js";
 import type { Context } from "../context/index.js";
 import type { Decisions } from "../decisions/index.js";
 import { agreedIntent } from "../intent/index.js";
+import { givesRefusal } from "../../read/split.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -163,6 +164,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
       const refused = refusalOf([
         ...planProblems(plan, doneLines(held), provenLines(held && { ...held, intent: held.intent ?? plan.intent })),
         swept,
+        givesRefusal(held?.group?.gives ?? [], plan.steps.map((step) => step.title)),
         held?.kind === "answer" && plan.steps.some((step) => step.afterLanding) ? "This is an answer task: it lands nothing, so no step runs after a landing. Leave afterLanding out." : null,
         undoubted,
         // An answer task builds nothing, so it draws no views of a change.

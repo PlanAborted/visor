@@ -27,7 +27,7 @@ function setUp(t: TestContext) {
 type Handlers = typeof buildHandlers;
 const checkStart = buildHandlers.checkStart as unknown as (input: Parameters<Handlers["checkStart"]>[0]) => ReturnType<Handlers["checkStart"]>;
 const checkWait = buildHandlers.checkWait as unknown as (input: Parameters<Handlers["checkWait"]>[0]) => ReturnType<Handlers["checkWait"]>;
-const start = (path: string, command: string, timeoutMs = TIMEOUT_MS) => checkStart({ path, command, timeoutMs });
+const start = (path: string, command: string, timeoutMs = TIMEOUT_MS, base: string | null = null) => checkStart({ path, command, timeoutMs, base });
 const wait = (path: string, commit: string, waitMs = 0) => checkWait({ path, commit, waitMs });
 
 async function until(ok: () => boolean): Promise<void> {
@@ -209,4 +209,15 @@ test("a running check's read gives the last line it printed, past its colour cod
   const ended = await wait(repo, started.commit, TIMEOUT_MS);
   assert.equal(ended.state, "ended");
   assert.equal(ended.line ?? null, null);
+});
+
+test("a part's check reads its group's branch as its base, and a check with none never inherits one", async (t) => {
+  const { repo } = setUp(t);
+  const outer = process.env.BB_CHECK_BASE;
+  process.env.BB_CHECK_BASE = "swarm/outer";
+  t.after(() => (outer === undefined ? delete process.env.BB_CHECK_BASE : (process.env.BB_CHECK_BASE = outer)));
+  const part = await start(repo, 'echo "from [$BB_CHECK_BASE]"', TIMEOUT_MS, "swarm/prices");
+  assert.match((await wait(repo, part.commit, TIMEOUT_MS)).output, /from \[swarm\/prices\]/);
+  const alone = await start(repo, 'echo "from  [$BB_CHECK_BASE]"');
+  assert.match((await wait(repo, alone.commit, TIMEOUT_MS)).output, /from {2}\[\]/);
 });

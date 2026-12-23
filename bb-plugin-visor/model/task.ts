@@ -41,8 +41,8 @@ export const finishedSchema = z.object({ report: z.string(), at: z.number(), lef
 /** States of a Built report's check: it runs, it passed and the report is recorded, or it refused the report. */
 export const CheckingState = { running: "running", passed: "passed", refused: "refused" } as const;
 
-/** One repo's check job of a Built report: where it runs, what, and on which commit; command "none" when the project names none on purpose. */
-export const checkedRepoSchema = z.object({ repo: z.string(), path: z.string(), command: z.string(), commit: z.string(), timeoutMs: z.number() });
+/** One repo's check job of a Built report: where it runs, what, on which commit, and the group's branch a part's change counts from; command "none" when the project names none on purpose. */
+export const checkedRepoSchema = z.object({ repo: z.string(), path: z.string(), command: z.string(), commit: z.string(), timeoutMs: z.number(), base: z.string().nullable().default(null) });
 export type CheckedRepo = z.infer<typeof checkedRepoSchema>;
 
 /**
@@ -140,6 +140,24 @@ export const readsSchema = z.object({
 });
 export type Reads = z.infer<typeof readsSchema>;
 
+/**
+ * A task that builds one part of a group's work (domains/chief/tools/group.ts): it lands on the group's branch, never
+ * on main. The group's last task, which brings that branch to main, is no part.
+ */
+export const groupSchema = z.object({
+  /** The group's branch, on this laptop alone. */
+  branch: z.string().min(1),
+  /** The part's name in the group's split. */
+  part: z.string().min(1),
+  /** The files and folders the split gives the part, from the repo's root. */
+  owns: z.array(z.string().min(1)),
+  /** The titles of the part's steps that other parts wait on: its plan names each word for word. */
+  gives: z.array(z.string().min(1)),
+});
+export type Group = z.infer<typeof groupSchema>;
+/** The branch a task lands on, on a project that lands on main. */
+export const landsOn = (task: { group: Group | null }): string => task.group?.branch ?? "main";
+
 /** Where a task's time goes: its session builds, it waits on the user, the plugin lands it, a landing stopped, or it landed. */
 export const PHASES = ["building", "user", "landing", "stop", "landed"] as const;
 /**
@@ -204,6 +222,8 @@ export const taskSchema = z.object({
   resets: z.number().int().min(0).default(0),
   /** The user's last messages before the latest reset, oldest first: the notes are the session's, these are the user's words. */
   lastWords: z.array(z.string()).default([]),
+  /** The group's part the task builds; null for a task of no group, and for a group's last task. */
+  group: groupSchema.nullable().default(null),
   /** How the task's project lands, read from the projects setting each time the task is read; null when it names none. */
   landing: landingSchema.nullable().default(null),
   /** Whether the task's project is a work folder, read from the projects setting each time the task is read; null when the setting could not be read. */
@@ -289,6 +309,7 @@ export const storedTaskSchema = z.object({
   carry: z.array(z.string()).catch([]),
   resets: z.number().int().min(0).catch(0),
   lastWords: z.array(z.string()).catch([]),
+  group: groupSchema.nullable().catch(null),
   landing: landingSchema.nullable().catch(null),
   work: z.boolean().nullable().catch(null),
   tier: tierSchema.nullable().catch(null),

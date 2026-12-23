@@ -183,16 +183,17 @@ async function landRepos(
       await Promise.all([exitFile, ...pidFiles].map((file) => rm(file, { force: true })));
     }
   };
-  const ready: { name: string; checkout: string; head: string; base: string }[] = [];
+  const ready: { name: string; checkout: string; worktree: string; part: boolean; head: string; base: string }[] = [];
   for (const repo of repos) {
     if (repo.land) continue;
     enter(LandStage.rebase);
     const dirty = (await git(repo.worktree, "status", "--porcelain", "--untracked-files=all")).trim();
     if (dirty) return stop(repo.name, "the worktree holds files not committed", dirty);
-    const changed = (await git(repo.checkout, "status", "--porcelain", "--untracked-files=no")).trimEnd();
+    // A part's landing leaves the main checkout as it is, whatever that holds.
+    const changed = repo.part ? "" : (await git(repo.checkout, "status", "--porcelain", "--untracked-files=no")).trimEnd();
     if (changed) return stop(repo.name, `the main checkout ${repo.checkout} holds changes not committed`, changed, "user");
     const { on, base } = await baseOf(repo);
-    if (on !== base) return stop(repo.name, `the main checkout ${repo.checkout} is on ${on}, not ${base}`, "", "user");
+    if (!repo.part && on !== base) return stop(repo.name, `the main checkout ${repo.checkout} is on ${on}, not ${base}`, "", "user");
     const behind = await git(repo.worktree, "merge-base", "--is-ancestor", base, "HEAD").then(() => false, () => true);
     if (behind) {
       const rebased = await git(repo.worktree, "rebase", base).then(() => true, () => false);
@@ -212,7 +213,7 @@ async function landRepos(
       if (failed) return stop(repo.name, `its check failed on ${head.slice(0, 7)}${behind ? ` after the rebase on ${base}` : ""}`, failed, "session", log, slept);
       finish(said(repo.name, `Passed on ${shortCommit(head)}`), tail(output));
     }
-    ready.push({ name: repo.name, checkout: repo.checkout, head, base });
+    ready.push({ name: repo.name, checkout: repo.checkout, worktree: repo.worktree, part: repo.part, head, base });
   }
   const landed: LandedCommit[] = [];
   for (const repo of repos) {
@@ -236,8 +237,12 @@ async function landRepos(
   }
   if (ready.length > 0) enter(LandStage.fastForward);
   for (const repo of ready) {
-    const before = (await git(repo.checkout, "rev-parse", "HEAD")).trim();
-    await fastForwardKeeping(repo.checkout, repo.head);
+    const before = (await git(repo.checkout, "rev-parse", repo.part ? `refs/heads/${repo.base}` : "HEAD")).trim();
+    if (repo.part) {
+      // git moves the branch only forward, and never one a worktree has checked out.
+      const refused = await git(repo.worktree, "fetch", "--quiet", "--no-tags", ".", `HEAD:refs/heads/${repo.base}`).then(() => null, (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)));
+      if (refused !== null) return stop(repo.name, `git refused to move ${repo.base} forward`, refused, "user");
+    } else await fastForwardKeeping(repo.checkout, repo.head);
     finish(said(repo.name, `Moved ${repo.base} from ${shortCommit(before)} to ${shortCommit(repo.head)}`));
   }
   return { state: "landed" as const, commits: [...ready.map((repo) => ({ repo: repo.name, commit: repo.head, base: null })), ...landed] };
@@ -405,7 +410,7 @@ function ridersOf(leader: Job): Job[] {
   const [own] = leader.repos;
   const riders: Job[] = [];
   for (const job of inLine(jobs.values())) {
-    if (job === leader || !job.queued() || job.settled || !job.repos.some((repo) => repo.checkout === own!.checkout)) continue;
+    if (job === leader || !job.queued() || job.settled || !job.repos.some((repo) => lineOf(repo) === lineOf(own!))) continue;
     if (riders.length === BATCH_MAX - 1 || job.riding || !batchable(job) || job.repos[0]!.land !== own!.land) break;
     riders.push(job);
   }
@@ -462,8 +467,10 @@ async function landJob(job: Job): Promise<LandResult> {
   for (const rider of riders) if (!rider.settled) rider.leader = null;
   return result;
 }
+/** The line a repo's landing waits in: its main checkout's, or, for a part, its group branch's, as it runs no check and leaves the checkout alone. */
+const lineOf = (repo: LandInput["repos"][number]) => (repo.part ? `${repo.checkout}#${repo.base}` : repo.checkout);
 /**
- * The main checkouts a job's turn holds now: a job starts only when none of its checkouts is held, so two landings
+ * The lines a job's turn holds now (lineOf): a job starts only when none of its lines is held, so two landings
  * on one repo never run their checks at once, and each one's timeouts count from its turn.
  */
 const held = new Map<string, Job>();
@@ -483,7 +490,7 @@ function nextTurns(): void {
       waiting.delete(job);
       continue;
     }
-    const checkouts = job.repos.map((repo) => repo.checkout);
+    const checkouts = job.repos.map(lineOf);
     if (job.riding || checkouts.some((checkout) => held.has(checkout) || wanted.has(checkout))) {
       for (const checkout of checkouts) wanted.add(checkout);
       continue;
@@ -499,14 +506,14 @@ function nextTurns(): void {
  * on one; null when it waits only for a command an earlier host worker left.
  */
 function aheadOf(job: Job): Job | null {
-  const checkouts = job.repos.map((repo) => repo.checkout);
+  const checkouts = job.repos.map(lineOf);
   const holder = checkouts.map((checkout) => held.get(checkout)).find((each) => each && each !== job);
   if (holder) return holder;
   // A job out of the line already waits only for a command an earlier host worker left.
   const line = inLine(waiting);
   const place = line.indexOf(job);
   if (place < 0) return null;
-  return line.slice(0, place).find((each) => each.repos.some((repo) => checkouts.includes(repo.checkout))) ?? null;
+  return line.slice(0, place).find((each) => each.repos.some((repo) => checkouts.includes(lineOf(repo)))) ?? null;
 }
 
 /** The last lines a running landing printed: a line that names a stage is the stage list's, never a line under it. */
@@ -640,7 +647,15 @@ async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWai
   return { ...read, commits };
 }
 
-export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase"> = {
+export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "groupBranch"> = {
+  groupBranch: async ({ checkout, branch }) => {
+    const { base } = await baseOf({ checkout, base: null });
+    if (branch === base) throw new Error(`A group builds on a branch of its own, never on ${base}.`);
+    const held = await git(checkout, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false);
+    // git refuses a name that is no branch name.
+    if (!held) await git(checkout, "branch", "--no-track", branch, `refs/heads/${base}`);
+    return { created: !held };
+  },
   landedBase: async ({ path, head, branch }) => {
     const { base } = await baseOf({ checkout: path, base: branch });
     return { base: await landedBase(path, base, head) };
@@ -662,7 +677,7 @@ export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop
       settle(result);
     };
     job.start = () => {
-      void untilNoLeftCommand(repos)
+      void (repos.every((repo) => repo.part) ? Promise.resolve() : untilNoLeftCommand(repos))
         .then(() => {
           // A stop that came while the job waited for its turn ended it: it runs nothing.
           if (job.settled) return job.ended;
@@ -682,7 +697,7 @@ export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop
           await job.kept;
           await Promise.all(repos.map(async (repo) => rm(progressFileOf(await pidFileOf(repo.worktree)), { force: true }))).catch(() => undefined);
           job.settle(result);
-          for (const repo of repos) held.delete(repo.checkout);
+          for (const repo of repos) held.delete(lineOf(repo));
           nextTurns();
         });
     };

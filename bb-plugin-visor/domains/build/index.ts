@@ -2,7 +2,7 @@
 // project's check before a Built report reaches anyone (startChecks, then settle in the background), and carries out the user's Accept or send-back in the Evaluate and Answer tabs.
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerSchema, BUILD_THIS, builtSchema, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
+import { answerSchema, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
 import { code, deciderOf, messageOf, parseJson, refuse, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { builtWaits, decidable } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
@@ -130,7 +130,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       const crunch = project.crunch === true;
       const checks = crunch ? { check: NoCheck.crunch, quick: NoCheck.crunch } : { check, quick: project.quickCheck ?? check };
       const prefix = project.tracker?.kind === "trello" ? project.tracker.prefix : undefined;
-      const landTitle = project.landing === "main" && project.landTitle && prefix ? { rule: project.landTitle, prefix } : null;
+      // A part's commits land as they are: the group's last task gives the one title main gets.
+      const landTitle = !task.group && project.landing === "main" && project.landTitle && prefix ? { rule: project.landTitle, prefix } : null;
       found.push({ name: repo.name, path: repo.path, checkout, ...checks, land: project.land ?? null, crunch, timeoutMs, landTitle });
     }
     return { hostId, repos: found, refusal: null };
@@ -146,12 +147,12 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     if (refusal) return { hostId, commits: [], refusal };
     const commits: CheckedRepo[] = [];
     for (const repo of repos) {
-      const entry = { repo: repo.name, path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs };
+      const entry = { repo: repo.name, path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: task.group?.branch ?? null };
       if (runsNoCheck(repo.quick)) {
         commits.push({ ...entry, commit: "" });
         continue;
       }
-      const started = await host.call("checkStart", { path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
+      const started = await host.call("checkStart", { path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: entry.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
       if (started.files > 0) {
         return { hostId, commits, refusal: `${started.files} files in ${repo.name} are not committed, so its check would judge files the commit does not hold. Commit them, then report again.` };
       }
@@ -189,7 +190,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
             return { ran, refusal: `The check of ${repo.repo} on ${shortCommit(repo.commit)} ended twice with no exit, so the plugin runs it no more. What it printed last:\n${job.output.slice(-CHECK_OUTPUT_SHOWN)}\nRun it yourself to see why, fix it, commit, and report again.` };
           }
           restartedOnce = true;
-          const restarted = await host.call("checkStart", { path: repo.path, command: repo.command, timeoutMs: repo.timeoutMs }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
+          const restarted = await host.call("checkStart", { path: repo.path, command: repo.command, timeoutMs: repo.timeoutMs, base: repo.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
           if (restarted.commit !== repo.commit || restarted.files > 0) {
             return { ran, refusal: `The check of ${repo.repo} on ${shortCommit(repo.commit)} ended with no exit, and the worktree no longer holds that commit as it was. Commit, and report again.` };
           }
@@ -457,7 +458,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
               ...(task.landing === "pull-request"
                 ? [draftMessage(built.ahead)]
                 : task.landing === "main"
-                  ? ["This project lands on main, and the plugin lands it now. Change no file, and end your turn."]
+                  ? [`This task lands on ${landsOn(task)}, and the plugin lands it now. Change no file, and end your turn.`]
                   : ["This project names no landing in the visor plugin's projects setting: draft nothing, land nothing, and end your turn."]),
             ]
           : [

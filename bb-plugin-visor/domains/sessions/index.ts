@@ -12,7 +12,7 @@
 // - A new task starts under the chief, running /run-task with its ask (startTask).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Group, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
 import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
 import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
@@ -21,7 +21,7 @@ import { sessionKindOf } from "../../read/tier.js";
 import { createBackgroundWatch } from "./background.js";
 export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
-export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, type FolderGitOf, type WhereTaskRuns } from "./where.js";
+export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
 import { restartForToolNames } from "./tool-names.js";
 
@@ -42,6 +42,8 @@ export interface TaskStart {
   ask: string;
   /** What the chief started it on, kept on the task for the user to read; absent for a task the plugin starts. */
   asked?: Asked;
+  /** The part of a group the task builds; absent for a task of no group. */
+  group?: Group | null;
   named?: SessionRun;
 }
 
@@ -104,7 +106,7 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
 /** Start a task under the chief, on its kind's model and effort, and answer its thread. */
-export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, named }: TaskStart): Promise<string> {
+export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, group, named }: TaskStart): Promise<string> {
   const prompt = `${TASK_COMMAND} ${ask}`;
   const run = (await deps.sessions())[sessionKindOf({ kind, tier })];
   // A spawn's values set the first turn only, and later turns take the last turn's: the user's next pick in bb carries on.
@@ -124,7 +126,7 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);
   else await recordRun(bb, child.id, run);
   // The kind and the tier are the task's from its first moment: the session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null }));
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, group: group ?? null }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;

@@ -10,6 +10,7 @@ import { freshWorktree } from "../../sessions/index.js";
 import { pullsToReview } from "../../../read/review.js";
 import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
+import { createGroups, groupStartSchema } from "./group.js";
 import { taskRef } from "./tasks.js";
 
 /** Whether two absolute folders are the same, whatever their trailing slash. */
@@ -63,6 +64,7 @@ export function registerStart(kit: ChiefToolKit): void {
   }
   const { bb } = deps;
   const nameRefusal = createNameCheck();
+  const groups = createGroups(deps);
 
   /** Make a new repo and its bb project; the refusal's reason when the folder cannot take one. */
   async function makeRepo({ path, github }: { path: string; github: boolean }): Promise<{ projectId: string; hostId: string } | string> {
@@ -93,6 +95,38 @@ export function registerStart(kit: ChiefToolKit): void {
   const KIND_NEEDED =
     "Name the task's kind, judged from the ask: mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft), answer when it writes no file outside the task's storage and something must be found (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, in a repo or a new one (newRepo). If your visor_chief_start shows no kind parameter, pass it anyway; if it is still refused, tell the user your session must restart.";
   const SUMMARY_NEEDED = `Say what the task does in summary, for the user. ${SUMMARY_RULE} If your visor_chief_start shows no summary parameter, pass it anyway; if it is still refused, tell the user your session must restart.`;
+  const startSchema = z.object({
+    project: z.string().trim().min(1).optional(),
+    /** The thread's title from its start, until the session's visor_begin names the task. */
+    title: line.describe(`The task's title from its start, until its session names the task: ${NAME_RULE}`),
+    /** What goes after /run-task: the ticket key and the ask. */
+    ask: z.string().trim().min(3),
+    summary: z
+      .string({ error: SUMMARY_NEEDED })
+      .trim()
+      .min(1, SUMMARY_NEEDED)
+      .superRefine((text, ctx) => {
+        const problem = summaryProblem(text);
+        if (problem) ctx.addIssue({ code: "custom", message: problem });
+      })
+      .describe(`What the task does, for the user: it heads the task's page from its start until an intent is in force. ${SUMMARY_RULE} Write in English, whatever language they spoke, in the active voice and with no idiom, and name what changes for them. No task id, no ticket key alone and no file path.`),
+    // No default: a call that names no kind, such as one from a chief whose tool list predates it, is refused, never started as a change.
+    kind: z.enum(taskKindSchema.options, { error: KIND_NEEDED }),
+    quote: quoteSchema.nullable().default(null),
+    goal: goalNamedSchema,
+    otherCause: line.nullable().default(null),
+    quick: z.boolean().default(false),
+    unblocks: z.array(z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.")).default([]),
+    slack: z.array(z.string().regex(SLACK_KEY, SLACK_KEY_RULE)).default([]).refine((keys) => new Set(keys).size === keys.length, "slack names each message once."),
+    model: z.string().trim().min(1).optional(),
+    reasoningLevel: z.string().trim().min(1).optional(),
+    show: z.string().regex(/^\d+$/, "A show's id is its number, as its detail names it.").optional(),
+    newRepo: z
+      .object({ path: z.string().trim().refine(isNormalFolder, "newRepo.path is an absolute folder, with no . or .. and no trailing slash."), github: z.boolean().default(false) })
+      .strict()
+      .optional(),
+    group: groupStartSchema.optional(),
+  });
   bb.agents.registerTool({
     name: "visor_chief_start",
     description:
@@ -102,199 +136,180 @@ export function registerStart(kit: ChiefToolKit): void {
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. Start its task at once. Read the zoom of each frame a word or a click pointed at, the screen around the pointer at twice its size with the pointer ringed in red; read the whole frame only when a zoom leaves the target unclear. Judge from the zooms and the windows what they point at and in which project: bb's window is named by its open thread and tab. The ask names the target as you read it and what they want of it, with their words as quote. Never read code or look for the cause first: the show goes into the ask whole, and the session finds the cause. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
+      " group, when the user wants one thing built by several tasks at once: branch, the group's own branch; part, the part this task builds; split, on the first start alone, every part with what it builds, the files and folders it owns, and the steps of other parts it needs. The plugin refuses a split where two parts claim one file and neither needs the other, ties each need as a wait, and lands each accepted part on the group's branch, never on main. Start a part after the parts it needs. Once every part landed, start the last task with part null: it brings the branch to main with the whole check. The plugin tells each task its part, its files and the other parts: the ask holds only what that part builds." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
-    parameters: z.object({
-      project: z.string().trim().min(1).optional(),
-      /** The thread's title from its start, until the session's visor_begin names the task. */
-      title: line.describe(`The task's title from its start, until its session names the task: ${NAME_RULE}`),
-      /** What goes after /run-task: the ticket key and the ask. */
-      ask: z.string().trim().min(3),
-      summary: z
-        .string({ error: SUMMARY_NEEDED })
-        .trim()
-        .min(1, SUMMARY_NEEDED)
-        .superRefine((text, ctx) => {
-          const problem = summaryProblem(text);
-          if (problem) ctx.addIssue({ code: "custom", message: problem });
-        })
-        .describe(`What the task does, for the user: it heads the task's page from its start until an intent is in force. ${SUMMARY_RULE} Write in English, whatever language they spoke, in the active voice and with no idiom, and name what changes for them. No task id, no ticket key alone and no file path.`),
-      // No default: a call that names no kind, such as one from a chief whose tool list predates it, is refused, never started as a change.
-      kind: z.enum(taskKindSchema.options, { error: KIND_NEEDED }),
-      quote: quoteSchema.nullable().default(null),
-      goal: goalNamedSchema,
-      otherCause: line.nullable().default(null),
-      quick: z.boolean().default(false),
-      unblocks: z.array(z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.")).default([]),
-      slack: z.array(z.string().regex(SLACK_KEY, SLACK_KEY_RULE)).default([]).refine((keys) => new Set(keys).size === keys.length, "slack names each message once."),
-      model: z.string().trim().min(1).optional(),
-      reasoningLevel: z.string().trim().min(1).optional(),
-      show: z.string().regex(/^\d+$/, "A show's id is its number, as its detail names it.").optional(),
-      newRepo: z
-        .object({ path: z.string().trim().refine(isNormalFolder, "newRepo.path is an absolute folder, with no . or .. and no trailing slash."), github: z.boolean().default(false) })
-        .strict()
-        .optional(),
-    }),
-    async execute({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo }, { threadId }) {
-      const denied = notChief(threadId);
-      if (denied) return denied;
-      if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
-      const unfit = nameRefusal(title);
-      if (unfit) return refuse(unfit);
-      let shown: ShowResult | null = null;
-      if (show) {
-        try {
-          shown = await deps.sentShow(threadId, show);
-        } catch (error) {
-          return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-      const ask = shown ? `${asked}\n\n${showBrief(shown)}` : asked;
-      const projects = await bb.sdk.projects.list();
-      const holdsTheSetup = (each: (typeof projects)[number]) =>
-        anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
-      const listed = `The projects are: ${projects.map((each) => each.name).join(", ")}.`;
-      /** Why a task in the setup would start on old code, or null: its main lacks commits origin's holds, or the fetch failed. */
-      const setupStale = async (each: (typeof projects)[number]): Promise<string | null> => {
-        for (const source of each.sources) {
-          if (!("path" in source) || !(await deps.holdsSetup({ hostId: source.hostId, path: source.path }))) continue;
-          try {
-            const { base, ahead } = await deps.originAhead({ hostId: source.hostId, path: source.path });
-            if (ahead > 0) {
-              return `${source.path}'s ${base} lacks ${count(ahead, "commit")} that origin's ${base} holds: a task there would build on old code. The sync's pull brings it in step; start the task once it has.`;
-            }
-          } catch (cause) {
-            return `Cannot read whether ${source.path} is in step with origin: ${messageOf(cause)}. A task there could build on old code: start it once the fetch reads.`;
-          }
-        }
-        return null;
-      };
-      let found: (typeof projects)[number] | undefined;
-      if (newRepo) {
-        if (kind !== "change") return refuse(`newRepo starts only a change task: ${KIND_NAME[kind]} writes no repo.`);
-        if (project) return refuse("newRepo makes its own bb project: leave project out.");
-        if (!quote) return refuse("newRepo starts only on the user's quoted ask.");
-        const taken = projects.find((each) => each.sources.some((source) => "path" in source && sameFolder(source.path, newRepo.path)));
-        if (taken) return refuse(`The bb project ${taken.name} is at ${newRepo.path} already: start the task there with project, and no newRepo.`);
-      } else if (project) {
-        found = projects.find((each) => each.name.toLowerCase() === project.toLowerCase());
-        if (!found) return refuse(`No bb project named ${project}. ${listed}`);
-      } else {
-        if (!shown || shownApp(shown) !== BB_APP) return refuse(`Name the project: only a show whose pointing frames all lie over bb starts in the setup on its own. ${listed}`);
-        for (const each of projects) {
-          if (await holdsTheSetup(each)) {
-            found = each;
-            break;
-          }
-        }
-        if (!found) return refuse(`No bb project holds the setup (bb-plugin-visor/ in its folder): name the project. ${listed}`);
-      }
-      if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
-      for (const stuck of unblocks) {
-        if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
-      }
-      for (const message of slack) {
-        const refused = await deps.slackUnroutable(message);
-        if (refused) return refuse(refused);
-      }
-      const folders = newRepo ? [newRepo.path] : (found?.sources ?? []).flatMap((source) => ("path" in source ? [source.path] : []));
-      for (const path of folders) {
-        const named = await deps.projectAt(path);
-        if (named?.frozen) return refuse(frozenRefusal(path, named.frozen));
-        // Every decision in a work folder is the user's: its tasks keep their whole flow.
-        if (quick && named?.work) return refuse(`${path} is a work folder: start the task with quick false.`);
-      }
-      // A change task that builds on a pull request reviews nothing for a colleague.
-      const peerReview = found && kind !== "change" ? await peerReviewRefusal(asked, found.id) : null;
-      if (peerReview) return refuse(peerReview);
-      if (!quote && found) {
-        if (!(await automaticOf(bb))) {
-          return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
-        }
-        if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
-        let open: string | null;
-        try {
-          open = await selfStarted(found.id, threadId);
-        } catch (cause) {
-          return refuse(`Cannot read whether a task you started on your own is open in ${found.name} (${messageOf(cause)}): start nothing until bb answers.`);
-        }
-        if (open) {
-          return refuse(
-            `You started ${taskRef(open)} in ${found.name} on no quote of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
-          );
-        }
-      }
-      if (quote) {
-        let short: string | null;
-        try {
-          short = await stoppedShortOn(quote, threadId);
-        } catch (cause) {
-          return refuse(`Cannot read the tasks these words started (${messageOf(cause)}): start nothing until bb answers.`);
-        }
-        if (short) {
-          return refuse(`${taskRef(short)} stopped short of the ask these words made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
-        }
-      }
-      const stale = found ? await setupStale(found) : null;
-      if (stale) return refuse(stale);
-      const served = await readGoal(goal);
-      if (typeof served === "string") return refuse(served);
-      const target = served.projectId ? await deps.goals.find(served.projectId) : null;
-      let owner: string | null = null;
-      if (served.fit === GOAL_FIT.limit) {
-        if (!target?.limit) return refuse("That goal names no limit yet: name it with visor_chief_goal first, as a limit fit removes it.");
-        owner = target.owner && (await isOpenTask(target.owner)) ? target.owner : null;
-        if (owner && !otherCause) {
-          return refuse(
-            `Task ${owner} owns this limit (${target.limit}). Steer it with visor_chief_tell to take this in, and hold the overlap with visor_chief_hold. Give otherCause only when this fault has another cause, and say which.`,
-          );
-        }
-      }
-      const where = found ? await deps.whereTaskRuns({ project: found, projects, kind }) : null;
-      if (typeof where === "string") return refuse(where);
-      // A change task has no tier yet, and starts light, unless the chief flagged it quick.
-      const tier = quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
-      const made = newRepo ? await makeRepo(newRepo) : null;
-      if (typeof made === "string") return refuse(made);
-      const projectId = made?.projectId ?? found?.id;
-      const environment = made ? freshWorktree(made.hostId) : where;
-      if (!projectId || !environment) return refuse(`No bb project to start the task in. ${listed}`);
-      const childId = await deps.startTask({
-        projectId,
-        kind,
-        tier,
-        environment,
-        title,
-        ask,
-        asked: { quote, ask: asked, summary },
-        named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
-      });
-      // The task exists by now, so a failed record never fails the start: a second start would make a second task.
-      const unrecorded = show
-        ? await deps.showStarted(threadId, show, childId).then(
-            () => "",
-            (cause: unknown) => {
-              bb.log.warn(`show ${show} not recorded as starting ${childId}: ${String(cause)}`);
-              return ` Show ${show} is not recorded as starting it (${cause instanceof Error ? cause.message : String(cause)}): its files go ${SHOW_KEEP_DAYS} days after it was recorded, or are gone already.`;
-            },
-          )
-        : "";
-      // The task exists by now: a message that cannot be routed is said, never a failed start.
-      const unrouted: string[] = [];
-      for (const message of slack) {
-        await deps.routeSlack(message, childId).catch((cause: unknown) => unrouted.push(` Slack message ${message} is not routed to it (${messageOf(cause)}): route it with visor_chief_slack_route.`));
-      }
-      await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
-      // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
-      // The new task has no key yet: its visor_begin names this wait again.
-      const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
-      for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
-      // A limit no open task owns gets the new task as its owner.
-      if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
-      const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
-      const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
-      return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
-    },
+    parameters: startSchema,
+    execute: (input, { threadId }) => (input.group ? groups.inTurn(() => start(input, threadId)) : start(input, threadId)),
   });
+
+  async function start({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, group }: z.output<typeof startSchema>, threadId: string) {
+    const denied = notChief(threadId);
+    if (denied) return denied;
+    if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
+    const unfit = nameRefusal(title);
+    if (unfit) return refuse(unfit);
+    let shown: ShowResult | null = null;
+    if (show) {
+      try {
+        shown = await deps.sentShow(threadId, show);
+      } catch (error) {
+        return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const ask = shown ? `${asked}\n\n${showBrief(shown)}` : asked;
+    const projects = await bb.sdk.projects.list();
+    const holdsTheSetup = (each: (typeof projects)[number]) =>
+      anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
+    const listed = `The projects are: ${projects.map((each) => each.name).join(", ")}.`;
+    /** Why a task in the setup would start on old code, or null: its main lacks commits origin's holds, or the fetch failed. */
+    const setupStale = async (each: (typeof projects)[number]): Promise<string | null> => {
+      for (const source of each.sources) {
+        if (!("path" in source) || !(await deps.holdsSetup({ hostId: source.hostId, path: source.path }))) continue;
+        try {
+          const { base, ahead } = await deps.originAhead({ hostId: source.hostId, path: source.path });
+          if (ahead > 0) {
+            return `${source.path}'s ${base} lacks ${count(ahead, "commit")} that origin's ${base} holds: a task there would build on old code. The sync's pull brings it in step; start the task once it has.`;
+          }
+        } catch (cause) {
+          return `Cannot read whether ${source.path} is in step with origin: ${messageOf(cause)}. A task there could build on old code: start it once the fetch reads.`;
+        }
+      }
+      return null;
+    };
+    let found: (typeof projects)[number] | undefined;
+    if (newRepo) {
+      if (kind !== "change") return refuse(`newRepo starts only a change task: ${KIND_NAME[kind]} writes no repo.`);
+      if (project) return refuse("newRepo makes its own bb project: leave project out.");
+      if (!quote) return refuse("newRepo starts only on the user's quoted ask.");
+      const taken = projects.find((each) => each.sources.some((source) => "path" in source && sameFolder(source.path, newRepo.path)));
+      if (taken) return refuse(`The bb project ${taken.name} is at ${newRepo.path} already: start the task there with project, and no newRepo.`);
+    } else if (project) {
+      found = projects.find((each) => each.name.toLowerCase() === project.toLowerCase());
+      if (!found) return refuse(`No bb project named ${project}. ${listed}`);
+    } else {
+      if (!shown || shownApp(shown) !== BB_APP) return refuse(`Name the project: only a show whose pointing frames all lie over bb starts in the setup on its own. ${listed}`);
+      for (const each of projects) {
+        if (await holdsTheSetup(each)) {
+          found = each;
+          break;
+        }
+      }
+      if (!found) return refuse(`No bb project holds the setup (bb-plugin-visor/ in its folder): name the project. ${listed}`);
+    }
+    if (group && (kind !== "change" || newRepo)) return refuse("group starts only a change task, in a project that exists.");
+    if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
+    for (const stuck of unblocks) {
+      if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
+    }
+    for (const message of slack) {
+      const refused = await deps.slackUnroutable(message);
+      if (refused) return refuse(refused);
+    }
+    const folders = newRepo ? [newRepo.path] : (found?.sources ?? []).flatMap((source) => ("path" in source ? [source.path] : []));
+    for (const path of folders) {
+      const named = await deps.projectAt(path);
+      if (named?.frozen) return refuse(frozenRefusal(path, named.frozen));
+      // Every decision in a work folder is the user's: its tasks keep their whole flow.
+      if (quick && named?.work) return refuse(`${path} is a work folder: start the task with quick false.`);
+    }
+    // A change task that builds on a pull request reviews nothing for a colleague.
+    const peerReview = found && kind !== "change" ? await peerReviewRefusal(asked, found.id) : null;
+    if (peerReview) return refuse(peerReview);
+    if (!quote && found) {
+      if (!(await automaticOf(bb))) {
+        return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
+      }
+      if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
+      let open: string | null;
+      try {
+        open = await selfStarted(found.id, threadId);
+      } catch (cause) {
+        return refuse(`Cannot read whether a task you started on your own is open in ${found.name} (${messageOf(cause)}): start nothing until bb answers.`);
+      }
+      if (open) {
+        return refuse(
+          `You started ${taskRef(open)} in ${found.name} on no quote of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
+        );
+      }
+    }
+    if (quote) {
+      let short: string | null;
+      try {
+        short = await stoppedShortOn(quote, threadId);
+      } catch (cause) {
+        return refuse(`Cannot read the tasks these words started (${messageOf(cause)}): start nothing until bb answers.`);
+      }
+      if (short) {
+        return refuse(`${taskRef(short)} stopped short of the ask these words made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
+      }
+    }
+    const stale = found ? await setupStale(found) : null;
+    if (stale) return refuse(stale);
+    const served = await readGoal(goal);
+    if (typeof served === "string") return refuse(served);
+    const target = served.projectId ? await deps.goals.find(served.projectId) : null;
+    let owner: string | null = null;
+    if (served.fit === GOAL_FIT.limit) {
+      if (!target?.limit) return refuse("That goal names no limit yet: name it with visor_chief_goal first, as a limit fit removes it.");
+      owner = target.owner && (await isOpenTask(target.owner)) ? target.owner : null;
+      if (owner && !otherCause) {
+        return refuse(
+          `Task ${owner} owns this limit (${target.limit}). Steer it with visor_chief_tell to take this in, and hold the overlap with visor_chief_hold. Give otherCause only when this fault has another cause, and say which.`,
+        );
+      }
+    }
+    const where = found ? await deps.whereTaskRuns({ project: found, projects, kind }) : null;
+    if (typeof where === "string") return refuse(where);
+    // A change task has no tier yet, and starts light, unless the chief flagged it quick.
+    const tier = quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
+    const made = newRepo ? await makeRepo(newRepo) : null;
+    if (typeof made === "string") return refuse(made);
+    const projectId = made?.projectId ?? found?.id;
+    if (!projectId || !(made || where)) return refuse(`No bb project to start the task in. ${listed}`);
+    const source = found?.sources.find((each) => each.isDefault) ?? found?.sources[0];
+    if (group && !(source && "path" in source)) return refuse(`The bb project ${found?.name} names no folder to start a group in.`);
+    const part = group && source && "path" in source ? await groups.ready({ projectId, hostId: source.hostId, path: source.path }, group).catch(messageOf) : null;
+    if (typeof part === "string") return refuse(part);
+    const environment = part?.environment ?? (made ? freshWorktree(made.hostId) : where!);
+    const childId = await deps.startTask({
+      projectId,
+      kind,
+      tier,
+      environment,
+      title,
+      ask: part ? `${ask}\n\n${part.brief}` : ask,
+      group: part?.group ?? null,
+      asked: { quote, ask: asked, summary },
+      named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
+    });
+    // The task exists by now: a group that did not take it is said, never a failed start.
+    const grouped = (await part?.started(childId).catch((cause: unknown) => ` The group does not hold it (${messageOf(cause)}): tell the user, and start no further part.`)) ?? "";
+    // The task exists by now, so a failed record never fails the start: a second start would make a second task.
+    const unrecorded = show
+      ? await deps.showStarted(threadId, show, childId).then(
+          () => "",
+          (cause: unknown) => {
+            bb.log.warn(`show ${show} not recorded as starting ${childId}: ${String(cause)}`);
+            return ` Show ${show} is not recorded as starting it (${cause instanceof Error ? cause.message : String(cause)}): its files go ${SHOW_KEEP_DAYS} days after it was recorded, or are gone already.`;
+          },
+        )
+      : "";
+    // The task exists by now: a message that cannot be routed is said, never a failed start.
+    const unrouted: string[] = [];
+    for (const message of slack) {
+      await deps.routeSlack(message, childId).catch((cause: unknown) => unrouted.push(` Slack message ${message} is not routed to it (${messageOf(cause)}): route it with visor_chief_slack_route.`));
+    }
+    await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
+    // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
+    // The new task has no key yet: its visor_begin names this wait again.
+    const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
+    for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
+    // A limit no open task owns gets the new task as its owner.
+    if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
+    const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
+    const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
+    return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${grouped}${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
+  }
 }

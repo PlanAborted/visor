@@ -4,6 +4,8 @@
 # It runs a copy of bin/check in a temp repo with a main branch, whose suites are stubs that pass.
 # Run: bin/check.test.sh
 set -uo pipefail
+# A part's check runs this test with its own base set: the runs below name theirs.
+unset BB_CHECK_BASE
 
 src="$(cd "$(dirname "$0")" && pwd)/check"
 tmp=$(mktemp -d)
@@ -59,6 +61,15 @@ expect "an app change runs no show-tell tests" "0" "$(ran bb-app/README.md | gre
 expect "check alone in a session runs the suites the change reaches" "the plugin's name,bb-app tests" "$(ran_in_session bb-app/README.md | paste -sd, -)"
 (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check --all > /dev/null 2>&1)
 expect "check --all in a session is refused" "2" "$?"
+
+# A part of a group counts its change from the group's branch: a suite only an earlier part reaches is skipped.
+git -C "$repo" checkout -q -b swarm
+echo "# another part" >> "$repo/bin/heavy-suite"
+git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "another part"
+git -C "$repo" checkout -q -b part
+expect "a part's quick check from main runs the suites of the parts before it" "heavy-suite tests,the plugin's name,ui-gallery tests,bb-app tests" "$(ran bb-app/README.md --quick | paste -sd, -)"
+expect "a part's quick check from its group's branch runs its own suites alone" "the plugin's name,bb-app tests" "$(BB_CHECK_BASE=swarm ran bb-app/README.md --quick | paste -sd, -)"
+git -C "$repo" checkout -q main
 
 # Each suite prints its seconds.
 echo "# edit" >> "$repo/bb-app/README.md"

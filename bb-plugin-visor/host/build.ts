@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { CHECK_OUTPUT_KEPT, CheckJobState, type HostHandlers } from "../model/index.js";
+import { CHECK_BASE_ENV, CHECK_OUTPUT_KEPT, CheckJobState, type HostHandlers } from "../model/index.js";
 import { lastLineOf } from "./lastline.js";
 import { endGroup, git, processAlive, STOP_GRACE_MS } from "./run.js";
 import { stoppedMs } from "./slots.js";
@@ -114,16 +114,20 @@ async function clearOthers(dir: string, keep: string): Promise<void> {
  * straight to the log file, never through a pipe to this worker: a pipe whose reader died ends the check with SIGPIPE.
  * The wrapper writes the exit once the check ends, through a rename, so a reader never sees half of it.
  */
-async function spawnCheck(path: string, dir: string, commit: string, command: string, timeoutMs: number): Promise<void> {
+async function spawnCheck(path: string, dir: string, commit: string, command: string, timeoutMs: number, base: string | null): Promise<void> {
   const files = filesOf(dir, commit);
   const log = await open(files.log, "w");
+  const env: NodeJS.ProcessEnv = { ...process.env, BB_CHECK_COMMAND: command, BB_CHECK_EXIT: files.exit };
+  // The base is this check's alone: a host that itself runs inside a part's check carries that part's.
+  if (base) env[CHECK_BASE_ENV] = base;
+  else delete env[CHECK_BASE_ENV];
   try {
     const wrapper = '/bin/zsh -lc "$BB_CHECK_COMMAND"; print -r -- $? > "$BB_CHECK_EXIT.part" && mv "$BB_CHECK_EXIT.part" "$BB_CHECK_EXIT"';
     const child = spawn("/bin/zsh", ["-c", wrapper], {
       cwd: path,
       detached: true,
       stdio: ["ignore", log.fd, log.fd],
-      env: { ...process.env, BB_CHECK_COMMAND: command, BB_CHECK_EXIT: files.exit },
+      env,
     });
     child.unref();
     // A fork the machine refuses (EAGAIN at the user's process limit) fails the start: it never surfaces later as an error no one listens for.
@@ -162,7 +166,7 @@ async function spawnCheck(path: string, dir: string, commit: string, command: st
 const starting = new Map<string, Promise<unknown>>();
 
 export const buildHandlers: Pick<HostHandlers, "missingFiles" | "unseenFiles" | "checkStart" | "checkWait"> = {
-  checkStart: ({ path, command, timeoutMs }) => {
+  checkStart: ({ path, command, timeoutMs, base }) => {
     const start = async () => {
       const commit = (await git(path, "rev-parse", "HEAD")).trim();
       const files = (await git(path, "status", "--porcelain", "--untracked-files=all")).split("\n").filter(Boolean).length;
@@ -179,7 +183,7 @@ export const buildHandlers: Pick<HostHandlers, "missingFiles" | "unseenFiles" | 
         endGroup(meta.pid);
       }
       await removeJob(dir, commit);
-      await spawnCheck(path, dir, commit, command, timeoutMs);
+      await spawnCheck(path, dir, commit, command, timeoutMs, base);
       return { commit, files, job: { state: CheckJobState.running, exit: null, output: "" } };
     };
     const next = (starting.get(path) ?? Promise.resolve()).then(start, start);
