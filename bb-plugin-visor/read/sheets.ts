@@ -1,0 +1,78 @@
+// What the sheets of the intent and of an answer read from the record: the answers the user can pick, what the interview
+// decided and who decided it, and the user's own ask as one question.
+import type { Branch, Interview, Task } from "../model/index.js";
+import { interviewCounts } from "./interview.js";
+
+/** One answer the user can pick. */
+export interface AnswerPick {
+  label: string;
+  effect: string;
+  /** The grounding ids of what this answer shows. */
+  rests: readonly string[];
+  /** The answer as a sentence of its own: a kept pick is found by it, and details are sent under it. */
+  answer: string;
+  /** What the pick alone sends; null is a yes to Claude's take. */
+  words: string | null;
+}
+
+/** The pick that stands for Claude's take when no answer of the question gives it. */
+export const TAKE_LABEL = "Claude's own answer";
+
+/** A question's answers to pick, in the order given, with Claude's take always one of them. */
+export function picksOf(branch: Pick<Branch, "changes" | "take">): AnswerPick[] {
+  const rows = Array.isArray(branch.changes) ? branch.changes : [];
+  const picks = rows.map((row): AnswerPick => ({ label: row.answer, effect: row.effect, rests: row.rests, answer: row.answer, words: row.isTake ? null : row.answer }));
+  if (!rows.some((row) => row.isTake)) picks.push({ label: TAKE_LABEL, effect: branch.take, rests: [], answer: branch.take, words: null });
+  return picks;
+}
+
+/** Who decided a branch of the interview. */
+export const DecidedBy = { user: "user", chief: "chief", code: "code", dropped: "dropped" } as const;
+export type DecidedBy = (typeof DecidedBy)[keyof typeof DecidedBy];
+
+/** One thing the interview decided. */
+export interface Decided {
+  id: string;
+  title: string;
+  answer: string;
+  by: DecidedBy;
+}
+
+function decidedBy(branch: Branch): DecidedBy | null {
+  if (branch.state === "answered") return branch.answeredBy === "chief" ? DecidedBy.chief : DecidedBy.user;
+  if (branch.state === "settled") return DecidedBy.code;
+  // A fact Claude no longer needs is no decision; a question taken from the user is.
+  return branch.state === "dropped" && branch.whose === "user" ? DecidedBy.dropped : null;
+}
+
+/** What the interview decided so far, in the order mapped. */
+export function decidedOf(interview: Pick<Interview, "branches">): Decided[] {
+  return interview.branches.flatMap((branch) => {
+    const by = decidedBy(branch);
+    return by ? [{ id: branch.id, title: branch.title ?? branch.plain ?? branch.question, answer: branch.answer ?? "", by }] : [];
+  });
+}
+
+/** Where the question the user answers now stands among theirs: "Question 2 of 3". */
+export function questionPosition(interview: Interview): string {
+  const { answered, ready, waiting } = interviewCounts(interview);
+  return `Question ${answered + 1} of ${answered + ready + waiting}`;
+}
+
+/** The longest ask drawn as a sheet's question: about two lines of its 20 px type in a 700 px pane. */
+const ASK_MAX = 140;
+
+const SENTENCE_END = /(?<=[.!?])\s+|\n+/;
+
+/**
+ * What an answer answers, as a sheet's question: the user's whole ask when it is short, else its first short question,
+ * else what they agreed they want to know. `whole` is the ask word for word when the question does not say all of it.
+ */
+export function askedOf(task: Pick<Task, "interview" | "intent">): { question: string; whole: string | null } {
+  const ask = task.interview?.ask.trim() ?? "";
+  const isShort = (text: string) => text !== "" && text.length <= ASK_MAX && !text.includes("\n");
+  if (isShort(ask)) return { question: ask, whole: null };
+  const asked = ask.split(SENTENCE_END).map((each) => each.trim()).find((each) => each.endsWith("?") && isShort(each));
+  const question = asked ?? task.interview?.understanding?.purpose ?? task.intent ?? "What Claude found";
+  return { question, whole: ask === "" ? null : ask };
+}
