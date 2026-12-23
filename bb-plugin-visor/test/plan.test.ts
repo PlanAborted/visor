@@ -25,6 +25,8 @@ const BODY = {
   stakes: { approachOpen: false, wideReach: false },  changesData: false, renames: [], realSystems: [],
   ...DRAWN,
 };
+/** The plan with a step that a revert does not undo. */
+const ONE_WAY = { ...BODY, risk: { ...BODY.risk, reversible: false }, steps: [{ ...planned("Build the export"), oneWay: true }, planned("Document the export")] };
 const LINK = { plain: "How long can a customer use a shared link?", question: "How long does a link stay valid?", options: [{ label: "Until replaced", effect: "One link." }, { label: "Thirty days", effect: "A new link each month." }] };
 
 test("a plan takes as many steps as the work needs, past twelve", () => {
@@ -282,7 +284,7 @@ test("a change task's plan in force asks for the brief once, by the tool's answe
   await heavy.setUp("visor_ground", GROUNDING);
   await heavy.setUp("visor_brief", BRIEF);
   await heavy.setUp("visor_intent", { ask: "Move the prices to a new table", asStated: true });
-  const body = { ...BODY, risk: { ...BODY.risk, reversible: false }, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
+  const body = { ...ONE_WAY, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
   await heavy.setUp("visor_propose_plan", body);
   assert.equal(await heavy.kv.get(`reset:${TASK}`), undefined);
   await heavy.approve();
@@ -292,7 +294,7 @@ test("a change task's plan in force asks for the brief once, by the tool's answe
   assert.doesNotMatch(approval, /Start with step 1/);
   // An approved revision asks nothing either.
   await heavy.kv.set(`reset:${TASK}`, "");
-  await heavy.setUp("visor_propose_plan", { ...body, steps: [...BODY.steps, planned("Add an import")], revision: "An import of the same file." });
+  await heavy.setUp("visor_propose_plan", { ...body, steps: [...body.steps, planned("Add an import")], revision: "An import of the same file." });
   await heavy.approve();
   assert.equal(await heavy.kv.get(`reset:${TASK}`), "");
   assert.match(heavy.sent.find((text) => text.includes("Plan v2 is approved.")) ?? "", /Start with step 1/);
@@ -396,13 +398,37 @@ test("a heavy plan waits for the approval of the user, or of the chief under Aut
   await setUp("visor_ground", GROUNDING);
   await setUp("visor_brief", BRIEF);
   await setUp("visor_intent", { ask: "Move the prices to a new table", asStated: true });
-  const heavy = { ...BODY, risk: { ...BODY.risk, reversible: false }, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
+  const heavy = { ...ONE_WAY, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
   assert.match((await call("visor_propose_plan", heavy)).text, /waiting for the decision of the user, or of the chief under Automatic/);
   assert.equal((await task()).plan?.status, "waiting");
 });
 
+test("a plan that a revert does not undo names the step to blame, and no other plan does", async (t) => {
+  const { call, task, setUp } = await host(t);
+  await setUp("visor_begin", { title: "The task" });
+  await setUp("visor_ground", GROUNDING);
+  await setUp("visor_brief", BRIEF);
+  await setUp("visor_intent", { ask: "Move the prices to a new table", asStated: true });
+  const doubts = [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }];
+  const unnamed = await call("visor_propose_plan", { ...ONE_WAY, steps: BODY.steps, doubts });
+  assert.ok(unnamed.refused, unnamed.text);
+  assert.match(unnamed.text, /no step says so: set oneWay true/);
+  const claimed = await call("visor_propose_plan", { ...BODY, steps: ONE_WAY.steps });
+  assert.ok(claimed.refused, claimed.text);
+  assert.match(claimed.text, /Step 1 is marked oneWay/);
+  await setUp("visor_propose_plan", { ...ONE_WAY, doubts, purpose: "move the prices" });
+  const { plan } = await task();
+  assert.deepEqual([plan?.body.purpose, plan?.body.steps.map((step) => step.oneWay)], ["move the prices", [true, false]]);
+});
+
+test("a plan stored before a step could be one-way still reads", () => {
+  const { stakes: _stakes, ...stored } = BODY;
+  const read = planSchema.parse({ ...stored, risk: { ...BODY.risk, reversible: false } });
+  assert.deepEqual([read.purpose, read.steps.some((step) => step.oneWay)], [null, false]);
+});
+
 test("a plan decision is written before the session hears of it, approved or sent back", async (t) => {
-  const heavy = { ...BODY, risk: { ...BODY.risk, reversible: false }, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
+  const heavy = { ...ONE_WAY, doubts: [{ claim: "The table holds every price.", holds: true, reason: "The import reads all rows." }] };
   for (const decide of ["approve", "send-back"] as const) {
     const { call, task, setUp, approve, planAtSend } = await host(t);
     await setUp("visor_begin", { title: "The task" });

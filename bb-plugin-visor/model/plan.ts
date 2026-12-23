@@ -37,6 +37,8 @@ export type RealSystem = z.infer<typeof realSystemSchema>;
 export const planSchema = z.object({
   /** What is true for the product's user when the work is done. */
   intent: line,
+  /** What the plan is for, as the words that complete "Approve the plan to ...?"; null on a plan that gives none. */
+  purpose: line.nullable().default(null),
   /** Facts that hold today, each with where it was read. */
   /** Empty only on a light plan. */
   context: z
