@@ -65,6 +65,15 @@ export const peerTriageSchema = z.object({
 });
 export type PeerTriage = z.infer<typeof peerTriageSchema>;
 
+/** A review the user posted. */
+const postedSchema = z.object({
+  event: reviewEventSchema,
+  at: z.number(),
+  comments: z.number().int(),
+  /** The comments the user kept and posted. */
+  kept: z.array(peerCommentSchema).default([]),
+});
+
 export const peerReviewSchema = z.object({
   url: z.string(),
   /** owner/name */
@@ -85,16 +94,10 @@ export const peerReviewSchema = z.object({
   threadId: z.string().nullable().default(null),
   draft: peerDraftSchema.nullable().default(null),
   triage: peerTriageSchema.nullable().default(null),
-  submitted: z
-    .object({
-      event: reviewEventSchema,
-      at: z.number(),
-      comments: z.number().int(),
-      /** The comments the user kept and posted. */
-      kept: z.array(peerCommentSchema).default([]),
-    })
-    .nullable()
-    .default(null),
+  /** The last review the user posted. */
+  submitted: postedSchema.nullable().default(null),
+  /** The reviews they posted before it, oldest first. */
+  earlier: z.array(postedSchema).default([]),
 });
 export type PeerReview = z.infer<typeof peerReviewSchema>;
 

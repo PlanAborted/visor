@@ -325,19 +325,22 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
       const added = peerReviewSchema.parse({ ...before, ...pull, ...again, source, requested: true, named: true });
       return { reviews: before ? reviews.map((each) => (each.url === pull.url ? added : each)) : [...reviews, added], result: null };
     });
-    return draft(pull.url);
+    return draft(pull.url).catch((cause: unknown) => {
+      throw new Error(`${pull.url} is on the Reviews page, but no new draft started: ${messageOf(cause)}`);
+    });
   }
 
   /**
-   * Whether start would take a pull request an ask names: a colleague's, open, in the repo of a bb project. A link to
-   * a repo with no bb project is answered without GitHub, so it never holds a task back.
+   * Whether a pull request an ask names is the Reviews page's to review: a colleague's, in the repo of a bb project. A
+   * merged or closed one is too: start says there is nothing left to review. A link to a repo with no bb project is
+   * answered without GitHub, so it never holds a task back.
    */
   async function takes(asked: string, projectId: string): Promise<boolean> {
     const linked = repoOfPull(asked);
     const held = async (repo: string, cwd: string) => projectOf(repo, cwd).then(checkoutOf).then(() => true, () => false);
     if (linked !== null && !(await Promise.all((await sources()).map(({ cwd }) => held(linked, cwd)))).includes(true)) return false;
     const { source, pull } = await readNamed(asked, projectId);
-    return pull.open && !pull.mine && (await held(pull.repo, source.cwd));
+    return !pull.mine && (await held(pull.repo, source.cwd));
   }
 
   async function draft(url: string): Promise<PeerReview> {
@@ -431,6 +434,7 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
       done = await change(input.url, (each) => ({
         ...each,
         status: "submitted",
+        earlier: each.submitted ? [...each.earlier, each.submitted] : each.earlier,
         submitted: { event: input.event, at: Date.now(), comments: comments.length, kept: comments },
       }));
     } finally {
@@ -490,15 +494,15 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
         if (Number.isNaN(since)) return { exitCode: 1, stderr: `Not a date: ${date}. Give it as YYYY-MM-DD or YYYY-MM-DD HH:MM.` };
         const iso = (at: number) => new Date(at).toISOString();
         const myCommentsOnOthers = (await all()).flatMap((review) =>
-          review.submitted && review.submitted.at >= since
-            ? [{
-                pr: review.url,
-                title: review.title,
-                at: iso(review.submitted.at),
-                verdict: review.submitted.event,
-                comments: review.submitted.kept.map((each) => ({ path: each.path, line: each.line, text: each.body })),
-              }]
-            : [],
+          [...review.earlier, ...(review.submitted ? [review.submitted] : [])]
+            .filter((posted) => posted.at >= since)
+            .map((posted) => ({
+              pr: review.url,
+              title: review.title,
+              at: iso(posted.at),
+              verdict: posted.event,
+              comments: posted.kept.map((each) => ({ path: each.path, line: each.line, text: each.body })),
+            })),
         );
         const repliesOnMine = (await deps.records())
           // A reply carried over from before bb (no thread) is no review reply of a task.

@@ -79,14 +79,16 @@ export function reviewStateOf(review: Pick<PeerReview, "status">, session: Sessi
   }
 }
 
-/** An ask that opens with an order to review: "Review …", "Please do a fresh code review of …", "Re-review …". */
-const REVIEW_ORDER = /^\W*(?:please\s+)?(?:(?:do|run|make|write|draft)\s+(?:an?|the)\s+)?(?:(?:peer|code|full|fresh|second)\s+)*(?:re-?)?review\b/i;
+/** An ask that opens with an order to review, after its ticket keys: "Review …", "DEMO-1 Please do a fresh code review of …". */
+const REVIEW_ORDER = /^\W*(?:[a-z][a-z0-9]*-\d+\W+)*(?:please\s+)?(?:(?:do|run|make|write|draft)\s+(?:an?|the)\s+)?(?:(?:peer|code|full|fresh|second)\s+)*(?:re-?)?review\b/i;
 /** A pull request as an ask names it: by its link, or by its number after PR, pull request or #. */
 const PULL_NAMED = /https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+|(?:\bPR\s*#?|\bpull request\s*#?|(?<![\w/])#)(\d+)\b/gi;
 /** What names a pull request without its number: the ask then holds the number or the link further down. */
 const PULL_WORDS = /\bPRs?\b|\bpull requests?\b/i;
-/** What a session reads about a pull request rather than its code: its review comments and its checks are task work. */
-const NOT_THE_CODE = /\b(?:comments?|rounds?|threads?|checks?|CI)\b/i;
+/** What the order may say of the pull request before it names it: the review is of it, or of its code. */
+const OF_IT = /^\s*(?:again\s+)?(?:of\s+)?(?:the\s+(?:code|changes?|diff)\s+(?:of|in|on|from)\s+)?/i;
+/** A word that makes the review one of something else: the QA of a pull request, the comments on it, whether it can ship. */
+const OF_ANOTHER = /\b(?:whether|if|how|why|what|of|on|in|for|from|against|with|and|to|at)\b/i;
 
 const pullsIn = (text: string): string[] => [...new Set([...text.matchAll(PULL_NAMED)].map((found) => found[1] ?? found[0]))];
 
@@ -100,7 +102,7 @@ export function pullsToReview(ask: string): string[] {
   if (!order) return [];
   const rest = first.slice(order[0].length);
   const at = [rest.search(PULL_NAMED), rest.search(PULL_WORDS)].filter((index) => index >= 0);
-  if (at.length === 0 || NOT_THE_CODE.test(rest.slice(0, Math.min(...at)))) return [];
+  if (at.length === 0 || OF_ANOTHER.test(rest.slice(0, Math.min(...at)).replace(OF_IT, ""))) return [];
   const named = pullsIn(first);
   return named.length > 0 ? named : pullsIn(ask);
 }

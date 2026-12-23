@@ -85,7 +85,7 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ hostId: "host", path: `/data/reviews/${environmentId}/api` }) },
     },
   } as unknown as BbPluginApi;
-  const { handlers, start, takes } = createReviews(bb, {
+  const { handlers, commands, start, takes } = createReviews(bb, {
     hostId: async () => "host",
     sources: async () => JSON.stringify([SOURCE]),
     chiefId: () => null,
@@ -110,7 +110,9 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
   };
   const list = async () => (await handlers.reviews_list({ refresh: false })).reviews;
   const fire = (event: string, threadId: string) => listeners[event]?.forEach((handler) => handler({ thread: { id: threadId } }));
-  return { reviews, start, takes, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
+  /** What bb visor reviews prints of the reviews the user posted. */
+  const posted = async () => JSON.parse((await commands[0]!.run([], {} as never))?.stdout ?? "").myCommentsOnOthers as { verdict: string }[];
+  return { reviews, start, takes, posted, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
 }
 
 test("a draft saved while a refresh waits on GitHub is kept", async () => {
@@ -354,8 +356,8 @@ test("a pull request that cannot be reviewed is refused before it reaches the pa
   await assert.rejects(start(pull(580).url, null), /cannot be read: gh: not found/);
 });
 
-test("the Reviews page takes a colleague's open pull request in a bb project's repo, and no other", async () => {
-  const cases: [Partial<NamedPull>, boolean][] = [[{}, true], [{ mine: true }, false], [{ open: false }, false], [{ repo: "acme/other" }, false]];
+test("the Reviews page takes a colleague's pull request in a bb project's repo, merged or not, and no other", async () => {
+  const cases: [Partial<NamedPull>, boolean][] = [[{}, true], [{ mine: true }, false], [{ open: false }, true], [{ repo: "acme/other" }, false]];
   for (const [fields, want] of cases) {
     const { takes, stored } = stand([], namedHost(() => named(580, fields)));
     assert.equal(await takes("580", "proj"), want, JSON.stringify(fields));
@@ -375,13 +377,34 @@ test("an ask orders a peer review when its first line opens with one of a pull r
     ["Re-review pull request #580 and #581", ["580", "581"]],
     [`Review the colleague's pull request below.\n${LINK}`, [LINK]],
     [`Watch acme/api for a colleague's pull request that fixes the failing CI checks, and review it as soon as it opens.\nTheir open one is #576, not ${LINK}.`, []],
+    [`DEMO-1 Review a colleague's pull request: ${LINK}`, [LINK]],
+    [`[DEMO-1]: review the changes in ${LINK}`, [LINK]],
+    [`Review a colleague's CI pull request: ${LINK}`, [LINK]],
     [`Review the comments on PR 580`, []],
+    ["Review the QA of PR 580 and say what is left to test", []],
+    ["Review whether PR 580 can ship before its backend", []],
+    ["Review the ticket DEMO-1 against PR 580", []],
     [`Review the failing checks on ${LINK}`, []],
     ["Review the onboarding copy.\nIt came with PR 580.", []],
     [`Answer the review on ${LINK}`, []],
     [`Reviewers of ${LINK} wait on an answer`, []],
   ];
   for (const [ask, want] of cases) assert.deepEqual(pullsToReview(ask), want, ask);
+});
+
+test("each review the user posted on one pull request is kept for the retro", async () => {
+  const submitted = { event: "comment" as const, at: 1, comments: 0, kept: [] };
+  const draft = peerReviewSchema.shape.draft.parse(DRAFT);
+  const { reviews, posted } = stand([review(611, { named: true, status: "waiting", draft, submitted })], async () => ({ url: pull(611).url }));
+  await reviews.submit({ url: pull(611).url, event: "approve", body: "Looks right.", kept: [] });
+  assert.deepEqual((await posted()).map((each) => each.verdict), ["comment", "approve"]);
+});
+
+test("a named review whose session cannot start says it is on the page all the same", async () => {
+  const { start, stored, refuseSpawn } = stand([], namedHost(() => named(580)));
+  refuseSpawn.cause = new Error("bb is down");
+  await assert.rejects(start(pull(580).url, null), /is on the Reviews page, but no new draft started: bb is down/);
+  assert.deepEqual(stored().map((each) => [each.number, each.status]), [[580, "none"]]);
 });
 
 test("a named review leaves the page once its pull request is closed, and stays while GitHub cannot say", async () => {
