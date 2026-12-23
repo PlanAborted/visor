@@ -424,7 +424,7 @@ tells the chief nothing: it runs again after the wake (`model/sleep.ts#CutBySlee
 
 **A routine that missed its work** reaches the chief once, and the user gets no notice (`domains/routines/index.ts#createRoutines`).
 A run missed it when bb marks it failed, when bb cut its script, or when its session called `visor_run_failed`, as bb marks
-an agent's run succeeded whatever the session wrote. Only a run in a thread of its own has that tool: a routine that writes to an existing thread cannot say it. A run that met a sleep of the Mac is expected and never told: a
+an agent's run succeeded whatever the session wrote. Only a run in a thread of its own has that tool: a routine that writes to an existing thread cannot say it. A failed run whose retry bb still has to send, as at the reset of a usage limit, has not missed it yet. A run that met a sleep of the Mac is expected and never told: a
 sleep lasts from the fall asleep to the next full wake (`host/wake.ts#sleepsIn`). The Mac's power log keeps about a week, and a failure before that is not told. A routine that runs again within the
 hour is told only once it failed for an hour (`domains/routines/rule.ts#isDue`). One that bb did not start for an hour past its time is told
 too (`domains/routines/rule.ts#isOverdue`). A routine the user switched off is not read. The chief hears of it again only after the routine worked.
