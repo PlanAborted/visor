@@ -584,10 +584,15 @@ test("a Go with no target, or one the running setup does not show, is refused, a
   assert.match(await refusedOn({ target: { ...GO.target, read: COMMAND } }, answering(GO.target.id, 0, ran)), /is no read: the real-system hook classes it/);
   assert.match(await refusedOn({ target: { ...GO.target, read: `echo ${GO.target.id}` } }, answering(GO.target.id, 0, ran)), /prints words you wrote yourself/);
   // The hook passes a script it cannot read through: a flag the script ignores would run the deploy.
-  for (const read of ["./scripts/deploy.sh --print-target", "node scripts/backfill.mjs", "sudo cat /etc/hosts"]) {
+  for (const read of ["./scripts/deploy.sh --print-target", "node scripts/backfill.mjs", "sudo cat /etc/hosts", "scripts/deploy", "cd /repo && npx tsx backfill.ts"]) {
     assert.match(await refusedOn({ target: { ...GO.target, read } }, answering(GO.target.id, 0, ran)), /nothing shows that it only reads/, read);
   }
   assert.deepEqual(ran, [], "a command that is no read never runs");
+  // A script's file that the read only looks into is no script it runs.
+  for (const read of ["grep host drizzle.config.ts", "grep DB ./.env", "node -p process.env.DB"]) {
+    const { harness } = await goHost(t, SDK);
+    await call(harness, "visor_go", { ...DELETE, target: { ...GO.target, read } }, { threadId: TASK });
+  }
   const { harness } = await goHost(t, SDK);
   const { target: _target, ...untargeted } = DELETE;
   await assert.rejects(harness.callAgentTool("visor_go", untargeted, { threadId: TASK }), /target: Invalid input/);

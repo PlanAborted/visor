@@ -98,8 +98,18 @@ export const accountsOf =
  * user's password, and git, whose move of visor's main another guard holds (.githooks/reference-transaction).
  */
 const BEYOND_HOOK = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|sudo|git)(?=[\s;&|)]|$)/;
-/** Of these, what a target's read never is: the hook classes a git command, but not what a script file or sudo does. */
-const SCRIPT_OR_SUDO = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|sudo)(?=[\s;&|)]|$)/;
+/** What stands before the word a command runs: a variable set for it, or a program that only starts another. */
+const BEFORE_RUN = /^\s*((\w+=\S*|npx|env|exec|command|time)\s+)*/;
+/** A program run by its path, but from the system's own folders. */
+const BY_PATH = /^(?!\/(usr|bin|sbin|opt)\/)\S*\//;
+/** sudo, a script by its name, or an interpreter given a file: words given inline (node -p, python3 -c) are in the read to see. */
+const RUNS_SCRIPT = /^(sudo|source|\.|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|(node|bun|deno|tsx|ts-node|python3?|ruby|perl|bash|sh|zsh)\s+(?!-[cep]\b)\S+)(\s|$)/;
+/** Whether a target's read runs a script or sudo, which the hook passes with no look inside. A file it only reads is no script it runs. */
+const runsScript = (read: string): boolean =>
+  read.split(/[;&|(`]/).some((part) => {
+    const run = part.replace(BEFORE_RUN, "");
+    return BY_PATH.test(run) || RUNS_SCRIPT.test(run);
+  });
 
 /** Whether a read printed an id whole: "shop-db" is not in "shop-db-prod", which is another system. */
 function printsWhole(printed: string, id: string): boolean {
@@ -256,7 +266,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
    */
   async function targetRefusal(threadId: string, { id, read }: Pick<GoFacts["target"], "id" | "read">, folder: string): Promise<string | null> {
     if (/^\s*(echo|printf)\s/.test(read) && read.includes(id)) return "target.read prints words you wrote yourself. Give the command that reads the target from the running setup (its config, its variable, the account's identity), then call visor_go again.";
-    if (SCRIPT_OR_SUDO.test(read)) return `${code(read)} runs a script or sudo, and nothing shows that it only reads. Give a plain command that prints the target (printenv, grep in the config, the tool's own view), then call visor_go again.`;
+    if (runsScript(read)) return `${code(read)} runs a script or sudo, and nothing shows that it only reads. Give a plain command that prints the target (printenv, grep in the config, the tool's own view), then call visor_go again.`;
     const { kind, what } = await deps.gateClass(threadId, read, folder);
     if (kind === "state") return `target.read cannot run yet: ${what}, then call visor_go again.`;
     if (kind !== "pass") return `${code(read)} is no read: the real-system hook classes it ${kind}. target.read only reads, so give a command the hook passes (for git, git rev-parse).`;
