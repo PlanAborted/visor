@@ -41,6 +41,10 @@ function outsideRecheck(pull: Pull & { outside: NonNullable<Pull["outside"]> }):
   };
 }
 
+/** The draft of a repo's pull request the user approved, or null: only an approved draft is what GitHub is compared with. */
+const approvedDraft = (task: Task, repo: string): KeptDraft | null =>
+  (task.pulls?.status === "approved" && task.pulls.body.pulls.find((each) => each.repo === repo)) || null;
+
 export function createLive(bb: BbPluginApi, deps: PullsDeps) {
   const { host, outward, readTask, updateTask, requireTask, openThreads, reposOf, loginFor, ghFor, refreshTickets, afterMerge, closeFinished, moved, sendOnce, forgetSent, remember } = deps;
 
@@ -65,11 +69,12 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
         opened.push(pull);
         continue;
       }
+      const draft = pull.differs ? approvedDraft(task, pull.repo) : null;
       let status;
       try {
         status = await host.call(
           "pullStatus",
-          { path: repo.path, gh: await ghFor(repo.path), login: await loginFor(repo.path) },
+          { path: repo.path, gh: await ghFor(repo.path), login: await loginFor(repo.path), draft: draft && { title: draft.title, body: draft.body, reviewers: draft.reviewers, refused: pull.differs?.refused ?? null } },
           { hostId },
         );
       } catch (cause) {
@@ -80,11 +85,16 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       }
       if (!status && pull.repo === strict) throw new Error(`GitHub shows no ${pull.repo} pull request for the branch, so nothing was done`);
       // A wait recorded on failed checks ends once they no longer fail.
-      opened.push(status ? { ...pull, ...status, outside: status.checks === "failing" ? pull.outside : null, readAt: Date.now() } : pull);
+      // A recorded difference is read again against its draft, so one settled on GitHub clears; with no approved draft to compare, it stays.
+      opened.push(status ? { ...pull, ...status, differs: draft ? status.differs : pull.differs, outside: status.checks === "failing" ? pull.outside : null, readAt: Date.now() } : pull);
     }
     // Each pull takes its read, found by the url the task stored: a pull opened during the reads stays as it was written.
     const read = new Map(task.opened.map((pull, index) => [pull.url, opened[index] ?? pull]));
-    const written = await updateTask(threadId, (latest) => ({ ...latest, opened: latest.opened.map((pull) => read.get(pull.url) ?? pull) }));
+    const written = await updateTask(threadId, (latest) => ({ ...latest, opened: latest.opened.map((pull) => {
+      const now = read.get(pull.url) ?? pull;
+      // A Keep or an Update pressed during the reads cleared the difference: the read does not bring it back.
+      return pull.differs === null ? { ...now, differs: null } : now;
+    }) }));
     // The merge that finishes a task closes it.
     if (opened.some((pull, index) => pull.state === "merged" && task.opened[index]?.state !== "merged")) {
       void closeFinished(threadId).catch((cause) => bb.log.warn(`merged task not closed for ${threadId}: ${String(cause)}`));

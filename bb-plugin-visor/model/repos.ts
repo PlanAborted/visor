@@ -53,6 +53,9 @@ export const differsSchema = z.object({
 });
 export type Differs = z.infer<typeof differsSchema>;
 
+/** Whether a difference names no title, body or reviewer: a refused ask alone, with every reviewer asked, is no difference. */
+export const differsInNothing = (differs: Differs): boolean => differs.title === null && differs.body === null && differs.reviewers.length === 0;
+
 /** Whose word an open review conversation waits on: the user's when someone else spoke last, the reviewer's when the user did. */
 export const WaitsOn = { user: "user", reviewer: "reviewer" } as const;
 
@@ -102,8 +105,8 @@ export const pullSchema = z.object({
     .object({ who: z.string().min(1), evidence: z.string().min(1), run: z.string().min(1), at: z.number() })
     .nullable()
     .default(null),
-  /** How the pull request on GitHub differs from the task's draft, read when the press opened or found it; null once it matches or the user kept it as it is. */
-  differs: differsSchema.nullable().default(null),
+  /** How the pull request on GitHub differs from the task's draft, read when the press opened or found it and again at each read while it stands; null once it matches or the user kept it as it is. */
+  differs: differsSchema.nullable().default(null).transform((differs) => (differs && differsInNothing(differs) ? null : differs)),
   /** The version of the pull request drafts the user last approved onto it; null on one opened before the plugin kept it. */
   draftVersion: z.number().int().nullable().default(null),
   /** The commit the merge put on its base branch, as GitHub names it; null until it merged. */
