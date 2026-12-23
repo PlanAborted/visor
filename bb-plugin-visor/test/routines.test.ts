@@ -34,7 +34,7 @@ const run = (startedAt: number, over: Partial<Run> = {}): Run => ({ id: `run_${s
 const worked = (startedAt: number) => run(startedAt, { status: "succeeded", error: null });
 
 /** The laptop's one routine, daily unless a test says otherwise, with its runs newest first, on a Mac awake since 08:08. */
-async function setUp(t: TestContext, runs: Run[], { sleeps = [] as SleepSpan[], routine = {} as Record<string, unknown>, threadStatus = "error", queue = [] as { state: string; payload: { kind: string } }[] } = {}) {
+async function setUp(t: TestContext, runs: Run[], { sleeps = [] as SleepSpan[], routine = {} as Record<string, unknown>, threadStatus = "error", queue = [] as { state: string; payload: { kind: string }; waitingOn?: { kind: string } }[] } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const world = {
     runs,
@@ -268,6 +268,11 @@ test("a failed run whose retry in its thread worked tells nothing, and one whose
   });
   await t.test("bb gave the retry up", async (t) => {
     const { told, read } = await setUp(t, runs, { queue: [{ state: "failed_exhausted", payload: { kind: "retry" } }] });
+    await read();
+    assert.equal(told.length, 1);
+  });
+  await t.test("a newer message overtook the retry", async (t) => {
+    const { told, read } = await setUp(t, runs, { queue: [{ state: "waiting", payload: { kind: "retry" }, waitingOn: { kind: "superseded" } }] });
     await read();
     assert.equal(told.length, 1);
   });

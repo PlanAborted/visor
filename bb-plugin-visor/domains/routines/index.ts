@@ -25,6 +25,8 @@ const RUN_SESSION = {
 
 /** bb's state of a queued message it no longer tries to send. */
 const GIVEN_UP = "failed_exhausted";
+/** What bb says a queued retry waits on once a newer message overtook it: bb keeps it and never sends it. */
+const OVERTAKEN = "superseded";
 
 /** The power log is hundreds of thousands of lines: pmset took 28 s to print it on 2026-12-23, and this leaves four times that. */
 const SLEEPS_READ_MS = 120_000;
@@ -44,12 +46,13 @@ export function createRoutines(bb: BbPluginApi, deps: RoutinesDeps) {
   const excused = new Set<string>();
 
   /** A failed run's thread as bb has it now, with whether bb still has a retry of its turn to send; null when the run has none or the thread is gone. */
-  async function threadOf({ status, threadId }: Run) {
-    if (status !== RunStatus.failed || !threadId) return null;
+  async function threadOf({ status: ended, threadId }: Run) {
+    if (ended !== RunStatus.failed || !threadId) return null;
     try {
-      const thread = await bb.sdk.threads.get({ threadId });
+      // The queue first: a retry that leaves it between the two reads then shows in the thread's status.
       const queue = await bb.sdk.threads.queue.list({ threadId });
-      return { status: thread.status, retryDue: queue.some((each) => each.payload.kind === "retry" && each.state !== GIVEN_UP) };
+      const { status } = await bb.sdk.threads.get({ threadId });
+      return { status, retryDue: queue.some((each) => each.payload.kind === "retry" && each.state !== GIVEN_UP && each.waitingOn?.kind !== OVERTAKEN) };
     } catch (cause) {
       if (/\b404\b|not found/i.test(messageOf(cause))) return null;
       throw cause;
