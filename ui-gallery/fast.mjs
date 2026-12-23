@@ -888,20 +888,28 @@ const sheetState = (page) => page.evaluate(() => {
   return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
-/** Each ask of SHEETS on the new sheet, at every width and in both themes: nothing picked as it opens, and its bar in view. */
+/** The read an ask's press on the sheet sends. */
+const SHEET_ANSWER = 'decision_answer';
+
+/** Each ask of SHEETS on the new sheet, at every width and in both themes: nothing picked as it
+ * opens, its bar in view, and its presses send the option picked. The answer is held back, so the seed stays as it was. */
 async function sheets(surfaces) {
   const acts = SHEETS.filter((act) => surfaces.includes(act.pane) && act.seed in host.seeds);
-  await Promise.all(Object.keys(VIEWPORTS).map((kind) => withPage(kind, null, async (page) => {
+  const holdAnswer = (ctx) => ctx.route(new RegExp(`${RPC}${SHEET_ANSWER}`), (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: null }) }));
+  await Promise.all(Object.keys(VIEWPORTS).map((kind) => withPage(kind, holdAnswer, async (page) => {
     for (const act of acts) {
       const at = `${kind}/${act.seed}--${act.pane}--sheet`;
       await guarded(failures, at, async () => {
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+        // The pointer stands where the last press left it: a row under it would read as picked.
+        await page.mouse.move(0, 0);
         await shoot(page, kind, act.pane, act.seed, 'sheet');
         const opened = await sheetState(page);
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked before the user picked one`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
         await page.locator('[data-sheet] [role="radio"]').filter({ hasText: act.pick }).first().click();
+        await page.mouse.move(0, 0);
         await shoot(page, kind, act.pane, act.seed, 'sheet-picked');
         const button = page.locator('[data-sheet-bar] button').filter({ hasText: act.label }).first();
         if (act.twoPresses) {
@@ -912,6 +920,17 @@ async function sheets(surfaces) {
         await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
         await shoot(page, kind, act.pane, act.seed, 'sheet-full');
         await page.setViewportSize(VIEWPORTS[kind].viewport);
+        // Shown again, as a first press falls back to rest after a few seconds.
+        await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+        await drawn(page);
+        const options = page.locator('[data-sheet] [role="radio"]');
+        const picked = (await options.allTextContents()).findIndex((text) => act.pick.test(text));
+        await options.nth(picked).click();
+        const sent = page.waitForRequest(new RegExp(`${RPC}${SHEET_ANSWER}`), { timeout: DRAW_MS }).catch(() => null);
+        await button.click();
+        if (act.twoPresses) await button.click();
+        const answer = (await sent)?.postDataJSON();
+        if (answer?.choice !== picked) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not the option picked (${picked})`);
       });
     }
   })));

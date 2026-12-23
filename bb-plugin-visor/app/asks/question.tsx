@@ -47,11 +47,11 @@ function QuestionSheet({ threadId, task, decision, more }: { threadId: string; t
     if (oneWay) press.confirm(take);
     else press.run(take);
   };
-  const next = more > 0 ? `${count(more, "more ask")} of this task after this one.` : null;
-  const rest = oneWay ? `Answer takes two presses.${next ? ` ${next}` : ""}` : next;
+  const next = more > 0 ? `Then ${count(more, "more ask")} on this task.` : null;
+  const rest = oneWay ? `You cannot undo this answer: press Answer, then Confirm.${next ? ` ${next}` : ""}` : next;
   return (
     <Sheet
-      quiet={["Question", `Asked ${ago(decision.askedAt)} ago`, ...(undo ? [undo] : [])]}
+      quiet={["Question", `${ago(decision.askedAt)} ago`, ...(undo ? [undo] : [])]}
       question={decision.plain ?? decision.question}
       unchecked={rests.length === 0 ? "Not checked: Claude named no fact behind this question." : null}
       choice={
@@ -78,7 +78,7 @@ function QuestionSheet({ threadId, task, decision, more }: { threadId: string; t
             <SheetPart label="What it rests on">
               <Claims>
                 {rests.map((each) => (
-                  <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
+                  <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} sources={each.sources} />} />
                 ))}
               </Claims>
             </SheetPart>
