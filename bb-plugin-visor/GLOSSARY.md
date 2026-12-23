@@ -145,6 +145,7 @@ the panes use these words and define none of them again. Each term serves one li
   *Decide* (a press in a pane), *Answer* (a session's question, in your own words) and *Do* (an
   act of yours, a word you give the chief included). The chief *brings* each item with one line
   on why it is yours.
+- **Sheet**: the one shape every ask takes (`app/asks`), its parts always in the same order. Its **bar** at the foot says what follows your press and holds the presses.
 - **Held by a question**: a report, an answer or pull request drafts that ask for no approval, because a
   question of the session's waits on you or the session works on your answer. You can still read
   them, and tell the session in the chat what to change.

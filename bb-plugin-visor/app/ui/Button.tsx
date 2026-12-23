@@ -74,13 +74,13 @@ export function ButtonBar({ children }: { children: ReactNode }) {
 
 /**
  * Labels a press can take, laid in one cell: the press keeps the width of the longest, so a label that changes
- * between presses moves nothing. `shown` is the index of the label in view.
+ * between presses moves nothing. `shown` is the index of the label in view. `start` lays them from the left, as text.
  */
-export function Labels({ items, shown }: { items: readonly ReactNode[]; shown: number }) {
+export function Labels({ items, shown, start = false }: { items: readonly ReactNode[]; shown: number; start?: boolean }) {
   return (
     <span className="inline-grid">
       {items.map((item, index) => (
-        <Stacked key={index} shown={index === shown}>
+        <Stacked key={index} shown={index === shown} start={start}>
           {item}
         </Stacked>
       ))}
@@ -88,9 +88,9 @@ export function Labels({ items, shown }: { items: readonly ReactNode[]; shown: n
   );
 }
 
-function Stacked({ shown, children }: { shown: boolean; children: ReactNode }) {
+function Stacked({ shown, start, children }: { shown: boolean; start: boolean; children: ReactNode }) {
   return (
-    <span aria-hidden={!shown} className={cn("col-start-1 row-start-1 inline-flex items-center justify-center gap-2", !shown && "invisible")}>
+    <span aria-hidden={!shown} className={cn("col-start-1 row-start-1 inline-flex items-center gap-2", !start && "justify-center", !shown && "invisible")}>
       {children}
     </span>
   );

@@ -3,13 +3,17 @@
 // where it must not, or one more open section than the budget, fails here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { z } from "zod";
 import {
   answerArtifactSchema,
   answerSchema,
   builtArtifactSchema,
   builtSchema,
+  decisionSchema,
   interviewSchema,
+  outgoingArtifactSchema,
+  outgoingSchema,
   peerDraftSchema,
   planArtifactSchema,
   planSchema,
@@ -22,8 +26,19 @@ import {
   taskSchema,
   understandingSchema,
 } from "../model/index.js";
-import { draftsLeft } from "../read/asks.js";
+import { ASK_LIST, draftsLeft, type AskKind } from "../read/asks.js";
 import {
+  AGREE_SHEET,
+  ANSWER_SHEET,
+  BUILT_SHEET,
+  GO_SHEET,
+  MERGE_SHEET,
+  OPEN_SHEET,
+  PLAN_SHEET,
+  POST_SHEET,
+  QUESTION_SHEET,
+  SEND_SHEET,
+  type SheetMap,
   ANSWER_FRAME,
   ANSWER_SECTIONS,
   BUILT_FRAME,
@@ -113,6 +128,29 @@ test("every field a pane's schema can hold has exactly one slot, or is dropped",
     ["a decision of the chief", keysOf(recordSchema), placed([], CHIEF_RECORD)],
   ];
   for (const [pane, schema, map] of maps) assert.deepEqual(map, [...schema].sort(), pane);
+});
+
+test("each kind of ask has a file, and one on the new sheet places every field of its record once", () => {
+  const decision = keysOf(decisionSchema);
+  const maps: Record<AskKind, [SheetMap | null, string[]]> = {
+    question: [QUESTION_SHEET, decision],
+    go: [GO_SHEET, decision],
+    answer: [ANSWER_SHEET, [...keysOf(interviewSchema).filter((key) => key !== "understanding"), ...keysOf(understandingSchema, "understanding.")]],
+    plan: [PLAN_SHEET, keysOf(planArtifactSchema, "", { body: planSchema })],
+    built: [BUILT_SHEET, keysOf(builtArtifactSchema, "", { body: builtSchema })],
+    agree: [AGREE_SHEET, keysOf(answerArtifactSchema, "", { body: answerSchema })],
+    open: [OPEN_SHEET, keysOf(pullsArtifactSchema)],
+    post: [POST_SHEET, keysOf(repliesArtifactSchema, "", { body: repliesArtifactSchema.shape.body })],
+    send: [SEND_SHEET, keysOf(outgoingArtifactSchema, "", { body: outgoingSchema })],
+    merge: [MERGE_SHEET, keysOf(pullSchema)],
+  };
+  for (const { kind } of ASK_LIST) {
+    const [map, schema] = maps[kind];
+    // A file with no sheet keeps today's card, and says so by its null.
+    const file = readFileSync(new URL(`../app/asks/${kind}.tsx`, import.meta.url), "utf8");
+    assert.equal(file.includes(`export const ${kind}: AskSheet | null = null;`), map === null, `app/asks/${kind}.tsx and its map in sections.ts disagree on whether it is on the sheet`);
+    if (map) assert.deepEqual(placed([], map), [...schema].sort(), kind);
+  }
 });
 
 test("a field another pane draws is a field that pane's map covers", () => {

@@ -86,6 +86,14 @@ export async function findPress(page, act) {
 // The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
 
+// The asks on the new sheet (app/asks), each on its pane: as it opens, then with
+// `pick` picked, armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
+// sheet adds its seed here.
+export const SHEETS = [
+  { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
+  { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
+];
+
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
 // then sending, as the show ends sent and its send (send, the read the press sends it by) never answers.
 export const SHOWING = [

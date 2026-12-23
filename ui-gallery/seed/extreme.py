@@ -2,7 +2,7 @@
 a Built with empty sections, a landing and a blocked one, sent replies, a closed task, a revised plan, opened pull requests, and answers
 with a long draft, agreed with no findings, and replied to with no done-when line, no unknown and no draft. Defines SEEDS: {name: {project, title, task, archive, files}}; files
 are written to the thread's storage folder."""
-from shapes import H, M, NOW, base, interview, step, thread
+from shapes import H, M, NOW, base, grounding, interview, step, thread
 
 LIGHT = {"level": "light", "why": "one repo that a revert undoes"}
 MEDIUM = {"level": "medium", "why": "it spans 2 repos"}
@@ -64,6 +64,30 @@ seeds["x-steps-40q"] = dict(project="shop", title="Rebuild loyalty", task=base(
                    "files": LOYALTY_FILES if i == 22 else []} for i, t in enumerate(loyalty)],
         "risk": {"reversible": True, "undo": "A revert removes the loyalty rebuild.", "reach": "Every customer with points.", "unverified": []},
         "notDoing": [], "renames": [], "stakes": {"approachOpen": False, "wideReach": False}, "doubts": []}}))
+
+# ── A question a revert does not undo, in plain words over its own, resting on facts and a source, with one more after it ──
+seeds["x-question-one-way"] = dict(project="shop", title="Clean up old accounts", task=base(
+    tier=LIGHT, intent="The shop keeps no account of a customer who left more than two years ago.",
+    interview=interview("Remove the accounts nobody uses", "The shop keeps no account of a customer who left more than two years ago.",
+                        ["No account older than two years is left."], asStated=True),
+    steps=[step("List the accounts nobody used for two years", check="The list names each one.", proof="The list names 214 accounts, each with its last visit."),
+           step("Remove them", state="doing", check="The list comes back empty.")],
+    decisions=[{"id": "d1", "plain": "What happens to the points of a customer whose account we remove?",
+                "question": "On `purge_accounts`, do we drop the `loyalty_ledger` rows (FK `ON DELETE CASCADE`) or reassign them to `account_id = 0` first?",
+                "options": [{"label": "The points go with the account", "effect": "A customer who comes back starts again from 0 points."},
+                            {"label": "Keep the points without a name", "effect": "The yearly totals stay right, and nobody can claim the points."}],
+                "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
+                "askedAt": NOW - 25 * M, "answeredAt": None, "command": None, "rests": ["points-left", "accounting", "ledger-code"]},
+               {"id": "d2", "question": "Do we write to these customers before we remove them?",
+                "options": [{"label": "Write to them", "effect": "Each gets one email, 30 days before."}, {"label": "Do not write", "effect": "The accounts go without a word."}],
+                "reversible": True, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
+                "askedAt": NOW - 24 * M, "answeredAt": None, "command": None, "rests": []}],
+    grounding=grounding(
+        sources=[("ledger-code", "file", "/code/shop/db/schema.sql", None, "Removing an account removes its points too."),
+                 ("points-query", "file", "/code/shop/reports/old-accounts.md", None, "214 accounts, 61 of them with points: 8,340 points in all.")],
+        consumers=[("accounting", "The accountant", "the yearly total of points", ["points-query"])],
+        facts=[("points-left", "61 of the 214 accounts still hold points.", ["points-query"])],
+        end=("The accountant", "Counts points of customers who left.", "Counts only customers of the last two years.", ["points-query"]))))
 
 # ── Long everything: title, keys, intent, steps, drifts, unmet lines ────
 long_intent = ("A customer who booked through the partner app and then changed their phone number can still find, "

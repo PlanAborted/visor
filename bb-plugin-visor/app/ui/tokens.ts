@@ -127,6 +127,27 @@ export const type = {
   figure: "font-mono text-[32px] leading-8 font-semibold tabular-nums",
 } as const;
 
+/**
+ * The sheet's own scale (ui/Sheet.tsx), a step over the pane's, as it is the one thing the user reads there: the quiet
+ * line, the question, a part's heading, the body, and what stands beside it.
+ */
+export const sheetType = {
+  quiet: "text-xs leading-4 max-md:text-[13px] max-md:leading-[18px]",
+  question: "text-[20px] leading-7 font-semibold tracking-[-0.012em] max-md:text-[22px]",
+  part: "text-sm leading-5 font-semibold max-md:text-base max-md:leading-[22px]",
+  body: "text-sm leading-5 max-md:text-[15px] max-md:leading-[22px]",
+  aside: "text-[13px] leading-[18px] max-md:text-sm max-md:leading-5",
+} as const;
+
+/**
+ * The sheet's two inks: bb's own, held dark enough in a light theme to read at 4.5:1 on the sheet's ground, as some
+ * themes' muted ink is not.
+ */
+export const sheetInk = {
+  1: "text-[oklch(from_var(--foreground)_min(l,0.4)_c_h)] dark:text-foreground",
+  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.45)_c_h)] dark:text-muted-foreground",
+} as const;
+
 /** Radius 4 for every box and control; full for a dot; 16 for a chat message's bubble, as chat apps round it. */
 export const radius = { box: "rounded", dot: "rounded-full", bubble: "rounded-2xl" } as const;
 
