@@ -1226,6 +1226,16 @@ test("a drop holds for every thread of a DM whose last post is the same one", as
     assert.match(await proposeIn(fake, "thr_a", { ...place, text: DM_DRAFT.text, adds }), /The user dropped a message for this post/);
 });
 
+test("a drop holds for the post a plain draft answered, though a newer post came in the DM's other thread", async (t) => {
+  const { harness: fake, tasks, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() } });
+  await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: null });
+  const task = tasks.thr_a as Task;
+  tasks.thr_a = { ...task, slack: task.slack.map((note) => (note.thread === "D1:2.0" ? { ...note, last: { ...note.last!, ts: "8.0" } } : note)) };
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  assert.match(await proposeIn(fake, "thr_a"), /The user dropped a message for this post/);
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: "2.0" }), /The message v2 is in/);
+});
+
 test("a drop leaves a colleague's post newer than the draft free to be answered", async (t) => {
   const { harness: fake, tasks, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() } });
   await proposeIn(fake, "thr_a");
