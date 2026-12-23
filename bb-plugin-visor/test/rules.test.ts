@@ -69,7 +69,7 @@ async function landedTask(t: TestContext, { automatic = false, unreadable = fals
       }
       if (method === "mergePull") return { merged: true };
       if (method === "pullFacts") return { facts: "{}" };
-      if (method === "pullStatus") return { url: "https://github.com/me/visor/pull/1", number: 1, state: onGitHub, checks: "passing", review: "approved", comments: [], blocked: false };
+      if (method === "pullStatus") return { url: "https://github.com/me/visor/pull/1", number: 1, state: onGitHub, checks: "passing", review: "approved", comments: [], blocked: false, head: "aaa111" };
       throw new Error(`no host method ${method} in this test`);
     },
   });
@@ -128,7 +128,7 @@ test("a task whose pull requests all merged closes by itself", async (t) => {
 
 test("a task whose last pull request merges by the pane's own press closes by itself", async (t) => {
   const { harness, archived } = await landedTask(t, { merged: true, onGitHub: "open" });
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "visor" });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "visor", head: "aaa111" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(archived, [TASK]);
 });

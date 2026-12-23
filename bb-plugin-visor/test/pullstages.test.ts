@@ -148,6 +148,12 @@ test("a pull request's card on the Land tab starts its state line with the stage
   assert.equal(pullCardLine(pull("shop", { checks: "failing" })).text, "Checks: checks fail");
   assert.equal(pullCardLine(pull("shop", { checks: "passing", review: "approved", blocked: true })).text, "Merge: a branch rule blocks the merge");
   assert.equal(pullCardLine(pull("shop", { state: "draft", checks: "running" })).text, "Checks: draft, waits on the checks");
+  const approved = { checks: "passing", review: "approved" };
+  const differs = { title: null, body: null, reviewers: ["bo"], refused: null };
+  assert.deepEqual(pullCardLine(pull("shop", approved)), { group: "needs-you", text: "Approved: ready for you to merge" });
+  assert.equal(pullCardLine(pull("shop", { ...approved, differs })).text, "Approved: ready for you to merge", "an approval needs no more reviewers");
+  assert.deepEqual(pullCardLine(pull("shop", { ...approved, differs: { ...differs, title: "Older" } })), { group: "needs-you", text: "Approved: settle its text below, then merge" });
+  assert.deepEqual(pullCardLine(pull("shop", { ...approved, state: "draft" })), { group: "resting", text: "Merge: draft, approved" });
   assert.equal(pullCardLine(pull("shop", { state: "merged" })).text, "Merged");
   assert.equal(pullCardLine(pull("shop", { state: "closed" })).text, "Closed");
 });

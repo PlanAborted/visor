@@ -28,7 +28,9 @@ async function tick(t: TestContext, ms: number): Promise<void> {
   t.mock.timers.tick(ms);
   for (let turn = 0; turn < 50; turn++) await new Promise<void>((resolve) => setImmediate(resolve));
 }
-const PULL = { repo: "shop", url: "https://github.com/me/shop/pull/1", state: "open", checks: "passing", review: "waiting" };
+const PULL = { repo: "shop", url: "https://github.com/me/shop/pull/1", state: "open", checks: "passing", review: "waiting", head: "aaa111" };
+/** The pull request as a task's record holds it, with these fields. */
+const pullOf = (fields: Partial<Pull>): Pull => taskSchema.parse({ title: "Rename the price", opened: [{ ...PULL, ...fields }] }).opened[0]!;
 const REPLIES = [
   { thread: "t1", where: "a.ts:1", comment: "Rename it", reply: "Renamed it.", change: "The name changed." },
   { thread: "t2", where: "b.ts:2", comment: "Why this way?", reply: "Do you want the other way?", asks: true },
@@ -753,19 +755,29 @@ test("the pulls schedule leaves a task with no open pull request unread", async 
 
 test("a pull request GitHub would refuse gets one refusal, the same in the pane's rule and in pull_merge, and no merge call", async (t) => {
   for (const status of [{ blocked: true }, { conflict: true }] as Partial<Pull>[]) {
-    const pull = { ...PULL, review: "approved", ...status } as Pull;
+    const pull = pullOf({ review: "approved", ...status });
     const refusal = mergeRefusal(pull);
     assert.ok(refusal, JSON.stringify(status));
     const { harness, called } = await pluginWith(t, { opened: [pull] }, { review: "approved", ...status });
-    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop" }), { message: refusal });
+    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head }), { message: refusal });
     assert.deepEqual(called("mergePull"), [], JSON.stringify(status));
     await harness.dispose();
   }
 });
 
+test("a Merge press merges the commit its card showed, and refuses one GitHub's head moved past", async (t) => {
+  const { harness, called, taskNow } = await pluginWith(t, { opened: [{ ...PULL, review: "approved" }] }, { review: "approved", head: "bbb2222ccc" });
+  for (const head of [PULL.head, null]) {
+    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head }), /now at commit bbb2222, not the one you saw/);
+  }
+  assert.deepEqual(called("mergePull"), []);
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: (await taskNow()).opened[0]?.head });
+  assert.deepEqual(called("mergePull").map(({ input }) => [input.url, input.head]), [[PULL.url, "bbb2222ccc"]]);
+});
+
 test("a Merge press keeps the commit the merge put on the base, which the task's diff shows", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { opened: [PULL] }, { review: "approved" });
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop" });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head });
   assert.deepEqual(called("pullMergeCommit").map((call) => call.input.url), [PULL.url]);
   assert.deepEqual((await taskNow()).opened.map((pull) => [pull.state, pull.mergeCommit]), [["merged", "merge1"]]);
 });
@@ -773,7 +785,7 @@ test("a Merge press keeps the commit the merge put on the base, which the task's
 test("a Merge press goes into the decision record, by the user, with its time and the task's keys", async (t) => {
   const { harness, called } = await pluginWith(t, { keys: ["SHOP-1"], opened: [PULL] }, { review: "approved" });
   const before = Date.now();
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop" });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head });
   assert.equal(called("mergePull").length, 1);
   const records = JSON.parse((await harness.runCli(["records"])).stdout) as { kind: string; choice: string; by: string; at: number; keys: string[]; threadId: string }[];
   const merged = records.filter((each) => each.choice === "Merged");
@@ -791,7 +803,7 @@ test("a merge whose pull request read fails or finds nothing refuses, and a push
     [null, /GitHub shows no shop pull request for the branch/],
   ] as const) {
     const merge = await pluginWith(t, { opened: [mergeable] }, status);
-    await assert.rejects(merge.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop" }), refusal);
+    await assert.rejects(merge.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head }), refusal);
     assert.equal(merge.called("mergePull").length, 0, String(status));
     await merge.harness.dispose();
     const push = await pluginWith(t, { opened: [pushable] }, status);
@@ -802,12 +814,13 @@ test("a merge whose pull request read fails or finds nothing refuses, and a push
 });
 
 test("the merge rule names the first reason a pull cannot merge, in order, and lets a clear one through", () => {
-  const clear = { ...PULL, review: "approved" } as Pull;
+  const clear = pullOf({ review: "approved" });
   const push = { from: "a", to: "b", forced: false };
   const cases: [Partial<Pull>, RegExp | null][] = [
     [{}, null],
     [{ push, checks: "failing", conflict: true }, /^The plugin pushes the worktree's commits first/],
     [{ differs: { title: "Older", body: null, reviewers: [], refused: null }, push }, /^It differs from its draft/],
+    [{ differs: { title: null, body: null, reviewers: ["bo"], refused: "No such user." } }, null],
     [{ checks: "failing", review: "changes" }, /^Its checks are failing/],
     [{ checks: "running" }, /^Its checks are running/],
     [{ review: "changes", conflict: true }, /^A reviewer asked for changes/],
@@ -815,7 +828,7 @@ test("the merge rule names the first reason a pull cannot merge, in order, and l
     [{ blocked: true }, /^GitHub blocks this merge/],
   ];
   for (const [change, refusal] of cases) {
-    const said = mergeRefusal({ ...clear, ...change } as Pull);
+    const said = mergeRefusal({ ...clear, ...change });
     if (refusal) assert.match(said ?? "", refusal, JSON.stringify(change));
     else assert.equal(said, null);
   }

@@ -5,6 +5,7 @@
 // queue.ts, and the sidebar's groups in sidebar.ts.
 import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
+import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
 import { planCovers } from "./tier.js";
@@ -828,10 +829,13 @@ export function pullStateOf(pull: Pull): { group: MoveGroup; text: string } {
   return { group, text: upperFirst([...draft, ...facts].join(", ")) };
 }
 
-/** A pull request's state as its card on the Land tab says it: an open one's line starts with the landing stage it is in. */
+/** A pull request's state as its card on the Land tab says it: one that waits on the user's merge says so, another open one's line starts with the landing stage it is in. */
 export function pullCardLine(pull: Pull): { group: MoveGroup; text: string } {
   const said = pullStateOf(pull);
   if (!isLive(pull)) return said;
+  if (said.group === "resting" && awaitsMerge(pull)) {
+    return { group: "needs-you", text: textDiffers(pull) ? "Approved: settle its text below, then merge" : "Approved: ready for you to merge" };
+  }
   const stage = PULL_STAGES.find((each) => each.stage === stageOfPull(pull))!.label;
   return { ...said, text: `${stage}: ${lowerFirst(said.text)}` };
 }

@@ -115,7 +115,8 @@ export const rpcContract = defineRpcContract({
   /** Whether the Slack link runs on this laptop, so Messages shows. */
   slack_on: { input: z.object({}), output: z.boolean() },
   pulls_refresh: { input: z.object({ threadId: z.string() }), output: taskSchema },
-  pull_merge: { input: z.object({ threadId: z.string(), repo: z.string() }), output: taskSchema },
+  /** The user's Merge press. head: the commit the card showed them, null when it knew none; the merge is refused when GitHub's head is another. */
+  pull_merge: { input: z.object({ threadId: z.string(), repo: z.string(), head: z.string().nullable() }), output: taskSchema },
   /** The user's press on how a pull request differs from its draft: keep it as GitHub holds it, or write the draft on it. */
   pull_update: { input: z.object({ threadId: z.string(), repo: z.string(), keep: z.boolean() }), output: taskSchema },
   /**

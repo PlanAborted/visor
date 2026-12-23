@@ -464,7 +464,7 @@ export const PULLS_SECTIONS: readonly SectionRow<PullsSection, Task>[] = [
  * One opened pull request is one row: its state, checks, review, comments, conflict and block, the wait its failed
  * checks hold, its link, how it differs from its draft with Update and Keep, and Merge. The base, a change request, which run failed
  * and what the worktree holds to push only move the task (the plugin pushes it once the session rests); the merge commit is what
- * the task's diff shows once it merged; the head only tells a new push while the checks are followed.
+ * the task's diff shows once it merged; the head shows in the Merge press, which merges that commit alone.
  */
 export const PULL_ROW: FrameMap = {
   slots: { row: ["repo", "url", "state", "checks", "review", "comments", "conflict", "blocked", "outside", "readAt"], differs: ["differs"] },

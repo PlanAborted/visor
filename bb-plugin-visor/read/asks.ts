@@ -5,7 +5,7 @@
 import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
 import { heldBy, isHeld, questionHoldRefusal } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
-import { mergeRefusal } from "./merge.js";
+import { awaitsMerge } from "./merge.js";
 
 export type AskKind = "question" | "go" | "answer" | "plan" | "built" | "agree" | "open" | "post" | "send" | "merge";
 
@@ -80,11 +80,11 @@ export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.fil
 /** How many of a pull request's unresolved review conversations wait on the user's word: someone else spoke last. */
 export const commentsOnYou = (pull: Pick<Pull, "comments">): number => pull.comments.filter((thread) => thread.waitsOn === WaitsOn.user).length;
 
-/** A pull request the On you asks the user to merge: approved and allowed by mergeRefusal, with nothing failing, commented, conflicting, asked to change or left for the plugin to push on any of the task's. */
+/** A pull request the On you asks the user to merge: one that awaitsMerge, with nothing failing, commented, conflicting, asked to change or left for the plugin to push on any of the task's. */
 export function mergeable(task: Task): Pull | null {
   const live = livePulls(task);
   if (live.some((pull) => pull.checks === "failing" || commentsOnYou(pull) > 0 || pull.conflict || pull.changesAsked || pull.push)) return null;
-  return live.find((pull) => pull.review === "approved" && !mergeRefusal(pull)) ?? null;
+  return live.find(awaitsMerge) ?? null;
 }
 
 /** The interview's moves on the user: its question, and the intent written back for their yes. */

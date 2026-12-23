@@ -145,19 +145,22 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       return afterMerge(threadId, await readNow(threadId)).catch(() => requireTask(threadId));
     },
 
-    pull_merge: async ({ threadId, repo: name }: RpcInput<"pull_merge">) => {
+    pull_merge: async ({ threadId, repo: name, head }: RpcInput<"pull_merge">) => {
       const task = await refreshPulls(threadId, await requireTask(threadId), name);
       const pull = task.opened.find((each) => each.repo === name);
       if (!pull) throw new Error(`${name} has no pull request`);
       if (pull.state !== "open") throw new Error(`The ${name} pull request is ${pull.state}`);
       const refusal = mergeRefusal(pull);
       if (refusal) throw new Error(refusal);
+      if (!pull.head) throw new Error(`GitHub names no head commit for the ${name} pull request, so nothing was merged`);
+      if (pull.head !== head) throw new Error(`The ${name} pull request is now at commit ${shortCommit(pull.head)}, not the one you saw: read it, then press Merge again`);
+      const { url, head: seen } = pull;
       const { hostId, repos } = await reposOf(threadId, task);
       const repo = repos.find((each) => each.name === name);
       if (!repo) throw new Error(`${name} is not a repo of this task`);
       await outward("mergePull", threadId, async () => host.call(
         "mergePull",
-        { path: repo.path, login: await loginFor(repo.path), gh: await ghFor(repo.path) },
+        { path: repo.path, url, head: seen, login: await loginFor(repo.path), gh: await ghFor(repo.path) },
         { hostId, timeoutMs: GH_WRITE_MS },
       ));
       // The merge commit is what the task's diff shows once merged; a failed read leaves it to the fill at the next load.
