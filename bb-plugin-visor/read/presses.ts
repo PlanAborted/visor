@@ -10,7 +10,8 @@ export const GO_LABEL = "Go";
 /** The second press's line of an answer a revert does not undo, naming the option it commits to. */
 export const answerConfirm = (label: string) => `Press Confirm to answer: ${label}.`;
 
-export const answerInput = (threadId: string, decision: Pick<Decision, "id">, choice: number, note: string | null) => ({ threadId, id: decision.id, choice, note });
+/** The answer a press sends: the option picked with the note, or no option and the user's own words. */
+export const answerInput = (threadId: string, decision: Pick<Decision, "id">, choice: number | null, note: string | null) => ({ threadId, id: decision.id, choice, note });
 
 /** The done-when lines the report says are not met. */
 export const unmetOf = (artifact: BuiltArtifact) => artifact.body.doneWhen.filter((answer) => !answer.met).length;

@@ -581,8 +581,9 @@ export const QUESTION_SHEET: SheetMap | null = {
     quiet: ["askedAt", "reversible"],
     // The plain words are the question when the session gave them; its own words then stand under the proof.
     question: ["plain", "question:asked"],
+    why: ["whyNow"],
     unchecked: ["rests:none or gone"],
-    choice: ["options"],
+    choice: ["options", "reason"],
     proof: ["rests:found", "question:exact"],
     presses: ["choice", "note"],
   },
@@ -596,6 +597,7 @@ export const QUESTION_SHEET: SheetMap | null = {
     "why",
     // A Go's own.
     "command",
+    "go",
     "text",
     "terminal",
     "goEnd",
@@ -606,8 +608,40 @@ export const QUESTION_SHEET: SheetMap | null = {
   ],
 };
 
-/** A Go: null until app/asks/go.tsx draws it on the sheet. */
-export const GO_SHEET: SheetMap | null = null;
+/** A Go: a decision whose command the press runs. */
+export const GO_SHEET: SheetMap | null = {
+  slots: {
+    quiet: ["askedAt", "go:wayBack"],
+    question: ["question"],
+    why: ["whyNow"],
+    unchecked: ["go:none"],
+    proof: ["text", "command", "go:does", "go:checks"],
+    follows: ["go:takes"],
+    // The target is ticked in the bar, over the two presses, which stand for Go and No.
+    presses: ["go:target", "options", "choice", "note"],
+  },
+  dropped: [
+    "id",
+    "status",
+    // Known only once it is answered or withdrawn, and the sheet shows one that waits.
+    "answeredBy",
+    "answeredAt",
+    "quote",
+    "why",
+    "terminal",
+    "goEnd",
+    // Always false on a Go: whether a way back exists is go's own.
+    "reversible",
+    // A question's own.
+    "plain",
+    "reason",
+    "rests",
+    // The plugin's.
+    "phase",
+    "precedent",
+    "toChange",
+  ],
+};
 
 /** The interview's question, and the intent written back: null until app/asks/answer.tsx draws it on the sheet. */
 export const ANSWER_SHEET: SheetMap | null = null;

@@ -179,7 +179,7 @@ the panes use these words and define none of them again. Each term serves one li
   only for an *asked act*, an open or an update of a pull request. One push needs no press: the plugin pushes a
   resting session's commits to its task's own open pull request, with a lease on GitHub's head.
 - **Go card**: your Go for one command a guard keeps for you (a real system, a `bb visor` write, a
-  move of the dotfiles' master) that your words did not fix, or that keeps its card whatever they say. You pick Go, and your Answer runs it in the task's bb terminal.
+  move of the dotfiles' master) that your words did not fix, or that keeps its card whatever they say. You tick where it runs, and your press runs it in the task's bb terminal.
 - **Slack conversation**: a DM, a group DM or a channel, kept whole as one record, one row on the
   Messages page, with where each of its top-level posts went: a task, the chief, or no task.
 - **Slack thread**: a top-level post of a *Slack conversation* with its replies, read whole, each

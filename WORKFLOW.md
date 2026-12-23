@@ -778,7 +778,7 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 | Merge a pull request at the commit its card showed you; tickets move to MERGED and get the QA plan | You press Merge | 2 (`read/asks.ts#ASK_LIST`; `domains/pulls/live.ts#pull_merge`; `domains/tickets/index.ts#afterMerge`) |
 | Land on main, which the project's land command may push | Accept and land, or the chief's Accept with Automatic On | 2 (`read/asks.ts#acceptConfirm`) |
 | Submit a peer review | You press Comment or Approve on the Reviews page | 2 (`app/ReviewsPage.tsx`) |
-| Run a command a guard keeps for you | You pick Go on its card, then press Answer | 2 after the pick (`read/asks.ts#ASK_LIST`) |
+| Run a command a guard keeps for you | You tick where it runs on its card, then press Run it | 2, the tick first (`read/asks.ts#ASK_LIST`) |
 
 Words a session drafts in your name (a Slack message, pull request replies, a Go's posted words, a peer review)
 wait until the draft-copy skill ran after the last such draft, as the thread's timeline shows (`kernel/voice.ts#unvoiced`).

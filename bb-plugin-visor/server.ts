@@ -141,10 +141,11 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const { refreshTickets, moveTickets, afterMerge, statusesToMoveTo } = tickets;
   // The questions put to the user, their answers, a Go's command, and the decision record (domains/decisions/).
-  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host) });
+  const onHost = onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook);
+  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host), ...onHost });
   const { records, remember } = decisions;
   // An act the user's typed words asked for, run with no press and read back (domains/acts/).
-  const acts = createActs(bb, { outward, readTask, ...onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook) });
+  const acts = createActs(bb, { outward, readTask, ...onHost });
   // The interview that finds a task's intent, and the user's answers and yes in the Intent tab (domains/intent/).
   const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, remember, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
   // A task's plan and the tier it gives the task (domains/plan/).

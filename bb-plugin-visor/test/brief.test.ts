@@ -3,15 +3,15 @@
 // bb is the SDK's fake host.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { interviewSchema, type Brief } from "../model/index.js";
+import { interviewSchema, type Brief, type Task } from "../model/index.js";
 import { briefOpensOf } from "../read/brief.js";
 import plugin from "../server.js";
-import { BRIEF, call, GROUNDING, refusal, workHost } from "./support/host.js";
+import { GO, REASONS, BRIEF, call, GROUNDING, refusal, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
 const ASK = "Add an export of the time entries";
-const QUESTION = { plain: "Which kind of file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A spreadsheet opens it." }, { label: "JSON", effect: "A script reads it." }], rests: ["today"] };
+const QUESTION = { ...REASONS, plain: "Which kind of file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A spreadsheet opens it." }, { label: "JSON", effect: "A script reads it." }], rests: ["today"] };
 const USER_BRANCH = { id: "format", title: "The format", plain: "Which kind of file do you want?", question: "Which format does the export use?", why: "It decides who can open it.", changes: [{ answer: "CSV", effect: "A shop owner opens it in a spreadsheet." }, { answer: "PDF", effect: "A shop owner prints it, and cannot sort it." }], take: "CSV, which a spreadsheet opens.", rests: ["today"] };
 const SESSION_BRANCH = { ...USER_BRANCH, id: "today", whose: "session" };
 
@@ -52,7 +52,7 @@ test("the brief comes first: visor_ask and every visor_intent, an ask taken as s
   // Every pane of the task draws the brief, so even an ask taken as stated, or a fact of the session's, waits for it.
   assert.match(await refusal(harness, "visor_intent", { ask: ASK, asStated: true }, on), /Write the task's brief with visor_brief first/);
   assert.match(await refusal(harness, "visor_intent", { ask: ASK, branches: [SESSION_BRANCH] }, on), /Write the task's brief with visor_brief first/);
-  assert.match(await refusal(harness, "visor_go", { command: "true", folder: process.cwd(), why: "Run the check once." }, on), /Write the task's brief with visor_brief first/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: "true", folder: process.cwd(), why: "Run the check once." }, on), /Write the task's brief with visor_brief first/);
   await call(harness, "visor_ground", GROUNDING, on);
   await call(harness, "visor_brief", BRIEF, on);
   await call(harness, "visor_intent", { ask: ASK, branches: [SESSION_BRANCH, USER_BRANCH] }, on);
@@ -101,6 +101,11 @@ test("a question of the user's says itself in plain words and what each answer c
   await call(harness, "visor_brief", BRIEF, on);
   const { plain: _plain, ...technical } = QUESTION;
   await assert.rejects(harness.callAgentTool("visor_ask", technical, on), /plain: Invalid input/);
+  // The recommended option says why it is recommended, and the question why it comes now.
+  for (const field of ["reason", "whyNow"] as const) {
+    const { [field]: _left, ...without } = QUESTION;
+    await assert.rejects(harness.callAgentTool("visor_ask", without, on), new RegExp(`${field}: Invalid input`));
+  }
   const { changes: _changes, ...unchanged } = USER_BRANCH;
   await assert.rejects(harness.callAgentTool("visor_intent", { ask: ASK, branches: [unchanged] }, on), /gives plain .* and changes/);
   // changes compares the answers: one row, or a sentence, compares nothing.
@@ -114,6 +119,8 @@ test("a question of the user's says itself in plain words and what each answer c
   const format = shown.interview.branches.find((each) => each.id === "format");
   assert.deepEqual([format?.plain, format?.changes], [USER_BRANCH.plain, USER_BRANCH.changes.map((row) => ({ ...row, rests: [], isTake: false }))]);
   assert.equal(shown.openDecisions[0]?.plain, QUESTION.plain);
+  const kept = ((await harness.callRpc("task_get", on)) as Task).decisions[0];
+  assert.deepEqual([kept?.whyNow, kept?.reason], [QUESTION.whyNow, QUESTION.reason]);
 });
 
 test("the brief opens until the intent is settled, and folds once it is agreed or taken as stated", () => {

@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import entry from "../host.js";
 import plugin from "../server.js";
 import { pictureOf, restsOf, unknownIn } from "../read/grounding.js";
-import { askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
+import { REASONS, askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const shared = mkdtempSync(join(tmpdir(), "grounding-"));
@@ -149,7 +149,7 @@ test("a ticket source the tracker cannot read, and a task ticket it cannot read,
   assert.match(await refusal(harness, "visor_ground", GROUNDING, { threadId: "thr_other" }), /cannot read SHOP-9/);
 });
 
-const QUESTION = { plain: "Which cakes show a photo?", question: "Does each cake in the list show a photo?", options: [{ label: "Each cake", effect: "The list is longer." }, { label: "Only the top three", effect: "The rest show a name." }] };
+const QUESTION = { ...REASONS, plain: "Who writes the name on a cake?", question: "Does the baker or the counter write the name on a cake?", options: [{ label: "The baker", effect: "The name is there at pickup." }, { label: "The counter", effect: "The customer can still change it at pickup." }] };
 const USER_BRANCH = { id: "who", title: "Who writes the name", plain: QUESTION.plain, question: QUESTION.question, why: "It decides when the name must be known.", changes: [{ answer: "The baker", effect: "A customer gives the name with the order." }, { answer: "The counter", effect: "A customer gives the name at pickup." }], take: "The baker." };
 
 test("on a grounded task, a question of the user's names the facts it rests on, each one the grounding holds", async (t) => {

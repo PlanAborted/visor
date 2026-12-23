@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
 import plugin from "../server.js";
-import { BRIEF, DRAWN, GROUNDING, call as answered, refusal, workHost } from "./support/host.js";
+import { REASONS, BRIEF, DRAWN, GROUNDING, call as answered, refusal, workHost } from "./support/host.js";
 import { tempDir } from "./support/repo.js";
 import { CHIEF_FIRST_PROMPT } from "../kernel/said.js";
 
@@ -474,7 +474,7 @@ test("a reset keeps a hold and an open question as they were, and sends the sess
 
   const asking = await buildHost(t);
   await asking.planned();
-  await asking.setUp("visor_ask", { plain: "Which kind of file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A spreadsheet opens it." }, { label: "JSON", effect: "A script reads it." }], rests: ["today"] });
+  await asking.setUp("visor_ask", { ...REASONS, plain: "Which kind of file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A spreadsheet opens it." }, { label: "JSON", effect: "A script reads it." }], rests: ["today"] });
   await asking.idle();
   assert.equal(asking.state.cleared, 1);
   const shown = JSON.parse(await asking.call("visor_show", {}));

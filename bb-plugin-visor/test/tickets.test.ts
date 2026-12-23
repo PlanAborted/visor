@@ -10,7 +10,7 @@ import type { FakePluginHarness } from "@get-bb/plugin-sdk/testing";
 import { PARENT, taskSchema, type Ticket } from "../model/index.js";
 import { ticketUrlOf, titleKeysOf } from "../read/tickets.js";
 import plugin from "../server.js";
-import { BRIEF, DRAWN, GROUNDING, askNaming, call, listedOpen, refusal, workHost } from "./support/host.js";
+import { GO, BRIEF, DRAWN, GROUNDING, askNaming, call, listedOpen, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 import { RETRY_MS } from "../kernel/index.js";
 import { tempDir } from "./support/repo.js";
@@ -761,7 +761,7 @@ test("a card Trello refuses at visor_begin reaches the session and the chief, an
   assert.deepEqual((await showTask(harness, "cs")).keys, []);
   await call(harness, "visor_ground", GROUNDING, { threadId: "cs" });
   await call(harness, "visor_brief", BRIEF, { threadId: "cs" });
-  await call(harness, "visor_go", { command: "bb visor card cs", folder: process.cwd(), why: "Create this task's Trello card." }, { threadId: "cs" });
+  await call(harness, "visor_go", { ...GO, command: "bb visor card cs", folder: process.cwd(), why: "Create this task's Trello card." }, { threadId: "cs" });
   assert.equal((await cardGoes(harness, "cs"))[0]?.status, "waiting");
   rmSync(down);
   const done = await harness.runCli(["card", "cs"]);

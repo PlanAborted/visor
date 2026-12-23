@@ -11,7 +11,7 @@ import { DRIFTS_KEY, workflowOf, type StepRow } from "../read/workflow.js";
 import { withdrawLater } from "../read/withdraw.js";
 import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
-import { BRIEF, call, DRAWN, refusal, workHost } from "./support/host.js";
+import { REASONS, BRIEF, call, DRAWN, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const TASK = "thr_task";
@@ -237,7 +237,7 @@ test("a rest from before the answer keeps the hold", async (t) => {
 });
 
 test("a question asked beside what was handed over tells the session that it is held", async (t) => {
-  const asked = { plain: "Does the export hold both fixes?", question: "Do both fixes ship?", options: OPTIONS };
+  const asked = { ...REASONS, plain: "Does the export hold both fixes?", question: "Do both fixes ship?", options: OPTIONS };
   const said = async (parts: object) => {
     const on = await pluginOn(t, "main", { ...parts, brief: { ...BRIEF, version: 1, at: 1 } });
     return call(on.harness, "visor_ask", asked, { threadId: TASK });

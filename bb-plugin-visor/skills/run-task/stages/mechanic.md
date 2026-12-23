@@ -11,9 +11,10 @@ on a mechanic task.
    and fix, runs at once with `visor_act`: their words as `quote`, a read for a value they name by meaning (the
    account for "me", the sprint id for "the current sprint"), and a read-back. Any other such act, and one
    `visor_act` refuses (a one-way act, a value you worked out), is a `visor_go` card: the exact command, and the
-   exact words in `text` when it posts any, read with `--body-file "$GO_TEXT"`.
+   exact words in `text` when it posts any, read with `--body-file "$GO_TEXT"`. Its `target` names where the act
+   lands, with a read the plugin runs itself that prints it (the ticket's own view prints its key).
    A value the act writes that the ask leaves to you (an estimate) is worked out from what you read
-   and shown in the card's command, with why in `why`: the press is the user's word on it.
+   and shown in the card's command, with why in `whyNow`: the press is the user's word on it.
    A choice only the user can make (which target, a value no reading settles) is a `visor_ask` card.
    Ask every card the ask needs, then end your turn with one line. Each press or answer comes back
    as the visor plugin's notice, Answered in the Build tab; once a Go's command ends, the plugin tells you its exit code.

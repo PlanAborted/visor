@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import plugin from "../server.js";
 import { proposesAsking } from "../read/tried.js";
-import { BRIEF, call, GROUNDING, refusal, workHost } from "./support/host.js";
+import { REASONS, BRIEF, call, GROUNDING, refusal, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 const ASK = "Bill each renewal to the store that sold it";
@@ -22,7 +22,7 @@ const ASKS_PARTNER = {
   rests: ["today"],
 };
 const TRIED = [{ did: "Read the partner's API reference, the renewal receipt object", found: "A receipt names no store" }];
-const QUESTION = { plain: "Do we ask the PO?", question: "Do we confirm with the PO which store a renewal bills to?", options: [{ label: "Yes", effect: "The PO asks the partner." }, { label: "No", effect: "The report keeps the first store." }], rests: ["today"] };
+const QUESTION = { ...REASONS, plain: "Do we ask the PO?", question: "Do we confirm with the PO which store a renewal bills to?", options: [{ label: "Yes", effect: "The PO asks the partner." }, { label: "No", effect: "The report keeps the first store." }], rests: ["today"] };
 
 async function host(t: TestContext) {
   const { bb, harness } = workHost(t, {
@@ -65,7 +65,7 @@ test("a card that proposes asking a person is refused with nothing tried, and on
   const harness = await host(t);
   assert.match(await refusal(harness, "visor_ask", QUESTION, on), /The question asks a person/);
   await call(harness, "visor_ask", { ...QUESTION, tried: TRIED, whyNot: "The receipts and the API reference name no store." }, on);
-  await call(harness, "visor_ask", { plain: "Which file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A sheet opens it." }, { label: "PDF", effect: "It prints." }], rests: ["today"] }, on);
+  await call(harness, "visor_ask", { ...REASONS, plain: "Which file do you want?", question: "Which format does the export use?", options: [{ label: "CSV", effect: "A sheet opens it." }, { label: "PDF", effect: "It prints." }], rests: ["today"] }, on);
 });
 
 test("asking a person is read from a verb of asking near who is asked, not from a person named alone", () => {

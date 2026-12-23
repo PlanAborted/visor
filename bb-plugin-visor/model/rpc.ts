@@ -44,7 +44,8 @@ export const rpcContract = defineRpcContract({
     input: z.object({
       threadId: z.string(),
       id: z.string(),
-      choice: z.number().int().min(0),
+      /** The option picked, or null for an answer in the user's own words, which note then holds. */
+      choice: z.number().int().min(0).nullable(),
       note: z.string().trim().nullable(),
       showId: decideInput.shape.showId,
     }),
