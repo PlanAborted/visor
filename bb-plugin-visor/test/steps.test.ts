@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { Task } from "../model/index.js";
 import { CHIEF_FIRST_PROMPT, NOTICE_LABEL } from "../kernel/said.js";
 import plugin from "../server.js";
-import { BRIEF, DRAWN, GROUNDING, call, workHost } from "./support/host.js";
+import { BRIEF, DRAWN, GROUNDING, REASONS, call, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 const CHIEF = "thr_chief";
@@ -122,7 +122,7 @@ test("what the plugin sends as if typed is not the user's words: a notice, and a
   await call(
     harness,
     "visor_ask",
-    { plain: "Did you upload the Dutch prices?", question: "Is the Dutch price list uploaded on your side?", options: [{ label: "Yes", effect: "The step is done." }, { label: "No", effect: "The step waits." }], rests: ["today"] },
+    { ...REASONS, plain: "Did you upload the Dutch prices?", question: "Is the Dutch price list uploaded on your side?", options: [{ label: "Yes", effect: "The step is done." }, { label: "No", effect: "The step waits." }], rests: ["today"] },
     { threadId: TASK },
   );
   const question = (await taskNow()).decisions[0];
@@ -142,7 +142,7 @@ test("a card answer reaches the session as the plugin's notice, and the user's n
   await call(
     harness,
     "visor_ask",
-    { plain: "Did you upload the Belgian prices?", question: "Is the Belgian price list uploaded on your side?", options: [{ label: "Yes", effect: "The step is done." }, { label: "No", effect: "The step waits." }], rests: ["today"] },
+    { ...REASONS, plain: "Did you upload the Belgian prices?", question: "Is the Belgian price list uploaded on your side?", options: [{ label: "Yes", effect: "The step is done." }, { label: "No", effect: "The step waits." }], rests: ["today"] },
     { threadId: TASK },
   );
   const question = (await taskNow()).decisions[0];
