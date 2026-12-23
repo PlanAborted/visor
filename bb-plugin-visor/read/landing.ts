@@ -96,6 +96,31 @@ export interface StageRow {
   lines: string[];
 }
 
+/** Which try a blocked landing is on; nothing when the user sent the stop to Claude, as the count then starts again. */
+const tryOfThree = (land: Land) => (land.tries > 0 ? ` (try ${land.tries} of ${LAND_TRIES})` : "");
+
+/** How the last line of a stop's detail names the file that holds all its command printed. */
+const LOG_LINE = "Full output: ";
+/** A stop as a landing keeps it in its detail: its cause on the first line, what the command printed last, and its log file. */
+export interface Stop {
+  cause: string;
+  printed: string;
+  log: string | null;
+}
+export const stopDetail = ({ cause, printed, log }: Stop): string => [cause, printed, log ? `${LOG_LINE}${log}` : ""].filter(Boolean).join("\n");
+export function stopOf(detail: string): Stop {
+  const [cause = "", ...rest] = detail.split("\n");
+  const last = rest.at(-1);
+  const log = last?.startsWith(LOG_LINE) ? last.slice(LOG_LINE.length) : null;
+  return { cause, printed: (log === null ? rest : rest.slice(0, -1)).join("\n"), log };
+}
+
+/**
+ * Whether a stop is Claude's to fix: the plugin gave it every try, and hands the user at once a stop that only they can
+ * fix (their main checkout, a setting).
+ */
+export const claudeCanFix = (land: Land): boolean => land.tries >= LAND_TRIES;
+
 /**
  * What the Evaluate tab says of a landing that landed or stopped: what landed, or why it stopped, with what its command
  * printed last. A hold's stop is on purpose, and costs no try.
@@ -104,14 +129,14 @@ export function landText(land: Land, onto = "main"): string {
   if (land.state === "landed") return `Landed on ${onto}: ${land.commits.map((each) => `${each.repo} ${shortCommit(each.commit)}`).join(", ")}`;
   const held = `${HELD_DETAIL}: `;
   if (land.detail?.startsWith(held)) return `Stopped on purpose: ${land.detail.slice(held.length)}. It lands again once the hold ends.`;
-  if (land.state === "blocked") return `Claude fixes what stopped the landing (try ${land.tries} of ${LAND_TRIES}): ${land.detail ?? ""}`;
+  if (land.state === "blocked") return `Claude fixes what stopped the landing${tryOfThree(land)}: ${land.detail ?? ""}`;
   return `It stopped after ${land.tries} ${land.tries === 1 ? "try" : "tries"}: ${land.detail ?? ""}`;
 }
 
 /**
  * What a landing on main does now, as the Land view leads with it: wait, Claude's rest or Claude's fix, which draw
  * Claude's thread under it; stage, a landing stage at work with its start, its command and the last lines it printed;
- * held, stopped and landed, which say why or what. Stopped carries the press to land again.
+ * held, stopped and landed, which say why or what. Stopped carries both ways out.
  */
 export type LandNowKind = "wait" | "stage" | "fix" | "held" | "stopped" | "landed";
 export interface LandNow {
@@ -132,7 +157,7 @@ export function landNowOf(task: Landing): LandNow | null {
   const held = `${HELD_DETAIL}: `;
   if (land?.detail?.startsWith(held)) return { ...said, kind: "held", title: "Now: stopped on purpose", text: `${land.detail.slice(held.length)}. It lands again once the hold ends.` };
   if (land?.state === "stopped") return { ...said, kind: "stopped", title: `Now: it stopped after ${land.tries} ${land.tries === 1 ? "try" : "tries"}`, text: land.detail };
-  if (land?.state === "blocked") return { ...said, kind: "fix", title: `Now: Claude fixes what stopped the landing (try ${land.tries} of ${LAND_TRIES})`, text: land.detail };
+  if (land?.state === "blocked") return { ...said, kind: "fix", title: `Now: Claude fixes what stopped the landing${tryOfThree(land)}`, text: land.detail };
   const now = landingNow(task);
   if (!now) return null;
   // A stage a land command named keeps its own words: "CI" stays "CI".

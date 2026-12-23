@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
-import { landNowOf } from "../read/landing.js";
+import { landNowOf, stopDetail, stopOf } from "../read/landing.js";
 
 const built = { kind: "built", version: 1, status: "approved", body: { outcome: "The api lists prices.", visible: false } };
 const onMain = (land: Record<string, unknown> | null, stages: string[]) =>
@@ -65,4 +65,14 @@ test("a task reopened after its report, or after it landed, has no landing to sh
 test("a stage a land command named keeps its own words, and one try reads as one", () => {
   assert.equal(landNowOf(onMain({ state: "landing", stages: ["turn", "land:CI"] }, ["rest", "turn", "land:CI"]))?.title, "Now: CI");
   assert.equal(landNowOf(onMain({ state: "stopped", tries: 1, detail: "main is dirty" }, ["rest", "turn", "rebase"]))?.title, "Now: it stopped after 1 try");
+});
+
+test("a stop the user sent to Claude names no try, as the count starts again", () => {
+  assert.equal(landNowOf(onMain({ state: "blocked", tries: 0, detail: "the check failed" }, ["rest", "turn", "check"]))?.title, "Now: Claude fixes what stopped the landing");
+});
+
+test("a stop's detail reads back as its cause, what the command printed last and its log", () => {
+  const stop = { cause: "shop: its check failed", printed: "one\ntwo", log: "/tmp/land.log" };
+  assert.deepEqual(stopOf(stopDetail(stop)), stop);
+  assert.deepEqual(stopOf("main is dirty"), { cause: "main is dirty", printed: "", log: null });
 });

@@ -5,6 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { awakeWithNetwork, HELD_DETAIL, LAND_TRIES, LandStage, landsOn, runsNoCheck, sleptSince, type HostClient, type LandProgress, type Left, type Land, type LandResult, type Hold, type LandWait, type RpcInput, type Task } from "../../model/index.js";
 import { deciderOf, lastLines, short, untilAborted, type Kernel, type Notice } from "../../kernel/index.js";
 import { afterLandingLeft, allMerged, awaitsLanding, hasLanded, isWorking, landingStopped, moveOf, nothingToLand } from "../../read/move.js";
+import { stopDetail, stopOf, type Stop } from "../../read/landing.js";
 import type { Accepted, Build } from "../build/index.js";
 import { BACKGROUND_WAIT_MS } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
@@ -59,10 +60,20 @@ const LAND_MARGIN_MS = 10 * 60_000;
 const LAND_WAKE_POLL_MS = 60_000;
 /** The background service that takes up, after a restart, the landings the plugin before it left. */
 export const RESUME_SERVICE = "landing-resume";
+/** Why a press on a stopped landing is refused once it no longer stops. */
+const NO_STOP = "No landing waits on you";
 /** The host's name for one try of a task's landing: the task, and when the try started. */
 const jobOf = (threadId: string, at: number) => `${threadId}@${at}`;
 /** The task a job of the host is a try of. */
 const threadOfJob = (job: string) => job.slice(0, job.lastIndexOf("@"));
+
+/** What a session reads of a landing stop that is its to fix. */
+const fixNotice = ({ cause, printed, log }: Stop, onto: string): Notice => ({
+  title: `The plugin could not land this task on ${onto}`,
+  lines: [`${cause}.`, ...(log ? [`Full output: ${log} (read it for an error the last lines do not show).`] : [])],
+  ...(printed ? { data: { intro: "What the command printed last:", lines: [printed] } } : {}),
+  next: `Fix it in your worktree and commit. For a conflict, rebase on ${onto} yourself, resolve it, and finish the rebase. Do not run the check and do not touch ${onto}: the plugin rechecks and lands again once you end your turn with no command of yours still running.`,
+});
 
 export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   const { host, said, outward, notice, readTask, updateTask, requireTask, openThreads, closeTask, finishCards, repoChecks, onAccepted, runningGoes, moved, waitsOnBackground, notifyChief, chiefLanded } = deps;
@@ -330,11 +341,10 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     const held = (await readTask(threadId))?.hold;
     if (held) return endHeld(threadId, tries, held);
     const cause = `${result.repo ? `${result.repo}: ` : ""}${result.why}`;
-    const seen = lastLines(result.output);
+    const stop: Stop = { cause, printed: lastLines(result.output), log: result.log ?? null };
     // The detail carries what the command printed last, so the chief and the user read the cause without the log,
     // and names the log, which holds all the command printed, for the error the last lines cut.
-    const logLine = result.log ? `Full output: ${result.log}` : "";
-    const detail = [cause, seen, logLine].filter(Boolean).join("\n");
+    const detail = stopDetail(stop);
     // What only the user can fix (their main checkout, a setting) waits on them at once: the session cannot.
     const blocked = tries < LAND_TRIES && result.whose === "session";
     await updateTask(threadId, (current) => ({
@@ -346,12 +356,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       // A stop is a move on the user: under Automatic the chief can run it again first.
       await moved(threadId).catch((cause) => bb.log.warn(`stopped landing not passed on for ${threadId}: ${String(cause)}`));
     } else {
-      await notice(threadId, {
-        title: `The plugin could not land this task on ${onto}`,
-        lines: [`${cause}.`, ...(logLine ? [`${logLine} (read it for an error the last lines do not show).`] : [])],
-        ...(seen ? { data: { intro: "What the command printed last:", lines: [seen] } } : {}),
-        next: `Fix it in your worktree and commit. For a conflict, rebase on ${onto} yourself, resolve it, and finish the rebase. Do not run the check and do not touch ${onto}: the plugin rechecks and lands again once you end your turn with no command of yours still running.`,
-      });
+      await notice(threadId, fixNotice(stop, onto));
     }
   }
   /** A landing that ended on a held task: the hold stopped it, the try does not count, and it waits for the resume. */
@@ -506,14 +511,30 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       await runAgain(threadId, deciderOf(said));
       return requireTask(threadId);
     },
+    /**
+     * The user sends a stopped landing to its session, which reads the stop as after any other try: the landing then
+     * runs at the session's next rest, counting from zero. The stop is written over only once the session was told, so
+     * a word that does not reach it leaves the landing on the user.
+     */
+    land_fix: async ({ threadId }: RpcInput<"land_fix">) => {
+      const task = await requireTask(threadId);
+      if (!landingStopped(task)) throw new Error(NO_STOP);
+      await notice(threadId, fixNotice(stopOf(task.land?.detail ?? ""), landsOn(task)));
+      const ranBy = deciderOf(said);
+      await updateTask(threadId, (latest) => blockedAfresh(latest, ranBy));
+      return requireTask(threadId);
+    },
   };
+
+  /** A stopped landing that runs again at its session's next rest, its tries counted from zero; ranBy is who asked. */
+  const blockedAfresh = (task: Task, ranBy: Land["ranBy"]): Task => (task.land ? { ...task, land: { ...task.land, state: "blocked", tries: 0, ranBy } } : task);
 
   /** Run a stopped landing again; ranBy is who asked, or null for the plugin's own run. */
   async function runAgain(threadId: string, ranBy: Land["ranBy"]): Promise<void> {
     const task = await requireTask(threadId);
-    if (!landingStopped(task)) throw new Error("No landing waits on you");
+    if (!landingStopped(task)) throw new Error(NO_STOP);
     // Blocked, the landing runs at the session's rest when the session works now.
-    await updateTask(threadId, (latest) => (latest.land ? { ...latest, land: { ...latest.land, state: "blocked", tries: 0, ranBy } } : latest));
+    await updateTask(threadId, (latest) => blockedAfresh(latest, ranBy));
     void landTask(threadId).catch((cause) => bb.log.warn(`landing failed for ${threadId}: ${String(cause)}`));
   }
   /** The fix a stopped landing waited on landed: the plugin runs it again as a fresh run, so a later stop reaches the chief again. */
