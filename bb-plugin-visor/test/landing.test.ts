@@ -173,6 +173,24 @@ test("a held task the user's steer resumes lands at the end of the turn it joine
   assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
 });
 
+test("a stop the user presses after the steer that resumes a held task holds it again, and nothing lands", async (t) => {
+  const { checkout, worktree, harness, taskNow, report, say, stop } = await taskOnMain(t);
+  commit(worktree, "PRICES.md", "a price\n");
+  const version = await report();
+  const main = git(checkout, "rev-parse", "main");
+  await harness.callRpc("task_defer", { threadId: TASK } as never);
+  await harness.callRpc("built_decide", { threadId: TASK, version, decision: "approve", drifts: [], note: null });
+  await settle();
+
+  say("pick it up again");
+  stop();
+  await idle(harness);
+  await until(async () => (await taskNow()).hold?.how, (how) => how === "stopped", "the stop's hold");
+  await settle();
+  assert.equal((await taskNow()).land, null, "a stopped task started a landing");
+  assert.equal(git(checkout, "rev-parse", "main"), main);
+});
+
 test("a hold stops a running landing on purpose: no try counts, the session is told to change no code, and main stays", async (t) => {
   const marks = tempDir(t, "marks-");
   const started = join(marks, "started");

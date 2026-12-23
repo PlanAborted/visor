@@ -386,9 +386,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         return;
       }
       // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
-      // The landing read this rest while the hold stood, so it reads it again.
-      if (await resumeOnWord(thread.id, true)) deps.landRested(thread.id);
+      const resumed = await resumeOnWord(thread.id, true);
       await holdOwnStop(thread.id);
+      // The landing read this rest while the hold stood, so it reads it again, once a stop after the steer holds the task.
+      if (resumed) deps.landRested(thread.id);
       await settleAnswer(thread.id, restedAt);
       await considerReset(thread.id);
       // The chief is woken only when it can act, and never for a move the plugin just sent.
