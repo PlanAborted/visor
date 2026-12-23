@@ -140,12 +140,13 @@ export const sheetType = {
 } as const;
 
 /**
- * The sheet's two inks: bb's own, held dark enough in a light theme to read at 4.5:1 on the sheet's ground, as some
- * themes' muted ink is not.
+ * The sheet's inks: bb's own, held far enough from the sheet's ground to read at 4.5:1 in every theme, as some themes'
+ * muted ink and fault red are not.
  */
 export const sheetInk = {
   1: "text-[oklch(from_var(--foreground)_min(l,0.4)_c_h)] dark:text-foreground",
-  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.45)_c_h)] dark:text-muted-foreground",
+  bad: "text-[oklch(from_var(--destructive)_min(l,0.5)_c_h)] dark:text-[oklch(from_var(--destructive)_max(l,0.68)_c_h)]",
+  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-muted-foreground",
 } as const;
 
 /** Radius 4 for every box and control; full for a dot; 16 for a chat message's bubble, as chat apps round it. */

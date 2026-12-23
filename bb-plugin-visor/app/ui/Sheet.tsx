@@ -12,8 +12,8 @@ import { control, edge, line, mark, radius, sheetInk, sheetType, surface, tone }
 
 /** The columns of a row: its mark, what it claims, and what shows it. */
 const COLUMNS = "grid w-full grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @md:grid-cols-[16px_minmax(0,1fr)_minmax(0,38%)]";
-/** The second column of a row, which goes under the first where the sheet is narrow. */
-const PROOF = cn("col-start-2 min-w-0 [overflow-wrap:anywhere] @md:col-start-3", sheetType.aside, sheetInk[2]);
+/** The second column of a row, which goes under the first where the sheet is narrow. Its links keep its ink, as a theme's link colour may not read at this size. */
+const PROOF = cn("col-start-2 min-w-0 [overflow-wrap:anywhere] @md:col-start-3 [&_a]:text-inherit [&_button]:text-inherit", sheetType.aside, sheetInk[2]);
 
 export interface SheetSlots {
   /** The kind, how long it has waited, whether it can be undone: short parts on one line. */
@@ -31,7 +31,7 @@ export interface SheetSlots {
 
 export function Sheet({ quiet, question, why = null, unchecked = null, choice = null, proof = null, decided = null, bar }: SheetSlots) {
   return (
-    <section data-sheet aria-label={question} className={cn("@container flex min-w-0 flex-col border", edge.you, radius.box, surface.boxSolid)}>
+    <section data-sheet aria-label={question} className={cn("@container flex min-w-0 flex-col border", edge.you, radius.box, surface.pane)}>
       <div className="flex flex-col gap-6 px-5 pt-5 pb-6 max-md:px-4 max-md:pt-4">
         <header className="flex flex-col gap-2">
           <p className={cn("flex flex-wrap items-center gap-x-2", sheetType.quiet, sheetInk[2])}>
@@ -69,7 +69,7 @@ export function SheetPart({ label, children }: { label: string; children: ReactN
 const CLAIM = {
   seen: { icon: "Check", label: "Seen", ink: sheetInk[2] },
   unchecked: { icon: "Circle", label: "Not checked", ink: tone.warn },
-  unmet: { icon: "X", label: "Not so", ink: tone.bad },
+  unmet: { icon: "X", label: "Not so", ink: sheetInk.bad },
 } as const;
 
 /** A list of claims, each beside its proof. */
@@ -182,17 +182,17 @@ export function SheetBar({ target = null, lines = [], shown = 0, error = null, q
   return (
     <footer
       data-sheet-bar
-      className={cn("sticky -bottom-4 z-10 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-b px-5 py-3 max-md:px-4", line.top, surface.boxSolid)}
+      className={cn("sticky -bottom-4 z-10 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-b px-5 py-3 max-md:px-4", line.top, surface.pane)}
     >
       {target ? <div className="min-w-0 basis-full">{target}</div> : null}
       {error ? (
-        <p role="alert" className={cn("min-w-0 flex-1 [overflow-wrap:anywhere] max-md:basis-full", sheetType.aside, tone.bad)}>{error}</p>
+        <p role="alert" className={cn("min-w-0 flex-1 [overflow-wrap:anywhere] max-md:basis-full", sheetType.aside, sheetInk.bad)}>{error}</p>
       ) : (
-        <div className={cn("min-w-0 flex-1", lines.length > 0 && "max-md:basis-full", sheetType.aside, sheetInk[2])}>
+        <div className={cn("min-w-0 flex-1", lines.length > 0 ? "max-md:basis-full" : "max-md:hidden", sheetType.aside, sheetInk[2])}>
           <Labels start items={lines} shown={shown} />
         </div>
       )}
-      <div className="flex min-w-0 items-stretch gap-2 max-md:w-full max-md:[&>:last-child]:grow">
+      <div className="flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow">
         {quiet}
         {children}
       </div>

@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Grounding, GroundingSource, Ticket } from "../model";
-import { pictureOf } from "../read/grounding";
+import { pictureOf, type Rest } from "../read/grounding";
 import { ticketUrlOf } from "../read/tickets";
 import { CitedPath, usePathRoots, type PathRoots } from "./CitedPath";
 import { useTask } from "./data";
@@ -44,14 +44,20 @@ function SourceLine({ threadId, source, tickets, roots, pictured = true }: { thr
   );
 }
 
-/** What shows a claim, beside it on a sheet: each source, where it is, and what Claude saw there unless the claim says it. */
-export function SourceProof({ threadId, claim, sources }: { threadId: string; claim: string; sources: readonly GroundingSource[] }) {
+/** What shows a claim, beside it on a sheet: what Claude saw in each source, unless a line above said it, and where it read it. */
+export function SourceProof({ threadId, sources }: { threadId: string; sources: Rest["sources"] }) {
   const tickets = useTask(threadId)?.tickets ?? [];
   const roots = usePathRoots(threadId);
   return sources.map((source) => (
     <div key={source.id}>
-      {source.seen === claim ? null : <span className="block">{source.seen}</span>}
-      <SourceRef source={source} tickets={tickets} roots={roots} />
+      {source.told ? null : <span className="block">{source.seen}</span>}
+      Read in{" "}
+      {source.kind === "file" ? (
+        // The file's name alone: a whole path breaks inside a word in a narrow column, and the press opens it.
+        <CitedPath cited={source.ref} roots={roots} font={type.mono} ink={ink[2]}>{source.ref.slice(source.ref.lastIndexOf("/") + 1)}</CitedPath>
+      ) : (
+        <SourceRef source={source} tickets={tickets} roots={roots} />
+      )}
       <SourcePicture threadId={threadId} source={source} />
     </div>
   ));

@@ -15,7 +15,8 @@ export function pictureOf(source: Pick<GroundingSource, "kind" | "ref" | "image"
 export interface Rest {
   id: string;
   claim: string;
-  sources: GroundingSource[];
+  /** Each source, and whether a line above already said what it shows. */
+  sources: (GroundingSource & { told: boolean })[];
 }
 
 /**
@@ -26,15 +27,20 @@ export function restsOf(grounding: Grounding | null, rests: readonly string[]): 
   if (!grounding) return [];
   const ids = [...new Set(rests)];
   const cited = (sources: readonly string[]) => grounding.sources.filter((source) => sources.includes(source.id));
-  const claims = ids.flatMap((id): Rest[] => {
+  const claims = ids.flatMap((id): { id: string; claim: string; sources: GroundingSource[] }[] => {
     const fact = grounding.facts.find((each) => each.id === id);
     if (fact) return [{ id, claim: fact.text, sources: cited(fact.sources) }];
     const consumer = grounding.consumers.find((each) => each.id === id);
-    return consumer ? [{ id, claim: `${consumer.who}, through ${consumer.via}`, sources: cited(consumer.sources) }] : [];
+    return consumer ? [{ id, claim: `Who uses it: ${consumer.who}, through ${consumer.via}`, sources: cited(consumer.sources) }] : [];
   });
   const shown = new Set(claims.flatMap((claim) => claim.sources.map((source) => source.id)));
   const alone = grounding.sources.filter((source) => ids.includes(source.id) && !shown.has(source.id));
-  return [...claims, ...alone.map((source) => ({ id: source.id, claim: source.seen, sources: [source] }))];
+  const told = new Set<string>();
+  return [...claims, ...alone.map((source) => ({ id: source.id, claim: source.seen, sources: [source] }))].map((rest) => {
+    const sources = rest.sources.map((source) => ({ ...source, told: told.has(source.id) || source.seen === rest.claim }));
+    for (const source of sources) told.add(source.id);
+    return { ...rest, sources };
+  });
 }
 
 /** The order of a task's records, which each refusal of a missing one names, so a session does not call them in parallel. */
