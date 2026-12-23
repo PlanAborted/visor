@@ -93,7 +93,6 @@ function Touches({ plan, heavy }: { plan: Plan; heavy: string | null }) {
         {heavy ? <ClaimRow mark={PLAIN} claim="It gets the full checks" proof={`The task is heavy: ${heavy}.`} /> : null}
       </Claims>
       {plan.structure.length > 0 ? <Diagrams body={plan} only="where" open /> : null}
-      {drawsAny({ ...plan, structure: [] }) ? <Diagrams body={plan} only="rest" /> : null}
     </SheetPart>
   );
 }
@@ -146,6 +145,7 @@ function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; 
           </Claims>
         </Fold>
       ) : null}
+      {drawsAny({ ...plan, structure: [] }) ? <Diagrams body={plan} only="rest" /> : null}
       {held.length > 0 ? (
         <Fold label={`What a second agent doubted, and holds: ${held.length} of ${plan.doubts.length}`}>
           <Claims>
