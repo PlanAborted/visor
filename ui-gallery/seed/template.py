@@ -40,8 +40,9 @@ refuse_other_providers()
 bb("settings", "general", "onboardingCompletedAt", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
 
 SEEDS = load()
-subprocess.run(["bash", os.path.join(HERE, "repos.sh"), REPOS], check=True)
-for name in sorted({s["project"] for s in SEEDS.values()}):
+names = sorted({s["project"] for s in SEEDS.values()})
+subprocess.run(["bash", os.path.join(HERE, "repos.sh"), REPOS, *names], check=True)
+for name in names:
     bb("project", "create", "--name", name, "--root", os.path.join(REPOS, name))
 projects = {p["name"]: p["id"] for p in listed(bb("project", "list", json_out=True), "projects")}
 

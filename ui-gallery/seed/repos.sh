@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# repos.sh <folder> - the gallery's practice repos, made once: shop, kit and notes-folder hold a commit each, and
+# repos.sh <folder> <repo ...> - the practice repos the seeds name, made once: shop, kit and notes-folder hold a commit each, and
 # big holds a branch of 400 changed files of its own, cut from main before main gained 413 more (the shape of a
 # branch whose diff must read from the fork point, never from main's tip).
 set -euo pipefail
 R=$1
+shift
 mkdir -p "$R"
 plain() {
     [ -d "$R/$1/.git" ] && return
@@ -12,10 +13,9 @@ plain() {
     git config user.email gallery@example.invalid && git config user.name Gallery
     echo "# $1" > README.md && git add -A && git commit -qm "start $1"
 }
-plain shop
-plain kit
-plain notes-folder
-[ -d "$R/big/.git" ] && exit 0
+big=false
+for repo; do if [ "$repo" = big ]; then big=true; else plain "$repo"; fi; done
+[ "$big" = false ] || [ -d "$R/big/.git" ] && exit 0
 mkdir -p "$R/big" && cd "$R/big"
 git init -q -b main
 git config user.email gallery@example.invalid && git config user.name Gallery

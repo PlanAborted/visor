@@ -813,6 +813,9 @@ and its `README.md` says how a change reaches the other laptop.
   chief or routine runs. The visor plugin's own schedules still run, and their host calls name the daily host,
   which the copy never reaches. Real pictures of the plugin's panes come from
   `ui-gallery --fast --seeds` on the task's own record.
+- `./bin/gate-bb start [<worktree>]`: a practice bb on port 38970 to walk a gate on, made again from nothing at each
+  start, with one sample ask per journey (`ui-gallery/seed/gate.py`). Its sessions run on the gallery's stub agent, its
+  sample command prints a line, and `ui-gallery/seed/stub-gh.mjs` stands in for gh.
 - `./bin/ui-gallery`: renders every pane and page in every seeded state, each run on its
   own claimed port; `--baseline` renders main's plugin once per plugin tree. `--fast` draws the same
   captures from the seeds in a plain browser, with no practice bb: the run a task makes before hand-over
