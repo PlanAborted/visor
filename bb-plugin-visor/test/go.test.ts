@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { decisionSchema, holdSchema, type Task } from "../model/index.js";
 import { chiefMayNot } from "../read/chief.js";
 import { createDecisions, GO_READ_MS } from "../domains/decisions/index.js";
-import { call, refusal } from "./support/tools.js";
+import { call, GO, refusal } from "./support/tools.js";
 import { BRIEFED, domainHost } from "./support/domain.js";
 import type { Row } from "../kernel/said.js";
 import { toolRow, VOICED } from "./support/voice.js";
@@ -30,6 +30,12 @@ const unready = async (threadId: string, command: string) => {
 /** The work accounts a policy file names: writes on example-org, or under /Users/me/code/work, run as work-login. */
 const workAccounts = async () => [{ org: "example-org", login: "work-login", folder: "/Users/me/code/work" }];
 
+/** The real-system hook's own class of a command. The usual target's read passes with no hook run, which costs each test a process. */
+const classOf = async (threadId: string, command: string, folder: string) =>
+  command === GO.target.read ? { kind: "pass" as const, what: "" } : gateClass({ threadId, command, folder, hook });
+/** Each read the plugin ran for a target, and what it answers. */
+const answering = (stdout: string, exitCode = 0, ran: string[] = []) => async (_threadId: string, command: string, folder: string) => (ran.push(`${folder}: ${command}`), { exitCode, stdout, stderr: "" });
+
 const TASK = "thr_task";
 /** How often a test on the watcher's real clock looks for the end notice: a tenth of a read, so it adds little to the wait. */
 const GO_POLL_MS = GO_READ_MS / 10;
@@ -40,11 +46,11 @@ const ON_CARD = `cd '/repo/it'\\''s here' || exit 1\n${COMMAND}`;
 type Created = { scope: unknown; start: unknown; title: string };
 
 /** The decisions domain on its own test host, its rpc and commands served, and a briefed task in TASK. */
-async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1], gateHolds = holds, gateUnready = unready) {
+async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1], gateHolds = holds, gateUnready = unready, actRun = answering(`${GO.target.id}\n`)) {
   const host = domainHost(t, options);
   const { bb, kernel, store } = host;
   const { said, outward, notice } = kernel;
-  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, gateUnready, workAccounts });
+  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, gateUnready, gateClass: classOf, actRun, workAccounts });
   host.serve({ handlers: decisions.handlers, commands: decisions.commands });
   await host.seedTask(TASK, { brief: BRIEFED });
   return host;
@@ -91,7 +97,7 @@ async function hostWith(
       },
     } as never,
   });
-  await call(harness, "visor_go", { command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
+  await call(harness, "visor_go", { ...GO, command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0];
   assert.ok(card);
@@ -291,7 +297,7 @@ test("a command that names a variable of the session's own shell is refused, sin
     } as never,
   });
   for (const command of ['bb visor keys "$BB_THREAD_ID" PRAC-1', "cat ${BB_THREAD_STORAGE}/plan.sql | psql", "ls $CLAUDE_JOB_DIR"]) {
-    assert.match(await refusal(harness, "visor_go", { command, folder: "/repo", why: "Set the key." }, { threadId: TASK }), /does not carry, so it would run empty there/, command);
+    assert.match(await refusal(harness, "visor_go", { ...GO, command, folder: "/repo", why: "Set the key." }, { threadId: TASK }), /does not carry, so it would run empty there/, command);
   }
   assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task | null)?.decisions.length ?? 0, 0);
 });
@@ -333,11 +339,11 @@ test("a Go of a 1Password command says to press at the Mac, and a press with the
       terminals: { create: async (args: Created) => (created.push(args), { id: "term_go00000001" }), list: async () => ({ sessions: [] }) },
     } as never,
   });
-  await call(harness, "visor_go", { command: "npx varlock run -- node seed.js", folder: FOLDER, why: "Seed staging." }, { threadId: TASK });
+  await call(harness, "visor_go", { ...GO, command: "npx varlock run -- node seed.js", folder: FOLDER, why: "Seed staging." }, { threadId: TASK });
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0]!;
   assert.match(card.options[0]!.effect, /Press Go at the Mac: 1Password asks to approve there\.$/);
-  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /Go did not run: the 1Password app is not running\. Fix: open 1Password at the Mac, then press Go again\.$/);
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /Go did not run: the 1Password app is not running\. Fix: open 1Password at the Mac, then press it again\.$/);
   assert.deepEqual(created, [], "no terminal opens");
   assert.equal((await taskNow()).decisions[0]?.status, "waiting");
 });
@@ -386,7 +392,7 @@ test("a command that started keeps its answer when the act log fails, so a secon
       },
     } as never,
   });
-  await call(harness, "visor_go", { command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
+  await call(harness, "visor_go", { ...GO, command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0];
   assert.ok(card);
@@ -427,12 +433,12 @@ test("a card with text posts exactly its words: the press writes them to the fil
   const why = "Post the blocked reason on SHOP-1.";
   const posts = 'cat "$GO_TEXT"';
   // Words with no command that reads them, and a command that reads words the card does not hold, are refused.
-  assert.match(await refusal(harness, "visor_go", { command: "acli jira workitem comment create --key SHOP-1 --body x", folder: "/tmp", why, text }, { threadId: TASK }), /posts no words from "\$GO_TEXT"/);
-  assert.match(await refusal(harness, "visor_go", { command: posts, folder: "/tmp", why }, { threadId: TASK }), /only a card with text writes/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: "acli jira workitem comment create --key SHOP-1 --body x", folder: "/tmp", why, text }, { threadId: TASK }), /posts no words from "\$GO_TEXT"/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: posts, folder: "/tmp", why }, { threadId: TASK }), /only a card with text writes/);
   // Words in the user's name wait for the voice skill.
-  assert.match(await refusal(harness, "visor_go", { command: posts, folder: "/tmp", why, text }, { threadId: TASK }), /Write this draft with the draft-copy skill first/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: posts, folder: "/tmp", why, text }, { threadId: TASK }), /Write this draft with the draft-copy skill first/);
   timeline.push(VOICED);
-  await call(harness, "visor_go", { command: posts, folder: "/tmp", why, text }, { threadId: TASK });
+  await call(harness, "visor_go", { ...GO, command: posts, folder: "/tmp", why, text }, { threadId: TASK });
   const card = ((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions[0];
   assert.ok(card);
   assert.equal(card.text, text);
@@ -461,7 +467,7 @@ test("a pull request's open or merge is refused on a Go: it is a card of the Lan
     } as never,
   });
   for (const command of ["gh pr create --title x --body-file b.md", "GH_TOKEN=t gh pr merge 12 --squash"]) {
-    assert.match(await refusal(harness, "visor_go", { command, folder: "/repo", why: "Open the pull request." }, { threadId: TASK }), /never on a Go: draft it with visor_propose_pulls/, command);
+    assert.match(await refusal(harness, "visor_go", { ...GO, command, folder: "/repo", why: "Open the pull request." }, { threadId: TASK }), /never on a Go: draft it with visor_propose_pulls/, command);
   }
   assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task | null)?.decisions.length ?? 0, 0);
 });
@@ -483,11 +489,11 @@ test("a Go's words need draft-copy after the last Go that held words, and a Go w
   });
   const on = { threadId: TASK };
   const posts = { command: 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"', folder: "/repo", why: "Post the comment on SHOP-1.", text: "Bloqué : on attend la clé." };
-  await call(harness, "visor_go", { command: COMMAND, folder: "/repo", why: "Delete the key." }, on);
+  await call(harness, "visor_go", { ...GO, command: COMMAND, folder: "/repo", why: "Delete the key." }, on);
   timeline.push(VOICED, toolRow("bb:visor_go", { command: COMMAND, text: null }));
-  await call(harness, "visor_go", posts, on);
+  await call(harness, "visor_go", { ...GO, ...posts }, on);
   timeline.push(toolRow("bb:visor_go", posts));
-  assert.match(await refusal(harness, "visor_go", posts, on), /draft-copy skill has not run since the last draft in the user's name/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, ...posts }, on), /draft-copy skill has not run since the last draft in the user's name/);
 });
 
 test("a Go refuses words with an em dash, and a gh write in a work folder that does not name the work account", async (t) => {
@@ -506,10 +512,10 @@ test("a Go refuses words with an em dash, and a gh write in a work folder that d
   });
   const why = "Post the comment on SHOP-1.";
   const on = { threadId: TASK };
-  assert.match(await refusal(harness, "visor_go", { command: 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"', folder: "/repo", why, text: "Blocked — waits on the key." }, on), /em dash/);
-  assert.match(await refusal(harness, "visor_go", { command: "gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on), /not work-login\. Prefix the gh command with GH_TOKEN=\$\(gh auth token --user work-login\)/);
-  assert.match(await refusal(harness, "visor_go", { command: "gh pr comment 4 --body hi -R example-org/api", folder: "/repo", why }, on), /on example-org acts as gh's active account/);
-  await call(harness, "visor_go", { command: "GH_TOKEN=$(gh auth token --user work-login) gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"', folder: "/repo", why, text: "Blocked — waits on the key." }, on), /em dash/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: "gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on), /not work-login\. Prefix the gh command with GH_TOKEN=\$\(gh auth token --user work-login\)/);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: "gh pr comment 4 --body hi -R example-org/api", folder: "/repo", why }, on), /on example-org acts as gh's active account/);
+  await call(harness, "visor_go", { ...GO, command: "GH_TOKEN=$(gh auth token --user work-login) gh pr comment 4 --body hi", folder: "/Users/me/code/work/api", why }, on);
   assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions.length, 1);
 });
 
@@ -518,8 +524,8 @@ test("a Go card is refused for a command the real-system hook passes, and kept f
   const why = "Read the stack's state.";
   // A describe call only reads: the session runs it itself, with no press.
   const describe = "aws cloudformation describe-stacks --stack-name Acme --profile acme-prod-viewer";
-  assert.match(await refusal(harness, "visor_go", { command: describe, folder: "/repo", why }, { threadId: TASK }), /passes this command, so it needs no Go: run it yourself/);
-  const asked = async (command: string) => (await call(harness, "visor_go", { command, folder: "/repo", why }, { threadId: TASK }), command);
+  assert.match(await refusal(harness, "visor_go", { ...GO, command: describe, folder: "/repo", why }, { threadId: TASK }), /passes this command, so it needs no Go: run it yourself/);
+  const asked = async (command: string) => (await call(harness, "visor_go", { ...GO, command, folder: "/repo", why }, { threadId: TASK }), command);
   // A deploy on prod waits for the user's Go: the hook holds it.
   assert.ok(await asked("aws ecs update-service --profile acme-prod-admin --cluster c --service s --force-new-deployment"));
   // A move of visor's main keeps its card: the hook passes it, and the guard on main holds it.
@@ -529,4 +535,60 @@ test("a Go card is refused for a command the real-system hook passes, and kept f
   assert.ok(await asked("infra/accounts/deploy-prod.sh --apply"));
   assert.ok(await asked("node tools/report.mjs"));
   assert.ok(await asked("sudo port install jq"));
+});
+
+const SDK = {
+  sdk: {
+    threads: {
+      get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
+      update: async () => ({}),
+      list: async () => [],
+      send: async () => ({}),
+      timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+    },
+    environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/repo" }) },
+    projects: { list: async () => [] },
+  } as never,
+};
+const DELETE = { ...GO, command: COMMAND, folder: "/repo", why: "Delete the key on the prod bucket?" };
+
+test("a Go keeps the target the plugin read from the running setup in the command's folder, and nothing of what the read printed", async (t) => {
+  const ran: string[] = [];
+  const { harness } = await goHost(t, SDK, holds, unready, answering(`mysql://admin:hunter2@${GO.target.id}/shop\n`, 0, ran));
+  await call(harness, "visor_go", { ...DELETE, checks: [{ claim: "Nothing reads the key.", proof: null }] }, { threadId: TASK });
+  assert.deepEqual(ran, [`/repo: ${GO.target.read}`]);
+  const card = ((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions[0];
+  assert.equal(card?.whyNow, GO.whyNow);
+  const { at, ...target } = card?.go?.target ?? { at: 0 };
+  assert.deepEqual(target, GO.target);
+  assert.ok(Date.now() - at < 60_000);
+  assert.deepEqual(card?.go?.checks, [{ claim: "Nothing reads the key.", proof: null }]);
+  assert.doesNotMatch(JSON.stringify(card), /hunter2/);
+});
+
+test("a Go with no target, or one the running setup does not show, is refused, and no refusal says what the read printed", async (t) => {
+  const refusedOn = async (given: object, actRun = answering(GO.target.id)) => {
+    const { harness } = await goHost(t, SDK, holds, unready, actRun);
+    const text = await refusal(harness, "visor_go", { ...DELETE, ...given }, { threadId: TASK });
+    assert.equal(((await harness.callRpc("task_get", { threadId: TASK })) as Task).decisions.length, 0);
+    return text;
+  };
+  const elsewhere = await refusedOn({}, answering("mysql://admin:hunter2@prod-db/shop"));
+  assert.match(elsewhere, /does not hold "demo-system" as a whole name: the command may reach another system/);
+  // Another system whose name only extends the target's is not the target.
+  for (const near of [`${GO.target.id}-prod`, `old.${GO.target.id}`, `${GO.target.id}.example.com`]) assert.match(await refusedOn({}, answering(near)), /as a whole name/, near);
+  const failed = await refusedOn({}, answering(`${GO.target.id} hunter2`, 1));
+  assert.match(failed, /target\.read failed with exit 1/);
+  assert.doesNotMatch(elsewhere + failed, /hunter2/);
+  const ran: string[] = [];
+  assert.match(await refusedOn({ target: { ...GO.target, read: COMMAND } }, answering(GO.target.id, 0, ran)), /is no read: the real-system hook classes it/);
+  assert.match(await refusedOn({ target: { ...GO.target, read: `echo ${GO.target.id}` } }, answering(GO.target.id, 0, ran)), /prints words you wrote yourself/);
+  // The hook passes a script it cannot read through: a flag the script ignores would run the deploy.
+  for (const read of ["./scripts/deploy.sh --print-target", "node scripts/backfill.mjs", "sudo cat /etc/hosts"]) {
+    assert.match(await refusedOn({ target: { ...GO.target, read } }, answering(GO.target.id, 0, ran)), /nothing shows that it only reads/, read);
+  }
+  assert.deepEqual(ran, [], "a command that is no read never runs");
+  const { harness } = await goHost(t, SDK);
+  const { target: _target, ...untargeted } = DELETE;
+  await assert.rejects(harness.callAgentTool("visor_go", untargeted, { threadId: TASK }), /target: Invalid input/);
 });

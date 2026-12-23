@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import entry from "../host.js";
 import plugin from "../server.js";
 import { pictureOf, restsOf, unknownIn } from "../read/grounding.js";
-import { askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
+import { REASONS, askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const shared = mkdtempSync(join(tmpdir(), "grounding-"));
@@ -149,7 +149,7 @@ test("a ticket source the tracker cannot read, and a task ticket it cannot read,
   assert.match(await refusal(harness, "visor_ground", GROUNDING, { threadId: "thr_other" }), /cannot read SHOP-9/);
 });
 
-const QUESTION = { plain: "Which stores show the notice?", question: "Does every store without the bake show the notice?", options: [{ label: "Every store", effect: "The Client sees it at each one." }, { label: "Only open stores", effect: "Closed stores show nothing." }] };
+const QUESTION = { ...REASONS, plain: "Which stores show the notice?", question: "Does every store without the bake show the notice?", options: [{ label: "Every store", effect: "The Client sees it at each one." }, { label: "Only open stores", effect: "Closed stores show nothing." }] };
 const USER_BRANCH = { id: "which", title: "Which stores", plain: QUESTION.plain, question: QUESTION.question, why: "It decides where the notice shows.", changes: [{ answer: "Every store", effect: "The Client sees the notice everywhere." }, { answer: "Only open stores", effect: "The Client sees the notice where it applies." }], take: "Every store." };
 
 test("on a grounded task, a question of the user's names the facts it rests on, each one the grounding holds", async (t) => {

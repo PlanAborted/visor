@@ -6,12 +6,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
+import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
 import { code, DraftTool, messageOf, push, quoted, refuse, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
+import type { ActsDeps } from "../acts/index.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
 import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
+import { asksAtMac } from "../../read/follows.js";
 import { GO_LABEL } from "../../read/presses.js";
 import { heldFrom, waitingOf } from "../../read/held.js";
 import { phaseInHand } from "../../read/withdraw.js";
@@ -50,6 +52,9 @@ export interface DecisionsDeps {
   gateHolds: (threadId: string, command: string, folder: string) => Promise<boolean>;
   /** What the laptop lacks for a command, as the real-system hook names it with its fix, or null when it is ready. */
   gateUnready: (threadId: string, command: string) => Promise<string | null>;
+  /** The real-system hook's class of a command, and a command's run, each on the host of the thread's environment (domains/acts). */
+  gateClass: ActsDeps["gateClass"];
+  actRun: ActsDeps["actRun"];
   /** The work accounts of the user's policy file, read on the host of the thread's environment. */
   workAccounts: (threadId: string) => Promise<WorkAccount[]>;
 }
@@ -93,6 +98,14 @@ export const accountsOf =
  * user's password, and git, whose move of visor's main another guard holds (.githooks/reference-transaction).
  */
 const BEYOND_HOOK = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|sudo|git)(?=[\s;&|)]|$)/;
+/** Of these, what a target's read never is: the hook classes a git command, but not what a script file or sudo does. */
+const SCRIPT_OR_SUDO = /(^|[\s;&|(])(\.{1,2}\/\S+|\S+\.(sh|bash|zsh|py|mjs|cjs|js|ts|rb)|sudo)(?=[\s;&|)]|$)/;
+
+/** Whether a read printed an id whole: "shop-db" is not in "shop-db-prod", which is another system. */
+function printsWhole(printed: string, id: string): boolean {
+  const exact = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\w.-])${exact}(?![\\w-]|\\.\\w)`).test(printed);
+}
 
 export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   const { said, outward, notice, readTask, updateTask, requireTask } = deps;
@@ -158,37 +171,45 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   bb.agents.registerTool({
     name: "visor_ask",
-    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.`,
+    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- whyNow: why you ask it now and what it decides, in one sentence; the pane draws it under the question.\n- reason: why the first option is the recommended one, in a few words the pane puts after "Recommended:".\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.`,
     presentation: { label: { pending: "Asking the user", completed: "Asked the user" } },
     parameters: z.object({
       plain: line,
       question: line,
       options: z.array(optionSchema).min(2).max(3),
+      whyNow: line,
+      reason: line,
       reversible: z.boolean().nullable().default(null),
       precedent: z.string().trim().min(1).nullable().default(null),
       rests: z.array(groundingId).max(6).default([]),
       tried: triedSchema,
       whyNot: whyNotSchema,
     }),
-    async execute({ plain, question, options, reversible, precedent, rests, tried, whyNot }, { threadId }) {
+    async execute({ plain, question, options, whyNow, reason, reversible, precedent, rests, tried, whyNot }, { threadId }) {
       const task = await readTask(threadId);
       const asking = proposesAsking([plain, question, ...options.flatMap((option) => [option.label, option.effect])]);
       const refused =
         briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question") ?? (asking ? triedRefusal("The question", tried, whyNot) : null);
       if (refused) return refuse(refused);
-      await addDecision(threadId, { plain, question, options, reversible, precedent, rests, command: null, text: null, toChange: null });
+      await addDecision(threadId, { plain, question, options, whyNow, reason, reversible, precedent, rests });
       const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
       return `The question is in the task's panel.${holds} End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.`;
     },
   });
 
-  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests" | "command" | "text"> & Partial<Pick<Decision, "toChange">>) {
+  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "whyNow" | "reason" | "command" | "go" | "text" | "toChange">>) {
     await updateTask(threadId, (task) => ({
       ...task,
       decisions: [
         ...task.decisions,
         {
           id: randomUUID().slice(0, 8),
+          whyNow: null,
+          reason: null,
+          command: null,
+          go: null,
+          text: null,
+          toChange: null,
           ...asked,
           answeredBy: null,
           status: "waiting" as const,
@@ -201,7 +222,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           answeredAt: null,
           terminal: null,
           goEnd: null,
-          toChange: asked.toChange ?? null,
         },
       ],
     }));
@@ -212,24 +232,39 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
    * given. The terminal opens in the thread's folder: the cd runs the command where it was asked, and a folder
    * that is gone stops every line of it.
    */
-  async function askGo(threadId: string, { command, folder, why, text }: { command: string; folder: string; why: string; text: string | null }) {
+  async function askGo(threadId: string, { command, folder, why, whyNow, go, text }: { command: string; folder: string; why: string; whyNow: string; go: GoFacts; text: string | null }) {
     await addDecision(threadId, {
       plain: null,
       question: why,
       options: [
-        { label: GO_LABEL, effect: `This exact command runs once, in this thread's bb terminal.${ONE_PASSWORD.test(command) ? " Press Go at the Mac: 1Password asks to approve there." : ""}` },
+        { label: GO_LABEL, effect: `This exact command runs once, in this thread's bb terminal.${asksAtMac(command) ? " Press Go at the Mac: 1Password asks to approve there." : ""}` },
         { label: "No", effect: "The command does not run." },
       ],
       reversible: false,
       precedent: null,
       rests: [],
       command: `cd '${folder.replaceAll("'", "'\\''")}' || exit 1\n${command}`,
+      whyNow,
+      go,
       text,
     });
   }
 
-  /** A command that reads secrets through 1Password, whose app asks the user to approve at the Mac. */
-  const ONE_PASSWORD = /(^|[\s;&|(])(varlock|op)\s/;
+  /**
+   * Read a Go's target from the running setup, on the host and in the folder its command will run in, or say why it
+   * is not proven. No refusal says what the read printed, as it may hold a password.
+   */
+  async function targetRefusal(threadId: string, { id, read }: Pick<GoFacts["target"], "id" | "read">, folder: string): Promise<string | null> {
+    if (/^\s*(echo|printf)\s/.test(read) && read.includes(id)) return "target.read prints words you wrote yourself. Give the command that reads the target from the running setup (its config, its variable, the account's identity), then call visor_go again.";
+    if (SCRIPT_OR_SUDO.test(read)) return `${code(read)} runs a script or sudo, and nothing shows that it only reads. Give a plain command that prints the target (printenv, grep in the config, the tool's own view), then call visor_go again.`;
+    const { kind, what } = await deps.gateClass(threadId, read, folder);
+    if (kind === "state") return `target.read cannot run yet: ${what}, then call visor_go again.`;
+    if (kind !== "pass") return `${code(read)} is no read: the real-system hook classes it ${kind}. target.read only reads, so give a command the hook passes (for git, git rev-parse).`;
+    const ran = await deps.actRun(threadId, read, folder);
+    if (ran.exitCode !== 0) return `target.read failed with exit ${ran.exitCode}, so nothing shows where the command runs. Run it yourself in ${folder}, fix it, then call visor_go again.`;
+    if (!printsWhole(ran.stdout, id)) return `target.read ran, and what it printed does not hold ${JSON.stringify(id)} as a whole name: the command may reach another system than the one you name. Check where it runs, then call visor_go again.`;
+    return null;
+  }
 
   /** The character no posted text of the user's holds (global CLAUDE.md, response style). */
   const EM_DASH = "\u2014";
@@ -375,19 +410,25 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   // A guard keeps some commands for the user's yes: the real-system hook
   // (the guards plugin's gate-real-systems.sh), the record guard of `bb visor`, the guard on the
-  // main of visor. The yes is Go, picked and then answered, which runs that exact command in the thread's bb terminal
-  // (decision_answer): the session never runs it, and the user never types it. A revert does not undo it: Answer takes two presses.
+  // main of visor. The yes is the user's press, which opens once they ticked where the command runs. It runs that exact
+  // command in the thread's bb terminal (decision_answer): the session never runs it, and the user never types it.
   bb.agents.registerTool({
     name: DraftTool.Go,
-    description: `Ask the user's go for one command that a guard keeps for their yes, as a card in the chief's On you and the task's panel: the user picks Go or No, then presses Answer twice. Call it when a guard refuses a command until the user's go: the real-system hook, a write by hand to the visor plugin, a move of visor's main. Once the user presses Go, the plugin runs that exact command in this thread's bb terminal, in the folder you give, and tells you once it ends, with its exit code: never run the command yourself.\n\n${WRITING_RULES}\n- command: the command the guard refused, character for character, with each variable of your own shell written out as its value: the bb terminal carries none of them (BB_THREAD_ID, BB_THREAD_STORAGE, BB_PROJECT_ID, BB_ENVIRONMENT_ID, CLAUDE_*).\n- folder: the absolute folder you ran the command in (what pwd prints there): the card's command starts with a cd to it, and stops when it fails.\n- why: what the command does on which system, in one sentence.\n- text: when the command posts words in the user's name (a ticket comment, a pull request body, a reply), those exact words, which the card shows; null otherwise. ${VOICE_FIRST} The command reads them from the file "$GO_TEXT" names (acli ... --body-file "$GO_TEXT", gh ... --body-file "$GO_TEXT"), which the plugin writes at the press, never from a file of yours or from words inside the command.`,
+    description: `Ask the user's go for one command that a guard keeps for their yes, as a card in the chief's On you and the task's panel, where the user ticks where the command runs, then presses Run it. Call it when a guard refuses a command until the user's go: the real-system hook, a write by hand to the visor plugin, a move of visor's main. Once the user presses it, the plugin runs that exact command in this thread's bb terminal, in the folder you give, and tells you once it ends, with its exit code: never run the command yourself.\n\n${WRITING_RULES}\n- command: the command the guard refused, character for character, with each variable of your own shell written out as its value: the bb terminal carries none of them (BB_THREAD_ID, BB_THREAD_STORAGE, BB_PROJECT_ID, BB_ENVIRONMENT_ID, CLAUDE_*).\n- folder: the absolute folder you ran the command in (what pwd prints there): the card's command starts with a cd to it, and stops when it fails.\n- why: what the command does on which system, as one question the user answers by the press ("Fill in the bake time of 18 204 old bookings on staging?").\n- whyNow: why it runs now, in one sentence.\n- target: where the command runs, which the user ticks before the press opens. name: the system in words they know ("the staging database"). id: what the running setup calls it (a host, an account's number, a ticket's key). read: one command that only reads and prints that id from the running setup (the variable or config the command itself uses, the account's identity, the ticket), never from words you wrote. The plugin runs read itself in folder and refuses the card when it fails or does not print id; it keeps nothing of what read printed. read is a plain command the real-system hook passes, never a script, sudo or varlock run: when a secret holds the target, read the config that names it beside the secret.\n- changes: what the command changes there. takes: how long, as "about 4 minutes". wayBack: how the change is taken back, or null when nothing does.\n- checks: what you checked before asking, at most 6, each a claim with the proof you saw; proof null for what you did not check, which the card then says.\n- text: when the command posts words in the user's name (a ticket comment, a pull request body, a reply), those exact words, which the card shows; null otherwise. ${VOICE_FIRST} The command reads them from the file "$GO_TEXT" names (acli ... --body-file "$GO_TEXT", gh ... --body-file "$GO_TEXT"), which the plugin writes at the press, never from a file of yours or from words inside the command.`,
     presentation: { label: { pending: "Asking the user's go", completed: "Asked the user's go" } },
     parameters: z.object({
       command: z.string().min(1),
       folder: z.string().regex(/^\/[^\n]*$/, FOLDER_RULE).describe(FOLDER_RULE),
       why: line,
+      whyNow: line,
+      target: goSchema.shape.target.omit({ at: true }),
+      changes: goSchema.shape.changes,
+      takes: goSchema.shape.takes,
+      wayBack: goSchema.shape.wayBack,
+      checks: goSchema.shape.checks.default([]),
       text: z.string().trim().min(1).nullable().default(null),
     }),
-    async execute({ command, folder, why, text }, { threadId }) {
+    async execute({ command, folder, why, whyNow, target, changes, takes, wayBack, checks, text }, { threadId }) {
       // A mechanic task asks only through Go cards, with no brief; any other task's Go is a question, which waits for it.
       const noBrief = briefRefusal(await readTask(threadId));
       if (noBrief) return refuse(noBrief);
@@ -427,7 +468,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         const unwritten = await unvoiced(bb, threadId, DraftTool.Go);
         if (unwritten) return refuse(unwritten);
       }
-      await askGo(threadId, { command, folder, why, text });
+      const unproven = await targetRefusal(threadId, target, folder);
+      if (unproven) return refuse(unproven);
+      await askGo(threadId, { command, folder, why, whyNow, go: { target: { ...target, at: Date.now() }, changes, takes, wayBack, checks }, text });
       return "The go card waits in the chief's On you and the task's panel. End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. On Go, the plugin runs the command in this thread's bb terminal and tells you once it ends, with its exit code: never run the command yourself.";
     },
   });
@@ -481,8 +524,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           reversible: null,
           precedent: null,
           rests: [],
-          command: null,
-          text: null,
           toChange: change,
         });
         return "The switch is on a card in the task's panel, for the user's press alone. End your turn with one line saying so: their press comes as the plugin's notice.";
@@ -635,17 +676,21 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       if (!decision) throw new Error("That question is gone");
       if (decision.status === "withdrawn") throw new Error(`The session withdrew that question: ${decision.why ?? "no reason kept"}`);
       if (decision.status !== "waiting") throw new Error("That question is already answered");
-      const option = decision.options[choice];
-      if (!option) throw new Error(`No option ${choice + 1}`);
+      const option = choice === null ? null : decision.options[choice];
+      if (choice !== null && !option) throw new Error(`No option ${choice + 1}`);
+      // The user's own words answer a question alone: a command runs or not, and a switch is made or not.
+      if (!option && (decision.command !== null || decision.toChange !== null)) throw new Error("Pick one of the options: this card takes no other answer");
+      const own = option ? null : note;
+      if (!option && !own) throw new Error("Write your answer, or pick an option");
       // The card is the user's answer before anything runs: a second press, from another device or after a
       // failed message, finds it answered. A Go runs the card's command in the thread's bb terminal, which
       // the user sees in the side pane; a command that does not start puts the card back to waiting.
-      const go = decision.command !== null && option.label === GO_LABEL;
+      const go = decision.command !== null && option?.label === GO_LABEL;
       // The user's own words that answered it: what they said to the chief, when the chief passes their answer on, else their note.
       const relayed = said.getStore()?.quote;
       // A command the laptop is not ready for would fail in the terminal: the press is refused with the fix, and the card waits.
       const unready = go && decision.command !== null ? await deps.gateUnready(threadId, decision.command) : null;
-      if (unready) throw new Error(`Go did not run: ${unready}, then press Go again.`);
+      if (unready) throw new Error(`Go did not run: ${unready}, then press it again.`);
       const key = `${threadId}:${id}`;
       if (pressing.has(key)) throw new Error("That question is already being answered");
       pressing.add(key);
@@ -667,7 +712,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         pressing.delete(key);
       }
       // A press on a switch card's first option makes the task a change task, unless it moved since the card was put.
-      const switchSays = decision.toChange !== null ? await switchOnPress(threadId, decision.toChange, choice) : null;
+      const switchSays = decision.toChange !== null && choice !== null ? await switchOnPress(threadId, decision.toChange, choice) : null;
       // One notice carries the answer and a Go's terminal, so the terminal reaches the turn the answer starts.
       const terminal = written.decisions.find((each) => each.id === id)?.terminal ?? null;
       await notice(
@@ -675,8 +720,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         {
           title: `${relayed ? "Answered through the chief" : "Answered in the Build tab"}: ${decision.question}`,
           lines: [
-            `The answer: ${option.label}.`,
-            ...(note ? [`${relayed ? "The chief's note" : "The user's note"}: ${note}`] : []),
+            option ? `The answer: ${option.label}.` : `The answer, in the user's own words, with no option picked: ${own}`,
+            ...(note && option ? [`${relayed ? "The chief's note" : "The user's note"}: ${note}`] : []),
             ...(relayed ? [`The user said this to the chief: "${relayed}"`] : []),
             ...(terminal ? [`The user's Go runs the command in this thread's bb terminal ${code(terminal)}, which waits for the user's Enter after it ends. Do not run it, close it or type into it yourself.`] : []),
           ],
@@ -697,9 +742,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           kind: "question",
           question: decision.question,
           options: decision.options.map((each) => each.label),
-          choice: option.label,
-          recommended: choice === 0,
-          note,
+          choice: option?.label ?? own ?? "",
+          recommended: option ? choice === 0 : null,
+          note: option ? note : null,
           reversible: decision.reversible,
         },
       ]);

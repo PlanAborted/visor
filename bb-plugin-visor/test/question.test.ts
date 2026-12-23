@@ -8,7 +8,7 @@ import { moveOf } from "../read/move.js";
 import { queueOf } from "../read/queue.js";
 import { sectionsOf, TASK_SECTIONS } from "../app/sections.js";
 import plugin from "../server.js";
-import { briefed, call as callTool, workHost } from "./support/host.js";
+import { GO, REASONS, briefed, call as callTool, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 const QUESTION = "Should the preferences writes and account deletion lock the client row?";
@@ -23,13 +23,15 @@ type Row = { kind: string; role: string; initiator: string; senderThreadId: stri
 
 async function host(t: TestContext, stored: Record<string, unknown> = {}) {
   const rows: Row[] = [];
+  /** The text of each message the plugin sent. */
+  const sent: string[] = [];
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId }),
         update: async () => ({}),
         list: async () => [],
-        send: async () => ({}),
+        send: async ({ input }: { input: { text?: string }[] }) => (sent.push(input.map((each) => each.text ?? "").join("\n")), {}),
         timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
@@ -52,7 +54,7 @@ async function host(t: TestContext, stored: Record<string, unknown> = {}) {
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const recordsNow = async () => (await harness.callRpc("records_all", null)) as DecisionRecord[];
   const ask = async () => {
-    await setUp("visor_ask", { plain: "Does saving and deleting an account wait on each other?", question: QUESTION, options: OPTIONS, reversible: true, rests: ["today"] });
+    await setUp("visor_ask", { ...REASONS, plain: "Does saving and deleting an account wait on each other?", question: QUESTION, options: OPTIONS, reversible: true, rests: ["today"] });
     const asked = (await taskNow()).decisions.at(-1);
     assert.ok(asked);
     return asked.id;
@@ -63,7 +65,7 @@ async function host(t: TestContext, stored: Record<string, unknown> = {}) {
     const move = moveOf(task, { working: false, pending: false });
     return queueOf([{ thread: { id: TASK, parentThreadId: null, hasPendingInteraction: false, status: "idle" }, task, move }], null).map((each) => each.item.key).filter((key) => key.startsWith("question:"));
   };
-  return { call, setUp, userWrites, taskNow, recordsNow, ask, queued, harness };
+  return { call, setUp, userWrites, taskNow, recordsNow, ask, queued, harness, sent };
 }
 
 test("the user's answer typed in the thread closes the question everywhere, with their words in the record", async (t) => {
@@ -172,7 +174,7 @@ test("a question that no longer applies is withdrawn with a reason the Build tab
 test("a go card takes only the user's Go press, and can be withdrawn", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const { call, setUp, userWrites, taskNow } = await host(t);
-  await setUp("visor_go", { command: "aws s3 rm s3://bucket/key --profile prod", folder: "/repo", why: "Delete the key on the prod bucket." });
+  await setUp("visor_go", { ...GO, command: "aws s3 rm s3://bucket/key --profile prod", folder: "/repo", why: "Delete the key on the prod bucket." });
   const id = (await taskNow()).decisions[0]?.id;
   t.mock.timers.tick(1000);
   userWrites("go ahead, run it");
@@ -213,4 +215,28 @@ test("a question carries the phase the task stood in when it was asked, for a st
   const id = await ask();
   // Briefed, with no plan yet: the task stands in its plan phase.
   assert.equal((await taskNow()).decisions.find((each) => each.id === id)?.phase, "plan");
+});
+
+test("an answer in the user's own words reaches the session as theirs, with no option picked, and the record keeps it", async (t) => {
+  const { ask, taskNow, recordsNow, queued, harness, sent } = await host(t);
+  const id = await ask();
+  const press = (choice: number | null, note: string | null) => harness.callRpc("decision_answer", { threadId: TASK, id, choice, note });
+  await assert.rejects(press(null, null), /Write your answer, or pick an option/);
+  await assert.rejects(press(null, "  "), /Write your answer, or pick an option/);
+  assert.equal((await taskNow()).decisions.at(-1)?.status, "waiting");
+  await press(null, "Neither: open a ticket for it.");
+  const answered = (await taskNow()).decisions.at(-1);
+  assert.deepEqual([answered?.status, answered?.answeredBy, answered?.choice, answered?.note, answered?.quote], ["answered", "user", null, "Neither: open a ticket for it.", "Neither: open a ticket for it."]);
+  assert.ok(sent.some((text) => /The answer, in the user's own words, with no option picked: Neither: open a ticket for it\./.test(text)), sent.join("\n---\n"));
+  const [record] = await recordsNow();
+  assert.deepEqual([record?.choice, record?.recommended, record?.note], ["Neither: open a ticket for it.", null, null]);
+  assert.deepEqual(await queued(), []);
+});
+
+test("a command and a switch take one of their options, never words alone", async (t) => {
+  const { setUp, taskNow, harness } = await host(t);
+  await setUp("visor_go", { ...GO, command: "aws s3 rm s3://bucket/key --profile prod", folder: "/repo", why: "Delete the key on the prod bucket?" });
+  const id = (await taskNow()).decisions.at(-1)?.id;
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id, choice: null, note: "Go ahead" }), /Pick one of the options/);
+  assert.equal((await taskNow()).decisions.at(-1)?.status, "waiting");
 });

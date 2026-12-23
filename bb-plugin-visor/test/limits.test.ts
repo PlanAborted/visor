@@ -10,7 +10,7 @@ import { criteriaRefusal } from "../domains/intent/criteria.js";
 import { applyIntent, type IntentInput } from "../domains/intent/index.js";
 import { stepRefusal } from "../domains/tasks/rules.js";
 import { PLAIN_MAX } from "../read/plain.js";
-import { GROUNDING, workHost } from "./support/host.js";
+import { GO, GROUNDING, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 
@@ -100,7 +100,7 @@ test("each limit a work tool refuses is stated in the description of the field i
       field: ["sources", "image"],
       refusal: () => refused(() => harness.callAgentTool("visor_ground", { ...GROUNDING, sources: [{ id: "export-code", kind: "page", ref: "https://shop.example", image: "shot.png", seen: "A page." }] }, at)),
     },
-    { tool: "visor_go", field: ["folder"], refusal: () => refused(() => harness.callAgentTool("visor_go", { command: "ls", folder: "code/shop", why: "Lists the shop." }, at)) },
+    { tool: "visor_go", field: ["folder"], refusal: () => refused(() => harness.callAgentTool("visor_go", { ...GO, command: "ls", folder: "code/shop", why: "Lists the shop." }, at)) },
     { tool: "visor_propose_pulls", field: ["pulls", "title"], refusal: () => refused(() => harness.callAgentTool("visor_propose_pulls", { pulls: [PULL] }, at)) },
     {
       tool: "visor_intent",

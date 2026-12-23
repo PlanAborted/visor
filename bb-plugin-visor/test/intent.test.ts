@@ -27,7 +27,7 @@ import {
 import { NOTICE_SIGN } from "../kernel/notice.js";
 import { answerWords } from "../read/presses.js";
 import plugin from "../server.js";
-import { briefed, call as callTool, DRAWN, workHost } from "./support/host.js";
+import { REASONS, briefed, call as callTool, DRAWN, workHost } from "./support/host.js";
 
 const input = (given: Partial<IntentInput>): IntentInput => ({
   ask: null,
@@ -812,7 +812,7 @@ test("an intent asked again withdraws the waiting plan and the plan's questions,
   later();
   const decision = { plain: "Which file do you want?", question: "Which file does the export write?", options: [{ label: "CSV", effect: "One CSV file." }, { label: "XLSX", effect: "One workbook." }] };
   assert.match((await call("visor_propose_plan", { ...PLAN, decisions: [decision] })).text, /waiting for the decision/);
-  await setUp("visor_ask", { plain: "Does the export run at night?", question: "Does the export run at night?", options: decision.options, reversible: true, rests: ["today"] });
+  await setUp("visor_ask", { ...REASONS, plain: "Does the export run at night?", question: "Does the export run at night?", options: decision.options, reversible: true, rests: ["today"] });
   const task = () => harnessTask(call);
   const [asked] = (await task()).openDecisions;
   assert.ok(asked);

@@ -264,7 +264,7 @@ sequenceDiagram
   G-->>S: refused: this waits for your Go
   S->>P: puts the exact command on a Go card
   P->>Y: the card in On you, on desk and phone
-  Y->>P: pick Go, then press Answer twice
+  Y->>P: tick where it runs, then press Run it
   P->>P: runs it in a terminal you can watch
   P-->>S: the output, for its proof
 ```

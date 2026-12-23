@@ -7,9 +7,9 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { buildHandlers } from "../../host/build.js";
 import { noticePart, type Kernel } from "../../kernel/index.js";
 import { until } from "./until.js";
-import { BRIEF, call, fakeSdk, GROUNDING, WORK_PLUGIN_THREAD } from "./tools.js";
+import { BRIEF, call, fakeSdk, GO, GROUNDING, WORK_PLUGIN_THREAD } from "./tools.js";
 
-export { BRIEF, call, DRAWN, GROUNDING, INSTALLED_HERE, OPENED, refusal, WORK_PLUGIN_THREAD } from "./tools.js";
+export { BRIEF, call, DRAWN, GO, GROUNDING, INSTALLED_HERE, OPENED, REASONS, refusal, WORK_PLUGIN_THREAD } from "./tools.js";
 
 
 type HostCall = Parameters<NonNullable<CreateFakePluginHostOptions["experimental_callHostRpc"]>>[0];
@@ -56,7 +56,9 @@ export function workHost(t: TestContext, options: CreateFakePluginHostOptions = 
       // Each Go card these tests ask is for a command the real-system hook holds: go.test.ts asks the hook itself.
       if (call.method === "gateHolds") return { held: true };
       // The laptop is ready for each Go a press runs here: go.test.ts asks the hook itself with 1Password closed.
-      if (call.method === "gateClass") return { kind: "asked", what: "" };
+      // The read of a test Go's target only reads, and prints it.
+      if (call.method === "gateClass") return { kind: (call.input as { command: string }).command === GO.target.read ? "pass" : "asked", what: "" };
+      if (call.method === "actRun" && (call.input as { command: string }).command === GO.target.read) return { exitCode: 0, stdout: `${GO.target.id}\n`, stderr: "" };
       // No policy file names a work account: go.test.ts asks with its own.
       if (call.method === "workAccounts") return { accounts: [] };
       // A test with no stub of its own starts its tasks in a git project: answer.test.ts reads the other folders.

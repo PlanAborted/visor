@@ -9,7 +9,32 @@ import { line } from "./line.js";
 export const askPhaseSchema = z.enum(["intent", "plan", "build", "evaluate", "land"]);
 export type AskPhase = z.infer<typeof askPhaseSchema>;
 
+/** The most checks a go card lists: they are read before each press, often on a phone. */
+const MAX_GO_CHECKS = 6;
+
 export const optionSchema = z.object({ label: line, effect: line });
+
+/** What a go card says of its command beside the command itself. The session gives all of it but `at`, and the plugin reads the target. */
+export const goSchema = z.object({
+  target: z.object({
+    /** The system in words the user knows: "the staging database". */
+    name: line,
+    /** What the running setup calls it: a host, an account's number, a ticket's key. */
+    id: line,
+    /** The command that printed the id. What it printed is never kept: it may hold a password. */
+    read: line,
+    /** When the plugin ran the read. */
+    at: z.number(),
+  }),
+  changes: line,
+  /** How long it takes, as in "about 4 minutes". */
+  takes: line,
+  /** How the change is taken back; null when nothing takes it back. */
+  wayBack: line.nullable(),
+  /** What the session checked before it asked, each with what showed it; a null proof is a thing it did not check. */
+  checks: z.array(z.object({ claim: line, proof: line.nullable() })).max(MAX_GO_CHECKS),
+});
+export type GoFacts = z.infer<typeof goSchema>;
 
 export const decisionSchema = z.object({
   id: z.string(),
@@ -18,6 +43,10 @@ export const decisionSchema = z.object({
   plain: line.nullable().default(null),
   /** The first option is the recommended one. */
   options: z.array(optionSchema).min(2).max(3),
+  /** Why it is asked now, drawn under the question; null on a card asked before it was kept, and on a switch card. */
+  whyNow: line.nullable().default(null),
+  /** Why the first option is the recommended one; null on a go card, which recommends nothing, and on a card asked before it was kept. */
+  reason: line.nullable().default(null),
   /** Whether a revert undoes the choice; null when it changes no code. */
   reversible: z.boolean().nullable().default(null),
   /** waiting: in the Build tab. answered: the user or the chief answered it. withdrawn: the session took it back, and why says why. */
@@ -40,6 +69,8 @@ export const decisionSchema = z.object({
   answeredAt: z.number().nullable().default(null),
   /** A go card's exact command, which the user's press on Go runs in the thread's bb terminal. */
   command: z.string().nullable().default(null),
+  /** What a go card says of its command; null on every other card, and on a Go asked before its target was read. */
+  go: goSchema.nullable().default(null),
   /** The exact words a go card posts in the user's name, shown on the card; the command reads them from the file $GO_TEXT names. */
   text: z.string().nullable().default(null),
   /** The bb terminal the user's Go press ran the command in, for the session to read its end. */

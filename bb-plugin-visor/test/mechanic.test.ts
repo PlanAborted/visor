@@ -9,7 +9,7 @@ import { moveOf, STOPPED_SHORT } from "../read/move.js";
 import { workflowOf } from "../read/workflow.js";
 import { sessionKindOf } from "../read/tier.js";
 import plugin from "../server.js";
-import { call, DRAWN, refusal, WORK_PLUGIN_THREAD, workHost } from "./support/host.js";
+import { GO, REASONS, call, DRAWN, refusal, WORK_PLUGIN_THREAD, workHost } from "./support/host.js";
 import { SENDER_KEY } from "../kernel/notice.js";
 import { GO_READ_MS } from "../domains/decisions/index.js";
 
@@ -103,7 +103,7 @@ test("a mechanic task with no brief asks a question card, which waits on the use
   const { harness, taskNow } = await host(t);
   await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
-  const asked = await harness.callAgentTool("visor_ask", { plain: "Which status do you want?", question: "Which status?", options: [{ label: "Blocked", effect: "a" }, { label: "On hold", effect: "b" }], reversible: true }, on);
+  const asked = await harness.callAgentTool("visor_ask", { ...REASONS, plain: "Which status do you want?", question: "Which status?", options: [{ label: "Blocked", effect: "a" }, { label: "On hold", effect: "b" }], reversible: true }, on);
   assert.match(String(asked), /The question is in the task's panel/);
   const task = await taskNow("thr_new1");
   assert.equal(task.brief, null);
@@ -118,7 +118,7 @@ test("a mechanic task finishes on its report once no Go waits, and closes once i
   const on = { threadId: "thr_new1" };
   // Until it finishes, a mechanic task at rest is sent on to finish its ask: it never waits to be sized.
   assert.equal(moveOf(await taskNow("thr_new1"), { working: false, pending: false }).text, "Send Claude on to finish the ask");
-  await call(harness, "visor_go", { command: "acli jira workitem transition --key SHOP-2990 --status Blocked", folder: CHECKOUT, why: "Move SHOP-2990 to Blocked." }, on);
+  await call(harness, "visor_go", { ...GO, command: "acli jira workitem transition --key SHOP-2990 --status Blocked", folder: CHECKOUT, why: "Move SHOP-2990 to Blocked." }, on);
   assert.match(await refusal(harness, "visor_finish", { report: "Moved SHOP-2990 to Blocked.", left: [] }, on), /still waits on the user/);
   assert.match(await refusal(harness, "visor_finish", { report: "x", left: [] }, { threadId: "thr_change" }), /ends only a mechanic task/);
   const card = (await taskNow("thr_new1")).decisions[0];
@@ -177,7 +177,7 @@ test("a mechanic task whose Go ends after its report closes only once the plugin
   const { harness, closed, archived, taskNow } = await host(t);
   await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
-  await call(harness, "visor_go", { command: "acli jira workitem transition --key SHOP-2990 --status Blocked", folder: CHECKOUT, why: "Move SHOP-2990 to Blocked." }, on);
+  await call(harness, "visor_go", { ...GO, command: "acli jira workitem transition --key SHOP-2990 --status Blocked", folder: CHECKOUT, why: "Move SHOP-2990 to Blocked." }, on);
   const card = (await taskNow("thr_new1")).decisions[0];
   // The Go watcher's clock is the test's: its read of the terminal comes at a tick, never after a real wait.
   t.mock.timers.enable({ apis: ["setTimeout"] });
