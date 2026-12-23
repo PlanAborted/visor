@@ -22,7 +22,9 @@ const storageHtml = z
 /** The most mockups an answer shows: each is a tab of the Answer pane, and a row of tabs past 6 wraps on a phone. */
 const MAX_MOCKUPS = 6;
 
-/** The Answer pane's press that builds the answer's change: it makes a waiting answer's task a change task, and starts a new change task from an agreed answer. */
+/** The press on a waiting answer that builds its change, which makes its task a change task. */
+export const BUILD_IT = "Build it";
+/** The press on an agreed answer, whose task is closed: it starts a new change task that builds the change. */
 export const BUILD_THIS = "Build this";
 
 /** What an answer task found or drafted, for the user to agree with or reply to. */

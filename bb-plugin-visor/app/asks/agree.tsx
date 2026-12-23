@@ -1,7 +1,7 @@
 // An answer task's answer on the sheet: the user's own question, the answer right under it, then what nobody could find
 // out and what the answer rests on. Each press says what follows it: Build it makes this task a change task, Close the
 // task ends it, and a reply sends the answer back to Claude.
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
@@ -10,8 +10,10 @@ import { doneLines } from "../../read/interview";
 import { askedOf } from "../../read/sheets";
 import { Document, Shown } from "../AnswerParts";
 import { Source, usePathRoots } from "../CitedPath";
+import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, NoteField, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { Button, ClaimRow, Claims, Disclosure, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { OwnWords, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
@@ -73,9 +75,7 @@ function AnswerProof({ threadId, task, artifact, done, whole }: { threadId: stri
           </Claims>
         </Disclosure>
         {whole ? (
-          <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>Your ask, word for word</span>}>
-            <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{whole}</p>
-          </Disclosure>
+          <WordForWord label="Your ask, word for word">{whole}</WordForWord>
         ) : null}
       </div>
     </>
@@ -87,13 +87,14 @@ const CLOSE = "close";
 const REPLY = "reply";
 
 const BUILDS = "Build it: Claude plans that change in this task.";
-const CLOSES = "Close the task: it ends, and the answer stays here to read.";
+const CLOSES = "Close the task: it closes, unless files it changed are left. The answer stays here to read.";
 const REPLIES = "Your reply goes to Claude, which answers again here.";
 
 function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: AnswerArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
-  const [note, setNote] = useState("");
+  // An unsent reply stays on this device, by the version it replies to.
+  const [note, setNote, forgetNote] = useDraft(`work.reply.${threadId}.${artifact.version}`);
   const { body, version } = artifact;
   const { question, whole } = askedOf(task);
   const typed = note.trim();
@@ -103,7 +104,9 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const working = (key: string) => press.pendingOn(key) || press.doneOn(key);
   const build = () => press.run(() => rpc.call("answer_build", { threadId, version }), { key: BUILD, keep: true });
   const close = () => press.run(() => decide("approve", null), { key: CLOSE, keep: true });
-  const reply = () => press.run(() => decide("send-back", typed), { key: REPLY, keep: true });
+  const reply = () => {
+    if (typed !== "" && !taken) press.run(() => decide("send-back", typed).then(forgetNote), { key: REPLY, keep: true });
+  };
   const done = doneLines(task);
   const closePress = (
     <Button key={CLOSE} kind={body.change ? "secondary" : "primary"} pending={working(CLOSE)} disabled={taken} onClick={close}>
@@ -124,17 +127,16 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
               <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{body.change}</p>
             </SheetPart>
           ) : null}
-          <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>Ask something else about it</span>}>
-            <div className={cn("flex items-start", space.gap[2])}>
-              <NoteField
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="What to change, or what to answer next"
-                aria-label="Your reply"
-                disabled={taken}
-              />
-              <ShowBack threadId={threadId} note={typed} clearNote={() => setNote("")} sendBack={(words, showId) => decide("send-back", words, showId)} disabled={taken} />
-            </div>
+          <Disclosure defaultOpen={typed !== ""} label={<span className={cn(sheetType.aside, sheetInk[2])}>Ask something else about it</span>}>
+            <OwnWords
+              value={note}
+              onChange={setNote}
+              onSend={reply}
+              placeholder="What to change, or what to answer next"
+              label="Your reply"
+              disabled={taken}
+              beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setNote("")} sendBack={(words, showId) => decide("send-back", words, showId)} disabled={taken} />}
+            />
           </Disclosure>
         </div>
       }

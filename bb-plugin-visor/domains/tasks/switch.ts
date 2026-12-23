@@ -1,6 +1,6 @@
 // What a switch refuses, and what it changes: an answer task becomes a change task on the user's word or on their
-// Build this press (domains/build answer_build), so the research stays in the same thread. Only that way: a change task never becomes an answer task. Only before the user
-// agreed with the answer, as Agree closes the task: a Build this press on the agreed answer starts a new change task instead. The change then finds its own intent and plan, at a tier of its
+// Build it press (domains/build answer_build), so the research stays in the same thread. Only that way: a change task never becomes an answer task. Only before the user
+// agreed with the answer, as Close the task ends it: a Build this press on the agreed answer starts a new change task instead. The change then finds its own intent and plan, at a tier of its
 // own, and edits nothing until both are in force (editRefusal). The tool reads the user's words before these rules
 // and passes the answer in as heard.
 import { BUILD_THIS, type Task } from "../../model/index.js";
@@ -36,9 +36,9 @@ export function switchedText(change: string): string {
   ].join(" ");
 }
 
-/** What the session does on a Build this press: the press is the user's ask, so the change is planned at once. */
-export function builtOnPress(change: string): string {
-  return `${BUILD_THIS} is the user's ask: record its line, "${change}", as the ask with visor_intent, with asStated unless it leaves a decision of the user's open, then size it with visor_propose_plan at once, and build it as soon as the plan is in force.`;
+/** What the session does on a press that builds the answer's change, by the press's name: the press is the user's ask, so the change is planned at once. */
+export function builtOnPress(press: string, change: string): string {
+  return `${press} is the user's ask: record its line, "${change}", as the ask with visor_intent, with asStated unless it leaves a decision of the user's open, then size it with visor_propose_plan at once, and build it as soon as the plan is in force.`;
 }
 
 /** The question of a switch card, and of its record when the user's words make the switch. */

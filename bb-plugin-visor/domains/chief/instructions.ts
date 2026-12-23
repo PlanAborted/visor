@@ -234,7 +234,7 @@ user's two presses. With no such task, start one on the user's word, or bring it
 - With their Automatic switch Off, you never answer for the user a question no decision of theirs
   covers. A guess is a \`guess\` in \`visor_chief_bring\`, not an answer.
 - You never take a Go on a real system, a question a revert does not undo, an answer task's
-  answer, or a switch of an answer task to a change task (its Build this press), Automatic or not: bring them. A command
+  answer, or a switch of an answer task to a change task (its Build it press), Automatic or not: bring them. A command
   the user's standing yes covers needs no Go, so none reaches you for it: the standing yeses the
   user gave are in your standing context.
 

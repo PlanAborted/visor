@@ -14,20 +14,54 @@ import { CRITERIA_KEY, questionKey } from "../../read/workflow";
 import { useMinute, useSay } from "../data";
 import { useDraft } from "../draft";
 import { ago } from "../frame";
-import { picturedOf, SourcePicture, SourceProof } from "../Grounding";
+import { picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, NoteField, SendBox, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, TextLink, TicketKey, useAct } from "../ui";
+import { Button, ClaimRow, Claims, Failed, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, TextLink, TicketKey, useAct } from "../ui";
+import { OwnWords, restsPart, useWordsField, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
 
-/** One thing the interview decided. An answer, the user's or the chief's, can change: a new one sends what rests on it back to Claude. */
-function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
+/** The user's new answer to a question that was answered before. It stays on this device until it is sent. */
+function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: Decided; draft: readonly [string, (text: string) => void]; onSent: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
-  const [changing, setChanging] = useState(false);
+  const press = useAct();
+  const [text, setText] = draft;
+  const typed = text.trim();
+  const change = (words: string | null, showId?: string) =>
+    rpc.call("intent_answer", { threadId, id: row.id, words: words ?? "", ...(showId ? { showId } : {}) }).then(() => {
+      setText("");
+      onSent();
+    });
+  const send = () => {
+    if (typed !== "") press.run(() => change(typed));
+  };
+  return (
+    <div className={cn("flex flex-col", space.gap[2])}>
+      <OwnWords
+        value={text}
+        onChange={setText}
+        onSend={send}
+        placeholder="Your new answer"
+        label={`Your new answer to: ${row.title}`}
+        disabled={press.pending}
+        beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setText("")} sendBack={change} disabled={press.pending} />}
+      />
+      <div>
+        <Button pending={press.pending} disabled={typed === "" || press.pending} onClick={send}>
+          Send the new answer
+        </Button>
+      </div>
+      <Failed reason={press.error} />
+    </div>
+  );
+}
+
+/** One thing the interview decided. An answer, the user's or the chief's, can change: a new one sends what rests on it back to Claude. */
+function DecidedRow({ threadId, row, bears }: { threadId: string; row: Decided; bears: boolean }) {
+  const draft = useDraft(`work.answer.${threadId}.${row.id}.change`);
+  const [changing, setChanging] = useState(draft[0] !== "");
   const isAnswer = row.by === DecidedBy.user || row.by === DecidedBy.chief;
-  const change = (words: string, showId?: string) =>
-    rpc.call("intent_answer", { threadId, id: row.id, words, ...(showId ? { showId } : {}) }).then(() => setChanging(false));
   return (
     <ClaimRow
       state="said"
@@ -35,16 +69,7 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
         <div data-item={questionKey(row.id)} className={cn("flex flex-col", space.gap[1])}>
           <span className={cn(sheetType.aside, sheetInk[2])}>{row.title}</span>
           <span>{row.answer}</span>
-          {changing ? (
-            <SendBox
-              placeholder="Your new answer"
-              label={`Your new answer to: ${row.title}`}
-              send={(words) => change(words.trim())}
-              beside={(text, clear, square) => (
-                <ShowBack threadId={threadId} note={text} clearNote={clear} sendBack={(words, showId) => change(words ?? "", showId)} disabled={false} square={square} />
-              )}
-            />
-          ) : null}
+          {changing && isAnswer ? <NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /> : null}
         </div>
       }
       proof={
@@ -55,53 +80,27 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
               {changing ? "Cancel" : "Change"}
             </TextLink>
           ) : null}
+          {bears ? <span className="basis-full">This question rests on it.</span> : null}
         </span>
       }
     />
   );
 }
 
-/** What the interview decided so far; null before its first answer. */
-function decidedPart(threadId: string, interview: Interview): ReactNode {
+/** What the interview decided so far, each row that the question on screen rests on (`bearing`) saying so; null before its first answer. */
+function decidedPart(threadId: string, interview: Interview, bearing: readonly string[] = []): ReactNode {
   const rows = decidedOf(interview);
   if (rows.length === 0) return null;
   return (
     <SheetPart label="Already decided">
       <Claims>
-        {rows.map((row) => <DecidedRow key={row.id} threadId={threadId} row={row} />)}
+        {rows.map((row) => <DecidedRow key={row.id} threadId={threadId} row={row} bears={bearing.includes(row.id)} />)}
       </Claims>
     </SheetPart>
   );
 }
 
-/** The field for the user's own words, with Show beside it on the Mac. */
-function OwnWords({ value, onChange, onSend, placeholder, label, disabled, show }: {
-  value: string;
-  onChange: (text: string) => void;
-  onSend: () => void;
-  placeholder: string;
-  label: string;
-  disabled: boolean;
-  show: ReactNode;
-}) {
-  return (
-    <div className={cn("flex items-start", space.gap[2])}>
-      <NoteField
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) onSend();
-        }}
-        placeholder={placeholder}
-        aria-label={label}
-        disabled={disabled}
-      />
-      {show}
-    </div>
-  );
-}
-
-/** The pictures of a question's answers, each named by its answer: a pick has no room for one. */
+/** The pictures of a question's answers, each under its answer's name with where it was read: a pick has no room for one. */
 function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Task; picks: readonly AnswerPick[] }) {
   const pictured = picks.map((pick) => ({ pick, sources: picturedOf(task.grounding, pick.rests) })).filter(({ sources }) => sources.length > 0);
   if (pictured.length === 0) return null;
@@ -110,7 +109,9 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
       {pictured.map(({ pick, sources }) => (
         <figure key={pick.answer}>
           <figcaption className={cn("font-semibold", sheetType.body, sheetInk[1])}>{pick.label}</figcaption>
-          {sources.map((source) => <SourcePicture key={source.id} threadId={threadId} source={source} />)}
+          <div className={cn(sheetType.aside, sheetInk[2])}>
+            <SourceProof threadId={threadId} claim={pick.label} sources={sources.map((source) => ({ ...source, again: false }))} />
+          </div>
         </figure>
       ))}
     </SheetPart>
@@ -120,7 +121,11 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
 /** What the question rests on, but the pictures its answers show already. */
 function QuestionProof({ threadId, task, branch, picks }: { threadId: string; task: Task; branch: Branch; picks: readonly AnswerPick[] }) {
   const byAnswer = picks.flatMap((pick) => pick.rests);
-  const rests = restsOf(task.grounding, branch.rests.filter((id) => !byAnswer.includes(id)));
+  // A fact that cites a picture shown under an answer names it, and does not show it again.
+  const rests = restsOf(task.grounding, branch.rests.filter((id) => !byAnswer.includes(id))).map((rest) => ({
+    ...rest,
+    sources: rest.sources.map((source) => ({ ...source, again: source.again || byAnswer.includes(source.id) })),
+  }));
   const takeSaysMore = !picks.some((pick) => pick.answer === branch.take);
   return (
     <>
@@ -135,20 +140,8 @@ function QuestionProof({ threadId, task, branch, picks }: { threadId: string; ta
           <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.changes}</p>
         </SheetPart>
       ) : null}
-      {rests.length > 0 ? (
-        <SheetPart label="What it rests on">
-          <Claims>
-            {rests.map((each) => (
-              <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
-            ))}
-          </Claims>
-        </SheetPart>
-      ) : null}
-      {branch.plain ? (
-        <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>The question in Claude's exact words</span>}>
-          <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.question}</p>
-        </Disclosure>
-      ) : null}
+      {restsPart(threadId, rests)}
+      {branch.plain ? <WordForWord label="The question in Claude's exact words">{branch.question}</WordForWord> : null}
     </>
   );
 }
@@ -161,26 +154,34 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   const [draft, setDraft, forgetDraft] = useDraft(draftKey);
   // A pick is kept by its answer's text: a rewrite that drops the answer drops the pick.
   const [pickedText, setPickedText, forgetPick] = useDraft(`${draftKey}.pick`);
-  const [writing, setWriting] = useState(false);
+  const field = useWordsField(draft.trim() !== "");
   const [shownAt] = useState(branch.at);
+  // Which writing of the question was answered: Claude can ask it again under the same id, as a later writing.
+  const [answeredAt, setAnsweredAt] = useState<number | null>(null);
+  if (answeredAt !== null && answeredAt !== branch.at) {
+    setAnsweredAt(null);
+    setDraft("");
+    setPickedText("");
+    field.shut();
+  }
   const picks = picksOf(branch);
   const index = picks.findIndex((pick) => pick.answer === pickedText);
   const picked = index < 0 ? null : picks[index]!;
   const sent = answerWords(picked, draft);
-  // Typed words are sent with the pick, so the field that holds them never closes over them.
+  // Typed words are sent with the pick, so the press that closes their field is off while it holds any.
   const typed = draft.trim() !== "";
-  const open = writing || typed;
   // Once an answer is taken, the sheet stays as it was sent until the record moves on.
-  const taken = press.pending || press.doneOn();
+  const taken = press.pending || answeredAt === branch.at;
   const { ready, waiting } = interviewCounts(interview);
   const after = ready + waiting - 1;
   const answer = (words: string | null, showId?: string) =>
     rpc.call("intent_answer", { threadId, id: branch.id, words, ...(showId ? { showId } : {}) }).then(() => {
       forgetDraft();
       forgetPick();
+      setAnsweredAt(branch.at);
     });
   const send = () => {
-    if (sent && !taken) press.run(() => answer(sent.words), { keep: true });
+    if (sent && !taken) press.run(() => answer(sent.words));
   };
   const question = branch.plain ?? branch.question;
   const rewritten = branch.at !== shownAt;
@@ -209,15 +210,16 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
             // A second press on the picked answer takes the pick back.
             onChoose={(chosen) => setPickedText(chosen === index ? "" : picks[chosen]!.answer)}
           />
-          {open ? (
+          {field.open ? (
             <OwnWords
+              field={field}
               value={draft}
               onChange={setDraft}
               onSend={send}
               placeholder={picked ? "Details that go with your pick" : "Your own answer"}
               label={picked ? "Details" : "Your own answer"}
               disabled={taken}
-              show={
+              beside={
                 <ShowBack
                   threadId={threadId}
                   note={sent?.words ?? picked?.answer ?? ""}
@@ -234,13 +236,13 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
         </div>
       }
       proof={<QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />}
-      decided={decidedPart(threadId, interview)}
+      decided={decidedPart(threadId, interview, branch.dependsOn)}
       bar={
         <SheetBar
           lines={[after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
           error={press.error}
           quiet={
-            <Button aria-expanded={open} disabled={taken || typed} onClick={() => setWriting(!writing)}>
+            <Button aria-expanded={field.open} aria-controls={field.id} disabled={taken || typed} onClick={field.toggle}>
               In your own words
             </Button>
           }
@@ -272,9 +274,12 @@ function SaidPart({ label, lines }: { label: string; lines: readonly string[] })
 }
 
 const SEND = "send";
-const PLANS = "Claude plans it and starts. You read a plan first only when it holds a choice of yours or a revert cannot undo it.";
+const AGREE = "agree";
+const PLANS = "Claude plans it and starts. A heavy plan, or one that holds a choice of yours, waits for your yes first.";
 const REWRITES = "Claude changes the intent and writes it back for your yes.";
 const SENT = "Claude has your change. It writes the intent back here for your yes.";
+const WITHOUT = "Your change is not written in yet. Press Confirm to plan the intent as it stands here, without it.";
+const LINES = [PLANS, REWRITES, SENT, WITHOUT];
 
 function IntentSheet({ threadId, task, interview }: { threadId: string; task: Task; interview: Interview }) {
   useMinute();
@@ -283,38 +288,48 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const showSend = useShowSend(threadId);
   const press = useAct();
   const [draft, setDraft] = useDraft(`work.answer.${threadId}.intent`);
-  const [writing, setWriting] = useState(false);
+  const field = useWordsField(draft.trim() !== "");
+  // A change went to Claude, which has not written the intent back yet: a yes now would agree the intent without it.
+  const [changeSent, setChangeSent] = useState(false);
   const typed = draft.trim();
-  const open = writing || typed !== "";
-  const agreed = press.pendingOn() || press.doneOn();
+  const agreed = press.pendingOn(AGREE) || press.doneOn(AGREE);
+  const armed = press.armedOn(AGREE);
   const busy = press.pending || agreed;
   const { understanding, criteria, statedAt } = interview;
   if (!understanding) return null;
   const end = task.grounding?.end ?? null;
-  const clear = () => {
-    setDraft("");
-    setWriting(false);
-  };
   const send = () => {
-    if (typed !== "" && !busy) press.run(() => say(typed).then(clear), { key: SEND, keep: true });
+    if (typed === "" || busy) return;
+    const sending = async () => {
+      await say(typed);
+      setDraft("");
+      field.shut();
+      setChangeSent(true);
+    };
+    press.run(sending, { key: SEND });
   };
-  const line = typed !== "" ? REWRITES : press.doneOn(SEND) ? SENT : PLANS;
-  const lines = [PLANS, REWRITES, SENT];
+  const agree = () => {
+    const take = () => rpc.call("intent_agree", agreeInput(threadId, interview));
+    if (changeSent) press.confirm(take, { key: AGREE, keep: true });
+    else press.run(take, { key: AGREE, keep: true });
+  };
+  const line = typed !== "" ? REWRITES : armed ? WITHOUT : changeSent ? SENT : PLANS;
   return (
     <Sheet
       quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [`${ago(statedAt)} ago`]), "You can change it later"]}
       question={understanding.purpose}
       why="Is this what you want?"
       choice={
-        open ? (
+        field.open ? (
           <OwnWords
+            field={field}
             value={draft}
             onChange={setDraft}
             onSend={send}
             placeholder="What to change, in your own words"
             label="What to change"
             disabled={busy}
-            show={<ShowBack threadId={threadId} note={typed} clearNote={clear} sendBack={showSend} disabled={busy} />}
+            beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setDraft("")} sendBack={(words, showId) => showSend(words, showId).then(() => setChangeSent(true))} disabled={busy} />}
           />
         ) : null
       }
@@ -351,11 +366,11 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
       decided={decidedPart(threadId, interview)}
       bar={
         <SheetBar
-          lines={lines}
-          shown={lines.indexOf(line)}
+          lines={LINES}
+          shown={LINES.indexOf(line)}
           error={press.error}
           quiet={
-            <Button aria-expanded={open} disabled={busy || typed !== ""} onClick={() => setWriting(!writing)}>
+            <Button aria-expanded={field.open} aria-controls={field.id} disabled={busy || typed !== ""} onClick={field.toggle}>
               Change something
             </Button>
           }
@@ -365,7 +380,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
               Send the change
             </Button>
           ) : (
-            <Button kind="primary" pending={agreed} disabled={busy} onClick={() => press.run(() => rpc.call("intent_agree", agreeInput(threadId, interview)), { keep: true })}>
+            <Button kind="primary" armed={armed} pending={agreed} disabled={busy} onClick={agree}>
               Yes, plan it
             </Button>
           )}
@@ -375,7 +390,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   );
 }
 
-/** The intent once it waits for a yes, else the question the user can answer now. Each is mounted anew, so nothing typed or pressed carries to the next. */
+/** The intent once it waits for a yes, else the question the user can answer now. Each is mounted anew, so no press carries to the next; words not sent yet stay on this device. */
 export const answer: AskSheet = ({ threadId, task }) => {
   const { interview } = task;
   if (!interview) return null;

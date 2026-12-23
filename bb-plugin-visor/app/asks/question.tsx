@@ -14,9 +14,9 @@ import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { useMinute } from "../data";
 import { ago } from "../frame";
-import { SourceProof } from "../Grounding";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, NoteField, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, tone, useAct } from "../ui";
+import { Button, Disclosure, NoteField, Sheet, SheetBar, SheetChoice, sheetInk, sheetType, tone, useAct } from "../ui";
+import { restsPart, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The last row: the user's own words are the answer, with no option picked. */
@@ -87,20 +87,8 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
       }
       proof={
         <>
-          {rests.length > 0 ? (
-            <SheetPart label="What it rests on">
-              <Claims>
-                {rests.map((each) => (
-                  <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
-                ))}
-              </Claims>
-            </SheetPart>
-          ) : null}
-          {decision.plain ? (
-            <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>The question in Claude's exact words</span>}>
-              <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{decision.question}</p>
-            </Disclosure>
-          ) : null}
+          {restsPart(threadId, rests)}
+          {decision.plain ? <WordForWord label="The question in Claude's exact words">{decision.question}</WordForWord> : null}
         </>
       }
       bar={

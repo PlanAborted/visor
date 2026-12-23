@@ -323,7 +323,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      back: the session is only told. Send back asks for a new version.
    - A question holds what was handed over before it. While a question of the session's waits on you, and while the
      session works on your answer, a Built report, an answer and pull request drafts stay readable, and you can tell
-     the session in the chat what to change, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, Agree and Open presses
+     the session in the chat what to change, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, Close the task, Build it and Open presses
      are refused (`read/asks.ts#decidable`), and so is the chief's relay of them
      (`domains/chief/tools/relay.ts#registerRelay`). They ask again once the session rests on your answer
      (`domains/sessions/index.ts#settleAnswer`). An answer that adds a build step of Claude's, or one opened again, withdraws
@@ -473,11 +473,11 @@ no file there; a folder that does not exist takes no task (`domains/sessions/whe
 `gate-read-only.sh` refuses its edits outside its thread storage and the temp folder
 (`./claude/guards/hooks/gate-read-only.sh#the threads of the visor plugin that change no repo`).
 When what it found needs a repo changed, it becomes a change task in the same thread, so the research
-stays at hand: on the user's own words, on their Build this press beside Agree when the answer names the
+stays at hand: on the user's own words, on their Build it press beside Close the task when the answer names the
 change it leads to, which has the session plan the change at once (`domains/build/index.ts#answer_build`), or on
-their press on a switch card the session puts. No chief tool presses Build this, and the chief never takes a switch
+their press on a switch card the session puts. No chief tool presses Build it, and the chief never takes a switch
 card, Automatic or not (`read/chief.ts#chiefMayNot`). Only before the user agreed with the
-answer, as Agree closes the task (`domains/tasks/switch.ts#switchRefusal`). The answer then stays for reading in
+answer, as Close the task ends it (`domains/tasks/switch.ts#switchRefusal`). The answer then stays for reading in
 the Answer tab, which a link under the task's list opens (`app/ListTab.tsx#ListTab`), and the change finds its own intent and plan before it edits anything.
 An agreed answer that names a change keeps its Build this press: it starts one new change task under the chief,
 whose ask carries the change line, the answer, its findings, its report, its mockups and its pictures, and the Answer tab then links to that

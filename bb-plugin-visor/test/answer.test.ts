@@ -287,7 +287,7 @@ test("Agree closes the task and tells the session nothing", async (t) => {
   assert.equal(moveOf(now, { working: false, pending: false }).text, "You agreed with the answer");
 });
 
-test("Build this makes an answer that names a change a change task, whose session takes the press as its ask and plans it at once", async (t) => {
+test("Build it makes an answer that names a change a change task, whose session takes the press as its ask and plans it at once", async (t) => {
   const { harness, thread, task, sent, closed } = await answered(t);
   // An answer that names no change offers nothing to build.
   await assert.rejects(harness.callRpc("answer_build", { threadId: thread, version: 1 } as never), /names no change to build/);
@@ -301,8 +301,8 @@ test("Build this makes an answer that names a change a change task, whose sessio
   assert.deepEqual([now.kind, now.answer, now.replaced?.answer.version, now.replaced?.answer.body.change], ["change", null, 2, SWITCH.change]);
   assert.deepEqual(now.decisions.filter((each) => each.toChange !== null).map((each) => [each.status, each.answeredBy, each.choice]), [["answered", "user", 0]]);
   const records = await harness.callRpc("records_all", null);
-  assert.match(JSON.stringify(records), /"choice":"Build this"/);
-  assert.match(sent.at(-1)?.text ?? "", /I pressed Build this on the answer \(v2\)\.[\s\S]*This is a change task now: Make Android sign in[\s\S]*the user's ask[\s\S]*asStated[\s\S]*visor_propose_plan at once/);
+  assert.match(JSON.stringify(records), /"choice":"Build it"/);
+  assert.match(sent.at(-1)?.text ?? "", /I pressed Build it on the answer \(v2\)\.[\s\S]*This is a change task now: Make Android sign in[\s\S]*the user's ask[\s\S]*asStated[\s\S]*visor_propose_plan at once/);
   // A second press finds no answer waiting.
   await assert.rejects(harness.callRpc("answer_build", { threadId: thread, version: 2 } as never), /answer/i);
 });

@@ -2,7 +2,7 @@
 // project's check before a Built report reaches anyone (startChecks, then settle in the background), and carries out the user's Accept or send-back in the Evaluate and Answer tabs.
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerSchema, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
+import { answerSchema, BUILD_IT, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
 import { code, deciderOf, messageOf, parseJson, refuse, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { builtWaits, decidable } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
@@ -416,7 +416,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
   }
   bb.agents.registerTool({
     name: "visor_report_answer",
-    description: `Hand an answer task's answer to the user, in the fixed structure of the Answer tab, once every step is done. The user agrees, which closes the task, replies, which sends it back to you, or, on an answer that names a change, presses ${BUILD_THIS}, which makes it a change task that builds it. Only for an answer task.\n\n${WRITING_RULES}\n- answer: the answer in one sentence: what was found, or what the draft is.\n- mockups: each mockup of what the answer proposes, the first thing the Answer tab draws, one tab each: the index.html that the visor plugin's visual/page.mjs (its folder is the one bb plugin source visor names) writes under $BB_THREAD_STORAGE, named by its path inside it, one folder per mockup (mockups/report/index.html), with a caption saying what it shows. A mockup you show in the chat goes here too.\n- media: the screenshots and recordings that show what was found, saved under $BB_THREAD_STORAGE and named by their path inside it, each with its caption, drawn under the mockups; before names the same view as it stands today, drawn beside it as a pair.\n- doneWhen: every done-when line of the agreed intent, by number, once: met or not, and its evidence (a source read, a file written).\n- findings: what was found, one per line, each with the source it rests on (a path with its line, a link, a ticket key, a command).\n- document: the draft or the full report as a Markdown file saved under $BB_THREAD_STORAGE, named by its path inside it (drafts.md); the pane draws it whole. Null when the findings say it all.\n- unknowns: what could not be read or settled.\n- read: what you read to find it.\n- drafts: each draft message to a colleague the answer holds, word for word as proposed with visor_propose_message after draft-copy; [] when it holds none. A draft not proposed refuses the answer.\n- change: the change in a repo the answer leads to, in one line (what it does, and in which repo), which the pane offers the user to build with its ${BUILD_THIS} press beside Agree. Null when the answer leads to no change.\nGive the findings, the document, or both.`,
+    description: `Hand an answer task's answer to the user, in the fixed structure of the Answer tab, once every step is done. The user presses Close the task, replies, which sends it back to you, or, on an answer that names a change, presses ${BUILD_IT}, which makes it a change task that builds it. Only for an answer task.\n\n${WRITING_RULES}\n- answer: the answer in one sentence: what was found, or what the draft is.\n- mockups: each mockup of what the answer proposes, the first thing the Answer tab draws, one tab each: the index.html that the visor plugin's visual/page.mjs (its folder is the one bb plugin source visor names) writes under $BB_THREAD_STORAGE, named by its path inside it, one folder per mockup (mockups/report/index.html), with a caption saying what it shows. A mockup you show in the chat goes here too.\n- media: the screenshots and recordings that show what was found, saved under $BB_THREAD_STORAGE and named by their path inside it, each with its caption, drawn under the mockups; before names the same view as it stands today, drawn beside it as a pair.\n- doneWhen: every done-when line of the agreed intent, by number, once: met or not, and its evidence (a source read, a file written).\n- findings: what was found, one per line, each with the source it rests on (a path with its line, a link, a ticket key, a command).\n- document: the draft or the full report as a Markdown file saved under $BB_THREAD_STORAGE, named by its path inside it (drafts.md); the pane draws it whole. Null when the findings say it all.\n- unknowns: what could not be read or settled.\n- read: what you read to find it.\n- drafts: each draft message to a colleague the answer holds, word for word as proposed with visor_propose_message after draft-copy; [] when it holds none. A draft not proposed refuses the answer.\n- change: the change in a repo the answer leads to, in one line (what it does, and in which repo), which the pane offers the user to build with its ${BUILD_THIS} press beside Agree. Null when the answer leads to no change.\nGive the findings, the document, or both.`,
     presentation: { label: { pending: "Reporting the answer", completed: "Reported the answer" } },
     parameters: reportedAnswerSchema,
     async execute({ drafts, ...answer }, { threadId }) {
@@ -509,8 +509,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     },
 
     /**
-     * The user presses Build this on an answer that names a change. A waiting answer's task becomes a change task, and its
-     * session builds that change. Agree ends an answer's task, so on an agreed answer the press starts a new change task that carries the answer.
+     * The user presses Build it on a waiting answer that names a change, or Build this on an agreed one. A waiting answer's task becomes a change task, and its
+     * session builds that change. Close the task ends an answer's task, so on an agreed answer the press starts a new change task that carries the answer.
      */
     answer_build: async ({ threadId, version }: RpcInput<"answer_build">) => {
       const task = await requireTask(threadId);
@@ -532,12 +532,12 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
           item: itemKey("answer", version),
           kind: "answer",
           question: `Answer v${version}: ${answer.body.answer}`,
-          choice: BUILD_THIS,
+          choice: BUILD_IT,
           recommended: false,
           note: null,
         },
       ]);
-      await tell(threadId, [`I pressed ${BUILD_THIS} on the answer (v${version}).`, switchedSays, builtOnPress(change)]);
+      await tell(threadId, [`I pressed ${BUILD_IT} on the answer (v${version}).`, switchedSays, builtOnPress(BUILD_IT, change)]);
       return written;
     },
 
@@ -639,7 +639,7 @@ function agreedAsk({ threadId, title, answer, change, storage }: { threadId: str
   return [
     change,
     "",
-    `The user agreed with the answer of the task "${title}" (${threadId}) and pressed ${BUILD_THIS} on it. ${builtOnPress(change)}`,
+    `The user agreed with the answer of the task "${title}" (${threadId}) and pressed ${BUILD_THIS} on it. ${builtOnPress(BUILD_THIS, change)}`,
     `Its answer (v${answer.version}): ${answer.body.answer}`,
     ...(answer.body.findings.length > 0 ? ["Its findings:", ...answer.body.findings.map((each) => `- ${each.text} (${each.source})`)] : []),
     ...(document ? [`Its full report: ${storage}/${document}`] : []),
