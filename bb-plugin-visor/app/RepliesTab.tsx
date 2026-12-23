@@ -1,5 +1,5 @@
-// The replies to a review, shown in the Land tab under the pull
-// request they answer. Each comment has the reply drafted for it; the user
+// The replies to a review: the list of them, which the Land tab shows once they are decided, and the card that decides
+// them in the chief's On you. While they wait, the Land tab draws them on the sheet (asks/post.tsx). Each comment has the reply drafted for it; the user
 // keeps or drops each, then posts the kept ones, which also pushes the
 // commits behind them and resolves each conversation whose reply asks nothing back. The corrections of the pull
 // request's description go out with them. Once posted, the list folds into one line that says what went out.

@@ -1,11 +1,12 @@
 // A message drafted to a colleague on the sheet: its text, open to edit, beside the post it answers. Sending is a
 // one-way act: the user ticks where it goes, then presses. An edit takes the tick away.
 import { useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { experimental_showErrorToast, useRpc } from "@get-bb/plugin-sdk/app";
+import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient } from "../../read/going";
-import { Button, Letter, Letters, NoteField, Sheet, SheetBar, TargetRow, useAct } from "../ui";
+import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, TargetRow, TextLink, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import type { AskSheet } from "./sheet";
 
@@ -23,10 +24,16 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const empty = text.trim() === "";
   const decide = (decision: "approve" | "send-back" | "drop", note: string | null, showId?: string) =>
     rpc.call("outgoing_decide", { threadId, version: artifact.version, decision, text, note, ...(showId ? { showId } : {}) });
-  // The tick is spent by its press: a send that failed is ticked again before another try.
+  // The tick is spent by its press: a send that failed is ticked again before another try. The draft leaves the task as
+  // the send starts, and this sheet with it, so a toast says why it failed.
   const send = () => {
     setTicked(false);
-    press.run(() => decide("approve", null));
+    press.run(() =>
+      decide("approve", null).catch((error: unknown) => {
+        experimental_showErrorToast({ error, fallbackMessage: "The message was not sent." });
+        throw error;
+      }),
+    );
   };
   const sending = press.pendingOn();
   return (
@@ -35,19 +42,27 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       question={`Send this to ${who}?`}
       why={artifact.adds ? `You already wrote there. This adds: ${artifact.adds}` : null}
       proof={
-        <Letters>
-          <Letter side={answered ? `${answered.author} wrote` : null} shows={answered?.text}>
-            <NoteField
-              value={text}
-              disabled={press.pending}
-              onChange={(event) => {
-                setText(event.target.value);
-                setTicked(false);
-              }}
-              aria-label="The message"
-            />
-          </Letter>
-        </Letters>
+        <>
+          <Letters>
+            <Letter side={answered ? `${answered.author} wrote${answered.since ? " after this was drafted" : ""}` : null} shows={answered?.text}>
+              <NoteField
+                value={text}
+                disabled={press.pending}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  setTicked(false);
+                }}
+                aria-label="The message"
+              />
+            </Letter>
+          </Letters>
+          <p className={cn(sheetType.aside, sheetInk[2])}>
+            <TextLink disabled={press.pending} onClick={() => press.run(() => decide("drop", null), { key: DROP })}>
+              Do not send it
+            </TextLink>{" "}
+            Nothing goes out, and Claude writes no new one for this post.
+          </p>
+        </>
       }
       bar={
         asking ? (
@@ -55,19 +70,14 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         ) : (
           <SheetBar
             target={
-              <TargetRow label="Goes to" name={artifact.body.to} detail="On Slack, in your name. A reply in its thread comes back to this task." ticked={ticked} locked={press.pending || empty} onTick={setTicked} />
+              <TargetRow label="Goes to" name={artifact.body.to} detail="In your name. Replies in its thread come back here." ticked={ticked} locked={press.pending || empty} onTick={setTicked} />
             }
-            lines={[empty ? "The message is empty. Write it, or do not send it." : "Do not send it ends the draft: nothing goes out, and Claude writes no new one."]}
+            lines={empty ? ["The message is empty."] : []}
             error={press.error}
             quiet={
-              <>
-                <Button kind="quiet" pending={press.pendingOn(DROP)} disabled={press.pending} onClick={() => press.run(() => decide("drop", null), { key: DROP })}>
-                  Do not send it
-                </Button>
-                <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), setTicked(false), setAsking(true))}>
-                  Ask for changes
-                </Button>
-              </>
+              <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), setTicked(false), setAsking(true))}>
+                Ask for changes
+              </Button>
             }
           >
             {ticked || sending ? (

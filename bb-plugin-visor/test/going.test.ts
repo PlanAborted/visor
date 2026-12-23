@@ -44,7 +44,18 @@ test("with every reply left out nothing can be posted, unless a correction of th
 test("a correction already on GitHub is not said to be made again", () => {
   const words = postWords(post([reply("1", "Marie")], [FIX], { described: true }), [true], OPENED, []);
   assert.doesNotMatch(words.follows, /corrects/);
-  assert.equal(postWords(post([], [FIX], { described: true }), [], OPENED, []).press, "Push the branch");
+  const alone = postWords(post([], [FIX], { described: true }), [], OPENED, []);
+  assert.equal(alone.press, "Push the branch");
+  assert.equal(alone.why, "The description is corrected already.");
+  assert.equal(postWords(post([], [FIX]), [], OPENED, []).why, "The description says something the code no longer does.");
+});
+
+test("a post with no pull request read yet names its repo, and says when nothing changed and what stays open", () => {
+  const asks = { change: null, asks: true };
+  const words = postWords(post([reply("1", "Marie", asks), reply("2", "Ana", asks)]), [true, true], [], []);
+  assert.equal(words.target, "shop");
+  assert.match(words.why, /No comment changed the code\.$/);
+  assert.match(words.follows, /2 conversations stay open for an answer\.$/);
 });
 
 test("a question names three people at most, each once, and a colleague as the people list does", () => {
@@ -63,14 +74,19 @@ const message = (body: object, answers: string | null = null) =>
 test("a message names whom it reaches: a thread's people, a new DM's colleague, or everyone in a channel", () => {
   const task = taskSchema.parse({ slack: [talk("C1:1.0", "channel"), talk("G1:1.0", "mpim")] });
   assert.equal(recipient(task, message({ channel: "C1", thread: "1.0" }).body), "Marie and Sam T");
-  assert.equal(recipient(task, message({ channel: "G1" }).body), "Marie and Sam T");
+  assert.equal(recipient(task, message({ channel: "G1", thread: "1.0" }).body), "Marie and Sam T");
+  // Its notes name the authors of one thread each, and the group DM may hold more people.
+  assert.equal(recipient(task, message({ channel: "G1" }).body), "everyone in the group DM");
+  assert.equal(recipient(task, message({ channel: "C1", thread: "9.0" }).body), "this conversation");
   assert.equal(recipient(task, message({ channel: "C1" }).body), "everyone in the channel");
   assert.equal(recipient(task, message({ person: "U1", to: `${NEW_DM}Ana (@ana, Ana Roy, PO)` }).body), "Ana");
 });
 
 test("a message shows the post it answers, and none when the user wrote last", () => {
   const theirs = taskSchema.parse({ slack: [talk("C1:1.0", "channel")] });
-  assert.deepEqual(answeredPost(theirs, message({}, "C1:1.0")), { author: "Marie (PO)", text: "Before Friday?" });
+  assert.deepEqual(answeredPost(theirs, message({}, "C1:1.0")), { author: "Marie (PO)", text: "Before Friday?", since: false });
+  assert.equal(answeredPost(theirs, { answers: "C1:1.0", seen: "1.0" })?.since, true);
+  assert.equal(answeredPost(theirs, { answers: "C1:1.0", seen: "2.0" })?.since, false);
   assert.equal(answeredPost(theirs, message({})), null);
   assert.equal(answeredPost(taskSchema.parse({ slack: [talk("C1:1.0", "channel", true)] }), message({}, "C1:1.0")), null);
 });

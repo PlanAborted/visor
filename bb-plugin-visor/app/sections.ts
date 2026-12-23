@@ -643,11 +643,11 @@ export const SEND_SHEET: SheetMap | null = {
     question: ["body.channel", "body.thread"],
     why: ["adds"],
     // The text, open to edit, beside the post it answers.
-    proof: ["body.text", "answers"],
+    proof: ["body.text", "answers", "seen"],
     follows: ["body.to"],
   },
-  // A new DM's colleague is named in the place it goes to. What the draft was written after is the plugin's, to withdraw it.
-  dropped: ["kind", "version", "status", "note", "body.person", "seen"],
+  // A new DM's colleague is named in the place it goes to.
+  dropped: ["kind", "version", "status", "note", "body.person"],
 };
 
 /** A pull request to merge: null until app/asks/merge.tsx draws it on the sheet. */

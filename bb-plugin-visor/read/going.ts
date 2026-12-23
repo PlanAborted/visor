@@ -4,7 +4,7 @@
 import type { OutgoingArtifact, Pull, RepliesArtifact, SlackColleague, Task } from "../model/index.js";
 import { count } from "../model/index.js";
 import { reviewerLabel } from "./people.js";
-import { DIRECT_KINDS, NEW_DM, YOU } from "./slack.js";
+import { NEW_DM, readable, YOU } from "./slack.js";
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 /** The most people a question names before it counts the rest: more would not fit its two lines on a phone. */
@@ -58,7 +58,9 @@ export function postWords({ body, described }: RepliesArtifact, kept: readonly b
     question: about.length === 0 ? alone.question : `Post ${replies}${reviewers.length > 0 ? ` to ${named(reviewers)}` : ` on ${target}`}?`,
     why:
       body.replies.length === 0
-        ? "The description says something the code no longer does."
+        ? corrects
+          ? "The description says something the code no longer does."
+          : "The description is corrected already."
         : `They reviewed ${target}. ${changed === 0 ? "No comment changed the code." : `${changed} of ${count(body.replies.length, "comment")} changed the code.`}`,
     target,
     follows: `The press ${LIST.format(does)}.${asking > 0 ? ` ${count(asking, "conversation")} ${asking === 1 ? "stays" : "stay"} open for an answer.` : ""}`,
@@ -70,19 +72,22 @@ export function postWords({ body, described }: RepliesArtifact, kept: readonly b
 /** A person's name without what the plugin adds after it: their role, or their handle. */
 const nameOnly = (label: string) => label.replace(/ \(.*$/, "");
 
-/** Whom a message reaches, in a few words, from the plugin's own record of the conversation, never from a session's words. */
+/** Whom a message goes to, in a few words, from the plugin's own record of the conversation, never from a session's words. */
 export function recipient({ slack }: Pick<Task, "slack">, { channel, thread, to }: OutgoingArtifact["body"]): string {
   // A new DM: its person stands only in the place the plugin wrote.
   if (channel === null) return nameOnly(to.replace(NEW_DM, ""));
   const note = slack.find((each) => (thread === null ? each.thread.startsWith(`${channel}:`) : each.thread === `${channel}:${thread}`));
-  // Outside a thread, everyone in a channel reads it: naming the last thread's people would say less than it reaches.
-  if (thread === null && !DIRECT_KINDS.has(note?.kind ?? "")) return "everyone in the channel";
+  // A note names one thread's authors: outside a thread, a channel or a group DM reaches more people than it names.
+  if (thread === null && note?.kind !== "im") return note?.kind === "mpim" ? "everyone in the group DM" : "everyone in the channel";
   const others = (note?.people ?? []).filter((each) => each !== YOU).map(nameOnly);
-  return others.length > 0 ? named(others) : "the thread";
+  return others.length > 0 ? named(others) : "this conversation";
 }
 
-/** The post a message answers, for its sheet to show beside the text; null when it answers none, or the user wrote last. */
-export function answeredPost({ slack }: Pick<Task, "slack">, { answers }: Pick<OutgoingArtifact, "answers">): { author: string; text: string } | null {
+/**
+ * The last post of the thread a message answers, for its sheet to show beside the text; null when it answers none, or
+ * the user wrote last. since: it came after the draft, which does not answer it.
+ */
+export function answeredPost({ slack }: Pick<Task, "slack">, { answers, seen }: Pick<OutgoingArtifact, "answers" | "seen">): { author: string; text: string; since: boolean } | null {
   const last = answers === null ? null : (slack.find((note) => note.thread === answers)?.last ?? null);
-  return last?.text && !last.mine ? { author: last.author, text: last.text } : null;
+  return last?.text && !last.mine ? { author: last.author, text: readable(last.text, new Map()), since: seen !== null && Number(last.ts) > Number(seen) } : null;
 }

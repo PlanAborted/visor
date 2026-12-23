@@ -77,16 +77,18 @@ export async function findPress(page, act) {
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
 
 // The asks on the new sheet (app/asks), each on its pane: as it opens, then with
-// `pick` picked, or its target ticked (`tick`), armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
+// `pick` picked, or its target ticked (`tick`), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
 // sheet adds its seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
-  { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/ },
+  { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/, change: 'reply' },
   { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },
   { seed: 'x-correction-alone', pane: 'land', tick: true, label: /^Correct the description/ },
   // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
-  { seed: 'message', pane: 'task', tick: true, label: /^Send to Marie/ },
+  { seed: 'message', pane: 'task', tick: true, label: /^Send to Marie/, change: 'text' },
+  { seed: 'x-message-intent', pane: 'task', tick: true, label: /^Send to / },
+  { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
   { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
 ];
 

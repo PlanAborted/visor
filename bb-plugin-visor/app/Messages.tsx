@@ -1,5 +1,5 @@
-// The message a task's session drafted, which the user edits and sends, sends back or drops: under its row in the task's
-// list (ListTab.tsx), a card in On you, and the top of the task's Messages tab. It goes out in the user's name only on a
+// The message a task's session drafted, which the user edits and sends, sends back or drops, as a card in the
+// chief's On you. A task's own list and its Messages tab draw it on the sheet (asks/send.tsx). It goes out in the user's name only on a
 // second press, to a place the plugin named from its own record or from Slack.
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";

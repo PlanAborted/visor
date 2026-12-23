@@ -193,7 +193,8 @@ export function Composer({
  * as in the task's list.
  */
 export function DraftComposer({ threadId, task }: { threadId: string; task: Task }) {
-  return <>{askSheet("send", threadId, task)}</>;
+  // The conversation above it keeps its room: a long draft scrolls in its own.
+  return <div className="max-h-[70dvh] overflow-y-auto">{askSheet("send", threadId, task)}</div>;
 }
 
 /** A drafted message that answers no conversation the task lists, as a new message or a new DM: where it goes, then its composer. */
