@@ -49,8 +49,8 @@ export async function taskOnMain(
     ...makeThreadResponse(threadOf(threadId)),
     activity: { activeBackgroundCommandCount: threadId === TASK ? session.background : 0, activeBackgroundAgentCount: 0 },
   });
-  /** What the user typed in the task's thread, as bb's timeline rows. */
-  const typed: { kind: string; role: string; initiator: string; text: string; createdAt: number }[] = [];
+  /** What the user did in the task's thread, their words and their stop, as bb's timeline rows. */
+  const typed: Record<string, string | number>[] = [];
   const dir = shop(t);
   const checkout = join(dir, "shop");
   const worktree = join(dir, "task");
@@ -128,5 +128,7 @@ export async function taskOnMain(
   };
   /** The user types a message in the task's thread. */
   const say = (text: string) => typed.push({ kind: "conversation", role: "user", initiator: "user", text, createdAt: Date.now() });
-  return { checkout, worktree, harness, taskNow, reported, report, accept, sent, bb, say, session };
+  /** The user's stop press in the task's thread, as bb's timeline row. */
+  const stop = () => typed.push({ kind: "system", systemKind: "operation", operationKind: "thread-interrupted", status: "completed", createdAt: Date.now() });
+  return { checkout, worktree, harness, taskNow, reported, report, accept, sent, bb, say, stop, session };
 }
