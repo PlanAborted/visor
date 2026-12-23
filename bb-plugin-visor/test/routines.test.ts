@@ -34,7 +34,7 @@ const run = (startedAt: number, over: Partial<Run> = {}): Run => ({ id: `run_${s
 const worked = (startedAt: number) => run(startedAt, { status: "succeeded", error: null });
 
 /** The laptop's one routine, daily unless a test says otherwise, with its runs newest first, on a Mac awake since 08:08. */
-async function setUp(t: TestContext, runs: Run[], { sleeps = [] as SleepSpan[], routine = {} as Record<string, unknown>, threadStatus = "error" } = {}) {
+async function setUp(t: TestContext, runs: Run[], { sleeps = [] as SleepSpan[], routine = {} as Record<string, unknown>, threadStatus = "error", queue = [] as { state: string; payload: { kind: string } }[] } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const world = {
     runs,
@@ -65,6 +65,7 @@ async function setUp(t: TestContext, runs: Run[], { sleeps = [] as SleepSpan[], 
       threads: {
         list: async () => [],
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", parentThreadId: null, archivedAt: null, status: threadId === RUN ? threadStatus : "idle", originPluginId: threadId === RUN ? "automations" : null }),
+        queue: { list: async () => queue },
         send: async (message: { threadId: string; input: { text: string }[] }) => {
           if (message.threadId !== CHIEF) return {};
           if (world.chiefFails) throw new Error("bb is busy");
@@ -259,6 +260,16 @@ test("a failed run whose retry in its thread worked tells nothing, and one whose
     const { told, read } = await setUp(t, runs, { threadStatus: "active" });
     await read();
     assert.deepEqual(told, []);
+  });
+  await t.test("the retry waits in bb's queue, as for the reset of a usage limit", async (t) => {
+    const { told, read } = await setUp(t, runs.slice(1), { queue: [{ state: "scheduled", payload: { kind: "retry" } }] });
+    await read();
+    assert.deepEqual(told, []);
+  });
+  await t.test("bb gave the retry up", async (t) => {
+    const { told, read } = await setUp(t, runs, { queue: [{ state: "failed_exhausted", payload: { kind: "retry" } }] });
+    await read();
+    assert.equal(told.length, 1);
   });
   await t.test("no retry worked", async (t) => {
     const { told, read } = await setUp(t, runs, { threadStatus: "error" });

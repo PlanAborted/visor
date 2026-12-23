@@ -23,6 +23,9 @@ const RUN_SESSION = {
   instructions: `This thread is one run of a routine, which nobody watches. When the run did not do its work, or did only part of it, call ${RUN_FAILED} with why before your last message: bb marks the run succeeded whatever you write. A run with nothing to do worked: do not call it.`,
 };
 
+/** bb's state of a queued message it no longer tries to send. */
+const GIVEN_UP = "failed_exhausted";
+
 /** The power log is hundreds of thousands of lines: pmset took 28 s to print it on 2026-12-23, and this leaves four times that. */
 const SLEEPS_READ_MS = 120_000;
 
@@ -40,13 +43,17 @@ export function createRoutines(bb: BbPluginApi, deps: RoutinesDeps) {
   /** The missed runs a sleep explains, or that the power log no longer reaches: the slow log is read once for each. */
   const excused = new Set<string>();
 
-  /** A failed run's thread as bb has it now, or null when the run has none or the thread is gone. */
-  async function threadOf(run: Run) {
-    if (run.status !== RunStatus.failed || !run.threadId) return null;
-    return bb.sdk.threads.get({ threadId: run.threadId }).catch((cause: unknown) => {
+  /** A failed run's thread as bb has it now, with whether bb still has a retry of its turn to send; null when the run has none or the thread is gone. */
+  async function threadOf({ status, threadId }: Run) {
+    if (status !== RunStatus.failed || !threadId) return null;
+    try {
+      const thread = await bb.sdk.threads.get({ threadId });
+      const queue = await bb.sdk.threads.queue.list({ threadId });
+      return { status: thread.status, retryDue: queue.some((each) => each.payload.kind === "retry" && each.state !== GIVEN_UP) };
+    } catch (cause) {
       if (/\b404\b|not found/i.test(messageOf(cause))) return null;
       throw cause;
-    });
+    }
   }
 
   /** The runs that missed the work since it was last done, newest first, and whether a run goes on now. */

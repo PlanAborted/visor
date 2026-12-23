@@ -25,10 +25,11 @@ const RETRIED = /^failed run \S+ is not re-run: /;
 
 /**
  * What a run came to. `reported` is whether its session said that it failed: bb marks a run succeeded once its turn
- * ends, whatever the session wrote. `thread` is the thread of a failed run as bb lists it now, or null: bb's retry
- * runs the turn again there, so a thread at rest with no error did the work after all.
+ * ends, whatever the session wrote. `thread` is the thread of a failed run as bb has it now, or null: bb's retry
+ * runs the turn again there, so a thread at rest with no error did the work after all, and one whose retry is due
+ * (`retryDue`), as at the reset of a usage limit, has not ended.
  */
-export function outcomeOf(run: Run, reported: boolean, thread: { status: string } | null): Outcome {
+export function outcomeOf(run: Run, reported: boolean, thread: { status: string; retryDue: boolean } | null): Outcome {
   if (run.status === RunStatus.running) return Outcome.open;
   if (reported) return Outcome.missed;
   if (run.status === RunStatus.succeeded) return Outcome.worked;
@@ -37,7 +38,7 @@ export function outcomeOf(run: Run, reported: boolean, thread: { status: string 
     if (RETRIED.test(reason)) return Outcome.superseded;
     return NOTHING_TO_DO.includes(reason) || ENDED_BY_USER.test(reason) ? Outcome.worked : Outcome.missed;
   }
-  if (thread && isWorking(thread)) return Outcome.open;
+  if (thread && (isWorking(thread) || thread.retryDue)) return Outcome.open;
   return thread?.status === "idle" ? Outcome.worked : Outcome.missed;
 }
 
