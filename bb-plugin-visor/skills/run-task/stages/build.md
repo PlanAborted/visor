@@ -3,8 +3,7 @@
 - A fresh worktree has no untracked files (`.env.local`) and no installed dependencies. Copy them
   from the main checkout and install. Before anything runs against a database or a cloud account,
   confirm which one it reaches from the running config.
-- Name the branch by the team's convention before the first commit:
-  `<feat|fix|chore|doc>/<KEY>-<short-title>`.
+- Name the branch by the team's convention before the first commit: `<feat|fix|chore|doc>/<KEY>-<short-title>`.
 - When the task changes another repo, `visor_link_repo` with that repo's bb project name. Work and
   commit there as in the thread's own repo. Install its dependencies yourself.
 
@@ -37,4 +36,5 @@
   with `revision`, why in one line: it applies at once, and the steps keep their state. A heavy
   task, or a new decision of the user's, waits for them. A steer for what the agreed intent
   does not cover is a change of intent first (`stages/intent.md`).
+- **A part of a group** (`group` in `visor_show`): change only the files it `owns`, and give the plan each step in `gives` by its exact title, its work committed before you mark it done, as another part waits on it. Build what rests on no open wait. When a wait on a part ends, rebase on that part's branch, whose worktree `git worktree list` shows under its thread id. Your report lands on the group's `branch`, never on main: count your change from it (`BB_CHECK_BASE=<branch> bin/check`).
 - A finding outside the task: fix it here if it is small and safe, or drop it and say so.
