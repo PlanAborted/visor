@@ -624,6 +624,48 @@ test("a land command that fails names the file that holds all it printed, past t
   assert.match(readFileSync(log, "utf8"), /^the real error\n1\n/);
 });
 
+test("a stopped landing the user sends to Claude reaches the session with its cause, and lands at its next rest", async (t) => {
+  let lands = false;
+  const { checkout, worktree, harness, taskNow, report, accept, sent, session } = await taskOnMain(t, undefined, (method, input, real) => {
+    if (lands) return real(input);
+    if (method === "land") return { state: "started" };
+    if (method === "landWait") return { state: "stopped", repo: "shop", why: "its check failed", output: "prices.test.ts: 1 failed\n", whose: "user" };
+    return real(input);
+  });
+  commit(worktree, "PRICES.md", "a price\n");
+  assert.equal(await accept(await report()), "stopped");
+  assert.ok(!sent.some((text) => text.includes("could not land")), "a stop on the user reached the session before their press");
+  lands = true;
+  // The word starts the session's turn: nothing lands while it works.
+  session.status = "active";
+  await harness.callRpc("land_fix", { threadId: TASK });
+  const told = sent.find((text) => text.includes("could not land")) ?? "";
+  assert.match(told, /shop: its check failed\./);
+  assert.match(told, /prices\.test\.ts: 1 failed/);
+  const { land } = await taskNow();
+  assert.deepEqual([land?.state, land?.tries, land?.ranBy], ["blocked", 0, "user"]);
+  await assert.rejects(harness.callRpc("land_fix", { threadId: TASK }), /No landing waits on you/);
+  commit(worktree, "PRICES.md", "a fixed price\n");
+  session.status = "idle";
+  await idle(harness);
+  await until(async () => (await taskNow()).land?.state, (state) => state === "landed", "the landing after the fix");
+  assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
+});
+
+test("a stopped landing stays on the user when the word to Claude does not reach it", async (t) => {
+  const { worktree, harness, taskNow, report, accept, sent } = await taskOnMain(t, undefined, (method, input, real) => {
+    if (method === "land") return { state: "started" };
+    if (method === "landWait") return { state: "stopped", repo: "shop", why: "its check failed", output: "", whose: "user" };
+    return real(input);
+  });
+  commit(worktree, "PRICES.md", "a price\n");
+  assert.equal(await accept(await report()), "stopped");
+  // The fake bb records each message it takes here: from now on it takes none.
+  sent.push = () => { throw new Error("bb did not take it"); };
+  await assert.rejects(harness.callRpc("land_fix", { threadId: TASK }), /bb did not take it/);
+  assert.equal((await taskNow()).land?.state, "stopped");
+});
+
 test("a landing moves the task's own card to done, with no close", async (t) => {
   const url = "https://trello.com/c/abc123/7-show-the-price-list";
   const moves: unknown[] = [];
