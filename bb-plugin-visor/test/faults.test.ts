@@ -36,6 +36,14 @@ test("a failed task, a held task, a wait with no link and a stopped landing each
   assert.deepEqual(byChief.map((fault) => fault.fate), [{ kind: "fix", by: "the chief" }, { kind: "fix", by: "its session" }]);
 });
 
+test("a waiting step an open wait holds is no fault, and one that wait does not hold still is", () => {
+  const step = (title: string) => ({ title, owner: "claude", state: "waiting", note: title, onUser: false, since: NOW - HOUR });
+  const held = { on: "thr_other", onName: "CS-1", until: "lands", holds: "QA", reason: "test it", since: NOW };
+  const faults = (steps: object[]) => faultsOf({ rows: [row("thr_other", {}), row("thr_a", { steps, waits: [held] })], ...none }).map((fault) => fault.detail);
+  assert.deepEqual(faults([step("QA")]), []);
+  assert.deepEqual(faults([step("QA"), step("Copy")]), ['"Copy", for 1 h']);
+});
+
 const health = (passed: boolean, tasks: string[], fixes: MainHealth["fixes"] = []): MainHealth => ({ checkout: "/w/mono", name: "svc-mono-repo", commit: "abc", passed, output: "ok\nFAIL test api/orders", at: NOW - HOUR, tasks, fixes });
 
 test("a red main holds the open tasks in its repo, and a task whose commit passes is the fix in flight", () => {

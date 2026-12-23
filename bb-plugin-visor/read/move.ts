@@ -459,11 +459,11 @@ const stepWaitText = (step: Pick<Step, "waitsOnName" | "note">): string => `${ST
 
 /**
  * The step a task rests on when it waits on others with no waitsOn link: nothing wakes the session when what it waits
- * on happens. Null when the move is another's, the step is linked, or it waits on the user's word.
+ * on happens. Null when the move is another's, the step is linked or held by an open wait, or it waits on the user's word.
  */
 export function unlinkedWaitOf(task: Task, at: Pick<Move, "group" | "text">): { step: Step; number: number } | null {
   const { next } = progressOf(task.steps, hasLanded(task));
-  if (!next || !isUnlinkedWait(next.step)) return null;
+  if (!next || !isUnlinkedWait(next.step, task.waits)) return null;
   return at.group === "waiting" && at.text === stepWaitText(next.step) ? next : null;
 }
 

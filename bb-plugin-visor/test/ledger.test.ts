@@ -51,6 +51,14 @@ test("a name the people list lacks is a row of its own, and a step's wait on a c
   ]);
 });
 
+test("a step an open wait holds waits on a task, and owes no person a row", () => {
+  const step = { title: "Copy", owner: "claude", state: "waiting", onUser: false, note: "the notes task", since: HOUR };
+  const held = { on: "thr_b", onName: "Notes", until: "lands", holds: "Copy", reason: "copy them", since: HOUR };
+  const rows = (waits: object[]) => ledgerOf({ ...none, tasks: [{ id: "thr_a", name: "SHOP-2950", task: taskSchema.parse({ steps: [step], waits }), since: null }] }).length;
+  assert.equal(rows([held]), 0);
+  assert.equal(rows([]), 1);
+});
+
 test("nobody waiting is an empty ledger, and a wait's bar grows on a log axis from an hour to a week", () => {
   assert.deepEqual(ledgerOf(none), []);
   assert.ok(ageShare(HOUR) < ageShare(24 * HOUR) && ageShare(24 * HOUR) < ageShare(168 * HOUR));

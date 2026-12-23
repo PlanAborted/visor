@@ -142,3 +142,18 @@ test("a wait note names only who or what, in a few words, unless the step links 
   // The sidebar names a linked thread by its own task, so the note there is the record alone.
   assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: long, onUser: false, waitsOn: OTHER })), null);
 });
+
+test("a step an open visor_wait holds may name in its note the task it waits on, or that task's landing, in a few words", () => {
+  const held = { on: OTHER, onName: "CS-126", until: "lands", holds: "Add the list", reason: "add it", since: 1 };
+  const wait = (note: string, waits: object[]) => {
+    const current = task({ waits });
+    return stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false }));
+  };
+  assert.equal(wait("CS-126", [held]), null);
+  assert.equal(wait("the API landing", [held]), null);
+  assert.match(wait("CS-126", [{ ...held, holds: null }]) ?? "", /The note names task CS-126/);
+  assert.match(wait("the API landing", [{ ...held, holds: "Upload the list" }]) ?? "", /own landing/);
+  assert.match(wait("CS-126", [{ ...held, on: "thr_third" }]) ?? "", /The note names task CS-126/, "a wait on another thread does not end what the note names");
+  // The sidebar draws the note, so its length still holds.
+  assert.match(wait("the partner's signed key for the shop", [held]) ?? "", /names only who or what/);
+});

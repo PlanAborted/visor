@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { taskSchema, type Task } from "../model/index.js";
 import { moveOf } from "../read/move.js";
+import { unlinkedWaits } from "../read/waits.js";
 import plugin from "../server.js";
 import { workHost, listedOpen } from "./support/host.js";
 import { call } from "./support/tools.js";
@@ -197,6 +198,49 @@ test("a wait on another task's step wakes once visor_step marks that step done",
   await settled(() => told().length > 0);
   assert.match(told()[0]?.text ?? "", /marked its step "Expose the tasks rpc" done/);
   assert.equal((await waiterTask()).waits.length, 0);
+});
+
+/** The waiter's two steps, each waiting on another step of the other task. */
+const TWO_HELD = {
+  steps: [
+    { title: "Read the moved tasks", owner: "claude", state: "waiting", note: "CS-1", onUser: false, since: 1 },
+    { title: "Call the tasks rpc", owner: "claude", state: "waiting", note: "CS-1", onUser: false, since: 1 },
+  ],
+};
+const HELD_ON = {
+  keys: ["CS-1"],
+  steps: [
+    { title: "Move tasks", owner: "claude", state: "doing" },
+    { title: "Expose the tasks rpc", owner: "claude", state: "todo" },
+  ],
+};
+
+test("a step a visor_wait holds is no wait that nothing wakes while that wait is open, and is one again once it ended, though another wait on the same thread is open", async (t) => {
+  const { harness, waiterTask, writeOther } = await setUp(t, { other: HELD_ON, waiter: TWO_HELD });
+  const tie = async (more: object) => JSON.stringify(await harness.callAgentTool("visor_wait", { on: OTHER, until: "step", reason: "go on", ...more }, { threadId: WAITER }));
+  const unlinked = async () => unlinkedWaits(await waiterTask()).map((each) => each.number);
+  // A wait that names no step covers none, and the session is told how to tie it.
+  assert.match(await tie({ step: 1 }), /Step 1 waits and no open wait of yours holds it.*tie a wait on that thread with holds 1/);
+  assert.deepEqual(await unlinked(), [1, 2]);
+  await harness.callAgentTool("visor_wait", { drop: 1 }, { threadId: WAITER });
+  assert.match(await tie({ step: 1, holds: 3 }), /This task has no step 3/);
+  assert.match(await tie({ step: 1, holds: 1 }), /Step 2 waits and no open wait of yours holds it/);
+  assert.deepEqual(await unlinked(), [2]);
+  assert.doesNotMatch(await tie({ step: 2, holds: 2 }), /no open wait of yours holds it/);
+  assert.deepEqual(await unlinked(), []);
+  await writeOther({ steps: [{ ...HELD_ON.steps[0], state: "done", proof: "ran" }, HELD_ON.steps[1]] });
+  await settled(async () => (await waiterTask()).waits.length === 1);
+  assert.deepEqual((await waiterTask()).waits.map((each) => each.holds), ["Call the tasks rpc"]);
+  assert.deepEqual(await unlinked(), [1]);
+});
+
+test("two steps can wait on one landing, each held by a wait of its own, and the same step is not held twice", async (t) => {
+  const { harness, waiterTask } = await setUp(t, { waiter: TWO_HELD });
+  const tie = async (holds: number) => JSON.stringify(await harness.callAgentTool("visor_wait", { on: OTHER, until: "lands", reason: "go on", holds }, { threadId: WAITER }));
+  await tie(1);
+  await tie(2);
+  assert.match(await tie(2), /already waits on/);
+  assert.deepEqual((await waiterTask()).waits.map((each) => each.holds), ["Read the moved tasks", "Call the tasks rpc"]);
 });
 
 test("a wait on another task's step says so when a revision drops that step", async (t) => {
