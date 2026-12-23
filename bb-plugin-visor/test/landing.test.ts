@@ -157,6 +157,22 @@ test("a held task starts no landing at its Accept or its rests, and lands at the
   assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
 });
 
+test("a held task the user's steer resumes lands at the end of the turn it joined, with no later rest", async (t) => {
+  const { checkout, worktree, harness, taskNow, report, say } = await taskOnMain(t);
+  commit(worktree, "PRICES.md", "a price\n");
+  const version = await report();
+  await harness.callRpc("task_defer", { threadId: TASK } as never);
+  await harness.callRpc("built_decide", { threadId: TASK, version, decision: "approve", drifts: [], note: null });
+  await settle();
+
+  // A steer starts no turn: only the end of the running one follows it.
+  say("pick it up again");
+  await idle(harness);
+  const land = await until(async () => (await taskNow()).land, (each) => each?.state === "landed" || each?.state === "stopped" || each?.state === "blocked", "the landing's end");
+  assert.equal(land?.state, "landed");
+  assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
+});
+
 test("a hold stops a running landing on purpose: no try counts, the session is told to change no code, and main stays", async (t) => {
   const marks = tempDir(t, "marks-");
   const started = join(marks, "started");
