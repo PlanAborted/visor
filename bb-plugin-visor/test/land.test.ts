@@ -621,9 +621,13 @@ test("a land command a signal ended ends once its whole group did, so the next t
   const { checkout, worktree } = repoOn(t, "main");
   commit(worktree, "NOTES.md", "a note\n");
   const cleaned = join(worktree, "..", "cleaned");
-  // A runner that takes a while to clean up after the stop, as a suite's runners do.
-  const runner = `/bin/sh -c 'trap "sleep 1; touch ${cleaned}; exit 0" TERM; while :; do ${EXIT_WITH_TEST}; sleep 0.05; done' & wait`;
-  const ended = await land([{ name: "shop", worktree, checkout, check: null, checked: null, base: null, land: runner, timeoutMs: 1_000 }]);
+  const ready = join(worktree, "..", "ready");
+  // A runner that takes a while to clean up after the stop, as a suite's runners do. It is stopped only once its trap is set.
+  const runner = `/bin/sh -c 'trap "sleep 1; touch ${cleaned}; exit 0" TERM; touch ${ready}; while :; do ${EXIT_WITH_TEST}; sleep 0.05; done' & wait`;
+  const job = await start([{ name: "shop", worktree, checkout, check: null, checked: null, base: null, land: runner }]);
+  await until(() => existsSync(ready), (set) => set, "the runner's trap");
+  assert.deepEqual(await handler("landStop")({ repos: [{ name: "shop", worktree, checkout, base: null }] }), { stopped: 1 });
+  const ended = await job.wait(HANG_MS);
   assert.equal(ended.state, "stopped", JSON.stringify(ended));
   assert.ok(existsSync(cleaned), "the runner's cleanup ended before the job did");
 });
