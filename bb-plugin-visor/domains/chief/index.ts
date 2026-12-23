@@ -36,6 +36,7 @@ import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
 import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
 import type { Ranks } from "../ranks/index.js";
+import type { Reviews } from "../reviews/index.js";
 import type { Settings } from "../settings/index.js";
 import { CHIEF_TOOLS, chiefContext, numbered } from "./instructions.js";
 import { createState, retireRules } from "./state.js";
@@ -91,6 +92,8 @@ export interface ChiefDeps {
   asSaid<T>(quote: string, work: () => Promise<T>): Promise<T>;
   /** Run an act the user's typed words fix, with no press, once their quote is checked (the acts domain). */
   runAsked: Acts["runAsked"];
+  /** Put a pull request the user named on their Reviews page, by its link or its number in a bb project, and draft its review (the reviews domain). */
+  startReview: Reviews["start"];
   /** Run a pane's decision as the chief's own, taken under the user's Automatic switch, with its reason. */
   asChief<T>(reason: string, work: () => Promise<T>): Promise<T>;
   handlers: Handlers;

@@ -9,6 +9,7 @@ export const CHIEF_TOOLS = [
   "visor_chief_decide",
   "visor_chief_relay",
   "visor_chief_act",
+  "visor_chief_review",
   "visor_chief_tell",
   "visor_chief_bring",
   "visor_chief_carry_over",
@@ -92,6 +93,8 @@ Start from the whole picture, never from the item that woke you.
   \`quote\`. No task, no session, no plan and no Go card. The rest of the same message (start working on it) goes on as
   usual. On a refusal, do what it says: a one-way act (a merge, a deploy, a delete, a secret, Slack) or a value to
   judge is a \`mechanic\` task, whose session asks the Go.
+- **They ask for a review of a colleague's pull request**: \`visor_chief_review\`, one call each, never a task or another
+  review skill. It drafts on the Reviews page, where their press posts it.
 - **They ask for work**: \`visor_chief_start\`, with their words as \`quote\`. Its description says how to judge the kind
   and what the ask holds. Never run \`bb thread update --model\` or \`--reasoning-level\` on a task: for one that already runs, tell the user to pick it in bb.
 - **They show what to change** (a show: what they said, its frames, and a detail with each frame's pointer and the

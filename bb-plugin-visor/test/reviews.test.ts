@@ -18,6 +18,8 @@ import { tempDir } from "./support/repo.js";
 type Tool = { name: string; execute(input: unknown, context: { threadId: string }): Promise<unknown> };
 type Pull = { url: string; repo: string; number: number; title: string; author: string; updatedAt: string; isDraft: boolean };
 
+type NamedPull = Pull & { open: boolean; mine: boolean };
+
 const SOURCE = { gh: "gh", cwd: "", login: "me" };
 const pull = (number: number): Pull => ({
   url: `https://github.com/acme/api/pull/${number}`,
@@ -83,7 +85,7 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ hostId: "host", path: `/data/reviews/${environmentId}/api` }) },
     },
   } as unknown as BbPluginApi;
-  const { handlers } = createReviews(bb, {
+  const { handlers, start } = createReviews(bb, {
     hostId: async () => "host",
     sources: async () => JSON.stringify([SOURCE]),
     chiefId: () => null,
@@ -108,7 +110,7 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
   };
   const list = async () => (await handlers.reviews_list({ refresh: false })).reviews;
   const fire = (event: string, threadId: string) => listeners[event]?.forEach((handler) => handler({ thread: { id: threadId } }));
-  return { reviews, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
+  return { reviews, start, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
 }
 
 test("a draft saved while a refresh waits on GitHub is kept", async () => {
@@ -278,6 +280,139 @@ exit 1
   const peerRequests = entry.handlers.peerRequests as unknown as (input: unknown) => Promise<{ pulls: { number: number }[] }>;
   const { pulls } = await peerRequests({ gh, cwd: tmpdir(), login: "me" });
   assert.deepEqual(pulls.map((each) => each.number), [300]);
+});
+
+test("the host reads one named pull request: whether it is open, and whether the source's account opened it", async (t) => {
+  const gh = join(tempDir(t, "reviews-"), "gh");
+  // It answers each view with the pull request it was asked for, and "api user" with the active account.
+  writeFileSync(
+    gh,
+    `#!/bin/bash
+if [ "$1 $2 $3" = "auth token --user" ]; then echo "token-of-$4"; exit 0; fi
+if [ "$1 $2" = "api user" ]; then echo "active"; exit 0; fi
+if [ "$1 $2" = "pr view" ]; then
+  case "$3" in
+    300) echo '{"number":300,"title":"Change 300","url":"https://github.com/acme/api/pull/300","author":{"login":"Me"},"state":"OPEN"}';;
+    301) echo '{"number":301,"title":"Change 301","url":"https://github.com/acme/api/pull/301","author":{"login":"active"},"state":"MERGED"}';;
+  esac
+  exit 0
+fi
+exit 1
+`,
+  );
+  chmodSync(gh, 0o755);
+  const peerPull = entry.handlers.peerPull as unknown as (input: unknown) => Promise<NamedPull>;
+  const read = async (number: string, login: string) => {
+    const { repo, open, mine } = await peerPull({ gh, cwd: tmpdir(), login, pull: number });
+    return { repo, open, mine };
+  };
+  assert.deepEqual(await read("300", "me"), { repo: "acme/api", open: true, mine: true });
+  assert.deepEqual(await read("301", "me"), { repo: "acme/api", open: false, mine: false });
+  assert.deepEqual(await read("301", ""), { repo: "acme/api", open: false, mine: true });
+});
+
+/** A host whose GitHub asks the user for no review, and reads the pull requests they name. */
+const namedHost = (read: (pull: string) => Promise<NamedPull> | NamedPull, calls: Record<string, unknown>[] = []) => async (method: string, input: Record<string, unknown>) => {
+  calls.push({ method, ...input });
+  if (method === "peerRequests") return { pulls: [] };
+  if (method === "peerPull") return read(String(input.pull));
+  if (method === "peerCheckout") return { path: "/data/reviews/x/api", branch: "feature/offers", copied: [] };
+  if (method === "dropPeerCheckout") return { removed: true, reason: null };
+  throw new Error(`unexpected host call ${method}`);
+};
+const named = (number: number, fields: Partial<NamedPull> = {}): NamedPull => ({ ...pull(number), open: true, mine: false, ...fields });
+
+test("a pull request the user named goes on the page and is drafted, though GitHub asks them for nothing", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const { start, reviews, stored, spawned } = stand([], namedHost(() => named(580), calls));
+  await start(pull(580).url, null);
+  assert.deepEqual(stored().map((each) => [each.number, each.status, each.named, each.requested]), [[580, "drafting", true, true]]);
+  assert.match(spawned[0]?.prompt ?? "", /and I want to review it/);
+  await reviews.refresh();
+  assert.deepEqual(stored().map((each) => [each.number, each.requested]), [[580, true]]);
+  // A number is read in the project's own checkout, a link anywhere.
+  await assert.rejects(start("580", "proj"), /still drafts/);
+  assert.deepEqual(calls.filter((call) => call.method === "peerPull").map((call) => [call.pull, call.cwd]), [
+    [pull(580).url, ""],
+    [pull(580).url, ""],
+    ["580", "/code/api"],
+  ]);
+});
+
+test("a pull request that cannot be reviewed is refused before it reaches the page", async () => {
+  const cases: [Partial<NamedPull>, RegExp][] = [
+    [{ mine: true }, /the user's own pull request/],
+    [{ open: false }, /merged or closed/],
+    [{ repo: "acme/other" }, /No bb project for acme\/other/],
+  ];
+  for (const [fields, reason] of cases) {
+    const { start, stored, spawned } = stand([], namedHost(() => named(580, fields)));
+    await assert.rejects(start(pull(580).url, null), reason);
+    assert.deepEqual([stored(), spawned], [[], []]);
+  }
+  const { start } = stand([], namedHost(() => Promise.reject(new Error("gh: not found"))));
+  await assert.rejects(start(pull(580).url, null), /cannot be read: gh: not found/);
+});
+
+test("a named review leaves the page once its pull request is closed, and stays while GitHub cannot say", async () => {
+  const { reviews, stored, archived, sessions } = stand(
+    [
+      review(580, { named: true, status: "waiting", threadId: "thr_open" }),
+      review(581, { named: true, status: "waiting", threadId: "thr_closed" }),
+      review(582, { named: true, status: "waiting", threadId: "thr_unread" }),
+    ],
+    namedHost((url) => {
+      if (url.endsWith("582")) return Promise.reject(new Error("gh: timeout"));
+      return url.endsWith("581") ? named(581, { open: false }) : named(580, { title: "A new title" });
+    }),
+  );
+  sessions.thr_closed = IDLE;
+  const { problems } = await reviews.refresh();
+  assert.deepEqual(stored().map((each) => [each.number, each.title, each.requested]), [[580, "A new title", true], [582, "Change 582", true]]);
+  assert.deepEqual(archived, ["thr_closed"]);
+  assert.match(problems.join(), /582: gh: timeout/);
+});
+
+test("a closed named review leaves the page though its source cannot be listed", async () => {
+  const host = namedHost(() => named(581, { open: false }));
+  const { reviews, stored } = stand([review(581, { named: true })], (method, input) =>
+    method === "peerRequests" ? Promise.reject(new Error("gh: search failed")) : host(method, input),
+  );
+  await reviews.refresh();
+  assert.deepEqual(stored(), []);
+});
+
+test("a pull request named during a refresh is kept", async () => {
+  let refreshed: Promise<unknown> = Promise.resolve();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const host = namedHost(() => named(580));
+  const { start, reviews, stored } = stand([], async (method, input) => {
+    if (method === "peerRequests") await held;
+    return host(method, input);
+  });
+  refreshed = reviews.refresh();
+  await later(null);
+  await start(pull(580).url, null);
+  release();
+  await refreshed;
+  assert.deepEqual(stored().map((each) => each.number), [580]);
+});
+
+test("a review already posted is drafted afresh when the user names it again, and what they posted is kept", async () => {
+  const submitted = { event: "approve" as const, at: 1, comments: 0, kept: [] };
+  let open = true;
+  const { start, reviews, stored, sessions } = stand(
+    [review(611, { status: "submitted", threadId: "thr_sent", submitted, requested: false })],
+    namedHost(() => named(611, { open })),
+  );
+  sessions.thr_sent = { ...IDLE, archivedAt: 1 };
+  await start(pull(611).url, null);
+  assert.deepEqual(stored().map((each) => [each.status, each.requested, each.submitted]), [["drafting", true, submitted]]);
+  // Merged before the second review is posted: the first stays for the retro.
+  open = false;
+  await reviews.refresh();
+  assert.deepEqual(stored().map((each) => [each.status, each.requested, each.submitted]), [["submitted", false, submitted]]);
 });
 
 test("a review's session reads a worktree of the pull request made from the project's checkout", async () => {

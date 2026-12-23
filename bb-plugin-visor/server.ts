@@ -384,6 +384,7 @@ export default async function plugin(bb: BbPluginApi) {
     asSaid: (quote, work) => said.run({ quote }, work),
     asChief: (reason, work) => said.run({ chief: reason }, work),
     runAsked: acts.runAsked,
+    startReview: reviews.start,
     holdsSetup: setupHeld(host),
     originAhead: ({ hostId, path }) => host.call("originAhead", { checkout: path }, { hostId }),
     sentShow: show.sentResult,

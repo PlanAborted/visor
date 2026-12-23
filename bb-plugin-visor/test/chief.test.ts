@@ -4,7 +4,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { taskSchema, type DecisionRecord, type MainHealth, type Task } from "../model/index.js";
+import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, type PeerReview, type Task } from "../model/index.js";
 import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
 import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, reopen, type ChiefDeps } from "../domains/chief/index.js";
@@ -152,6 +152,9 @@ async function setUp({
   let stopFails = false;
   // Each Slack message a start routed, with the task it went to.
   const routedSlack: [string, string][] = [];
+  // Each pull request a review started on, with the project its number is in; and what the reviews domain answers.
+  const reviewsStarted: [string, string | null][] = [];
+  let startReview: (pull: string) => PeerReview = () => assert.fail("no review in this test");
   const deps: ChiefDeps = {
     bb,
     stopLanding: async (threadId) => {
@@ -181,6 +184,7 @@ async function setUp({
     asSaid: (_quote, work) => work(),
     asChief: (_reason, work) => work(),
     runAsked: async () => ({ refused: "no act in this test" }),
+    startReview: async (pull, projectId) => (reviewsStarted.push([pull, projectId]), startReview(pull)),
     holdsSetup: async () => false,
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
@@ -233,7 +237,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { routedSlack, call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { routedSlack, reviewsStarted, onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -246,6 +250,26 @@ test("the user's quoted words reach a working child in its running turn, and the
   assert.equal(sent[0]?.senderThreadId, CHIEF);
   assert.match(sent[0]?.text ?? "", /the user's own words: "Note that we have two different bb instances/);
   assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => [each.by, each.text]), [["user", NOTE]]);
+});
+
+test("a peer review the user asks for starts on the Reviews page, with their quoted words, and is no task", async () => {
+  const { call, reviewsStarted, onReview, threads } = await setUp();
+  const LINK = "https://github.com/acme/api/pull/580";
+  onReview(() => peerReviewSchema.parse({ url: LINK, repo: "acme/api", number: 580, title: "Change 580", author: "colleague", source: { gh: "gh", cwd: "", login: "me" } }));
+  const started = await call("visor_chief_review", { pull: LINK, quote: NOTE });
+  assert.equal(started.ok, true, started.text);
+  assert.match(started.text, /acme\/api #580 is on the user's Reviews page/);
+  assert.equal((await call("visor_chief_review", { pull: "#580", project: "orbit", quote: NOTE })).ok, true);
+  assert.deepEqual(reviewsStarted, [[LINK, null], ["580", PROJECT_ID]]);
+  assert.equal(threads.thr_started, undefined);
+
+  assert.match((await call("visor_chief_review", { pull: LINK, quote: "Review everything" })).text, /not in what the user wrote/);
+  assert.match((await call("visor_chief_review", { pull: "580", quote: NOTE })).text, /Name the bb project/);
+  assert.match((await call("visor_chief_review", { pull: "the coupons one", quote: NOTE })).text, /GitHub link/);
+  assert.match((await call("visor_chief_review", { pull: LINK, quote: NOTE }, CHILD)).text, /Only the chief/);
+  assert.equal(reviewsStarted.length, 2);
+  onReview(() => { throw new Error("it is merged or closed"); });
+  assert.match((await call("visor_chief_review", { pull: LINK, quote: NOTE })).text, /No review started: it is merged or closed/);
 });
 
 test("the chief's own steering goes as the chief's, beside the user's words", async () => {

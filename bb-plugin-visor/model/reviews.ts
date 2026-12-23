@@ -6,6 +6,21 @@ import { line } from "./line.js";
 /** One entry of the reviewSources setting: the gh command, the folder it runs in, and the login its reviews are written as. */
 export const reviewSourceSchema = z.object({ gh: z.string().min(1).default("gh"), cwd: z.string().default(""), login: z.string().default("") });
 
+/** A colleague's pull request as GitHub lists it. */
+export const peerPullSchema = z.object({
+  url: z.string(),
+  /** owner/name */
+  repo: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  author: z.string(),
+  updatedAt: z.string(),
+  isDraft: z.boolean(),
+});
+
+/** The owner/name of the repo a pull request's link names, or null when the text is no such link. */
+export const repoOfPull = (link: string): string | null => /github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+/i.exec(link)?.[1] ?? null;
+
 /** How a review of a colleague's pull request is submitted: an approval, or comments alone. */
 export const reviewEventSchema = z.enum(["approve", "comment"]);
 
@@ -59,8 +74,10 @@ export const peerReviewSchema = z.object({
   author: z.string(),
   updatedAt: z.string().default(""),
   isDraft: z.boolean().default(false),
-  /** Whether GitHub still asks the user for this review. */
+  /** Whether the review is still asked: by GitHub, or by the user who named the pull request to the chief. */
   requested: z.boolean().default(true),
+  /** Whether the user named the pull request to the chief: it stays until it is merged or closed, whoever GitHub asks. */
+  named: z.boolean().default(false),
   /** The source it was listed by: the gh command, the folder it runs in, the login its writes run as. */
   source: z.object({ gh: z.string(), cwd: z.string(), login: z.string() }),
   status: z.enum(["none", "drafting", "waiting", "submitted"]).default("none"),
