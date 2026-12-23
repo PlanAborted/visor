@@ -130,7 +130,11 @@ async function landRepos(
     const outFile = outFileOf(pidFiles[0]!);
     const exitFile = exitFileOf(pidFiles[0]!);
     await rm(exitFile, { force: true });
-    const env: NodeJS.ProcessEnv = { ...process.env, BB_LAND_EXIT: exitFile, ...(also.length > 0 ? { BB_LAND_WORKTREES: also.join("\n") } : {}) };
+    const env: NodeJS.ProcessEnv = { ...process.env, BB_LAND_EXIT: exitFile };
+    // The riders are this command's alone: a landing that runs inside another's command, as this plugin's own tests do in
+    // its check, would otherwise land the outer batch's worktrees.
+    if (also.length > 0) env.BB_LAND_WORKTREES = also.join("\n");
+    else delete env.BB_LAND_WORKTREES;
     // Crunch mode is the project's setting alone: a host started from a crunch session's shell carries BB_CRUNCH, which
     // the land command of a project out of crunch never inherits.
     if (crunch) env[CRUNCH_ENV] = "1";
