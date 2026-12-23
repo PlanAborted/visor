@@ -208,9 +208,10 @@ async function host(t: TestContext) {
   /** A set-up call: a refusal fails the test. */
   const setUp = async (tool: string, given: Record<string, unknown>) => void (await answered(harness, tool, given, { threadId: TASK }));
   const task = async () => (await harness.callRpc("task_get", { threadId: TASK } as never)) as Task;
-  const approve = async () => {
+  /** Approve the plan, with the first option of each decision when the test gives no choices. */
+  const approve = async (choices?: number[]) => {
     const { plan } = await task();
-    await harness.callRpc("plan_decide", { threadId: TASK, version: plan?.version ?? 0, decision: "approve", choices: [], note: null } as never);
+    await harness.callRpc("plan_decide", { threadId: TASK, version: plan?.version ?? 0, decision: "approve", choices: choices ?? plan?.body.decisions.map(() => 0), note: null } as never);
   };
   sendBack = async (version: number) => {
     await harness.callRpc("plan_decide", { threadId: TASK, version, decision: "send-back", choices: [], note: "Not now." } as never);
@@ -291,13 +292,13 @@ test("a change task's plan in force asks for the brief once, by the tool's answe
   assert.equal(await heavy.kv.get(`reset:${TASK}`), "asked");
   const approval = heavy.sent.find((text) => text.includes("Plan v1 is approved.")) ?? "";
   assert.match(approval, /visor_carry_over/);
-  assert.doesNotMatch(approval, /Start with step 1/);
+  assert.doesNotMatch(approval, /Start with the first step that is not done/);
   // An approved revision asks nothing either.
   await heavy.kv.set(`reset:${TASK}`, "");
   await heavy.setUp("visor_propose_plan", { ...body, steps: [...body.steps, planned("Add an import")], revision: "An import of the same file." });
   await heavy.approve();
   assert.equal(await heavy.kv.get(`reset:${TASK}`), "");
-  assert.match(heavy.sent.find((text) => text.includes("Plan v2 is approved.")) ?? "", /Start with step 1/);
+  assert.match(heavy.sent.find((text) => text.includes("Plan v2 is approved.")) ?? "", /Start with the first step that is not done/);
 });
 
 test("a named plan in the user's own projects sizes quick: no reset, one review agent", async (t) => {
@@ -419,6 +420,19 @@ test("a plan that a revert does not undo names the step to blame, and no other p
   await setUp("visor_propose_plan", { ...ONE_WAY, doubts, purpose: "move the prices" });
   const { plan } = await task();
   assert.deepEqual([plan?.body.purpose, plan?.body.steps.map((step) => step.oneWay)], ["move the prices", [true, false]]);
+});
+
+test("a plan with a choice nobody made is not approved, and still waits", async (t) => {
+  const { call, task, setUp, approve } = await host(t);
+  await setUp("visor_begin", { title: "The task" });
+  await setUp("visor_ground", GROUNDING);
+  await setUp("visor_brief", BRIEF);
+  await setUp("visor_intent", { ask: "Share the export by a link", asStated: true });
+  await call("visor_propose_plan", { ...BODY, decisions: [LINK] });
+  await assert.rejects(approve([]), /How long does a link stay valid\?/);
+  assert.equal((await task()).plan?.status, "waiting");
+  await approve([1]);
+  assert.deepEqual([(await task()).plan?.status, (await task()).plan?.choices], ["approved", [1]]);
 });
 
 test("a plan stored before a step could be one-way still reads", () => {

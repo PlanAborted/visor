@@ -9,7 +9,7 @@ import type { rpcContract } from "../../server";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { drawsAny } from "../../read/mermaid";
 import { buildSteps } from "../../read/move";
-import { asksAgain, choicesLeft, isYours, oneWaySteps, planFollows, planLabel, planQuestion, planUndo } from "../../read/presses";
+import { asksAgain, choicesLeft, isStepDone, oneWaySteps, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
 import { RepoChip, spansRepos } from "../glyphs";
@@ -61,7 +61,7 @@ function Steps({ plan, task, roots, repos }: { plan: Plan; task: Task; roots: Pa
                   {step.oneWay ? (
                     <p className={sheetInk[1]}>
                       <span className={cn("inline-flex align-[-2px]", space.mr[2])}>{WARNING}</span>
-                      Cannot be undone.{asksAgain(plan, index + 1) ? " It asks you again before it runs." : ""}
+                      Cannot be undone.{isStepDone(plan, held, index + 1) ? " It is done." : asksAgain(plan, held, index + 1) ? " It asks you again before it runs." : ""}
                     </p>
                   ) : null}
                   {step.check ? <p>{step.check}</p> : null}
@@ -76,7 +76,8 @@ function Steps({ plan, task, roots, repos }: { plan: Plan; task: Task; roots: Pa
 }
 
 /** Who and what the plan reaches: the systems it changes, whether a revert undoes it, and a drawing of where. */
-function Touches({ plan, heavy }: { plan: Plan; heavy: string | null }) {
+function Touches({ plan, task }: { plan: Plan; task: Task }) {
+  const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   return (
     <SheetPart label="What it touches">
       <Claims>
@@ -86,7 +87,7 @@ function Touches({ plan, heavy }: { plan: Plan; heavy: string | null }) {
             key={index}
             mark={real.step === null ? WARNING : PLAIN}
             claim={`${real.system}: ${real.change}`}
-            proof={real.step === null ? `Not made: ${real.why}` : isYours(plan, real.step) ? `Step ${real.step} is yours.` : `Step ${real.step} asks you before it runs.`}
+            proof={systemProof(plan, real, task.steps)}
           />
         ))}
         {plan.risk.reversible ? <ClaimRow mark={PLAIN} claim="It can be undone" proof={plan.risk.undo} /> : null}
@@ -246,7 +247,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       proof={
         <>
           <Steps plan={plan} task={task} roots={roots} repos={repos} />
-          <Touches plan={plan} heavy={task.tier?.level === "heavy" ? task.tier.why : null} />
+          <Touches plan={plan} task={task} />
           <LeftOut plan={plan} roots={roots} />
           <Background artifact={artifact} task={task} roots={roots} repos={repos} />
         </>
@@ -285,6 +286,6 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   );
 }
 
-/** The plan that waits, mounted anew for each version, so no pick carries to the next. */
+/** The plan that waits, mounted anew for each task and version, so no pick carries to the next. */
 export const plan: AskSheet = ({ threadId, task }) =>
-  task.plan ? <PlanSheet key={task.plan.version} threadId={threadId} task={task} artifact={task.plan} /> : null;
+  task.plan ? <PlanSheet key={`${threadId}.${task.plan.version}`} threadId={threadId} task={task} artifact={task.plan} /> : null;

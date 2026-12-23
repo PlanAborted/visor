@@ -234,6 +234,9 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
       if (decision === "approve" && started.length > 0) {
         throw new Error(`Plan v${version} leaves out step "${started[0]?.title}", which is ${started[0]?.state}: send it back.`);
       }
+      // An approval is the user's choice on each decision: one left out is asked for, never taken as the first option.
+      const unmade = plan.body.decisions[choices.length];
+      if (decision === "approve" && unmade) throw new Error(`Plan v${version} is approved with a choice for each of its decisions, and one has none: "${unmade.question}". Give choices, an option's index for each decision, in order.`);
       const taken = plan.body.decisions.map((each, index) => {
         const option = each.options[choices[index] ?? 0];
         if (!option) throw new Error(`Decision ${index + 1} has no option ${choices[index]}`);
@@ -281,7 +284,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
           ? [
               `Plan v${version} is approved.`,
               ...(taken.length > 0 ? ["My decisions:", ...taken] : []),
-              ...(brief ? BRIEF : ["The steps are recorded. Start with step 1, and keep each step's state current with visor_step."]),
+              ...(brief ? BRIEF : ["The steps are recorded. Start with the first step that is not done, and keep each step's state current with visor_step."]),
               ...(unmirrored ? [unmirrored] : []),
             ]
           : [
