@@ -395,7 +395,7 @@ export function decidable<Kind extends DecidedKind>(
   task: Task,
   kind: Kind,
   version: number,
-  decision: "approve" | "send-back",
+  decision: "approve" | "send-back" | "drop",
   note: string | null,
 ): NonNullable<Task[Kind]> {
   if (decision === "approve" && note) throw new Error(APPROVE_TAKES_NO_NOTE);

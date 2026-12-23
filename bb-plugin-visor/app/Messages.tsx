@@ -1,4 +1,4 @@
-// The message a task's session drafted, which the user edits and sends or sends back: under its row in the task's
+// The message a task's session drafted, which the user edits and sends, sends back or drops: under its row in the task's
 // list (ListTab.tsx), a card in On you, and the top of the task's Messages tab. It goes out in the user's name only on a
 // second press, to a place the plugin named from its own record or from Slack.
 import { useState, type ReactNode } from "react";
@@ -30,6 +30,7 @@ export function useOutgoing(threadId: string, artifact: OutgoingArtifact | null)
   const { to } = artifact.body;
   const section = (
     <div className={cn("flex flex-col", space.gap[1])}>
+      {artifact.adds ? <Text as="p" role="label" ink={2}>You already wrote there. This adds: {artifact.adds}</Text> : null}
       <Text as="p" role="label" ink={2}>To {to}</Text>
       <NoteField value={text} onChange={(event) => setText(event.target.value)} aria-label="The message" />
     </div>
@@ -42,6 +43,11 @@ export function useOutgoing(threadId: string, artifact: OutgoingArtifact | null)
       confirm={sendConfirm(to)}
       armKey={text}
       showIn={threadId}
+      also={{
+        label: "Drop",
+        line: "Drop sends nothing, and the session writes no new version.",
+        onPress: () => rpc.call("outgoing_decide", { threadId, version: artifact.version, decision: "drop", text, note: null }),
+      }}
       onDecide={(decision, note, showId) => rpc.call("outgoing_decide", { threadId, version: artifact.version, decision, text, note, ...(showId ? { showId } : {}) })}
     />
   );

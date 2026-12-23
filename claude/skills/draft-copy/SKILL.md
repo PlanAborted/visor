@@ -77,7 +77,7 @@ gh api repos/<owner>/<repo>/pulls/<pr>/comments/<comment_id>/replies -F body=@"$
 
 The visor plugin's drafting tools (`visor_propose_message`, `visor_propose_replies`, `visor_go` with `text`, `review_propose`) refuse a draft until this skill ran after the last draft through any of them: run it again for each draft and each new version. Their pane or card is the preview: show the message once, there.
 
-The Go card shows the message and the command. A Slack message from a task, into one of its Slack conversations or as a new DM to a colleague, is drafted with the visor plugin's `visor_propose_message`, and the user sends it from the task's list, under the stage in hand, from its Messages tab, or from On you. A post to a channel the task never heard from, and a Notion post, has no command in bb, and the connector write is refused: deliver to the clipboard instead.
+The Go card shows the message and the command. A Slack message from a task, into one of its Slack conversations or as a new DM to a colleague, is drafted with the visor plugin's `visor_propose_message`, and the user sends it from the task's list, under the stage in hand, from its Messages tab, or from On you. A message the user dropped or already answered gets no new draft. A post to a channel the task never heard from, and a Notion post, has no command in bb, and the connector write is refused: deliver to the clipboard instead.
 
 Then confirm where it went ("Copied." / "Posted to #<pr>." / "Written to <path>."). Do not echo the whole thing back after delivering.
 

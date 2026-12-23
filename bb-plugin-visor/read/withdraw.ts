@@ -9,12 +9,15 @@
 //
 // Drafts whose every pull request merged or closed while they waited are withdrawn too: a press on them could write nowhere.
 //
-// A Slack message (outgoing) belongs to no phase, and the push and merge asks read the pull requests as GitHub holds
-// them: neither is withdrawn here.
+// A Slack message (outgoing) belongs to no phase, so no step back withdraws it. It is withdrawn once the user wrote,
+// after it was drafted, where it would go: they answered themselves.
+//
+// The push and merge asks read the pull requests as GitHub holds them: they are not withdrawn here.
 import { askPhaseSchema, type AskPhase, type Decision, type Task } from "../model/index.js";
 import { draftsLeft } from "./asks.js";
 import { HELD_KINDS } from "./held.js";
 import { isAgreed } from "./interview.js";
+import { noteAnswered, slackTime } from "./slack.js";
 
 const order = (phase: AskPhase) => askPhaseSchema.options.indexOf(phase);
 
@@ -91,9 +94,18 @@ export function undoneRefusal(task: Pick<Task, "steps">): string | null {
   return at < 0 ? null : `Step ${at + 1} is not done: finish it, or drop it from the plan with a revision, then hand the work over.`;
 }
 
-/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, a hand-over of a build with a step not done, or drafts no pull request can take. Drafts whose last pull request took them are approved in the same write. */
+/** The task with every waiting ask that no longer stands withdrawn: one of a later phase, a hand-over of a build with a step not done, drafts no pull request can take, or a Slack message the user already answered. Drafts whose last pull request took them are approved in the same write. */
 export function withdrawLater(task: Task): Task {
-  return settleUntaken(withdrawOutbuilt(withdrawLaterPhases(task)));
+  return withdrawAnswered(settleUntaken(withdrawOutbuilt(withdrawLaterPhases(task))));
+}
+
+/** The task with its waiting Slack message withdrawn when the user wrote, since it was drafted, where it would go; else the same task. */
+function withdrawAnswered(task: Task): Task {
+  const { outgoing } = task;
+  if (outgoing?.status !== "waiting") return task;
+  const last = noteAnswered(task, outgoing.body)?.last;
+  if (!last?.mine || Number(last.ts) <= Number(outgoing.seen ?? 0)) return task;
+  return { ...task, outgoing: { ...outgoing, status: "withdrawn", note: `The user already wrote there themselves, at ${slackTime(last.ts)}.` } };
 }
 
 /** Why drafts are withdrawn, or not taken, once each of their repos' pull requests ended. */

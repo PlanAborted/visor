@@ -3,11 +3,15 @@
 // page or tab; a draft goes out only on the user's two presses (outgoing_decide), one they type on their press of Send (outgoing_write, slack_write). It goes into a conversation the task holds, or as a new DM to a colleague of the
 // workspace, opened only when it is sent; the pane names where it goes from the plugin's record or from Slack, and the
 // thread it starts or answers is followed: its replies come back to the task.
+//
+// A draft the user does not want never comes back. Drop ends it: nothing is sent, and no other is drafted for the same
+// post until a colleague posts again or the user's own words ask for one. A draft for a post the user already answered
+// is refused, unless it says what it adds, and one that waits when they answer is withdrawn (read/withdraw.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { DraftTool, messageOf, refuse, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
+import { DraftTool, messageOf, quoted, refuse, typedSince, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
 import { messageStage } from "../../read/workflow.js";
-import { DIRECT_KINDS, lastLine, placeLabel, placeRefusal, slackTime, YOU } from "../../read/slack.js";
+import { DIRECT_KINDS, lastLine, markAnswered, noteAnswered, placeLabel, placeRefusal, slackTime, YOU } from "../../read/slack.js";
 import { asksSomething, triedRefusal } from "../../read/tried.js";
 import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -24,6 +28,8 @@ export interface OutgoingDeps {
   remember: Decisions["remember"];
   tell: Kernel["tell"];
   outward: Kernel["outward"];
+  /** The chief's thread, whose words from the user count as asking for a dropped message again. */
+  chiefId(): string | null;
   /** Follow the conversation a message went to. */
   follow(threadId: string, message: { channel: string; kind: string; root: string; last: SlackLast; members: SlackMembers }): Promise<void>;
   /** Know a message as the plugin's own post while it goes out: its own event, coming back, is the user's, already told. */
@@ -107,9 +113,23 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
   }
 
 
+  /** Why no message is drafted for the post it would answer, or null: the user dropped one for it, or answered it. */
+  async function answeredRefusal(threadId: string, note: SlackNote | null, draft: Draft): Promise<string | null> {
+    if (note?.dropped) {
+      const chief = deps.chiefId();
+      const threads = chief && chief !== threadId ? [threadId, chief] : [threadId];
+      const words = draft.quote === null ? [] : (await Promise.all(threads.map((each) => typedSince(bb, each, note.dropped!)))).flat();
+      if (draft.quote === null || !quoted(words, draft.quote, true))
+        return "The user dropped a message for this post: nothing is sent, and no other is drafted for it. Go on with the task. A colleague's new post there frees it, and so do the user's own words, typed after the drop, that ask for a message again: give them in quote, exactly as they wrote them.";
+    }
+    if (note?.last?.mine && draft.adds === null)
+      return `The user already wrote there themselves, at ${slackTime(note.last.ts)}, and no one posted since: no message is needed. Go on with the task. Only a message that adds something to what they wrote is drafted: say what it adds in adds, one line the user reads on its card.`;
+    return null;
+  }
+
   bb.agents.registerTool({
     name: DraftTool.Message,
-    description: `Draft a message to Slack in the user's name, in the task's Messages tab, in the conversation it answers. The user edits it or not and sends it with two presses; you never send. It goes into a conversation of a Slack thread this task holds (visor_show's fromSlack), or as a new DM to a colleague, and the task's list shows it, with where it goes, under the stage in hand. ${VOICE_FIRST} Write in Slack's formatting, with @mentions as <@USER_ID>.\n\n${WRITING_RULES}\n- channel: the channel id, as in fromSlack's thread (C123:1700000000.000100 is channel C123); null for a new DM.\n- thread: the thread's root ts to reply in it, or null for a new message.\n- person: the colleague's Slack user id for a new DM (U0123ABCD), from the user's words or a thread; null otherwise.\n- text: the message, exactly as it goes out.\n- tried and whyNot: on a message that asks something, what you tried to settle it yourself and why that cannot, or why it asks no fact (read/tried.ts).`,
+    description: `Draft a message to Slack in the user's name, in the task's Messages tab, in the conversation it answers. The user edits it or not and sends it with two presses; you never send. It goes into a conversation of a Slack thread this task holds (visor_show's fromSlack), or as a new DM to a colleague, and the task's list shows it, with where it goes, under the stage in hand. ${VOICE_FIRST} Write in Slack's formatting, with @mentions as <@USER_ID>.\n\n${WRITING_RULES}\n- channel: the channel id, as in fromSlack's thread (C123:1700000000.000100 is channel C123); null for a new DM.\n- thread: the thread's root ts to reply in it, or null for a new message.\n- person: the colleague's Slack user id for a new DM (U0123ABCD), from the user's words or a thread; null otherwise.\n- text: the message, exactly as it goes out.\n- tried and whyNot: on a message that asks something, what you tried to settle it yourself and why that cannot, or why it asks no fact (read/tried.ts).\n- adds: only when the user's own post is the last one there: what this adds to what they wrote, in one line, which its card shows. With nothing to add, propose no message.\n- quote: only after the user dropped a message for the same post: their own words, typed since, that ask for one again.`,
     presentation: { label: { pending: "Drafting the message", completed: "Drafted the message" } },
     parameters: draftSchema,
     async execute(draft, { threadId }) {
@@ -126,11 +146,19 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       } catch (cause) {
         return refuse(cause instanceof Error ? cause.message : String(cause));
       }
+      const note = noteAnswered(task, message);
+      const answered = await answeredRefusal(threadId, note, draft);
+      if (answered) return refuse(answered);
+      // seen comes from the task as checked: a post of the user's kept since then withdraws the draft on this write.
+      const seen = note?.last?.ts ?? null;
+      const adds = note?.last?.mine ? draft.adds : null;
       const version = await deps.propose(threadId, "outgoing", (current, next) => ({
         ...current,
-        outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null },
+        outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null, seen, adds },
         messageTexts: [...current.messageTexts, message.text],
       }));
+      const written = (await deps.readTask(threadId))?.outgoing;
+      if (written?.version === version && written.status === "withdrawn") return refuse(`The message v${version} is withdrawn. ${written.note}`);
       return waitingIn("The message", messagePlace(task), version);
     },
   });
@@ -162,9 +190,10 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
     return deps.updateTask(threadId, (latest) => {
       const held = latest.slack.find((note) => note.thread === key);
       const note: SlackNote = held
-        ? { ...held, text: `${held.text}\n${line}`, at: Date.now(), last }
-        : { thread: key, kind, people: message.person ? [message.to.replace(NEW_DM, "")] : (known?.people ?? []), authors: message.person ? [message.person] : (known?.authors ?? []), text: line, at: Date.now(), last };
-      return { ...latest, slack: [...latest.slack.filter((each) => each.thread !== key), note] };
+        ? { ...held, text: `${held.text}\n${line}`, at: Date.now(), last, dropped: null }
+        : { thread: key, kind, people: message.person ? [message.to.replace(NEW_DM, "")] : (known?.people ?? []), authors: message.person ? [message.person] : (known?.authors ?? []), text: line, at: Date.now(), last, dropped: null };
+      const others = latest.slack.filter((each) => each.thread !== key);
+      return { ...latest, slack: [...markAnswered(others, { channel, kind, root, ts }, last), note] };
     });
   }
 
@@ -218,6 +247,20 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         const written = await deps.updateTask(threadId, (latest) => ({ ...latest, outgoing: { ...drafted, status: "sent-back", note } }));
         await record("Sent back");
         await deps.tell(threadId, [`The message (v${version}) is sent back.`, `Change: ${note ?? "see the conversation"}`, "Revise it and propose it again with visor_propose_message."]);
+        return written;
+      }
+      if (decision === "drop") {
+        const written = await deps.updateTask(threadId, (latest) => {
+          const { outgoing } = latest;
+          if (outgoing?.version !== version || outgoing.status !== "waiting") throw new Error(`Message v${version} is already decided`);
+          // A post newer than the one the draft answered is another post: it stays free to be answered.
+          const answers = noteAnswered(latest, outgoing.body);
+          const same = outgoing.seen === null || Number(answers?.last?.ts ?? 0) <= Number(outgoing.seen);
+          const slack = latest.slack.map((each) => (same && each.thread === answers?.thread ? { ...each, dropped: Date.now() } : each));
+          return { ...latest, slack, outgoing: { ...outgoing, status: "dropped", note: null } };
+        });
+        await record("Dropped");
+        await deps.tell(threadId, [`I dropped the message (v${version}) to ${drafted.body.to}: nothing was sent.`, "Do not propose another for the same post. Only a colleague's new post there, or my own words, can lead to one. Go on with the task."]);
         return written;
       }
       // The place was named when it was drafted: the user's press sends to that place, with the text as they left it.

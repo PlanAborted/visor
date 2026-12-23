@@ -1,7 +1,7 @@
 // The Slack bridge's shapes (docs/adr/0002-slack-bridge.md): its setting, and what the host gives the plugin to open
 // the Socket Mode link. No shape holds a token: the tokens stay in the host's keychain reads.
 import { z } from "zod";
-import { frame } from "./artifact.js";
+import { artifactStatusSchema, frame } from "./artifact.js";
 import { line } from "./line.js";
 import { triedSchema, whyNotSchema } from "./tried.js";
 
@@ -110,6 +110,8 @@ export const slackNoteSchema = z.object({
   at: z.number(),
   /** Its last post; null in a note kept before the plugin recorded it. */
   last: slackLastSchema.nullable().default(null),
+  /** When, in ms, the user dropped a draft that answered its last post: no other is drafted for that post. A colleague's new post clears it. */
+  dropped: z.number().nullable().default(null),
 });
 export type SlackNote = z.infer<typeof slackNoteSchema>;
 
@@ -146,6 +148,10 @@ export const draftSchema = z
     text: messageText,
     tried: triedSchema,
     whyNot: whyNotSchema,
+    /** What it adds to what the user already wrote there, when theirs is the last post. */
+    adds: line.nullable().default(null),
+    /** The user's own words that ask for a message again, after they dropped one for the same post. */
+    quote: z.string().trim().min(1).nullable().default(null),
   })
   .refine((draft) => (draft.channel === null) !== (draft.person === null), "Give channel, for a conversation the task holds, or person, for a new DM: one of the two.")
   .refine((draft) => draft.person === null || draft.thread === null, "A new DM has no thread: give thread null with person.");
@@ -166,7 +172,13 @@ export type SlackPerson = z.infer<typeof slackPersonSchema>;
 export const outgoingArtifactSchema = z.object({
   kind: z.literal("outgoing"),
   ...frame,
+  /** dropped: the user ended it, nothing was sent, and no new version is asked for. */
+  status: z.enum([...artifactStatusSchema.options, "dropped"]),
   body: outgoingSchema,
+  /** The ts of the last post where it goes, whoever's, as read when it was proposed: a later post of the user's withdraws it. */
+  seen: z.string().nullable().default(null),
+  /** What it adds to what the user already wrote there, which the card shows; null when their post was not the last. */
+  adds: line.nullable().default(null),
 });
 export type OutgoingArtifact = z.infer<typeof outgoingArtifactSchema>;
 

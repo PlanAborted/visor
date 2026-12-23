@@ -272,3 +272,29 @@ test("the list draws a withdrawn plan, report and answer with why, and a plan wa
   const drafted: Task = { ...beforeBack, plan: { ...beforeBack.plan!, version: 2 }, built: { ...report, status: "approved" }, pulls: { kind: "pulls", version: 1, status: "withdrawn", note: "why", body: { pulls: [] } } as never };
   assert.equal(stageInHand(drafted, false), 1, "a plan waiting again puts the build in hand, over its drafts");
 });
+
+/** A task with message v5 waiting in it: two threads of one DM, both answered by the user's one plain post there. */
+const DM = "D0SHOP00001";
+const COLLEAGUE = "U0SHOP00001";
+const OWN_POST = "1796137500.000300";
+const answeredNote = (root: string, mine = true) => ({ thread: `${DM}:${root}`, kind: "im", authors: [COLLEAGUE], text: "thread", at: 1, last: { author: mine ? "the user (you)" : "Sam", text: null, mine, ts: mine ? OWN_POST : root } });
+const v5 = (more: object = {}, slack: object[] = [answeredNote("1796133600.000100"), answeredNote("1796137200.000200")]) =>
+  taskSchema.parse({ slack, outgoing: { kind: "outgoing", version: 5, status: "waiting", body: { channel: DM, thread: "1796137200.000200", to: "the DM", text: "The blue ribbon goes on the small box." }, ...more } });
+
+test("a waiting message the user already answered is withdrawn with when they wrote, and leaves what waits on them", () => {
+  const after = withdrawLater(v5());
+  assert.equal(after.outgoing?.status, "withdrawn");
+  assert.equal(after.outgoing?.note, "The user already wrote there themselves, at 2026-12-01 15:05 UTC.");
+  assert.deepEqual([kinds(v5()), kinds(after)], [["send"], []]);
+  // A new DM to the same person would reach the same conversation.
+  assert.equal(withdrawLater(v5({ body: { channel: null, thread: null, person: COLLEAGUE, to: "a new DM", text: "Hi" } })).outgoing?.status, "withdrawn");
+});
+
+test("a message stays while no post of the user's came after it was drafted where it goes", () => {
+  const stays = (task: Task) => assert.equal(withdrawLater(task), task);
+  stays(v5({ seen: OWN_POST, adds: "The review link." }));
+  // The user answered the DM's other thread alone, and the colleague's post is the last of this one.
+  stays(v5({}, [answeredNote("1796133600.000100"), answeredNote("1796137200.000200", false)]));
+  // A new message in a channel answers no post of it.
+  stays(v5({ body: { channel: "C1", thread: null, to: "channel C1", text: "Deployed." } }, [{ ...answeredNote("1.0"), thread: "C1:1.0", kind: "channel" }]));
+});
