@@ -79,12 +79,3 @@ On 23 December 2026 each finding was looked at a second time. What that means, a
 - **Each file says what was read whole, in part, or by its abstract only**, under its title and at "What stays open".
 
 So: a number you want to build on deserves one press on its link first. The rules of `synthesis.md` do not rest on any single one.
-
-## Not on this branch yet
-
-The leak check refuses one word in a source of each file below. They stay in the storage of the redesign task, thr_cxvffeyfy9, until that word is allowed, and their links above lead nowhere here:
-
-- `craft.md`
-- `disclosure.md`
-- `glanceable.md`
-- `trust.md`
