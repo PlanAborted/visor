@@ -65,11 +65,12 @@ export function SheetPart({ label, children }: { label: string; children: ReactN
   );
 }
 
-/** How a claim stands: seen to be so, not checked by anyone, or seen not to be so. */
+/** How a claim stands: seen to be so, not checked by anyone, seen not to be so, or said and with nothing to check yet. */
 const CLAIM = {
   seen: { icon: "Check", label: "Seen", ink: sheetInk[2] },
   unchecked: { icon: "Circle", label: "Not checked", ink: tone.warn },
   unmet: { icon: "X", label: "Not so", ink: sheetInk.bad },
+  said: { icon: "Minus", label: "Said", ink: sheetInk[2] },
 } as const;
 
 /** A list of claims, each beside its proof. */
