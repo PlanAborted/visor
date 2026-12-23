@@ -158,6 +158,13 @@ test("a pull request's card on the Land tab starts its state line with the stage
   assert.equal(pullCardLine(pull("shop", { state: "closed" })).text, "Closed");
 });
 
+test("an approved pull request's row says whether its text is settled before the merge", () => {
+  const lead = (fields: Record<string, unknown>) =>
+    JSON.stringify(workflowOf(landing({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], pulls: drafts("shop"), opened: [pull("shop", { checks: "passing", review: "approved", ...fields })] }), IDLE, NOW));
+  assert.match(lead({}), /"Approved, for you to merge\."/);
+  assert.match(lead({ differs: { title: "Older", body: null, reviewers: [], refused: null } }), /"Approved, for you to settle its text, then merge\."/);
+});
+
 test("every pull request closed: the Land row asks nothing and lists no stage", () => {
   const land = workflowOf(landing({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], pulls: drafts("shop"), opened: [pull("shop", { state: "closed" })] }), IDLE, NOW).find((row) => row.key === "land")!;
   assert.equal(land.cta, undefined);

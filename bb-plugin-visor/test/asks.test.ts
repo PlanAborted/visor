@@ -141,7 +141,7 @@ test("each open pull request's wait is its row's, and the task's move names the 
     ["review asked", { review: "waiting", checks: "passing" }, "review", "Review: reviewer's turn"],
     ["no review asked", { review: "none", checks: "none" }, null, "Merge: no review asked"],
     ["approved, nothing holds it", { review: "approved", checks: "passing" }, null, "Merge shop"],
-    ["approved, its text differs from its draft", { review: "approved", checks: "passing", differs: { title: "Older", body: null, reviewers: [], refused: null } }, null, "Settle the text of shop, then merge"],
+    ["approved, its text differs from its draft", { review: "approved", checks: "passing", differs: { title: "Older", body: null, reviewers: [], refused: null } }, null, "Settle shop's text"],
     ["checks failing", { review: "waiting", checks: "failing" }, null, "Fix the checks on shop"],
     ["checks failing, waiting outside the task", { review: "waiting", ...OUTSIDE }, "outside", "Checks: GitHub Actions…"],
     ["checks failing on a new run since the wait", { review: "waiting", ...OUTSIDE, failedRun: "abc\nrun-2" }, null, "Fix the checks on shop"],

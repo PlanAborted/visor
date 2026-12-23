@@ -45,11 +45,12 @@ function outsideRecheck(pull: Pull & { outside: NonNullable<Pull["outside"]> }):
 /** What still differs of a recorded difference, by a new read: only what the record named, so a bot's later edit of the body asks the user nothing. */
 function stillDiffers(recorded: Differs, read: Differs | null): Differs | null {
   if (!read) return null;
+  const reviewers = read.reviewers.filter((reviewer) => recorded.reviewers.includes(reviewer));
   const still = {
     title: recorded.title === null ? null : read.title,
     body: recorded.body === null ? null : read.body,
-    reviewers: read.reviewers.filter((reviewer) => recorded.reviewers.includes(reviewer)),
-    refused: read.refused,
+    reviewers,
+    refused: reviewers.length > 0 ? read.refused : null,
   };
   return differsInNothing(still) ? null : still;
 }
