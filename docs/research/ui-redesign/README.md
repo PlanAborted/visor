@@ -53,7 +53,7 @@ Start with `synthesis.md`: the goal, the seven principles, and the rules the moc
 | [before-after.md](before-after.md) | The same day in today's visor and in the proposal: 14 screens on the phone and 9 on the laptop, side by side |
 | [ideas-table.md](ideas-table.md) | visor's ten core ideas and six older ones: where the redesign shows each, where it still does not, what was taken and why |
 | [what-bb-must-allow.md](what-bb-must-allow.md) | 42 changes, each with what it needs: screens only, a new reading, a new rule, a session that writes more, or bb |
-| [build-order.md](build-order.md) | Four fixes, then four milestones in thin slices, each with its proof and its way back, and how to know that it works |
+| [build-order.md](build-order.md) | Four fixes, then four milestones in thin slices, each with its proof and its way back, what main gained since the code was read, and how to know that it works |
 
 ## How it was made
 

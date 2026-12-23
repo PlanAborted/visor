@@ -75,7 +75,7 @@ Today three presses wait, and only one says what it does. The proposal leads wit
 
 ### Merge
 
-Today the page says "Merge: approved" and no more. The proposal shows the checks and the changed receipt above the press. Today's picture is taken after its press "See the pull request".
+Today the page says that it is approved, and names no check. The proposal shows the checks and the changed receipt above the press. Today's picture is taken after its press "See the pull request".
 
 ![Merge on the phone: today on the left, proposed on the right](pictures/before-after/phone-bay.jpg)
 

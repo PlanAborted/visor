@@ -84,6 +84,21 @@ What the person gets: the chief takes more, one kind at a time, and each of its 
 
 **Gate 4.** The person hands over one kind, and looks after two weeks at what it decided.
 
+## What main gained after this was read
+
+Looked at on 23 December 2026: main stands at commit e9619ee, 26 commits after 68b3eca. Eleven of them touch the screens. None that I read contradicts a slice, and the four fixes above still stand on main.
+The counts of "today" are those of 68b3eca: the journeys were not counted again.
+
+| What main gained | Commit | What it asks of the redesign |
+|---|---|---|
+| A drafted message can be dropped for good | f37b228 | The mockup's message sheet has the press: "Do not send it" (1.6). Keep the rule behind it: no new draft for the same post until a colleague writes there again |
+| A draft goes away once the person wrote there themselves, and a new one says what it adds | f37b228, 4489bc4 | Not drawn in the mockup. "You already wrote there. This adds: ..." belongs under the question of the message sheet (1.6) |
+| The merge press names the commit, and a new commit between the two presses closes it again | 5a2f6c8 | The mockup's tick names the branch and the pull request, not the commit. Add it to the target's second line, and take the tick away when it changes (1.6) |
+| A pull request whose text differs asks to settle the text before the merge | 31b5662, d957d1c | `asks-and-cards.md` asked for it. Both texts side by side on the merge sheet (1.6) |
+| What the person types on a task's page reaches the turn that runs | 78b7b57 | The mockup says so: "Claude reads it before its next act" |
+| A step that an open wait holds is quiet | 947365b | 2.5 counts only a wait that nothing holds |
+| A name that does not fit its row wraps | e429cdd | 2.2 keeps it |
+
 ## How each slice is built
 
 - **On a branch of its own**, with the picture before and after in its pull request, taken by the gallery at 1440 and 390 px.
