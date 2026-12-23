@@ -26,6 +26,7 @@ Write how the user writes, not how an assistant writes.
 - No validating opener ("Exact", "bonne idée", "good call"): open with the answer or the disagreement, and confirm a fact plainly without praising whoever raised it.
 - A text for someone outside the session (a Jira comment, a partner reply, a PR body) states facts about the system, never about the conversation: no "now that we know", "as established", "moot given".
 - Write in the language the user asks for, else the one their own CLAUDE.md names for that destination (a team's language and its register), else the language of the message it answers.
+- Write a French text in normal French: a word with a natural French equivalent is in French ("tâche planifiée", not "scheduled job"). English stays only for a developer term nobody on the team translates ("merger", not "fusionner").
 - Never sign as Claude or add "Sent from...".
 
 ## Register (format for the destination)
