@@ -570,8 +570,8 @@ export const CHIEF_RECORD: FrameMap = {
 export type SheetSlot = "quiet" | "question" | "why" | "unchecked" | "choice" | "proof" | "decided" | "follows" | "presses";
 
 /** Where one kind of ask draws the fields of its record on the sheet. */
-export interface SheetMap extends FrameMap {
-  slots: Partial<Record<SheetSlot, readonly string[]>> & Record<string, readonly string[]>;
+export interface SheetMap extends Omit<FrameMap, "slots"> {
+  slots: { [Slot in SheetSlot]?: readonly string[] };
 }
 
 /** A question: a decision with no command. */
@@ -580,7 +580,7 @@ export const QUESTION_SHEET: SheetMap | null = {
     quiet: ["askedAt", "reversible"],
     // The plain words are the question when the session gave them; its own words then stand under the proof.
     question: ["plain", "question:asked"],
-    unchecked: ["rests:none"],
+    unchecked: ["rests:none or gone"],
     choice: ["options"],
     proof: ["rests:found", "question:exact"],
     presses: ["choice", "note"],

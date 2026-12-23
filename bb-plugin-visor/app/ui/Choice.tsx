@@ -16,6 +16,15 @@ export const CHOICE_ROW = cn(
   "transition-colors",
 );
 
+/** The mark of one option among a few: a ring, with its dot once picked. */
+export function RadioMark({ chosen, large = false }: { chosen: boolean; large?: boolean }) {
+  return (
+    <span className={cn("inline-flex items-center justify-center border", large ? "size-4" : "size-3.5", radius.dot, chosen ? mark.ring : mark.ringOff)}>
+      {chosen ? <span className={cn(large ? "size-2" : "size-1.5", mark.dot, radius.dot)} /> : null}
+    </span>
+  );
+}
+
 /** A press that picks one value in a choice row. It carries its own state: `chosen` and `locked`. */
 export function ChoiceRow({ chosen = false, locked = false, className, ...props }: ComponentProps<"button"> & { chosen?: boolean; locked?: boolean }) {
   return (
@@ -98,9 +107,7 @@ export function Choice({
           <div key={index} className="flex flex-col gap-1">
             <ChoiceRow role="radio" aria-checked={chosen} chosen={chosen} locked={locked} onClick={() => onChoose(index)}>
               <span className="inline-flex h-[18px] shrink-0 items-center max-md:h-5">
-                <span className={cn("inline-flex size-3.5 items-center justify-center border", radius.dot, chosen ? mark.ring : mark.ringOff)}>
-                  {chosen ? <span className={cn("size-1.5", mark.dot, radius.dot)} /> : null}
-                </span>
+                <RadioMark chosen={chosen} />
               </span>
               <span className={columns}>
                 <span className={cn("flex flex-wrap items-center gap-2 self-start [overflow-wrap:anywhere]", type.body, table && "font-semibold", ink[1])}>

@@ -280,6 +280,10 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       for (const text of new Set(lines.filter((text, i) => lines.indexOf(text) !== i))) out.doubled.push({ label: text });
       out.steps += [...root.querySelectorAll('[data-step]')].filter(visible).length;
       out.pictures += [...root.querySelectorAll('[data-picture]')].filter(visible).length;
+      // A source on a sheet marks that it has a picture to show (app/Grounding.tsx, SourceProof).
+      for (const el of root.querySelectorAll('[data-shows-picture]')) {
+        if (visible(el) && ![...el.querySelectorAll('[data-picture]')].some(visible)) out.unpictured.push({ label: label(el) });
+      }
       for (const li of root.querySelectorAll('li')) {
         if (visible(li) && pictured(li) && ![...li.querySelectorAll('[data-picture], [data-picture-elsewhere]')].some(visible)) out.unpictured.push({ label: label(li) });
       }

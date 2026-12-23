@@ -31,6 +31,8 @@
 // - read failed: a page whose list read failed draws no alert saying so.
 // - crashed: a capture, or a surface, threw (a press that timed out): the line names it and what it waited for;
 //   or a read of the plugin failed (states.mjs, fetchFresh): the line names the read and its error.
+// - a sheet (states.mjs, SHEETS) that opens with an option picked or its bar out of view, whose press sends another
+//   option than the one picked, or whose first of two presses already sends.
 // - on you: the chief pane's first interview item, opened by its "to answer" link, shows a pane other than Intent.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -926,9 +928,15 @@ async function sheets(surfaces) {
         const options = page.locator('[data-sheet] [role="radio"]');
         const picked = (await options.allTextContents()).findIndex((text) => act.pick.test(text));
         await options.nth(picked).click();
+        let asked = 0;
+        page.on('request', (request) => { if (request.url().includes(`${RPC}${SHEET_ANSWER}`)) asked += 1; });
         const sent = page.waitForRequest(new RegExp(`${RPC}${SHEET_ANSWER}`), { timeout: DRAW_MS }).catch(() => null);
         await button.click();
-        if (act.twoPresses) await button.click();
+        if (act.twoPresses) {
+          await button.getByText('Confirm', { exact: true }).waitFor({ timeout: DRAW_MS });
+          if (asked > 0) failures.push(`${at}: the first of two presses already sent the answer`);
+          await button.click();
+        }
         const answer = (await sent)?.postDataJSON();
         if (answer?.choice !== picked) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not the option picked (${picked})`);
       });

@@ -15,8 +15,8 @@ export function pictureOf(source: Pick<GroundingSource, "kind" | "ref" | "image"
 export interface Rest {
   id: string;
   claim: string;
-  /** Each source, and whether a line above already said what it shows. */
-  sources: (GroundingSource & { told: boolean })[];
+  /** Each source, and whether a line above already showed it. */
+  sources: (GroundingSource & { again: boolean })[];
 }
 
 /**
@@ -35,12 +35,18 @@ export function restsOf(grounding: Grounding | null, rests: readonly string[]): 
   });
   const shown = new Set(claims.flatMap((claim) => claim.sources.map((source) => source.id)));
   const alone = grounding.sources.filter((source) => ids.includes(source.id) && !shown.has(source.id));
-  const told = new Set<string>();
+  const above = new Set<string>();
   return [...claims, ...alone.map((source) => ({ id: source.id, claim: source.seen, sources: [source] }))].map((rest) => {
-    const sources = rest.sources.map((source) => ({ ...source, told: told.has(source.id) || source.seen === rest.claim }));
-    for (const source of sources) told.add(source.id);
+    const sources = rest.sources.map((source) => ({ ...source, again: above.has(source.id) }));
+    for (const source of sources) above.add(source.id);
     return { ...rest, sources };
   });
+}
+
+/** The ids a question names that the grounding does not hold. */
+export function unknownIn(grounding: Grounding | null, rests: readonly string[]): string[] {
+  const known = new Set([...(grounding?.sources ?? []), ...(grounding?.consumers ?? []), ...(grounding?.facts ?? [])].map((each) => each.id));
+  return [...new Set(rests)].filter((id) => !known.has(id));
 }
 
 /** The order of a task's records, which each refusal of a missing one names, so a session does not call them in parallel. */
@@ -60,8 +66,7 @@ export function restsRefusal(grounding: Grounding | null, rests: readonly string
   if (rests.length === 0) {
     return `${name} names nothing it rests on: give rests, the ids of the grounding's facts, consumers or sources the user needs to answer it. A question those facts answer is no question: settle it yourself.`;
   }
-  const known = new Set([...grounding.sources, ...grounding.consumers, ...grounding.facts].map((each) => each.id));
-  const unknown = rests.filter((id) => !known.has(id));
+  const unknown = unknownIn(grounding, rests);
   return unknown.length > 0 ? `${name} rests on ${unknown.join(", ")}, which the grounding does not hold. Name its ids, or record what you found with visor_ground first.` : null;
 }
 

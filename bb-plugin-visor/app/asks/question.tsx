@@ -5,9 +5,9 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import type { Decision, Task } from "../../model";
+import type { Decision, Grounding, Task } from "../../model";
 import { count } from "../../model";
-import { restsOf } from "../../read/grounding";
+import { restsOf, unknownIn } from "../../read/grounding";
 import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
 import { useMinute } from "../data";
@@ -27,6 +27,14 @@ function undoOf(decision: Decision) {
       <span className={sheetInk[1]}>Cannot be undone</span>
     </>
   );
+}
+
+/** What a question leaves unchecked: it names no fact, or one the record no longer holds. Null when neither is so, and on a switch card, which rests on none. */
+function uncheckedOf(decision: Decision, grounding: Grounding | null): string | null {
+  if (decision.toChange !== null) return null;
+  if (decision.rests.length === 0) return "Not checked: Claude named no fact behind this question.";
+  const gone = unknownIn(grounding, decision.rests).length;
+  return gone > 0 ? `Not checked: ${count(gone, "fact")} behind this question left the task's record.` : null;
 }
 
 function QuestionSheet({ threadId, task, decision, more }: { threadId: string; task: Task; decision: Decision; more: number }) {
@@ -53,7 +61,7 @@ function QuestionSheet({ threadId, task, decision, more }: { threadId: string; t
     <Sheet
       quiet={["Question", `${ago(decision.askedAt)} ago`, ...(undo ? [undo] : [])]}
       question={decision.plain ?? decision.question}
-      unchecked={rests.length === 0 ? "Not checked: Claude named no fact behind this question." : null}
+      unchecked={uncheckedOf(decision, task.grounding)}
       choice={
         <div className="flex flex-col">
           <SheetChoice
@@ -78,7 +86,7 @@ function QuestionSheet({ threadId, task, decision, more }: { threadId: string; t
             <SheetPart label="What it rests on">
               <Claims>
                 {rests.map((each) => (
-                  <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} sources={each.sources} />} />
+                  <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
                 ))}
               </Claims>
             </SheetPart>
