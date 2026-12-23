@@ -34,7 +34,7 @@ export interface SleepCutDeps {
   chiefId(): string | null;
   /** Send the chief a notice about a task (the chief domain); it throws while there is no chief to tell. */
   notifyChief(threadId: string, content: Notice): Promise<void>;
-  refuseSends(rule: SendRule): void;
+  gateSends(rule: SendRule): void;
 }
 
 export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): void {
@@ -121,7 +121,7 @@ export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): void {
     void edit(thread.id, (cut) => (cut ? null : undefined))
       .catch((cause) => bb.log.warn(`sleep cut not closed for ${thread.id}: ${String(cause)}`));
   });
-  deps.refuseSends(async ({ thread, senderThreadId }) => {
+  deps.gateSends(async ({ thread, senderThreadId }) => {
     if (senderThreadId === null || senderThreadId !== deps.chiefId()) return null;
     return (await read())[thread.id]?.resumedAt === null ? SLEEP_CUT_REFUSAL : null;
   });

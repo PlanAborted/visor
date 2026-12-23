@@ -79,7 +79,7 @@ async function setUp(t: TestContext, machine: Machine, { others = [] as string[]
   await bb.storage.kv.set("index", tasks);
   await plugin(bb);
   const dispatch = (from: { senderThreadId: string | null; originPluginId: string | null }) =>
-    harness.registrations.hooks["message.dispatch"]!({ thread: makeThreadResponse(thread as never), ...from } as never);
+    harness.registrations.hooks["message.dispatch"]!({ thread: makeThreadResponse(thread as never), queuedMessages: [], ...from } as never);
   return {
     retried,
     toChief: () => sent.filter((each) => each.threadId === CHIEF),

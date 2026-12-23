@@ -227,7 +227,7 @@ export default async function plugin(bb: BbPluginApi) {
     wakeChiefFresh: async () => chief?.wake(),
     wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
     notifyChief,
-    refuseSends: kernel.refuseSends,
+    gateSends: kernel.gateSends,
     landAfterFix: (threadId) => landing.landAfterFix(threadId),
     landRested: (threadId) => landing.landRested(threadId),
     modeOf,

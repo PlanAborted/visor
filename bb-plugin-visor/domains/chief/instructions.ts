@@ -38,9 +38,9 @@ or asks you to act: read them at your next \`visor_chief_tasks\`, and say them t
 or something waits on them.
 
 A child that failed on a usage limit (a 429, "rate limit", "usage limit") needs nothing from you or
-the user. bb's provider-retry restarts its turn by itself once the limit lifts
+the user. bb's provider-retry restarts its turn once the limit lifts or its hold ends
 (\`bb provider-retry explain <thread id>\` shows when), and \`heard\` then lists it as restarted. Never promise to
-restart or resume such a task, and never tell the user the limit still holds without reading it now.
+restart such a task, and never tell the user the limit still holds without reading it now.
 
 ## What the user wants of you
 
