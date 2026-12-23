@@ -35,12 +35,12 @@ export function registerRelay(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_relay",
     description:
-      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; a new draft of a pull request already open takes words that ask to update it (\"update the PR\"), and drafts that do both take both words; send-back for pull request drafts, replies and a drafted message. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
+      "Carry out a decision the user gave you in words, on the thing that waits on a task. quote is their own words, exactly as they wrote them, to you or to a session that passed them on to you; it is checked. decision: answer (a question, with choice), approve or send-back (a plan, with choices for its decisions; a Built report; on a project that lands on main, approve lands it), approve on a landing that stopped (it lands again), approve on pull request drafts when their words ask you to open the pull request (\"open the PR\"): the plugin opens it, as their Open press does; a new draft of a pull request already open takes words that ask to update it (\"update the PR\"), and drafts that do both take both words; send-back for pull request drafts, replies and a drafted message; drop, only for a drafted message, when their words say they do not want it sent (\"drop it\", \"I already answered\"): nothing is sent and the session writes no new version, while a send-back asks for one, so never send back a message they want gone. Merging, posting replies, sending a message and a Go are the user's own press: you cannot relay them. note is what to change, in their words: an approve takes no note.",
     presentation: { label: { pending: "Relaying the user's decision", completed: "Relayed the user's decision" } },
     parameters: z.object({
       task: z.string().min(1),
       quote: quoteSchema,
-      decision: z.enum(["answer", "approve", "send-back"]),
+      decision: z.enum(["answer", "approve", "send-back", "drop"]),
       choice: z.number().int().min(0).nullable().default(null),
       choices: z.array(z.number().int().min(0)).default([]),
       note: z.string().trim().nullable().default(null),
@@ -72,6 +72,9 @@ export function registerRelay(kit: ChiefToolKit): void {
             if (!landingStopped(task)) throw new Error(`"${each.move.text}" is the user's own press in the task's pane. You cannot relay it.`);
             if (decision !== "approve") throw new Error("A stopped landing takes approve, which lands it again.");
             await deps.handlers.land_again({ threadId: id });
+          } else if (decision === "drop") {
+            if (item.kind !== "outgoing") throw new Error("Only a drafted message is dropped: send this back with a note.");
+            await deps.handlers.outgoing_decide({ threadId: id, version: item.version, decision, text: "", note: null });
           } else {
             if (decision === "answer") throw new Error(`A ${item.kind} takes approve or send-back.`);
             if (decision === "send-back" && !note) throw new Error("To send it back, note says what to change, in the user's words.");

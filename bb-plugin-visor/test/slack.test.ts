@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { readable } from "../read/slack.js";
+import { withdrawLater } from "../read/withdraw.js";
 import { CHIEF_INSTRUCTIONS } from "../domains/chief/instructions.js";
 import { createSettings } from "../domains/settings/index.js";
 import { aboveOf, ANSWER_WINDOW_S, authorOf, BURST_S, count, Counted, createSlack, OPEN_AGAIN, Route, routeOf, SLACK_DATA, threadKey, Verdict, type Reader } from "../domains/slack/index.js";
@@ -245,6 +246,8 @@ interface World {
 
 async function slackOf(t: TestContext, world: World) {
   const connects: string[] = [];
+  /** The choice of each decision the domain recorded. */
+  const remembered: string[] = [];
   const since: string[] = [];
   /** The conversations whose top-level posts the link read, as channel:before. */
   const histories: string[] = [];
@@ -339,16 +342,17 @@ async function slackOf(t: TestContext, world: World) {
     openThreads: async () => Object.keys(tasks).filter((id) => !closed.has(id)),
     readTask: world.readTask ?? (async (threadId) => tasks[threadId] ?? null),
     requireTask: async (threadId) => tasks[threadId]!,
-    updateTask: async (threadId, change) => (tasks[threadId] = change(tasks[threadId]!)),
+    // As the store writes a task: what no longer stands is withdrawn on each write.
+    updateTask: async (threadId, change) => (tasks[threadId] = withdrawLater(change(tasks[threadId]!))),
     propose: async (threadId, _kind, fill) => {
       const version = (tasks[threadId]!.outgoing?.version ?? 0) + 1;
-      tasks[threadId] = fill(tasks[threadId]!, version);
+      tasks[threadId] = withdrawLater(fill(tasks[threadId]!, version));
       return version;
     },
-    remember: async () => undefined,
+    remember: async (_threadId, _task, records) => void remembered.push(...records.map((record) => record.choice)),
     isDeferred: async (threadId) => (world.deferred ?? []).includes(threadId),
   });
-  return { harness, bb, settings, connects, since, histories, inbox, notices, faults, tasks, closed, posts, told, acts, opened, handlers: slack.handlers, unroutable: slack.unroutable, routeToTask: slack.routeToTask };
+  return { harness, bb, remembered, settings, connects, since, histories, inbox, notices, faults, tasks, closed, posts, told, acts, opened, handlers: slack.handlers, unroutable: slack.unroutable, routeToTask: slack.routeToTask };
 }
 
 /** Open the link and wait for it, with nothing sent yet. */
@@ -632,7 +636,7 @@ test("a colleague's top-level DM post right below a task's post reaches that tas
 });
 
 test("the 2026-12-04 DM replayed: a task asks Alex, and both of his top-level answers below reach SHOP-2907", async (t) => {
-  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null };
+  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
   // slackPost answers 99.0, so the task's question sits at 99.0 and Alex answers 13 and 25 s after it, as he did.
   const asked = post(ME, ASKED.text, "99.0");
   const ohBoy = post("U_ALEX", OH_BOY.text, "112.0");
@@ -651,14 +655,14 @@ test("the 2026-12-04 DM replayed: a task asks Alex, and both of his top-level an
 });
 
 test("the Alex DM lists as one row with SHOP-2907's key, opens whole with each routed post labelled, and a move tells both tasks", async (t) => {
-  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null };
+  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
   const asked = post(ME, ASKED.text, "99.0");
   const ohBoy = { ...post("U_ALEX", OH_BOY.text, "112.0"), replies: 2 };
   const staging = post("U_ALEX", STAGING.text, "124.0");
   // Earlier small talk in the DM, and an older post of thr_b's there, so a tab's context and a move's have posts to show.
   const talk = ["50.0", "60.0", "70.0", "80.0"].map((ts) => post("U_ALEX", `small talk ${ts}`, ts));
   const threads = { [`${DM}:${ohBoy.ts}`]: [ohBoy], [`${DM}:${staging.ts}`]: [staging] };
-  const older = { thread: `${DM}:55.0`, kind: "im", people: [], authors: [], text: "older", at: 1, last: null };
+  const older = { thread: `${DM}:55.0`, kind: "im", people: [], authors: [], text: "older", at: 1, last: null, dropped: null };
   const tasks = { [TASK]: { keys: ["SHOP-2907"], slack: [note] }, thr_b: { keys: ["CS-12"], slack: [older] } };
   const { handlers, notices, link, told, tasks: held } = await linkedWith(t, { tasks, history: { [DM]: [...talk, asked, ohBoy, staging] }, threads });
   await handlers.outgoing_write({ threadId: TASK, channel: DM, thread: null, person: null, text: ASKED.text });
@@ -779,7 +783,7 @@ test("a conversation's people kept as labels carry once into Slack ids, and a la
 });
 
 test("a group DM's post reaches its task with its thread alone: no post the rules did not count comes as context", async (t) => {
-  const note = { thread: "G1:1.0", kind: "mpim", people: [], authors: [], text: "earlier", at: 1, last: null };
+  const note = { thread: "G1:1.0", kind: "mpim", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
   const first = post("U_PO", `<@${ME}> SHOP-2907 first`, "10.0");
   const second = post("U_PO", `<@${ME}> SHOP-2907 again`, "30.0");
   const threads = { "G1:10.0": [first], "G1:30.0": [second] };
@@ -809,7 +813,7 @@ test("the followed threads, the chief's threads and the tasks' notes carry once 
     "slack:followed": { "D1:5.0": "thr_a", "C1:2.0": "thr_a" },
     "slack:atChief": { "D1:7.0": { kind: "im", people: ["Sam"], last: { author: "Sam", text: null, mine: false, ts: "7.0" } }, "D9:1.0": "im" },
   };
-  const note = { thread: "G1:3.0", kind: "mpim", people: ["Renee (PO)"], authors: ["U_PO"], text: "kept", at: 1, last: { author: "Renee (PO)", text: "hi", mine: false, ts: "3.0" } };
+  const note = { thread: "G1:3.0", kind: "mpim", people: ["Renee (PO)"], authors: ["U_PO"], text: "kept", at: 1, last: { author: "Renee (PO)", text: "hi", mine: false, ts: "3.0" }, dropped: null };
   const { handlers, bb } = await slackOf(t, { url: "ws://unused", kv: old, tasks: { thr_a: { slack: [note] } } });
   await handlers.slack_talks();
   assert.deepEqual(await bb.storage.kv.get("slack:conversations"), {
@@ -1063,7 +1067,7 @@ test("a link that cannot open just after a wake, before the network is up, tells
 });
 
 /** A task that one Slack thread reached: C1, root 2.0. */
-const REACHED = { buildStarted: 1, slack: [{ thread: "C1:2.0", kind: "channel", people: ["Renee (PO)"], authors: ["U_PO"], text: "Renee (PO): is CS-12 done?", at: 1, last: null }] };
+const REACHED = { buildStarted: 1, slack: [{ thread: "C1:2.0", kind: "channel", people: ["Renee (PO)"], authors: ["U_PO"], text: "Renee (PO): is CS-12 done?", at: 1, last: null, dropped: null }] };
 const DRAFT = { channel: "C1", thread: "2.0", text: "Yes, it is merged." };
 
 test("a session drafts a message only into a conversation the task holds, and never with an em dash", async (t) => {
@@ -1162,6 +1166,116 @@ test("a message sent back is not posted, and an em dash the user typed is refuse
   assert.deepEqual(posts, []);
   assert.equal(tasks.thr_a!.outgoing?.status, "sent-back");
   assert.match(told[0]!.lines.join("\n"), /sent back[\s\S]*Change: shorter/);
+});
+
+/** A task two threads of one DM reached, a colleague's post last in each. */
+const DM_REACHED = (): Partial<Task> => ({
+  slack: ["2.0", "4.0"].map((ts) => ({ thread: `D1:${ts}`, kind: "im", people: ["Renee (PO)"], authors: ["U_PO"], text: "Renee (PO): is it done?", at: 1, last: { author: "Renee (PO)", text: "is it done?", mine: false, ts }, dropped: null })),
+});
+const DM_DRAFT = { channel: "D1", thread: "4.0", text: "Yes, it is merged." };
+const proposeIn = (fake: Awaited<ReturnType<typeof slackOf>>["harness"], threadId: string, draft: object = DM_DRAFT) =>
+  fake.callAgentTool("visor_propose_message", draft, { threadId } as never).then((said) => JSON.stringify(said));
+const ownPost = (id: string, more: Partial<SlackMessage>) => envelope(id, { channel: "D1", channel_type: "im", user: ME, text: "answered", ...more });
+
+test("a dropped message posts nothing and is recorded, and no other is drafted for that post until the user's words ask or a colleague posts again", async (t) => {
+  const timeline: Row[] = [VOICED];
+  const threads = { "D1:4.0": [post("U_PO", "is it done?", "4.0"), post("U_PO", "and the docs?", "6.0")] };
+  const { harness: fake, posts, told, tasks, handlers, remembered, link, notices, bb } = await linkedWith(t, { tasks: { thr_a: DM_REACHED() }, timeline, threads });
+  const status = () => (tasks.thr_a as Task).outgoing?.status;
+  await bb.storage.kv.set("slack:conversations", { D1: { kind: "im", roots: { "2.0": { task: "thr_a", how: "sent" }, "4.0": { task: "thr_a", how: "sent" } } } });
+  await proposeIn(fake, "thr_a");
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  assert.deepEqual(posts, []);
+  assert.equal(status(), "dropped");
+  assert.deepEqual(remembered, ["Dropped"]);
+  assert.match(told[0]!.lines.join("\n"), /I dropped the message \(v1\)[\s\S]*Do not propose another for the same post/);
+  await assert.rejects(handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "approve", text: "Yes.", note: null }), /already dropped/);
+  assert.match(await proposeIn(fake, "thr_a"), /The user dropped a message for this post/);
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, quote: "write to Renee after all" }), /The user dropped a message for this post/, "a quote no one typed");
+  assert.equal(status(), "dropped");
+  timeline.push({ kind: "conversation", role: "user", initiator: "user", text: "ok, write to Renee after all", createdAt: Date.now() + 1000 });
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, quote: "write to Renee after all" }), /The message v2 is in/);
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 2, decision: "drop", text: "", note: null });
+  assert.match(await proposeIn(fake, "thr_a"), /The user dropped a message for this post/);
+  link.send(envelope("e1", { channel: "D1", channel_type: "im", ts: "6.0", thread_ts: "4.0", text: "and the docs?" }));
+  await until("the colleague's new post reaches the task", () => notices.length === 1);
+  assert.match(await proposeIn(fake, "thr_a"), /The message v3 is in/);
+});
+
+test("the user's own reply in a thread the task follows does not free a dropped message, even for one that adds something", async (t) => {
+  const kv = { "slack:conversations": { D1: { kind: "im", roots: { "4.0": { task: "thr_a", how: "sent" } } } } };
+  const threads = { "D1:4.0": [post("U_PO", "is it done?", "4.0"), post(ME, "yes", "6.0")] };
+  const { harness: fake, handlers, link, notices } = await linkedWith(t, { tasks: { thr_a: DM_REACHED() }, kv, threads });
+  await proposeIn(fake, "thr_a");
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  link.send(ownPost("e1", { ts: "6.0", thread_ts: "4.0", text: "yes" }));
+  await until("the reply reaches the task", () => notices.length === 1);
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, adds: "The link." }), /The user dropped a message for this post/);
+});
+
+test("a drop leaves a colleague's post newer than the draft free to be answered", async (t) => {
+  const { harness: fake, tasks, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() } });
+  await proposeIn(fake, "thr_a");
+  const task = tasks.thr_a as Task;
+  tasks.thr_a = { ...task, slack: task.slack.map((note) => (note.thread === "D1:4.0" ? { ...note, last: { ...note.last!, ts: "8.0" } } : note)) };
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  assert.match(await proposeIn(fake, "thr_a"), /The message v2 is in/);
+});
+
+test("the record of thr_tjgnb893xv, replayed: v5 is refused, as the user answered the DM, and a message that adds something is taken", async (t) => {
+  const last = { author: "the user (you)", text: null, mine: true, ts: "1798038498.743949" };
+  const slack = ["1798033644.832869", "1798038487.418779"].map((ts) => ({ thread: `D0A0NFKH68K:${ts}`, kind: "im", people: ["Alex (dev)"], authors: ["U01NZS4B265"], text: "thread", at: 1, last, dropped: null }));
+  const { harness: fake, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: { slack } } });
+  const draft = { channel: "D0A0NFKH68K", thread: "1798038487.418779", text: "Non, pas besoin." };
+  assert.match(await proposeIn(fake, "thr_a", draft), /The user already wrote there themselves, at 2026-12-23 15:08 UTC/);
+  assert.equal(tasks.thr_a!.outgoing, null);
+  assert.match(await proposeIn(fake, "thr_a", { ...draft, adds: "The review link." }), /The message v1 is in/);
+  assert.equal((tasks.thr_a as Task).outgoing?.adds, "The review link.");
+});
+
+test("the user's plain post in a DM withdraws the waiting message and tells its session once; a reply in the DM's other thread does not", async (t) => {
+  const { harness: fake, tasks, told, link, handlers, posts } = await linkedWith(t, { tasks: { thr_a: DM_REACHED() } });
+  const task = () => tasks.thr_a as Task;
+  await proposeIn(fake, "thr_a");
+  link.send(ownPost("e1", { ts: "5.0", thread_ts: "2.0" }));
+  await until("the reply marks its own thread", () => task().slack[0]!.last!.ts === "5.0");
+  assert.equal(task().slack[1]!.last!.ts, "4.0");
+  assert.equal(task().outgoing?.status, "waiting");
+  link.send(ownPost("e2", { ts: "7.0" }));
+  await until("the message is withdrawn", () => task().outgoing?.status === "withdrawn");
+  await until("the session hears it", () => told.length > 0);
+  link.send(ownPost("e3", { ts: "8.0" }));
+  await until("the next post is kept", () => task().slack[1]!.last!.ts === "8.0");
+  assert.equal(told.length, 1);
+  assert.match(told[0]!.lines.join("\n"), /The message \(v1\) .* is withdrawn: I already answered there myself/);
+  await assert.rejects(handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "approve", text: "Yes.", note: null }), /already withdrawn/);
+  assert.deepEqual(posts, []);
+});
+
+test("a post of the user's older than a note's last one leaves the note as it is", async (t) => {
+  const { tasks, link } = await linkedWith(t, { tasks: { thr_a: DM_REACHED() } });
+  const lasts = () => (tasks.thr_a as Task).slack.map((note) => note.last!.ts);
+  link.send(ownPost("e1", { ts: "3.0" }));
+  await until("the post is read", () => lasts()[0] === "3.0");
+  assert.deepEqual(lasts(), ["3.0", "4.0"]);
+});
+
+test("a message the user writes from bb withdraws the draft it answers, and one task's sent draft leaves another's in the same DM", async (t) => {
+  const { harness: fake, tasks, handlers, link, inbox } = await linkedWith(t, { tasks: { thr_a: DM_REACHED(), thr_b: DM_REACHED(), thr_c: DM_REACHED() }, kv: { "slack:atChief": { "D1:1.0": "im" } } });
+  const status = (id: string) => (tasks[id] as Task).outgoing?.status;
+  for (const id of ["thr_a", "thr_b", "thr_c"]) await proposeIn(fake, id);
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "approve", text: DM_DRAFT.text, note: null });
+  // The event of the plugin's own post comes back; a stranger's DM, read after it, shows it was read.
+  link.send(ownPost("e1", { ts: "99.0", thread_ts: "4.0", text: DM_DRAFT.text }));
+  link.send(envelope("e2", { channel: "D7", channel_type: "im", user: "U_SEB", ts: "100.0", text: "hello" }));
+  await until("the event is read", () => inbox.length === 1);
+  assert.deepEqual(["thr_a", "thr_b", "thr_c"].map(status), ["approved", "waiting", "waiting"]);
+  // The task's own page: a plain message in the DM answers its thread.
+  await handlers.outgoing_write({ threadId: "thr_b", channel: "D1", thread: null, person: null, text: "Done, all of it." });
+  assert.deepEqual(["thr_b", "thr_c"].map(status), ["withdrawn", "waiting"]);
+  // The Messages page, with no task.
+  await handlers.slack_write({ thread: null, channel: "D1", person: null, text: "Done here too." });
+  assert.equal(status("thr_c"), "withdrawn");
 });
 
 test("the user writes their own message into one of the task's conversations, and nowhere else", async (t) => {
@@ -1368,7 +1482,7 @@ test("a message the chief routed to no task can still go to a task later, which 
 
 test("a talk on task A, then another subject, then back to A: the return reaches the chief with A named, and the chief routes it to A alone", async (t) => {
   const TASK_B = "thr_b";
-  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null };
+  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
   // slackPost answers 99.0: task A asks there, Alex answers below, then the user and Alex talk of lunch, then Alex comes back to A.
   const asked = post(ME, ASKED.text, "99.0");
   const ohBoy = post("U_ALEX", OH_BOY.text, "112.0");
@@ -1412,8 +1526,8 @@ test("a DM notice holds at most 40 posts before it, and a channel notice holds i
   const asked = post(ME, ASKED.text, "99.0");
   const talk = Array.from({ length: 45 }, (_, index) => post(index % 2 ? ME : "U_ALEX", `talk ${index}`, `${200 + index}.0`));
   const keyed = post("U_ALEX", "SHOP-2907: done", "400.0");
-  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null };
-  const channelNote = { thread: "C1:1.0", kind: "channel", people: [], authors: [], text: "earlier", at: 1, last: null };
+  const note = { thread: `${DM}:1.0`, kind: "im", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
+  const channelNote = { thread: "C1:1.0", kind: "channel", people: [], authors: [], text: "earlier", at: 1, last: null, dropped: null };
   const threads = { [`${DM}:${keyed.ts}`]: [keyed], "C1:400.0": [post("U_PO", `<@${ME}> SHOP-2907 shipped?`, "400.0")] };
   const history = { [DM]: [asked, ...talk, keyed], C1: [post("U_PO", "channel talk", "300.0")] };
   const { handlers, notices, link, histories } = await linkedWith(t, { tasks: { [TASK]: { keys: ["SHOP-2907"], slack: [note, channelNote] } }, history, threads });

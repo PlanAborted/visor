@@ -1,6 +1,6 @@
 // The Slack conversations a task holds: where a message from the task may go, read by the slack domain, which refuses
 // any other place, and by the Messages page and tab, which list these, each named from the plugin's own record.
-import type { Outgoing, SlackNote, Task } from "../model/index.js";
+import type { Outgoing, SlackLast, SlackNote, Task } from "../model/index.js";
 
 /** One place a message can go: a reply in a thread, or a new message in its conversation (thread null). */
 export interface Place {
@@ -27,6 +27,45 @@ export function placeRefusal(task: Pick<Task, "slack">, message: Pick<Outgoing, 
   if (message.thread && !notes.some((note) => rootOf(note) === message.thread)) return `Thread ${message.thread} is not a Slack thread of this task in ${message.channel}.`;
   return null;
 }
+
+/** The later of two notes by their last post; a note with none comes first. */
+const laterNote = (a: SlackNote, b: SlackNote) => (Number(b.last?.ts ?? 0) > Number(a.last?.ts ?? 0) ? b : a);
+
+/**
+ * The note whose last post a message would answer, or null when it answers none: its thread's; for a message outside a
+ * thread in a DM or a group DM, or for a new DM to a person, the one of that conversation with the newest last post.
+ * A new message in a channel answers no post.
+ */
+export function noteAnswered(task: Pick<Task, "slack">, message: Pick<Outgoing, "channel" | "thread" | "person">): SlackNote | null {
+  const { channel, thread, person } = message;
+  const answers = (note: SlackNote) => {
+    if (person) return note.kind === "im" && note.authors.includes(person);
+    if (channelOf(note) !== channel) return false;
+    return thread ? rootOf(note) === thread : DIRECT_KINDS.has(note.kind);
+  };
+  const notes = task.slack.filter(answers);
+  return notes.length > 0 ? notes.reduce(laterNote) : null;
+}
+
+/** A post the user wrote: its conversation, its channel_type, and its thread's root, which is its own ts outside a thread. */
+export interface OwnPost {
+  channel: string;
+  kind: string;
+  root: string;
+  ts: string;
+}
+
+/**
+ * Whether a post of the user's answers a note, and is newer than the note's last post: in the note's own thread, or
+ * outside any thread in its DM or group DM, where people answer with a plain message. A reply in another thread does not.
+ */
+export function answersNote(note: SlackNote, post: OwnPost): boolean {
+  const there = channelOf(note) === post.channel && (rootOf(note) === post.root || (DIRECT_KINDS.has(post.kind) && post.root === post.ts));
+  return there && Number(post.ts) > Number(note.last?.ts ?? 0);
+}
+
+/** The notes, each one a post of the user's answers with that post last. */
+export const markAnswered = (notes: readonly SlackNote[], post: OwnPost, last: SlackLast): SlackNote[] => notes.map((note) => (answersNote(note, post) ? { ...note, last } : note));
 
 /** Where a message goes, for the user, from the plugin's record of the conversation: never from a session's words. */
 export function placeLabel(task: Pick<Task, "slack">, place: Place): string {

@@ -77,9 +77,9 @@ export const rpcContract = defineRpcContract({
     input: decideInput.extend({ kept: z.array(z.boolean()) }),
     output: taskSchema,
   },
-  /** Post the drafted message as the user, with the text as the pane shows it after any edit, or send it back. */
+  /** Post the drafted message as the user, with the text as the pane shows it after any edit, send it back, or drop it: nothing is sent and no new version is asked for. */
   outgoing_decide: {
-    input: decideInput.extend({ text: z.string() }),
+    input: decideInput.extend({ decision: z.enum([...decideInput.shape.decision.options, "drop"]), text: z.string() }),
     output: taskSchema,
   },
   /** Post a message the user wrote in a task's Messages tab or on the Messages page, through the task, as the user: a reply in one of the task's Slack threads or a new message in its channel. */

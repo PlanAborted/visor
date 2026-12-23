@@ -294,6 +294,15 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      withdrawn plan is proposed again before any step starts (`domains/tasks/rules.ts#stepRefusal`), and a report,
      an answer, PR drafts or replies are refused while the task stands back in a stage they do not end
      (`read/withdraw.ts#laterRefusal`). A Slack message, a push and a merge belong to no stage, and stay.
+   - A drafted Slack message you already answered never waits on you. Once you write in Slack, or from bb, where the
+     draft would go, the store withdraws it (`read/withdraw.ts#withdrawAnswered`), and the session hears so. Your plain
+     post in a DM answers each of its threads, and your reply in one thread answers that thread alone
+     (`read/slack.ts#answersNote`). While your post is the last one there, a new draft is refused unless it says what it
+     adds, which its card shows (`domains/slack/outgoing.ts#answeredRefusal`).
+   - Drop, on the message's card or by your words to the chief, ends a draft: nothing is sent, and the session is
+     refused another for the same post until a colleague posts there again or your own words ask for one
+     (`domains/slack/outgoing.ts#answeredRefusal`). A draft that answered no post, such as a first DM, holds nothing
+     back: the session is only told. Send back asks for a new version.
    - A question holds what was handed over before it. While a question of the session's waits on you, and while the
      session works on your answer, a Built report, an answer and pull request drafts stay readable, and you can tell
      the session in the chat what to change, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, Agree and Open presses

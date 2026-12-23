@@ -6,7 +6,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { code, mapAtOnce, messageOf, refuse, type Kernel, type Notice } from "../../kernel/index.js";
 import { chiefThreadSchema, CutBySleep, FOLLOWING, NETWORK_AFTER_WAKE_MS, SLACK_CHANGED, SlackHow, sleptSince, slackColleagueSchema, slackMessageSchema, slackTalkSchema, type ChiefThread, type SlackRoute, type SlackTalk, type SlackTalkRead, type SlackTalkRow, type SlackTask, type SlackTaskPost, type HostClient, type SlackColleague, type SlackLast, type SlackLink, type SlackMembers, type SlackMessage, type SlackNote, type SlackPerson, type SlackPost, type SlackSetting, type SlackThreadPost, type Task, SLACK_KEY, SLACK_KEY_RULE } from "../../model/index.js";
-import { DIRECT_KINDS, lastLine, readable, slackTime, YOU } from "../../read/slack.js";
+import { answersNote, DIRECT_KINDS, lastLine, markAnswered, readable, slackTime, YOU, type OwnPost } from "../../read/slack.js";
 import { count, Counted, threadKey, threadOf, Verdict } from "./count.js";
 import { holdLink } from "./link.js";
 import { aboveOf, authorOf, labelsOf, memberOf, Route, routeOf, type Above, type LiveTask } from "./route.js";
@@ -161,7 +161,28 @@ const newer = (kept: SlackLast | null, next: SlackLast | null) => (kept && (!nex
 /** The route a rule's destination writes on a root it did not reach by its root. */
 const HOW_OF = { [Route.Key]: SlackHow.Key, [Route.Burst]: SlackHow.Burst, [Route.Below]: SlackHow.Below } as const;
 
-export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
+/** What a session hears when its waiting message is withdrawn, as the user already answered. */
+const WITHDRAWN_NEXT = "Nothing was sent. Do not propose another message for that post, unless it adds something to what I wrote: say what in adds. Go on with the task.";
+
+export function createSlack(bb: BbPluginApi, given: SlackDeps) {
+  /** Every write of a task from this domain: a post of the user's it keeps can withdraw the waiting message, and the session hears so. */
+  const deps: SlackDeps = {
+    ...given,
+    async updateTask(threadId, change) {
+      let before: Task["outgoing"] = null;
+      const after = await given.updateTask(threadId, (task) => {
+        before = task.outgoing;
+        return change(task);
+      });
+      const was = before as Task["outgoing"];
+      const now = after.outgoing;
+      if (was?.status === "waiting" && now?.version === was.version && now.status === "withdrawn")
+        await given
+          .tell(threadId, [`The message (v${now.version}) to ${now.body.to} is withdrawn: I already answered there myself.`, WITHDRAWN_NEXT])
+          .catch((cause: unknown) => bb.log.warn(`slack: the session not told of a withdrawn message: ${messageOf(cause)}`));
+      return after;
+    },
+  };
   const wroteIn = async () => new Set((await bb.storage.kv.get<string[]>(WROTE_IN)) ?? []);
   const colleagues = async () => (await bb.storage.kv.get<SlackColleague[]>(PEOPLE)) ?? [];
 
@@ -271,9 +292,16 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
     return live;
   }
 
-  /** Keep a thread on a task, one note per thread, replacing what it last held: a task follows threads, never a whole DM. */
+  /**
+   * Keep a thread on a task, one note per thread, replacing what it last held: a task follows threads, never a whole DM.
+   * A dropped draft's mark ends with a colleague's new post, and stays while the last post is the user's.
+   */
   async function keep(threadId: string, note: SlackNote): Promise<void> {
-    await deps.updateTask(threadId, (task) => ({ ...task, slack: [...task.slack.filter((each) => each.thread !== note.thread), note] }));
+    await deps.updateTask(threadId, (task) => {
+      const held = task.slack.find((each) => each.thread === note.thread);
+      const dropped = note.last?.mine ? (held?.dropped ?? null) : null;
+      return { ...task, slack: [...task.slack.filter((each) => each.thread !== note.thread), { ...note, dropped }] };
+    });
   }
 
   /** Read a thread and the note a task keeps of it. */
@@ -291,7 +319,7 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
     const people = [...new Set(posts.map((post) => authorOf(post, user, listed)))];
     const last = posts.at(-1);
     const authors = [...new Set(posts.map((post) => post.user))];
-    const note: SlackNote = { thread: threadKey(channel, root), kind, people, authors, text: lines.join("\n"), at: Date.now(), last: last ? lastOf(last, user, listed) : null };
+    const note: SlackNote = { thread: threadKey(channel, root), kind, people, authors, text: lines.join("\n"), at: Date.now(), last: last ? lastOf(last, user, listed) : null, dropped: null };
     const members: SlackMembers = Object.fromEntries(posts.filter((post) => post.user !== user).map((post) => [post.user, post.name]));
     return { data, note, members };
   }
@@ -315,17 +343,20 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
 
   /**
    * The user wrote in a conversation where no live task takes their words: the conversation and each open task's notes
-   * of it show their post last, so it waits on no reply of theirs. A task's note takes it in a DM or a group DM whichever
-   * thread it is in, as the user answers there with a plain message; elsewhere only in its thread. No text of theirs is
-   * kept: their words go only to the task their thread went to.
+   * of it that the post answers (read/slack.ts answersNote) show their post last, so it waits on no reply of theirs.
    */
-  async function answered(key: string, message: SlackMessage): Promise<void> {
+  async function answered(message: SlackMessage): Promise<void> {
     const last: SlackLast = { author: YOU, text: null, mine: true, ts: message.ts };
-    const answers = (thread: string) => thread === key || (DIRECT_KINDS.has(message.channel_type) && thread.startsWith(`${message.channel}:`));
     if ((await talks())[message.channel]) await setTalk(message.channel, (talk) => ({ ...talk!, last: newer(talk!.last, last) }));
+    await markNotes({ channel: message.channel, kind: message.channel_type, root: message.thread_ts ?? message.ts, ts: message.ts });
+  }
+
+  /** Put a post of the user's last on each open task's note it answers. No text of theirs is kept: their words go only to the task their thread went to. */
+  async function markNotes(post: OwnPost): Promise<void> {
+    const last: SlackLast = { author: YOU, text: null, mine: true, ts: post.ts };
     for (const threadId of await deps.openThreads()) {
       const task = await deps.readTask(threadId);
-      if (task?.slack.some((note) => answers(note.thread))) await deps.updateTask(threadId, (latest) => ({ ...latest, slack: latest.slack.map((note) => (answers(note.thread) ? { ...note, last } : note)) }));
+      if (task?.slack.some((note) => answersNote(note, post))) await deps.updateTask(threadId, (latest) => ({ ...latest, slack: markAnswered(latest.slack, post, last) }));
     }
   }
 
@@ -360,13 +391,13 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
     // The user's own words go only to the task that chose their thread, by sending or by a person's word: elsewhere
     // they only mark it answered. A colleague's reply goes to the task its thread went to by any route.
     const chosen = rooted !== null && FOLLOWING.has(rooted.how);
-    if (why === Verdict.Own && !(follower && chosen)) return answered(key, message);
+    if (why === Verdict.Own && !(follower && chosen)) return answered(message);
     const title = why === Verdict.Own ? "The user wrote in a Slack thread this task follows" : `A Slack message for the user: ${why}`;
     const where = (shown: string) => `Slack thread ${shown} (a ${message.channel_type}), oldest first; the new post is the one at ${slackTime(message.ts)}.`;
     const head = [`${title}.`, where(key)];
     const { posts, data, note, members } = await readThread(message.channel, message.channel_type, root, link, head);
     const destination = routeOf(posts, rooted, await liveTasks(), why === Verdict.Own || follower ? null : await aboveIn(message, talk, link));
-    if (why === Verdict.Own && destination.route !== Route.Followed) return answered(key, message);
+    if (why === Verdict.Own && destination.route !== Route.Followed) return answered(message);
     // The conversation's last post is the message that came, as the thread may be read before Slack holds it.
     const came = posts.find((post) => post.ts === message.ts) ?? { user: message.user!, name: posts.find((post) => post.user === message.user)?.name ?? message.user!, text: message.text, ts: message.ts };
     const last = lastOf(came, link.user, await colleagues());
@@ -514,7 +545,7 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
   }
   /** A thread a task sent into: its replies come back to the task. In the queue, so a reply that arrives meanwhile never races it. */
   const follow = (threadId: string, message: { channel: string; kind: string; root: string; last?: SlackLast; members?: SlackMembers }) => inQueue(() => choose(threadId, message, SlackHow.Sent));
-  /** The user wrote in a thread with no task: it counts as one they wrote in, a new one waits with the chief, which routes its replies, and their post is the conversation's last. */
+  /** The user wrote in a thread with no task: it counts as one they wrote in, a new one waits with the chief, which routes its replies, and their post is the conversation's last, and the last of each open task's note it answers. */
   function wroteAtChief(key: string, thread: { kind: string; members: SlackMembers; ts: string }): Promise<void> {
     return inQueue(async () => {
       await wrote(key);
@@ -527,6 +558,7 @@ export function createSlack(bb: BbPluginApi, deps: SlackDeps) {
         last: newer(talk?.last ?? null, { author: YOU, text: null, mine: true, ts: thread.ts }),
         roots: { [root]: { task: null, how: SlackHow.Chief }, ...talk?.roots },
       }));
+      await markNotes({ channel, kind: thread.kind, root, ts: thread.ts });
     });
   }
   /** A thread of a conversation bb received that no task holds: the only kind a message with no task answers. */

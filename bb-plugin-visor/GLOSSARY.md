@@ -190,7 +190,8 @@ the panes use these words and define none of them again. Each term serves one li
 - **Message**: what goes to Slack in your name, from the Messages page or a task's Messages tab: the
   session's draft, as you edit it, or one you write, into a conversation bb received or as a new
   DM to any colleague. A draft takes two presses, one you type takes one, and only replies in its
-  thread come back to the task.
+  thread come back to the task. *Send back* asks for a changed draft, *Drop* ends it with nothing sent and
+  no new version, and a *withdrawn* draft is one the plugin took back, as you had answered yourself.
 - **Landing**: how a project's work leaves the laptop. *main*: your Accept lets the plugin rebase,
   check and fast-forward main. *pull-request*: you open the drafts, then merge.
 
