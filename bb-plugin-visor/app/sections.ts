@@ -283,7 +283,7 @@ export const failingDoubts = ({ body }: PlanArtifact) => body.doubts.filter((dou
 export const heldDoubts = ({ body }: PlanArtifact) => body.doubts.filter((doubt) => doubt.holds);
 
 // The plan itself is open whatever its state: how it goes about it, its steps, what it leaves out, its risk and its
-// diagrams. It is evidence for Approve while the plan waits, and what the work follows after. These five are the
+// diagrams. It is what the work follows once the plan is decided: one that waits is its sheet (PLAN_SHEET). These five are the
 // open budget. What the plan rests on, the doubts that hold and the revisions are looked up later: they fold.
 export const PLAN_SECTIONS: readonly SectionRow<PlanSection, PlanArtifact>[] = [
   { id: "approach", form: Form.checklist, label: "How it goes about it", when: ({ body }) => (body.approach.length > 0 ? "open" : "hidden"), fields: ["body.approach"] },
@@ -326,7 +326,7 @@ export const PLAN_SECTIONS: readonly SectionRow<PlanSection, PlanArtifact>[] = [
 export const PLAN_FRAME: FrameMap = {
   slots: {
     header: ["version"],
-    // Who let it proceed; when it waits, the task's tier says why (the Build tab hands the tier here).
+    // Who let it proceed.
     band: ["status", "by"],
     // One open line under the band: the note of a send-back or an approval, and why this version changed.
     status: ["note", "revisions:latest"],
@@ -618,6 +618,7 @@ export const PLAN_SHEET: SheetMap | null = {
     // The steps that a revert does not undo are named beside the version, before anything else is read.
     quiet: ["version", "body.steps:oneWay"],
     question: ["body.purpose"],
+    // The intent the user agreed, and the plan's own on a task with none.
     why: ["body.intent", "body.risk:oneWay", "revisions:latest"],
     unchecked: ["body.risk:unverified", "body.doubts:failing"],
     choice: ["body.decisions"],
