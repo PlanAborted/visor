@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { CHIEF_CHANGED, line } from "../../../model/index.js";
 import { refuse } from "../../../kernel/index.js";
-import { BB_INSTRUCTIONS_LIMIT, notesOverrun, numbered } from "../instructions.js";
+import { notesLeftOut, numbered, oldestNotes } from "../instructions.js";
 import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
 
 export function registerCarryOver(kit: ChiefToolKit): void {
@@ -11,7 +11,7 @@ export function registerCarryOver(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_carry_over",
     description:
-      "Keep short-lived state you would need after your context is cleared and no record holds, such as a resume that waits or a dated reminder: the tasks and the decision record already stay. Each note names in until the date or event that ends it. A correction of how you work, or a wish that always holds, is no note: it is a fault in your setup, so start or steer a setup task with visor_chief_start that makes it hold by design. notes adds to the notes you keep; a kept note leaves only when you name its number in drop, once it no longer holds. While your reset is asked, and with reset, name every kept note's number in keep or drop. Notes that would pass bb's limit on your instructions are refused. Your next context holds them in its instructions, and the user sees them in your pane. reset, only on the user's ask with quote their own words asking for it, also clears your context at the end of this turn: keep your notes in the same call.",
+      "Keep short-lived state you would need after your context is cleared and no record holds, such as a resume that waits or a dated reminder: the tasks and the decision record already stay. Each note names in until the date or event that ends it. A correction of how you work, or a wish that always holds, is no note: it is a fault in your setup, so start or steer a setup task with visor_chief_start that makes it hold by design. notes adds to the notes you keep; a kept note leaves only when you name its number in drop, once it no longer holds. While your reset is asked, and with reset, name every kept note's number in keep or drop. Your next context holds them in its instructions, and the user sees them in your pane. Notes that pass bb's limit on your instructions are kept too: the answer names the oldest ones, which your instructions leave out and visor_chief_tasks gives whole in notesLeftOut. reset, only on the user's ask with quote their own words asking for it, also clears your context at the end of this turn: keep your notes in the same call.",
     presentation: { label: { pending: "Keeping notes for after the reset", completed: "Kept notes for after the reset" } },
     parameters: z.object({
       notes: z.array(z.object({ note: line, until: line.nullable().default(null) })).default([]),
@@ -49,16 +49,15 @@ export function registerCarryOver(kit: ChiefToolKit): void {
       // A note leaves only when the chief drops it by its number: a call that only adds loses nothing.
       const kept = carry.filter((_note, index) => !drop.includes(index + 1));
       const next = [...new Set([...kept, ...notes.map(({ note, until }) => `${note} (until ${until})`)])];
-      const over = notesOverrun(next, deps.always());
-      if (notes.length > 0 && over > 0) {
-        return refuse(
-          `With these notes your instructions pass bb's limit of ${BB_INSTRUCTIONS_LIMIT} characters by ${over}, and bb would drop the rest unseen. Drop notes by number, or shorten the new ones.`,
-        );
-      }
       if (reset && !(await deps.askReset(threadId))) return refuse("Resets are off in the settings (resetAt 0): tell the user, and keep your notes without reset.");
       await store.setCarry(next);
       bb.realtime.publish(CHIEF_CHANGED, {});
-      const listed = [`You keep ${next.length} notes, and your next context holds them in its instructions:`, ...numbered(next)].join("\n");
+      const leftOut = notesLeftOut(next, store.talk(), deps.always());
+      const held =
+        leftOut === 0
+          ? "and your next context holds them in its instructions"
+          : `and your instructions have no room for ${oldestNotes(leftOut)}, which visor_chief_tasks gives whole in notesLeftOut: drop each note that no longer holds`;
+      const listed = [`You keep ${next.length} notes, ${held}:`, ...numbered(next)].join("\n");
       return reset ? `${listed}\nYour context is cleared at the end of this turn: tell the user in one line, and end it.` : listed;
     },
   });

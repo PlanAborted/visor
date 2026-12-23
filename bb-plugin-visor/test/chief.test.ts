@@ -5,7 +5,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type DecisionRecord, type MainHealth, type Task } from "../model/index.js";
-import { BB_INSTRUCTIONS_LIMIT, chiefContext } from "../domains/chief/instructions.js";
+import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
 import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, reopen, type ChiefDeps } from "../domains/chief/index.js";
 import { AGREED_BY_CHIEF } from "../domains/intent/index.js";
@@ -899,45 +899,88 @@ test("the chief's notes come back in the instructions of its next context, and i
   assert.deepEqual((await again.state()).carry, KEPT);
 });
 
-test("notes that would pass bb's limit on the chief's instructions are refused with the overrun, and a dropping call still passes", async () => {
-  const { call, chief, setAlways } = await setUp();
-  const room = BB_INSTRUCTIONS_LIMIT - chief.instructions().length;
-  // Each note is a line of its own: enough of them pass the room left.
-  const many = Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Note ${index}: ${"x".repeat(100)}`, until: "tomorrow" }));
-  const refused = await call("visor_chief_carry_over", { notes: many });
-  assert.equal(refused.ok, false);
-  assert.match(refused.text, /pass bb's limit of 32768 characters by \d+, and bb would drop the rest unseen/);
-  assert.deepEqual((await chief.state()).carry, []);
-  // Notes kept past the limit once the user's always file grew: a call that only drops passes, one that adds is refused.
-  assert.equal((await call("visor_chief_carry_over", { notes: many.slice(0, 2) })).ok, true);
-  setAlways("w".repeat(room));
-  assert.equal((await call("visor_chief_carry_over", { notes: [{ note: "One more", until: "tomorrow" }], drop: [1] })).ok, false);
-  const dropped = await call("visor_chief_carry_over", { drop: [1] });
-  assert.equal(dropped.ok, true, dropped.text);
-  assert.equal((await chief.state()).carry.length, 1);
+test("the chief's fixed instructions stay under their budget, so its notes and its last talk have room", () => {
+  assert.ok(
+    CHIEF_INSTRUCTIONS.length <= CHIEF_INSTRUCTIONS_BUDGET,
+    `CHIEF_INSTRUCTIONS hold ${CHIEF_INSTRUCTIONS.length} characters, past their budget of ${CHIEF_INSTRUCTIONS_BUDGET}: move how a tool is used into that tool's description.`,
+  );
 });
 
-test("the chief's instructions never pass bb's limit: the oldest talk leaves first, then the end is cut under a mark", () => {
+/** Notes that together pass the room bb's limit leaves in the chief's instructions, each its own text. */
+const tooMany = (room: number) => Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Fact ${index + 1}: ${"x".repeat(100)}`, until: "tomorrow" }));
+
+test("notes past bb's limit are kept: the oldest leave the chief's instructions, named there and in the answer, and visor_chief_tasks gives them whole", async () => {
+  const { call, chief, setAlways } = await setUp();
+  setAlways("The user's own rule.");
+  const missing = async () => (JSON.parse((await call("visor_chief_tasks", {})).text) as { notesLeftOut: string[] }).notesLeftOut;
+  const many = tooMany(BB_INSTRUCTIONS_LIMIT - chief.instructions().length);
+  const kept = await call("visor_chief_carry_over", { notes: many });
+  assert.equal(kept.ok, true, kept.text);
+  const { carry } = await chief.state();
+  assert.equal(carry.length, many.length);
+
+  const instructions = chief.instructions();
+  assert.ok(instructions.length <= BB_INSTRUCTIONS_LIMIT, String(instructions.length));
+  const last = Number(/Missing here: notes 1 to (\d+)\*\*.*`visor_chief_tasks` gives them whole/.exec(instructions)?.[1]);
+  assert.ok(last > 1 && last < many.length, String(last));
+  assert.match(kept.text, new RegExp(`no room for notes 1 to ${last}, which visor_chief_tasks gives whole in notesLeftOut`));
+  // Each note stands whole in one of the two, under its own number, and none in neither.
+  const listed = numbered(carry);
+  const inInstructions = (note: string) => instructions.includes(`\n${note}\n`);
+  assert.deepEqual(listed.filter((note) => !inInstructions(note)), listed.slice(0, last));
+  assert.deepEqual(await missing(), listed.slice(0, last));
+  assert.ok(instructions.endsWith("# The user's standing principles\n\nThe user's own rule."));
+
+  // Once notes leave, the rest fit, and nothing is named as missing.
+  assert.equal((await call("visor_chief_carry_over", { drop: Array.from({ length: last + 1 }, (_each, index) => index + 1) })).ok, true);
+  assert.doesNotMatch(chief.instructions(), /Missing here/);
+  assert.deepEqual(await missing(), []);
+});
+
+test("the chief's instructions never pass bb's limit: the oldest talk leaves first, then the oldest notes, and only the standing principles are cut, under a mark", () => {
   const talk = Array.from({ length: 4 }, (_each, index) => ({ who: Speaker.User, text: `Message ${index} ${"y".repeat(400)}` }));
   const room = BB_INSTRUCTIONS_LIMIT - chiefContext([], [], "").length;
-  const fitting = chiefContext([], talk, "x".repeat(room - 1200));
+  const fitting = chiefContext(["A note"], talk, "x".repeat(room - 1800));
   assert.ok(fitting.length <= BB_INSTRUCTIONS_LIMIT);
   assert.match(fitting, /It left out the \d oldest/);
   assert.ok(fitting.includes("Message 3") && !fitting.includes("Message 0"));
-  const over = chiefContext([`Stored before the limit ${"z".repeat(300)}`], talk, "x".repeat(room));
+  assert.ok(fitting.includes("1. A note") && !fitting.includes("Missing here"));
+  // One note too many: the oldest is named alone, and the newest stays under its own number.
+  const oneOut = chiefContext([`Oldest ${"z".repeat(2000)}`, "Newest"], talk, "x".repeat(room - 1800));
+  assert.match(oneOut, /Missing here: note 1\*\*/);
+  assert.ok(oneOut.includes("\n2. Newest") && !oneOut.includes("Oldest z"));
+  const over = chiefContext(["A note"], talk, "x".repeat(room));
   assert.equal(over.length, BB_INSTRUCTIONS_LIMIT);
-  assert.match(over, /\(Cut here: your instructions pass bb's limit of 32768 characters by \d+\. Drop notes by number with visor_chief_carry_over, and tell the user\.\)$/);
+  assert.match(over, /Missing here: note 1\*\*/);
+  assert.match(over, /\(Cut here: the user's standing principles pass bb's limit of 32768 characters on your instructions by \d+\. Tell the user\.\)$/);
   assert.ok(chiefContext(["A note"], talk.slice(0, 1), "Always.").endsWith("# The user's standing principles\n\nAlways."));
 });
 
-test("the chief's instructions keep a stopped landing its own until its run stops, and have a fault's cause fixed before the plugin lands it again", async () => {
-  const { chief } = await setUp();
-  const instructions = chief.instructions();
-  assert.match(instructions, /A landing\s+that stopped stays yours until a run you start stops again/);
-  assert.match(instructions, /When its reason is\s+a fault \(a failing check, a conflict, a fault in the setup\), have it fixed first/);
-  assert.match(instructions, /`visor_chief_start` a fix task on\s+that cause/);
-  assert.match(instructions, /`unblocks` naming every stopped task on that cause/);
-  assert.match(instructions, /the plugin lands it again once the fix lands, so neither decide nor bring it/);
+test("visor_chief_decide keeps a stopped landing the chief's own until its run stops, and has a fault's cause fixed before the plugin lands it again", async () => {
+  const { chief, tools } = await setUp();
+  assert.match(chief.instructions(), /`visor_chief_decide`: its description says how you judge it/);
+  const rules = tools.get("visor_chief_decide")?.description ?? "";
+  assert.match(rules, /A landing that stopped stays yours until a run you start stops again/);
+  assert.match(rules, /When its reason is a fault \(a failing check, a conflict, a fault in the setup\), have it fixed first/);
+  assert.match(rules, /visor_chief_start a fix task on that cause/);
+  assert.match(rules, /unblocks naming every stopped task on that cause/);
+  assert.match(rules, /the plugin lands it again once the fix lands, so neither decide nor bring it/);
+});
+
+test("the chief's instructions send it to each tool's description for the rules of its moment", async () => {
+  const { chief, tools } = await setUp();
+  assert.match(chief.instructions(), /Each tool's description holds the rules of its moment, as binding as these: load it and read it whole/);
+  const moved: [string, RegExp][] = [
+    ["visor_chief_tasks", /staleWaits: a step here has no waitsOn or waitsOnTicket link/],
+    ["visor_chief_tasks", /a holder that runs far longer than its command needs is stuck/],
+    ["visor_chief_start", /must find something first, is never mechanic/],
+    ["visor_chief_start", /Read the zoom of each frame a word or a click pointed at/],
+    ["visor_chief_act", /A sprint move runs the tool your standing context names for it/],
+    ["visor_chief_hold", /You can stop any task whose thread is your child: never tell the user you cannot/],
+    ["visor_chief_hold", /Resume it yourself when its reason no longer holds/],
+    ["visor_chief_goal", /again only once their answer changed the goal/],
+  ];
+  for (const [tool, rule] of moved) assert.match(tools.get(tool)?.description ?? "", rule);
 });
 
 test("the chief's instructions start on a setup fault only with evidence of harm", async () => {
@@ -1826,7 +1869,7 @@ test("visor_chief_tasks opens on the picture: each goal with its limit and owner
   tasks.set(STRANGER, taskSchema.parse({ steps: [{ title: "Land after the fix", owner: "claude", state: "waiting", note: "Waits on thr_child landing", onUser: false, since: 5 }] }));
 
   const read = JSON.parse((await call("visor_chief_tasks", {})).text) as Record<string, unknown> & { tasks: { task: string; fit: string | null; serves: string | null }[] };
-  assert.deepEqual(Object.keys(read).slice(0, 5), ["automatic", "crunch", "goals", "flow", "staleWaits"]);
+  assert.deepEqual(Object.keys(read).slice(0, 6), ["notesLeftOut", "automatic", "crunch", "goals", "flow", "staleWaits"]);
   assert.deepEqual(read.goals, [
     { project: "Orbit", purpose: words.purpose, measure: words.measure, endSign: words.endSign, set: new Date().toISOString().slice(0, 10), limit: "Setup issues", owner: CHILD, ownerName: CHILD, endAsked: null },
   ]);

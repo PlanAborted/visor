@@ -10,7 +10,7 @@ export function registerGoal(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_goal",
     description:
-      "Set a bb project's goal for its current phase, or what limits it today. purpose (what the project is for now), measure (what shows progress) and endSign (what shows the phase is over) are the user's: give all three for a new goal, or any of them to change one, with quote their own words saying it; the goal's date is then today. limit (what holds the goal back today) and owner (the one open task that removes it) are your read of the work: give them without a quote, limit null to clear both. endAsked true records that you asked the user whether the end sign shows, so you ask once. A goal is never written into a lasting doc.",
+      "Set a bb project's goal for its current phase, or what limits it today. purpose (what the project is for now), measure (what shows progress) and endSign (what shows the phase is over) are the user's: give all three for a new goal, or any of them to change one, with quote their own words saying it; the goal's date is then today. limit (what holds the goal back today) and owner (the one open task that removes it) are your read of the work, from the picture visor_chief_tasks gives and the papercuts log: keep them current, without a quote, limit null to clear both. endAsked true records that you asked the user whether the end sign shows, so you ask once, and again only once their answer changed the goal. One word of the user's replaces a goal. A goal is never written into a lasting doc.",
     presentation: { label: { pending: "Setting a goal", completed: "Set a goal" } },
     parameters: z.object({
       project: z.string().min(1),
