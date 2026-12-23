@@ -142,9 +142,10 @@ export function createKernel(bb: BbPluginApi) {
 
   /**
    * The user's click in a pane is the user's word: it reaches the thread as their message, with what they
-   * showed (a show's frames, and its detail for the session alone) after the text.
+   * showed (a show's frames, and its detail for the session alone) after the text. steer puts it in a running
+   * turn; queue waits for the turn's end.
    */
-  async function tell(threadId: string, lines: readonly string[]): Promise<void> {
+  async function tell(threadId: string, lines: readonly string[], mode: "queue-if-active" | "steer-if-active" = "queue-if-active"): Promise<void> {
     const quote = said.getStore()?.quote;
     const byChief = said.getStore()?.chief;
     const text = [
@@ -156,7 +157,7 @@ export function createKernel(bb: BbPluginApi) {
     await keepWords(threadId, text, show?.own);
     await bb.sdk.threads.send({
       threadId,
-      mode: "queue-if-active",
+      mode,
       input: [{ type: "text", text, mentions: [] }, ...(show?.parts ?? [])],
     });
   }

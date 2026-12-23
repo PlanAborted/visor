@@ -214,9 +214,9 @@ function NowOf({ threadId, task }: { threadId: string; task: NonNullable<ReturnT
   );
 }
 
-/** A note to the session from under the list, queued as the thread's composer queues it while the session works. */
+/** A note to the session from under the list: it steers the running turn while the session works. */
 function QuickMessage({ threadId }: { threadId: string }) {
-  const say = useSay(threadId);
+  const say = useSay(threadId, "steer-if-active");
   const showSend = useShowSend(threadId);
   return (
     <SendBox

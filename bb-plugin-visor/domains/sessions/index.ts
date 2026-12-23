@@ -383,6 +383,8 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         deps.notify(thread.id);
         return;
       }
+      // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
+      await resumeOnWord(thread.id, true);
       await holdOwnStop(thread.id);
       await settleAnswer(thread.id, restedAt);
       await considerReset(thread.id);
@@ -433,12 +435,13 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   /**
    * A held task resumes once a message reaches it that is not the chief's own: the user's, or the plugin's on their press.
    * A deferred one resumes on the user's own message alone: a notice or another thread's message never ends a deferral.
+   * So does a task held while its session worked, at that turn's end (`turnEnded`): a notice steered into the turn brings nothing back.
    */
-  async function resumeOnWord(threadId: string): Promise<void> {
+  async function resumeOnWord(threadId: string, turnEnded = false): Promise<void> {
     const task = await readTask(threadId);
     if (!task?.hold) return;
     const since = task.hold.at;
-    const reached = isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, deps.chiefId());
+    const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, deps.chiefId());
     if (!reached) return;
     const released = task.hold;
     await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));
