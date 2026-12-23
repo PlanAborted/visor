@@ -41,16 +41,6 @@ export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', '
 
 // The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
 export const TWO_PRESS = [
-  { seed: 'replies', pane: 'land', label: /^Post \d+ repl/ },
-  { seed: 'x-replies-corrected', pane: 'land', label: /^Post \d+ repl/, file: 'replies-corrected' },
-  { seed: 'x-correction-alone', pane: 'land', label: /^Correct the description/, file: 'correction-alone' },
-  // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
-  { seed: 'message', pane: 'task', label: /^SendConfirm/ },
-  { seed: 'x-message-intent', pane: 'task', label: /^SendConfirm/, file: 'message-intent' },
-  { seed: 'x-message-plan', pane: 'task', label: /^SendConfirm/, file: 'message-plan' },
-  { seed: 'x-message-built', pane: 'task', label: /^SendConfirm/, file: 'message-built' },
-  { seed: 'x-message-answer', pane: 'task', label: /^SendConfirm/, file: 'message-answer' },
-  { seed: 'x-message-mechanic', pane: 'task', label: /^SendConfirm/, file: 'message-mechanic' },
   { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
   { seed: 'x-pulls-opened', pane: 'land', label: /^Merge/ },
   { seed: 'x-pulls-differs', pane: 'land', label: /^Update the pull request/, file: 'differs' },
@@ -87,11 +77,17 @@ export async function findPress(page, act) {
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
 
 // The asks on the new sheet (app/asks), each on its pane: as it opens, then with
-// `pick` picked, armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
+// `pick` picked, or its target ticked (`tick`), armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
 // sheet adds its seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
+  { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/ },
+  { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },
+  { seed: 'x-correction-alone', pane: 'land', tick: true, label: /^Correct the description/ },
+  // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
+  { seed: 'message', pane: 'task', tick: true, label: /^Send to Marie/ },
+  { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
@@ -324,7 +320,6 @@ export const NOTE_TYPED = [
   { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
-  { seed: 'replies', pane: 'land', label: /^Post \d+ repl/ },
 ];
 
 /** Types a note in the shown pane's decide bar, then clears it. Gives back a failure line when the primary press stays on, or null. shot() captures. */

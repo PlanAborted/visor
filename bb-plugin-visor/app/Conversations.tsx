@@ -6,16 +6,15 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type OutgoingArtifact, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
+import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost, type Task } from "../model";
 import { nameHolds } from "../read/slack";
+import { askSheet } from "./asks";
 import { useRead, useTaskClosed } from "./data";
 import { ago, ClosedLine, Reading, ReadFailed } from "./frame";
 import { useLive } from "./live";
-import { SendCard } from "./Messages";
 import {
   Avatar,
   Button,
-  ComposerFrame,
   DropDown,
   DropDownLabel,
   EmptyState,
@@ -190,25 +189,21 @@ export function Composer({
 }
 
 /**
- * The message a task's session drafted, in the place of the composer of the conversation it answers: the same card as
- * On you and the stage's ask, which edits it and sends it, or sends it back, on two presses.
+ * The message a task's session drafted, in the place of the composer of the conversation it answers: the same sheet
+ * as in the task's list.
  */
-export function DraftComposer({ threadId, artifact }: { threadId: string; artifact: OutgoingArtifact }) {
-  return (
-    <ComposerFrame>
-      <SendCard threadId={threadId} artifact={artifact} />
-    </ComposerFrame>
-  );
+export function DraftComposer({ threadId, task }: { threadId: string; task: Task }) {
+  return <>{askSheet("send", threadId, task)}</>;
 }
 
 /** A drafted message that answers no conversation the task lists, as a new message or a new DM: where it goes, then its composer. */
-export function DraftView({ threadId, artifact, onBack }: { threadId: string; artifact: OutgoingArtifact; onBack: () => void }) {
+export function DraftView({ threadId, task, to, onBack }: { threadId: string; task: Task; to: string; onBack: () => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Header onBack={onBack} title={`To ${artifact.body.to}`} />
+      <Header onBack={onBack} title={`To ${to}`} />
       <div className="flex-1" />
       <div className={space.bar}>
-        <DraftComposer threadId={threadId} artifact={artifact} />
+        <DraftComposer threadId={threadId} task={task} />
       </div>
     </div>
   );

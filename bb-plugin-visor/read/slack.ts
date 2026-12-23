@@ -13,6 +13,8 @@ export const DIRECT_KINDS: ReadonlySet<string> = new Set(["im", "mpim"]);
 const MS_PER_SECOND = 1000;
 /** How the plugin labels the user as an author. */
 export const YOU = "the user (you)";
+/** How a new DM's place reads, before the person's name. */
+export const NEW_DM = "a new DM with ";
 
 const channelOf = (note: Pick<SlackNote, "thread">) => note.thread.slice(0, note.thread.indexOf(":"));
 const rootOf = (note: Pick<SlackNote, "thread">) => note.thread.slice(note.thread.indexOf(":") + 1);

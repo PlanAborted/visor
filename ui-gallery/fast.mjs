@@ -926,10 +926,14 @@ async function sheets(surfaces) {
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked before the user picked one`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
-        await page.locator('[data-sheet] [role="radio"]').filter({ hasText: act.pick }).first().click();
+        const button = page.locator('[data-sheet-bar] button').filter({ hasText: act.label }).first();
+        if (act.tick) {
+          if (await button.count()) failures.push(`${at}: the press is there before its target is ticked`);
+          await page.locator('[data-sheet-bar] [role="checkbox"]').first().click();
+          if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut once its target is ticked`);
+        } else await page.locator('[data-sheet] [role="radio"]').filter({ hasText: act.pick }).first().click();
         await page.mouse.move(0, 0);
         await shoot(page, kind, act.pane, act.seed, 'sheet-picked');
-        const button = page.locator('[data-sheet-bar] button').filter({ hasText: act.label }).first();
         if (act.twoPresses) {
           moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
           await shoot(page, kind, act.pane, act.seed, 'sheet-armed');

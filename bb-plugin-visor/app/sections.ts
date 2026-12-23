@@ -623,11 +623,32 @@ export const AGREE_SHEET: SheetMap | null = null;
 /** The pull requests' drafts: null until app/asks/open.tsx draws it on the sheet. */
 export const OPEN_SHEET: SheetMap | null = null;
 
-/** The replies to a review: null until app/asks/post.tsx draws it on the sheet. */
-export const POST_SHEET: SheetMap | null = null;
+/** The replies to a review, with the corrections of the pull request's description. */
+export const POST_SHEET: SheetMap | null = {
+  slots: {
+    // The question counts the replies kept, and why counts the comments that changed the code.
+    choice: ["body.replies", "kept"],
+    proof: ["body.description"],
+    // The pull request the user ticks, and what the press does there: a correction already made is not made again.
+    follows: ["body.repo", "described"],
+  },
+  // The sheet shows a draft that waits: the note of a send-back is the next version's to answer.
+  dropped: ["kind", "version", "status", "note"],
+};
 
-/** A drafted message: null until app/asks/send.tsx draws it on the sheet. */
-export const SEND_SHEET: SheetMap | null = null;
+/** A drafted message. */
+export const SEND_SHEET: SheetMap | null = {
+  slots: {
+    // Whom it reaches, read from the conversation it goes into.
+    question: ["body.channel", "body.thread"],
+    why: ["adds"],
+    // The text, open to edit, beside the post it answers.
+    proof: ["body.text", "answers"],
+    follows: ["body.to"],
+  },
+  // A new DM's colleague is named in the place it goes to. What the draft was written after is the plugin's, to withdraw it.
+  dropped: ["kind", "version", "status", "note", "body.person", "seen"],
+};
 
 /** A pull request to merge: null until app/asks/merge.tsx draws it on the sheet. */
 export const MERGE_SHEET: SheetMap | null = null;

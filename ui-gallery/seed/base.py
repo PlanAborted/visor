@@ -705,7 +705,7 @@ seeds["message"] = ("shop", "Gift cards at the till", base(
             "last": {"author": "Marie (PO)", "text": "<@U1> can staff sell a gift card at the till before Friday?", "mine": False, "ts": f"{(NOW - 20 * M) / 1000:.6f}"}}],
     outgoing={"kind": "outgoing", "version": 1, "status": "waiting", "note": None,
               "body": {"channel": "C0SHOP", "thread": "1764680000.000100", "to": "the thread of 2025-12-02 12:53 UTC in channel C0SHOP, with Marie (PO)",
-                       "text": "Yes: the till sells a gift card today, and the card shows its balance. The balance check on the website comes next week."}},
+                       "text": "Yes: the till sells a gift card today, and the card shows its balance. The balance check on the website comes next week."}, "answers": "C0SHOP:1764680000.000100"},
 ))
 
 # ── A message sent: the task's Messages tab with its conversation, the user's post last ──
