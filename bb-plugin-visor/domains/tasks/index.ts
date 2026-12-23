@@ -298,7 +298,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       if (held && kind && held.kind !== kind) {
         return refuse(
           held.kind === "answer" && kind === "change"
-            ? "This is an answer task, and visor_begin keeps its kind. To build a change it found, name it as the answer's change line, which the Answer pane offers to build with its Build this press, or call visor_switch with the user's words asking for it as quote."
+            ? "This is an answer task, and visor_begin keeps its kind. To build a change it found, name it as the answer's change line, which the Answer pane offers to build with its Build it press, or call visor_switch with the user's words asking for it as quote."
             : `This is ${KIND_NAME[held.kind]}, and its kind stays. Give kind null, or end with what you found and let the user start ${KIND_NAME[kind]}.`,
         );
       }
@@ -674,7 +674,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
           task?.kind === "mechanic"
             ? `${MECHANIC_RUNS} Write notes under $BB_THREAD_STORAGE or the temp folder.`
             : task?.kind === "answer"
-            ? "This is an answer task: it reads repos and edits none. Write notes and drafts under $BB_THREAD_STORAGE or the temp folder. When the answer needs a repo changed, name the change as the answer's change line: the user's Build this press makes it a change task. On the user's words, call visor_switch."
+            ? "This is an answer task: it reads repos and edits none. Write notes and drafts under $BB_THREAD_STORAGE or the temp folder. When the answer needs a repo changed, name the change as the answer's change line: the user's Build it press makes it a change task. On the user's words, call visor_switch."
             : !task && (await deps.isReviewing(threadId!))
               ? "This session drafts a review of a colleague's pull request: it reads its worktree of the pull request's head branch and edits none. Put notes under $BB_THREAD_STORAGE."
               : task

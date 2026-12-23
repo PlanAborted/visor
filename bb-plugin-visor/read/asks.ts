@@ -181,7 +181,7 @@ export const ASK_LIST: readonly AskEntry[] = [
         : `${task.landing === "main" ? "Accept and land, or send back" : "Accept or send back"} what was built`,
   },
   {
-    // An answer task ends on what it found or drafted: Agree closes it, a reply sends it back, Build this builds the change it names.
+    // An answer task ends on what it found or drafted: Close the task ends it, a reply sends it back, Build it builds the change it names.
     kind: "agree",
     automatic: false,
     is: "an answer of yours",

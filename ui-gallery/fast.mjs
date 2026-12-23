@@ -994,7 +994,8 @@ async function sheets(surfaces) {
           await shoot(page, kind, act.pane, act.seed, 'sheet-write');
           await page.locator('[data-sheet] textarea').first().fill(act.typed.words);
           await shoot(page, kind, act.pane, act.seed, 'sheet-typed');
-          return sendsOnce(page, bar.locator('button').filter({ hasText: act.typed.label }).first(), act.typed.sends, at);
+          if (act.typed.sends) await sendsOnce(page, bar.locator('button').filter({ hasText: act.typed.label }).first(), act.typed.sends, at);
+          return;
         }
         // What follows reads the answer a question or a command sends; another ticked act sends a decision of its own kind.
         if (act.tick && !act.command) return;
