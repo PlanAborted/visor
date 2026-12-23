@@ -79,6 +79,8 @@ export const pullSchema = z.object({
   state: z.enum(["open", "draft", "merged", "closed"]).default("open"),
   checks: z.enum(["none", "running", "passing", "failing"]).default("none"),
   review: z.enum(["none", "waiting", "approved", "changes"]).default("none"),
+  /** The GitHub logins whose latest review approves it. A read stored before the plugin kept them has none. */
+  approvedBy: z.array(z.string()).default([]),
   /** Every unresolved review conversation, as the latest read found them. A task stored before held only a count, read again at the next read. */
   comments: z.preprocess((stored) => (typeof stored === "number" ? [] : stored), z.array(pullThreadSchema).default([])),
   /** GitHub refuses the merge: a rule of the branch is not met (often a conversation left unresolved). */

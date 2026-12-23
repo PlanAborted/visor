@@ -186,7 +186,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
             { hostId, timeoutMs: 120_000 },
           ));
           await record({
-            repo: draft.repo, url, number, state: "open", checks: "none", review: "none", comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, draftVersion: version, mergeCommit: null, head: null, readAt: null,
+            repo: draft.repo, url, number, state: "open", checks: "none", review: "none", approvedBy: [], comments: [], blocked: false, base: draft.base, conflict: false, changesAsked: false, push: null, failedRun: null, outside: null, differs, draftVersion: version, mergeCommit: null, head: null, readAt: null,
           });
           if (adopted) found.push(draft.repo);
         }

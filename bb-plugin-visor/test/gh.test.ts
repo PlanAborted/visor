@@ -43,6 +43,23 @@ test("the pull read names a conflict, its base, and a change request no commit c
   assert.equal(before?.changesAsked, false);
 });
 
+test("the pull read names who approves it, and not who asked for changes", async (t) => {
+  const dir = tempDir(t, "gh-approved-");
+  const fake = join(dir, "gh");
+  const latestReviews = [
+    { author: { login: "marie-dev" }, state: "APPROVED", submittedAt: "2026-11-19T09:00:00Z" },
+    { author: { login: "omar-dev" }, state: "CHANGES_REQUESTED", submittedAt: "2026-11-19T10:00:00Z" },
+    // GitHub names no author once the account is gone.
+    { author: null, state: "APPROVED", submittedAt: "2026-11-19T11:00:00Z" },
+  ];
+  const pull = { number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", isDraft: false, statusCheckRollup: [], mergeStateStatus: "CLEAN", baseRefName: "main", latestReviews, commits: [] };
+  writeFileSync(fake, `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then cat <<'JSON'\n${JSON.stringify(pull)}\nJSON\nexit 0; fi\nexit 1\n`);
+  chmodSync(fake, 0o755);
+  const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<{ approvedBy: string[] } | null>>;
+  const read = await handlers.pullStatus!({ path: dir, gh: fake });
+  assert.deepEqual(read?.approvedBy, ["marie-dev"]);
+});
+
 test("a merged pull request's merge commit is read by its url", async (t) => {
   const dir = tempDir(t, "gh-merge-commit-");
   const fake = join(dir, "gh");

@@ -28,7 +28,7 @@ interface DraftedParts {
   title: string;
   body: string;
   reviewRequests: { login?: string }[];
-  latestReviews: { author: { login: string } | null }[];
+  latestReviews: { author: { login: string } | null; state?: string; submittedAt?: string }[];
 }
 
 interface PullText extends DraftedParts {
@@ -455,7 +455,6 @@ export const pullHandlers: Pick<
       statusCheckRollup?: Check[];
       mergeStateStatus?: string;
       baseRefName?: string;
-      latestReviews: { state?: string; submittedAt?: string }[];
       commits?: { committedDate?: string }[];
       headRefOid?: string;
       mergeCommit?: { oid?: string } | null;
@@ -493,6 +492,7 @@ export const pullHandlers: Pick<
             : pull.reviewDecision === "REVIEW_REQUIRED"
               ? ("waiting" as const)
               : ("none" as const),
+      approvedBy: pull.latestReviews.flatMap((review) => (review.state === "APPROVED" && review.author ? [review.author.login] : [])),
       comments,
       differs: draft ? differsOf(pull, draft, draft.refused) : null,
       mergeCommit: pull.mergeCommit?.oid ?? null,
