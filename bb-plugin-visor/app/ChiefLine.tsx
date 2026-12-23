@@ -4,9 +4,13 @@ import type { ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import type { RecordKind } from "../model";
+import type { DecisionRecord, RecordKind } from "../model";
 import { useRecords, useTaskClosed } from "./data";
 import { Failed, ink, space, TextLink, type, useAct } from "./ui";
+
+/** The decisions the chief took on a task, of the kinds given; `item` keeps only the built records of one report's version. */
+export const chiefRecordsOf = (records: readonly DecisionRecord[], threadId: string, kinds: readonly RecordKind[], item: string | null) =>
+  records.filter((record) => record.by === "chief" && record.threadId === threadId && kinds.includes(record.kind) && (item === null || record.kind !== "built" || record.item === item));
 
 /**
  * `item` keeps only the built records of one report's version; a record of kind built names the report, so
@@ -18,7 +22,7 @@ export function ChiefLines({ threadId, kinds, item = null, fallback = null }: { 
   // A closed task's session takes no word: the chief's decisions stay to read, with no Take it back.
   const closed = useTaskClosed(threadId);
   if (failed) return <Failed reason={`The chief's decisions could not be read: ${failed}`} />;
-  const chiefs = (records ?? []).filter((record) => record.by === "chief" && record.threadId === threadId && kinds.includes(record.kind) && (item === null || record.kind !== "built" || record.item === item));
+  const chiefs = chiefRecordsOf(records ?? [], threadId, kinds, item);
   // Before the first read answers, no record is known: the fallback says none, so it waits for the read.
   if (chiefs.length === 0) return records === null ? null : fallback;
   return (

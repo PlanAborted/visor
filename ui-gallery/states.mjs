@@ -41,9 +41,8 @@ export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', '
 
 // The two-press acts and where a seed shows each: the first press arms, and nothing leaves the laptop.
 export const TWO_PRESS = [
-  // A line not met makes Accept a two-press act.
-  { seed: 'built', pane: 'built', label: /^Accept/ },
-  { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
+  // A requirement not met makes Accept a two-press act.
+  { seed: 'built', pane: 'built', label: /^Accept with/ },
 ];
 
 /** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */
@@ -67,10 +66,10 @@ export async function findPress(page, act) {
 }
 
 // The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
-export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
+export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept with/, rpc: 'built_decide' }];
 
 // The asks on the new sheet (app/asks), each on its pane: as it opens, then with
-// `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`; `command` when the press runs
+// `pick` picked (an ask of several choices lists its picks, a report has none), or its target ticked (`tick`; `command` when the press runs
 // one), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press
 // (`label`) when it takes two, and with its folds open. `quiet` and `sendBack` are the quiet press that opens a field,
 // and `sends` the one call its press then makes, with the fields it must hold. `typed` then opens a field by its
@@ -108,12 +107,14 @@ export const SHEETS = [
   { seed: 'answer', pane: 'answer', label: /^Build it/, sends: { rpc: 'answer_build', holds: { version: 1 } },
     typed: { open: /^Ask something else/, words: 'Why this way?', label: /^Send the reply/, sends: { rpc: 'answer_decide', holds: { decision: 'send-back', note: 'Why this way?' } } } },
   { seed: 'x-answer-draft', pane: 'answer', label: /^Close the task/, sends: { rpc: 'answer_decide', holds: { decision: 'approve', note: null } } },
+  { seed: 'built', pane: 'built', label: /^Accept with/, twoPresses: true },
+  { seed: 'land-stopped', pane: 'built', pick: /^Let Claude fix it/, label: /^Go on: / },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
 // then sending, as the show ends sent and its send (send, the read the press sends it by) never answers.
 export const SHOWING = [
-  { seed: 'built', pane: 'built', kind: 'tab', file: 'showing', send: 'built_decide' },
+  { seed: 'built', pane: 'built', kind: 'tab', file: 'showing', send: 'built_decide', opens: /^Ask for changes/ },
   { seed: 'built', pane: 'task', kind: 'page', file: 'page-showing', send: 'show_send' },
 ];
 
@@ -336,7 +337,6 @@ export function withFixtures(ctx, threads) {
 // The decide bars, by a seed that shows each, and their primary press: a note goes only with Send back, so
 // a note typed in the bar turns the primary press off.
 export const NOTE_TYPED = [
-  { seed: 'built', pane: 'built', label: /^Accept/ },
 ];
 
 /** Types a note in the shown pane's decide bar, then clears it. Gives back a failure line when the primary press stays on, or null. shot() captures. */

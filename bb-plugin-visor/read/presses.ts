@@ -16,10 +16,10 @@ export const answerInput = (threadId: string, decision: Pick<Decision, "id">, ch
 /** The done-when lines the report says are not met. */
 export const unmetOf = (artifact: BuiltArtifact) => artifact.body.doneWhen.filter((answer) => !answer.met).length;
 
-/** The Accept press's label: it names the landing on main and the lines not met that it accepts. */
+/** The Accept press's label: it names the requirements not met that it accepts, or else the merge it starts. */
 export function acceptLabel(landing: Landing | null, unmet: number): string {
-  const accept = landing === "main" ? "Accept and land" : "Accept";
-  return unmet > 0 ? `${accept}, ${unmet} ${unmet === 1 ? "line" : "lines"} not met` : accept;
+  if (unmet > 0) return `Accept with ${unmet} not met`;
+  return landing === "main" ? "Accept and merge into main" : "Accept";
 }
 
 export const builtDecideInput = (threadId: string, artifact: Pick<BuiltArtifact, "version">, decision: "approve" | "send-back", note: string | null) => ({

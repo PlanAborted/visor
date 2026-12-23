@@ -28,7 +28,8 @@ const RECORDING = /\.(gif|mp4|mov|webm)$/i;
 const kindOf = (claim: Claim): string | null =>
   claim.strongest?.kind === "picture" ? (RECORDING.test(claim.strongest.medium.file) ? "Recording" : "Screenshot") : claim.strongest?.kind === "printed" ? "Run on the laptop" : null;
 
-function Printed({ command, output }: { command: string; output: string }) {
+/** A command the session ran and what it printed. */
+export function Printed({ command, output }: { command: string; output: string }) {
   return (
     <ui.Output>
       <span className={ui.ink[3]}>$ {command}{"\n"}</span>

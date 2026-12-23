@@ -162,7 +162,7 @@ test("a landing shows on Land: a pull request's link and its replies, a stopped 
   assert.ok(replies.link?.url.startsWith("https://"), "the pull request's link");
   assert.equal(stage("pulls", "Land").opens, "land");
   const stopped = stage("land-stopped", "Land");
-  assert.match(stopped.lead!, /^Stopped at .+, for you to land again\.$/);
+  assert.match(stopped.lead!, /^Stopped at .+, for you to decide\.$/);
   assert.deepEqual([stopped.cta, stopped.opens], ["See why it stopped", "land"]);
 });
 
