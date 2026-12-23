@@ -80,7 +80,7 @@ export function recipient({ slack }: Pick<Task, "slack">, { channel, thread, to 
   // A note names one thread's authors: outside a thread, a channel or a group DM reaches more people than it names.
   if (thread === null && note?.kind !== "im") return note?.kind === "mpim" ? "everyone in the group DM" : "everyone in the channel";
   const others = (note?.people ?? []).filter((each) => each !== YOU).map(nameOnly);
-  return others.length > 0 ? named(others) : "this conversation";
+  return others.length > 0 ? named(others) : "the conversation";
 }
 
 /**

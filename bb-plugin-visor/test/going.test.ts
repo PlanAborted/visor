@@ -77,7 +77,7 @@ test("a message names whom it reaches: a thread's people, a new DM's colleague, 
   assert.equal(recipient(task, message({ channel: "G1", thread: "1.0" }).body), "Marie and Sam T");
   // Its notes name the authors of one thread each, and the group DM may hold more people.
   assert.equal(recipient(task, message({ channel: "G1" }).body), "everyone in the group DM");
-  assert.equal(recipient(task, message({ channel: "C1", thread: "9.0" }).body), "this conversation");
+  assert.equal(recipient(task, message({ channel: "C1", thread: "9.0" }).body), "the conversation");
   assert.equal(recipient(task, message({ channel: "C1" }).body), "everyone in the channel");
   assert.equal(recipient(task, message({ person: "U1", to: `${NEW_DM}Ana (@ana, Ana Roy, PO)` }).body), "Ana");
 });

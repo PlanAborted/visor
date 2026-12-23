@@ -949,6 +949,8 @@ async function sheets(surfaces) {
         await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
         await shoot(page, kind, act.pane, act.seed, 'sheet-full');
         await page.setViewportSize(VIEWPORTS[kind].viewport);
+        // What follows reads the answer a question sends; a ticked act sends a decision of its own kind.
+        if (act.tick) return;
         // Shown again, as a first press falls back to rest after a few seconds.
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
         await drawn(page);
