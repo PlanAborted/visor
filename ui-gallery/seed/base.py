@@ -4,7 +4,7 @@ Defines SEEDS: {name: {"project": ..., "title": ..., "task": {...}, "working"?: 
 """
 import os
 
-from shapes import H, M, NOW, base, branch, brief, grounding, interview, step, thread
+from shapes import H, M, NOW, base, branch, brief, go, grounding, interview, step, thread
 
 
 LIGHT = {"level": "light", "why": "one repo that a revert undoes"}
@@ -332,6 +332,8 @@ seeds["question"] = ("shop", "Rename loyalty tiers", base(
     decisions=[{"id": "q1", "question": "Do customers on the old Platinum tier move to Gold?",
                 "options": [{"label": "Move them to Gold", "effect": "Platinum customers keep the top tier under its new name."},
                             {"label": "Keep Platinum as a fourth tier", "effect": "The app shows four tiers until Platinum ends."}],
+                "whyNow": "The emails are next, and each one names the customer's tier.",
+                "reason": "nobody loses a benefit, and the app keeps three names",
                 "reversible": True, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 12 * M, "answeredAt": None, "command": None, "rests": ["platinum-count", "tiers-code"]}],
     grounding=grounding(
@@ -357,12 +359,20 @@ seeds["go"] = ("shop", "Backfill booking times", base(
                             {"label": "No", "effect": "Nothing runs, and the step waits."}],
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 8 * M, "answeredAt": None,
+                "whyNow": "The script passed its dry run. Production comes later, and asks you again.",
+                "go": go("the staging database", "shop-staging.internal", "printenv STAGING_DB",
+                         "It fills one empty field on 18 204 bookings, once. A booking that has a duration keeps it.", "about 4 minutes",
+                         "a second command empties the field again.",
+                         [("A trial run changed nothing", "On last night's copy: 18 204 to fill, no error."), ("Why 312 receipts have no booking", None)]),
                 "command": "DATABASE_URL=$STAGING_DB node scripts/backfill-durations.js --apply"},
                {"id": "g2", "question": "Restart the staging worker so it reads the new durations?",
                 "options": [{"label": "Go", "effect": "The staging worker restarts once, with a new deployment."},
                             {"label": "No", "effect": "Nothing runs, and the step waits."}],
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 7 * M, "answeredAt": None,
+                "whyNow": "The worker reads the durations only as it starts.",
+                "go": go("the staging worker", "shop-staging/worker", "aws ecs describe-services --cluster shop-staging --services worker --query 'services[0].serviceArn'",
+                         "It starts the worker again, with the same version.", "about 2 minutes"),
                 "command": "aws ecs update-service --cluster shop-staging --service worker --force-new-deployment"},
                {"id": "q1", "question": "Do cancelled bookings get a duration too?",
                 "options": [{"label": "Leave them empty", "effect": "Only bakes that ran show a duration."},
@@ -382,6 +392,8 @@ seeds["go-text"] = ("shop", "Say why sync stops", base(
                             {"label": "No", "effect": "The command does not run."}],
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 5 * M, "answeredAt": None,
+                "whyNow": "The team plans the week on this ticket this afternoon.",
+                "go": go("the Jira ticket SHOP-61", "SHOP-61", "acli jira workitem view SHOP-61", "It adds one comment, which the team reads.", "a few seconds"),
                 "text": "Blocked: the partner sync waits on their production API key.\n\nMarie asked for it on Monday. I will pick it up the day it arrives.",
                 "command": "cd '/Users/me/code/shop' || exit 1\nacli jira workitem comment create --key SHOP-61 --body-file \"$GO_TEXT\""}],
 ))
@@ -397,6 +409,8 @@ seeds["mechanic"] = ("shop", "SHOP-73 Block the sync ticket", base(
                             {"label": "No", "effect": "The command does not run."}],
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 2 * M, "answeredAt": None, "text": None,
+                "whyNow": "The partner has not sent the key yet.",
+                "go": go("the Jira ticket SHOP-73", "SHOP-73", "acli jira workitem view SHOP-73", "It moves the ticket from In Progress to Blocked.", "a few seconds", "the ticket moves back to In Progress."),
                 "command": "cd '/Users/me/code/shop' || exit 1\nacli jira workitem transition --key SHOP-73 --status Blocked --yes"}],
 ))
 

@@ -49,6 +49,12 @@ def grounding(sources, consumers, facts, end, dismissed=()):
             "dismissed": [{"key": k, "why": w} for k, w in dismissed], "at": NOW - 95 * M}
 
 
+def go(name, id, read, changes, takes, wayBack=None, checks=()):
+    """What a Go says of its command: where it runs, as the plugin read it 10 seconds ago, what it changes, and each check with its proof (None: not checked)."""
+    return {"target": {"name": name, "id": id, "read": read, "at": NOW - 10_000}, "changes": changes, "takes": takes, "wayBack": wayBack,
+            "checks": [{"claim": claim, "proof": proof} for claim, proof in checks]}
+
+
 def brief(problem, build, epic=None, screen=None, figma=None, before=(), after=(), words=(), links=(), version=1, revision=None):
     """What a task is about, as its session writes it with visor_brief: words are (word, meaning), links (label, url),
     before and after (key, what)."""

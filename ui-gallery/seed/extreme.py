@@ -2,7 +2,7 @@
 a Built with empty sections, a landing and a blocked one, sent replies, a closed task, a revised plan, opened pull requests, and answers
 with a long draft, agreed with no findings, and replied to with no done-when line, no unknown and no draft. Defines SEEDS: {name: {project, title, task, archive, files}}; files
 are written to the thread's storage folder."""
-from shapes import H, M, NOW, base, grounding, interview, step, thread
+from shapes import H, M, NOW, base, go, grounding, interview, step, thread
 
 LIGHT = {"level": "light", "why": "one repo that a revert undoes"}
 MEDIUM = {"level": "medium", "why": "it spans 2 repos"}
@@ -76,6 +76,8 @@ seeds["x-question-one-way"] = dict(project="shop", title="Clean up old accounts"
                 "question": "On `purge_accounts`, do we drop the `loyalty_ledger` rows (FK `ON DELETE CASCADE`) or reassign them to `account_id = 0` first?",
                 "options": [{"label": "The points go with the account", "effect": "A customer who comes back starts again from 0 points."},
                             {"label": "Keep the points without a name", "effect": "The yearly totals stay right, and nobody can claim the points."}],
+                "whyNow": "The list is ready, and the removal is the next step. 61 of the 214 accounts still hold points.",
+                "reason": "nobody asked for points after two years away",
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 25 * M, "answeredAt": None, "command": None, "rests": ["points-left", "accounting", "ledger-code"]},
                {"id": "d2", "question": "Do we write to these customers before we remove them?",
@@ -772,6 +774,11 @@ seeds["x-built-go"] = dict(project="kit", title="Backfill receipt bays", task=ba
                             {"label": "No", "effect": "Nothing runs, and the step waits."}],
                 "reversible": False, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 2 * M, "answeredAt": None,
+                "whyNow": "Your change is accepted, and this is its last step on staging. Production comes later, and asks you again.",
+                "go": go("the staging database", "shop-staging.internal", "printenv STAGING_DB",
+                         "It fills one empty field on 3 120 receipts, once. A receipt that names its bay keeps it.", "about 4 minutes",
+                         "a second command empties the field again.",
+                         [("A trial run changed nothing", "On last night's copy: 3 120 to fill, no error."), ("Why 41 receipts have no booking", None)]),
                 "command": "DATABASE_URL=$STAGING_DB node scripts/backfill-bays.js --apply"}]))
 
 # ── Every step is done and Claude writes the report: its row names the Evaluate stage it works in ──

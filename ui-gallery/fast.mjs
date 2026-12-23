@@ -903,11 +903,24 @@ async function navPage(p) {
 const sheetState = (page) => page.evaluate(() => {
   const bar = document.querySelector('[data-bb-plugin="visor"] [data-sheet-bar]')?.getBoundingClientRect();
   const frame = document.getElementById('frame').getBoundingClientRect();
-  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
+  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"], [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
 /** The read an ask's press on the sheet sends. */
 const SHEET_ANSWER = 'decision_answer';
+
+/** Picks an ask's option, or each of them where it holds several choices, with the words of an answer in the user's own, or ticks a command's target; a target ticked already stays so. */
+async function choose(page, act, beforePick = async () => {}) {
+  const target = page.locator('[data-sheet-bar] [role="checkbox"]');
+  if (!act.tick) {
+    for (const pick of [act.pick].flat()) {
+      await beforePick();
+      await page.locator('[data-sheet] [role="radio"]').filter({ hasText: pick }).first().click();
+    }
+  }
+  else if ((await target.getAttribute('aria-checked')) === 'false') await target.click();
+  if (act.words) await page.locator('[data-sheet] textarea').first().fill(act.words);
+}
 
 /** Each ask of SHEETS on the new sheet, at every width and in both themes: nothing picked as it
  * opens, its bar in view, and its presses send the option picked. The answer is held back, so the seed stays as it was. */
@@ -917,33 +930,31 @@ async function sheets(surfaces) {
   await Promise.all(Object.keys(VIEWPORTS).map((kind) => withPage(kind, holdAnswer, async (page) => {
     for (const act of acts) {
       const at = `${kind}/${act.seed}--${act.pane}--sheet`;
+      const state = act.words ? 'sheet-words' : 'sheet';
       await guarded(failures, at, async () => {
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
         // The pointer stands where the last press left it: a row under it would read as picked.
         await page.mouse.move(0, 0);
-        await shoot(page, kind, act.pane, act.seed, 'sheet');
+        await shoot(page, kind, act.pane, act.seed, `${state}`);
         const opened = await sheetState(page);
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
-        if (opened.picked > 0) failures.push(`${at}: an option is picked before the user picked one`);
-        if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+        if (opened.picked > 0) failures.push(`${at}: an option is picked or a target ticked before the user did it`);
         const bar = page.locator('[data-sheet-bar]');
         const button = bar.locator('button').filter({ hasText: act.label }).first();
-        if (act.tick) {
-          if (await button.count()) failures.push(`${at}: the press is there before its target is ticked`);
-          await bar.locator('[role="checkbox"]').first().click();
-          if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut once its target is ticked`);
-        } else for (const pick of [act.pick].flat()) {
+        if (await button.count()) failures.push(`${at}: the press is open before the pick or the tick`);
+        if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+        await choose(page, act, async () => {
           if (act.sends && (await button.count()) > 0) failures.push(`${at}: the press is ready with a choice left`);
-          await page.locator('[data-sheet] [role="radio"]').filter({ hasText: pick }).first().click();
-        }
+        });
         await page.mouse.move(0, 0);
-        await shoot(page, kind, act.pane, act.seed, 'sheet-picked');
+        await shoot(page, kind, act.pane, act.seed, `${state}-picked`);
+        if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut after the pick or the tick`);
         if (act.change) {
           const field = page.locator('[data-sheet] textarea').first();
           if (act.change === 'text') await field.fill(`${await field.inputValue()} Thanks.`);
           else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
           if (await bar.locator('[role="checkbox"][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
-          await shoot(page, kind, act.pane, act.seed, 'sheet-changed');
+          await shoot(page, kind, act.pane, act.seed, `${state}-changed`);
         }
         if (act.sendBack) {
           await bar.locator('button').filter({ hasText: act.sendBack }).click();
@@ -953,21 +964,27 @@ async function sheets(surfaces) {
         }
         if (act.twoPresses) {
           moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
-          await shoot(page, kind, act.pane, act.seed, 'sheet-armed');
+          await shoot(page, kind, act.pane, act.seed, `${state}-armed`);
         }
         for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
         await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
-        await shoot(page, kind, act.pane, act.seed, 'sheet-full');
+        await shoot(page, kind, act.pane, act.seed, `${state}-full`);
         await page.setViewportSize(VIEWPORTS[kind].viewport);
+        if (act.quiet) {
+          await page.locator('[data-sheet-bar] button').filter({ hasText: act.quiet }).first().click();
+          await shoot(page, kind, act.pane, act.seed, `${state}-quiet`);
+          await page.locator('[data-sheet-bar] button').filter({ hasText: /^Never mind/ }).click();
+        }
         if (act.sends) return sendsOnce(page, button, act.sends, at);
-        // What follows reads the answer a question sends; a ticked act sends a decision of its own kind.
-        if (act.tick) return;
+        // What follows reads the answer a question or a command sends; another ticked act sends a decision of its own kind.
+        if (act.tick && !act.command) return;
         // Shown again, as a first press falls back to rest after a few seconds.
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
         await drawn(page);
+        await choose(page, act);
         const options = page.locator('[data-sheet] [role="radio"]');
-        const picked = (await options.allTextContents()).findIndex((text) => act.pick.test(text));
-        await options.nth(picked).click();
+        // A command's press sends its first option, Go; an answer in the user's own words sends none, and the words.
+        const picked = act.words ? null : !act.tick ? (await options.allTextContents()).findIndex((text) => act.pick.test(text)) : 0;
         let asked = 0;
         page.on('request', (request) => { if (request.url().includes(`${RPC}${SHEET_ANSWER}`)) asked += 1; });
         const sent = page.waitForRequest(new RegExp(`${RPC}${SHEET_ANSWER}`), { timeout: DRAW_MS }).catch(() => null);
@@ -978,7 +995,7 @@ async function sheets(surfaces) {
           await button.click();
         }
         const answer = (await sent)?.postDataJSON();
-        if (answer?.choice !== picked) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not the option picked (${picked})`);
+        if (!answer || answer.choice !== picked || (answer.note ?? null) !== (act.words ?? null)) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not what was picked (${picked})`);
       });
     }
   })));
