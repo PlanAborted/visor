@@ -1,18 +1,17 @@
-// The Build tab: the user's choices and Approve, numbered, then
-// the plan itself, open in every state: how it goes about it, its steps, what it
+// The Build tab. A plan that waits is its sheet (app/asks/plan.tsx). In every other state the pane draws the choices
+// taken, then the plan itself: how it goes about it, its steps, what it
 // leaves out, its risk and its diagrams. What the plan rests on, every doubt
 // and its revisions fold under For reference (PLAN_SECTIONS).
-import { useState, type ReactNode } from "react";
-import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import type { ReactNode } from "react";
+import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
-import { count, type PlanArtifact, type Step, type Ticket, type Tier } from "../model";
-import { planConfirm } from "../read/asks";
+import { count, type PlanArtifact, type Step, type Task } from "../model";
 import { buildSteps } from "../read/move";
 import { planStepKey } from "../read/workflow";
 import { useTask, useTaskClosed } from "./data";
-import { ClosedLine, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
+import { askSheet } from "./asks";
+import { ClosedLine, PaneFrame, Danger, EmptyPane } from "./frame";
 import { Chip, Choice, Disclosure, ink, Line, Lines, space, Text, tone, type } from "./ui";
 import { RepoChip, spansRepos } from "./glyphs";
 import { Pane } from "./Pane";
@@ -66,7 +65,7 @@ function PlanStep({ number, step, repo, roots }: { number: number; step: PlanArt
 }
 
 /** How each section of a plan is drawn. Which of them are open is PLAN_SECTIONS. */
-function drawPlan(artifact: PlanArtifact, roots: PathRoots, tickets: readonly Ticket[], steps: readonly Step[]): Record<PlanSection, () => ReactNode> {
+function drawPlan(artifact: PlanArtifact, roots: PathRoots, tickets: Task["tickets"], steps: readonly Step[]): Record<PlanSection, () => ReactNode> {
   const plan = artifact.body;
   // A repo chip says something only when the plan spans more than one repo.
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
@@ -179,42 +178,30 @@ function PlanState({ artifact }: { artifact: PlanArtifact }) {
   );
 }
 
-function PlanPane({
-  brief,
-  threadId,
-  artifact,
-  steps,
-  tickets,
-  tier,
-  stage,
-}: {
-  brief: ReactNode;
+function PlanPane({ threadId, task, artifact, stage }: {
   threadId: string;
+  task: Task;
   artifact: PlanArtifact;
-  /** The task's build steps: a planned step that keeps one shares its row's key. */
-  steps: readonly Step[];
-  /** The task's tickets: a fact read in one names it by its key. */
-  tickets: readonly Ticket[];
-  /** The task's tier: a heavy plan says why it waits on the user. */
-  tier: Tier | null;
   /** What the pane takes while its plan is the task's home pane (homeOf): a question or Go, the move's act. */
   stage: StageParts;
 }) {
-  const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   // A closed task's session takes no decision: the plan stays to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
-  const refused = closed && artifact.status === "waiting";
-  const waiting = artifact.status === "waiting" && !closed;
-  const [choices, setChoices] = useState<number[]>(artifact.choices);
-  // Reset only when the artifact itself moves on: a refetch hands over a new
-  // array each time, and must not undo a choice the user is making.
-  const choicesKey = artifact.choices.join(",");
-  const resetKey = `${artifact.version}:${artifact.status}:${choicesKey}`;
-  const [seen, setSeen] = useState(resetKey);
-  if (seen !== resetKey) {
-    setSeen(resetKey);
-    setChoices(choicesKey === "" ? [] : choicesKey.split(",").map(Number));
+  const brief = briefOf(task);
+  if (artifact.status === "waiting" && !closed) {
+    return (
+      <PaneFrame className={cn("flex flex-col", space.gap[5])}>
+        <Pane
+          lines
+          brief={brief}
+          band={{ tone: "attention" }}
+          asks={[...stage.asks, { key: "plan", question: "Approve this plan?", sheet: askSheet("plan", threadId, task) }]}
+          shown={{ open: [], fold: [] }}
+          draw={{}}
+        />
+      </PaneFrame>
+    );
   }
   return (
     <PaneFrame className={cn("flex flex-col", space.gap[5])}>
@@ -222,17 +209,13 @@ function PlanPane({
         lines
         brief={brief}
         status={
-          refused ? (
-            <>
-              <ClosedLine />
-              <PlanState artifact={artifact} />
-            </>
-          ) : (
+          <>
+            {artifact.status === "waiting" ? <ClosedLine /> : null}
             <PlanState artifact={artifact} />
-          )
+          </>
         }
         band={
-          waiting || stage.attention
+          stage.attention
             ? { tone: "attention" }
             : artifact.status === "approved"
               ? artifact.by === "plugin"
@@ -247,38 +230,11 @@ function PlanPane({
           key: `decision-${index}`,
           question: decision.question,
           plain: decision.plain,
-          children: (
-            <Choice
-              label={decision.question}
-              options={decision.options}
-              recommended={0}
-              choice={choices[index] ?? 0}
-              locked={!waiting}
-              onChoose={(option) => setChoices((current) => current.map((each, at) => (at === index ? option : each)))}
-            />
-          ),
+          children: <Choice label={decision.question} options={decision.options} recommended={0} choice={artifact.choices[index] ?? 0} locked onChoose={() => {}} />,
         }))]}
-        final={
-          waiting
-            ? {
-                question: tier?.level === "heavy" ? `Approve this plan? It is heavy: ${tier.why}.` : "Approve this plan?",
-                action: (
-                  <DecideBar
-                    key={artifact.version}
-                    approveLabel="Approve"
-                    confirm={planConfirm(artifact.body, tier?.level ?? null)}
-                    armKey={choices.join(",")}
-                    showIn={threadId}
-                    onDecide={(decision, note, showId) =>
-                      rpc.call("plan_decide", { threadId, version: artifact.version, decision, choices, note, ...(showId ? { showId } : {}) })
-                    }
-                  />
-                ),
-              }
-            : stage.final
-        }
+        final={stage.final}
         shown={sectionsOf(PLAN_SECTIONS, artifact)}
-        draw={drawPlan(artifact, roots, tickets, steps)}
+        draw={drawPlan(artifact, roots, task.tickets, buildSteps(task))}
       />
     </PaneFrame>
   );
@@ -295,6 +251,6 @@ export function PlanTab({ threadId }: ExperimentalThreadTabProps) {
       </EmptyPane>
     );
   }
-  return <PlanPane threadId={threadId} artifact={task.plan} steps={buildSteps(task)} tickets={task.tickets} brief={briefOf(task)} tier={task.tier} stage={stage} />;
+  return <PlanPane threadId={threadId} task={task} artifact={task.plan} stage={stage} />;
 }
 

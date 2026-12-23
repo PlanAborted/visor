@@ -335,7 +335,8 @@ export const PLAN_FRAME: FrameMap = {
   // The stakes set the tier, which the band names, and the plan's own tier only gates a step.
   // The plan's own intent stands as the goal on the task's list, on a task with no agreed intent (read/workflow.ts).
   elsewhere: { list: ["body.intent"] },
-  dropped: ["kind", "body.stakes", "tier"],
+  // What the plan is for only completes the question of the plan that waits (PLAN_SHEET).
+  dropped: ["kind", "body.stakes", "body.purpose", "tier"],
 };
 
 // ── The Evaluate tab: the done-when answers lead the evidence for Accept, and the departures are read beside them ──
@@ -611,8 +612,40 @@ export const GO_SHEET: SheetMap | null = null;
 /** The interview's question, and the intent written back: null until app/asks/answer.tsx draws it on the sheet. */
 export const ANSWER_SHEET: SheetMap | null = null;
 
-/** A plan: null until app/asks/plan.tsx draws it on the sheet. */
-export const PLAN_SHEET: SheetMap | null = null;
+/** A plan that waits. */
+export const PLAN_SHEET: SheetMap | null = {
+  slots: {
+    // The steps that a revert does not undo are named beside the version, before anything else is read.
+    quiet: ["version", "body.steps:oneWay"],
+    question: ["body.purpose"],
+    why: ["body.intent", "body.risk:oneWay", "revisions:latest"],
+    unchecked: ["body.risk:unverified", "body.doubts:failing"],
+    choice: ["body.decisions"],
+    proof: [
+      "body.steps:all",
+      "body.risk:reach",
+      "body.realSystems",
+      "body.structure",
+      "body.outline",
+      "body.er",
+      "body.changesData",
+      "body.states",
+      "body.rules",
+      "body.flow",
+      "body.diagram",
+      "body.notDoing",
+      "body.renames",
+      "body.context",
+      "body.approach",
+      "body.doubts:held",
+      "revisions:earlier",
+    ],
+    // The picks are the sheet's own: a choice an earlier version took opens unpicked, so every approval is a choice made here.
+    presses: ["note"],
+  },
+  // Who decided it is known only once it is decided. The stakes set the tier, which the task holds.
+  dropped: ["kind", "status", "by", "choices", "tier", "body.stakes"],
+};
 
 /** A Built report: null until app/asks/built.tsx draws it on the sheet. */
 export const BUILT_SHEET: SheetMap | null = null;

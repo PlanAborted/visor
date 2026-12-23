@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { acceptConfirm, ASK_LIST, asksOf, planConfirm } from "../read/asks.js";
+import { acceptConfirm, ASK_LIST, asksOf } from "../read/asks.js";
 import { queueOf } from "../read/queue.js";
 import { ticketProblems } from "../read/tickets.js";
 import { repliesArtifactSchema, taskSchema, WaitsOn, type Task } from "../model/index.js";
@@ -50,7 +50,7 @@ test("the list holds only what the closed list names, and a one-way act in the u
     assert.ok(["a question of yours", "a heavy plan", "a one-way act", "an answer of yours"].includes(entry.is), entry.kind);
   }
   const twoPresses = ASK_LIST.filter((entry) => entry.presses === 2).map((entry) => entry.kind);
-  assert.deepEqual(twoPresses, ["question", "go", "plan", "built", "open", "post", "send", "merge"]);
+  assert.deepEqual(twoPresses, ["question", "go", "built", "open", "post", "send", "merge"]);
   // Under Automatic the chief takes what a revert undoes, and the Accept that lands on main, which the user let it take:
   // never a Go, an open, a post, a message, a merge, nor an answer task's answer. The plugin pushes a session's fix itself.
   assert.deepEqual(ASK_LIST.filter((entry) => entry.automatic).map((entry) => entry.kind), ["question", "answer", "plan", "built"]);
@@ -286,17 +286,6 @@ test("a task runs from its begin to an opened pull request, and the only press o
   const opened = (await harness.callRpc("pulls_decide", { threadId: TASK, version: drafted.pulls?.version ?? 0, decision: "approve", note: null } as never)) as Task;
   assert.deepEqual(opened.opened.map((pull) => pull.url), ["https://github.com/me/shop/pull/1"]);
   assert.deepEqual(kinds(opened), []);
-});
-
-test("a plan's Approve takes a second press when the plan is heavy or a revert does not undo it, whatever its tier", () => {
-  const decision = { plain: "Who sends the money back?", question: "Who refunds?", options: [{ label: "A manager", effect: "It waits." }, { label: "Anyone", effect: "It runs." }] };
-  const reversible = { reversible: true, undo: "A revert undoes it.", reach: "The shop.", unverified: [] };
-  const oneWay = { ...reversible, reversible: false };
-  assert.equal(planConfirm({ decisions: [decision], risk: reversible }, "light"), null);
-  assert.equal(planConfirm({ decisions: [decision], risk: reversible }, "medium"), null);
-  assert.equal(planConfirm({ decisions: [decision, decision], risk: reversible }, "heavy"), "Press Confirm to approve this plan with the 2 options you picked.");
-  assert.equal(planConfirm({ decisions: [decision], risk: reversible }, "heavy"), "Press Confirm to approve this plan with the option you picked.");
-  assert.equal(planConfirm({ decisions: [], risk: oneWay }, "light"), "Press Confirm to approve this plan.");
 });
 
 test("Accept takes a second press when it lands on main, met or not, and when it accepts a line not met", () => {

@@ -198,6 +198,7 @@ seeds["interview-preparing"] = ("shop", "Credits, next ask", base(
 
 # ── On you: a heavy plan to approve ──────────────────────────────────────
 refund_plan = {
+    "purpose": "refund a cancelled bake",
     "intent": "A customer whose bake we cancel gets their money back on their card within five days.",
     "context": [
         {"text": "Cancelled bookings keep the payment today; staff refund by hand in Stripe.", "source": "SHOP-38"},
@@ -283,6 +284,7 @@ refund_plan = {
         {"title": "Add the refunds table and its migration", "owner": "claude", "repo": "shop", "check": "The migration runs up and down on a copy of the database.", "serves": [1]},
         {"title": "Refund through Stripe when the shop cancels", "owner": "claude", "repo": "shop", "check": "A test-mode cancel shows a refund in the Stripe dashboard.", "serves": [1, 2]},
         {"title": "Show the refund state in the staff app", "owner": "claude", "repo": "staff-app", "check": "The booking screen shows Refunded after a cancel.", "serves": [3]},
+        {"title": "Refund one real bake on the live account", "owner": "claude", "repo": "shop", "check": "The live dashboard shows the refund.", "serves": [1], "oneWay": True},
     ],
     "risk": {"reversible": False, "undo": "A revert stops new refunds; money already sent back stays sent.",
              "reach": "Every customer whose booking the shop cancels, and the shop's Stripe balance.",
@@ -290,6 +292,7 @@ refund_plan = {
     "notDoing": ["No refund when the customer cancels.", "No store credit instead of money."],
     "realSystems": [
         {"system": "Stripe", "change": "The live account sends refund.updated to the shop.", "step": 2, "why": None},
+        {"system": "Stripe", "change": "One real bake is refunded on the live account.", "step": 4, "why": None},
         {"system": "SHOP-38", "change": "The ticket reads Ready for QA.", "step": None, "why": "The team moves its own tickets at standup."},
     ],
     "stakes": {"approachOpen": False, "wideReach": True},

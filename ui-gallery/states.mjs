@@ -47,7 +47,6 @@ export const TWO_PRESS = [
   { seed: 'x-redraft', pane: 'land', label: /^Update the pull request/, file: 'redraft' },
   // A question picks its option first (an option row's name holds its effect too: Go, then what Go does), then Answer arms.
   { seed: 'go-text', pane: 'build', pick: /^GoThis exact command/, label: /^AnswerConfirm/ },
-  { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
   // A line not met makes Accept a two-press act.
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
@@ -77,8 +76,10 @@ export async function findPress(page, act) {
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
 
 // The asks on the new sheet (app/asks), each on its pane: as it opens, then with
-// `pick` picked, or its target ticked (`tick`), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press (`label`) when it takes two, and with its folds open. A kind that moves onto the
-// sheet adds its seed here.
+// `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`), a tick that a change of what
+// goes out takes away (`change`: a reply left out, the text edited), armed by its press (`label`) when it takes two, and
+// with its folds open. `sendBack` is the quiet press that opens its note, and `sends` the one call its press then makes,
+// with the fields it must hold. A kind that moves onto the sheet adds its seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
@@ -90,6 +91,7 @@ export const SHEETS = [
   { seed: 'x-message-intent', pane: 'task', tick: true, label: /^Send to / },
   { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
   { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
+  { seed: 'heavy-plan', pane: 'build', pick: [/^A manager only/, /^Full refunds only/], label: /^Approve the plan/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [1, 0] } } },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
@@ -319,7 +321,6 @@ export function withFixtures(ctx, threads) {
 // a note typed in the bar turns the primary press off.
 export const NOTE_TYPED = [
   { seed: 'answer', pane: 'answer', label: /^Agree/ },
-  { seed: 'heavy-plan', pane: 'build', label: /^Approve/ },
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
 ];

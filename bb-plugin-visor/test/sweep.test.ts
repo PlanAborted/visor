@@ -123,4 +123,4 @@ test("once the work landed, a name the plan in force swept may hold no file", ()
   assert.match(sweepRefusal(swept, [{ name: "Task pane", files: ["README.md"] }], ["Task pane"]) ?? "", /is in 1 file, and/);
 });
 
-const planned = { title: "Rename the pane", owner: "claude" as const, inPerson: null, repo: null, check: null, serves: [], afterLanding: false, ends: null };
+const planned = { title: "Rename the pane", owner: "claude" as const, inPerson: null, repo: null, check: null, serves: [], afterLanding: false, oneWay: false, ends: null };
