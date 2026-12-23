@@ -239,4 +239,7 @@ test("a command and a switch take one of their options, never words alone", asyn
   const id = (await taskNow()).decisions.at(-1)?.id;
   await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id, choice: null, note: "Go ahead" }), /Pick one of the options/);
   assert.equal((await taskNow()).decisions.at(-1)?.status, "waiting");
+  const asked = await taskNow();
+  const { harness: switching } = await host(t, { [`task:${TASK}`]: { ...asked, brief: null, decisions: [{ ...asked.decisions.at(-1), id: "s1", command: null, go: null, toChange: "Build it." }] } });
+  await assert.rejects(switching.callRpc("decision_answer", { threadId: TASK, id: "s1", choice: null, note: "Go ahead" }), /Pick one of the options/);
 });
