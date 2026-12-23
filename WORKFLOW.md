@@ -494,7 +494,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   that asks nothing of you. A child that failed on
   a usage limit is restarted by bb's provider-retry once the limit lifts, and the chief promises no restart of its own
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
-  A child that rests on a step waiting with no `waitsOn` link, which no open wait holds, wakes it once for that step and note, as nothing else
+  A child that rests on a step waiting with no `waitsOn` link, which no open wait holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
   wakes that session, and never reaches your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
   With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefSteers`).
   A turn that ends with no message to that session wakes it once more, and a second such turn brings the steer to
