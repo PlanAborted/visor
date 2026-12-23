@@ -430,6 +430,22 @@ test("three landings queued on one checkout land on one run of the land command"
   assert.equal(git(checkout, "log", "--format=%s", "-3"), "edit c.md\nedit b.md\nedit a.md");
 });
 
+test("a landing run inside another batch's command never lands that batch's worktrees", async (t) => {
+  const outer = repoOn(t, "main");
+  commit(outer.worktree, "OUTER.md", "outer\n");
+  commit(outer.checkout, "MOVED.md", "moved\n");
+  const outerHead = git(outer.worktree, "rev-parse", "HEAD");
+  const before = process.env.BB_LAND_WORKTREES;
+  process.env.BB_LAND_WORKTREES = outer.worktree;
+  t.after(() => (before === undefined ? delete process.env.BB_LAND_WORKTREES : (process.env.BB_LAND_WORKTREES = before)));
+  const { checkout, worktree } = repoOn(t, "main");
+  commit(worktree, "NOTES.md", "a note\n");
+  const log = join(worktree, "..", "runs.log");
+  const result = await land([{ name: "shop", worktree, checkout, check: null, checked: null, base: null, land: batchScript(checkout, log) }]);
+  assert.equal(git(outer.worktree, "rev-parse", "HEAD"), outerHead, "the outer batch's worktree is not rebased");
+  assert.equal(result.state, "landed", JSON.stringify(result));
+});
+
 test("in a batch, the first job not landed stops with the command's output, and a later one lands on its own turn", async (t) => {
   const { checkout, log, gate, first, queued } = await queuedBehindOne(t, "b");
   rmSync(gate);
