@@ -14,7 +14,7 @@ judgment itself better: the right question, in the person's words, beside what p
 
 ## Seven principles, each with what it forbids
 
-1. **One thing asks.** One amber thing on a screen: the next decision. Forbids: a second call to action, amber on anything that is not the
+1. **One thing asks.** One decision stands open on a screen, and amber is only ever the person's move. Forbids: a second call to action, amber on anything that is not the
    person's move, the same count twice, and a press whose only answer is yes ("Send Claude on" is the plugin's work, not the person's).
    (glanceable, alarms, typography, craft)
 2. **The question is the row.** What waits is said in its own words, the state on the row and the verb on the press. Forbids: "Decide 1
@@ -32,16 +32,18 @@ judgment itself better: the right question, in the person's words, beside what p
 
 ## The rules the mockups are drawn from
 
-**The list.** Groups by whose move it is: Needs you, Working, Waiting, then Done and Set aside closed to one line. A stopped thing that nobody
-is on stands in Needs you, with a red cross in place of the amber disc. A row is two lines and four fixed corners: name, age, state in
-3 to 6 words, key or project. No stage bar, no colour but the mark, nothing that moves. One order everywhere: what holds up other work, then what
+**The list.** Groups by whose move it is: Needs you, Working, Waiting, then Done, For later and Other threads closed to one line. A stopped thing that nobody
+is on stands in Needs you, with a red cross in place of the amber disc. A row weighs what it asks for: two lines for a
+task that needs the person (name and age, then what waits, in 3 to 6 words), one line for any other (name, and the one fact that says why it can be left alone). A task blocked by
+an answer stands under that answer. No ticket key, no stage bar, no colour but the mark, nothing that moves. One order everywhere: what holds up other work, then what
 takes one press, then what must be read, then age. The first row says why it is first.
 
 **A decision.** In this order: one quiet line (kind, age, can it be undone), the question (20 px, two lines at most), why it matters now, what is not
 checked, the options, the proof. Two or three options as rows, a name and one effect each. "Recommended" is a word on the option with its reason
 against the other one. Nothing is picked when it opens. About 100 words stand before the press.
 
-**The press.** One bar at the foot, one height, always in view. One sentence says what will have happened: "After this press...". One filled press with verb,
+**The press.** One bar at the foot, one height, always in view. One sentence always says what will have happened, also while choices are still
+missing. Before a pick it says what holds until then. One filled press with verb,
 object and place, one quiet one beside it. A one-way act takes two presses in two places: first the line that names the target, then the verb. After the
 press the same place shows the result, the way back and the next ask by name.
 
@@ -51,7 +53,8 @@ The headline is a count the plugin makes. Then what was changed beyond the plan,
 **Time.** Every wait says who holds it, what for and how long. Past the usual of that kind it says so in words ("Checks, 26 h. Usually under 2 h."), from
 at least 10 finished waits of the same kind, never against the median.
 
-**Coming back.** A moment, not a panel: "Since you left at 22:40", five lines at most, what went as asked is a number and what did not is a sentence.
+**The day.** One sentence on top of the Overview, on both devices: first any wait past its usual time, with who holds it, then what is done and what was decided for the person. It opens one page to
+catch up on, where each decision can be taken back. What went as asked is a number, what did not is a sentence.
 
 **The phone.** No scroll and no keyboard to decide. The press is 358 by 56 px with its middle 70 px above the edge. A notification opens the ask itself, and
 its title is the question. No yes inside a notification.

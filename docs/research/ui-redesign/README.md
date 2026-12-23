@@ -29,7 +29,7 @@ Start with `synthesis.md`: the goal, the seven principles, and the rules the moc
 | File | What it holds |
 |---|---|
 | [ui-inventory.md](ui-inventory.md) | Every piece of information on 13 surfaces (1,789), with the verdict on each, and one file per surface: `ui-inventory-<surface>.md` |
-| [state-machine.md](state-machine.md) | The 76 states a task can be in, whose move each is, and where two surfaces tell two stories |
+| [state-machine.md](state-machine.md) | The 76 states a task can be in, whose move each is, where two surfaces tell two stories, and which states the mockup draws |
 | [state-machine-rows.md](state-machine-rows.md) | Every row of a task's list and every sentence it can say |
 | [asks-and-cards.md](asks-and-cards.md) | The ten kinds of ask, how each is drawn today, and the one sheet that can hold them all |
 | [journeys.md](journeys.md) | 32 journeys, each press counted on the laptop and the phone, and what each press is for |
@@ -40,7 +40,20 @@ Start with `synthesis.md`: the goal, the seven principles, and the rules the moc
 | [past-designs.md](past-designs.md) | The eight tries, the older vision, and each choice that made today's UI |
 | [sdk-capabilities.md](sdk-capabilities.md) | What bb's plugin kit allows, and what each idea of the redesign needs from it |
 | [findings-today.md](findings-today.md) | Eleven findings on today's screens, each with its picture (in `pictures/`), its cost and the principle that answers it |
-| [blind-readers.md](blind-readers.md) | What an agent that sees only the pictures understands of today's screens: the baseline the redesign is measured against |
+
+## The redesign, and how it was tested
+
+| File | What it holds |
+|---|---|
+| [directions-compared.md](directions-compared.md) | Five directions drawn with the same afternoon, what each shows first in numbers, why four lost, and what was taken from each |
+| [attacks.md](attacks.md) | What an agent that made none of it broke in the design, and what changed for each point |
+| [blind-readers.md](blind-readers.md) | What a stranger understands from the pictures alone: today's screens, the redesign on the same questions, and two walks of ten goals, with what each reader broke and what changed |
+| [journeys-redesign.md](journeys-redesign.md) | The 32 journeys walked on the mockup: presses and page changes today and in the redesign, and what each press is for |
+| [information-map.md](information-map.md) | Where each of the 1,789 pieces of today's UI goes: 63 places, what goes and why, what is placed but not drawn, and what the check found missing |
+| [before-after.md](before-after.md) | The same day in today's visor and in the proposal: 14 screens on the phone and 9 on the laptop, side by side |
+| [ideas-table.md](ideas-table.md) | visor's ten core ideas and six older ones: where the redesign shows each, where it still does not, what was taken and why |
+| [what-bb-must-allow.md](what-bb-must-allow.md) | 42 changes, each with what it needs: screens only, a new reading, a new rule, a session that writes more, or bb |
+| [build-order.md](build-order.md) | Four fixes, then four milestones in thin slices, each with its proof and its way back, and how to know that it works |
 
 ## How it was made
 

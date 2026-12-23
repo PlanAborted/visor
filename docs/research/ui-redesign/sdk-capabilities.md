@@ -58,6 +58,7 @@ changed, and a write can show its result before the server answers, then take it
 | What the session expected, after the answer | Stored with the decision today | Nothing | Ready |
 | "GitHub, Slack and 14 tasks read 10 s ago" | The plugin's own reads | The time of the last good read of each | To build, small |
 | "Go on" pressed by the plugin, not by the person | The server | A rule for a session that rests with work left, and a stop after two rests on one step | To build, middle: it changes the state machine |
+| A card of bb's own on the one sheet (a question, an access that a session asks for) | `threads.interactions.get`, `list` and `resolve`: the question, its options and their words are readable, and the answer can be given (read in the kit's types, 23 December 2026) | The card as one more kind of ask in `read/asks.ts`. Today visor only knows that a card waits (`domains/tasks/notify.ts`) | To build, small |
 | The question as a notification's title | `notifications.send`, 80 letters | The question cut at a word | Ready |
 | The switches in the title bar | `headerContent` | Nothing | As today |
 | Reviews, Messages and Decisions in the same frame | Three pages of the plugin | Nothing | Ready |
