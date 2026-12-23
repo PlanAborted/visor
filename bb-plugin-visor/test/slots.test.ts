@@ -111,7 +111,7 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   );
 });
 
-test("a task that waits for a slot reads its holder and since, and two waiters or a long wait wake the chief once with the queue", async (t) => {
+test("a task that waits for a slot reads its holder and since, and a queue wakes the chief once, only when a wait is long", async (t) => {
   const dir = shop(t);
   const checkout = join(dir, "shop");
   const worktrees = { [HOLDER]: join(dir, "holder"), [WAITER]: join(dir, "waiter") };
@@ -122,14 +122,14 @@ test("a task that waits for a slot reads its holder and since, and two waiters o
   const before = { cache: process.env.XDG_CACHE_HOME, suite: process.env.HEAVY_SUITE };
   Object.assign(process.env, { XDG_CACHE_HOME: cache, HEAVY_SUITE });
   const runAs = () => spawn("bash", ["-c", "exec -a heavy-suite sleep 3600"], { stdio: "ignore" });
-  const runs = [runAs(), runAs(), runAs()];
+  const runs = [runAs(), runAs(), runAs(), runAs()];
   t.after(() => {
     for (const each of runs) each.kill();
     Object.assign(process.env, { XDG_CACHE_HOME: before.cache, HEAVY_SUITE: before.suite });
     if (before.cache === undefined) delete process.env.XDG_CACHE_HOME;
     if (before.suite === undefined) delete process.env.HEAVY_SUITE;
   });
-  const [holding, waiting, other] = runs;
+  const [holding, waiting, other, late] = runs;
   const lock = join(cache, "heavy-suite.lock");
   const now = fixedNow(t);
   const ticket = (run: typeof holding, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
@@ -162,17 +162,34 @@ test("a task that waits for a slot reads its holder and since, and two waiters o
   assert.deepEqual(await harness.callRpc("slot_waits", null), [{ threadId: WAITER, since: (now - 60) * 1000, holder: "Show Built pictures" }]);
   assert.equal(toChief().length, 0);
 
-  // A second waiter, a run no task holds: the queue wakes the chief once, with the holder and each waiter's minutes.
+  // A second waiter, a run no task holds: two short waits take turns, so the chief hears nothing.
   writeFileSync(ticket(other, now - 30), `${dir}/elsewhere\tpnpm check\n`);
   await harness.callRpc("slot_waits", null);
-  assert.equal(toChief().length, 1);
-  assert.match(toChief()[0]!.text, /2 runs wait for the heavy slot, the longest 1 min/);
-  assert.match(toChief()[0]!.text, /`thr_holder` holds it for 0 min, running `bin\/ui-gallery --sharp built`/);
-  assert.match(toChief()[0]!.text, /`thr_waiter` waits 1 min, to run `bin\/ui-gallery --fast`/);
-  assert.match(toChief()[0]!.text, /a test run outside any task waits 0 min, to run `pnpm check`/);
-  // The same queue, read again, wakes it no more.
+  assert.equal(toChief().length, 0);
+
+  // One waits past five minutes: the queue wakes the chief, with the holder and each waiter's minutes.
+  rmSync(ticket(waiting, now - 60));
+  writeFileSync(ticket(waiting, now - 6 * 60), `${worktrees[WAITER]}\tbin/ui-gallery --fast\n`);
   await harness.callRpc("slot_waits", null);
   assert.equal(toChief().length, 1);
+  assert.match(toChief()[0]!.text, /2 runs wait for the heavy slot, the longest 6 min/);
+  assert.match(toChief()[0]!.text, /`thr_holder` holds it for 0 min, running `bin\/ui-gallery --sharp built`/);
+  assert.match(toChief()[0]!.text, /`thr_waiter` waits 6 min, to run `bin\/ui-gallery --fast`/);
+  assert.match(toChief()[0]!.text, /a test run outside any task waits 0 min, to run `pnpm check`/);
+
+  // The same queue wakes it no more, neither read again nor with a new waiter past five minutes.
+  rmSync(ticket(other, now - 30));
+  writeFileSync(ticket(late, now - 7 * 60), `${dir}/elsewhere\tpnpm check\n`);
+  await harness.callRpc("slot_waits", null);
+  assert.equal(toChief().length, 1);
+
+  // Once the queue is empty, the next long one wakes it again.
+  rmSync(ticket(waiting, now - 6 * 60));
+  rmSync(ticket(late, now - 7 * 60));
+  await harness.callRpc("slot_waits", null);
+  writeFileSync(ticket(other, now - 8 * 60), `${dir}/elsewhere\tpnpm check\n`);
+  await harness.callRpc("slot_waits", null);
+  assert.equal(toChief().length, 2);
 });
 
 test("one waiter past five minutes wakes the chief, and one under it does not", async (t) => {
@@ -244,7 +261,7 @@ test("a holder's own waiters wake nobody, and a waiter from another task still w
   const now = fixedNow(t);
   const ticket = (run: typeof holding, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
   hold(lock, `${holding!.pid}\t${worktrees[HOLDER]}\tvitest run\n`, now);
-  // Three of the holder's own runs wait, one past five minutes: past both triggers, were they counted.
+  // Three of the holder's own runs wait, one past five minutes: past the trigger, were it counted.
   writeFileSync(ticket(own1, now - 6 * 60), `${worktrees[HOLDER]}\tplaywright test\n`);
   writeFileSync(ticket(own2, now - 60), `${worktrees[HOLDER]}/apps\tplaywright test\n`);
   writeFileSync(ticket(own3, now - 30), `${worktrees[HOLDER]}\tplaywright test\n`);
@@ -305,7 +322,7 @@ test("with no holder, one task's own runs wake nobody, and a run of another task
   const lock = join(cache, "heavy-suite.lock");
   const now = fixedNow(t);
   const ticket = (run: typeof own1, since: number) => `${lock}.q.1.${since}.${String(run!.pid).padStart(10, "0")}`;
-  // No run holds the slot, and four runs of one task wait, one for 16 minutes: past both triggers, were they counted.
+  // No run holds the slot, and four runs of one task wait, one for 16 minutes: past the trigger, were it counted.
   writeFileSync(ticket(own1, now - 16 * 60), `${worktrees[HOLDER]}\tplaywright test\n`);
   writeFileSync(ticket(own2, now - 8 * 60), `${worktrees[HOLDER]}/apps\tplaywright test\n`);
   writeFileSync(ticket(own3, now - 2 * 60), `${worktrees[HOLDER]}\tplaywright test\n`);
