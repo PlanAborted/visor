@@ -1,18 +1,18 @@
 // How a wait on another thread ends, read from that thread's state: one rule for a step's waitsOn and for a
 // wait a session tied with visor_wait. The plugin reads it when the target's state changes (its task written,
 // its thread resting, closed or deleted), and once at its start for a change it missed while not loaded.
-import { isUnlinkedWait, ticketAt, type Step, type Task, type TicketWait, type Wait } from "../model/index.js";
+import { isUnlinkedWait, landsOn, ticketAt, type Step, type Task, type TicketWait, type Wait } from "../model/index.js";
 import { allMerged, hasLanded, isWorking } from "./move.js";
 
 /** The thread waited on as bb lists it, and its task; thread is null once bb no longer lists it (deleted). */
 export interface WaitTarget {
   thread: { archivedAt?: number | null; status?: string } | null;
-  task: Pick<Task, "kind" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
+  task: Pick<Task, "kind" | "group" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
 }
 
 /** How a landed task landed, as the waiting session reads it. */
 function landedHow(task: NonNullable<WaitTarget["task"]>): string {
-  if (task.land?.state === "landed") return "landed its work on main";
+  if (task.land?.state === "landed") return `landed its work on ${landsOn(task)}`;
   if (allMerged(task)) return "merged its pull requests";
   return "ended with nothing to land";
 }
@@ -35,6 +35,8 @@ export function readWaitEnd({ until, step }: Pick<Wait, "until" | "step">, targe
   if (until === "rests" && !task && !isWorking({ status: thread.status ?? "" })) return "now rests";
   if (until === "step" && task && step !== null) {
     const found = task.steps.find((each) => each.title === step);
+    // A task with no plan yet has no steps: the wait holds until its plan names them.
+    if (!found && task.steps.length === 0) return null;
     if (!found) return `dropped its step "${step}" from its plan`;
     if (found.state === "done") return `marked its step "${step}" done`;
   }

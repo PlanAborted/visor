@@ -26,6 +26,9 @@ export interface ReposDeps {
 /** What a finished task put on a repo's base: from base to head, and the page that shows it, when the record names one. */
 type Range = { repo: string; base: string | null; head: string | null; link: string | null };
 
+/** Why a group's part takes no second repo: each linked repo lands on its own main. */
+export const PART_LINKS_NONE = "This task builds one part of a group, which lands on the group's branch in one repo: a linked repo would land on its own main. Name the change the other repo needs in your final response, for a task of its own.";
+
 export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
   const { host, readTask, updateTask, allThreads, ghFor } = deps;
 
@@ -33,6 +36,9 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     const thread = await bb.sdk.threads.get({ threadId });
     return thread.environmentId ? bb.sdk.environments.get({ environmentId: thread.environmentId }) : null;
   }
+  /** The branch the thread's own work is counted from: its group's for a part, else bb's default branch. */
+  const ownBase = (task: Pick<Task, "group"> | null, environment: { defaultBranch?: string | null; mergeBaseBranch?: string | null }): string | null =>
+    task?.group?.branch ?? environment.defaultBranch ?? environment.mergeBaseBranch ?? null;
   async function placeOf(threadId: string): Promise<{ hostId: string; path: string }> {
     const environment = await environmentOf(threadId);
     if (!environment) throw new Error("The thread has no environment");
@@ -114,7 +120,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
 
   /**
    * The repos whose diff a task shows: once landed, what the landing put on main; once every pull request merged, what
-   * each merge commit put on its base; else the thread's own first, against bb's default branch, then the linked ones.
+   * each merge commit put on its base; else the thread's own first, against its base (ownBase), then the linked ones.
    */
   async function diffRepos(threadId: string): Promise<{ hostId: string; repos: DiffRepo[] }> {
     const task = await readTask(threadId);
@@ -131,7 +137,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     const environment = await environmentOf(threadId);
     const linked = (task?.repos ?? []).map((repo) => ({ ...repo, head: null, link: null, missing: null }));
     if (!environment) return { hostId: "", repos: linked };
-    const base = environment.defaultBranch ?? environment.mergeBaseBranch;
+    const base = ownBase(task, environment);
     const own =
       environment.path && base
         ? [{ name: (await host.call("repoRoot", { path: environment.path }, { hostId: environment.hostId })).name, path: environment.path, base, head: null, link: null, missing: null }]
@@ -161,7 +167,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
 
   /**
    * The repos of a task whose branch holds commits ahead of its base: the
-   * thread's own, against bb's default branch, then the linked ones. A repo
+   * thread's own, against its base (ownBase), then the linked ones. A repo
    * that cannot be read counts as ahead, so a failed read never drops its work.
    */
   async function aheadOf(threadId: string, task: Task): Promise<string[]> {
@@ -169,7 +175,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     if (!environment) throw new Error("The thread has no environment");
     if (!environment.path) throw new Error("The thread's environment has no folder");
     const own = await host.call("repoRoot", { path: environment.path }, { hostId: environment.hostId });
-    const repos = [{ name: own.name, path: own.root, base: environment.defaultBranch ?? environment.mergeBaseBranch ?? null }, ...task.repos];
+    const repos = [{ name: own.name, path: own.root, base: ownBase(task, environment) }, ...task.repos];
     const ahead: string[] = [];
     for (const repo of repos) {
       const commits = repo.base
@@ -198,7 +204,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     if (!environment) return [];
     const worktrees = [
       ...(environment.managed && environment.isWorktree && environment.path
-        ? [{ name: null, path: environment.path, base: environment.defaultBranch ?? environment.mergeBaseBranch }]
+        ? [{ name: null, path: environment.path, base: ownBase(task, environment) }]
         : []),
       ...(task?.repos ?? []),
     ];
@@ -220,6 +226,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
 
   /** Link a repo to the task by its main checkout: a worktree, its env files, and the leave to edit there. */
   async function linkRepo(threadId: string, source: string): Promise<string> {
+    if ((await readTask(threadId))?.group) throw new Error(PART_LINKS_NONE);
     const place = await placeOf(threadId);
     const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
     const linked = await host.call(
@@ -343,6 +350,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
         if (rest.length !== 3) return null;
         const repo = repoSchema.safeParse({ name: rest[0], path: rest[1], base: rest[2] });
         if (!repo.success) return { exitCode: 1, stderr: repo.error.message };
+        if ((await readTask(threadId!))?.group) return { exitCode: 1, stderr: PART_LINKS_NONE };
         await updateTask(threadId!, (task) => ({
           ...task,
           repos: [...task.repos.filter((each) => each.path !== repo.data.path), repo.data],

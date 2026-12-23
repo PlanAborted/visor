@@ -11,7 +11,7 @@
 // When the work goes back (a report sent back, an intent that changed, a landed task opened again), no row is added:
 // the stage in hand moves back, and each later stage keeps one line that says what it holds from before. A later ask
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
-import { count, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
+import { count, landsOn, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
 import { textDiffers } from "./merge.js";
 import { heldBy, waitingDecisions } from "./held.js";
@@ -457,7 +457,7 @@ function landRow(on: On): StepRow {
     return { ...base, state: "todo", about: before };
   }
   if (on.at > LAND) {
-    if (task.land?.state === "landed") return { ...base, state: "done", about: sentence(landText(task.land)), rows: [...landingRows(task, now), ...afterRows] };
+    if (task.land?.state === "landed") return { ...base, state: "done", about: sentence(landText(task.land, landsOn(task))), rows: [...landingRows(task, now), ...afterRows] };
     if (allMerged(task)) {
       const pulls = task.opened.map((pull) => ({ pull, row: pullRow(on, pull) }));
       return { ...base, state: "done", about: `Merged: ${task.opened.map(pullName).join(", ")}.`, rows: [...pullStageRows(task, on, pulls, [], pulls.length > 1), ...afterRows] };
@@ -473,7 +473,7 @@ function landRow(on: On): StepRow {
       return { ...base, state: "you", lead: where ? `Stopped at ${lowerFirst(where)}, for you to land again.` : "Stopped, for you to land again.", about: land.detail ? sentence(land.detail) : undefined, cta: "See why it stopped", rows };
     }
     if (land?.state === "blocked") return { ...base, state: "working", live: thread.working, about: "Claude fixes what stopped the landing.", rows };
-    if (land?.state === "landed") return { ...base, ...fromMove(on, ""), about: `Landed on main. ${left()} left after it.`, rows: afterRows };
+    if (land?.state === "landed") return { ...base, ...fromMove(on, ""), about: `Landed on ${landsOn(task)}. ${left()} left after it.`, rows: afterRows };
     // A wait behind another task's landing is that task's move, as the sidebar shows it.
     return { ...base, ...(on.move.group === "waiting" ? { state: "other" as const } : { state: "working" as const, live: true }), rows };
   }

@@ -2,12 +2,13 @@
 // rebases, rechecks and fast-forwards (landTask), and closes a task that landed, merged or changed no repo
 // (closeFinished). The session never merges.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { awakeWithNetwork, HELD_DETAIL, LAND_TRIES, LandStage, runsNoCheck, sleptSince, type HostClient, type LandProgress, type Left, type Land, type LandResult, type Hold, type LandWait, type RpcInput, type Task } from "../../model/index.js";
+import { awakeWithNetwork, HELD_DETAIL, LAND_TRIES, LandStage, landsOn, runsNoCheck, sleptSince, type HostClient, type LandProgress, type Left, type Land, type LandResult, type Hold, type LandWait, type RpcInput, type Task } from "../../model/index.js";
 import { deciderOf, lastLines, short, untilAborted, type Kernel, type Notice } from "../../kernel/index.js";
 import { afterLandingLeft, allMerged, awaitsLanding, hasLanded, isWorking, landingStopped, moveOf, nothingToLand } from "../../read/move.js";
 import type { Accepted, Build } from "../build/index.js";
 import { BACKGROUND_WAIT_MS } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
+import { PART_LINKS_NONE } from "../repos/index.js";
 
 export interface LandingDeps {
   host: HostClient;
@@ -91,7 +92,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   }
 
   /**
-   * Land an accepted task on main: the plugin rebases,
+   * Land an accepted task on main, or a group's part on its group's branch: the plugin rebases,
    * rechecks and fast-forwards, or runs the project's own land command; the
    * session never merges. It starts only once the session rests with no command of its own running: a commit
    * still in flight would leave the worktree dirty. The session's next rest starts it. What stops it goes
@@ -136,15 +137,18 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   /** The repos of a task's landing as the host reads them, the host they live on, and why the landing cannot start, if it cannot. */
   async function landingRepos(threadId: string, task: Task) {
     const { hostId, repos, refusal } = await repoChecks(threadId, task);
+    const { group } = task;
     const landRepos = repos.map((repo) => ({
       name: repo.name,
       worktree: repo.path,
       checkout: repo.checkout,
-      check: runsNoCheck(repo.check) ? null : repo.check,
+      // A part runs neither the whole check nor the land command: its group's last task runs both, on the way to main.
+      check: group || runsNoCheck(repo.check) ? null : repo.check,
       // The landing skips its check only on a commit the report ran the whole check on, never its quick one.
       checked: task.built?.ran.find((each) => each.repo === repo.name && each.exit === 0 && each.command === repo.check)?.commit ?? null,
-      base: task.repos.find((each) => each.name === repo.name)?.base ?? null,
-      land: repo.land,
+      base: group?.branch ?? task.repos.find((each) => each.name === repo.name)?.base ?? null,
+      part: group !== null,
+      land: group ? null : repo.land,
       crunch: repo.crunch,
       timeoutMs: repo.timeoutMs,
       title: repo.landTitle ? task.built?.body.landTitle ?? null : null,
@@ -153,7 +157,8 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     const noTitle = untitled ? `The project of ${untitled.name} lands each branch as one titled commit, and the accepted report gives no landTitle: its session must report again with one, and the user accept that report.` : null;
     // The landing's commands may run their timeouts one after another; past that and a margin, it is stuck.
     const budgetMs = repos.reduce((sum, repo) => sum + repo.timeoutMs, LAND_MARGIN_MS);
-    return { hostId, landRepos, refusal: refusal ?? noTitle, budgetMs };
+    const linked = group && task.repos.length > 0 ? PART_LINKS_NONE : null;
+    return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle, budgetMs };
   }
   type LandingRepos = Awaited<ReturnType<typeof landingRepos>>;
 
@@ -336,15 +341,16 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       ...current,
       land: { state: blocked ? "blocked" : "stopped", tries, detail, commits: [], ranBy: current.land?.ranBy ?? null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
     }));
+    const onto = landsOn(await requireTask(threadId));
     if (!blocked) {
       // A stop is a move on the user: under Automatic the chief can run it again first.
       await moved(threadId).catch((cause) => bb.log.warn(`stopped landing not passed on for ${threadId}: ${String(cause)}`));
     } else {
       await notice(threadId, {
-        title: "The plugin could not land this task on main",
+        title: `The plugin could not land this task on ${onto}`,
         lines: [`${cause}.`, ...(logLine ? [`${logLine} (read it for an error the last lines do not show).`] : [])],
         ...(seen ? { data: { intro: "What the command printed last:", lines: [seen] } } : {}),
-        next: "Fix it in your worktree and commit. For a conflict, rebase on main yourself, resolve it, and finish the rebase. Do not run the check and do not touch main: the plugin rechecks and lands again once you end your turn with no command of yours still running.",
+        next: `Fix it in your worktree and commit. For a conflict, rebase on ${onto} yourself, resolve it, and finish the rebase. Do not run the check and do not touch ${onto}: the plugin rechecks and lands again once you end your turn with no command of yours still running.`,
       });
     }
   }

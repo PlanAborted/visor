@@ -804,3 +804,48 @@ test("a land command stopped after its fast-forward reads landed", async (t) => 
   const ended = await wait(HANG_MS);
   assert.equal(ended.state, "landed", JSON.stringify(ended));
 });
+
+test("a part lands on its group's branch alone, whatever the main checkout holds, and beside a landing on main", async (t) => {
+  const { checkout, worktree } = repoOn(t, "main");
+  git(checkout, "branch", "swarm/prices");
+  const main = git(checkout, "rev-parse", "main");
+  // The group's branch holds another part's commit, so this one is rebased on it.
+  const other = join(dirname(checkout), "other");
+  git(checkout, "worktree", "add", "-q", "-b", "other", other);
+  commit(other, "OTHER.md", "another part\n");
+  git(other, "fetch", "-q", ".", "HEAD:refs/heads/swarm/prices");
+  const before = git(checkout, "rev-parse", "swarm/prices");
+  commit(worktree, "NOTES.md", "a note\n");
+  // The user's checkout is on a branch of their own, with a change not committed.
+  git(checkout, "checkout", "-q", "-b", "mine");
+  writeFileSync(join(checkout, "README.md"), "mine\n");
+  // A landing on main of the same repo holds the repo's turn, until the gate opens.
+  const gate = join(dirname(checkout), "gate");
+  writeFileSync(gate, "");
+  t.after(() => rmSync(gate, { force: true }));
+  const holding = await start([{ name: "repo", worktree: other, checkout, check: null, checked: null, base: "main", land: whileGate(gate), timeoutMs: HANG_MS }]);
+
+  const part = { name: "repo", worktree, checkout, check: null, checked: null, base: "swarm/prices", part: true };
+  const result = await land([part]);
+  assert.equal(result.state, "landed", result.why);
+  assert.equal((await holding.wait(0)).state, "running", "the part did not wait for main's landing");
+  rmSync(gate);
+  await holding.wait(HANG_MS);
+  const head = git(worktree, "rev-parse", "HEAD");
+  assert.equal(git(checkout, "rev-parse", "swarm/prices"), head);
+  assert.deepEqual(result.commits, [{ repo: "repo", commit: head, base: before }]);
+  assert.equal(git(checkout, "log", "--format=%s", "-2", "swarm/prices"), "edit NOTES.md\nedit OTHER.md");
+  assert.equal(git(checkout, "rev-parse", "main"), main, "main stays where it was");
+  assert.equal(readFileSync(join(checkout, "README.md"), "utf8"), "mine\n");
+});
+
+test("a part stops on the user when a worktree has its group's branch checked out", async (t) => {
+  const { checkout, worktree } = repoOn(t, "main");
+  git(checkout, "worktree", "add", "-q", "-b", "swarm/prices", join(dirname(checkout), "group"));
+  const before = git(checkout, "rev-parse", "swarm/prices");
+  commit(worktree, "NOTES.md", "a note\n");
+  const result = await land([{ name: "repo", worktree, checkout, check: null, checked: null, base: "swarm/prices", part: true }]);
+  assert.equal(result.state, "stopped");
+  assert.match(result.why ?? "", /git refused to move swarm\/prices forward/);
+  assert.equal(git(checkout, "rev-parse", "swarm/prices"), before);
+});

@@ -1,17 +1,15 @@
 // Where a task's landing stands, stage by stage: the stage it is in now and since when, for the sidebar row,
 // and each stage of its try with done, now, skipped or to come and its time, for the task's list.
-import { HELD_DETAIL, LAND_TRIES, LandMark, LandStage, shortCommit, type Land, type LandEntry, type Pull, type Task } from "../model/index.js";
+import { HELD_DETAIL, LAND_TRIES, LandMark, LandStage, landsOn, shortCommit, type Land, type LandEntry, type Pull, type Task } from "../model/index.js";
 import { commentsOnYou, livePulls } from "./asks.js";
 import { allMerged, awaitsLanding, LANDS_AFTER, LANDS_AFTER_WHO_MAX, lowerFirst, timedAtEnd, whoOf, type MoveLine } from "./move.js";
 
-/** Each stage as the Evaluate tab lists it. A stage this plugin does not know shows as its own name. */
+/** Each stage as the Evaluate tab lists it, but the two that name the branch it lands on (stageLabel). A stage this plugin does not know shows as its own name. */
 const LABEL: Record<string, string> = {
   [LandStage.rest]: "Wait for Claude to rest",
   [LandStage.turn]: "Wait for the repo's turn",
-  [LandStage.rebase]: "Rebase on main",
   [LandStage.check]: "Run the whole check",
   [LandStage.land]: "Run the land command",
-  [LandStage.fastForward]: "Fast-forward main",
 };
 /** Each stage in the few words the sidebar row has after "Landing: ". */
 const SHORT: Record<string, string> = {
@@ -25,8 +23,12 @@ const SHORT: Record<string, string> = {
 /** A stage its land command named, by the name it printed. */
 const named = (stage: string) => (stage.startsWith(LandMark.prefix) ? stage.slice(LandMark.prefix.length) : null);
 /** A stage as the Evaluate tab lists it: a wait for the repo's turn names the task ahead, when one is. */
-export const stageLabel = (stage: string, ahead: string | null = null) =>
-  stage === LandStage.turn && ahead ? `Wait for the repo's turn, behind ${ahead}` : (LABEL[stage] ?? named(stage) ?? stage);
+function stageLabel(stage: string, ahead: string | null, onto: string): string {
+  if (stage === LandStage.turn && ahead) return `Wait for the repo's turn, behind ${ahead}`;
+  if (stage === LandStage.rebase) return `Rebase on ${onto}`;
+  if (stage === LandStage.fastForward) return `Fast-forward ${onto}`;
+  return LABEL[stage] ?? named(stage) ?? stage;
+}
 /** A stage in the row's few words. */
 const shortOf = (stage: string) => SHORT[stage] ?? named(stage) ?? stage;
 /**
@@ -46,7 +48,7 @@ export function stoppedLine(task: Landing): MoveLine {
 /** The stages the plugin's own landing plans before its host's job answered: every stage of a repo it lands itself. */
 const PLANNED = [LandStage.turn, LandStage.rebase, LandStage.check, LandStage.fastForward];
 
-type Landing = Pick<Task, "built" | "landing" | "land" | "reopened" | "opened" | "landTrail">;
+type Landing = Pick<Task, "group" | "built" | "landing" | "land" | "reopened" | "opened" | "landTrail">;
 
 /** The entries of the task's current landing: from its last wait for the session to rest on. */
 function tryOf(task: Landing): LandEntry[] {
@@ -98,8 +100,8 @@ export interface StageRow {
  * What the Evaluate tab says of a landing that landed or stopped: what landed, or why it stopped, with what its command
  * printed last. A hold's stop is on purpose, and costs no try.
  */
-export function landText(land: Land): string {
-  if (land.state === "landed") return `Landed on main: ${land.commits.map((each) => `${each.repo} ${shortCommit(each.commit)}`).join(", ")}`;
+export function landText(land: Land, onto = "main"): string {
+  if (land.state === "landed") return `Landed on ${onto}: ${land.commits.map((each) => `${each.repo} ${shortCommit(each.commit)}`).join(", ")}`;
   const held = `${HELD_DETAIL}: `;
   if (land.detail?.startsWith(held)) return `Stopped on purpose: ${land.detail.slice(held.length)}. It lands again once the hold ends.`;
   if (land.state === "blocked") return `Claude fixes what stopped the landing (try ${land.tries} of ${LAND_TRIES}): ${land.detail ?? ""}`;
@@ -126,7 +128,7 @@ export function landNowOf(task: Landing): LandNow | null {
   if (task.reopened) return null;
   const land = task.land;
   const said = { since: null, command: null, lines: [], text: null };
-  if (land?.state === "landed") return { ...said, kind: "landed", title: "Now: landed on main", text: landText(land) };
+  if (land?.state === "landed") return { ...said, kind: "landed", title: `Now: landed on ${landsOn(task)}`, text: landText(land, landsOn(task)) };
   const held = `${HELD_DETAIL}: `;
   if (land?.detail?.startsWith(held)) return { ...said, kind: "held", title: "Now: stopped on purpose", text: `${land.detail.slice(held.length)}. It lands again once the hold ends.` };
   if (land?.state === "stopped") return { ...said, kind: "stopped", title: `Now: it stopped after ${land.tries} ${land.tries === 1 ? "try" : "tries"}`, text: land.detail };
@@ -134,7 +136,7 @@ export function landNowOf(task: Landing): LandNow | null {
   const now = landingNow(task);
   if (!now) return null;
   // A stage a land command named keeps its own words: "CI" stays "CI".
-  const title = `Now: ${named(now.stage) ?? lowerFirst(stageLabel(now.stage, land?.ahead?.title ?? null))}`;
+  const title = `Now: ${named(now.stage) ?? lowerFirst(stageLabel(now.stage, land?.ahead?.title ?? null, landsOn(task)))}`;
   if (now.stage === LandStage.rest) return { ...said, kind: "wait", title, since: now.at };
   return { ...said, kind: "stage", title, since: now.at, command: now.command ?? null, lines: land?.lines ?? [] };
 }
@@ -161,7 +163,7 @@ export function landingStages(task: Landing): StageRow[] {
   const reached = (stage: string) => entries.some((entry) => entry.stage === stage);
   return listed.map((stage, index) => {
     const spans = entries.flatMap((entry, at) => (entry.stage === stage ? [{ start: entry.at, end: entries[at + 1]?.at ?? lastEnd }] : []));
-    const label = stageLabel(stage, land?.ahead?.title ?? null);
+    const label = stageLabel(stage, land?.ahead?.title ?? null, landsOn(task));
     const ran = entries.filter((entry) => entry.stage === stage);
     const results = ran.flatMap((entry) => (entry.result ? [entry.result] : []));
     const row = {

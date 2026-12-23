@@ -16,6 +16,7 @@ export * from "./drafts.js";
 export * from "./repos.js";
 export * from "./tickets.js";
 export * from "./records.js";
+export * from "./split.js";
 export * from "./task.js";
 export * from "./chief.js";
 export * from "./reviews.js";

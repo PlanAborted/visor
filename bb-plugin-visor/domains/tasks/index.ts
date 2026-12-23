@@ -231,6 +231,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
           grounding: task.grounding,
           interview: task.interview && { ...task.interview, frontier: frontierOf(task.interview).map((branch) => branch.id), next: nextOf(task.interview) },
           tier: task.tier,
+          group: task.group,
           steps: task.steps.map((step, index) => ({ number: index + 1, ...step })),
           waits: task.waits.map((wait, index) => ({ number: index + 1, ...wait })),
           reads: task.reads,

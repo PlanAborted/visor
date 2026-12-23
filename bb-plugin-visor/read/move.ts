@@ -3,7 +3,7 @@
 // steps, the decisions and the pull requests say where the task stands. What
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
-import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
+import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
@@ -605,7 +605,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     if (afterLandingLeft(task).length === 0) {
       if (thread.working) return move("working", claudeDoes(task, stageInHand(task, false)), "built");
       // A landed task closes by itself once its session rests: one that stays open holds work in a worktree.
-      return move("resting", "Landed on main", "built");
+      return move("resting", `Landed on ${landsOn(task)}`, "built");
     }
   }
 
@@ -896,7 +896,7 @@ export function draftMessage(ahead: readonly string[] | null): string {
 
 /** What a closed task ended on: its landing on main, its pull requests all merged, no repo changed, or a close with none of these. */
 function finalMoveOf(task: Task | null | undefined): string {
-  if (task?.land?.state === "landed") return "Landed on main";
+  if (task?.land?.state === "landed") return `Landed on ${landsOn(task)}`;
   if (task && allMerged(task)) return "Merged";
   if (task && nothingToLand(task)) return NO_REPO_CHANGED;
   if (task?.finished) return task.finished.report;

@@ -1,7 +1,7 @@
 // Picks test files by their import graph and runs them. `all`: every test, except in a Claude Code
 // session (CLAUDECODE set), where it runs `changed`: the whole suite runs at the landing. `fast`: the tests whose imports reach no
 // server.ts, no host.ts and no child process, the inner loop. `changed [base]`: the tests whose
-// imports reach a file changed since the merge base with `base` (main by default), committed or
+// imports reach a file changed since the merge base with `base` (BB_CHECK_BASE, else main), committed or
 // not; a change to the test support, the package or a config selects them all. The first test that fails ends the
 // run: Node's test runner has no bail flag, so its run() is aborted, which stops every file still running.
 import { execFileSync } from "node:child_process";
@@ -17,7 +17,7 @@ const EVERYTHING = /^(test\/support\/|package(-lock)?\.json$|tsconfig.*\.json$|\
 /** Tests that read files from disk rather than import them: each depends on what it reads (WORKFLOW.md cites files anywhere). */
 const READS = { "test/boundary.test.ts": /\.tsx?$/, "test/icons.test.ts": /\.tsx?$/, "test/design-system.test.ts": /^lint\//, "test/context.test.ts": /^(skills\/|\.\.\/settings\/)/, "test/registrations.test.ts": /^\.\.\/\.\.\/home\/\.claude\/hooks\/gate-real-systems\.sh$/, "test/workflow.test.ts": /./, "test/visual.test.ts": /^visual\//, "test/step-list.test.ts": /^\.\.\/ui-gallery\/seed\//, "test/slack.test.ts": /^\.\.\/ui-gallery\/seed\//, "test/stage-words.test.ts": /^\.\.\/ui-gallery\/seed\// };
 
-const [asked, base = "main"] = process.argv.slice(2);
+const [asked, base = process.env.BB_CHECK_BASE || "main"] = process.argv.slice(2);
 if (asked !== "all" && asked !== "fast" && asked !== "changed") {
   console.error("usage: select.mjs all | fast | changed [base]");
   process.exit(2);

@@ -6,6 +6,8 @@
 # every time, outside --quick. The visor plugin's check (type check, lint, tests) takes about 20 seconds
 # and needs its node_modules, so it runs only when the change touches bb-plugin-visor:
 # the commits since main, plus what is not committed yet. When main cannot be read, it runs.
+# BB_CHECK_BASE names another branch to count the change from: the plugin sets it for a group's part, whose branch
+# already holds the other parts' work (WORKFLOW.md).
 # A change of the plugin's app/ or components/ also needs a gallery run that passed on that UI (bin/ui-gallery
 # writes the stamp, and --stamped reads it): the gallery takes minutes, so check runs none itself.
 # A quick change (the visor plugin's quick tier) runs --quick: each suite only when the change reaches
@@ -29,6 +31,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
+base_branch=${BB_CHECK_BASE:-main}
 ALL=false
 QUICK=false
 case "${1:-}" in
@@ -74,7 +77,7 @@ reaches() {
 
 changed() {
     local base
-    base=$(git merge-base HEAD main 2> /dev/null) || return 0
+    base=$(git merge-base HEAD "$base_branch" 2> /dev/null) || return 0
     ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]
 }
 
@@ -115,7 +118,7 @@ if touches bb-plugin-visor; then
     run "visor plugin" bash -c 'bin/npm-ready bb-plugin-visor && cd bb-plugin-visor &&
         bun check && npm run lint && npm run "$1"' _ "$tests"
 else
-    echo "  - visor plugin: untouched since main, so not checked"
+    echo "  - visor plugin: untouched since $base_branch, so not checked"
 fi
 # A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
 if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
