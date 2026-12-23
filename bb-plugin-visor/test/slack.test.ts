@@ -1332,7 +1332,9 @@ test("a first DM is withdrawn once the user writes to that colleague, in Slack o
   assert.equal(status(), "waiting", "another DM, and a post older than the last one it was drafted after");
   link.send(ownPost("e4", { ts: "6.0" }));
   await until("the draft is withdrawn", () => status() === "withdrawn");
-  await proposeIn(fake, "thr_a", FIRST_DM);
+  assert.match(await proposeIn(fake, "thr_a", FIRST_DM), /The user already wrote there themselves/);
+  await proposeIn(fake, "thr_a", { ...FIRST_DM, adds: "That the key works." });
+  assert.equal((tasks.thr_a as Task).outgoing?.adds, "That the key works.");
   assert.equal(status(), "waiting");
   await handlers.slack_write({ thread: null, channel: null, person: "U0SAM", text: "The key is ready, I sent it." });
   assert.equal(status(), "withdrawn");
@@ -1352,6 +1354,28 @@ test("the user's reply in one DM thread leaves a plain draft that answers anothe
   link.send(ownPost("e1", { ts: "5.0", thread_ts: "2.0" }));
   await until("the reply marks its thread", () => (tasks.thr_a as Task).slack[0]!.last?.ts === "5.0");
   assert.equal((tasks.thr_a as Task).outgoing?.status, "waiting");
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: null }), /The message v2 is in/, "4.0 is still open");
+});
+
+test("a post routed to a task after another task's draft went out in the same DM is still open to an answer", async (t) => {
+  const asked = post("U_PO", "is it done?", "4.0");
+  const other = { slack: [{ ...DM_REACHED().slack![0]! }] };
+  const { harness: fake, link, inbox, handlers, routeToTask } = await linkedWith(t, { tasks: { thr_a: {}, thr_b: other }, threads: { "D1:4.0": [asked] }, history: { D1: [asked, post(ME, "The release is out.", "99.0")] } });
+  link.send(envelope("e1", { channel: "D1", channel_type: "im", ts: "4.0", text: "is it done?" }));
+  await until("the post reaches the chief", () => inbox.length === 1);
+  await proposeIn(fake, "thr_b", { channel: "D1", thread: null, text: "The release is out." });
+  await handlers.outgoing_decide({ threadId: "thr_b", version: 1, decision: "approve", text: "The release is out.", note: null });
+  await routeToTask("D1:4.0", "thr_a");
+  assert.match(await proposeIn(fake, "thr_a"), /The message v1 is in/);
+});
+
+test("a colleague's reply read before Slack holds it in the thread stands last, so it can be answered", async (t) => {
+  const threads = { "D1:4.0": [post("U_PO", "is it done?", "4.0"), post(ME, "yes", "6.0")] };
+  const { harness: fake, link, notices, tasks } = await linkedWith(t, { ...FOLLOWS, threads });
+  link.send(envelope("e1", { channel: "D1", channel_type: "im", ts: "8.0", thread_ts: "4.0", text: "and the docs?" }));
+  await until("the reply reaches the task", () => notices.length === 1);
+  assert.equal((tasks.thr_a as Task).slack[0]!.last?.ts, "8.0");
+  assert.match(await proposeIn(fake, "thr_a"), /The message v1 is in/);
 });
 
 test("the user's words to the chief end a drop, and the version they then send back is written again with no new quote", async (t) => {

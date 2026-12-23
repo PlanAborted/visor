@@ -33,7 +33,8 @@ const laterNote = (a: SlackNote, b: SlackNote) => (Number(b.last?.ts ?? 0) > Num
 
 /**
  * The note whose last post a message would answer, or null when it answers none: its thread's; for a message outside a
- * thread in a DM or a group DM, or for a new DM to a person, the one of that conversation with the newest last post.
+ * thread in a DM or a group DM, or for a new DM to a person, the one of that conversation with the newest last post of
+ * a colleague's, or, when the user answered them all, with the newest.
  * A new message in a channel answers no post.
  */
 export function noteAnswered(task: Pick<Task, "slack">, message: Pick<Outgoing, "channel" | "thread" | "person">): SlackNote | null {
@@ -44,7 +45,9 @@ export function noteAnswered(task: Pick<Task, "slack">, message: Pick<Outgoing, 
     return thread ? rootOf(note) === thread : DIRECT_KINDS.has(note.kind);
   };
   const notes = task.slack.filter(answers);
-  return notes.length > 0 ? notes.reduce(laterNote) : null;
+  const open = notes.filter((note) => note.last && !note.last.mine);
+  const among = open.length > 0 ? open : notes;
+  return among.length > 0 ? among.reduce(laterNote) : null;
 }
 
 /** The notes once a draft that answered one of them is dropped, or, with at null, once the user asks for one again: that note, and each other of its conversation whose last post is the same one. */

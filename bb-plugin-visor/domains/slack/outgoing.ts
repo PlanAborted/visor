@@ -30,10 +30,10 @@ export interface OutgoingDeps {
   outward: Kernel["outward"];
   /** The chief's thread, whose words from the user count as asking for a dropped message again. */
   chiefId(): string | null;
-  /** Follow the conversation a message went to. */
-  follow(threadId: string, message: { channel: string; kind: string; root: string; last: SlackLast; members: SlackMembers }): Promise<void>;
-  /** The ts of the last post bb received of the DM with a colleague, by their Slack id, or null when it received none. */
-  lastWith(person: string): Promise<string | null>;
+  /** Follow the conversation a message went to; drafted says it is a session's draft that started its thread. */
+  follow(threadId: string, message: { channel: string; kind: string; root: string; last: SlackLast; members: SlackMembers; drafted: boolean }): Promise<void>;
+  /** The last post bb received of the DM with a colleague, by their Slack id, or null when it received none. */
+  lastWith(person: string): Promise<SlackLast | null>;
   /** The user wrote a post from a task's page: each open task's note it answers shows it last, so another task's draft it answers is withdrawn. */
   wroteInTask(post: OwnPost): Promise<void>;
   /** Know a message as the plugin's own post while it goes out: its own event, coming back, is the user's, already told. */
@@ -118,7 +118,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
 
 
   /** Why no message is drafted for the post it would answer, or null: the user dropped one for it, or answered it. */
-  async function answeredRefusal(threadId: string, note: SlackNote | null, draft: Draft): Promise<string | null> {
+  async function answeredRefusal(threadId: string, note: SlackNote | null, last: SlackLast | null, draft: Draft): Promise<string | null> {
     if (note?.dropped) {
       const chief = deps.chiefId();
       const threads = chief && chief !== threadId ? [threadId, chief] : [threadId];
@@ -126,8 +126,8 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       if (draft.quote === null || !quoted(words, draft.quote, true))
         return "The user dropped a message for this post: nothing is sent, and no other is drafted for it. Go on with the task. A colleague's new post there frees it, and so do the user's own words, typed after the drop, that ask for a message again: give them in quote, exactly as they wrote them.";
     }
-    if (note?.last?.mine && draft.adds === null)
-      return `The user already wrote there themselves, at ${slackTime(note.last.ts)}, and no one posted since: no message is needed. Go on with the task. Only a message that adds something to what they wrote is drafted: say what it adds in adds, one line the user reads on its card.`;
+    if (last?.mine && draft.adds === null)
+      return `The user already wrote there themselves, at ${slackTime(last.ts)}, and no one posted since: no message is needed. Go on with the task. Only a message that adds something to what they wrote is drafted: say what it adds in adds, one line the user reads on its card.`;
     return null;
   }
 
@@ -151,11 +151,15 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         return refuse(cause instanceof Error ? cause.message : String(cause));
       }
       const note = noteAnswered(task, message);
-      const answered = await answeredRefusal(threadId, note, draft);
+      const withPerson = !note && message.person ? await deps.lastWith(message.person) : null;
+      // A first DM answers no post, but one taken back over the user's own post is not drafted again for it.
+      const takenBack = task.outgoing?.status === "withdrawn" && task.outgoing.body.person === message.person;
+      const last = note ? note.last : takenBack ? withPerson : null;
+      const answered = await answeredRefusal(threadId, note, last, draft);
       if (answered) return refuse(answered);
       // seen comes from the task as checked: a post of the user's kept since then withdraws the draft on this write.
-      const seen = note ? (note.last?.ts ?? null) : message.person ? await deps.lastWith(message.person) : null;
-      const adds = note?.last?.mine ? draft.adds : null;
+      const seen = (note ? note.last : withPerson)?.ts ?? null;
+      const adds = last?.mine ? draft.adds : null;
       const version = await deps.propose(threadId, "outgoing", (current, next) => ({
         ...current,
         // The user's words that ask for a message again end the drop, so a version they send back can be written again.
@@ -184,14 +188,14 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
   }
 
   /** Follow the conversation a posted message went to, and keep it on its thread's note. */
-  async function kept(threadId: string, task: Task, message: Outgoing, { ts, channel }: { ts: string; channel: string }, colleague: SlackMembers): Promise<Task> {
+  async function kept(threadId: string, task: Task, message: Outgoing, { ts, channel }: { ts: string; channel: string }, colleague: SlackMembers, drafted: boolean): Promise<Task> {
     const root = message.thread ?? ts;
     const key = threadKey(channel, root);
     const known = task.slack.find((note) => note.thread.startsWith(`${channel}:`));
     const kind = message.person ? DM_KIND : (known?.kind ?? "channel");
     const last: SlackLast = { author: YOU, text: lastLine(message.text), mine: true, ts };
     // A new DM keeps its colleague, so its conversation shows who it is with before they answer.
-    await deps.follow(threadId, { channel, kind, root, last, members: colleague });
+    await deps.follow(threadId, { channel, kind, root, last, members: colleague, drafted: drafted && message.thread === null });
     const line = `[${slackTime(ts)}] ${YOU}: ${JSON.stringify(message.text)}`;
     return deps.updateTask(threadId, (latest) => {
       const held = latest.slack.find((note) => note.thread === key);
@@ -289,7 +293,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         );
         throw cause;
       }
-      const written = await kept(threadId, task, message, sent, colleague);
+      const written = await kept(threadId, task, message, sent, colleague, true);
       await record("Sent");
       const edited = message.text !== drafted.body.text;
       await deps.tell(threadId, [`I sent the message to ${message.to}${edited ? ", as I edited it" : ""}:`, message.text, REPLIES_BACK]);
@@ -304,7 +308,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       // The colleague is named before the post: a failed read sends nothing, never a message the task does not follow.
       const colleague = await colleagueOf(message);
       const sent = await post(threadId, message);
-      const written = await kept(threadId, task, message, sent, colleague);
+      const written = await kept(threadId, task, message, sent, colleague, false);
       const root = message.thread ?? sent.ts;
       const { kind } = written.slack.find((note) => note.thread === threadKey(sent.channel, root))!;
       await deps.wroteInTask({ channel: sent.channel, kind, root, ts: sent.ts });
