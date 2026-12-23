@@ -143,8 +143,8 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
       if (mechanic) return refuse(mechanic);
       const missing = await missingContext(threadId);
       if (missing) return refuse(missing);
-      // What the user reads to approve: the intent and each decision of theirs, never the code-level parts.
-      const shown = [plan.intent, ...plan.decisions.flatMap((decision) => [decision.plain, decision.question, ...decision.options.flatMap((option) => [option.label, option.effect])])];
+      // What the user reads to approve: the intent, what the plan is for and each decision of theirs, never the code-level parts.
+      const shown = [plan.intent, ...(plan.purpose ? [plan.purpose] : []), ...plan.decisions.flatMap((decision) => [decision.plain, decision.question, ...decision.options.flatMap((option) => [option.label, option.effect])])];
       const words = await wordsRefusalFor(threadId, { texts: shown });
       if (words) return refuse(words);
       const held = await readTask(threadId);

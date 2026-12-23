@@ -155,7 +155,9 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    step names every file of the task's repos that holds the old name, or the plan keeps the
    file with why (`read/plan.ts#sweepRefusal`). Each change the work makes to what a real system
    holds (a budget, a transfer, a ticket, a deploy) is in the plan's `realSystems`, with the step that proposes
-   it on a Go card or why no step does (`read/plan.ts#realSystemsRefusal`), and the plan's Risk shows each.
+   it on a Go card or why no step does (`read/plan.ts#realSystemsRefusal`), and the plan shows each under
+   What it touches. A plan that a revert does not undo marks each step it cannot undo, which you read before you approve
+   (`read/plan.ts#oneWayRefusal`).
    One with no step joins the Built report's not-done list (`read/plan.ts#realLeftOf`). A step of yours needs you in person and says why: a
    sign-in the browser lacks, a payment, a signature, a judgement only you give, an outside person,
    or your hands on a device. A command step, even on a real system, is the session's, with each

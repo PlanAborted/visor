@@ -30,6 +30,7 @@ function PlanStep({ number, step, repo, roots }: { number: number; step: PlanArt
       {step.title}
       {step.owner === "you" ? <span className={cn(space.ml[2], type.label, tone.you)}>You</span> : null}
       {step.afterLanding ? <span className={cn(space.ml[2], type.label, ink[2])}>After it lands</span> : null}
+      {step.oneWay ? <span className={cn(space.ml[2], type.label, tone.warn)}>Cannot be undone</span> : null}
       {step.files.length > 0 ? <span className={space.ml[2]}><Chip>{count(step.files.length, "file")}</Chip></span> : null}
       </span>
     </span>
@@ -225,12 +226,13 @@ function PlanPane({ threadId, task, artifact, stage }: {
                   : { label: "You approved it", tone: "success" }
               : { tone: "muted" }
         }
+        // Only an approval takes a choice: a plan sent back keeps the first option for each one nobody made.
         // A withdrawn plan's decisions ask nothing: the session writes them again in the new plan when they still apply.
         asks={[...stage.asks, ...(artifact.status === "withdrawn" ? [] : artifact.body.decisions).map((decision, index) => ({
           key: `decision-${index}`,
           question: decision.question,
           plain: decision.plain,
-          children: <Choice label={decision.question} options={decision.options} recommended={0} choice={artifact.choices[index] ?? 0} locked onChoose={() => {}} />,
+          children: <Choice label={decision.question} options={decision.options} recommended={0} choice={artifact.status === "approved" ? (artifact.choices[index] ?? 0) : null} locked onChoose={() => {}} />,
         }))]}
         final={stage.final}
         shown={sectionsOf(PLAN_SECTIONS, artifact)}

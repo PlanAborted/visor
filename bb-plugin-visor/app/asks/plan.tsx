@@ -9,7 +9,7 @@ import type { rpcContract } from "../../server";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { drawsAny } from "../../read/mermaid";
 import { buildSteps } from "../../read/move";
-import { asksAgain, choicesLeft, oneWaySteps, planFollows, planLabel, planQuestion, planUndo } from "../../read/presses";
+import { asksAgain, choicesLeft, isYours, oneWaySteps, planFollows, planLabel, planQuestion, planUndo } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
 import { RepoChip, spansRepos } from "../glyphs";
@@ -86,7 +86,7 @@ function Touches({ plan, heavy }: { plan: Plan; heavy: string | null }) {
             key={index}
             mark={real.step === null ? WARNING : PLAIN}
             claim={`${real.system}: ${real.change}`}
-            proof={real.step === null ? `Not made: ${real.why}` : `Step ${real.step} asks you before it runs.`}
+            proof={real.step === null ? `Not made: ${real.why}` : isYours(plan, real.step) ? `Step ${real.step} is yours.` : `Step ${real.step} asks you before it runs.`}
           />
         ))}
         {plan.risk.reversible ? <ClaimRow mark={PLAIN} claim="It can be undone" proof={plan.risk.undo} /> : null}

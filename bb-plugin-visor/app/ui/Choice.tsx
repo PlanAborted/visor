@@ -83,7 +83,8 @@ export function Choice({
   options: readonly { label: string; effect?: string; below?: ReactNode }[];
   recommended?: number | null;
   recommendedLabel?: string;
-  choice: number;
+  /** The option picked; null when none is. */
+  choice: number | null;
   locked: boolean;
   onChoose: (index: number) => void;
 }) {
