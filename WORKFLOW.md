@@ -389,8 +389,8 @@ task whose session started it wherever its folder is, else by the task whose fol
 named by the title of the thread that started it, or by what it is, such as a gallery draw outside any task
 (`domains/ranks/index.ts#OUTSIDE_NAME`). A task whose run waits for a slot reads `Slot held by <holder>` on its row, with
 the wait's clock, in place of Claude at work (`read/move.ts#SLOT_WAIT`, `domains/ranks/index.ts#readWaits`). A slot
-with a waiter past 5 minutes, or two waiters, wakes the chief once with its holder and each waiter's minutes; a run
-waiting behind its own task's run counts for neither (`domains/ranks/index.ts#tellChief`, `read/slots.ts#SLOT_WAIT_LONG_MS`).
+with a waiter past 5 minutes wakes the chief once with its holder and each waiter's minutes, and not again until its
+queue is empty; a run waiting behind its own task's run does not count (`domains/ranks/index.ts#tellChief`, `read/slots.ts#SLOT_WAIT_LONG_MS`).
 
 A project can hold a goal for its current phase: its purpose, its measure and its end sign in your words, with the
 date you set them, and what limits it today with the open task that owns that limit (`model/goals.ts#goalSchema`).

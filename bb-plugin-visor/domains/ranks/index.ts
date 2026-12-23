@@ -275,18 +275,19 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   let lastLines: SlotLine[] | null = null;
   /** The slots as last read, or read now before the first read: a read of every machine's slots takes seconds. */
   const lastSlots = async (): Promise<SlotLine[]> => lastLines ?? slots();
-  /** The waiters the chief heard of, by slot, pid and since: each reaches it once. */
-  let told = new Set<string>();
+  /** The slots whose queue the chief heard of: a queue reaches it once, until no counted run waits for the slot. */
+  const told = new Set<SlotLine["slot"]>();
   /** A run's name for the chief: its task, or the readable name of a run no task holds. */
   const nameOf = (line: SlotLine) => (line.task ? code(line.task) : line.name);
   /**
-   * Tell the chief of each slot whose queue holds other tasks up (read/slots.ts, slotQueues), with a waiter it has not
-   * heard of. The notice holds the slot's holder and each counted waiter's minutes.
+   * Tell the chief once of each slot whose queue holds other tasks up (read/slots.ts, slotQueues). The notice holds
+   * the slot's holder and each counted waiter's minutes. A run that joins a queue the chief heard of wakes it no more.
    */
   async function tellChief(lines: readonly SlotLine[]): Promise<void> {
-    const keyOf = (line: SlotLine) => `${line.slot}:${line.pid}:${line.since}`;
-    for (const { slot, holder, waiting, atRisk } of slotQueues(lines, Date.now())) {
-      if (!waiting.some((line) => !told.has(keyOf(line))) || !atRisk) continue;
+    const queues = slotQueues(lines, Date.now());
+    for (const slot of told) if (!queues.some((queue) => queue.slot === slot && queue.waiting.length > 0)) told.delete(slot);
+    for (const { slot, holder, waiting, atRisk } of queues) {
+      if (!atRisk || told.has(slot)) continue;
       await deps.notifyChief(waiting.find((line) => line.task)?.task ?? null, {
         title: `${waiting.length} ${waiting.length === 1 ? "run waits" : "runs wait"} for the ${slot} slot, the longest ${Math.max(...waiting.map((line) => minutesSince(line.since)))} min`,
         lines: [
@@ -295,10 +296,8 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
         ],
         next: "Read the slots with visor_chief_tasks, as your instructions on a slot queue say.",
       });
-      for (const line of waiting) told.add(keyOf(line));
+      told.add(slot);
     }
-    const live = new Set(lines.map(keyOf));
-    told = new Set([...told].filter((key) => live.has(key)));
   }
 
   /** The holders already asked to yield, by slot, pid and since: each is asked once. */

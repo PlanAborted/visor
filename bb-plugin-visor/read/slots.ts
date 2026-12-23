@@ -11,8 +11,6 @@ const MS_PER_MINUTE = 60_000;
  */
 const SLOT_WAIT_LONG_MINUTES = 5;
 export const SLOT_WAIT_LONG_MS = SLOT_WAIT_LONG_MINUTES * MS_PER_MINUTE;
-/** Two runs that wait for one slot: a queue the chief hears of, whatever their minutes. */
-export const SLOT_QUEUE_LONG = 2;
 
 /** A run on a slot, named by the task whose folder it runs in, or by none. */
 export type SlotQueueLine = Pick<SlotRun, "slot" | "state" | "since"> & { task: string | null };
@@ -22,7 +20,7 @@ export interface SlotQueue<Line extends SlotQueueLine> {
   slot: SlotRun["slot"];
   holder: Line | undefined;
   waiting: Line[];
-  /** A waiter past SLOT_WAIT_LONG_MS, or SLOT_QUEUE_LONG waiters or more: the queue holds other tasks up. */
+  /** A waiter past SLOT_WAIT_LONG_MS: the queue holds other tasks up. Shorter waits are runs that take turns, however many. */
   atRisk: boolean;
 }
 
@@ -37,7 +35,6 @@ export function slotQueues<Line extends SlotQueueLine>(lines: readonly Line[], n
     const queued = lines.filter((line) => line.slot === slot && line.state === "waits");
     const slotTask = (holder ?? queued[0])?.task ?? null;
     const waiting = queued.filter((line) => line.task === null || line.task !== slotTask);
-    const long = waiting.some((line) => now - line.since * MS_PER_SECOND >= SLOT_WAIT_LONG_MS);
-    return { slot, holder, waiting, atRisk: long || waiting.length >= SLOT_QUEUE_LONG };
+    return { slot, holder, waiting, atRisk: waiting.some((line) => now - line.since * MS_PER_SECOND >= SLOT_WAIT_LONG_MS) };
   });
 }
