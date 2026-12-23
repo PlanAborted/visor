@@ -297,7 +297,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    - A drafted Slack message you already answered never waits on you. Once you write in Slack, or from bb, where the
      draft would go, the store withdraws it (`read/withdraw.ts#withdrawAnswered`), and the session hears so. Your plain
      post in a DM answers each of its threads, and your reply in one thread answers that thread alone
-     (`read/slack.ts#answersNote`). While your post is the last one there, a new draft is refused unless it says what it
+     (`read/slack.ts#answersNote`). A first DM is withdrawn too once you write to that colleague, in a DM bb received a
+     post of before or from bb (`read/withdraw.ts#withdrawFirstDm`). While your post is the last one there, a new draft is refused unless it says what it
      adds, which its card shows (`domains/slack/outgoing.ts#answeredRefusal`).
    - Drop, on the message's card or by your words to the chief, ends a draft: nothing is sent, and the session is
      refused another for the same post until a colleague posts there again or your own words ask for one

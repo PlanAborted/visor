@@ -13,7 +13,7 @@
 // after it was drafted, where it would go: they answered themselves.
 //
 // The push and merge asks read the pull requests as GitHub holds them: they are not withdrawn here.
-import { askPhaseSchema, type AskPhase, type Decision, type Task } from "../model/index.js";
+import { askPhaseSchema, type AskPhase, type Decision, type OutgoingArtifact, type Task } from "../model/index.js";
 import { draftsLeft } from "./asks.js";
 import { HELD_KINDS } from "./held.js";
 import { isAgreed } from "./interview.js";
@@ -99,13 +99,26 @@ export function withdrawLater(task: Task): Task {
   return withdrawAnswered(settleUntaken(withdrawOutbuilt(withdrawLaterPhases(task))));
 }
 
-/** The task with its waiting Slack message withdrawn when the user wrote, since it was drafted, where it would go; else the same task. */
+/** The task with its waiting Slack message withdrawn over a post of the user's, when the post is newer than what it was drafted after. */
+function takeBack(task: Task, outgoing: OutgoingArtifact, ts: string): Task {
+  if (Number(ts) <= Number(outgoing.seen ?? 0)) return task;
+  return { ...task, outgoing: { ...outgoing, status: "withdrawn", note: `The user already wrote there themselves, at ${slackTime(ts)}.` } };
+}
+
+/** The task with its waiting Slack message withdrawn when the user's post is now the last one it answers; else the same task. */
 function withdrawAnswered(task: Task): Task {
   const { outgoing } = task;
   if (outgoing?.status !== "waiting") return task;
-  const last = noteAnswered(task, outgoing.body)?.last;
-  if (!last?.mine || Number(last.ts) <= Number(outgoing.seen ?? 0)) return task;
-  return { ...task, outgoing: { ...outgoing, status: "withdrawn", note: `The user already wrote there themselves, at ${slackTime(last.ts)}.` } };
+  // A message that answered no post can meet a note later, as a first DM does once its colleague writes.
+  const note = outgoing.answers === null ? noteAnswered(task, outgoing.body) : task.slack.find((each) => each.thread === outgoing.answers);
+  return note?.last?.mine ? takeBack(task, outgoing, note.last.ts) : task;
+}
+
+/** The task with its waiting first DM withdrawn once the user wrote to that colleague themselves, in a DM the task holds no note of: members are that DM's, by Slack id. */
+export function withdrawFirstDm(task: Task, members: readonly string[], ts: string): Task {
+  const { outgoing } = task;
+  if (outgoing?.status !== "waiting" || outgoing.body.person === null || !members.includes(outgoing.body.person)) return task;
+  return takeBack(task, outgoing, ts);
 }
 
 /** Why drafts are withdrawn, or not taken, once each of their repos' pull requests ended. */

@@ -39,7 +39,7 @@ export function useOutgoing(threadId: string, artifact: OutgoingArtifact | null)
     <DecideBar
       key={`outgoing${artifact.version}`}
       approveLabel="Send"
-      approveBlocked={text.trim() === "" ? "The message is empty. Write it, or send it back." : null}
+      approveBlocked={text.trim() === "" ? "The message is empty. Write it, send it back or drop it." : null}
       confirm={sendConfirm(to)}
       armKey={text}
       showIn={threadId}

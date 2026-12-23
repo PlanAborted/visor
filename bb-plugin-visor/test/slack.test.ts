@@ -232,6 +232,8 @@ interface World {
   sinceWaits?: Promise<void>;
   /** The task thread's timeline; by default it holds one draft-copy call, so every draft is written in the user's voice. */
   timeline?: Row[];
+  /** The chief thread's timeline; empty by default. */
+  chiefTimeline?: Row[];
   /** The failures the first catch-ups meet, one per catch-up. */
   sinceFails?: Error[];
   /** The failures the link's first opens meet, one per open, before it opens. */
@@ -266,7 +268,7 @@ async function slackOf(t: TestContext, world: World) {
   const { bb, harness } = createFakePluginHost({
     pluginId: "visor",
     ...(world.settingText === undefined ? {} : { settings: { slack: world.settingText } }),
-    sdk: { projects: { list: async () => [{ sources: [{ type: "local_path", hostId: "host_1" }] }] }, threads: { get: async ({ threadId }: { threadId: string }) => ({ title: `Task ${threadId}` }), timeline: async () => ({ rows: timeline, timelinePage: { olderCursor: null } }) } } as never,
+    sdk: { projects: { list: async () => [{ sources: [{ type: "local_path", hostId: "host_1" }] }] }, threads: { get: async ({ threadId }: { threadId: string }) => ({ title: `Task ${threadId}` }), timeline: async ({ threadId }: { threadId: string }) => ({ rows: threadId === CHIEF ? (world.chiefTimeline ?? []) : timeline, timelinePage: { olderCursor: null } }) } } as never,
     experimental_callHostRpc: async (call) => {
       if (call.method === "slackConnect") {
         connects.push(call.hostId);
@@ -1213,6 +1215,17 @@ test("the user's own reply in a thread the task follows does not free a dropped 
   assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, adds: "The link." }), /The user dropped a message for this post/);
 });
 
+test("a drop holds for every thread of a DM whose last post is the same one", async (t) => {
+  const last = { author: "the user (you)", text: null, mine: true, ts: "7.0" };
+  const slack = DM_REACHED().slack!.map((note) => ({ ...note, authors: ["U0SAM"], last }));
+  const { harness: fake, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: { slack } } });
+  const adds = "The link.";
+  await proposeIn(fake, "thr_a", { ...DM_DRAFT, adds });
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  for (const place of [{ channel: "D1", thread: null }, { channel: "D1", thread: "2.0" }, { channel: null, thread: null, person: "U0SAM" }])
+    assert.match(await proposeIn(fake, "thr_a", { ...place, text: DM_DRAFT.text, adds }), /The user dropped a message for this post/);
+});
+
 test("a drop leaves a colleague's post newer than the draft free to be answered", async (t) => {
   const { harness: fake, tasks, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() } });
   await proposeIn(fake, "thr_a");
@@ -1260,8 +1273,103 @@ test("a post of the user's older than a note's last one leaves the note as it is
   assert.deepEqual(lasts(), ["3.0", "4.0"]);
 });
 
-test("a message the user writes from bb withdraws the draft it answers, and one task's sent draft leaves another's in the same DM", async (t) => {
-  const { harness: fake, tasks, handlers, link, inbox } = await linkedWith(t, { tasks: { thr_a: DM_REACHED(), thr_b: DM_REACHED(), thr_c: DM_REACHED() }, kv: { "slack:atChief": { "D1:1.0": "im" } } });
+/** A task that follows one thread of a DM, with the colleague's post last in it. */
+const FOLLOWS = { tasks: { thr_a: { slack: [DM_REACHED().slack![1]!] } }, kv: { "slack:conversations": { D1: { kind: "im", roots: { "4.0": { task: "thr_a", how: "sent" } } } } } };
+
+test("the user's answer in a followed thread withdraws the draft, though a colleague's quick reply is already last there", async (t) => {
+  const threads = { "D1:4.0": [post("U_PO", "is it done?", "4.0"), post(ME, "yes", "6.0"), post("U_PO", "thanks", "6.5")] };
+  const { harness: fake, tasks, link } = await linkedWith(t, { ...FOLLOWS, threads });
+  await proposeIn(fake, "thr_a");
+  link.send(ownPost("e1", { ts: "6.0", thread_ts: "4.0" }));
+  await until("the thread is kept", () => (tasks.thr_a as Task).slack[0]!.last?.ts === "6.5");
+  assert.equal((tasks.thr_a as Task).outgoing?.status, "withdrawn");
+});
+
+test("the user's answer read before Slack holds it in the thread still stands last, and leaves a drop in place", async (t) => {
+  const threads = { "D1:4.0": [post("U_PO", "is it done?", "4.0")] };
+  const { harness: fake, tasks, link, handlers, notices } = await linkedWith(t, { ...FOLLOWS, threads });
+  await proposeIn(fake, "thr_a");
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  link.send(ownPost("e1", { ts: "6.0", thread_ts: "4.0" }));
+  await until("the task is told", () => notices.length === 1);
+  assert.equal((tasks.thr_a as Task).slack[0]!.last?.ts, "6.0");
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, adds: "The link." }), /The user dropped a message for this post/);
+});
+
+test("a post routed to a task after the user answered it with a plain message gets no draft", async (t) => {
+  const asked = post("U_PO", "is it done?", "4.0");
+  const { harness: fake, link, inbox, handlers, routeToTask } = await linkedWith(t, { tasks: { thr_a: {}, thr_b: {} }, threads: { "D1:4.0": [asked] }, history: { D1: [asked, post(ME, "yes", "7.0")] } });
+  link.send(envelope("e1", { channel: "D1", channel_type: "im", ts: "4.0", text: "is it done?" }));
+  link.send(ownPost("e2", { ts: "7.0" }));
+  await until("both posts are read", async () => inbox.length === 1 && (await handlers.slack_talks())[0]?.waits === false);
+  await routeToTask("D1:4.0", "thr_a");
+  assert.match(await proposeIn(fake, "thr_a"), /The user already wrote there themselves/);
+  await handlers.slack_route({ channel: "D1", root: "4.0", task: "thr_b" });
+  assert.match(await proposeIn(fake, "thr_b"), /The user already wrote there themselves/);
+});
+
+const FIRST_DM = { channel: null, thread: null, person: "U0SAM", text: "The key is ready." };
+const SAMS_DM = { "slack:conversations": { D1: { kind: "im", members: { U0SAM: "Sam T" }, last: { author: "Sam T", text: null, mine: false, ts: "2.0" }, roots: { "2.0": { task: null, how: "none" } } } } };
+
+test("a first DM is withdrawn once the user writes to that colleague, in Slack or from the Messages page, and no other is", async (t) => {
+  const { harness: fake, tasks, link, handlers } = await linkedWith(t, { tasks: { thr_a: {} }, kv: SAMS_DM });
+  const status = () => (tasks.thr_a as Task).outgoing?.status;
+  await proposeIn(fake, "thr_a", FIRST_DM);
+  link.send(ownPost("e1", { channel: "D2", ts: "5.0" }));
+  link.send(ownPost("e2", { ts: "1.0" }));
+  link.send(envelope("e3", { channel: "D7", channel_type: "im", user: "U_SEB", ts: "5.5", text: "hello" }));
+  await until("the posts are read", async () => (await handlers.slack_talks()).some((talk) => talk.channel === "D7"));
+  assert.equal(status(), "waiting", "another DM, and a post older than the last one it was drafted after");
+  link.send(ownPost("e4", { ts: "6.0" }));
+  await until("the draft is withdrawn", () => status() === "withdrawn");
+  await proposeIn(fake, "thr_a", FIRST_DM);
+  assert.equal(status(), "waiting");
+  await handlers.slack_write({ thread: null, channel: null, person: "U0SAM", text: "The key is ready, I sent it." });
+  assert.equal(status(), "withdrawn");
+});
+
+test("a dropped first DM blocks no answer to what the colleague writes later", async (t) => {
+  const { harness: fake, tasks, handlers } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: {} } });
+  await proposeIn(fake, "thr_a", FIRST_DM);
+  tasks.thr_a = { ...tasks.thr_a!, slack: [{ ...DM_REACHED().slack![1]!, authors: ["U0SAM"] }] };
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  assert.match(await proposeIn(fake, "thr_a"), /The message v2 is in/);
+});
+
+test("the user's reply in one DM thread leaves a plain draft that answers another", async (t) => {
+  const { harness: fake, tasks, link } = await linkedWith(t, { tasks: { thr_a: DM_REACHED() } });
+  await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: null });
+  link.send(ownPost("e1", { ts: "5.0", thread_ts: "2.0" }));
+  await until("the reply marks its thread", () => (tasks.thr_a as Task).slack[0]!.last?.ts === "5.0");
+  assert.equal((tasks.thr_a as Task).outgoing?.status, "waiting");
+});
+
+test("the user's words to the chief end a drop, and the version they then send back is written again with no new quote", async (t) => {
+  const chiefTimeline: Row[] = [];
+  const { harness: fake, handlers, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() }, chiefTimeline });
+  await proposeIn(fake, "thr_a", { ...DM_DRAFT, adds: "Not shown, as the colleague wrote last." });
+  assert.equal((tasks.thr_a as Task).outgoing?.adds, null);
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "drop", text: "", note: null });
+  chiefTimeline.push({ kind: "conversation", role: "user", initiator: "user", text: "tell Renee it is merged", createdAt: Date.now() + 1000 });
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, quote: "tell Renee it is merged" }), /The message v2 is in/);
+  await handlers.outgoing_decide({ threadId: "thr_a", version: 2, decision: "send-back", text: "", note: "shorter" });
+  assert.match(await proposeIn(fake, "thr_a"), /The message v3 is in/);
+});
+
+test("a post of the user's kept while a draft is checked withdraws it on its own write, and the session is refused", async (t) => {
+  const world: { task?: Task } = {};
+  const { harness: fake, tasks } = await slackOf(t, { url: "ws://unused", tasks: { thr_a: DM_REACHED() }, readTask: async () => world.task ?? null });
+  world.task = tasks.thr_a!;
+  // The record moves on after the check read it: the user's post is in it.
+  tasks.thr_a = { ...tasks.thr_a!, slack: tasks.thr_a!.slack.map((note) => ({ ...note, last: { author: "the user (you)", text: null, mine: true, ts: "9.0" } })) };
+  const read = world.task;
+  let reads = 0;
+  Object.defineProperty(world, "task", { get: () => (reads++ === 0 ? read : tasks.thr_a) });
+  assert.match(await proposeIn(fake, "thr_a"), /The message v1 is withdrawn. The user already wrote there themselves/);
+});
+
+test("a message the user writes on one task's page withdraws every task's draft it answers, and one task's sent draft leaves another's in the same DM", async (t) => {
+  const { harness: fake, tasks, handlers, link, inbox } = await linkedWith(t, { tasks: { thr_a: DM_REACHED(), thr_b: DM_REACHED(), thr_c: DM_REACHED() } });
   const status = (id: string) => (tasks[id] as Task).outgoing?.status;
   for (const id of ["thr_a", "thr_b", "thr_c"]) await proposeIn(fake, id);
   await handlers.outgoing_decide({ threadId: "thr_a", version: 1, decision: "approve", text: DM_DRAFT.text, note: null });
@@ -1272,10 +1380,14 @@ test("a message the user writes from bb withdraws the draft it answers, and one 
   assert.deepEqual(["thr_a", "thr_b", "thr_c"].map(status), ["approved", "waiting", "waiting"]);
   // The task's own page: a plain message in the DM answers its thread.
   await handlers.outgoing_write({ threadId: "thr_b", channel: "D1", thread: null, person: null, text: "Done, all of it." });
-  assert.deepEqual(["thr_b", "thr_c"].map(status), ["withdrawn", "waiting"]);
-  // The Messages page, with no task.
+  assert.deepEqual(["thr_b", "thr_c"].map(status), ["withdrawn", "withdrawn"]);
+});
+
+test("a message the user writes from the Messages page withdraws an open task's draft in that conversation", async (t) => {
+  const { harness: fake, tasks, handlers } = await linkedWith(t, { tasks: { thr_c: DM_REACHED() }, kv: { "slack:atChief": { "D1:1.0": "im" } } });
+  await proposeIn(fake, "thr_c");
   await handlers.slack_write({ thread: null, channel: "D1", person: null, text: "Done here too." });
-  assert.equal(status("thr_c"), "withdrawn");
+  assert.equal((tasks.thr_c as Task).outgoing?.status, "withdrawn");
 });
 
 test("the user writes their own message into one of the task's conversations, and nowhere else", async (t) => {

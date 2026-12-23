@@ -98,7 +98,7 @@ export const AGREE_MOVE = "Agree or correct the intent";
 /** The move of a post that holds no reply, only a correction of the pull request's description. */
 export const CORRECT_MOVE = "Post or send back the correction of the PR description";
 /** The move of a drafted message: the task's list, under the message's row, and the task's Messages tab take it. */
-export const SEND_MOVE = "Send or send back the message";
+export const SEND_MOVE = "Send, send back or drop the message";
 /** The On you item of an interview question, by its version: a rewritten question is a new item. */
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
 /** The On you item of the intent written back, by its version: an intent stated again is a new item. */
