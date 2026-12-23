@@ -62,6 +62,7 @@ import {
   sectionsOf,
   INTENT_FRAME,
   INTENT_SECTIONS,
+  intentBesideSheet,
   TASK_FRAME,
   TASK_SECTIONS,
   type FrameMap,
@@ -166,6 +167,17 @@ test("a field another pane draws is a field that pane's map covers", () => {
   assert.deepEqual([...(INTENT_FRAME.elsewhere?.task ?? [])].sort(), own(TASK_SECTIONS, TASK_FRAME, "intent"));
   // The plan draws all of itself but its own intent, which the task's list says: what is approved is read where it is approved.
   assert.deepEqual(PLAN_FRAME.elsewhere, { list: ["body.intent"] });
+});
+
+test("beside its sheet the Intent tab leaves out what the sheet draws, and keeps the criteria a question's sheet does not draw", () => {
+  const settled = { id: "who", question: "Who?", take: "All.", state: "answered", answer: "All", settledAt: 1 };
+  const criteria = [{ line: "It exports.", key: "SHOP-1", quote: "As a user I export" }];
+  const beside = (more: object) => {
+    const shown = intentBesideSheet(taskSchema.parse({ interview: { ask: "Add an export", criteria, ...more } }));
+    return [...shown.open, ...shown.fold].map((each) => each.id);
+  };
+  assert.deepEqual(beside({ branches: [settled, { id: "format", question: "Which?", take: "CSV." }] }), ["criteria"]);
+  assert.deepEqual(beside({ branches: [settled], understanding: { purpose: "Users export.", done: ["x"] }, statedAt: 2 }), []);
 });
 
 test("every section of every pane names one of the five forms", () => {

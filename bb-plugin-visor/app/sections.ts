@@ -12,7 +12,7 @@
 // placed once, and what each pane opens for a given task.
 import { CheckingState, count, type AnswerArtifact, type BuiltArtifact, type KeptDraft, type PeerDraft, type PlanArtifact, type Task } from "../model/index.js";
 import { draftsLeft } from "../read/asks.js";
-import { currentOf, isAgreed } from "../read/interview.js";
+import { awaitsAgreement, currentOf, isAgreed } from "../read/interview.js";
 import { drawsAny, drawsSteps } from "../read/mermaid.js";
 import { hasLanded, progressOf } from "../read/move.js";
 import { Form } from "./ui/forms.js";
@@ -105,6 +105,14 @@ export const INTENT_SECTIONS: readonly SectionRow<IntentSection, Task>[] = [
     fields: ["interview.branches:settled"],
   },
 ];
+
+/** The Intent tab's sections while an ask of its own is on its sheet: what the sheet draws already is left out. */
+export function intentBesideSheet(task: Task): Shown<IntentSection> {
+  const drawn: readonly IntentSection[] = awaitsAgreement(task.interview) ? ["criteria", "questions"] : ["questions"];
+  const { open, fold } = sectionsOf(INTENT_SECTIONS, task);
+  const left = <Each extends { id: IntentSection }>(each: Each) => !drawn.includes(each.id);
+  return { open: open.filter(left), fold: fold.filter(left) };
+}
 
 /** The fields of a task that are not the Intent tab's or the Build tab's: each artifact's own pane draws them. */
 const ARTIFACT_PANES = {
@@ -643,8 +651,24 @@ export const GO_SHEET: SheetMap | null = {
   ],
 };
 
-/** The interview's question, and the intent written back: null until app/asks/answer.tsx draws it on the sheet. */
-export const ANSWER_SHEET: SheetMap | null = null;
+/** The interview's question, and the intent written back. */
+export const ANSWER_SHEET: SheetMap | null = {
+  slots: {
+    quiet: ["statedAt"],
+    // The question that waits fills the question, its choice and its proof; the ones before it are what was decided.
+    question: ["branches:waiting", "understanding.purpose"],
+    proof: ["understanding.done", "understanding.notWanted", "understanding.touches", "criteria"],
+    decided: ["branches:decided"],
+  },
+  dropped: [
+    // The ask is in the chat, as the task's first message.
+    "ask",
+    "asStated",
+    "changedAt",
+    // The sheet shows an intent that waits for the yes.
+    "agreed",
+  ],
+};
 
 /** A plan that waits. */
 export const PLAN_SHEET: SheetMap | null = {
@@ -685,8 +709,24 @@ export const PLAN_SHEET: SheetMap | null = {
 /** A Built report: null until app/asks/built.tsx draws it on the sheet. */
 export const BUILT_SHEET: SheetMap | null = null;
 
-/** An answer task's answer: null until app/asks/agree.tsx draws it on the sheet. */
-export const AGREE_SHEET: SheetMap | null = null;
+/** An answer task's answer. Its question is the task's own ask. */
+export const AGREE_SHEET: SheetMap | null = {
+  slots: {
+    why: ["body.answer"],
+    unchecked: ["body.doneWhen:unmet", "body.unknowns"],
+    choice: ["body.change"],
+    proof: ["body.findings", "body.mockups", "body.media", "body.doneWhen:met", "body.document", "body.read"],
+  },
+  dropped: [
+    "kind",
+    // The sheet shows an answer that waits: how it ended, and the change task it started, are the Answer tab's.
+    "status",
+    "note",
+    "buildThread",
+    // Every press names the version it decides.
+    "version",
+  ],
+};
 
 /** The pull requests' drafts, one version at a time; each draft's own fields are placed by DRAFT_SECTIONS. */
 export const OPEN_SHEET: SheetMap | null = {

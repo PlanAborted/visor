@@ -6,12 +6,12 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import type { Decision, Grounding, Task } from "../../model";
-import { count } from "../../model";
+import type { Decision, Task } from "../../model";
 import { questionFollows } from "../../read/follows";
-import { restsOf, unknownIn } from "../../read/grounding";
+import { restsOf } from "../../read/grounding";
 import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
+import { uncheckedRests } from "../../read/sheets";
 import { useMinute } from "../data";
 import { ago } from "../frame";
 import { SourceProof } from "../Grounding";
@@ -32,14 +32,6 @@ function undoOf(decision: Decision) {
       <span className={sheetInk[1]}>Cannot be undone</span>
     </>
   );
-}
-
-/** What a question leaves unchecked: it names no fact, or one the record no longer holds. Null when neither is so, and on a switch card, which rests on none. */
-function uncheckedOf(decision: Decision, grounding: Grounding | null): string | null {
-  if (decision.toChange !== null) return null;
-  if (decision.rests.length === 0) return "Not checked: Claude named no fact behind this question.";
-  const gone = unknownIn(grounding, decision.rests).length;
-  return gone > 0 ? `Not checked: ${count(gone, "fact")} behind this question left the task's record.` : null;
 }
 
 function QuestionSheet({ threadId, task, decision }: { threadId: string; task: Task; decision: Decision }) {
@@ -68,7 +60,8 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
       quiet={["Question", `${ago(decision.askedAt)} ago`, ...(undo ? [undo] : [])]}
       question={decision.plain ?? decision.question}
       why={decision.whyNow}
-      unchecked={uncheckedOf(decision, task.grounding)}
+      // A switch card rests on no fact.
+      unchecked={decision.toChange === null ? uncheckedRests(task.grounding, decision.rests) : null}
       choice={
         <div className="flex flex-col">
           <SheetChoice

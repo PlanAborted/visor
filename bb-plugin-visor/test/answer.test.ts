@@ -255,7 +255,7 @@ test("an answer waits on the user in the Answer tab, as one ask of the closed li
   const { reported, task } = await answered(t);
   assert.match(String(reported), /The answer, v1 is in the Answer tab/);
   const now = await task();
-  assert.deepEqual(asksOf(now).map((ask) => [ask.entry.kind, ask.text, ask.entry.pane]), [["agree", "Agree with the answer, or reply", "answer"]]);
+  assert.deepEqual(asksOf(now).map((ask) => [ask.entry.kind, ask.text, ask.entry.pane]), [["agree", "Close the task on its answer, or reply", "answer"]]);
   const next = moveOf(now, { working: false, pending: false });
   assert.deepEqual([next.group, next.tab, itemOf(now, next)?.key], ["needs-you", "answer", "answer:1"]);
 });
@@ -294,7 +294,7 @@ test("Build this makes an answer that names a change a change task, whose sessio
   await harness.callRpc("answer_decide", { threadId: thread, version: 1, decision: "send-back", note: "Name the change." } as never);
   await call(harness, "visor_report_answer", { ...ANSWER, change: SWITCH.change }, { threadId: thread });
   await call(harness, "visor_switch", SWITCH, { threadId: thread });
-  assert.ok(asksOf(await task()).some((ask) => ask.text === "Agree with the answer, build it, or reply"));
+  assert.ok(asksOf(await task()).some((ask) => ask.text === "Build the answer, close the task, or reply"));
   await harness.callRpc("answer_build", { threadId: thread, version: 2 } as never);
   assert.deepEqual(closed, []);
   const now = await task();
