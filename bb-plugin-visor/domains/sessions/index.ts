@@ -182,6 +182,8 @@ export interface SessionsDeps {
   refuseSends(rule: SendRule): void;
   /** Run a stopped landing again once the fix it waited on landed (the landing domain). */
   landAfterFix(threadId: string): Promise<void>;
+  /** Land or close a task whose session rests (the landing domain). */
+  landRested(threadId: string): void;
   /** The permission mode a bb project's threads run in (the settings domain). */
   modeOf(projectId: string): Promise<PermissionMode>;
   keepWords: Kernel["keepWords"];
@@ -384,7 +386,8 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         return;
       }
       // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
-      await resumeOnWord(thread.id, true);
+      // The landing read this rest while the hold stood, so it reads it again.
+      if (await resumeOnWord(thread.id, true)) deps.landRested(thread.id);
       await holdOwnStop(thread.id);
       await settleAnswer(thread.id, restedAt);
       await considerReset(thread.id);
@@ -436,15 +439,17 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
    * A held task resumes once a message reaches it that is not the chief's own: the user's, or the plugin's on their press.
    * A deferred one resumes on the user's own message alone: a notice or another thread's message never ends a deferral.
    * So does a task held while its session worked, at that turn's end (`turnEnded`): a notice steered into the turn brings nothing back.
+   * True when it released the hold.
    */
-  async function resumeOnWord(threadId: string, turnEnded = false): Promise<void> {
+  async function resumeOnWord(threadId: string, turnEnded = false): Promise<boolean> {
     const task = await readTask(threadId);
-    if (!task?.hold) return;
+    if (!task?.hold) return false;
     const since = task.hold.at;
     const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, deps.chiefId());
-    if (!reached) return;
+    if (!reached) return false;
     const released = task.hold;
-    await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));
+    const after = await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));
+    return !after.hold;
   }
   bb.events.on("thread.active", ({ thread }) => {
     void resumeOnWord(thread.id).catch((cause) => bb.log.warn(`hold not released for ${thread.id}: ${String(cause)}`));

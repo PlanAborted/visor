@@ -229,6 +229,7 @@ export default async function plugin(bb: BbPluginApi) {
     notifyChief,
     refuseSends: kernel.refuseSends,
     landAfterFix: (threadId) => landing.landAfterFix(threadId),
+    landRested: (threadId) => landing.landRested(threadId),
     modeOf,
     keepWords: kernel.keepWords,
   });

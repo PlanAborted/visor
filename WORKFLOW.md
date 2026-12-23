@@ -216,7 +216,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      commit still in flight; a background command still running after 45 minutes no longer holds it. A worktree still dirty then stops it (`read/move.ts#awaitsLanding`).
      A held task, paused, stopped or deferred, starts none, and a hold stops its landing, queued or running, with every
      command it started (`domains/landing/index.ts#stopForHold`). The stop costs no try, the session is told it was on
-     purpose and to change no code, and the first rest after the resume lands it (`domains/landing/index.ts#endHeld`). The host runs the landing as a job, one at a time
+     purpose and to change no code, and the first rest after the resume lands it (`domains/landing/index.ts#endHeld`), or the rest that resumes it, on your steer (`domains/landing/index.ts#landRested`). The host runs the landing as a job, one at a time
      per main checkout. When a checkout frees, the job of the task first in the order of priority that waits for
      it starts, the earlier one at one place, by the places heavy-suite reads (`host/landing.ts#nextTurns`). A job landed by its
      project's land command takes up to three jobs queued behind it on its checkout, in that order, as a batch: their worktrees go to the command in

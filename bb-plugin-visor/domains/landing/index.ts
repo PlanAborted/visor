@@ -457,13 +457,14 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
 
   // A landing the Accept held, or the session was asked to unblock, runs once the session rests,
   // and a task that finished while its session worked is closed then.
-  bb.events.on("thread.idle", ({ thread }) => {
+  function landRested(threadId: string): void {
     void (async () => {
-      const task = await readTask(thread.id);
-      if (task && awaitsLanding(task)) await landTask(thread.id);
-      else await closeFinished(thread.id, true);
-    })().catch((cause) => bb.log.warn(`landing not retried or closed for ${thread.id}: ${String(cause)}`));
-  });
+      const task = await readTask(threadId);
+      if (task && awaitsLanding(task)) await landTask(threadId);
+      else await closeFinished(threadId, true);
+    })().catch((cause) => bb.log.warn(`landing not retried or closed for ${threadId}: ${String(cause)}`));
+  }
+  bb.events.on("thread.idle", ({ thread }) => landRested(thread.id));
 
   // After a restart, a landing the plugin waited on is waited on again, and a held or blocked one whose session
   // rested meanwhile runs: that session's idle came while no plugin heard it. landTask reads the session itself.
@@ -512,7 +513,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   /** The fix a stopped landing waited on landed: the plugin runs it again as a fresh run, so a later stop reaches the chief again. */
   const landAfterFix = (threadId: string) => runAgain(threadId, null);
 
-  return { handlers, landTask, closeFinished, stopForHold, landAfterFix };
+  return { handlers, landTask, landRested, closeFinished, stopForHold, landAfterFix };
 }
 
 export type Landing = ReturnType<typeof createLanding>;
