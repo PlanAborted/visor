@@ -706,8 +706,24 @@ export const PLAN_SHEET: SheetMap | null = {
   dropped: ["kind", "status", "by", "choices", "tier", "body.stakes"],
 };
 
-/** A Built report: null until app/asks/built.tsx draws it on the sheet. */
-export const BUILT_SHEET: SheetMap | null = null;
+/** A Built report that waits. A stopped landing is on the same file's second sheet, drawn from the task's land. */
+export const BUILT_SHEET: SheetMap | null = {
+  slots: {
+    quiet: ["version"],
+    question: ["body.doneWhen:unmet"],
+    why: ["body.outcome"],
+    unchecked: ["body.doneWhen:counts"],
+    // Not met, then not checked, then checked, each beside what was seen; then where the work left the plan.
+    proof: ["body.doneWhen:evidence", "body.unverified", "body.notDone", "body.media", "body.drifts"],
+    // After what the chief decided, which is in the decision records: what changed, what is left, and the folds.
+    changed: ["body.approach", "body.structure", "body.outline", "body.er", "body.diagram", "body.flow", "body.rules", "body.states"],
+    left: ["after", "body.followUps"],
+    folds: ["body.tryIt", "ran", "body.checks", "body.reviewedBy", "body.internals"],
+    presses: ["note"],
+  },
+  // Status and by are known only once it is decided, and the sheet shows one that waits. The rest as in BUILT_FRAME.
+  dropped: ["status", "by", "kind", "ahead", "body.visible", "body.changes", "body.landTitle"],
+};
 
 /** An answer task's answer. Its question is the task's own ask. */
 export const AGREE_SHEET: SheetMap | null = {

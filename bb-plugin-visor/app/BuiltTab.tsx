@@ -1,16 +1,14 @@
-// The Evaluate tab: what the user decides, Accept, with the done-when lines
-// answered under it, the departures from the plan to read, the checks, what is
-// not done and the four diagrams as built. The rest is under For reference
-// (BUILT_SECTIONS).
+// The Evaluate tab: a report that waits, or a landing that stopped, on its sheet (asks/built.tsx). A report already
+// decided, held or closed keeps its sections: the done-when lines, the departures from the plan, the checks, what is not
+// done and the diagrams as built, the rest under For reference (BUILT_SECTIONS).
 import { useIsChief } from "./chief";
 import { useContext, type ReactNode } from "react";
-import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
-import { LandStage, type BuiltArtifact, type Land, type Landing, type Task } from "../model";
+import { LandStage, type BuiltArtifact, type Land, type Task } from "../model";
 import { useClock, useNow, useTask, useTaskClosed } from "./data";
 import { ClaudeNow } from "./NowView";
-import { ClosedLine, PaneFrame, DecideBar, EmptyPane } from "./frame";
+import { ClosedLine, PaneFrame, EmptyPane } from "./frame";
 import { landingStages, landNowOf, landText, StageState, type LandNow, type StageRow } from "../read/landing";
 import { showsRunning } from "../read/now";
 import { agoAt, clockStep } from "../read/time";
@@ -26,41 +24,19 @@ import { heldBy, type HeldBy } from "../read/held";
 import { panesOf } from "../read/move";
 import { provenLines } from "../read/interview";
 import { doneWhenKey, DRIFTS_KEY, landingKey, landingRows, type StepRow } from "../read/workflow";
-import { acceptConfirm } from "../read/asks";
-import { acceptLabel, builtDecideInput, unmetOf } from "../read/presses";
+import { askSheet } from "./asks";
 
-/** Where the plugin's landing on main stands, and the press that runs it again once it stopped. */
-function Landing({ threadId, land }: { threadId: string; land: Land }) {
-  return (
-    <div className={cn("flex flex-col", ui.space.gap[2])}>
-      {/* A stop's detail ends with the land command's last lines: they keep their breaks. */}
-      <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", ui.type.body, ui.ink[1])}>{landText(land)}</p>
-      {land.state === "stopped" ? <LandAgain threadId={threadId} /> : null}
-    </div>
-  );
-}
-
-/** The press that runs a stopped landing again: one-way, as Accept and land is, so the first press arms. */
-function LandAgain({ threadId }: { threadId: string }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const press = ui.useAct();
-  // Once the landing runs again, the press stays at work until the task says where it stands.
-  const sent = press.pending || press.doneOn();
-  const armed = press.armedOn();
-  return (
-    <>
-      <ui.ConfirmHint armed={armed} text={acceptConfirm(true, 0)} error={press.error} />
-      <div>
-        <ui.Button kind="primary" armed={armed} pending={sent} disabled={sent} onClick={() => press.confirm(() => rpc.call("land_again", { threadId }), { keep: true })}>
-          Land again
-        </ui.Button>
-      </div>
-    </>
-  );
+/** Where the plugin's landing on main stands: why Claude fixes it, or why it stopped on a closed task, whose session takes no press. */
+function Landing({ land }: { land: Land }) {
+  // A stop's detail ends with the land command's last lines: they keep their breaks.
+  return <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", ui.type.body, ui.ink[1])}>{landText(land)}</p>;
 }
 
 /** The pictures and the approach, which the task page's view draws whole above the folded report, so the fold leaves them out. */
 const ON_FRONT: ReadonlySet<BuiltSection> = new Set<BuiltSection>(["seen", "approach"]);
+
+/** A report that waits is on its sheet whole. */
+const NOTHING_MORE: Shown<BuiltSection> = { open: [], fold: [] };
 
 /** A report's sections without the pictures and the approach. */
 function withoutFront(shown: Shown<BuiltSection>): Shown<BuiltSection> {
@@ -81,10 +57,9 @@ function BuiltPane({
   onPage,
   brief,
   threadId,
+  task,
   artifact,
   done,
-  landing,
-  land,
   stages,
   held,
 }: {
@@ -94,44 +69,35 @@ function BuiltPane({
   stages: readonly StepRow[];
   brief: ReactNode;
   threadId: string;
+  task: Task;
   artifact: BuiltArtifact;
   done: readonly string[];
-  landing: Landing | null;
-  land: Land | null;
   /** Whether it draws on the task page, which shows only what judges the work. */
   onPage: boolean;
 }) {
-  const rpc = useRpc<typeof rpcContract>();
+  const { land } = task;
   // A closed task's session takes no decision: the report stays to read, and one line says why nothing is asked.
   const closed = useTaskClosed(threadId);
   const refused = closed && artifact.status === "waiting";
   const waiting = artifact.status === "waiting" && !closed && !held;
-  const unmet = unmetOf(artifact);
-  const stopped = land?.state === "stopped";
+  const stopped = land?.state === "stopped" && !closed;
+  // What waits on the user takes the new sheet, which draws the whole report, or the whole stop.
+  const sheet = waiting || stopped ? askSheet("built", threadId, task) : null;
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
   const sentBack = artifact.status === "sent-back" && artifact.note ? artifact.note : null;
   const withdrawn = withdrawnLine(artifact);
   const band = bandOf(artifact, waiting || stopped);
-  const decideBar = (
-    <DecideBar
-      key={artifact.version}
-      approveLabel={acceptLabel(landing, unmet)}
-      confirm={acceptConfirm(landing === "main", unmet)}
-      showIn={threadId}
-      onDecide={(decision, note, showId) => rpc.call("built_decide", { ...builtDecideInput(threadId, artifact, decision, note), ...(showId ? { showId } : {}) })}
-    />
-  );
   // The whole report: the side panel draws it, and the task page folds it under its own view, with no second decision.
   const report = (folded: boolean) => (
         <Pane
           lines
           brief={brief}
-          lead={stages.length > 0 ? <ui.Section label="Landing on main"><ui.StepList rows={stages} items /></ui.Section> : null}
+          lead={stages.length > 0 && !sheet ? <ui.Section label="Landing on main"><ui.StepList rows={stages} items /></ui.Section> : null}
           notice={
             running || sentBack || withdrawn ? (
               <>
                 {/* A blocked landing says why; one that stopped is an ask; a landed one is the task's move. */}
-                {running && running.state !== "landing" ? <Landing threadId={threadId} land={running} /> : null}
+                {running && running.state !== "landing" ? <Landing land={running} /> : null}
                 {sentBack ? <p className={cn(ui.type.label, ui.ink[2])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
                 {withdrawn ? <ui.Text as="p" role="label" ink={2}>{withdrawn}</ui.Text> : null}
               </>
@@ -139,41 +105,36 @@ function BuiltPane({
           }
           band={band}
           status={folded ? null : refused ? <ClosedLine /> : held}
-          asks={folded ? [] : stopped && land ? [{ key: "land", question: "Land again?", children: <Landing threadId={threadId} land={land} /> }] : []}
-          final={
-            !folded && waiting
-              ? {
-                  question: "Accept the work?",
-                  action: decideBar,
-                }
-              : null
-          }
-          shown={folded ? withoutFront(sectionsOf(BUILT_SECTIONS, artifact)) : sectionsOf(BUILT_SECTIONS, artifact)}
+          asks={!folded && sheet ? [{ key: "built", question: "", sheet }] : []}
+          shown={waiting ? NOTHING_MORE : folded ? withoutFront(sectionsOf(BUILT_SECTIONS, artifact)) : sectionsOf(BUILT_SECTIONS, artifact)}
           items={builtItems(artifact)}
           draw={builtSections(threadId, artifact, done)}
         />
   );
   // On the task page the view leads with what judges the work; the whole report stays one press below it.
+  if (onPage && waiting) return <PaneFrame>{sheet}</PaneFrame>;
   if (onPage) {
     return (
       <PaneFrame>
-        <BuiltPage
-          threadId={threadId}
-          artifact={artifact}
-          done={done}
-          decision={
-            <>
-              {/* The chief's acceptance is its line, with its reason, in the view. */}
-              {band.tone === "success" && artifact.by !== "chief" ? <p className={cn(ui.type.label, ui.tone.ok)}>{band.label}</p> : null}
-              {withdrawn ? <ui.Text as="p" role="label" ink={2}>{withdrawn}</ui.Text> : null}
-              {sentBack ? <p className={cn(ui.type.body, ui.ink[1])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
-              {land && (stopped || land.state === "blocked") ? <Landing threadId={threadId} land={land} /> : null}
-              {waiting ? decideBar : null}
-              {refused ? <ClosedLine /> : held}
-            </>
-          }
-          full={report(true)}
-        />
+        <div className={cn("flex flex-col", ui.space.gap[8])}>
+          {sheet}
+          <BuiltPage
+            threadId={threadId}
+            artifact={artifact}
+            done={done}
+            decision={
+              <>
+                {/* The chief's acceptance is its line, with its reason, in the view. */}
+                {band.tone === "success" && artifact.by !== "chief" ? <p className={cn(ui.type.label, ui.tone.ok)}>{band.label}</p> : null}
+                {withdrawn ? <ui.Text as="p" role="label" ink={2}>{withdrawn}</ui.Text> : null}
+                {sentBack ? <p className={cn(ui.type.body, ui.ink[1])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
+                {land && !sheet && (land.state === "stopped" || land.state === "blocked") ? <Landing land={land} /> : null}
+                {refused ? <ClosedLine /> : held}
+              </>
+            }
+            full={report(true)}
+          />
+        </div>
       </PaneFrame>
     );
   }
@@ -201,7 +162,6 @@ function LandNowView({ threadId, now }: { threadId: string; now: LandNow }) {
           {/* A stop's detail ends with the command's last lines: they keep their breaks. */}
           {now.text ? <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", ui.type.body, ui.ink[1])}>{now.text}</p> : null}
           {now.kind === "fix" ? <ui.Text as="p" role="label" ink={3}>The plugin runs the landing again once Claude rests.</ui.Text> : null}
-          {now.kind === "stopped" ? <LandAgain threadId={threadId} /> : null}
         </div>
       </ui.Section>
       {claude && live ? <ClaudeNow live={live} now={clock} /> : null}
@@ -247,6 +207,9 @@ function StageView({ row, step, stop, held }: { row: StageRow; step: StepRow; st
 export function LandOnMain({ threadId, task }: { threadId: string; task: Task }) {
   const selected = useContext(RowSelector)?.selected ?? null;
   const now = landNowOf(task);
+  const closed = useTaskClosed(threadId);
+  // A landing that stopped is the user's: its sheet says why, how far each stage got, and both ways out.
+  const sheet = now?.kind === "stopped" && !closed ? askSheet("built", threadId, task) : null;
   const left = task.built ? leftOf(task.built, task.steps) : [];
   const rows = landingRows(task);
   const stages = landingStages(task);
@@ -264,12 +227,13 @@ export function LandOnMain({ threadId, task }: { threadId: string; task: Task })
     <PaneFrame>
       <div className={cn("flex flex-col", ui.space.gap[8])}>
         {/* A press on the running stage marks Now, which shows it in full. */}
-        {shown ? (
+        {sheet}
+        {shown && !sheet ? (
           <div data-item={running?.key}>
             <LandNowView threadId={threadId} now={shown} />
           </div>
         ) : null}
-        {pressed && stage ? <StageView row={stage} step={pressed} stop={stop} held={held} /> : null}
+        {pressed && stage && !sheet ? <StageView row={stage} step={pressed} stop={stop} held={held} /> : null}
         <ui.Section label="What is left">
           {left.length > 0 ? (
             <ui.Lines>
@@ -293,7 +257,7 @@ export function BuiltTab({ threadId }: ExperimentalThreadTabProps) {
   if (task === undefined) return null;
   if (!task?.built) return <EmptyPane>Nothing is built yet.</EmptyPane>;
   const by: HeldBy | null = task.built.status === "waiting" ? heldBy(task) : null;
-  return <BuiltPane held={by ? <HeldNote task={task} by={by} /> : null} onPage={onPage} threadId={threadId} artifact={task.built} brief={briefOf(task)} done={provenLines(task)} landing={task.landing} land={task.land} stages={task.landing === "main" && !task.reopened ? landingRows(task).map((row) => ({ ...row, opens: undefined })) : []} />;
+  return <BuiltPane held={by ? <HeldNote task={task} by={by} /> : null} onPage={onPage} threadId={threadId} task={task} artifact={task.built} brief={briefOf(task)} done={provenLines(task)} stages={task.landing === "main" && !task.reopened ? landingRows(task).map((row) => ({ ...row, opens: undefined })) : []} />;
 }
 
 export function useBuiltTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {

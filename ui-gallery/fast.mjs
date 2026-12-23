@@ -305,8 +305,8 @@ async function panes(surface, visible) {
               if (gone.length) failures.push(`${kind}/${name}--page-row: shows ${gone.join(', ')}`);
               const missing = PAGE_WORDS[`${surface}/${name}`].filter((word) => !text.includes(word));
               if (missing.length) failures.push(`${kind}/${name}--page-row: lacks ${missing.join(', ')}`);
-              // With the full report open, each heading the view draws above it shows once.
-              if (surface === 'built') {
+              // With the full report open, each heading the view draws above it shows once. One that waits is on its sheet, with no report under it.
+              if (surface === 'built' && !(await page.locator('[data-task-page-shows] [data-sheet]').count())) {
                 for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
                 const heads = await page.evaluate((labels) => {
                   const leaves = [...document.querySelectorAll('[data-bb-plugin="visor"] [data-task-page-shows] *')].filter((el) => el.children.length === 0);
@@ -484,7 +484,7 @@ const SELECTS = [
   { seed: 'understanding', opens: 'intent', text: 'Cancel from the text', tag: 'answered', change: 'Nah' },
   { seed: 'built', opens: 'built', nth: 0, tag: 'done-when' },
   { seed: 'built', opens: 'built', nth: -1, tag: 'check' },
-  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Now: it stopped after 3 tries', 'Rebase on main: it stopped', 'conflicts in src/staff/routes.ts'] },
+  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Not merged: ', 'It stopped here', 'conflicts in src/staff/routes.ts'] },
   { seed: 'x-landing', opens: 'land', text: 'Rebase on main', tag: 'stage-done', words: ['Now: run the whole check', 'npm run check', 'Rebased 3 commits onto main at 4f2a9c1'] },
 ];
 /** The room the selected item's content keeps left of its tint's edge: mark.item pads 6 px (app/ui/tokens.ts), and 4 px is the least that reads as air. */
@@ -535,7 +535,7 @@ const TASK_LISTS = {
 };
 /** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
 const PAGE_WORDS = {
-  'built/built': ['How you know', 'Not verified', 'Not done', 'Decided on its own', 'How it did it', 'Show diff', 'The full report'],
+  'built/built': ['with 1 of 3 requirements not met', 'What you asked for, and what was seen', 'Differs from the plan', 'What changed', 'Left for after the merge', 'Could come later', 'The diff'],
   'built/x-chief-kept': ['Decided on its own', 'The chief, for you: Accepted', 'Take it back', 'How it did it'],
   // A real record stored before the plain lines: its log sentences read as raw detail.
   'built/real-asked-acts-skip-go': ['How you know', 'Raw detail', 'Decided on its own', 'How it did it'],
@@ -548,7 +548,7 @@ const PAGE_WORDS = {
   'land/x-land-check-failed': ['Now: Claude fixes what stopped the landing (try 2 of 3)', 'Run the whole check: it stopped', 'exit 1', '1 failed, 414 passed'],
   'land/x-land-ff': ['Now: fast-forward main'],
   'land/x-land-landed': ['Now: landed on main', 'Landed on main: kit 9e1d0b2'],
-  'land/land-stopped': ['Now: it stopped after 3 tries', 'Land again', 'Rebase on main: it stopped'],
+  'land/land-stopped': ['Not merged: ', 'Let Claude fix it', 'Try again as it is', 'How far it got', 'It stopped here'],
   'land/x-land-held': ['Now: stopped on purpose', 'you paused it until the receipt printer firmware ships', 'It lands again once the hold ends'],
   'land/waiting-review': ['Pull requests'],
 };
@@ -1127,6 +1127,8 @@ async function showingPresses(surfaces) {
           try {
             await show(page, act.kind, PANES[act.pane], threadOf(act.seed));
             if (await drawn(page)) return failures.push(`no capture: ${at}: the ${act.pane} ${act.kind} did not draw`);
+            // A report's Show stands beside its note, which Ask for changes opens.
+            if (act.opens) await page.locator('[data-sheet-bar] button').filter({ hasText: act.opens }).first().click();
             const button = page.locator('[data-bb-plugin="visor"] button[title^="Show what to change"]:visible').first();
             if (!(await button.count())) return failures.push(`no capture: ${at}: no show press`);
             await button.scrollIntoViewIfNeeded();

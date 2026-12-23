@@ -470,7 +470,7 @@ function landRow(on: On): StepRow {
     const rows = [...landingRows(task, now), ...afterRows];
     if (land?.state === "stopped") {
       const where = staged.find((row) => row.state === "stopped")?.label;
-      return { ...base, state: "you", lead: where ? `Stopped at ${lowerFirst(where)}, for you to land again.` : "Stopped, for you to land again.", about: land.detail ? sentence(land.detail) : undefined, cta: "See why it stopped", rows };
+      return { ...base, state: "you", lead: where ? `Stopped at ${lowerFirst(where)}, for you to decide.` : "Stopped, for you to decide.", about: land.detail ? sentence(land.detail) : undefined, cta: "See why it stopped", rows };
     }
     if (land?.state === "blocked") return { ...base, state: "working", live: thread.working, about: "Claude fixes what stopped the landing.", rows };
     if (land?.state === "landed") return { ...base, ...fromMove(on, ""), about: `Landed on ${landsOn(task)}. ${left()} left after it.`, rows: afterRows };

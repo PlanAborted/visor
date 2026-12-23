@@ -353,13 +353,13 @@ export function workIsUsers(task: Pick<Task, "work">): string | null {
 }
 
 /**
- * What the second press of Accept commits to, or null when one press accepts: landing on main may reach GitHub, by
- * a job of the user's that pushes main or the project's land command, and a revert does not undo a push; and accepting a line not met accepts
- * a gap the user named.
+ * What the second press of Accept commits to, or null when one press accepts: a merge into main may reach GitHub, by a
+ * job of the user's that pushes main or the project's land command; and accepting a requirement not met accepts a gap
+ * the user named.
  */
 export function acceptConfirm(landsOnMain: boolean, unmet: number): string | null {
-  const gap = unmet > 0 ? `${unmet} done-when ${unmet === 1 ? "line is" : "lines are"} not met. ` : "";
-  if (landsOnMain) return `${gap}Press Confirm to land on main: once pushed, a revert does not undo it.`;
+  const gap = unmet > 0 ? `${unmet} ${unmet === 1 ? "requirement is" : "requirements are"} not met. ` : "";
+  if (landsOnMain) return `${gap}Press Confirm to accept it and merge it into main.`;
   return gap === "" ? null : `${gap}Press Confirm to accept it as it is.`;
 }
 
