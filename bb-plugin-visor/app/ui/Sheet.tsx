@@ -77,13 +77,13 @@ export function Claims({ children }: { children: ReactNode }) {
   return <ul className={cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
 }
 
-/** One claim and what shows it. */
-export function ClaimRow({ state = "seen", claim, proof = null }: { state?: keyof typeof CLAIM; claim: ReactNode; proof?: ReactNode }) {
+/** One claim and what shows it. `mark` stands in place of its state's icon, on a row that claims nothing seen: a step's number. */
+export function ClaimRow({ state = "seen", mark: own = null, claim, proof = null }: { state?: keyof typeof CLAIM; mark?: ReactNode; claim: ReactNode; proof?: ReactNode }) {
   const { icon, label, ink } = CLAIM[state];
   return (
     <li className={cn(COLUMNS, "py-2.5")}>
       <span className="inline-flex h-5 items-center max-md:h-[22px]">
-        <Icon name={icon} aria-label={label} className={cn("size-4", ink)} />
+        {own ?? <Icon name={icon} aria-label={label} className={cn("size-4", ink)} />}
       </span>
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{claim}</div>
       {proof ? <div className={PROOF}>{proof}</div> : null}
