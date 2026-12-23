@@ -88,6 +88,8 @@ export const plannedStepSchema = z.object({
     .describe(`The done-when lines of the agreed intent this step serves, by number: 1 to the intent's count of lines, at most ${MAX_DONE_LINES}.`),
   /** True when the step can run only once the task landed: the Built report names it, and the plugin sends the session on to it after the landing. */
   afterLanding: z.boolean().default(false),
+  /** True when a revert does not undo what this step does: the plan's sheet names the step on top. */
+  oneWay: z.boolean().default(false),
   /** On an after-landing step of Claude's, what ends it; null on any other step, and on a plan stored before it was asked. */
   ends: stepEndSchema.nullable().default(null),
   /** The files the step changes, by their path in the repo; a linked repo's start with its name. */

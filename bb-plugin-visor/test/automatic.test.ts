@@ -348,7 +348,7 @@ test("under Automatic a heavy plan revised after the chief approved it waits for
     changesData: false,
     renames: [], realSystems: [],
     doubts: [{ claim: "The accounts table holds every role.", holds: true, reason: "The migration reads all rows." }],
-    steps: [{ title: "Add the list", owner: "claude" }, { title: "Show the list", owner: "claude" }],
+    steps: [{ title: "Add the list", owner: "claude", oneWay: true }, { title: "Show the list", owner: "claude" }],
   };
   await session("visor_propose_plan", heavy);
   await automatic(true);

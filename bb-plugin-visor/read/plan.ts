@@ -439,8 +439,19 @@ export function realLeftOf(realSystems: Plan["realSystems"]): string[] {
   return realSystems.filter((real) => real.step === null).map((real) => `${real.system}: ${real.change.replace(/\.$/, "")}. Not made: ${real.why ?? ""}`);
 }
 
+/**
+ * Why a plan that a revert does not undo names no step to blame, or null. The user sees that step before they
+ * approve, so the plan marks it, and a plan that a revert undoes marks none.
+ */
+export function oneWayRefusal(plan: Pick<Plan, "risk" | "steps">): string | null {
+  const at = plan.steps.findIndex((step) => step.oneWay);
+  if (!plan.risk.reversible && at < 0) return "A revert does not undo all of this plan (risk.reversible is false), and no step says so: set oneWay true on each step that a revert does not undo.";
+  if (plan.risk.reversible && at >= 0) return `Step ${at + 1} is marked oneWay, and risk.reversible says a revert undoes the whole plan: set risk.reversible false, or take oneWay off the step.`;
+  return null;
+}
+
 /** The problems of a plan's shape, each check's in its own place: the done-when lines its steps serve and those its rule cases serve. */
-export function planProblems(plan: Pick<Plan, "changesData" | "er" | "steps" | "flow" | "structure" | "outline" | "rules" | "states" | "realSystems">, done: readonly string[], proven: readonly string[]): (string | null)[] {
+export function planProblems(plan: Pick<Plan, "changesData" | "er" | "steps" | "flow" | "structure" | "outline" | "rules" | "states" | "realSystems" | "risk">, done: readonly string[], proven: readonly string[]): (string | null)[] {
   return [
     planShapeRefusal(plan, done),
     inPersonRefusal(plan.steps),
@@ -449,6 +460,7 @@ export function planProblems(plan: Pick<Plan, "changesData" | "er" | "steps" | "
     rulesRefusal(plan.rules, proven),
     statesRefusal({ er: plan.changesData ? plan.er : null, states: plan.states }),
     realSystemsRefusal(plan),
+    oneWayRefusal(plan),
   ];
 }
 
