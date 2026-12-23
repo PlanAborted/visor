@@ -30,6 +30,7 @@ import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
 import { createActs, onThreadHost } from "./domains/acts/index.js";
 import { createGoals } from "./domains/goals/index.js";
+import { createRoutines } from "./domains/routines/index.js";
 import { createFlow } from "./domains/flow/index.js";
 import { createOverview } from "./domains/overview/index.js";
 import { createSlack } from "./domains/slack/index.js";
@@ -324,6 +325,16 @@ export default async function plugin(bb: BbPluginApi) {
     remember,
     isDeferred: deferrals.isDeferred,
   });
+  // Whether each routine, a bb automation, did its work: the chief hears once of one that missed it (domains/routines/).
+  const routines = createRoutines(bb, {
+    host,
+    hostId: context.localHostId,
+    // The chief is made below: a miss reaches it only once a read finds one.
+    fault: async (text) => {
+      if (!chief) throw new Error("There is no chief yet");
+      await chief.fault(text);
+    },
+  });
   // What works on each thread the page looks at, folded from its events (domains/sessions/now.ts).
   const now = createNow(bb);
   // A show of the screen and the voice, recorded on the Mac, and its result as the user's message (domains/show/).
@@ -440,6 +451,7 @@ export default async function plugin(bb: BbPluginApi) {
       ],
       instructions: SESSION_INSTRUCTIONS,
     },
+    runSession: routines.runSession,
     always: () => context.always(),
     keepWords: kernel.keepWords,
     notice,

@@ -10,6 +10,7 @@ import { correctionSchema, reviewerSchema } from "./drafts.js";
 import { differsSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
 import { reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
+import { sleepSpanSchema } from "./sleep.js";
 import { checkItemSchema, ticketAttachmentSchema, ticketCommentSchema, trackerSchema } from "./tickets.js";
 import { SHOW_FOLDER, SHOW_WAIT_SLICE_MS, showFolderSchema, showResultSchema } from "./show.js";
 
@@ -653,6 +654,15 @@ export const hostContract = defineRpcContract({
   lastWake: {
     input: z.object({}).strict(),
     output: z.object({ at: z.number().int().min(0), fullWake: z.boolean() }),
+  },
+  /**
+   * The machine's sleeps that ended at or after `since` (epoch ms), oldest first, from its power log. A sleep lasts until
+   * the next full wake: the DarkWakes inside it belong to it. The log keeps about a week:
+   * of what came before knownFrom it says nothing. It takes about half a minute.
+   */
+  sleeps: {
+    input: z.object({ since: z.number().int() }).strict(),
+    output: z.object({ knownFrom: z.number().int(), spans: z.array(sleepSpanSchema) }),
   },
   /** Whether the real-system hook at hook (the tools setting) holds a command for the user's Go, asked as on the session's thread, in its folder. */
   gateHolds: {
