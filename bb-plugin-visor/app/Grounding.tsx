@@ -44,6 +44,19 @@ function SourceLine({ threadId, source, tickets, roots, pictured = true }: { thr
   );
 }
 
+/** What shows a claim, beside it on a sheet: each source, where it is, and what Claude saw there unless the claim says it. */
+export function SourceProof({ threadId, claim, sources }: { threadId: string; claim: string; sources: readonly GroundingSource[] }) {
+  const tickets = useTask(threadId)?.tickets ?? [];
+  const roots = usePathRoots(threadId);
+  return sources.map((source) => (
+    <div key={source.id}>
+      {source.seen === claim ? null : <span className="block">{source.seen}</span>}
+      <SourceRef source={source} tickets={tickets} roots={roots} />
+      <SourcePicture threadId={threadId} source={source} />
+    </div>
+  ));
+}
+
 /** The grounding whole, as a section of the Intent tab; null for a task with none. */
 export function groundingOf(threadId: string, grounding: Grounding | null, tickets: readonly Ticket[], roots: PathRoots): ReactNode {
   if (!grounding) return null;

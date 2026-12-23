@@ -563,3 +563,71 @@ export const CHIEF_RECORD: FrameMap = {
     "item",
   ],
 };
+
+// ── The new sheet: where each kind of ask draws its fields (app/asks) ────
+
+/** The sheet's slots (ui/Sheet.tsx), in the order it draws them. */
+export type SheetSlot = "quiet" | "question" | "why" | "unchecked" | "choice" | "proof" | "decided" | "follows" | "presses";
+
+/** Where one kind of ask draws the fields of its record on the sheet. */
+export interface SheetMap extends FrameMap {
+  slots: Partial<Record<SheetSlot, readonly string[]>> & Record<string, readonly string[]>;
+}
+
+/** A question: a decision with no command. */
+export const QUESTION_SHEET: SheetMap | null = {
+  slots: {
+    quiet: ["askedAt", "reversible"],
+    // The plain words are the question when the session gave them; its own words then stand under the proof.
+    question: ["plain", "question:asked"],
+    unchecked: ["rests:none"],
+    choice: ["options"],
+    proof: ["rests:found", "question:exact"],
+    presses: ["choice", "note"],
+  },
+  dropped: [
+    "id",
+    "status",
+    // Known only once it is answered or withdrawn, and the sheet shows one that waits.
+    "answeredBy",
+    "answeredAt",
+    "quote",
+    "why",
+    // A Go's own.
+    "command",
+    "text",
+    "terminal",
+    "goEnd",
+    // The plugin's: what a step back withdraws, what the chief may answer from, and what a switch's answer starts.
+    "phase",
+    "precedent",
+    "toChange",
+  ],
+};
+
+/** A Go: null until app/asks/go.tsx draws it on the sheet. */
+export const GO_SHEET: SheetMap | null = null;
+
+/** The interview's question, and the intent written back: null until app/asks/answer.tsx draws it on the sheet. */
+export const ANSWER_SHEET: SheetMap | null = null;
+
+/** A plan: null until app/asks/plan.tsx draws it on the sheet. */
+export const PLAN_SHEET: SheetMap | null = null;
+
+/** A Built report: null until app/asks/built.tsx draws it on the sheet. */
+export const BUILT_SHEET: SheetMap | null = null;
+
+/** An answer task's answer: null until app/asks/agree.tsx draws it on the sheet. */
+export const AGREE_SHEET: SheetMap | null = null;
+
+/** The pull requests' drafts: null until app/asks/open.tsx draws it on the sheet. */
+export const OPEN_SHEET: SheetMap | null = null;
+
+/** The replies to a review: null until app/asks/post.tsx draws it on the sheet. */
+export const POST_SHEET: SheetMap | null = null;
+
+/** A drafted message: null until app/asks/send.tsx draws it on the sheet. */
+export const SEND_SHEET: SheetMap | null = null;
+
+/** A pull request to merge: null until app/asks/merge.tsx draws it on the sheet. */
+export const MERGE_SHEET: SheetMap | null = null;

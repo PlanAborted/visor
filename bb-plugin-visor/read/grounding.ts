@@ -11,6 +11,32 @@ export function pictureOf(source: Pick<GroundingSource, "kind" | "ref" | "image"
   return source.image ?? (source.kind === "file" && PICTURE_FILE.test(source.ref) ? source.ref : null);
 }
 
+/** One thing a question rests on, and the sources that show it. A source named by itself is its own proof. */
+export interface Rest {
+  id: string;
+  claim: string;
+  sources: GroundingSource[];
+}
+
+/**
+ * What a question rests on, by the ids it names, each once: a fact or a consumer with the sources it cites, then each
+ * source no line before it cites. Empty when it names nothing the grounding holds.
+ */
+export function restsOf(grounding: Grounding | null, rests: readonly string[]): Rest[] {
+  if (!grounding) return [];
+  const ids = [...new Set(rests)];
+  const cited = (sources: readonly string[]) => grounding.sources.filter((source) => sources.includes(source.id));
+  const claims = ids.flatMap((id): Rest[] => {
+    const fact = grounding.facts.find((each) => each.id === id);
+    if (fact) return [{ id, claim: fact.text, sources: cited(fact.sources) }];
+    const consumer = grounding.consumers.find((each) => each.id === id);
+    return consumer ? [{ id, claim: `${consumer.who}, through ${consumer.via}`, sources: cited(consumer.sources) }] : [];
+  });
+  const shown = new Set(claims.flatMap((claim) => claim.sources.map((source) => source.id)));
+  const alone = grounding.sources.filter((source) => ids.includes(source.id) && !shown.has(source.id));
+  return [...claims, ...alone.map((source) => ({ id: source.id, claim: source.seen, sources: [source] }))];
+}
+
 /** The order of a task's records, which each refusal of a missing one names, so a session does not call them in parallel. */
 export const RECORD_ORDER =
   "Record them one call at a time, each after the one before it answered: visor_ground, then visor_brief, then visor_intent.";

@@ -42,7 +42,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -881,6 +881,42 @@ async function navPage(p) {
   }));
 }
 
+/** The sheet as the user meets it: the options picked, and whether its bar is whole in the pane's view. */
+const sheetState = (page) => page.evaluate(() => {
+  const bar = document.querySelector('[data-bb-plugin="visor"] [data-sheet-bar]')?.getBoundingClientRect();
+  const frame = document.getElementById('frame').getBoundingClientRect();
+  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
+});
+
+/** Each ask of SHEETS on the new sheet, at every width and in both themes: nothing picked as it opens, and its bar in view. */
+async function sheets(surfaces) {
+  const acts = SHEETS.filter((act) => surfaces.includes(act.pane) && act.seed in host.seeds);
+  await Promise.all(Object.keys(VIEWPORTS).map((kind) => withPage(kind, null, async (page) => {
+    for (const act of acts) {
+      const at = `${kind}/${act.seed}--${act.pane}--sheet`;
+      await guarded(failures, at, async () => {
+        await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+        await shoot(page, kind, act.pane, act.seed, 'sheet');
+        const opened = await sheetState(page);
+        if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
+        if (opened.picked > 0) failures.push(`${at}: an option is picked before the user picked one`);
+        if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+        await page.locator('[data-sheet] [role="radio"]').filter({ hasText: act.pick }).first().click();
+        await shoot(page, kind, act.pane, act.seed, 'sheet-picked');
+        const button = page.locator('[data-sheet-bar] button').filter({ hasText: act.label }).first();
+        if (act.twoPresses) {
+          moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
+          await shoot(page, kind, act.pane, act.seed, 'sheet-armed');
+        }
+        for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
+        await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
+        await shoot(page, kind, act.pane, act.seed, 'sheet-full');
+        await page.setViewportSize(VIEWPORTS[kind].viewport);
+      });
+    }
+  })));
+}
+
 /** Shows a stage beside the list of the task's page on the page, by a press of its row, as the user does; false when it never shows. */
 async function openStage(page, stage) {
   const row = page.locator(`[data-bb-plugin="visor"] button[data-opens="${stage}"]`).first();
@@ -1058,6 +1094,7 @@ if (!PRESSES_ONLY) {
 }
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
+  await timed('sheets', () => sheets(wanted));
   await timed('notes typed', () => notesTyped(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));

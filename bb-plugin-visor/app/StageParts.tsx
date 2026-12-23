@@ -13,6 +13,7 @@ import { ClosedLine } from "./frame";
 import { Failed, ink, line, space, Text, TextLink, type, useAct } from "./ui";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
+import { askSheet } from "./asks";
 import type { Ask } from "./Pane";
 import { useShownMove } from "./chief";
 import { useOpenPane } from "./panel";
@@ -38,7 +39,7 @@ export function useStageParts(threadId: string, task: Task | null | undefined, p
   const shown = stageShownOf(task, move, pane, drawsOwnAsk, closed);
   const { decision } = shown;
   const asks: Ask[] = decision
-    ? [{ key: decision.id, question: decision.question, plain: decision.plain, children: <DecisionBody key={decision.id} threadId={threadId} decision={decision} grounding={task.grounding} more={shown.more} /> }]
+    ? [{ key: decision.id, question: decision.question, plain: decision.plain, sheet: askSheet(decision.command === null ? "question" : "go", threadId, task), children: <DecisionBody key={decision.id} threadId={threadId} decision={decision} grounding={task.grounding} more={shown.more} /> }]
     : [];
   const final = shown.act ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> } : null;
   return { asks, final, attention: shown.attention };

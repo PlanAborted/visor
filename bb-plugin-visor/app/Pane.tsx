@@ -22,6 +22,8 @@ export interface Ask {
   children?: ReactNode;
   /** The key of the task list's row it is the item of, which the row's press marks and scrolls to. */
   item?: string;
+  /** The ask on the new sheet (app/asks), which draws all of itself: its question and its children are not drawn. */
+  sheet?: ReactNode;
 }
 
 /** The band's state: something waits on the user, it was decided (one quiet line says how), or nothing is theirs. */
@@ -151,11 +153,15 @@ export function Pane<Id extends string>({
           {status}
           {count > 0 ? (
             <ol className={cn("flex flex-col", space.gap[6])}>
-              {asks.map((ask, index) => (
-                <Numbered key={ask.key} number={index + 1} question={ask.question} plain={ask.plain} position={ask.position} waits={waits} item={ask.item}>
-                  {ask.children}
-                </Numbered>
-              ))}
+              {asks.map((ask, index) =>
+                ask.sheet ? (
+                  <li key={ask.key} data-item={ask.item}>{ask.sheet}</li>
+                ) : (
+                  <Numbered key={ask.key} number={index + 1} question={ask.question} plain={ask.plain} position={ask.position} waits={waits} item={ask.item}>
+                    {ask.children}
+                  </Numbered>
+                ),
+              )}
               {final ? (
                 <Numbered number={asks.length + 1} question={final.question} waits={waits}>
                   {evidence.length > 0 ? <div className={cn("flex flex-col", space.gap[4])}>{evidence}</div> : null}

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import entry from "../host.js";
 import plugin from "../server.js";
-import { pictureOf } from "../read/grounding.js";
+import { pictureOf, restsOf } from "../read/grounding.js";
 import { askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
@@ -341,4 +341,21 @@ test("a source shows a picture: a page its screenshot, a file whose path is a pi
   assert.equal(pictureOf({ kind: "file", ref: "/tmp/mocks/look.jpeg", image: null }), "/tmp/mocks/look.jpeg");
   assert.equal(pictureOf({ kind: "file", ref: "/code/shop/src/cakes.ts", image: null }), null);
   assert.equal(pictureOf({ kind: "ticket", ref: "SHOP-41", image: null }), null);
+});
+
+test("what a question rests on reads once each, a source under the fact that cites it", () => {
+  const source = (id: string, seen: string) => ({ id, kind: "file" as const, ref: `/code/${id}.ts`, image: null, seen });
+  const grounding = {
+    sources: [source("shelves", "Five shelves."), source("labels", "Two label sizes.")],
+    consumers: [{ id: "baker", who: "The baker", via: "the wall screen", sources: ["shelves"] }],
+    facts: [{ id: "rye", text: "Rye bread lies nearest the door.", sources: ["shelves"] }],
+    end: { who: "The baker", today: "x", after: "y", sources: ["shelves"] },
+    dismissed: [],
+    at: 1,
+  };
+  const read = (rests: string[]) => restsOf(grounding, rests).map((each) => [each.claim, each.sources.map((one) => one.id)]);
+  assert.deepEqual(read(["shelves", "rye", "rye"]), [["Rye bread lies nearest the door.", ["shelves"]]]);
+  assert.deepEqual(read(["emails", "customer"]), [["The customer, through the app", ["tiers"]], ["Three templates.", ["emails"]]]);
+  // Nothing named, nothing the grounding holds, or no grounding: the sheet says that no fact was named.
+  assert.deepEqual([read([]), read(["gone"]), restsOf(null, ["rye"])], [[], [], []]);
 });
