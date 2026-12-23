@@ -1357,6 +1357,19 @@ test("the user's reply in one DM thread leaves a plain draft that answers anothe
   assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: null }), /The message v2 is in/, "4.0 is still open");
 });
 
+test("a plain draft taken back or dropped does not come back as an answer to an older thread that ends on a colleague's post", async (t) => {
+  const { harness: fake, tasks, link, handlers } = await linkedWith(t, { tasks: { thr_a: DM_REACHED(), thr_b: DM_REACHED() } });
+  const plain = { ...DM_DRAFT, thread: null };
+  await proposeIn(fake, "thr_a", plain);
+  await proposeIn(fake, "thr_b", plain);
+  await handlers.outgoing_decide({ threadId: "thr_b", version: 1, decision: "drop", text: "", note: null });
+  link.send(ownPost("e1", { ts: "9.0", thread_ts: "4.0" }));
+  await until("both tasks hold the answer", () => ["thr_a", "thr_b"].every((id) => (tasks[id] as Task).slack[1]!.last?.ts === "9.0"));
+  assert.match(await proposeIn(fake, "thr_a", plain), /The user already wrote there themselves/);
+  assert.match(await proposeIn(fake, "thr_b", plain), /The user dropped a message for this post/);
+  assert.match(await proposeIn(fake, "thr_a", { ...DM_DRAFT, thread: "2.0" }), /The message v2 is in/, "the older thread is still open to an answer");
+});
+
 test("a post routed to a task after another task's draft went out in the same DM is still open to an answer", async (t) => {
   const asked = post("U_PO", "is it done?", "4.0");
   const other = { slack: [{ ...DM_REACHED().slack![0]! }] };
@@ -1365,6 +1378,8 @@ test("a post routed to a task after another task's draft went out in the same DM
   await until("the post reaches the chief", () => inbox.length === 1);
   await proposeIn(fake, "thr_b", { channel: "D1", thread: null, text: "The release is out." });
   await handlers.outgoing_decide({ threadId: "thr_b", version: 1, decision: "approve", text: "The release is out.", note: null });
+  // A later message in the draft's own thread leaves it a draft.
+  await handlers.outgoing_write({ threadId: "thr_b", channel: "D1", thread: "99.0", person: null, text: "On both stores." });
   await routeToTask("D1:4.0", "thr_a");
   assert.match(await proposeIn(fake, "thr_a"), /The message v1 is in/);
 });

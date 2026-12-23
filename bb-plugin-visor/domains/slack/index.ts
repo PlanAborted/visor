@@ -561,7 +561,7 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
       members: { ...talk?.members, ...message.members },
       seen: talk?.seen ?? null,
       last: newer(talk?.last ?? null, message.last ?? null),
-      roots: { ...talk?.roots, [message.root]: { task: threadId, how, ...(message.drafted && { drafted: true as const }) } },
+      roots: { ...talk?.roots, [message.root]: { task: threadId, how, ...((message.drafted || talk?.roots[message.root]?.drafted) && { drafted: true as const }) } },
     }));
     await wrote(threadKey(message.channel, message.root));
   }

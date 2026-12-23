@@ -50,6 +50,19 @@ export function noteAnswered(task: Pick<Task, "slack">, message: Pick<Outgoing, 
   return among.length > 0 ? among.reduce(laterNote) : null;
 }
 
+/**
+ * The note a message drafted again outside a thread is still about, or null: the one the task's last draft answered in
+ * the same conversation, while that draft was withdrawn or dropped and its post is still answered or dropped. Without
+ * it, the repeat would pass as an answer to an older thread that ends on a colleague's post.
+ */
+export function noteRepeated(task: Pick<Task, "slack" | "outgoing">, message: Pick<Outgoing, "channel" | "thread" | "person">): SlackNote | null {
+  const { outgoing } = task;
+  if (message.thread || (outgoing?.status !== "withdrawn" && outgoing?.status !== "dropped")) return null;
+  const note = task.slack.find((each) => each.thread === outgoing.answers);
+  if (!note || !(note.last?.mine || note.dropped)) return null;
+  return channelOf(note) === message.channel || (message.person !== null && note.authors.includes(message.person)) ? note : null;
+}
+
 /** The notes once a draft that answered one of them is dropped, or, with at null, once the user asks for one again: that note, and each other of its conversation whose last post is the same one. */
 export function markDropped(notes: readonly SlackNote[], answered: SlackNote, at: number | null): SlackNote[] {
   const same = (note: SlackNote) => note.thread === answered.thread || (channelOf(note) === channelOf(answered) && !!note.last && note.last.ts === answered.last?.ts);

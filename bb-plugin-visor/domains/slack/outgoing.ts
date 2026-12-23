@@ -11,7 +11,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { DraftTool, messageOf, quoted, refuse, typedSince, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
 import { messageStage } from "../../read/workflow.js";
-import { DIRECT_KINDS, lastLine, markAnswered, markDropped, noteAnswered, placeLabel, placeRefusal, slackTime, YOU, type OwnPost } from "../../read/slack.js";
+import { DIRECT_KINDS, lastLine, markAnswered, markDropped, noteAnswered, noteRepeated, placeLabel, placeRefusal, slackTime, YOU, type OwnPost } from "../../read/slack.js";
 import { asksSomething, triedRefusal } from "../../read/tried.js";
 import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -127,7 +127,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         return "The user dropped a message for this post: nothing is sent, and no other is drafted for it. Go on with the task. A colleague's new post there frees it, and so do the user's own words, typed after the drop, that ask for a message again: give them in quote, exactly as they wrote them.";
     }
     if (last?.mine && draft.adds === null)
-      return `The user already wrote there themselves, at ${slackTime(last.ts)}, and no one posted since: no message is needed. Go on with the task. Only a message that adds something to what they wrote is drafted: say what it adds in adds, one line the user reads on its card.`;
+      return `The user already wrote there themselves, at ${slackTime(last.ts)}, and no one posted since: no message is needed. Go on with the task. Only a message that adds something to what they wrote is drafted: say what it adds in adds, one line the user reads on its card. To answer a post in another thread there, give its thread.`;
     return null;
   }
 
@@ -150,7 +150,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
       } catch (cause) {
         return refuse(cause instanceof Error ? cause.message : String(cause));
       }
-      const note = noteAnswered(task, message);
+      const note = noteRepeated(task, message) ?? noteAnswered(task, message);
       const withPerson = !note && message.person ? await deps.lastWith(message.person) : null;
       // A first DM answers no post, but one taken back over the user's own post is not drafted again for it.
       const takenBack = task.outgoing?.status === "withdrawn" && task.outgoing.body.person === message.person;
