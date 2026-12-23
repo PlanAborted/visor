@@ -43,7 +43,7 @@ function Steps({ plan, task, roots, repos }: { plan: Plan; task: Task; roots: Pa
                 {step.title}
                 {step.owner === "you" ? <span className={cn(space.ml[2], type.label, tone.you)}>You</span> : null}
                 {step.afterLanding ? <span className={cn(space.ml[2], type.label, sheetInk[2])}>After it lands</span> : null}
-                {repos && step.repo ? <span className={space.ml[2]}><RepoChip name={step.repo} /></span> : null}
+                {repos && step.repo ? <> <RepoChip name={step.repo} /></> : null}
                 {step.files.length > 0 ? (
                   <Fold label={count(step.files.length, "file")}>
                     <ul>
@@ -174,16 +174,18 @@ function Unchecked({ artifact }: { artifact: PlanArtifact }) {
   const failing = failingDoubts(artifact);
   if (unverified.length + failing.length === 0) return null;
   return (
-    <SheetPart label={failing.length === 0 ? "Not checked" : unverified.length === 0 ? "Does not hold" : "Not checked, or does not hold"}>
-      <Claims>
-        {failing.map((doubt, index) => (
-          <ClaimRow key={`failing-${index}`} state="unmet" claim={doubt.claim} proof={doubt.reason} />
-        ))}
-        {unverified.map((gap, index) => (
-          <ClaimRow key={index} state="unchecked" claim={gap} />
-        ))}
-      </Claims>
-    </SheetPart>
+    <div className={space.pt[3]}>
+      <SheetPart label={failing.length === 0 ? "Not checked" : unverified.length === 0 ? "Does not hold" : "Not checked, or does not hold"}>
+        <Claims>
+          {failing.map((doubt, index) => (
+            <ClaimRow key={`failing-${index}`} state="unmet" claim={doubt.claim} proof={doubt.reason} />
+          ))}
+          {unverified.map((gap, index) => (
+            <ClaimRow key={index} state="unchecked" claim={gap} />
+          ))}
+        </Claims>
+      </SheetPart>
+    </div>
   );
 }
 
