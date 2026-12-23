@@ -57,7 +57,7 @@ export function registerStart(kit: ChiefToolKit): void {
       } catch (cause) {
         return `This ask orders a review of the pull request ${pull}, and whether it is a colleague's cannot be read: ${messageOf(cause)}. Name it by its GitHub link, or start once it reads.`;
       }
-      if (taken) return `The review of a colleague's pull request is no task: call visor_chief_review with ${pull}, once for each pull request the user named. It runs the plugin's own review on their Reviews page, where their press posts it.`;
+      if (taken) return `The review of a colleague's pull request is no task: call visor_chief_review with ${pull}, once for each pull request the user named. It runs the plugin's own review on their Reviews page, where their press posts it. An ask about something else of the pull request (its QA, its comments, whether it can ship) says that first, not an order to review it.`;
     }
     return null;
   }

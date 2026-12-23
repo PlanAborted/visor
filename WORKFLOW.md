@@ -548,7 +548,8 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`),
   one such task per project at a time (`domains/chief/tools/start.ts#selfStarted`). An answer or mechanic task whose
   ask opens with an order to review a colleague's pull request is refused, as the Reviews page runs that review
-  (`read/review.ts#pullsToReview`, `domains/chief/tools/start.ts#peerReviewRefusal`). It never starts a task for what a
+  (`read/review.ts#pullsToReview`, `domains/chief/tools/start.ts#peerReviewRefusal`), a merged one too; one in a repo
+  no bb project holds still starts. It never starts a task for what a
   stopped-short task left, not even on the words of its first ask: it brings that to you
   (`domains/chief/tools/start.ts#stoppedShortOn`).
 - It decides in your place by the Automatic switch (`read/chief.ts#chiefMay`;
