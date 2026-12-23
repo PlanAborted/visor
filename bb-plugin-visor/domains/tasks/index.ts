@@ -16,7 +16,7 @@ import { isTheirs, stepRefusal, waitRefusal } from "./rules.js";
 import { REOPENED, reopenRefusal, reopened } from "./reopen.js";
 import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.js";
 import { createStore } from "./store.js";
-import { readWaitEnd, stepWaits, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
+import { readWaitEnd, stepWaits, unheldLine, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
@@ -420,27 +420,28 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       if (state === "doing") await deps.takeStale(threadId);
       const unmirrored = await deps.mirrorSteps(threadId);
       // A step opened again withdraws what handed the build over.
-      return [stepReply(task.kind, number, state, written), writeAgain(written, task), unmirrored].filter(Boolean).join("\n");
+      return [stepReply(task.kind, number, state, written), writeAgain(written, task), unheldLine(written), unmirrored].filter(Boolean).join("\n");
     },
   });
 
   bb.agents.registerTool({
     name: "visor_wait",
     description:
-      "Hold an act of yours (a Built report, a landing, a step you have not started) until another thread moves, and be told when it does: on is that thread's id, until is lands (its task landed on main or its pull requests merged), closes (its task is closed), rests (a thread with no task ended its turn), or step (one step of its task, by its number there in step, is done; you are told too if a revision drops it), and reason is what you hold back, in a few words. The plugin tells you once the wait ends, and also when the thread closes or is deleted first, saying whether it landed. A step that waits gives waitsOn in visor_step instead. drop, by number from visor_show's waits, removes a wait that no longer holds. Never promise yourself to look later: tie the wait, then end your turn.",
+      "Hold an act of yours (a Built report, a landing, a step you have not started) until another thread moves, and be told when it does: on is that thread's id, until is lands (its task landed on main or its pull requests merged), closes (its task is closed), rests (a thread with no task ended its turn), or step (one step of its task, by its number there in step, is done; you are told too if a revision drops it), and reason is what you hold back, in a few words. When what you hold back is a step of your own, todo or waiting, give its number in holds: while the wait is open that step reads as one the plugin wakes, and with no holds a waiting step is reported as one nothing wakes. The plugin tells you once the wait ends, and also when the thread closes or is deleted first, saying whether it landed. A step that waits gives waitsOn in visor_step instead. drop, by number from visor_show's waits, removes a wait that no longer holds. Never promise yourself to look later: tie the wait, then end your turn.",
     presentation: { label: { pending: "Tying a wait", completed: "Tied a wait" } },
     parameters: z.object({
       on: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null),
       until: waitUntilSchema.nullable().default(null),
       step: z.number().int().min(1).nullable().default(null),
+      holds: z.number().int().min(1).nullable().default(null).describe("Your own step this wait holds, by its number in your plan; null for an act that is no step."),
       reason: line.nullable().default(null),
       drop: z.number().int().min(1).nullable().default(null),
     }),
-    async execute({ on, until, step, reason, drop }, { threadId }) {
+    async execute({ on, until, step, holds, reason, drop }, { threadId }) {
       const task = await readTask(threadId);
       if (!task) return refuse("This thread carries no task.");
       if (drop !== null) {
-        if (on || until || step || reason) return refuse("drop goes alone: drop a wait, or tie one with on, until and reason.");
+        if (on || until || step || holds || reason) return refuse("drop goes alone: drop a wait, or tie one with on, until and reason.");
         const dropped = task.waits[drop - 1];
         if (!dropped) return refuse(`No wait ${drop}.`);
         await updateTask(threadId, (latest) => ({ ...latest, waits: latest.waits.filter((wait) => wait.since !== dropped.since || wait.on !== dropped.on) }));
@@ -448,11 +449,12 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       }
       if (!on || !until || !reason) return refuse("A wait names on, until and reason.");
       const target = await waitTargetOf(on);
-      const refusal = waitRefusal({ threadId, on, until, step, target, waits: task.waits });
+      const refusal = waitRefusal({ threadId, on, until, step, holds, steps: task.steps, target, waits: task.waits });
       if (refusal) return refuse(refusal);
-      const wait = { on, onName: await waitNameOf(on), until, step: step !== null ? (target.task?.steps[step - 1]?.title ?? null) : null, reason, since: Date.now() };
-      await updateTask(threadId, (latest) => ({ ...latest, waits: [...latest.waits, wait] }));
-      return `You wait on ${on} until ${untilText(wait)}. The plugin tells you when it does, or when the thread closes or is deleted first. End your turn now unless other work is left.`;
+      const wait = { on, onName: await waitNameOf(on), until, step: step !== null ? (target.task?.steps[step - 1]?.title ?? null) : null, holds: holds !== null ? (task.steps[holds - 1]?.title ?? null) : null, reason, since: Date.now() };
+      const written = await updateTask(threadId, (latest) => ({ ...latest, waits: [...latest.waits, wait] }));
+      const tied = `You wait on ${on} until ${untilText(wait)}. The plugin tells you when it does, or when the thread closes or is deleted first. End your turn now unless other work is left.`;
+      return [tied, unheldLine(written)].filter(Boolean).join("\n");
     },
   });
 

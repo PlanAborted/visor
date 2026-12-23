@@ -48,8 +48,12 @@ export const stepSchema = z.object({
 });
 export type Step = z.infer<typeof stepSchema>;
 
-/** A step that waits on someone or something with no link (no waitsOn, no ticket, not the user's word): nothing wakes it when what it waits on happens. */
-export const isUnlinkedWait = (step: Pick<Step, "state" | "waitsOn" | "waitsOnTicket" | "onUser">): boolean => step.state === "waiting" && !step.waitsOn && !step.waitsOnTicket && !step.onUser;
+/** Whether an open wait of the task, tied with visor_wait, holds this step: the plugin tells the session when that wait ends. */
+export const isHeldByWait = (step: Pick<Step, "title">, waits: readonly { holds: string | null }[]): boolean => waits.some((wait) => wait.holds === step.title);
+
+/** A step that waits on someone or something with no link (no waitsOn, no ticket, not the user's word) and that no open wait of its task holds: nothing wakes it when what it waits on happens. */
+export const isUnlinkedWait = (step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket" | "onUser">, waits: readonly { holds: string | null }[]): boolean =>
+  step.state === "waiting" && !step.waitsOn && !step.waitsOnTicket && !step.onUser && !isHeldByWait(step, waits);
 
 /** A step's fields with no wait: what every move out of waiting writes. */
 export const NO_WAIT = { note: null, waitsOn: null, waitsOnName: null, waitsOnTicket: null, onUser: null, since: null } as const satisfies Partial<Step>;

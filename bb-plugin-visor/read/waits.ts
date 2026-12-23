@@ -62,8 +62,15 @@ export function waitedOn(task: Pick<Task, "steps" | "waits">): Set<string> {
 }
 
 /** The steps of a task that wait with no link (isUnlinkedWait), with their number. */
-export function unlinkedWaits(task: Pick<Task, "steps">): { number: number; step: Step }[] {
-  return task.steps.flatMap((step, index) => (isUnlinkedWait(step) ? [{ number: index + 1, step }] : []));
+export function unlinkedWaits(task: Pick<Task, "steps" | "waits">): { number: number; step: Step }[] {
+  return task.steps.flatMap((step, index) => (isUnlinkedWait(step, task.waits) ? [{ number: index + 1, step }] : []));
+}
+
+/** What a session with open waits is told of a waiting step none of them holds: the wait that ends it must name it. Null when there is none. */
+export function unheldLine(task: Pick<Task, "steps" | "waits">): string | null {
+  const [unheld] = task.waits.length > 0 ? unlinkedWaits(task) : [];
+  if (!unheld) return null;
+  return `Step ${unheld.number} waits and no open wait of yours holds it, so it reads as a wait that nothing wakes. If a thread you wait on ends it, tie a wait on that thread with holds ${unheld.number}, and drop the wait it replaces only when that one holds no step.`;
 }
 
 /** The steps of a task that wait on one of its tickets, with their number. */

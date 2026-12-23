@@ -271,7 +271,7 @@ export function registerStart(kit: ChiefToolKit): void {
       await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
       // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
       // The new task has no key yet: its visor_begin names this wait again.
-      const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
+      const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
       for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
       // A limit no open task owns gets the new task as its owner.
       if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });

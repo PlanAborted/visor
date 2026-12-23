@@ -727,6 +727,17 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   assert.equal(sent[0]?.senderThreadId, CHILD);
   assert.match(sent[0]?.text ?? "", /rests on a step that waits with no waitsOn link/);
   assert.doesNotMatch(sent[0]?.text ?? "", /API task/);
+  // Held by an open visor_wait, the step wakes no chief; once that wait ended with the step still waiting, it does again.
+  const heldBy = { on: STRANGER, onName: "API", until: "lands", holds: "Build it", reason: "build on the API", since: 1 };
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task" }), waits: [heldBy] }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  tasks.set(CHILD, waitingOn({ note: "the API task" }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  sent.pop();
+  // A wait that names no step covers none.
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing" }), waits: [{ ...heldBy, holds: null }] }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  sent.pop();
   // Its turn's end brings nothing to the user: the wait is no move of theirs.
   await chief.turnEnded("thread.idle");
   assert.deepEqual(await chief.brought(), []);
@@ -1829,14 +1840,26 @@ test("visor_chief_tasks opens on the picture: each goal with its limit and owner
 test("visor_chief_tasks lists every open wait, a step's and one tied with visor_wait, with where its target stands", async () => {
   const { call, tasks } = await setUp({ working: false });
   const stepWait = { title: "Bake from the cards", owner: "claude", state: "waiting", note: "The cards are sorted", onUser: false, waitsOn: CHILD, waitsOnName: "Cards", since: 5 };
-  const tied = { on: CHILD, onName: "Notes", until: "step", step: "Move the notes", reason: "read the moved notes", since: 6 };
+  const tied = { on: CHILD, onName: "Cards", until: "step", step: "Sort the cards", holds: "Print the labels", reason: "read the sorted cards", since: 6 };
   tasks.set(STRANGER, taskSchema.parse({ steps: [stepWait], waits: [tied] }));
   tasks.set(CHILD, taskSchema.parse({ intent: "One drawer for the recipe cards", hold: { how: "paused", by: "chief", why: "Slot is busy", at: 1, resumes: "chief" } }));
   const read = JSON.parse((await call("visor_chief_tasks", {})).text) as { openWaits: unknown[] };
   assert.deepEqual(read.openWaits, [
     { task: STRANGER, name: STRANGER, step: 1, on: CHILD, onName: "Cards", until: "it lands", reason: "The cards are sorted", since: new Date(5).toISOString(), target: "held" },
-    { task: STRANGER, name: STRANGER, step: null, on: CHILD, onName: "Notes", until: 'its step "Move the notes" is done', reason: "read the moved notes", since: new Date(6).toISOString(), target: "held" },
+    { task: STRANGER, name: STRANGER, step: null, on: CHILD, onName: "Cards", until: 'its step "Sort the cards" is done', holds: "Print the labels", reason: "read the sorted cards", since: new Date(6).toISOString(), target: "held" },
   ]);
+});
+
+test("visor_chief_tasks lists as stale only the step no open wait holds", async () => {
+  const { call, tasks } = await setUp({ working: false });
+  const step = (title: string) => ({ title, owner: "claude", state: "waiting", note: "The cards are sorted", onUser: false, since: 5 });
+  const held = { on: CHILD, onName: "Cards", until: "lands", holds: "Read the cards", reason: "read them", since: 6 };
+  tasks.set(CHILD, taskSchema.parse({ intent: "One drawer for the recipe cards" }));
+  const stale = async () => (JSON.parse((await call("visor_chief_tasks", {})).text) as { staleWaits: { step: number }[] }).staleWaits.map((each) => each.step);
+  tasks.set(STRANGER, taskSchema.parse({ steps: [step("Read the cards"), step("Print the labels")], waits: [held] }));
+  assert.deepEqual(await stale(), [2]);
+  tasks.set(STRANGER, taskSchema.parse({ steps: [step("Read the cards"), step("Print the labels")] }));
+  assert.deepEqual(await stale(), [1, 2]);
 });
 
 test("visor_chief_tell refuses a steer that promises to tell the session later, and points at visor_wait", async () => {

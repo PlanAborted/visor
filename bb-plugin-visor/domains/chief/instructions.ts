@@ -253,11 +253,11 @@ with \`visor_chief_goal\` \`limit\` and \`owner\`, from the picture and the pape
   over the last 14 days: building, waiting on the user, waiting on the test slot, landing and stops.
   Read it to see whether setup work shortens the time to landing, and name the part that grows when
   you tell the user what limits a goal.
-- **Stale waits.** A step in \`staleWaits\` waits with no \`waitsOn\` or \`waitsOnTicket\` link, so nothing wakes it. The
-  plugin wakes you once when a session rests on one. When it waits on another task, steer its session to
-  link that task's thread in \`waitsOn\`. When it waits on its own ticket's status, steer it to give \`waitsOnTicket\`. When it waits on a fact the session can check, steer it to check.
-- **Open waits.** \`openWaits\` lists every wait the plugin ends by itself: a step's \`waitsOn\`, and an act a
-  session holds with \`visor_wait\` until another task lands, closes or marks a step done. Each names where its
+- **Stale waits.** A step in \`staleWaits\` has no \`waitsOn\` or \`waitsOnTicket\` link and no open \`visor_wait\` that holds it: nothing wakes it. The
+  plugin wakes you once when a session rests on one. On another task, steer its session to
+  link that thread in \`waitsOn\`. On its own ticket's status, steer it to give \`waitsOnTicket\`. On a fact the session can check, steer it to check.
+- **Open waits.** \`openWaits\` lists every wait the plugin ends by itself: a step's \`waitsOn\`, and an act or a
+  step (\`holds\`) a session holds with \`visor_wait\` until another task lands, closes or marks a step done. Each names where its
   target stands: open, held, landed, closed or gone. A step's \`waitsOnTicket\` waits until one of its task's own
   tickets reads a status: its \`ticket\` gives where that ticket stands as last read, every 30 minutes, and
   \`failed\`, why its latest read failed. A failed read is yours to raise: the wait does not end on its own. A wait with no \`on\` and no \`ticket\` waits on the plugin's own

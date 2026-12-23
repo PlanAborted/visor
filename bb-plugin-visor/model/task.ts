@@ -124,6 +124,8 @@ export const waitSchema = z.object({
   until: waitUntilSchema,
   /** With until step: the title of the other task's step, as a revision of its plan renumbers its steps. */
   step: z.string().nullable().default(null),
+  /** The title of the session's own step this wait holds, as a revision renumbers steps; null when it holds an act that is no step. */
+  holds: z.string().nullable().default(null),
   /** What the session holds back until then, in its words. */
   reason: z.string(),
   since: z.number(),

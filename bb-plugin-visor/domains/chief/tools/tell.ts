@@ -77,7 +77,7 @@ export function registerTell(kit: ChiefToolKit): void {
       if (!quote && !given) return refuse("Give the user's words as quote, your own as steer, or both.");
       if (given && !goal) return refuse("A steer names the goal it serves: give goal.");
       if (given && PROMISE_TO_TELL.test(given)) {
-        return refuse("A steer never promises to tell the session later: nothing keeps that promise. Steer it to tie the wait itself with visor_wait (on, until lands, closes, rests or step, and reason), and the plugin tells it when the wait ends.");
+        return refuse("A steer never promises to tell the session later: nothing keeps that promise. Steer it to tie the wait itself with visor_wait (on, until lands, closes, rests or step, reason, and holds for a step of its own), and the plugin tells it when the wait ends.");
       }
       const served = given && goal ? await readGoal(goal) : null;
       if (typeof served === "string") return refuse(served);

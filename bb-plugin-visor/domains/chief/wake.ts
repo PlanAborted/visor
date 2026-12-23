@@ -1,7 +1,7 @@
 // How the chief's thread is made and reached: made once, tasks put under it, and woken only when it
 // can act on a task (wakeFor), when the user turns Automatic On (wakeAll), at its turn's end for what
 // still waits (turnEnded), or for a fault the setup reports in itself.
-import { CHIEF_CHANGED, type PermissionMode } from "../../model/index.js";
+import { CHIEF_CHANGED, isHeldByWait, type PermissionMode } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { messageOf } from "../../kernel/cli.js";
@@ -156,14 +156,20 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   }
 
   /**
-   * A child that rests on a step waiting on others with no waitsOn link: nothing wakes it when what it waits on
+   * A child that rests on a step waiting on others with no waitsOn link, which no open wait holds: nothing wakes it when what it waits on
    * happens, so the chief is woken once per step and note to link the wait or steer it. Undefined when the task
-   * rests on no such step; null when the chief was woken for it already.
+   * rests on no such step; null when the chief was woken for it already. A wait that holds the step forgets that
+   * wake: the step it leaves waiting once it ended wakes the chief again.
    */
   async function unlinkedWakeOf(threadId: string, chiefId: string): Promise<Wake | null | undefined> {
     const each = await store.standingOrGone(threadId);
     if (!each?.task || each.held || each.thread.parentThreadId !== chiefId || each.thread.archivedAt || each.thread.status !== "idle") return undefined;
+    const { steps, waits } = each.task;
     const unlinked = unlinkedWaitOf(each.task, each.move);
+    if (!unlinked && steps.some((step) => step.state === "waiting" && isHeldByWait(step, waits))) {
+      const woke = await bb.storage.kv.get<string>(wokeKey(threadId));
+      if (woke?.startsWith(`${UNLINKED_WAIT}:`)) await bb.storage.kv.delete(wokeKey(threadId));
+    }
     if (!unlinked || (await deps.waitsOnBackground(threadId)) || (await deps.isDeferred(threadId))) return undefined;
     const note = unlinked.step.note ?? "";
     const key = `${UNLINKED_WAIT}:${unlinked.number}:${unlinked.step.since ?? ""}:${note}`;

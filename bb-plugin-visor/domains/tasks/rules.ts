@@ -3,7 +3,7 @@
 // stay with the tool: the tool reads the user's words before this rule and
 // passes the answer in as heard, and reads the chief and the waited-on thread
 // only once this rule passed. visor_wait reads its target first and passes it in.
-import { ticketAt, type Step, type StepState, type Task, type TicketWait, type Wait, type WaitUntil } from "../../model/index.js";
+import { isHeldByWait, ticketAt, type Step, type StepState, type Task, type TicketWait, type Wait, type WaitUntil } from "../../model/index.js";
 import { readWaitEnd, untilText, type WaitTarget } from "../../read/waits.js";
 import { doneLines, isAgreed } from "../../read/interview.js";
 import { planCovers } from "../../read/tier.js";
@@ -54,7 +54,7 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
     return `Step ${number} runs after this task lands: leave it todo, and hand the Built report over. The plugin sends you on to it once the task landed.`;
   }
   // The landing needs the Built report, which needs every step before it done: a step that waits on it waits for ever.
-  if (state === "waiting" && !linked && !step.afterLanding && note && LANDING.test(note) && !namedTask(note, move.openKeys, threadId) && !OTHER_TARGET.test(note)) {
+  if (state === "waiting" && !linked && !isHeldByWait(step, task.waits) && !step.afterLanding && note && LANDING.test(note) && !namedTask(note, move.openKeys, threadId) && !OTHER_TARGET.test(note)) {
     return `Step ${number} would wait on this task's own landing, and the landing waits on the Built report: nothing would move. If it runs only after the landing, propose the plan again with revision, with afterLanding true on it and the step last; then hand the Built report over. If it waits on another task's landing, give that thread in waitsOn.`;
   }
   // A step starts, or is done, only on the plan its tier needs: done without doing passes neither.
@@ -93,9 +93,9 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
   if (waitsOn && onUser) return "A step that waits on another thread waits on others: onUser is false.";
   const ticketRefusal = waitsOnTicket ? ticketWaitRefusal(task, state, waitsOn, onUser, waitsOnTicket) : null;
   if (ticketRefusal) return ticketRefusal;
-  // The plugin wakes a step only through waitsOn: a wait on another task named in the note alone is never woken.
+  // The plugin wakes a step only through waitsOn or a visor_wait on that task that holds it: a wait on another task named in the note alone is never woken.
   const named = state === "waiting" && !linked && note ? namedTask(note, move.openKeys, threadId) : null;
-  if (named) {
+  if (named && !isHeldByWait(step, task.waits.filter((wait) => wait.on === named.threadId))) {
     return `The note names ${named.label}: a step that waits on another task waits on it through waitsOn, never through its note. Give waitsOn ${named.threadId} with onUser false, and the plugin wakes you once its task lands or closes.`;
   }
   if (onUser && step.owner === "you") {
@@ -137,14 +137,18 @@ export interface WaitMove {
   until: WaitUntil;
   /** With until step: the other task's step, by its number there. */
   step: number | null;
+  /** The task's own step the wait holds, by its number; null for an act that is no step. */
+  holds: number | null;
+  steps: readonly Step[];
   target: WaitTarget;
   waits: readonly Wait[];
 }
 
 /** Why visor_wait refuses this wait, or null when the rule lets it through. */
 export function waitRefusal(move: WaitMove): string | null {
-  const { threadId, on, until, step, target, waits } = move;
+  const { threadId, on, until, step, holds, steps, target, waits } = move;
   if (on === threadId) return "A task waits only on another thread.";
+  if (holds !== null && !steps[holds - 1]) return `This task has no step ${holds}: holds names one of your own steps by its number, and is left out for an act that is no step.`;
   if (!target.thread) return `No bb thread ${on}.`;
   if ((until === "step") !== (step !== null)) return "step goes with until step, and until step names the step by its number in that task.";
   if (!target.task && until !== "rests") return `Thread ${on} carries no task: it has no steps and neither lands nor closes as a task does. Wait until it rests.`;
@@ -153,8 +157,9 @@ export function waitRefusal(move: WaitMove): string | null {
   const title = step !== null ? target.task?.steps[step - 1]?.title : null;
   if (step !== null && !title) return `The task of ${on} has no step ${step}: read its steps with bb visor show ${on}.`;
   const wait = { until, step: title ?? null };
+  const held = holds !== null ? (steps[holds - 1]?.title ?? null) : null;
   const ended = readWaitEnd(wait, target);
   if (ended) return `Thread ${on} already moved: it ${ended}. Read it with bb thread output ${on} and go on.`;
-  if (waits.some((each) => each.on === on && each.until === until && each.step === wait.step)) return `This task already waits on ${on} until ${untilText(wait)}.`;
+  if (waits.some((each) => each.on === on && each.until === until && each.step === wait.step && each.holds === held)) return `This task already waits on ${on} until ${untilText(wait)}.`;
   return null;
 }
