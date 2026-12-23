@@ -244,7 +244,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     waits: (task) => {
       const ready = mergeable(task);
       if (!ready) return null;
-      return textDiffers(ready) ? `Settle the text of ${ready.repo}, then merge` : `Merge ${ready.repo}`;
+      return textDiffers(ready) ? `Settle ${ready.repo}'s text` : `Merge ${ready.repo}`;
     },
   },
 ];
