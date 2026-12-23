@@ -200,12 +200,13 @@ function sentOn(message: string): Notice {
 /** bb's kind of a queued row that re-submits a failed turn. */
 const RETRY = "retry";
 /** Why bb shows a held task's queued retry still waits. */
-const HELD_RETRY = "This task is held: its retry goes once the hold ends.";
+const HELD_RETRY = "This task is held: its retry waits until the hold ends.";
 /**
  * How long until bb asks again by itself about a held task's queued retry. A message comes with the end of each hold,
- * and bb drops the retry its turn overtakes: only a release whose message never arrives leaves the retry to go. 5 minutes
- * bounds that wait, at one read of the task per ask. No release calls bb's recheck: bb would take the retry up as the
- * message starts its turn, keep it, and run a second turn after.
+ * and bb drops the retry its turn overtakes (or keeps it as Not sent, when the provider never took its input): only a
+ * release whose message never arrives leaves the retry to go. 5 minutes bounds that wait, at one read of the task per
+ * ask. No release calls bb's recheck: bb would take the retry up as the message starts its turn, keep it, and run a
+ * second turn after.
  */
 const HELD_RETRY_RECHECK_MS = 5 * 60_000;
 

@@ -325,10 +325,12 @@ cuts again also brings the chief the plugin's notice, and the plugin resumes it 
 
 A held task's queued retry waits too. bb's provider-retry queues the retry of a turn that failed on a usage limit, and
 asks the plugin before it sends it. While the task is held, whoever holds it and however, the plugin answers wait, and
-the retry stays in bb's queue (`domains/sessions/index.ts#HELD_RETRY`). The message
-that ends the hold carries the task on, and bb drops the retry its turn overtakes. When that message never arrives, the
-retry goes within 5 minutes of the release (`domains/sessions/index.ts#HELD_RETRY_RECHECK_MS`). Your own message to a
-held task goes as before.
+the retry stays in bb's queue (`domains/sessions/index.ts#HELD_RETRY`). The message that ends the hold carries the
+task on, and bb drops the retry its turn overtakes, or keeps it as Not sent when the provider never took its input.
+When that message never arrives, the retry goes within 5 minutes of the release
+(`domains/sessions/index.ts#HELD_RETRY_RECHECK_MS`). Your own message to a held task goes as before, but one queued
+while bb's `resumeThreadsAfterRestart` is on (off by default) waits behind the retry. A thread deferred until a date
+is not held: its retry goes.
 
 A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
 sidebar draws it in Deferred (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
@@ -507,7 +509,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   one, the plugin keeps the event and starts no chief turn (`domains/chief/events.ts#TaskEvent`). Its next `visor_chief_tasks`
   read lists them once, in `heard` (`domains/chief/state.ts#takeHeard`), so your chat gets no message for an event
   that asks nothing of you. A child that failed on
-  a usage limit is restarted by bb's provider-retry once the limit lifts, or once its hold ends when it is held, and the chief promises no restart of its own
+  a usage limit is restarted by bb's provider-retry once the limit lifts, and a held one once its hold ended too, and the chief promises no restart of its own
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
   A child that rests on a step waiting with no `waitsOn` link, which no open wait holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
   wakes that session, and never reaches your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
