@@ -1,6 +1,7 @@
 // The task page, /plugins/visor/task/<thread id>: a task as a whole page, in place of bb's thread view. Its list stays
 // on the left, with a box under it that tells the session something, and one view always shows on the right (TwoPanes):
-// the stage a row opened, or the chat, bb's own with its composer. The page keeps that view per task. In a narrow place
+// the stage a row opened, or the chat, bb's own with its composer. The page keeps that view per task, and opens on what waits on
+// the user, once for each new ask (read/page.ts, openingOf). In a narrow place
 // one row of presses swaps the list, the view and the chat. bb's side panel on the page holds the task's terminals,
 // Info, Diff and Messages (PageTabs.tsx).
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { waitingPanes } from "../read/move";
 import { showsRunning } from "../read/now";
-import { threadOfPage, viewOf, type PageView } from "../read/page";
+import { openingOf, pageAsks, threadOfPage, viewOf, type PageView } from "../read/page";
 import { clockStep } from "../read/time";
 import { LIST_TAB_IDS, showsFromTop, workflowOf, type ListTab as ListTabId } from "../read/workflow";
 import { useClock, useNow, useSay, useTask, useTaskClosed, useThreadState } from "./data";
@@ -32,10 +33,14 @@ const FLASH: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }, { 
 /** How long the flash runs: long enough to catch the eye, short enough not to hold it. */
 const FLASH_MS = 700;
 
-/** Where the page keeps each task's view, so a task shows what the user left open when they come back. */
+/** Where the page keeps each task's view, so a task with no new ask shows what the user left open when they come back. */
 const viewKey = (threadId: string) => `work:task-page:${threadId}`;
 /** Where the page keeps each task's selected row, which its view scrolls to and marks. */
 const rowKey = (threadId: string) => `${viewKey(threadId)}:row`;
+
+/** Where the page keeps the asks of each task the user has had in front of them: a report hidden while the session works comes back as one of them. */
+const seenKey = (threadId: string) => `${viewKey(threadId)}:asks`;
+const seenAsks = (threadId: string): Set<string> => new Set(JSON.parse(window.localStorage.getItem(seenKey(threadId)) ?? "[]") as string[]);
 
 /** The closed threads too: a task opened from Done keeps its title. */
 const LIFECYCLES = { experimental_lifecycles: ["active", "archived"] } as const;
@@ -70,6 +75,10 @@ function TaskOnPage({ threadId }: { threadId: string }) {
   const openRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const pressedKey = useRef<string | null>(null);
+  // The window's copy of the task when the page came, until the read the arrival starts replaces it with a new one.
+  const copyOnArrival = useRef(task);
+  // Whether the arrival is over: the page opened, or the user touched it first.
+  const arrived = useRef(false);
   // A view's press shows it from where it was, with no row selected; a row's press selects the row after it.
   const show = (view: View) => {
     window.localStorage.setItem(viewKey(threadId), view);
@@ -89,6 +98,32 @@ function TaskOnPage({ threadId }: { threadId: string }) {
     setSelected(key);
     setPresses((count) => count + 1);
   };
+  // A stage at work has a view even before it holds anything to read: what works on it now.
+  const rows = task ? workflowOf(task, thread) : [];
+  const atWork = (id: ListTabId) => rows.some((row) => row.key === id && row.state === "working");
+  const shows = Object.fromEntries(LIST_TAB_IDS.map((id) => [id, has[id] || atWork(id)])) as Record<ListTabId, boolean>;
+  const view: View = viewOf(kept, shows, FIRST_VIEW);
+  // On arrival the page takes the See press of a new ask itself, once: when the read the arrival starts has landed, as
+  // the window's copy may be old, and unless the user touched the page before. It never moves under a reader after that.
+  const { status } = useSidebarThreads();
+  const touched = () => {
+    arrived.current = true;
+  };
+  useEffect(() => {
+    // Before the sidebar is read, whether the session works is not known, and with it what waits.
+    if (!task || task === copyOnArrival.current || status !== "ready") return;
+    const asks = pageAsks(task, thread);
+    const seen = seenAsks(threadId);
+    const opening = arrived.current ? null : openingOf(asks, seen);
+    arrived.current = true;
+    if (opening) {
+      show(opening.opens);
+      select(opening.row);
+    }
+    const inFront = opening?.opens ?? (listInFront ? null : view);
+    const fresh = asks.filter((ask) => ask.opens === inFront && !seen.has(ask.key)).map((ask) => ask.key);
+    if (fresh.length > 0) window.localStorage.setItem(seenKey(threadId), JSON.stringify([...seen, ...fresh]));
+  });
   // The view draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;
@@ -129,11 +164,6 @@ function TaskOnPage({ threadId }: { threadId: string }) {
   });
   if (task === null) return <Text as="p" className={cn(space.m[6], type.label, ink[3])}>This thread carries no task.</Text>;
   if (!task) return null;
-  // A stage at work has a view even before it holds anything to read: what works on it now.
-  const rows = workflowOf(task, thread);
-  const atWork = (id: ListTabId) => rows.some((row) => row.key === id && row.state === "working");
-  const shows = Object.fromEntries(LIST_TAB_IDS.map((id) => [id, has[id] || atWork(id)])) as Record<ListTabId, boolean>;
-  const view: View = viewOf(kept, shows, FIRST_VIEW);
   const stage = view === "chat" ? null : view;
   const Stage = stage && has[stage] ? LIST_TAB_VIEWS[stage].component : null;
   // The view of a row at work starts with what works on it: the stage's own row, or its step in hand.
@@ -147,7 +177,7 @@ function TaskOnPage({ threadId }: { threadId: string }) {
   return (
     <StageOpener.Provider value={show}>
       <RowSelector.Provider value={{ selected, select }}>
-      <div className="@container flex h-full min-h-0 flex-col">
+      <div className="@container flex h-full min-h-0 flex-col" onPointerDownCapture={touched} onKeyDownCapture={touched}>
         <div role="radiogroup" aria-label="What shows" className={cn("flex shrink-0 items-center overflow-x-auto", space.bar, space.gap[1], line.bottom)}>
           <Toggle chosen={listInFront} onClick={showList} className={NARROW_ONLY}>
             <Icon name="ListTodo" aria-hidden="true" className="size-3.5" />

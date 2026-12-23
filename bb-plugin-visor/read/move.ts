@@ -1000,7 +1000,7 @@ export function itemOf(task: Task | null | undefined, move: Move): WaitingItem |
 }
 
 /** A move's item: an interview move carries the version of what it asks, so a rewritten intent or question waits as a new item. */
-function moveKey(task: Task, text: string): string {
+export function moveKey(task: Task, text: string): string {
   const interview = task.interview;
   if (interview && text === AGREE_MOVE) return agreeKey(interview.statedAt);
   const current = currentOf(interview);

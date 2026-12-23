@@ -699,13 +699,23 @@ function alsoSends(stage: StepRow): StepRow {
   return { ...stage, state: "you", lead: stage.lead ? `${stage.lead} ${MESSAGE_TOO}` : MESSAGE_LEAD };
 }
 
+/** Whether the row's See press opens the tab to a decision of the user's. */
+const seesDecision = (row: StepRow, tab: ListTab): boolean => row.opens === tab && (row.asks === true || (row.state === "you" && row.cta !== undefined && row.acts === undefined));
+
 /**
- * Whether a row's See press opens the tab to a decision of the user's: the tab closes once none does. A row that waits
+ * The first row whose See press opens the tab to a decision of the user's, a stage before its own rows. A row that waits
  * on the user with no See press (a card in the chat, a workspace bb could not set up) is decided elsewhere.
  */
-export function waitsIn(rows: readonly StepRow[], tab: ListTab): boolean {
-  return rows.some((row) => (row.opens === tab && (row.asks === true || (row.state === "you" && row.cta !== undefined && row.acts === undefined))) || waitsIn(row.rows ?? [], tab));
+export function waitingRow(rows: readonly StepRow[], tab: ListTab): StepRow | null {
+  for (const row of rows) {
+    const found = seesDecision(row, tab) ? row : waitingRow(row.rows ?? [], tab);
+    if (found) return found;
+  }
+  return null;
 }
+
+/** Whether a decision of the user's waits in the tab: the tab closes once none does. */
+export const waitsIn = (rows: readonly StepRow[], tab: ListTab): boolean => waitingRow(rows, tab) !== null;
 
 /**
  * Whether a new wait leaves the user on the tab they are on (selected, a tab's id): only when everything that waits is

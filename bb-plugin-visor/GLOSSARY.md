@@ -17,9 +17,10 @@ the panes use these words and define none of them again. Each term serves one li
   while it is set aside. A thread started with `/run-task` shows under *Working* while its first turn
   runs, before its record comes.
 - **Task page**: where you work a task. It holds the task's list, a box under it to tell the
-  session something, and one view beside it: the stage a row shows (the Intent until you choose),
-  or the Chat, bb's own chat with its composer. The page keeps the view per task; on a phone one row
-  swaps the list and the view. bb's side panel on the page holds the task's terminals (a Go's live
+  session something, and one view beside it: the stage a row shows (the Intent at first),
+  or the Chat, bb's own chat with its composer. The page opens on what
+  waits on you in a stage, once for each new ask, and otherwise keeps the view per task. On a phone
+  one row swaps the list and the view. bb's side panel on the page holds the task's terminals (a Go's live
   terminal), Info, Diff and Messages, beside bb's browser and file tabs. Every way into a task opens
   its page. A thread with no task and the chief open in bb's usual screen.
 - **Kind**: *change* (the task changes a repo), *answer* (it changes none and ends on what it

@@ -1,4 +1,9 @@
-// The task page's address, /plugins/visor/task/<thread id>.
+// The task page's address, /plugins/visor/task/<thread id>, and the view it shows.
+import { itemKey, type DecidedKind, type Task } from "../model/index.js";
+import { asksOf, mergeable, type AskKind } from "./asks.js";
+import { waitingDecisions } from "./held.js";
+import { hasLanded, isDeferredHold, moveKey, progressOf, shownPane, type ThreadState } from "./move.js";
+import { stepKey, tabOfPane, waitingRow, workflowOf, type ListTab } from "./workflow.js";
 
 /** The page's path under the plugin's panels: the thread's id follows it. */
 export const TASK_PAGE_PATH = "task";
@@ -37,4 +42,62 @@ export function viewOf<Stage extends string>(kept: string | null, has: Readonly<
   if (kept !== null && stages.includes(kept as Stage) && has[kept as Stage]) return kept as Stage;
   if (has[first]) return first;
   return stages.find((stage) => has[stage]) ?? "chat";
+}
+
+/** One thing that waits on the user in a view of the page. */
+export interface PageAsk {
+  /** Its name, which changes when the thing does: a question's id, a plan's version. */
+  key: string;
+  /** The view it is decided in. */
+  opens: ListTab;
+  /** The key of the list's row whose See press shows it. */
+  row: string;
+}
+
+/** The artifact each kind of ask decides, whose version names the ask. */
+const DECIDES: Partial<Record<AskKind, DecidedKind>> = { plan: "plan", built: "built", agree: "answer", open: "pulls", post: "replies" };
+
+/** The names of what an ask of this kind asks now: one per question or command, else the one thing it decides. */
+function askKeys(task: Task, kind: AskKind, text: string): string[] {
+  if (kind === "question" || kind === "go") {
+    return waitingDecisions(task)
+      .filter((decision) => (decision.command !== null) === (kind === "go"))
+      .map((decision) => itemKey("question", decision.id));
+  }
+  const decides = DECIDES[kind];
+  const artifact = decides && task[decides];
+  if (decides && artifact) return [itemKey(decides, artifact.version)];
+  // A merge says the same words for a later pull request of the repo, or a later commit: its address and head tell them apart.
+  const pull = kind === "merge" ? mergeable(task) : null;
+  return [pull ? itemKey("move", `${text}@${pull.url}@${pull.head}`) : moveKey(task, text)];
+}
+
+/**
+ * What waits on the user in a view of the page, in the order they take it: each ask, then what is theirs and no ask,
+ * a stopped landing and a step of their own. A drafted message is sent from the list, so the task is read without it. A
+ * closed task and a deferred one ask nothing.
+ */
+export function pageAsks(given: Task, thread: ThreadState): PageAsk[] {
+  if (thread.archived || isDeferredHold(given.hold)) return [];
+  const task: Task = { ...given, outgoing: null };
+  const rows = workflowOf(task, thread);
+  const asks = asksOf(task, thread.working).flatMap(({ entry, text }) => {
+    const opens = tabOfPane(shownPane(task, entry.pane));
+    // An ask with no See press, such as a merge while another pull request runs its checks, shows its view from the top.
+    const row = waitingRow(rows, opens)?.key ?? opens;
+    return askKeys(task, entry.kind, text).map((key) => ({ key, opens, row }));
+  });
+  const beside: PageAsk[] = [];
+  // A second stop says the same words: the time it stopped tells the two apart. One that waits on another task's fix lands again by itself.
+  if (task.land?.state === "stopped" && task.waits.length === 0) beside.push({ key: itemKey("move", `land-stopped@${task.land.at}`), opens: "land", row: "land" });
+  const { next } = progressOf(task.steps, hasLanded(task));
+  // A question on the Build stage takes the stage's own row: the step keeps its row under it.
+  const step = waitingRow(rows.find((row) => row.key === "build")?.rows ?? [], "build")?.key;
+  if (next?.step.owner === "you" && step === stepKey(next.number - 1)) beside.push({ key: itemKey("move", `${step}: ${next.step.title}`), opens: "build", row: step });
+  return [...asks, ...beside];
+}
+
+/** The ask the page opens on: the first one the user has not had in front of them yet, or null to leave the view as it is. */
+export function openingOf(asks: readonly PageAsk[], seen: ReadonlySet<string>): PageAsk | null {
+  return asks.find((ask) => !seen.has(ask.key)) ?? null;
 }

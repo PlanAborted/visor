@@ -323,6 +323,17 @@ async function panes(surface, visible) {
           if (surface === 'task' && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
             await shoot(page, kind, surface, name, 'page');
+            // A page opens on what waits on the user, once: a second visit keeps the view they chose.
+            const opens = PAGE_OPENS[name];
+            if (opens) {
+              const shown = () => page.locator('[data-bb-plugin="visor"] [data-task-page-shows]').filter({ visible: true }).getAttribute('data-task-page-shows', { timeout: ANCHOR_WAIT_MS }).catch(() => 'the list');
+              const first = await shown();
+              await page.locator('[data-bb-plugin="visor"] [aria-label="What shows"] button').filter({ hasText: /^Chat/ }).click();
+              await show(page, 'tab', PANES[surface], threadOf(name));
+              await show(page, 'page', 'task', threadOf(name));
+              const second = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.dataset.taskPageShows);
+              if (first !== opens || second !== 'chat') failures.push(`${kind}/${name}--page: opens on ${first}, then on ${second} (${opens}, then the chat the user chose)`);
+            }
             // A closed task's session refuses every message: its page draws nothing that sends to it.
             const refusedOnPage = await refusedOn(page, name);
             if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
@@ -348,6 +359,8 @@ async function panes(surface, visible) {
               // The captures after these press from the list: a phone's page shows it again.
               if (kind === 'phone' && count) { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
             }
+            // The presses below start from the list, which a phone's page hides once it opened on what waits.
+            if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
             // Each kind of row pressed: the row marked in the list, and its item marked and scrolled to in its stage's view.
             for (const pick of SELECTS.filter((each) => each.seed === name)) {
               const shot = `page-selected${pick.tag ? `-${pick.tag}` : ''}`;
@@ -504,6 +517,9 @@ const ONCE_ON_PAGE = ['How it did it'];
 const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
 /** Labels no task page draws: a section, or a closed fold, for what the task was started on. */
 const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
+/** The view a task's page opens on when something waits on the user in it (read/page.ts, pageAsks): one seed per view. */
+const PAGE_OPENS = { understanding: 'intent', 'heavy-plan': 'build', built: 'built', answer: 'answer', pulls: 'land' };
+
 /**
  * What a task's list opens on (app/TaskHead.tsx), and the words it was started on, which its page never shows. One seed
  * per case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force, with
