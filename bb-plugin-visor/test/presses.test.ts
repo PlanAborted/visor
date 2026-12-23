@@ -34,11 +34,16 @@ test("the bar says a one-way step asks again only when that step puts its change
   const steps = [{}, { oneWay: true }];
   const card = { system: "Stripe", change: "One bake is refunded." };
   assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 2 }] }), []), "Claude starts on step 1. Step 2 asks you again before it runs.");
-  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 1 }] }), []), "Claude starts on step 1. Step 2 cannot be undone, and does not ask you again.");
+  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 1 }] }), []), "Claude starts on step 1. Step 2 cannot be undone.");
 });
 
 test("a plan proposed again names the first step that is still to do", () => {
   const held = [stepSchema.parse({ title: "Part 1", owner: "claude", state: "done", proof: "Seen." })];
   assert.equal(planFollows(planOf([{}, {}]), held), "Claude goes on with step 2.");
   assert.equal(planFollows(planOf([{}, { afterLanding: true }]), held), "Claude goes on with the plan.");
+});
+
+test("a step of the user's own is named as theirs, and never as one that asks them again", () => {
+  const paid = [{ owner: "you", inPerson: "payment", oneWay: true }, {}];
+  assert.equal(planFollows(planOf(paid, { realSystems: [{ system: "Bank", change: "The supplier is paid.", step: 1 }] }), []), "Step 1 is yours, and comes first.");
 });

@@ -53,8 +53,11 @@ export const planQuestion = ({ purpose }: Pick<Plan, "purpose">) => (purpose ? `
 /** The numbers of the steps a revert does not undo. */
 export const oneWaySteps = ({ steps }: Pick<Plan, "steps">): number[] => steps.flatMap((step, index) => (step.oneWay ? [index + 1] : []));
 
-/** Whether a step puts a change to a real system on a card of its own, which the user presses before it runs. */
-export const asksAgain = ({ realSystems }: Pick<Plan, "realSystems">, number: number): boolean => realSystems.some((real) => real.step === number);
+/** Whether a step is the user's own to do. */
+export const isYours = ({ steps }: Pick<Plan, "steps">, number: number): boolean => steps[number - 1]?.owner === "you";
+
+/** Whether a step of Claude's puts a change to a real system on a card of its own, which the user presses before it runs. */
+export const asksAgain = (plan: Pick<Plan, "steps" | "realSystems">, number: number): boolean => !isYours(plan, number) && plan.realSystems.some((real) => real.step === number);
 
 const named = (numbers: readonly number[]) => (numbers.length === 1 ? `Step ${numbers[0]}` : `Steps ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`);
 
@@ -65,17 +68,17 @@ export function planUndo(plan: Pick<Plan, "risk" | "steps">): string | null {
   return steps.length > 0 ? `${named(steps)} cannot be undone` : "A revert does not undo all of it";
 }
 
-/** What follows an approval: the step Claude takes up, and whether each step a revert does not undo asks the user again. */
+/** What follows an approval: whose step is next, and which of the steps that a revert does not undo ask the user again. A step of the user's own needs no such word. */
 export function planFollows(plan: Pick<Plan, "steps" | "realSystems">, held: readonly Step[]): string {
-  const next = mergeSteps(held, plan.steps).steps.findIndex((step) => step.state !== "done" && !step.afterLanding);
-  const starts = next < 0 ? "Claude goes on with the plan." : `Claude ${next === 0 ? "starts on" : "goes on with"} step ${next + 1}.`;
-  const steps = oneWaySteps(plan);
+  const next = mergeSteps(held, plan.steps).steps.findIndex((step) => step.state !== "done" && !step.afterLanding) + 1;
+  const starts = next === 0 ? "Claude goes on with the plan." : isYours(plan, next) ? `Step ${next} is yours, and comes first.` : `Claude ${next === 1 ? "starts on" : "goes on with"} step ${next}.`;
+  const steps = oneWaySteps(plan).filter((number) => !isYours(plan, number));
   const asks = steps.filter((number) => asksAgain(plan, number));
   const silent = steps.filter((number) => !asksAgain(plan, number));
   return [
     starts,
     asks.length > 0 ? `${named(asks)} ${asks.length === 1 ? "asks" : "ask"} you again before ${asks.length === 1 ? "it runs" : "they run"}.` : null,
-    silent.length > 0 ? `${named(silent)} cannot be undone, and ${silent.length === 1 ? "does" : "do"} not ask you again.` : null,
+    silent.length > 0 ? `${named(silent)} cannot be undone.` : null,
   ]
     .filter((line) => line !== null)
     .join(" ");
