@@ -751,7 +751,9 @@ browser show no Show: only bb Desktop records the Mac's screen.
 ## What leaves the laptop, and when
 
 Each act is logged when it starts and ends (`bb visor acts`, `kernel/index.ts#outward`). A one-way
-press holds for eight seconds, then must be pressed again (`app/ui/Button.tsx#useAct`). The
+press holds for eight seconds, then must be pressed again (`app/ui/Button.tsx#useAct`). On the sheet
+its first press is a tick on the row that names the target (`app/ui/Sheet.tsx#TargetRow`): it stands until
+what goes out changes. The
 presses are each decision's count in `read/asks.ts`, or the pane's press the row names.
 
 | Act | When | Presses |

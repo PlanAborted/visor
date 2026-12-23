@@ -758,7 +758,9 @@ seeds["x-message-built"] = ("kit", "Bookings, a reply", base(
     **{**seeds["built"][2], "outgoing": drafted("the thread of 2026-12-02 14:13 UTC in channel C0KIT, with Marie (PO)", "Fixed: a slot that crosses midnight is now refused on both days.", channel="C0KIT", thread="1764680000.000200")},
 ))
 seeds["x-message-answer"] = ("notes-folder", "Stripe or Square, a reply", base(
-    **{**seeds["answer"][2], "outgoing": drafted("the thread of 2026-12-02 14:13 UTC in the DM D0ALEX, with Alex", "Square costs about 96 $ a month less than Stripe at October's volume, mostly on in-person taps.", channel="D0ALEX", thread="1764680000.000300", adds="What Square saves each month.")},
+    **{**seeds["answer"][2], "outgoing": drafted("the thread of 2026-12-02 14:13 UTC in the DM D0ALEX, with Alex", "Square costs about 96 $ a month less than Stripe at October's volume, mostly on in-person taps.", channel="D0ALEX", thread="1764680000.000300", adds="What Square saves each month."),
+        "slack": [{"thread": "D0ALEX:1764680000.000300", "kind": "im", "people": ["Alex (dev)", "the user (you)"], "at": NOW - 10 * M, "text": "A Slack message for the user: a DM to the user.",
+                   "last": {"author": "the user (you)", "text": "Square is cheaper, details soon.", "mine": True, "ts": f"{(NOW - 10 * M) / 1000:.6f}"}}]},
 ))
 seeds["x-message-mechanic"] = ("shop", "SHOP-73 Block the sync ticket, a DM", base(
     **{**seeds["mechanic"][2], "outgoing": drafted("a new DM with Sam T", "Hi Sam, SHOP-73 is Blocked until the partner sends its production API key.", person="U0SAM")},

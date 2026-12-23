@@ -31,7 +31,7 @@ export function Letter({ head = null, answers = null, side = null, shows = null,
       <div className="flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]">
         {head ? <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", sheetType.aside, sheetInk[2])}>{head}</div> : null}
         {answers ? <div className={cn("whitespace-pre-wrap", sheetType.body, sheetInk[2])}>{answers}</div> : null}
-        <div className={cn("whitespace-pre-wrap", sheetType.body, out ? cn("line-through", sheetInk[2]) : sheetInk[1])}>{children}</div>
+        <div className={cn(sheetType.body, out ? cn("line-through", sheetInk[2]) : sheetInk[1])}>{children}</div>
       </div>
       {beside ? (
         <div className={cn("flex min-w-0 flex-col items-start gap-1 [overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>

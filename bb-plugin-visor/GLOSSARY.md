@@ -161,8 +161,9 @@ the panes use these words and define none of them again. Each term serves one li
 
 ## 4. Nothing leaves the laptop without your press or your word
 
-- **Press**: your click in a pane. A one-way act takes two presses within eight seconds, but a
-  message you typed, which takes one.
+- **Press**: your click in a pane. A one-way act takes two presses: the second within eight seconds of the
+  first, or, on the sheet, its target ticked and then its verb, where any change of what goes out takes the tick away. A
+  message you typed takes one.
 - **Your word**: words you typed, which the plugin finds in what you wrote (`said.ts`). The chief
   can carry them out as a press, except to merge, post or send a message. Words that ask to open a
   task's pull request open it, and words that ask to update it write its new draft on it.
@@ -196,7 +197,7 @@ the panes use these words and define none of them again. Each term serves one li
 - **Message**: what goes to Slack in your name, from the Messages page or a task's Messages tab: the
   session's draft, as you edit it, or one you write, into a conversation bb received or as a new
   DM to any colleague. A draft takes two presses, one you type takes one, and only replies in its
-  thread come back to the task. *Send back* asks for a changed draft, *Drop* ends it with nothing sent and
+  thread come back to the task. *Ask for changes* (*Send back* in On you) asks for a changed draft, *Do not send it* (*Drop* in On you) ends it with nothing sent and
   no new version, and a *withdrawn* draft is one the plugin took back, as you had answered yourself.
 - **Landing**: how a project's work leaves the laptop. *main*: your Accept lets the plugin rebase,
   check and fast-forward main. *pull-request*: you open the drafts, then merge.
