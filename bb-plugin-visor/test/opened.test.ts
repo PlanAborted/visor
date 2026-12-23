@@ -212,7 +212,7 @@ test("Update after a correction writes the corrected description, never the draf
   const { harness, called, taskNow } = await pluginWith(t, { opened, pulls, replies }, null, [VOICED], { updatePull: () => ({ differs: null }) });
   await harness.callRpc("replies_decide", { threadId: TASK, version: 1, decision: "approve", kept: [], note: null });
   assert.equal((await taskNow()).opened[0]?.differs?.body, "The price has its new name.\nIt retries once.\n<!-- bot summary -->");
-  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false });
+  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false, seen: SEEN });
   assert.equal(called("updatePull")[0]?.input.body, "Renames.\nIt retries once.");
 });
 
@@ -346,6 +346,7 @@ const DRAFT = {
 };
 const DIFFERS = { title: "An older title", body: null, reviewers: ["bo"], refused: "Could not add requested reviewers to pull request." };
 
+const SEEN = { title: DIFFERS.title, body: DIFFERS.body };
 test("an Open over a pull request already on the branch records it with how it differs, and Update writes the draft on it", async (t) => {
   const pulls = { kind: "pulls", version: 1, status: "waiting", body: { pulls: [DRAFT] }, note: null };
   let differs: typeof DIFFERS | null = DIFFERS;
@@ -360,14 +361,14 @@ test("an Open over a pull request already on the branch records it with how it d
   assert.match(sent.join("\n"), /already open on the branch: I kept it/);
   assert.match(sent.join("\n"), /shop differs from its draft on GitHub; asking the reviewers failed: Could not add requested reviewers/);
 
-  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false });
+  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false, seen: SEEN });
   const [update] = called("updatePull");
   assert.deepEqual(
     { ...update?.input, login: undefined, gh: undefined },
-    { path: "/work/shop", url: PULL.url, title: DRAFT.title, body: DRAFT.body, reviewers: ["ana", "bo"], login: undefined, gh: undefined },
+    { path: "/work/shop", url: PULL.url, title: DRAFT.title, body: DRAFT.body, reviewers: ["ana", "bo"], seen: SEEN, login: undefined, gh: undefined },
   );
   assert.equal((await taskNow()).opened[0]?.differs, null, "a pull request that matches its draft after the update shows no difference");
-  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false }), /matches its draft/);
+  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false, seen: SEEN }), /matches its draft/);
   assert.equal(called("updatePull").length, 1);
 });
 
@@ -497,15 +498,23 @@ test("an update that fails opens nothing, so the press after it opens the rest a
   assert.deepEqual([alone.called("updatePull").length, alone.called("ticketMove").length], [1, 0]);
 });
 
+test("an Update over a text changed since the user read it writes nothing, and shows the new difference", async (t) => {
+  const now = { ...DIFFERS, title: "Edited by a colleague" };
+  const { harness, called, taskNow } = await pluginWith(t, { pulls: { ...secondOf(DRAFT), status: "approved" }, opened: [{ ...PULL, differs: DIFFERS }] }, {}, [VOICED], { updatePull: () => ({ differs: now, unseen: true }) });
+  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false, seen: SEEN }), /changed on GitHub since you read it/);
+  assert.deepEqual(called("updatePull")[0]?.input.seen, SEEN);
+  assert.deepEqual((await taskNow()).opened[0]?.differs, now);
+});
+
 test("a new draft the user did not approve is never written by the Update of an older difference", async (t) => {
   const { harness, called } = await pluginWith(t, { landing: "pull-request", pulls: secondOf(SECOND), opened: [{ ...PULL, draftVersion: 1, differs: DIFFERS }] }, {}, [VOICED], { updatePull: () => ({ differs: null }) });
-  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false }), /only a draft you approved is written/);
+  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: false, seen: SEEN }), /only a draft you approved is written/);
   assert.equal(called("updatePull").length, 0);
 });
 
 test("Keep it as it is clears the difference and writes nothing on GitHub", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { opened: [{ ...PULL, differs: DIFFERS }] }, {});
-  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true });
+  await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true, seen: SEEN });
   assert.equal((await taskNow()).opened[0]?.differs, null);
   assert.equal(called("updatePull").length, 0);
 });
@@ -561,7 +570,7 @@ test("a Keep pressed while GitHub is read stays", async (t) => {
   const pulls = { ...secondOf(DRAFT), status: "approved" };
   const { harness, taskNow } = await pluginWith(t, { pulls, opened: [{ ...PULL, differs: DIFFERS }] }, null, [VOICED], {
     pullStatus: async () => {
-      await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true });
+      await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true, seen: SEEN });
       return { ...PULL, differs: DIFFERS };
     },
   });

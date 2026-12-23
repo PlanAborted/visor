@@ -834,7 +834,7 @@ export function pullCardLine(pull: Pull): { group: MoveGroup; text: string } {
   const said = pullStateOf(pull);
   if (!isLive(pull)) return said;
   if (said.group === "resting" && awaitsMerge(pull)) {
-    return { group: "needs-you", text: textDiffers(pull) ? "Approved: settle its text below, then merge" : "Approved: ready for you to merge" };
+    return { group: "needs-you", text: textDiffers(pull) ? "Approved: settle its text, then merge" : "Approved: ready for you to merge" };
   }
   const stage = PULL_STAGES.find((each) => each.stage === stageOfPull(pull))!.label;
   return { ...said, text: `${stage}: ${lowerFirst(said.text)}` };

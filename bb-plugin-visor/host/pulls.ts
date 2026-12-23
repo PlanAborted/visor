@@ -28,7 +28,7 @@ interface DraftedParts {
   title: string;
   body: string;
   reviewRequests: { login?: string }[];
-  latestReviews: { author: { login: string } | null; state?: string; submittedAt?: string }[];
+  latestReviews: { author: { login: string } | null }[];
 }
 
 interface PullText extends DraftedParts {
@@ -245,6 +245,19 @@ function checksOf(rollup: readonly Check[]): "none" | "running" | "passing" | "f
   return rollup.every(settled) ? "passing" : "running";
 }
 
+interface Review {
+  author: { login: string } | null;
+  state: string;
+}
+/** A review that gives no verdict: it leaves the reviewer's earlier one in force. */
+const NO_VERDICT = ["COMMENTED", "PENDING"];
+/** Who approves a pull request, from all its reviews, oldest first. GitHub's latestReviews would drop one who commented since. */
+function approversOf(reviews: readonly Review[]): string[] {
+  const verdicts = new Map<string, string>();
+  for (const { author, state } of reviews) if (author && !NO_VERDICT.includes(state)) verdicts.set(author.login, state);
+  return [...verdicts].filter(([, state]) => state === "APPROVED").map(([login]) => login);
+}
+
 /** Whether a reviewer's latest review requests changes and no commit came after it. */
 function changesAsked(reviews: readonly { state?: string; submittedAt?: string }[], commits: readonly { committedDate?: string }[]): boolean {
   const last = commits.at(-1)?.committedDate;
@@ -426,9 +439,13 @@ export const pullHandlers: Pick<
     return { url, number: onGitHub.number, adopted, differs: differsOf(onGitHub, { title, body, reviewers }, refused) };
   },
 
-  updatePull: async ({ path, url, title, body, reviewers, login, gh: command }) => {
+  updatePull: async ({ path, url, title, body, reviewers, seen, login, gh: command }) => {
     const as = await ghAs(command, path, login);
     const before = await pullText(as, url);
+    if (seen) {
+      const now = differsOf(before, { title, body, reviewers }, null);
+      if ((now?.title ?? null) !== seen.title || (now?.body ?? null) !== seen.body) return { differs: now, unseen: true };
+    }
     await withBodyFile(body, (file) => as("pr", "edit", url, "--title", title, "--body-file", file));
     const missing = differsOf(before, { title, body, reviewers }, null)?.reviewers ?? [];
     const refused = await askReviewers(as, url, missing);
@@ -440,7 +457,7 @@ export const pullHandlers: Pick<
     try {
       out = await gh(
         command, path, "pr", "view", "--json",
-        "number,url,state,isDraft,reviewDecision,statusCheckRollup,mergeStateStatus,baseRefName,latestReviews,commits,headRefOid,mergeCommit,title,body,reviewRequests",
+        "number,url,state,isDraft,reviewDecision,statusCheckRollup,mergeStateStatus,baseRefName,latestReviews,reviews,commits,headRefOid,mergeCommit,title,body,reviewRequests",
       );
     } catch (cause) {
       if (/no pull requests found/i.test(String(cause))) return null;
@@ -455,6 +472,8 @@ export const pullHandlers: Pick<
       statusCheckRollup?: Check[];
       mergeStateStatus?: string;
       baseRefName?: string;
+      latestReviews: { state?: string; submittedAt?: string }[];
+      reviews?: Review[];
       commits?: { committedDate?: string }[];
       headRefOid?: string;
       mergeCommit?: { oid?: string } | null;
@@ -492,7 +511,7 @@ export const pullHandlers: Pick<
             : pull.reviewDecision === "REVIEW_REQUIRED"
               ? ("waiting" as const)
               : ("none" as const),
-      approvedBy: pull.latestReviews.flatMap((review) => (review.state === "APPROVED" && review.author ? [review.author.login] : [])),
+      approvedBy: approversOf(pull.reviews ?? []),
       comments,
       differs: draft ? differsOf(pull, draft, draft.refused) : null,
       mergeCommit: pull.mergeCommit?.oid ?? null,

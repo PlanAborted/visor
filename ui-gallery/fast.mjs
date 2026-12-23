@@ -939,6 +939,14 @@ async function sheets(surfaces) {
         const opened = await sheetState(page);
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked or a target ticked before the user did it`);
+        // An ask with neither a pick nor a tick is drawn as it opens, then with its folds open.
+        if (!act.pick && !act.tick) {
+          if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+          for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
+          await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
+          await shoot(page, kind, act.pane, act.seed, `${state}-full`);
+          return page.setViewportSize(VIEWPORTS[kind].viewport);
+        }
         const bar = page.locator('[data-sheet-bar]');
         const button = bar.locator('button').filter({ hasText: act.label }).first();
         if (await button.count()) failures.push(`${at}: the press is open before the pick or the tick`);
@@ -961,6 +969,8 @@ async function sheets(surfaces) {
           if (!(await bar.locator('button').last().isDisabled())) failures.push(`${at}: the sheet goes back with no words`);
           await shoot(page, kind, act.pane, act.seed, 'sheet-send-back');
           await bar.locator('button').first().click();
+          // The note took the bar's place, and its tick with it.
+          if (act.tick) await bar.locator('[role="checkbox"]').first().click();
         }
         if (act.twoPresses) {
           moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));

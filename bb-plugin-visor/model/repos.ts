@@ -53,6 +53,10 @@ export const differsSchema = z.object({
 });
 export type Differs = z.infer<typeof differsSchema>;
 
+/** The title and body of GitHub's the user read before an update: null where they matched the draft. */
+export const seenTextSchema = differsSchema.pick({ title: true, body: true });
+export type SeenText = z.infer<typeof seenTextSchema>;
+
 /** Whether a difference names no title, body or reviewer: a refused ask alone, with every reviewer asked, is no difference. */
 export const differsInNothing = (differs: Differs): boolean => differs.title === null && differs.body === null && differs.reviewers.length === 0;
 

@@ -8,7 +8,7 @@ import { prioritySchema, rankedSchema, taskSlotWaitSchema } from "./rank.js";
 import { nowSchema } from "./now.js";
 import { overviewSchema } from "./overview.js";
 import { recordSchema } from "./records.js";
-import { diffRepoSchema, leftSchema } from "./repos.js";
+import { seenTextSchema, diffRepoSchema, leftSchema } from "./repos.js";
 import { listedReviewSchema, peerReviewSchema, reviewEventSchema } from "./reviews.js";
 import { stepStateSchema } from "./steps.js";
 import { taskSchema } from "./task.js";
@@ -118,8 +118,8 @@ export const rpcContract = defineRpcContract({
   pulls_refresh: { input: z.object({ threadId: z.string() }), output: taskSchema },
   /** The user's Merge press. head: the commit the card showed them, null when it knew none; the merge is refused when GitHub's head is another. */
   pull_merge: { input: z.object({ threadId: z.string(), repo: z.string(), head: z.string().nullable() }), output: taskSchema },
-  /** The user's press on how a pull request differs from its draft: keep it as GitHub holds it, or write the draft on it. */
-  pull_update: { input: z.object({ threadId: z.string(), repo: z.string(), keep: z.boolean() }), output: taskSchema },
+  /** The user's press on how a pull request differs from its draft: keep it as GitHub holds it, or write the draft on it, which is refused when GitHub's text is no longer the one seen. */
+  pull_update: { input: z.object({ threadId: z.string(), repo: z.string(), keep: z.boolean(), seen: seenTextSchema }), output: taskSchema },
   /**
    * Close a task: its thread is archived and its session stopped. While a
    * worktree holds work, the close is refused and names it, unless `anyway`.

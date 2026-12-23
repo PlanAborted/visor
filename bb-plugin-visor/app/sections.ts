@@ -465,9 +465,9 @@ export const PULLS_SECTIONS: readonly SectionRow<PullsSection, Task>[] = [
 
 /**
  * One opened pull request is one row: its state, checks, review, comments, conflict and block, the wait its failed
- * checks hold, its link, how it differs from its draft with Update and Keep, and Merge. The base, a change request, which run failed
+ * checks hold, its link, how it differs from its draft with Update and Leave it as it is, and Merge. The base, a change request, which run failed
  * and what the worktree holds to push only move the task (the plugin pushes it once the session rests); the merge commit is what
- * the task's diff shows once it merged; the head shows in the Merge press, which merges that commit alone.
+ * the task's diff shows once it merged; the head shows in the Merge press, which merges that commit alone. Who approved it shows on its merge sheet (MERGE_SHEET).
  */
 export const PULL_ROW: FrameMap = {
   slots: { row: ["repo", "url", "state", "checks", "review", "comments", "conflict", "blocked", "outside", "readAt"], differs: ["differs"], merge: ["head"] },
@@ -688,8 +688,16 @@ export const BUILT_SHEET: SheetMap | null = null;
 /** An answer task's answer: null until app/asks/agree.tsx draws it on the sheet. */
 export const AGREE_SHEET: SheetMap | null = null;
 
-/** The pull requests' drafts: null until app/asks/open.tsx draws it on the sheet. */
-export const OPEN_SHEET: SheetMap | null = null;
+/** The pull requests' drafts, one version at a time; each draft's own fields are placed by DRAFT_SECTIONS. */
+export const OPEN_SHEET: SheetMap | null = {
+  slots: {
+    proof: ["body"],
+    // The tick holds for the version it was given on.
+    presses: ["version"],
+  },
+  // The note is the words an earlier version went back with, and the sheet shows one that waits.
+  dropped: ["kind", "status", "note"],
+};
 
 /** The replies to a review, with the corrections of the pull request's description. */
 export const POST_SHEET: SheetMap | null = {
@@ -718,5 +726,27 @@ export const SEND_SHEET: SheetMap | null = {
   dropped: ["kind", "version", "status", "note", "body.person"],
 };
 
-/** A pull request to merge: null until app/asks/merge.tsx draws it on the sheet. */
-export const MERGE_SHEET: SheetMap | null = null;
+/** A pull request to merge, and first how its text differs from its draft. */
+export const MERGE_SHEET: SheetMap | null = {
+  slots: {
+    quiet: ["readAt"],
+    question: ["number", "base"],
+    why: ["url"],
+    proof: ["approvedBy", "review", "checks", "comments", "changesAsked", "differs"],
+    // The row the user ticks names the repo and the commit: the press merges that commit alone.
+    presses: ["repo", "head"],
+  },
+  dropped: [
+    // Only an open pull request that nothing holds back (mergeRefusal) reaches the merge, so these say nothing there.
+    // One whose text is settled first can have them: its row under Pull requests says them.
+    "state",
+    "conflict",
+    "blocked",
+    "push",
+    "failedRun",
+    "outside",
+    // The plugin's: which version was written on it, and what the merge leaves.
+    "draftVersion",
+    "mergeCommit",
+  ],
+};

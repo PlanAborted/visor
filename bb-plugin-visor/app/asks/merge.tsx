@@ -1,4 +1,152 @@
-// A pull request ready to merge. Not on the new sheet yet: today's card draws it (app/PullsTab.tsx).
+// A pull request ready to merge, on the sheet: who approved it and what its checks said, then the row that names the
+// branch and the commit. One whose text differs from its draft is settled first, on a sheet of its own.
+import type { ReactNode } from "react";
+import { useRpc } from "@get-bb/plugin-sdk/app";
+import { cn } from "@/lib/utils";
+import type { rpcContract } from "../../server";
+import type { Differs, Pull, Task } from "../../model";
+import { approvedDraft, mergeable } from "../../read/asks";
+import { textDiffers } from "../../read/merge";
+import { pullName, THREAD_TURN_TEXT, threadTurnOf } from "../../read/move";
+import { differsWords, mergeClaims, mergeWords } from "../../read/pullsheets";
+import { useConfig, useMinute } from "../data";
+import { usePicking } from "../deferrals";
+import { ago } from "../frame";
+import { Button, ClaimRow, Claims, Disclosure, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { othersSee } from "./open";
 import type { AskSheet } from "./sheet";
+import { TickedPress, useTick } from "./ticked";
 
-export const merge: AskSheet | null = null;
+/** The key of Leave it as it is, so Update never shows it under way. */
+const KEEP = "keep";
+
+const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read from GitHub ${ago(pull.readAt)} ago`]);
+
+/** The merge of one pull request. `later` holds the quiet press that puts the ask off; null where the merge is not what waits. */
+export function MergeSheet({ threadId, task, pull, later = null }: { threadId: string; task: Task; pull: Pull; later?: ReactNode }) {
+  useMinute();
+  const rpc = useRpc<typeof rpcContract>();
+  const config = useConfig(threadId);
+  const press = useAct();
+  const words = mergeWords(task, pull, config?.mergedStatus ?? "");
+  const tick = useTick(words.target);
+  return (
+    <Sheet
+      quiet={["Pull request to merge", ...readLine(pull)]}
+      question={words.question}
+      why={<ExternalLink url={pull.url}>Read {pullName(pull)} on GitHub</ExternalLink>}
+      proof={
+        <SheetPart label="Before it merges">
+          <Claims>
+            {mergeClaims(pull).map((each) => (
+              <ClaimRow key={each.claim} state={each.state} claim={each.claim} proof={each.proof} />
+            ))}
+            {pull.comments.map((thread) => (
+              <ClaimRow
+                key={thread.thread}
+                state="unchecked"
+                claim={<>A conversation is open: <ExternalLink url={thread.url} dense>{thread.where}</ExternalLink></>}
+                proof={`By ${thread.author}, ${THREAD_TURN_TEXT[threadTurnOf(thread, pull.repo, task.replies)]}`}
+              />
+            ))}
+          </Claims>
+        </SheetPart>
+      }
+      bar={
+        <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
+          {words.target ? (
+            <TickedPress tick={tick} label={`Merge ${pullName(pull)}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head })} />
+          ) : null}
+        </SheetBar>
+      }
+    />
+  );
+}
+
+/** One part of the text as GitHub holds it and as the draft writes it, side by side; one under the other where the sheet is narrow. */
+function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; after: ReactNode | null }) {
+  const side = (title: string, text: ReactNode) => (
+    <div className={cn("flex min-w-0 flex-col", space.gap[1])}>
+      <p className={cn(sheetType.quiet, sheetInk[2])}>{title}</p>
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", space.px[3], space.py[2], radius.box, line.all, surface.pane, sheetType.body, sheetInk[1])}>{text}</div>
+    </div>
+  );
+  return (
+    <SheetPart label={label}>
+      <div className={cn("grid grid-cols-1", space.gap[3], after !== null && "@md:grid-cols-2")}>
+        {side("On GitHub now", now)}
+        {after === null ? null : side("After", after)}
+      </div>
+    </SheetPart>
+  );
+}
+
+const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown content={body} />);
+
+/** How a pull request on GitHub differs from its approved draft, and the user's two answers: write the draft on it, or leave it. */
+export function DiffersSheet({ threadId, task, pull, differs }: { threadId: string; task: Task; pull: Pull; differs: Differs }) {
+  useMinute();
+  const rpc = useRpc<typeof rpcContract>();
+  const press = useAct();
+  const draft = approvedDraft(task, pull.repo);
+  const words = differsWords(pull, differs, draft);
+  const tick = useTick(words.target);
+  const settle = (keep: boolean) => rpc.call("pull_update", { threadId, repo: pull.repo, keep, seen: { title: differs.title, body: differs.body } });
+  const leave = (
+    <Button kind={words.target ? "quiet" : "primary"} pending={press.pendingOn(KEEP)} disabled={press.pending} onClick={() => press.run(() => settle(true), { key: KEEP })}>
+      Leave it as it is
+    </Button>
+  );
+  const missing = differs.reviewers.join(", ");
+  return (
+    <Sheet
+      quiet={[draft ? "Pull request to update" : "Pull request that differs", ...readLine(pull), ...(draft ? [othersSee(false)] : [])]}
+      question={words.question}
+      why={draft ? null : "It differs from its draft, and no approved draft is left to write on it."}
+      proof={
+        <>
+          {differs.title !== null ? <BeforeAfter label="The title" now={differs.title} after={draft?.title ?? null} /> : null}
+          {differs.body !== null ? <BeforeAfter label="The text" now={textOf(differs.body)} after={draft ? textOf(draft.body) : null} /> : null}
+          {differs.reviewers.length > 0 ? (
+            <SheetPart label="The reviewers">
+              <Claims>
+                <ClaimRow state="unmet" claim={`Not asked to review: ${missing}`} proof={differs.refused === null ? null : "Asking them failed."} />
+              </Claims>
+              {differs.refused === null ? null : (
+                <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>What gh said</span>}>
+                  <p className={cn("[overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>{differs.refused}</p>
+                </Disclosure>
+              )}
+            </SheetPart>
+          ) : null}
+        </>
+      }
+      bar={
+        <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={words.target ? leave : null}>
+          {words.target ? (
+            <TickedPress tick={tick} label="Update the pull request" press={press} act={() => settle(false)} />
+          ) : (
+            leave
+          )}
+        </SheetBar>
+      }
+    />
+  );
+}
+
+function Later({ threadId }: { threadId: string }) {
+  const [, setPicking] = usePicking();
+  return (
+    <Button kind="quiet" onClick={() => setPicking(threadId)}>
+      Not now
+    </Button>
+  );
+}
+
+/** The pull request that waits on the user's merge: its text first when it differs, then the merge. */
+export const merge: AskSheet = ({ threadId, task }) => {
+  const pull = mergeable(task);
+  if (!pull) return null;
+  if (pull.differs && textDiffers(pull)) return <DiffersSheet key={pull.url} threadId={threadId} task={task} pull={pull} differs={pull.differs} />;
+  return <MergeSheet key={pull.url} threadId={threadId} task={task} pull={pull} later={<Later threadId={threadId} />} />;
+};

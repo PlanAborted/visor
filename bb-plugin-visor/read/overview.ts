@@ -28,6 +28,12 @@ export interface DeckItem {
 /** The steps of a task not done yet. */
 export const holdsOf = (task: Task | undefined): number => task?.steps.filter((step) => step.state !== "done").length ?? 0;
 
+/** When the task's phase on the user began; null when it stands in no such phase. */
+export function userPhaseSince(task: Pick<Task, "phases">): number | null {
+  const last = task.phases.at(-1);
+  return last?.phase === "user" ? last.at : null;
+}
+
 /**
  * When an item began to wait on the user: a question's time of asking, else the start of the task's phase on the
  * user. Null when the task stands in no such phase, as a card in its thread does.
@@ -36,8 +42,7 @@ export function sinceOf(row: Pick<Queued<QueueRow>, "task" | "item">): number | 
   const { task, item } = row;
   if (!task) return null;
   if (item.kind === "question") return task.decisions.find((decision) => decision.id === item.id)?.askedAt ?? null;
-  const last = task.phases.at(-1);
-  return last?.phase === "user" ? last.at : null;
+  return userPhaseSince(task);
 }
 
 /** On you as the deck draws it, in the queue's order (queueOf): the first is the next decision. */

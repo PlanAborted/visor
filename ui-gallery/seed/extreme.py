@@ -325,7 +325,7 @@ seeds["x-pulls-opened"] = dict(project="shop", title="Block bay to clean", task=
     steps=[step("Block a bay in the API", repo="shop", check="A booking on a blocked bay gets 409.", proof="curl -X POST localhost:3000/bookings -d bay=2 got 409 bay_blocked while bay 2 was blocked, and 201 after the block ended at 14:00. test/block.test.ts passes 6 tests; removing the check turned 2 red. tsc and lint clean (commit 6d1e9a4)."),
            step("Add the Block button in the staff app", repo="staff-app", check="The button blocks bay 2.", proof="In the staff app on the simulator (iPad, iOS 18.1), the Block button blocked bay 2 until 14:00: the API listed the block, and the booking page showed bay 2 greyed out with Blocked until 14:00. Unblock lifted it at once (staff-app commit 3c8f0b5).")],
     opened=[{"repo": "shop", "url": "https://github.com/demo/shop/pull/142", "number": 142, "state": "open", "checks": "passing",
-             "review": "approved", "comments": [], "blocked": False, "readAt": NOW - 3 * M},
+             "review": "approved", "approvedBy": ["omar-dev"], "base": "main", "head": "6d1e9a4c07", "comments": [], "blocked": False, "readAt": NOW - 3 * M},
             {"repo": "staff-app", "url": "https://github.com/demo/staff-app/pull/57", "number": 57, "state": "open", "checks": "failing",
              "review": "waiting", "comments": [], "blocked": True, "conflict": True, "readAt": NOW - 3 * M},
             {"repo": "kit", "url": "https://github.com/demo/kit/pull/31", "number": 31, "state": "open", "checks": "running",
@@ -338,7 +338,7 @@ seeds["x-pulls-opened"] = dict(project="shop", title="Block bay to clean", task=
 def pull(repo, number, state, checks="passing", review="waiting"):
     url = f"https://github.com/demo/{repo}/pull/{number if number is not None else 'new'}"
     return {"repo": repo, "url": url, "number": number, "state": state, "checks": checks, "review": review,
-            "comments": [], "blocked": False, "head": "5ad21c0b9e", "readAt": NOW - 4 * M}
+            "approvedBy": ["marie-dev"] if review == "approved" else [], "base": "main", "comments": [], "blocked": False, "head": "5ad21c0b9e", "readAt": NOW - 4 * M}
 
 seeds["x-pulls-every-state"] = dict(project="shop", title="Split app packages", task=base(
     keys=["SHOP-70"], tier=MEDIUM, intent="Each part of the booking app builds and ships on its own.",
@@ -395,7 +395,7 @@ seeds["x-merge-ready"] = dict(project="shop", title="Bay on receipts", task=base
     interview=interview("SHOP-72 bay number on the receipt", "The receipt names the bay the car was baked in.", ["A receipt shows its bay."], asStated=True),
     steps=[step("Print the bay on the receipt", repo="shop", check="A receipt shows Bay 2.", proof="npm test -- receipt passed 9 tests. The receipt preview showed Bay 2 under the slot time for booking bk_4410, and no bay line for a walk-in. tsc, lint and prettier clean; the email preview at 600 wide shows no wrap (commit 7d3a9c1).")],
     opened=[{"repo": "shop", "url": "https://github.com/demo/shop/pull/150", "number": 150, "state": "open", "checks": "passing",
-             "review": "approved", "comments": [], "blocked": False, "conflict": False, "head": "7d3a9c1e42", "readAt": NOW - 2 * M}]))
+             "review": "approved", "approvedBy": ["marie-dev"], "base": "main", "comments": [], "blocked": False, "conflict": False, "head": "7d3a9c1e42", "readAt": NOW - 2 * M}]))
 
 # ── A light plan that proceeded, revised once after a send-back ─────────
 plan_body = {
@@ -956,6 +956,10 @@ seeds["x-merge-text"] = dict(project="shop", title="Bay timer colors", task=base
     keys=["SHOP-76"], tier=LIGHT, intent="The bay timer turns red in its last minute.",
     interview=interview("SHOP-76 bay timer colors", "The bay timer turns red in its last minute.", ["The timer turns red at 1 min."], asStated=True),
     steps=[step("Turn the timer red", repo="shop", check="The timer is red at 1 min.", proof="The preview turned red at 1 min left and stayed red to 0.")],
+    pulls={"kind": "pulls", "version": 1, "status": "approved", "note": None, "body": {"pulls": [
+        {"repo": "shop", "title": "[SHOP-76] feat(bay): turn the timer red in its last minute", "why": "Customers miss the end of the bake.",
+         "changes": ["The timer turns red at 1 min."], "risk": {"reversible": True, "undo": "A revert brings the old color back.", "reach": "Customers at the bay."},
+         "qa": [], "reviewers": [], "base": "main", "sections": [], "template": None, "body": "The timer turns red in its last minute."}]}},
     opened=[{**pull("shop", 481, "open", review="approved"), "differs": {"title": "[SHOP-76] feat(bay): red timer", "body": None, "reviewers": [], "refused": None}},
             {**pull("kit", 42, "open", review="approved"), "differs": {"title": None, "body": None, "reviewers": ["omar-dev"],
                                                                       "refused": "gh: Validation Failed (HTTP 422)"}}]))

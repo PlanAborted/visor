@@ -169,7 +169,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
               ended ??= `The ${draft.repo} pull request is ${fresh?.state ?? "gone"}: its new draft was not written`;
               continue;
             }
-            await record({ ...open, differs: await writeDraft(threadId, hostId, repo.path, open.url, draft), draftVersion: version });
+            await record({ ...open, differs: (await writeDraft(threadId, hostId, repo.path, open.url, draft)).differs, draftVersion: version });
             continue;
           }
           const { url, number, adopted, differs } = await outward("openPull", threadId, async () => host.call(

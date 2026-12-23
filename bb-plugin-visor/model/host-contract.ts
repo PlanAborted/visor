@@ -7,7 +7,7 @@ export const isNormalFolder = (path: string): boolean => /^(\/[^/]+)+$/.test(pat
 import { landWaitSchema } from "./built.js";
 import { prioritySchema } from "./rank.js";
 import { correctionSchema, reviewerSchema } from "./drafts.js";
-import { differsSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
+import { differsSchema, seenTextSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
 import { peerPullSchema, reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
 import { sleepSpanSchema } from "./sleep.js";
@@ -613,9 +613,9 @@ export const hostContract = defineRpcContract({
   /** Write the draft's title and body on the pull request and ask the draft's reviewers it lacks; answers how it still differs, null once it matches. */
   updatePull: {
     input: z
-      .object({ path: z.string().min(1), url: z.string().min(1), title: z.string().min(1), body: z.string(), reviewers: z.array(z.string()), login: z.string(), gh: z.string().min(1) })
+      .object({ path: z.string().min(1), url: z.string().min(1), title: z.string().min(1), body: z.string(), reviewers: z.array(z.string()), seen: seenTextSchema.nullable(), login: z.string(), gh: z.string().min(1) })
       .strict(),
-    output: z.object({ differs: differsSchema.nullable() }),
+    output: z.object({ differs: differsSchema.nullable(), unseen: z.literal(true).optional() }),
   },
   /** Squash-merge this pull request at this head: GitHub refuses the merge when its head is another. */
   mergePull: {
