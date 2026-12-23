@@ -102,6 +102,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     sentMoves: async () => ({}),
     mute: async () => undefined,
     session: { tools: [], instructions: "" },
+    runSession: { tools: [], instructions: "" },
     always: () => "",
     keepWords,
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),

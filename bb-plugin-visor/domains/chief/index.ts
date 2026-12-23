@@ -47,6 +47,7 @@ import { createSessionSkills } from "./skills.js";
 import type { Goals } from "../goals/index.js";
 import type { Flow } from "../flow/index.js";
 import type { WaitTarget } from "../../read/waits.js";
+import { isAutomationRun } from "../../read/sidebar.js";
 import { claimsIn, type NamedTask } from "../../read/claims.js";
 
 /** The chief command's read of a reply, which the Stop hook gate-chief-status.sh runs on each of the chief's replies. It logs each claim it finds as a warning. */
@@ -145,6 +146,8 @@ export interface ChiefDeps {
   mute(threadIds: readonly string[]): Promise<void>;
   /** What a task's session gets: the names of its tools, and what it is told. */
   session: { tools: readonly string[]; instructions: string };
+  /** What the session of a routine's run gets beside them (the routines domain). */
+  runSession: { tools: readonly string[]; instructions: string };
   /** The user's standing principles, for every session and the chief; empty when none. */
   always(): string;
   /** Keep a text the plugin sends into a thread with the user's marks: the check never takes it for theirs. */
@@ -263,7 +266,7 @@ export async function createChief(deps: ChiefDeps) {
 
   // A thread gets the tools of its part: the chief's in the chief's thread,
   // a task session's everywhere else. Neither has the other's.
-  bb.agents.configure(({ thread }) =>
+  bb.agents.configure(({ thread, origin }) =>
     thread.id === store.id()
       ? {
           tools: CHIEF_TOOLS,
@@ -271,10 +274,11 @@ export async function createChief(deps: ChiefDeps) {
           instructions: chiefContext(store.carry(), store.talk(), deps.always()),
         }
       : {
-          tools: [...deps.session.tools],
+          tools: [...deps.session.tools, ...(isAutomationRun({ originPluginId: origin.pluginId }) ? deps.runSession.tools : [])],
           skills: sessionSkills.selected(),
           instructions: [
             deps.session.instructions,
+            ...(isAutomationRun({ originPluginId: origin.pluginId }) ? [deps.runSession.instructions] : []),
             ...[sessionSkills.where()].filter((line) => line !== null),
             ...(deps.always() ? ["# The user's standing principles\nThey hold for every change you plan, write or review.", deps.always()] : []),
           ].join("\n\n"),

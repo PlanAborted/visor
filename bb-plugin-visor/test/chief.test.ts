@@ -205,6 +205,7 @@ async function setUp({
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
     session: { tools: [], instructions: "" },
+    runSession: { tools: [], instructions: "" },
     always: () => alwaysNow,
     keepWords: wordsKeeper(bb),
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),

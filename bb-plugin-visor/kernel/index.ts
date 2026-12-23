@@ -27,7 +27,7 @@ export const RETRY_MS = [5_000, 30_000, 120_000];
 
 /**
  * When the plugin reads what only a service it cannot hear from reports: GitHub's pull requests, checks and review
- * requests, the tickets in flight, and main's health. No event of bb or git carries them, so they are read every 30
+ * requests, the tickets in flight, main's health, and bb's runs of each routine. No event of bb or git carries them, so they are read every 30
  * minutes, the interval the user chose on 2026-12-03 over every 5: a change there reaches a task up to 30 minutes late.
  */
 export const SLOW_READ_CRON = "*/30 * * * *";

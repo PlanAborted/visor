@@ -66,11 +66,12 @@ function commandsOf(usage: string) {
     .filter((each, index, all) => all.findIndex((other) => other.form === each.form) === index);
 }
 
-test("the tools a thread can get are the tools the plugin registers, each in the session's list or the chief's", async (t) => {
+test("the tools a thread can get are the tools the plugin registers, each in the session's list, a routine run's or the chief's", async (t) => {
   const harness = await host(t);
   const session = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
   const chief = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: CHIEF } }));
-  const given = new Set([...session.tools, ...chief.tools].map((tool) => tool.name));
+  const routine = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: "thr_run" }, origin: { kind: null, pluginId: "automations" } }));
+  const given = new Set([...session.tools, ...routine.tools, ...chief.tools].map((tool) => tool.name));
   assert.deepEqual([...given].sort(), harness.registrations.agentTools.map((tool) => tool.name).sort());
 });
 

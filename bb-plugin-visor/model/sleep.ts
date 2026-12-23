@@ -1,6 +1,7 @@
 // The machine's sleep: a host call or a socket that the sleep cut short is no failure. It resumes after the wake, so
 // it logs no warning and reaches the chief as no fault.
 import type { PluginLogger } from "@get-bb/plugin-sdk";
+import { z } from "zod";
 import type { HostClient } from "./host-contract.js";
 import { messageOf } from "../kernel/cli.js";
 
@@ -22,6 +23,10 @@ const WAKE_READ_MS = 10_000;
  * (server.28 to 32 logs against pmset's DarkWakes); twice that leaves room for a slower network.
  */
 export const NETWORK_AFTER_WAKE_MS = 60_000;
+
+/** One sleep of the machine, in epoch ms: from when it fell asleep to its next full wake. */
+export const sleepSpanSchema = z.object({ from: z.number().int(), to: z.number().int() });
+export type SleepSpan = z.infer<typeof sleepSpanSchema>;
 
 /** A host call or a link that started before the machine's last wake: the sleep cut it, and nothing failed. */
 export class CutBySleep extends Error {

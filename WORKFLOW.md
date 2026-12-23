@@ -383,10 +383,10 @@ marked on others while its own record waits on someone else, a review, checks, a
 start to its landing over 14 days, as building, waiting on you, waiting on others, waiting on the slot, landing and
 stops (`read/flow.ts#flowOf`, `domains/flow/index.ts#createFlow`).
 
-**What runs on a clock.** Three reads run every 30 minutes, as no event of bb or git carries what they read
+**What runs on a clock.** Four reads run every 30 minutes, as no event of bb or git carries what they read
 (`kernel/index.ts#SLOW_READ_CRON`): each open task's pull requests and tickets in flight
 (`domains/pulls/live.ts#createLive`), the review requests of the Reviews page (`domains/reviews/index.ts#refresh`),
-and main's health. A review comment or a ticket moved by hand reaches its task up to 30 minutes late; a pane's own
+main's health, and bb's runs of each routine. A review comment or a ticket moved by hand reaches its task up to 30 minutes late; a pane's own
 refresh reads at once. While a read shows a pull request's checks not started or running, the plugin reads that task
 again every 2 minutes, for at most an hour per head commit, so a check that ends reaches its task within 2 minutes
 (`domains/pulls/live.ts#followChecks`, `domains/pulls/live.ts#SETTLE_READ_MS`). Checks that a session recorded as waiting on someone outside
@@ -401,6 +401,13 @@ if it hangs, and one still running 30 minutes after that tells the chief once. E
 (`domains/context/index.ts#createContext`), and a set-aside thread by one timer at its date
 (`domains/deferrals/index.ts#arm`). A host call or the Slack link that the Mac's sleep cuts short logs no failure and
 tells the chief nothing: it runs again after the wake (`model/sleep.ts#CutBySleep`).
+
+**A routine that missed its work** reaches the chief once, and the user gets no notice (`domains/routines/index.ts#createRoutines`).
+A run missed it when bb marks it failed, when bb cut its script, or when its session called `visor_run_failed`, as bb marks
+an agent's run succeeded whatever the session wrote. Only a run in a thread of its own has that tool: a routine that writes to an existing thread cannot say it. A run that met a sleep of the Mac is expected and never told: a
+sleep lasts from the fall asleep to the next full wake (`host/wake.ts#sleepsIn`). The Mac's power log keeps about a week, and a failure before that is not told. A routine that runs again within the
+hour is told only once it failed for an hour (`domains/routines/rule.ts#isDue`). One that bb did not start for an hour past its time is told
+too (`domains/routines/rule.ts#isOverdue`). A routine the user switched off is not read. The chief hears of it again only after the routine worked.
 
 A project whose `projects` entry names `mainCheck` has main's health read every 30 minutes. The host runs that
 command on main's head in a scratch worktree beside the main checkout, never in it, and while main fails, on each
