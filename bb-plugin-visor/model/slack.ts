@@ -235,7 +235,12 @@ export type SlackHow = (typeof SlackHow)[keyof typeof SlackHow];
 export const FOLLOWING: ReadonlySet<SlackHow> = new Set([SlackHow.Sent, SlackHow.Filed, SlackHow.Moved]);
 
 /** Where one top-level post of a conversation went: its task, or null when it waits with the chief or goes to no task. */
-export const slackRouteSchema = z.object({ task: z.string().nullable(), how: z.enum(Object.values(SlackHow) as [SlackHow, ...SlackHow[]]) });
+export const slackRouteSchema = z.object({
+  task: z.string().nullable(),
+  how: z.enum(Object.values(SlackHow) as [SlackHow, ...SlackHow[]]),
+  /** Set on a post a session drafted for its task: it answers no other task's post, as a post the user wrote does. */
+  drafted: z.literal(true).optional(),
+});
 export type SlackRoute = z.infer<typeof slackRouteSchema>;
 
 /**

@@ -369,13 +369,14 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
 
   /**
    * A note of a thread about to go to a task, with the user's plain post last when they answered it so, outside the
-   * thread, in its DM or group DM: the thread alone does not hold that post.
+   * thread, in its DM or group DM: the thread alone does not hold that post. A session's draft sent there is no answer.
    */
   async function withAnswer(channel: string, kind: string, root: string, note: SlackNote, link: Pick<Linked, "hostId" | "user">): Promise<SlackNote> {
-    const known = (await talks())[channel]?.last;
+    const talk = (await talks())[channel];
+    const known = talk?.last;
     if (!DIRECT_KINDS.has(kind) || !known || Number(known.ts) <= Number(note.last?.ts ?? 0)) return note;
     const since = await deps.host.call("slackHistory", { channel, after: root, limit: MAX_POSTS }, { hostId: link.hostId, timeoutMs: HOST_MS });
-    const own = since.filter((post) => post.user === link.user).at(-1);
+    const own = since.filter((post) => post.user === link.user && !talk.roots[post.ts]?.drafted).at(-1);
     return own ? markAnswered([note], { channel, kind, root: own.ts, ts: own.ts }, { author: YOU, text: null, mine: true, ts: own.ts })[0]! : note;
   }
 
@@ -437,7 +438,7 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     const context = message.ts === root ? await contextOf(message.channel, message.channel_type, root, destination.threadId, link) : NO_CONTEXT;
     const sent = context.posts.length > 0 ? await noteOf(message.channel, message.channel_type, root, posts, link.user, head, context) : { data, note };
     await keepRoute(message.channel, message.channel_type, root, route, members, last);
-    await keep(destination.threadId, sent.note);
+    await keep(destination.threadId, { ...sent.note, last: newer(sent.note.last, last) });
     await deps.notice(destination.threadId, { title, lines: [where(code(key)), destination.why], data: sent.data });
   }
 
@@ -553,19 +554,19 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
    * Put a root on a task by a choice (sent, filed or moved): its replies come back to the task, and it counts as a
    * thread the user wrote in. kind is a guess the conversation's known kind wins over. Only from inside the queue.
    */
-  async function choose(threadId: string, message: { channel: string; kind: string; root: string; last?: SlackLast; members?: SlackMembers }, how: SlackHow): Promise<void> {
+  async function choose(threadId: string, message: { channel: string; kind: string; root: string; last?: SlackLast; members?: SlackMembers; drafted?: boolean }, how: SlackHow): Promise<void> {
     await setTalk(message.channel, (talk) => ({
       kind: talk?.kind ?? message.kind,
       people: talk?.people ?? [],
       members: { ...talk?.members, ...message.members },
       seen: talk?.seen ?? null,
       last: newer(talk?.last ?? null, message.last ?? null),
-      roots: { ...talk?.roots, [message.root]: { task: threadId, how } },
+      roots: { ...talk?.roots, [message.root]: { task: threadId, how, ...(message.drafted && { drafted: true as const }) } },
     }));
     await wrote(threadKey(message.channel, message.root));
   }
   /** A thread a task sent into: its replies come back to the task. In the queue, so a reply that arrives meanwhile never races it. */
-  const follow = (threadId: string, message: { channel: string; kind: string; root: string; last?: SlackLast; members?: SlackMembers }) => inQueue(() => choose(threadId, message, SlackHow.Sent));
+  const follow = (threadId: string, message: { channel: string; kind: string; root: string; last?: SlackLast; members?: SlackMembers; drafted?: boolean }) => inQueue(() => choose(threadId, message, SlackHow.Sent));
   /** The user wrote in a thread with no task: it counts as one they wrote in, a new one waits with the chief, which routes its replies, and their post is the conversation's last, and the last of each open task's note it answers. */
   function wroteAtChief(key: string, thread: { kind: string; members: SlackMembers; ts: string }): Promise<void> {
     return inQueue(async () => {
@@ -595,9 +596,9 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     const talk = (await talks())[channel];
     return talk ? { kind: talk.kind, people: labelsOf(talk, await colleagues()) } : null;
   }
-  /** The ts of the last post of the DM with a colleague that bb received, or null. */
-  async function lastWith(person: string): Promise<string | null> {
-    return Object.values(await talks()).find((talk) => talk.kind === DM_KIND && person in talk.members)?.last?.ts ?? null;
+  /** The last post of the DM with a colleague that bb received, or null. */
+  async function lastWith(person: string): Promise<SlackLast | null> {
+    return Object.values(await talks()).find((talk) => talk.kind === DM_KIND && person in talk.members)?.last ?? null;
   }
   const outgoing = createOutgoing(bb, { ...deps, people: colleagues, chiefThread, conversation, wroteAtChief, lastWith, wroteInTask: (post) => inQueue(() => markNotes(post)), follow, posting: (channel, text) => void posting.add(`${channel}\n${text}`) });
 
