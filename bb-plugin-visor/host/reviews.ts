@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, realpath, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import type { HostHandlers } from "../model/index.js";
+import { repoOfPull, type HostHandlers } from "../model/index.js";
 import { copyIgnored, ENV_PATHS, envFile, INSTRUCTION_PATHS, instructionFile, removeWorktree } from "./repos.js";
 import { run, MAX, gh, ghAs, git } from "./run.js";
 
@@ -20,7 +20,7 @@ async function mainCheckout(path: string): Promise<string> {
   return dirname(resolve(path, (await git(path, "rev-parse", "--git-common-dir")).trim()));
 }
 
-export const reviewHandlers: Pick<HostHandlers, "peerRequests" | "peerRead" | "peerCheckout" | "dropPeerCheckout" | "peerSubmit"> = {
+export const reviewHandlers: Pick<HostHandlers, "peerRequests" | "peerPull" | "peerRead" | "peerCheckout" | "dropPeerCheckout" | "peerSubmit"> = {
   peerRequests: async ({ gh: command, cwd, login }) => {
     const at = cwd || homedir();
     // Read as the source's own account, whichever is active, as the pr-triage gate reads:
@@ -47,6 +47,26 @@ export const reviewHandlers: Pick<HostHandlers, "peerRequests" | "peerRead" | "p
         updatedAt: row.updatedAt ?? "",
         isDraft: row.isDraft ?? false,
       })),
+    };
+  },
+
+  peerPull: async ({ gh: command, cwd, login, pull }) => {
+    const as = await ghAs(command, cwd || homedir(), login);
+    const row = JSON.parse(await as("pr", "view", pull, "--json", "number,title,url,author,updatedAt,isDraft,state")) as {
+      number: number; title: string; url: string; author?: { login?: string }; updatedAt?: string; isDraft?: boolean; state: string;
+    };
+    const author = row.author?.login ?? "";
+    const me = login || (await as("api", "user", "--jq", ".login")).trim();
+    return {
+      url: row.url,
+      repo: repoOfPull(row.url) ?? "",
+      number: row.number,
+      title: row.title,
+      author,
+      updatedAt: row.updatedAt ?? "",
+      isDraft: row.isDraft ?? false,
+      open: row.state === "OPEN",
+      mine: author.toLowerCase() === me.toLowerCase(),
     };
   },
 

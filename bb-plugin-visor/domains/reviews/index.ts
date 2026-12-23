@@ -1,17 +1,20 @@
 // The reviews domain: reviews of other people's pull requests. The plugin lists what asks for the user's
-// review (the reviews schedule), a session reads one and drafts the review (review_read, review_propose,
+// review (the reviews schedule), and what the user named to the chief (start). A session reads one and drafts the review (review_read, review_propose,
 // review_triage) in its own worktree of the pull request's head branch, given back when the session is archived,
 // and the user approves or comments from the Reviews page. Only that press writes to GitHub.
 // bb visor reviews prints what the user posted, for /retro.
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { hostContract, peerDraftSchema, peerReviewSchema, reviewSourceSchema, peerTriageSchema, REVIEWS_CHANGED, warnAwake, type DecisionRecord, type ListedReview, type PeerReview, type PermissionMode, type RpcInput } from "../../model/index.js";
+import { hostContract, peerDraftSchema, peerReviewSchema, reviewSourceSchema, peerTriageSchema, repoOfPull, REVIEWS_CHANGED, warnAwake, type DecisionRecord, type ListedReview, type PeerReview, type PermissionMode, type RpcInput } from "../../model/index.js";
 import { isLive, reviewStateOf, sessionStateOf, type SessionRow, type SessionState } from "../../read/review.js";
 import { DraftTool, messageOf, refuse, SLOW_READ_CRON, unvoiced, VOICE_FIRST, VOICE_SKILL, type Command, type Kernel } from "../../kernel/index.js";
 
 const REVIEWS_KEY = "reviews";
 type Source = z.infer<typeof reviewSourceSchema>;
+/** How long one read of GitHub may take: a search or a view is one gh call, or two with its token, far under a minute. */
+const GITHUB_READ_MS = 60_000;
+type NamedPull = z.output<typeof hostContract.peerPull.output>;
 
 export const REVIEW_TOOLS = ["review_read", DraftTool.Review, "review_triage"];
 
@@ -107,10 +110,13 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
   }
   const warnDrop = (threadId: string) => (cause: unknown) => bb.log.warn(`review folder of ${threadId} not given back: ${String(cause)}`);
 
+  const readPull = async (source: Source, cwd: string, pull: string): Promise<NamedPull> =>
+    host.call("peerPull", { gh: source.gh, cwd, login: source.login, pull }, { hostId: await hostId(), timeoutMs: GITHUB_READ_MS });
+
   /**
-   * Read what asks for the user's review from each source. What is no longer
-   * asked (merged, closed, or the request taken back) leaves the list, and the
-   * session that drafted it is archived. A submitted review stays: the retro reads it.
+   * Read what asks for the user's review from each source, and each pull request they named. What is no longer
+   * asked (merged, closed, or the request taken back) leaves the list, and the session that drafted it is
+   * archived. One the user named leaves only once it is merged or closed. A submitted review stays: the retro reads it.
    */
   /** The reviews being posted: GitHub may stop asking for one before its record says submitted. */
   const submitting = new Set<string>();
@@ -128,12 +134,25 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     // GitHub is read outside the queue: a draft saved meanwhile is merged with, not saved over.
     for (const source of await sources()) {
       try {
-        const { pulls } = await host.call("peerRequests", { gh: source.gh, cwd: source.cwd, login: source.login }, { hostId: machine, timeoutMs: 60_000 });
+        const { pulls } = await host.call("peerRequests", { gh: source.gh, cwd: source.cwd, login: source.login }, { hostId: machine, timeoutMs: GITHUB_READ_MS });
         asked.push({ source, pulls });
       } catch (cause) {
         problems.push(`${source.gh}${source.cwd ? ` in ${source.cwd}` : ""}: ${say(cause)}`);
       }
     }
+    const listedUrls = new Set(asked.flatMap(({ pulls }) => pulls.map((pull) => pull.url)));
+    const named = new Map<string, NamedPull>();
+    await Promise.all(
+      (await all())
+        .filter((each) => each.named && each.status !== "submitted" && !listedUrls.has(each.url))
+        .map(async ({ url, source }) => {
+          try {
+            named.set(url, await readPull(source, source.cwd, url));
+          } catch (cause) {
+            problems.push(`${url}: ${say(cause)}`);
+          }
+        }),
+    );
     const { reviews, dropped } = await update((known) => {
       const seen = new Map<string, PeerReview>();
       const dropped: PeerReview[] = [];
@@ -146,10 +165,18 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
       }
       for (const before of known) {
         if (seen.has(before.url)) continue;
+        // One the user named stays unless GitHub says it is closed: a failed read, or none yet, says nothing.
+        const now = named.get(before.url);
+        const stillNamed = before.named && before.status !== "submitted" && now?.open !== false;
         // A source that could not be read says nothing about its pull requests.
-        const stillAsked = !read.has(`${before.source.gh}|${before.source.cwd}`) && before.requested;
-        if (stillAsked || before.status === "submitted" || submitting.has(before.url)) seen.set(before.url, { ...before, requested: stillAsked });
-        else dropped.push(before);
+        const stillAsked = stillNamed || (now === undefined && !read.has(`${before.source.gh}|${before.source.cwd}`) && before.requested);
+        if (stillAsked || before.status === "submitted" || submitting.has(before.url)) {
+          seen.set(before.url, peerReviewSchema.parse({ ...before, ...now, requested: stillAsked }));
+          continue;
+        }
+        dropped.push(before);
+        // Named again after a review the user posted: that review stays, as the retro reads it.
+        if (before.submitted) seen.set(before.url, { ...before, status: "submitted", requested: false, draft: null });
       }
       const merged = [...seen.values()];
       return { reviews: merged, result: { reviews: merged, dropped } };
@@ -249,6 +276,58 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     },
   });
 
+  /** The bb project a repo's review runs in, where its session reads the code around the diff, or the reason there is none. */
+  async function projectOf(repo: string, cwd: string) {
+    const name = repo.split("/")[1] ?? repo;
+    const projects = await bb.sdk.projects.list();
+    const project =
+      projects.find((each) => each.name.toLowerCase() === name.toLowerCase()) ??
+      projects.find((each) => cwd !== "" && each.sources.some((one) => "path" in one && cwd.startsWith(one.path)));
+    if (!project) throw new Error(`No bb project for ${repo}. Add its checkout as a bb project first.`);
+    return project;
+  }
+  /** Where a project's checkout sits on the machine the host calls run on. */
+  async function checkoutOf(project: Awaited<ReturnType<typeof projectOf>>): Promise<string> {
+    const machine = await hostId();
+    const checkout = project.sources.find((each) => "path" in each && each.hostId === machine);
+    if (!checkout) throw new Error(`The bb project ${project.name} has no checkout on this machine.`);
+    return checkout.path;
+  }
+
+  /** Read a pull request the user named, by its link, or by its number in a bb project's repo, from the first source that reads it. */
+  async function readNamed(pull: string, projectId: string | null): Promise<{ source: Source; pull: NamedPull }> {
+    const project = projectId === null ? undefined : (await bb.sdk.projects.list()).find((each) => each.id === projectId);
+    const folder = project && repoOfPull(pull) === null ? await checkoutOf(project) : null;
+    const problems: string[] = [];
+    for (const source of await sources()) {
+      try {
+        return { source, pull: await readPull(source, folder ?? source.cwd, pull) };
+      } catch (cause) {
+        problems.push(say(cause));
+      }
+    }
+    throw new Error(`The pull request ${pull} cannot be read: ${problems.join("; ") || "the reviewSources setting is empty"}`);
+  }
+
+  /**
+   * Put a pull request the user named to the chief on the Reviews page, and draft its review there. One that cannot
+   * be reviewed is refused before it reaches the page. One already reviewed is drafted afresh.
+   */
+  async function start(asked: string, projectId: string | null): Promise<PeerReview> {
+    const { source, pull } = await readNamed(asked, projectId);
+    if (pull.mine) throw new Error(`${pull.url} is the user's own pull request: a peer review reads a colleague's`);
+    if (!pull.open) throw new Error(`${pull.url} is merged or closed: there is nothing left to review`);
+    await checkoutOf(await projectOf(pull.repo, source.cwd));
+    await update((reviews) => {
+      const before = reviews.find((each) => each.url === pull.url);
+      // What the user posted stays in submitted while a second review is drafted.
+      const again = before?.status === "submitted" ? { status: "none", draft: null } : {};
+      const added = peerReviewSchema.parse({ ...before, ...pull, ...again, source, requested: true, named: true });
+      return { reviews: before ? reviews.map((each) => (each.url === pull.url ? added : each)) : [...reviews, added], result: null };
+    });
+    return draft(pull.url);
+  }
+
   async function draft(url: string): Promise<PeerReview> {
     const review = (await all()).find((each) => each.url === url);
     if (!review) throw new Error("That pull request is not on the Reviews page");
@@ -263,12 +342,7 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
       if (row && row.deletedAt === null) await dropFolder(review.threadId);
     }
     const name = review.repo.split("/")[1] ?? review.repo;
-    const projects = await bb.sdk.projects.list();
-    // In the repo's own bb project the session can read the code around the diff.
-    const project =
-      projects.find((each) => each.name.toLowerCase() === name.toLowerCase()) ??
-      projects.find((each) => review.source.cwd !== "" && each.sources.some((one) => "path" in one && review.source.cwd.startsWith(one.path)));
-    if (!project) throw new Error(`No bb project for ${review.repo}. Add its checkout as a bb project first.`);
+    const project = await projectOf(review.repo, review.source.cwd);
     const start = {
       projectId: project.id,
       permissionMode: await deps.modeOf(project.id),
@@ -280,7 +354,7 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
       visibility: "hidden" as const,
       prompt: [
         `Review this pull request for me: ${review.url}`,
-        `It is "${review.title}" by ${review.author}, and I was asked to review it.`,
+        `It is "${review.title}" by ${review.author}, and I ${review.named ? "want" : "was asked"} to review it.`,
         "Read it with review_read (found with ToolSearch \"review_\"). Read the code around the change in this folder: what calls it, what it calls, the tests. Look for what breaks: wrong behaviour, a missed case, a risk at merge, a missing test. Leave taste alone.",
         "This folder is a worktree of the pull request's head branch, at its head commit: read its files directly. review_read gives the diff. Edits are refused. Its dependencies are not installed: install them only to run a test the review needs.",
         "Before you judge anything, call visor_context: it gives you my code standards and the project's context. A comment names the standard it rests on when one applies. A code smell (STANDARDS.md, Code smells) is a note, never a Must change.",
@@ -291,14 +365,13 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     // The session reads its own worktree of the pull request's head branch, so bb shows that pull request
     // on it, and the project's checkout stays on the user's branch.
     const machine = await hostId();
-    const checkout = project.sources.find((each) => "path" in each && each.hostId === machine);
-    if (!checkout) throw new Error(`The bb project ${project.name} has no checkout on this machine.`);
+    const checkout = await checkoutOf(project);
     const folder = await host.call(
       "peerCheckout",
-      { gh: review.source.gh, cwd: review.source.cwd, url: review.url, source: checkout.path, id: randomUUID() },
+      { gh: review.source.gh, cwd: review.source.cwd, url: review.url, source: checkout, id: randomUUID() },
       { hostId: machine, timeoutMs: 120_000 },
     );
-    if (folder.branch === null) bb.log.info(`${review.url}: a branch of its head's name is in ${checkout.path}, so its review reads a detached worktree`);
+    if (folder.branch === null) bb.log.info(`${review.url}: a branch of its head's name is in ${checkout}, so its review reads a detached worktree`);
     const thread = await bb.sdk.threads
       .spawn({
         ...start,
@@ -425,7 +498,7 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     },
   ];
 
-  return { handlers, commands, all, isReviewing };
+  return { handlers, commands, all, isReviewing, start };
 }
 
 export type Reviews = ReturnType<typeof createReviews>;

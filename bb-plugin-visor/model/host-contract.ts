@@ -8,7 +8,7 @@ import { landWaitSchema } from "./built.js";
 import { prioritySchema } from "./rank.js";
 import { correctionSchema, reviewerSchema } from "./drafts.js";
 import { differsSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
-import { reviewEventSchema } from "./reviews.js";
+import { peerPullSchema, reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
 import { sleepSpanSchema } from "./sleep.js";
 import { checkItemSchema, ticketAttachmentSchema, ticketCommentSchema, trackerSchema } from "./tickets.js";
@@ -534,18 +534,17 @@ export const hostContract = defineRpcContract({
   peerRequests: {
     input: z.object({ gh: z.string().min(1), cwd: z.string(), login: z.string().default("") }).strict(),
     output: z.object({
-      pulls: z.array(
-        z.object({
-          url: z.string(),
-          repo: z.string(),
-          number: z.number().int(),
-          title: z.string(),
-          author: z.string(),
-          updatedAt: z.string(),
-          isDraft: z.boolean(),
-        }),
-      ),
+      pulls: z.array(peerPullSchema),
     }),
+    experimental_retryable: true,
+  },
+  /**
+   * One pull request the user named, by its link, or by its number in the repo of cwd: whether it is open,
+   * and whether the login's own account opened it.
+   */
+  peerPull: {
+    input: z.object({ gh: z.string().min(1), cwd: z.string(), login: z.string(), pull: z.string().min(1) }).strict(),
+    output: peerPullSchema.extend({ open: z.boolean(), mine: z.boolean() }),
     experimental_retryable: true,
   },
   peerRead: {

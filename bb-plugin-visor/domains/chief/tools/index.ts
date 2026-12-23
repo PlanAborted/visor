@@ -12,11 +12,12 @@ import { registerHold } from "./hold.js";
 import { toolKit } from "./kit.js";
 import { registerPriority } from "./priority.js";
 import { registerRelay } from "./relay.js";
+import { registerReview } from "./review.js";
 import { registerStart } from "./start.js";
 import { registerTasks } from "./tasks.js";
 import { registerTell } from "./tell.js";
 
 export function registerTools(deps: ChiefDeps, store: ChiefStore, notify: (threadId: string, content: Notice) => Promise<void>, forgetWake: (threadId: string) => Promise<void>): void {
   const kit = toolKit(deps, store, notify, forgetWake);
-  for (const register of [registerTasks, registerStart, registerHold, registerDecide, registerBring, registerRelay, registerAct, registerTell, registerCarryOver, registerPriority, registerGoal]) register(kit);
+  for (const register of [registerTasks, registerStart, registerHold, registerDecide, registerBring, registerRelay, registerAct, registerReview, registerTell, registerCarryOver, registerPriority, registerGoal]) register(kit);
 }
