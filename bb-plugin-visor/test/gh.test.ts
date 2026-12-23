@@ -18,8 +18,8 @@ test("a merge runs with the token gh holds for the repo's login, whatever accoun
   );
   chmodSync(fake, 0o755);
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
-  await handlers.mergePull!({ path: dir, login: "work-login", gh: fake });
-  assert.equal(readFileSync(log, "utf8").trim(), "pr merge --squash token=token-of-work-login");
+  await handlers.mergePull!({ path: dir, url: "https://github.com/me/shop/pull/1", head: "aaa111", login: "work-login", gh: fake });
+  assert.equal(readFileSync(log, "utf8").trim(), "pr merge https://github.com/me/shop/pull/1 --squash --match-head-commit aaa111 token=token-of-work-login");
 });
 
 test("the pull read names a conflict, its base, and a change request no commit came after", async (t) => {

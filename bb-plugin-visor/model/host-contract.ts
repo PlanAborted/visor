@@ -605,9 +605,10 @@ export const hostContract = defineRpcContract({
       .strict(),
     output: z.object({ differs: differsSchema.nullable() }),
   },
+  /** Squash-merge this pull request at this head: GitHub refuses the merge when its head is another. */
   mergePull: {
     input: z
-      .object({ path: z.string().min(1), login: z.string(), gh: z.string().min(1) })
+      .object({ path: z.string().min(1), url: z.string().min(1), head: z.string().min(1), login: z.string(), gh: z.string().min(1) })
       .strict(),
     output: z.object({ merged: z.boolean() }),
   },

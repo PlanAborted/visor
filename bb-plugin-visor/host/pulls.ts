@@ -511,8 +511,8 @@ export const pullHandlers: Pick<
     return { pushed: push.to, seen: await headSeen(command, path, push.to) };
   },
 
-  mergePull: async ({ path, login, gh: command }) => {
-    await (await ghAs(command, path, login))("pr", "merge", "--squash");
+  mergePull: async ({ path, url, head, login, gh: command }) => {
+    await (await ghAs(command, path, login))("pr", "merge", url, "--squash", "--match-head-commit", head);
     return { merged: true };
   },
 };

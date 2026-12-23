@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { KeptDraft, Pull, PullsArtifact, RepliesArtifact, Task } from "../model";
+import { shortCommit } from "../model/built";
 import { useConfig, useTask, useTaskClosed } from "./data";
 import { ago, ClosedLine, PaneFrame, Danger, DecideBar, EmptyPane } from "./frame";
 import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line, line, Lines, LINK, Markdown, radius, Section, space, surface, Text, type, useAct } from "./ui";
@@ -16,7 +17,7 @@ import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { heldBy } from "../read/held";
 import { draftsConfirm, draftsLeft, draftsPress, isLive, livePulls } from "../read/asks";
-import { mergeRefusal } from "../read/merge";
+import { mergeRefusal, textDiffers } from "../read/merge";
 import { draftPullKey, pullKey } from "../read/workflow";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
@@ -76,10 +77,12 @@ function OpenedPull({
       : "";
   const press = useAct();
   const { pending, error } = press;
-  const armed = press.armedOn();
+  // The press is armed on the commit shown: a new head between the two presses disarms it.
+  const seen = pull.head ?? "";
+  const armed = press.armedOn(seen);
   const blocked = pull.state === "open" ? mergeRefusal(pull) : null;
   const hint = rowHint(pull);
-  const merge = () => press.confirm(() => rpc.call("pull_merge", { threadId, repo: pull.repo }));
+  const merge = () => press.confirm(() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head }), { key: seen });
   return (
     <Card as="li" item={pullKey(pull)}>
       <div className={cn("flex items-start", space.gap[2])}>
@@ -95,11 +98,12 @@ function OpenedPull({
       {pull.comments.length > 0 && isLive(pull) ? <PullThreads pull={pull} replies={replies} /> : null}
       {hint ? <Text as="p" ink={2} className={cn(space.pl[6], "[overflow-wrap:anywhere]")}>{hint}</Text> : null}
       {pull.readAt ? <Text as="p" role="label" ink={3}>Read from GitHub {ago(pull.readAt)} ago</Text> : null}
-      {pull.differs && isLive(pull) ? <PullDiffers threadId={threadId} pull={pull} differs={pull.differs} draft={draft} /> : null}
+      {/* An approved pull request needs no more reviewers: only its text is left to settle. */}
+      {pull.differs && isLive(pull) && (textDiffers(pull) || pull.review !== "approved") ? <PullDiffers threadId={threadId} pull={pull} differs={pull.differs} draft={draft} /> : null}
       {/* Merge shows only when it can be pressed: the state line, and the hint for a branch rule, say why it cannot. */}
       {pull.state === "open" && !blocked ? (
         <div className={cn("flex flex-col items-start", space.gap[2])}>
-          <ConfirmHint armed={armed} text={`Squash-merges it on GitHub.${after} Press again to confirm.`} error={error} />
+          <ConfirmHint armed={armed} text={`Squash-merges ${pullName(pull)}${pull.head ? ` at commit ${shortCommit(pull.head)}` : ""} on GitHub.${after} Press again to confirm.`} error={error} />
           {/* Merging is a one-way act: never the primary button, and never one press. */}
           <Button armed={armed} pending={pending} disabled={pending} onClick={merge}>
             Merge
@@ -124,7 +128,7 @@ function PullDiffers({ threadId, pull, differs, draft }: { threadId: string; pul
   const writes = draft !== null && (differs.title !== null || differs.body !== null || differs.reviewers.length > 0);
   return (
     <div className={cn("flex flex-col items-start", space.gap[2])}>
-      <Text as="p" role="label" ink={2}>It differs from its draft on GitHub</Text>
+      {textDiffers(pull) ? <Text as="p" role="label" ink={2}>It differs from its draft on GitHub</Text> : null}
       {differs.title !== null ? (
         <div className={cn("flex flex-col", space.gap[1])}>
           <Text as="p" className="[overflow-wrap:anywhere]">GitHub's title: {differs.title}</Text>
@@ -141,10 +145,14 @@ function PullDiffers({ threadId, pull, differs, draft }: { threadId: string; pul
         )
       ) : null}
       {differs.reviewers.length > 0 ? (
-        <Text as="p" className="[overflow-wrap:anywhere]">Not asked on GitHub: {differs.reviewers.join(", ")}</Text>
+        <Text as="p" className="[overflow-wrap:anywhere]">
+          Not asked to review: {differs.reviewers.join(", ")}.{differs.refused !== null ? " GitHub refused the request." : ""}
+        </Text>
       ) : null}
       {differs.refused !== null ? (
-        <Text as="p" ink={2} className="[overflow-wrap:anywhere]">Asking the reviewers failed: {differs.refused}</Text>
+        <Disclosure label="What GitHub said">
+          <Text as="p" ink={2} className="[overflow-wrap:anywhere]">{differs.refused}</Text>
+        </Disclosure>
       ) : null}
       {writes ? <ConfirmHint armed={armed} text="Writes the draft's title, body and reviewers on GitHub, in your name. Press again to confirm." error={act.error} /> : <Failed reason={act.error} />}
       <div className={cn("flex flex-wrap items-center", space.gap[2])}>

@@ -312,7 +312,7 @@ seeds["x-pulls-opened"] = dict(project="shop", title="Block bay to clean", task=
 def pull(repo, number, state, checks="passing", review="waiting"):
     url = f"https://github.com/demo/{repo}/pull/{number if number is not None else 'new'}"
     return {"repo": repo, "url": url, "number": number, "state": state, "checks": checks, "review": review,
-            "comments": [], "blocked": False, "readAt": NOW - 4 * M}
+            "comments": [], "blocked": False, "head": "5ad21c0b9e", "readAt": NOW - 4 * M}
 
 seeds["x-pulls-every-state"] = dict(project="shop", title="Split app packages", task=base(
     keys=["SHOP-70"], tier=MEDIUM, intent="Each part of the booking app builds and ships on its own.",
@@ -360,7 +360,7 @@ seeds["x-pulls-differs-bare"] = dict(project="shop", title="Bay timer sound", ta
     interview=interview("SHOP-75 bay timer sound", "The bay screen beeps when the bake ends.", ["The screen beeps at the end."], asStated=True),
     steps=[step("Beep at the end of the bake", repo="shop", check="The screen beeps at 0 min.", proof="The preview beeped at 0 min: the browser played done.mp3 (0.8 s) once when the countdown reached 0, and not again on a reload. Chrome needs a press on the page first to allow sound, which the bay screen's kiosk mode gives. Not checked on the real screen (commit 2f8d4b6).")],
     opened=[{**pull("shop", 480, "open"), "differs": {"title": None, "body": "", "reviewers": [], "refused": None}},
-            {**pull("kit", 41, "open"), "differs": {"title": None, "body": None, "reviewers": [],
+            {**pull("kit", 41, "open"), "differs": {"title": None, "body": None, "reviewers": ["omar-dev"],
                                                     "refused": "HTTP 502: Bad Gateway (https://api.github.com/graphql)"}}]))
 
 # ── An opened pull request that is ready: approved, its checks pass, nothing to push ──
@@ -369,7 +369,7 @@ seeds["x-merge-ready"] = dict(project="shop", title="Bay on receipts", task=base
     interview=interview("SHOP-72 bay number on the receipt", "The receipt names the bay the car was baked in.", ["A receipt shows its bay."], asStated=True),
     steps=[step("Print the bay on the receipt", repo="shop", check="A receipt shows Bay 2.", proof="npm test -- receipt passed 9 tests. The receipt preview showed Bay 2 under the slot time for booking bk_4410, and no bay line for a walk-in. tsc, lint and prettier clean; the email preview at 600 wide shows no wrap (commit 7d3a9c1).")],
     opened=[{"repo": "shop", "url": "https://github.com/demo/shop/pull/150", "number": 150, "state": "open", "checks": "passing",
-             "review": "approved", "comments": [], "blocked": False, "conflict": False, "readAt": NOW - 2 * M}]))
+             "review": "approved", "comments": [], "blocked": False, "conflict": False, "head": "7d3a9c1e42", "readAt": NOW - 2 * M}]))
 
 # ── A light plan that proceeded, revised once after a send-back ─────────
 plan_body = {
