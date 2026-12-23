@@ -106,7 +106,7 @@ test("the chief is asked for notes before its context is cleared, and its next c
 
 test("at a reset the chief reads each kept note again by number, keeps or drops each, and its next context fits bb's limit", async (t) => {
   // Talk long enough that the whole of it would pass bb's limit on the chief's instructions.
-  const long = (word: string) => `${word} ${"and the next fact of the work ".repeat(60)}`.trim();
+  const long = (word: string) => `${word} ${"and the next fact of the work ".repeat(200)}`.trim();
   const talk = [said(long("First"), 1), replied(long("Second"), 2), said(long("Third"), 3), replied("Last: yes.", 4)];
   const { bb, harness, sent, cleared, start } = host(t, { resetAt: 50 }, 600_000, 1_000_000, talk);
   await bb.storage.kv.set("chief", { threadId: CHIEF });

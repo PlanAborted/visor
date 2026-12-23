@@ -589,8 +589,11 @@ test("the chief's instructions say to file a tagged request to write to a collea
   assert.match(CHIEF_INSTRUCTIONS, /tags a colleague[\s\S]*you cannot draft it: tell the task it is about[\s\S]*visor_chief_tell/);
 });
 
-test("the chief's instructions say to route a post to the named task whose subject it continues, without asking the user", () => {
-  assert.match(CHIEF_INSTRUCTIONS, /names the tasks that hold a thread of\s+its conversation[\s\S]*route the post to the one it continues,\s+without asking the user/);
+test("visor_chief_slack_route says to route a post to the named task whose subject it continues, without asking the user", async (t) => {
+  assert.match(CHIEF_INSTRUCTIONS, /Route each message with `visor_chief_slack_route`/);
+  const { harness: fake } = await slackOf(t, { url: "ws://unused", setting: { ...SETTING, enabled: false } });
+  const rules = fake.registrations.agentTools.find((each) => each.name === "visor_chief_slack_route")?.description ?? "";
+  assert.match(rules, /names the tasks that hold a thread of its conversation[\s\S]*route the post to the one it continues, without asking the user/);
 });
 
 test("@ offers no one on a laptop whose Slack link is off", async (t) => {

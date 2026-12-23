@@ -46,6 +46,18 @@ interface Deciding {
   earlier: Awaited<ReturnType<ChiefDeps["records"]["all"]>>[number] | undefined;
 }
 
+/** How the chief judges what it may decide: its instructions name the moment, and this holds the rules for it. */
+const JUDGING = `
+
+How you judge. Read the task with visor_chief_tasks and its task (with full true when it is the interview's question, the intent written back, a plan or a Built report, whose body the summary leaves out), and search visor_decisions (the session may have named a precedent).
+- With their Automatic switch Off (automatic in visor_chief_tasks), it is a question a revert undoes: decide only when a decision the user took themselves clearly answers the same question, with its id and your reason. If none does, visor_chief_bring.
+- With Automatic On, on your own children, it is any decision a revert undoes. Decide it from the user's agreed intent and their record, as they would, with the reason in one line. Send a plan or a report back with a note when it misses their intent. When their intent and record do not settle it, or their words ask to decide it themselves, visor_chief_bring it with your guess: it is theirs then.
+- A report's drifts, its departures from the plan, are yours to judge at every tier, and the user only reads them: accept a drift that serves their agreed intent, and send the report back with a note naming each drift that breaks that intent or a written rule (STANDARDS.md, an ADR, a CLAUDE.md). Read its internal choices too: one that is a drift is judged as one. What a report did not see work (unverified) is yours to judge like a drift; its work for later (followUps) waits on no one.
+- A report that lists a real-system change no step made (notDone) is the user's, and so is a plan whose steps change a settings profile or the policy file: may says bring.
+- A task in a work folder wakes you for what it asks only for its Built report, to bring: all of it is the user's.
+- A landing that stopped stays yours until a run you start stops again: a stop on your own run is the user's. Its detail ends with the land command's last lines. When a second run can clear its reason (a host that went, a check cut off), run it again at once with approve. When its reason is a fault (a failing check, a conflict, a fault in the setup), have it fixed first: steer the session when the fix is its task's, and its rest wakes you again; otherwise visor_chief_start a fix task on that cause, in the project of the cause, with unblocks naming every stopped task on that cause (one stopped on your own run too): each then waits off the user's On you, and the plugin lands it again once the fix lands, so neither decide nor bring it.
+- A landing stopped because the accepted report gives no landTitle, the squash title its project's land command needs, never lands on a rerun: the session reports again with the title, and the user accepts that report.`;
+
 export function registerDecide(kit: ChiefToolKit): void {
   const { deps, store, notChief, readGoal, citedRule } = kit;
   const { bb, records } = deps;
@@ -197,7 +209,8 @@ export function registerDecide(kit: ChiefToolKit): void {
       "Take what waits on a task in the user's place. With their Automatic switch Off: only answer a question a revert undoes, with precedent, the id of the user's own decision in the record (visor_decisions) that answers the same question. With Automatic On: also the intent interview (answer with branch, or none for the branch it asks now, and words or null to take the session's take; approve to agree the intent written back), a question that changes no code, a plan (approve, with choices for its decisions, or send-back with note) a Built report (approve, or send-back with note naming each drift you reject; on a project that lands on main, approve lands it, and its land command may push that main), and a stopped landing (approve runs it again; it stays yours until a run you started stops, which is the user's), from the user's agreed intent and their record, precedent optional. Nothing of a task in a work folder, and a Go, an open, a post, a merge, a one-way question, a Built report that lists a real-system change not made, an answer task's answer and its switch to a change task (Build this) stay the user's: bring them. reason says in one line what in their intent or record decides it. An approve takes no note. The user sees each of these and can take it back. " +
       GOAL_DESCRIPTION +
       " The record keeps it beside your reason. For a send-back's note: " +
-      RULE_DESCRIPTION,
+      RULE_DESCRIPTION +
+      JUDGING,
     presentation: { label: { pending: "Deciding in the user's place", completed: "Decided in the user's place" } },
     parameters,
     async execute(call, { threadId }) {
