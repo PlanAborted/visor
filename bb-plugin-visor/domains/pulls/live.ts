@@ -2,13 +2,14 @@
 // demand, the user's merge from the Land tab, and the plugin's push of a resting session's commits. A merge that
 // finishes a task closes it.
 // A session records here that a pull request's failed checks wait on someone outside the task (visor_checks_wait).
+import { isDeepStrictEqual } from "node:util";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { line, shortCommit, warnAwake, type KeptDraft, type Pull, type RpcInput, type Task } from "../../model/index.js";
+import { differsInNothing, line, shortCommit, warnAwake, type Differs, type KeptDraft, type Pull, type RpcInput, type Task } from "../../model/index.js";
 import { ticketWaits } from "../../read/waits.js";
 import { code, messageOf, refuse, SLOW_READ_CRON, type Command, type Notice } from "../../kernel/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
-import { isLive, livePulls } from "../../read/asks.js";
+import { approvedDraft, isLive, livePulls } from "../../read/asks.js";
 import { mergeRefusal } from "../../read/merge.js";
 import { checksWaitOutside, isWorking, mergeOver, moveOf } from "../../read/move.js";
 import type { PullsDeps } from "./index.js";
@@ -41,9 +42,17 @@ function outsideRecheck(pull: Pull & { outside: NonNullable<Pull["outside"]> }):
   };
 }
 
-/** The draft of a repo's pull request the user approved, or null: only an approved draft is what GitHub is compared with. */
-const approvedDraft = (task: Task, repo: string): KeptDraft | null =>
-  (task.pulls?.status === "approved" && task.pulls.body.pulls.find((each) => each.repo === repo)) || null;
+/** What still differs of a recorded difference, by a new read: only what the record named, so a bot's later edit of the body asks the user nothing. */
+function stillDiffers(recorded: Differs, read: Differs | null): Differs | null {
+  if (!read) return null;
+  const still = {
+    title: recorded.title === null ? null : read.title,
+    body: recorded.body === null ? null : read.body,
+    reviewers: read.reviewers.filter((reviewer) => recorded.reviewers.includes(reviewer)),
+    refused: read.refused,
+  };
+  return differsInNothing(still) ? null : still;
+}
 
 export function createLive(bb: BbPluginApi, deps: PullsDeps) {
   const { host, outward, readTask, updateTask, requireTask, openThreads, reposOf, loginFor, ghFor, refreshTickets, afterMerge, closeFinished, moved, sendOnce, forgetSent, remember } = deps;
@@ -86,14 +95,16 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       if (!status && pull.repo === strict) throw new Error(`GitHub shows no ${pull.repo} pull request for the branch, so nothing was done`);
       // A wait recorded on failed checks ends once they no longer fail.
       // A recorded difference is read again against its draft, so one settled on GitHub clears; with no approved draft to compare, it stays.
-      opened.push(status ? { ...pull, ...status, differs: draft ? status.differs : pull.differs, outside: status.checks === "failing" ? pull.outside : null, readAt: Date.now() } : pull);
+      opened.push(status ? { ...pull, ...status, differs: draft && pull.differs ? stillDiffers(pull.differs, status.differs) : pull.differs, outside: status.checks === "failing" ? pull.outside : null, readAt: Date.now() } : pull);
     }
     // Each pull takes its read, found by the url the task stored: a pull opened during the reads stays as it was written.
-    const read = new Map(task.opened.map((pull, index) => [pull.url, opened[index] ?? pull]));
+    const read = new Map(task.opened.map((pull, index) => [pull.url, { before: pull, now: opened[index] ?? pull }]));
     const written = await updateTask(threadId, (latest) => ({ ...latest, opened: latest.opened.map((pull) => {
-      const now = read.get(pull.url) ?? pull;
-      // A Keep or an Update pressed during the reads cleared the difference: the read does not bring it back.
-      return pull.differs === null ? { ...now, differs: null } : now;
+      const found = read.get(pull.url);
+      if (!found) return pull;
+      // A Keep, an Update or a new draft pressed during the reads wrote what differs: the read, older, leaves it.
+      const pressed = !isDeepStrictEqual(pull.differs, found.before.differs) || pull.draftVersion !== found.before.draftVersion;
+      return pressed ? { ...found.now, differs: pull.differs, draftVersion: pull.draftVersion } : found.now;
     }) }));
     // The merge that finishes a task closes it.
     if (opened.some((pull, index) => pull.state === "merged" && task.opened[index]?.state !== "merged")) {

@@ -2,10 +2,14 @@
 // requests pane holds Merge back on and pull_merge enforces, so the pane never offers a
 // merge that the server or GitHub refuses. awaitsMerge names the pull requests that wait
 // on the user's merge: their card and the On you's merge ask (asks.ts, mergeable) both read it.
-import type { Pull } from "../model/index.js";
+import type { Differs, Pull } from "../model/index.js";
 
 /** Whether GitHub's title or body differs from the draft: a squash takes both, so the user settles them before the merge. */
 export const textDiffers = (pull: Pick<Pull, "differs">): boolean => pull.differs !== null && (pull.differs.title !== null || pull.differs.body !== null);
+
+/** The difference its card asks the user to settle, or null: an approved pull request needs no more reviewers, so only its text is left. */
+export const differsToSettle = (pull: Pull): Differs | null =>
+  (pull.state === "open" || pull.state === "draft") && (textDiffers(pull) || pull.review !== "approved") ? pull.differs : null;
 
 /** The reason an open pull request cannot merge, in one sentence; null when it can. */
 export function mergeRefusal(pull: Pull): string | null {

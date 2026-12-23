@@ -919,3 +919,12 @@ seeds["x-pulls-merged-real"] = dict(project="big", title="SHOP-88 Fleet change l
          "reviewer": {"avatar": REVIEW_BOT_AVATAR, "login": "review-bot", "name": None}} for n, (where, comment, reply) in enumerate(FLEET_REPLIES, 1)]}},
     opened=[{**pull("shop", 612, "merged", review="approved"), "base": "main", "conflict": False, "changesAsked": False,
              "mergeCommit": "f3c1a9e7d2b4068517c9e3a1d5f7b2c4e6a8d0f1", "head": "a0e4c8b2f6d1937e5c0b4a8f2d6e1c9b7a3f5d02"}]))
+
+# ── Two approved pull requests: one whose text the user settles before its merge, one that only lacks a reviewer and is ready ──
+seeds["x-merge-text"] = dict(project="shop", title="Bay timer colors", task=base(
+    keys=["SHOP-76"], tier=LIGHT, intent="The bay timer turns red in its last minute.",
+    interview=interview("SHOP-76 bay timer colors", "The bay timer turns red in its last minute.", ["The timer turns red at 1 min."], asStated=True),
+    steps=[step("Turn the timer red", repo="shop", check="The timer is red at 1 min.", proof="The preview turned red at 1 min left and stayed red to 0.")],
+    opened=[{**pull("shop", 481, "open", review="approved"), "differs": {"title": "[SHOP-76] feat(bay): red timer", "body": None, "reviewers": [], "refused": None}},
+            {**pull("kit", 42, "open", review="approved"), "differs": {"title": None, "body": None, "reviewers": ["omar-dev"],
+                                                                      "refused": "gh: Validation Failed (HTTP 422)"}}]))
