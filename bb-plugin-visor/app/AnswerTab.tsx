@@ -1,10 +1,10 @@
-// The Answer tab: the goal and the answer in one sentence, then one decision,
-// Agree or reply, with the mockups and pictures first, then the done-when lines, the findings, the draft drawn whole
+// The Answer tab. An answer that waits is on its sheet (asks/agree.tsx). Every other one is the goal and the answer in
+// one sentence, then one decision, Agree or reply, with the mockups and pictures first, then the done-when lines, the findings, the draft drawn whole
 // and what stays unknown under it. What Claude read is under For reference
 // (ANSWER_SECTIONS). Agree closes the task; a reply sends it back. An agreed answer that names a change keeps Build this,
 // which starts a change task that carries the answer, and then links to that task. Once the task became a change task,
 // the answer it replaced stays here for reading, with no decision.
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useBbNavigate, useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -13,14 +13,15 @@ import { BUILD_THIS, type AnswerArtifact, type Ticket } from "../model";
 import { heldBy } from "../read/held";
 import { answerShown, panesOf } from "../read/move";
 import { useIsChief } from "./chief";
-import { useRead, useTask, useTaskClosed } from "./data";
-import { ClosedLine, PaneFrame, DecideBar, EmptyPane, Reading } from "./frame";
+import { useTask, useTaskClosed } from "./data";
+import { ClosedLine, PaneFrame, DecideBar, EmptyPane } from "./frame";
 import * as ui from "./ui";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
 import { ANSWER_SECTIONS, sectionsOf, withdrawnLine } from "./sections";
 import { Source, usePathRoots, type PathRoots } from "./CitedPath";
-import { Seen } from "./BuiltSections";
+import { Document, Shown } from "./AnswerParts";
+import { askSheet } from "./asks";
 import { HeldNote } from "./StageParts";
 
 /** Each of the user's done-when lines, met or not, with its evidence: a checklist, a line not met first, as on Built. */
@@ -52,65 +53,6 @@ function Findings({ findings, tickets, roots }: { findings: AnswerArtifact["body
         </ui.Line>
       ))}
     </ui.Lines>
-  );
-}
-
-/**
- * The mockups and pictures of what the answer found or proposes, drawn first. A mockup is an HTML page in the thread's
- * storage folder, drawn by bb's inline-vis directive as in the chat: bb renders a directive only for the message it
- * belongs to, so the answer stands in as that message. Several mockups take one numbered tab each, with the chosen one's caption under the tabs.
- */
-function Shown({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
-  const { mockups, media } = artifact.body;
-  return (
-    <div className={cn("flex flex-col", ui.space.gap[4])}>
-      {/* A new version may name other mockups: keyed by it, the first tab shows again. */}
-      {mockups.length > 0 ? <Mockups key={artifact.version} threadId={threadId} artifact={artifact} /> : null}
-      {media.length > 0 ? <Seen threadId={threadId} media={media} /> : null}
-    </div>
-  );
-}
-
-function Mockups({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
-  const mockups = artifact.body.mockups;
-  const [chosen, setChosen] = useState(0);
-  const mockup = mockups[chosen]!;
-  return (
-    <figure data-mockup className={cn("flex flex-col", ui.space.gap[2])}>
-      {mockups.length > 1 ? (
-        <div role="radiogroup" aria-label="Mockups" className={cn("flex flex-wrap", ui.space.gap[1])}>
-          {mockups.map((each, index) => (
-            <ui.Toggle key={index} chosen={index === chosen} onClick={() => setChosen(index)}>
-              Mockup {index + 1}
-            </ui.Toggle>
-          ))}
-        </div>
-      ) : null}
-      <figcaption className={cn(ui.type.body, ui.ink[1])}>{mockup.caption}</figcaption>
-      <ui.Markdown
-        key={mockup.file}
-        content={`::inline-vis{source="thread-storage" file="${mockup.file}"}`}
-        experimental_message={{ id: `answer-${threadId}-v${artifact.version}`, threadId, turnId: null, projectId: null }}
-      />
-    </figure>
-  );
-}
-
-/** The draft or the report, a Markdown file in the thread's storage folder, drawn whole by bb's own renderer. */
-function Document({ threadId }: { threadId: string }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("answer_document", { threadId }), [rpc, threadId]);
-  return <Reading read={read} what="The draft">{(document) => <DocumentText threadId={threadId} read={document} />}</Reading>;
-}
-
-function DocumentText({ threadId, read }: { threadId: string; read: { root: string; file: string; text: string } }) {
-  return (
-    <div className={cn("[&_img]:max-w-full", ui.space.px[3], ui.space.py[2], ui.radius.box, ui.line.all, ui.surface.box)}>
-      <ui.Markdown
-        content={read.text}
-        experimental_document={{ threadId, rootPath: read.root, target: { kind: "thread-storage", threadId, path: read.file } }}
-      />
-    </div>
   );
 }
 
@@ -147,8 +89,8 @@ function AgreedBuild({ threadId, artifact, change }: { threadId: string; artifac
   );
 }
 
-/** held: the line that says a question holds the answer; null when nothing does. */
-function AnswerPane({ held, brief, threadId, artifact, replaced, done, tickets }: { held: ReactNode; brief: ReactNode; threadId: string; artifact: AnswerArtifact; replaced: boolean; done: readonly string[]; tickets: readonly Ticket[] }) {
+/** sheet: the answer on its sheet, drawn while it waits. held: the line that says a question holds the answer; null when nothing does. */
+function AnswerPane({ sheet, held, brief, threadId, artifact, replaced, done, tickets }: { sheet: ReactNode; held: ReactNode; brief: ReactNode; threadId: string; artifact: AnswerArtifact; replaced: boolean; done: readonly string[]; tickets: readonly Ticket[] }) {
   const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   const answer = artifact.body;
@@ -157,6 +99,14 @@ function AnswerPane({ held, brief, threadId, artifact, replaced, done, tickets }
   const refused = !replaced && closed && artifact.status === "waiting";
   const waiting = !replaced && artifact.status === "waiting" && !closed && !held;
   const withdrawn = withdrawnLine(artifact);
+  // An answer that waits draws all of itself on its sheet: the pane adds only what the task is about.
+  if (waiting && sheet) {
+    return (
+      <PaneFrame>
+        <Pane lines brief={brief} band={{ tone: "attention" }} asks={[{ key: `answer-${artifact.version}`, question: answer.answer, sheet }]} shown={{ open: [], fold: [] }} draw={{}} />
+      </PaneFrame>
+    );
+  }
   return (
     <PaneFrame>
       <Pane
@@ -252,7 +202,7 @@ export function AnswerTab({ threadId }: ExperimentalThreadTabProps) {
   const shown = answerShown(task);
   if (!task || !shown) return <EmptyPane>No answer yet.</EmptyPane>;
   const by = !shown.replaced && shown.artifact.status === "waiting" ? heldBy(task) : null;
-  return <AnswerPane held={by ? <HeldNote task={task} by={by} /> : null} threadId={threadId} artifact={shown.artifact} replaced={shown.replaced} brief={briefOf(task)} done={shown.done} tickets={task.tickets} />;
+  return <AnswerPane sheet={askSheet("agree", threadId, task)} held={by ? <HeldNote task={task} by={by} /> : null} threadId={threadId} artifact={shown.artifact} replaced={shown.replaced} brief={briefOf(task)} done={shown.done} tickets={task.tickets} />;
 }
 
 export function useAnswerTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {

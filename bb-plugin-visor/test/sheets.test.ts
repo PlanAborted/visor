@@ -1,9 +1,9 @@
 // What the sheets of the intent and of an answer read from the record (read/sheets.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchSchema, interviewSchema, taskSchema } from "../model/index.js";
+import { branchSchema, groundingSchema, interviewSchema, taskSchema } from "../model/index.js";
 import { answerWords } from "../read/presses.js";
-import { askedOf, decidedOf, picksOf, questionPosition, TAKE_LABEL } from "../read/sheets.js";
+import { askedOf, decidedOf, picksOf, questionPosition, TAKE_LABEL, uncheckedRests } from "../read/sheets.js";
 
 const branch = (id: string, more: object = {}) => branchSchema.parse({ id, question: `Exact ${id}?`, take: "Both of them.", ...more });
 const interview = (branches: object[]) => interviewSchema.parse({ ask: "Add an export", branches });
@@ -60,4 +60,18 @@ test("a long ask with no question of a readable length falls back on what the us
   assert.equal(asked(ask, { intent: "Soap costs" }).question, "Soap costs");
   assert.equal(asked(`${ask.replaceAll(".", ",")}?`, { intent: "Soap costs" }).question, "Soap costs");
   assert.equal(asked(ask).whole, ask);
+});
+
+test("a question says when it names no fact, and when a fact it names is gone", () => {
+  const cites = ["code"];
+  const grounding = groundingSchema.parse({
+    at: 1,
+    sources: [{ id: "code", kind: "file", ref: "/a.ts", seen: "x" }],
+    consumers: [{ id: "user", who: "x", via: "x", sources: cites }],
+    facts: [{ id: "fact", text: "x", sources: cites }],
+    end: { who: "x", today: "x", after: "x", sources: cites },
+  });
+  assert.match(uncheckedRests(grounding, []) ?? "", /named no fact/);
+  assert.match(uncheckedRests(grounding, ["fact", "gone"]) ?? "", /1 fact behind/);
+  assert.equal(uncheckedRests(grounding, ["fact", "user", "code"]), null);
 });

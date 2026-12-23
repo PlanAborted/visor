@@ -15,6 +15,8 @@ import { awaitsAgreement, checkingOf, currentOf, interviewCounts, restsOn } from
 import { agreeInput, answerWords } from "../read/presses";
 import { questionKey, UNDERSTANDING_KEY } from "../read/workflow";
 import { useSay, useTaskClosed } from "./data";
+import { useDraft } from "./draft";
+import { askSheet } from "./asks";
 import { ClosedLine } from "./frame";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { GroundedOn, picturedOf, SourceLines, SourcePicture } from "./Grounding";
@@ -45,19 +47,6 @@ export function Understanding({ interview }: { interview: Interview }) {
       <Part label="Also touches" lines={understanding.touches} />
     </div>
   );
-}
-
-/** A draft of the user's answer, kept on this device until it is sent: they can leave and come back to it. */
-function useDraft(key: string): [string, (text: string) => void] {
-  const [text, setText] = useState(() => window.localStorage.getItem(key) ?? "");
-  return [
-    text,
-    (next) => {
-      setText(next);
-      if (next === "") window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, next);
-    },
-  ];
 }
 
 /** Where the user answers: their own words, or one press that says yes. What a send does is the caller's. */
@@ -570,6 +559,7 @@ export function useIntent(task: Task | null | undefined, threadId: string): Inte
         key: `agree-${interview.statedAt}`,
         item: UNDERSTANDING_KEY,
         question: "Is this what you mean?",
+        sheet: askSheet("answer", threadId, task),
         children: <Agree threadId={threadId} interview={interview} agreeing={agreeing} setAgreeing={setAgreeing} onError={setError} />,
       }
     : current
@@ -579,6 +569,7 @@ export function useIntent(task: Task | null | undefined, threadId: string): Inte
           // The plain line heads the ask, and Claude's own wording goes in the question's fold.
           question: current.plain ?? current.question,
           position: positionOf(interview),
+          sheet: askSheet("answer", threadId, task),
           children: (
             <Question
               threadId={threadId}

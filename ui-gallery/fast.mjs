@@ -899,11 +899,11 @@ async function navPage(p) {
   }));
 }
 
-/** The sheet as the user meets it: the options picked, and whether its bar is whole in the pane's view. */
+/** The sheet as the user meets it: the options picked (a mockup's tab is no option), and whether its bar is whole in the pane's view. */
 const sheetState = (page) => page.evaluate(() => {
   const bar = document.querySelector('[data-bb-plugin="visor"] [data-sheet-bar]')?.getBoundingClientRect();
   const frame = document.getElementById('frame').getBoundingClientRect();
-  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"], [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
+  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]:not([data-mockup] *), [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
 /** The read an ask's press on the sheet sends. */
@@ -913,7 +913,7 @@ const SHEET_ANSWER = 'decision_answer';
 async function choose(page, act, beforePick = async () => {}) {
   const target = page.locator('[data-sheet-bar] [role="checkbox"]');
   if (!act.tick) {
-    for (const pick of [act.pick].flat()) {
+    for (const pick of [act.pick ?? []].flat()) {
       await beforePick();
       await page.locator('[data-sheet] [role="radio"]').filter({ hasText: pick }).first().click();
     }
@@ -939,8 +939,8 @@ async function sheets(surfaces) {
         const opened = await sheetState(page);
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked or a target ticked before the user did it`);
-        // An ask with neither a pick nor a tick is drawn as it opens, then with its folds open.
-        if (!act.pick && !act.tick) {
+        // An act that names no press is drawn as it opens, then with its folds open.
+        if (!act.label) {
           if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
           for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
           await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
@@ -949,13 +949,13 @@ async function sheets(surfaces) {
         }
         const bar = page.locator('[data-sheet-bar]');
         const button = bar.locator('button').filter({ hasText: act.label }).first();
-        if (await button.count()) failures.push(`${at}: the press is open before the pick or the tick`);
+        if ((act.pick || act.tick) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
         await choose(page, act, async () => {
           if (act.sends && (await button.count()) > 0) failures.push(`${at}: the press is ready with a choice left`);
         });
         await page.mouse.move(0, 0);
-        await shoot(page, kind, act.pane, act.seed, `${state}-picked`);
+        if (act.pick || act.tick) await shoot(page, kind, act.pane, act.seed, `${state}-picked`);
         if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut after the pick or the tick`);
         if (act.change) {
           const field = page.locator('[data-sheet] textarea').first();
@@ -985,7 +985,17 @@ async function sheets(surfaces) {
           await shoot(page, kind, act.pane, act.seed, `${state}-quiet`);
           await page.locator('[data-sheet-bar] button').filter({ hasText: /^Never mind/ }).click();
         }
-        if (act.sends) return sendsOnce(page, button, act.sends, at);
+        if (act.sends) {
+          await sendsOnce(page, button, act.sends, at);
+          if (!act.typed) return;
+          await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+          await drawn(page);
+          await page.locator('[data-sheet] button').filter({ hasText: act.typed.open }).first().click();
+          await shoot(page, kind, act.pane, act.seed, 'sheet-write');
+          await page.locator('[data-sheet] textarea').first().fill(act.typed.words);
+          await shoot(page, kind, act.pane, act.seed, 'sheet-typed');
+          return sendsOnce(page, bar.locator('button').filter({ hasText: act.typed.label }).first(), act.typed.sends, at);
+        }
         // What follows reads the answer a question or a command sends; another ticked act sends a decision of its own kind.
         if (act.tick && !act.command) return;
         // Shown again, as a first press falls back to rest after a few seconds.
@@ -1011,14 +1021,14 @@ async function sheets(surfaces) {
   })));
 }
 
-/** One press makes the ask's one call, with the fields it must hold. The call is held back, so the seed keeps its state. */
+/** One press makes the ask's one call, with the fields it must hold: each a value, or a check on it. The call is held back, so the seed keeps its state. */
 async function sendsOnce(page, button, { rpc, holds }, at) {
   const sent = [];
   const url = new RegExp(`${RPC}${rpc}`);
   await page.route(url, (route) => { sent.push(route.request().postDataJSON()); return route.abort(); });
   await button.click(); await page.waitForTimeout(300);
   await page.unroute(url);
-  const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => JSON.stringify(sent[0][field]) === JSON.stringify(value));
+  const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => (typeof value === 'function' ? value(sent[0][field]) : JSON.stringify(sent[0][field]) === JSON.stringify(value)));
   if (!held) failures.push(`${at}: one press sent ${JSON.stringify(sent)}, not one ${rpc} with ${JSON.stringify(holds)}`);
 }
 

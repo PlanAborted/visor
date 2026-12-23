@@ -73,8 +73,9 @@ export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land
 // `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`; `command` when the press runs
 // one), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press
 // (`label`) when it takes two, and with its folds open. `quiet` and `sendBack` are the quiet press that opens a field,
-// and `sends` the one call its press then makes, with the fields it must hold. One with neither a pick nor a tick is drawn as
-// it opens. A kind that moves onto the sheet adds its seed here.
+// and `sends` the one call its press then makes, with the fields it must hold. `typed` then opens a field by its
+// press (`open`), types `words`, and its press `sends` them. One that names no
+// press (`label`) is drawn as it opens. A kind that moves onto the sheet adds its seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   // An answer in the user's own words, with no option picked.
@@ -99,6 +100,13 @@ export const SHEETS = [
   { seed: 'go-text', pane: 'build', tick: true, command: true, label: /^Run it on the Jira ticket SHOP-61/ },
   // A Go asked before targets were read names none, and is still ticked first.
   { seed: 'x-go-early', pane: 'intent', tick: true, command: true, label: /^Run it/ },
+  { seed: 'interview', pane: 'intent', pick: /^Claude's own answer/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: null } },
+    typed: { open: /^In your own words/, words: 'Only for a manager.', label: /^Answer/, sends: { rpc: 'intent_answer', holds: { words: (words) => words.includes('Only for a manager.') } } } },
+  { seed: 'interview-pictures', pane: 'intent', pick: /^A: hairline/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: 'A: hairline rail under the title' } } },
+  { seed: 'understanding', pane: 'intent', label: /^Yes, plan it/, sends: { rpc: 'intent_agree', holds: { statedAt: (at) => at > 0 } } },
+  { seed: 'answer', pane: 'answer', label: /^Build it/, sends: { rpc: 'answer_build', holds: { version: 1 } },
+    typed: { open: /^Ask something else/, words: 'Why this way?', label: /^Send the reply/, sends: { rpc: 'answer_decide', holds: { decision: 'send-back', note: 'Why this way?' } } } },
+  { seed: 'x-answer-draft', pane: 'answer', label: /^Close the task/, sends: { rpc: 'answer_decide', holds: { decision: 'approve', note: null } } },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
@@ -324,10 +332,9 @@ export function withFixtures(ctx, threads) {
   });
 }
 
-// The decide bars, by a seed that shows each, and their primary press: a note goes only with Send back or Reply, so
+// The decide bars, by a seed that shows each, and their primary press: a note goes only with Send back, so
 // a note typed in the bar turns the primary press off.
 export const NOTE_TYPED = [
-  { seed: 'answer', pane: 'answer', label: /^Agree/ },
   { seed: 'built', pane: 'built', label: /^Accept/ },
 ];
 

@@ -1,7 +1,15 @@
-// What the sheets of the intent and of an answer read from the record: the answers the user can pick, what the interview
+// What the sheets of a question, the intent and an answer read from the record: the facts a question lacks, the answers the user can pick, what the interview
 // decided and who decided it, and the user's own ask as one question.
-import type { Branch, Interview, Task } from "../model/index.js";
+import { count, type Branch, type Grounding, type Interview, type Task } from "../model/index.js";
+import { unknownIn } from "./grounding.js";
 import { interviewCounts } from "./interview.js";
+
+/** What a question leaves unchecked: it names no fact, or one the record no longer holds. Null when neither is so. */
+export function uncheckedRests(grounding: Grounding | null, rests: readonly string[]): string | null {
+  if (rests.length === 0) return "Not checked: Claude named no fact behind this question.";
+  const gone = unknownIn(grounding, rests).length;
+  return gone > 0 ? `Not checked: ${count(gone, "fact")} behind this question left the task's record.` : null;
+}
 
 /** One answer the user can pick. */
 export interface AnswerPick {

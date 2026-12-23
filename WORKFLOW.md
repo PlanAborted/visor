@@ -129,7 +129,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      under For reference on the Build, Evaluate, Answer and Land tabs (`app/Brief.tsx#briefOf`), and folded after the ask on each card in On you
      (`app/Brief.tsx#BriefFold`), open there until the intent is settled. The plugin refuses a question
      until the task has one (`read/brief.ts#briefRefusal`), and the chief reads it to explain the task.
-     Each question of yours shows in plain words with Claude's take first, its answers beside what each changes, the take marked, each mock it shows beside it, and Claude's wording in its fold: a press picks an answer, a field takes details or your own words, and Answer sends them (`app/Intent.tsx#AnswerForm`).
+     Each question of yours opens on a sheet, in plain words, with nothing picked: each answer beside what it changes, Claude's take marked Recommended, the mocks under the answer each one shows, and what you decided before. A press picks an answer, In your own words opens a field, and Answer sends them (`app/asks/answer.tsx#InterviewSheet`). The intent written back opens on the same sheet, with Yes, plan it and Change something (`app/asks/answer.tsx#IntentSheet`).
    - The session records what you mean (`domains/intent/index.ts#visor_intent`). The Intent tab,
      first in a task's panes, asks the first question you can answer now (`read/interview.ts#currentOf`), and stays open from one question to the next until you agree the intent (`read/workflow.ts#decidedTabs`). A question that rests on an answer Claude has not read yet goes after the others, off until Claude keeps or rewrites it (`read/interview.ts#checkingOf`). On a ticket,
      each criterion the session restates quotes the ticket's own words, found in its text as read

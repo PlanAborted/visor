@@ -189,7 +189,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     presses: 1,
     whileWorking: false,
     act: "decide",
-    waits: (task) => (task.answer?.status !== "waiting" || heldBy(task) ? null : task.answer.body.change ? "Agree with the answer, build it, or reply" : "Agree with the answer, or reply"),
+    waits: (task) => (task.answer?.status !== "waiting" || heldBy(task) ? null : task.answer.body.change ? "Build the answer, close the task, or reply" : "Close the task on its answer, or reply"),
   },
   {
     kind: "open",

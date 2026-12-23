@@ -12,7 +12,7 @@ import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
 import { groundingOf } from "./Grounding";
 import { usePathRoots } from "./CitedPath";
-import { INTENT_SECTIONS, sectionsOf } from "./sections";
+import { INTENT_SECTIONS, intentBesideSheet, sectionsOf } from "./sections";
 import { useChief } from "./chief";
 import { PaneFrame } from "./frame";
 import { useStageParts } from "./StageParts";
@@ -64,7 +64,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
         asks={[...stage.asks, ...(intent.ask ? [intent.ask] : [])]}
         final={stage.final}
         status={intent.status}
-        shown={sectionsOf(INTENT_SECTIONS, task)}
+        shown={intent.ask?.sheet ? intentBesideSheet(task) : sectionsOf(INTENT_SECTIONS, task)}
         items={{
           brief: [BRIEF_KEY],
           criteria: [CRITERIA_KEY],
