@@ -81,6 +81,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     asChief: (_reason, work) => work(),
     runAsked: async () => ({ refused: "no act in this test" }),
     startReview: async () => assert.fail("no review in this test"),
+    takesReview: async () => false,
     holdsSetup: async () => false,
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),

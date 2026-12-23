@@ -154,6 +154,9 @@ async function setUp({
   const routedSlack: [string, string][] = [];
   // Each pull request a review started on, with the project its number is in; and what the reviews domain answers.
   const reviewsStarted: [string, string | null][] = [];
+  // Each pull request a task's start weighed as a peer review, and whether the reviews domain takes it.
+  const reviewsWeighed: [string, string][] = [];
+  let takesReview: (pull: string) => boolean = () => false;
   let startReview: (pull: string) => PeerReview = () => assert.fail("no review in this test");
   const deps: ChiefDeps = {
     bb,
@@ -185,6 +188,7 @@ async function setUp({
     asChief: (_reason, work) => work(),
     runAsked: async () => ({ refused: "no act in this test" }),
     startReview: async (pull, projectId) => (reviewsStarted.push([pull, projectId]), startReview(pull)),
+    takesReview: async (pull, projectId) => (reviewsWeighed.push([pull, projectId]), takesReview(pull)),
     holdsSetup: async () => false,
     sentShow: async () => assert.fail("no show in this test"),
     showStarted: async () => assert.fail("no show in this test"),
@@ -237,7 +241,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { routedSlack, reviewsStarted, onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -270,6 +274,31 @@ test("a peer review the user asks for starts on the Reviews page, with their quo
   assert.equal(reviewsStarted.length, 2);
   onReview(() => { throw new Error("it is merged or closed"); });
   assert.match((await call("visor_chief_review", { pull: LINK, quote: NOTE })).text, /No review started: it is merged or closed/);
+});
+
+test("a peer review is refused as a task, and sent to the Reviews page", async () => {
+  const { call, reviewsWeighed, onWeigh, threads } = await setUp({ folder: "/code/orbit" });
+  const LINK = "https://github.com/acme/api/pull/580";
+  const ASK = `Review a colleague's pull request for the user: ${LINK}, "feat: coupons", base main.`;
+  const start = (ask: string, kind = "answer") =>
+    call("visor_chief_start", { goal: { fit: "none" }, project: "Orbit", title: "Review the coupons", summary: "The work you asked for is done.", ask, kind, quote: NOTE });
+  onWeigh(() => true);
+  for (const kind of ["answer", "mechanic"]) {
+    const refused = await start(ASK, kind);
+    assert.equal(refused.ok, false, kind);
+    assert.match(refused.text, /is no task: call visor_chief_review with https:/);
+  }
+  onWeigh(() => { throw new Error("gh: timeout"); });
+  assert.match((await start(ASK)).text, /cannot be read: gh: timeout/);
+  assert.equal(threads.thr_started, undefined);
+  assert.deepEqual(reviewsWeighed, Array.from({ length: 3 }, () => [LINK, PROJECT_ID]));
+
+  // A change task, an ask that orders no review, and a pull request the page does not take each start.
+  onWeigh(() => true);
+  assert.equal((await start(`${ASK} Then fix what it finds.`, "change")).ok, true);
+  assert.equal((await start("Watch acme/api for a pull request that fixes CI, and review it once it opens.")).ok, true);
+  onWeigh(() => false);
+  assert.equal((await start(ASK)).ok, true);
 });
 
 test("the chief's own steering goes as the chief's, beside the user's words", async () => {

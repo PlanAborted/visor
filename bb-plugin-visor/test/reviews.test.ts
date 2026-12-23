@@ -9,7 +9,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { peerReviewSchema, REVIEWS_CHANGED, type PeerReview } from "../model/index.js";
 import entry from "../host.js";
 import { REVIEW_STATE } from "../model/index.js";
-import { draftsToSend, groupOf, isYourMove, type SessionRow } from "../read/review.js";
+import { draftsToSend, groupOf, isYourMove, pullsToReview, type SessionRow } from "../read/review.js";
 import { createReviews } from "../domains/reviews/index.js";
 import { wordsKeeper, type Row } from "../kernel/said.js";
 import { VOICED } from "./support/voice.js";
@@ -85,7 +85,7 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ hostId: "host", path: `/data/reviews/${environmentId}/api` }) },
     },
   } as unknown as BbPluginApi;
-  const { handlers, start } = createReviews(bb, {
+  const { handlers, start, takes } = createReviews(bb, {
     hostId: async () => "host",
     sources: async () => JSON.stringify([SOURCE]),
     chiefId: () => null,
@@ -110,7 +110,7 @@ function stand(stored: PeerReview[], answer: (method: string, input: Record<stri
   };
   const list = async () => (await handlers.reviews_list({ refresh: false })).reviews;
   const fire = (event: string, threadId: string) => listeners[event]?.forEach((handler) => handler({ thread: { id: threadId } }));
-  return { reviews, start, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
+  return { reviews, start, takes, tools, archived, spawned, sessions, list, fire, published, stored: stored_, archive, refuseSpawn };
 }
 
 test("a draft saved while a refresh waits on GitHub is kept", async () => {
@@ -352,6 +352,36 @@ test("a pull request that cannot be reviewed is refused before it reaches the pa
   }
   const { start } = stand([], namedHost(() => Promise.reject(new Error("gh: not found"))));
   await assert.rejects(start(pull(580).url, null), /cannot be read: gh: not found/);
+});
+
+test("the Reviews page takes a colleague's open pull request in a bb project's repo, and no other", async () => {
+  const cases: [Partial<NamedPull>, boolean][] = [[{}, true], [{ mine: true }, false], [{ open: false }, false], [{ repo: "acme/other" }, false]];
+  for (const [fields, want] of cases) {
+    const { takes, stored } = stand([], namedHost(() => named(580, fields)));
+    assert.equal(await takes("580", "proj"), want, JSON.stringify(fields));
+    assert.deepEqual(stored(), []);
+  }
+  const unread = stand([], namedHost(() => Promise.reject(new Error("gh: not found"))));
+  assert.equal(await unread.takes("https://github.com/acme/other/pull/9", "proj"), false);
+  await assert.rejects(unread.takes(pull(580).url, "proj"), /cannot be read/);
+});
+
+test("an ask orders a peer review when its first line opens with one of a pull request", () => {
+  const LINK = pull(580).url;
+  const cases: [string, string[]][] = [
+    [`Review a colleague's pull request for the user: ${LINK}, "feat: coupons", base main.\n\nThe twin is https://github.com/acme/api/pull/581.`, [LINK]],
+    [`Review a colleague's pull request again, this time with the team's review skill: ${LINK} (DEMO-1), base main.`, [LINK]],
+    ["Please do a fresh code review of PR 580", ["580"]],
+    ["Re-review pull request #580 and #581", ["580", "581"]],
+    [`Review the colleague's pull request below.\n${LINK}`, [LINK]],
+    [`Watch acme/api for a colleague's pull request that fixes the failing CI checks, and review it as soon as it opens.\nTheir open one is #576, not ${LINK}.`, []],
+    [`Review the comments on PR 580`, []],
+    [`Review the failing checks on ${LINK}`, []],
+    ["Review the onboarding copy.\nIt came with PR 580.", []],
+    [`Answer the review on ${LINK}`, []],
+    [`Reviewers of ${LINK} wait on an answer`, []],
+  ];
+  for (const [ask, want] of cases) assert.deepEqual(pullsToReview(ask), want, ask);
 });
 
 test("a named review leaves the page once its pull request is closed, and stays while GitHub cannot say", async () => {
