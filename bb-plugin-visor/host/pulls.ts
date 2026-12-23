@@ -2,7 +2,7 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { corrected, type Differs, type HostHandlers, type PullThread, type Reviewer, TEMPLATE_NAME, TEMPLATE_PLACES, WaitsOn } from "../model/index.js";
+import { corrected, type Differs, differsInNothing, type HostHandlers, type PullThread, type Reviewer, TEMPLATE_NAME, TEMPLATE_PLACES, WaitsOn } from "../model/index.js";
 import { git, gh, ghAs, type Gh } from "./run.js";
 
 /** GitHub's state of a pull request that is still open, in gh's JSON. */
@@ -23,13 +23,17 @@ interface BranchPull {
   author: { login: string };
 }
 
-interface PullText {
-  number: number;
+/** What a pull request holds that its draft also names. */
+interface DraftedParts {
   title: string;
   body: string;
-  author: { login: string };
   reviewRequests: { login?: string }[];
   latestReviews: { author: { login: string } | null }[];
+}
+
+interface PullText extends DraftedParts {
+  number: number;
+  author: { login: string };
 }
 
 /** Run `write` with the body in a file of its own, for gh's --body-file, and remove the file after. */
@@ -85,7 +89,7 @@ const withPlainLineEnds = (text: string) => text.replace(/\r\n/g, "\n");
 const textOf = (text: string) => withPlainLineEnds(text).trim();
 
 /** How the pull request on GitHub differs from the draft; null when it matches. */
-function differsOf(pull: PullText, draft: { title: string; body: string; reviewers: string[] }, refused: string | null): Differs | null {
+function differsOf(pull: DraftedParts, draft: { title: string; body: string; reviewers: string[] }, refused: string | null): Differs | null {
   const asked = new Set([
     ...pull.reviewRequests.flatMap((request) => (request.login ? [request.login] : [])),
     ...pull.latestReviews.flatMap((review) => (review.author ? [review.author.login] : [])),
@@ -98,8 +102,7 @@ function differsOf(pull: PullText, draft: { title: string; body: string; reviewe
     // GitHub can answer the ask with a 422 though every reviewer is asked, as when its own code-owner requests land at once: nothing failed then.
     refused: missing.length > 0 ? refused : null,
   };
-  const same = differs.title === null && differs.body === null && missing.length === 0;
-  return same ? null : differs;
+  return differsInNothing(differs) ? null : differs;
 }
 
 interface ReviewThread {
@@ -405,7 +408,15 @@ export const pullHandlers: Pick<
       // The reviewers are asked apart from the open: GitHub refusing one leaves the pull request open, and it is kept.
       if (!adopted) refused = await askReviewers(as, url, reviewers);
     }
-    const onGitHub = await pullText(as, url);
+    let onGitHub = await pullText(as, url);
+    if (refused !== null) {
+      // GitHub can refuse a whole ask that lands with its own code-owner requests: the reviewers still missing are asked once more.
+      const missing = differsOf(onGitHub, { title, body, reviewers }, null)?.reviewers ?? [];
+      if (missing.length > 0) {
+        refused = await askReviewers(as, url, missing);
+        onGitHub = await pullText(as, url);
+      }
+    }
     if (adopted && open === undefined) {
       const viewer = (await as("api", "user", "--jq", ".login")).trim();
       if (onGitHub.author.login !== viewer) {
@@ -424,18 +435,18 @@ export const pullHandlers: Pick<
     return { differs: differsOf(await pullText(as, url), { title, body, reviewers }, refused) };
   },
 
-  pullStatus: async ({ path, gh: command, login }) => {
+  pullStatus: async ({ path, gh: command, login, draft }) => {
     let out: string;
     try {
       out = await gh(
         command, path, "pr", "view", "--json",
-        "number,url,state,isDraft,reviewDecision,statusCheckRollup,mergeStateStatus,baseRefName,latestReviews,commits,headRefOid,mergeCommit",
+        "number,url,state,isDraft,reviewDecision,statusCheckRollup,mergeStateStatus,baseRefName,latestReviews,commits,headRefOid,mergeCommit,title,body,reviewRequests",
       );
     } catch (cause) {
       if (/no pull requests found/i.test(String(cause))) return null;
       throw cause;
     }
-    const pull = JSON.parse(out) as {
+    const pull = JSON.parse(out) as DraftedParts & {
       number?: number;
       url: string;
       state: string;
@@ -444,7 +455,7 @@ export const pullHandlers: Pick<
       statusCheckRollup?: Check[];
       mergeStateStatus?: string;
       baseRefName?: string;
-      latestReviews?: { state?: string; submittedAt?: string }[];
+      latestReviews: { state?: string; submittedAt?: string }[];
       commits?: { committedDate?: string }[];
       headRefOid?: string;
       mergeCommit?: { oid?: string } | null;
@@ -472,7 +483,7 @@ export const pullHandlers: Pick<
       blocked: pull.mergeStateStatus === "BLOCKED",
       base: pull.baseRefName ?? null,
       conflict: pull.mergeStateStatus === "DIRTY",
-      changesAsked: changesAsked(pull.latestReviews ?? [], pull.commits ?? []),
+      changesAsked: changesAsked(pull.latestReviews, pull.commits ?? []),
       push: pull.state === "OPEN" && pull.headRefOid ? await pushOf(path, pull.headRefOid) : null,
       review:
         pull.reviewDecision === "APPROVED"
@@ -483,6 +494,7 @@ export const pullHandlers: Pick<
               ? ("waiting" as const)
               : ("none" as const),
       comments,
+      differs: draft ? differsOf(pull, draft, draft.refused) : null,
       mergeCommit: pull.mergeCommit?.oid ?? null,
     };
   },

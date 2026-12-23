@@ -21,8 +21,8 @@ interface Call {
 /** Marks a reply the stand-in tool writes to stderr before it exits 1, as gh does when GitHub refuses. */
 const FAILS = "!exit1:";
 
-/** A stand-in tool: the first reply whose key starts its arguments is printed (or failed, see FAILS); `auth token --user X` prints X's token. */
-function fakeTool(t: TestContext, replies: Record<string, string> = {}): { command: string; calls: () => Call[] } {
+/** A stand-in tool: the first reply whose key starts its arguments is printed (or failed, see FAILS), a list giving one reply per call and then its last; `auth token --user X` prints X's token. */
+function fakeTool(t: TestContext, replies: Record<string, string | string[]> = {}): { command: string; calls: () => Call[] } {
   const dir = tempDir(t, "host-fake-");
   const log = join(dir, "calls.jsonl");
   writeFileSync(join(dir, "replies.json"), JSON.stringify(replies));
@@ -38,8 +38,10 @@ args.forEach((arg, i) => { if (args[i - 1] === "--body-file" || args[i - 1] === 
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, token: process.env.GH_TOKEN ?? null, files }) + "\\n");
 const replies = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, "replies.json"))}, "utf8"));
 const key = Object.keys(replies).find((each) => args.join(" ").startsWith(each));
-if (key !== undefined && replies[key].startsWith(${JSON.stringify(FAILS)})) { process.stderr.write(replies[key].slice(${FAILS.length})); process.exit(1); }
-if (key !== undefined) process.stdout.write(replies[key]);
+const nth = fs.readFileSync(${JSON.stringify(log)}, "utf8").trim().split("\\n").filter((line) => JSON.parse(line).args.join(" ").startsWith(key)).length;
+const reply = key === undefined ? "" : [replies[key]].flat().slice(0, nth).at(-1);
+if (reply.startsWith(${JSON.stringify(FAILS)})) { process.stderr.write(reply.slice(${FAILS.length})); process.exit(1); }
+process.stdout.write(reply);
 `,
   );
   chmodSync(command, 0o755);
@@ -124,6 +126,16 @@ test("the pull read keeps every unresolved thread visor_review_comments lists, e
     threads.map((each) => [each.thread, each.waitsOn]),
     status.comments.map((each) => [(each as { thread: string }).thread, (each as { waitsOn: string }).waitsOn]),
   );
+});
+
+test("the pull read says how the pull request differs from the draft it is given, and nothing with no draft", async (t) => {
+  const pull = { number: 7, url: "https://github.com/me/shop/pull/7", title: "A title", body: "A body\r\n", state: "OPEN", statusCheckRollup: [], reviewRequests: [{ login: "ana" }], latestReviews: [], commits: [] };
+  const gh = fakeTool(t, { "pr view": JSON.stringify(pull), "api graphql": threadsReply([]) });
+  const read = async (draft: object | null) => ((await handlers.pullStatus!({ path: tmpdir(), gh: gh.command, login: "", draft })) as { differs: unknown }).differs;
+  const draft = { title: "A title", body: "A body", reviewers: ["ana"], refused: "gh: Validation Failed (HTTP 422)" };
+  assert.equal(await read(draft), null, "every reviewer is asked: the refusal says nothing");
+  assert.deepEqual(await read({ ...draft, title: "Another", reviewers: ["ana", "bo"] }), { title: "A title", body: null, reviewers: ["bo"], refused: draft.refused });
+  assert.equal(await read(null), null);
 });
 
 // A folder can post as a ghLogins account other than gh's active one: the user's reply there is the user's word, never a reviewer's.
@@ -421,6 +433,19 @@ test("a reviewer GitHub refuses leaves the pull request it opened kept, with the
   const gh = fakeTool(t, { "pr list": "[]", "pr create": `${PR_URL}\n`, "api --method POST": `${FAILS}${refusal}\n`, "pr view": pullView(["ana"]) });
   const answer = await handlers.openPull!({ path: work, ...DRAFT, base: "main", login: "work-login", gh: gh.command, reviewers: ["ana", "omar-dev"] });
   assert.deepEqual(answer, { url: PR_URL, number: 473, adopted: false, differs: { title: null, body: null, reviewers: ["omar-dev"], refused: refusal } });
+});
+
+test("an ask GitHub refuses once is made again, for the reviewers still missing only", async (t) => {
+  const { work } = repoWithOrigin(t);
+  const gh = fakeTool(t, {
+    "pr list": "[]",
+    "pr create": `${PR_URL}\n`,
+    "api --method POST": [`${FAILS}gh: Validation Failed (HTTP 422)\n`, ""],
+    "pr view": [pullView(["ana"]), pullView(["ana", "bo"])],
+  });
+  const answer = await handlers.openPull!({ path: work, ...DRAFT, base: "main", login: "work-login", gh: gh.command, reviewers: ["ana", "bo"] });
+  assert.deepEqual(gh.calls().filter(isAsk).map((call) => call.args), [ASK_REVIEWERS("ana", "bo"), ASK_REVIEWERS("bo")]);
+  assert.deepEqual(answer, { url: PR_URL, number: 473, adopted: false, differs: null });
 });
 
 test("an ask of the reviewers GitHub refused while every one of them was asked already is no failure", async (t) => {
