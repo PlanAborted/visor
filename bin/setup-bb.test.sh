@@ -149,6 +149,26 @@ setup MOVED=1
 check "a check script only a task's branch holds passes the run" [ $? -eq 0 ]
 check "it says the script is on a branch only" grep -q "scripts/check.sh is on a task's branch only" "$tmp/out"
 
+check "it does not say every command is on this laptop" [ -z "$(grep 'Every tool, context file' "$tmp/out")" ]
+
+config "$tools" '{}' "{\"$fresh\":{\"mainCheck\":\"./scripts/check.sh\"}}"
+setup MOVED=1
+check "a mainCheck script only a branch holds fails the run, as it runs on main" [ $? -eq 1 ]
+
+config "$tools" '{}' "{\"$fresh\":{\"check\":\"scripts/never.sh\"}}"
+setup MOVED=1
+check "a check script no branch holds fails the run" [ $? -eq 1 ]
+
+in_fresh checkout --quiet -b dropped
+printf '#!/bin/sh\n' | tee "$fresh/gone.sh" > "$fresh/plain.sh"; chmod +x "$fresh/gone.sh"
+in_fresh add .; in_fresh commit --quiet -m add
+in_fresh rm --quiet gone.sh; in_fresh commit --quiet -m drop
+in_fresh checkout --quiet main
+config "$tools" '{}' "{\"$fresh\":{\"check\":\"./gone.sh && ./plain.sh\"}}"
+setup MOVED=1
+check "a script its branch dropped, or holds not executable, fails the run" [ "$(grep 'not on this laptop' "$tmp/out" | grep 'gone.sh' | grep -c 'plain.sh')" = 1 ]
+
+config "$tools" '{}' "{\"$fresh\":{\"check\":\"npm ci && ./scripts/check.sh\"}}"
 in_fresh merge --quiet --ff-only task
 in_fresh rm --quiet scripts/check.sh; in_fresh commit --quiet -m moved
 setup MOVED=1
