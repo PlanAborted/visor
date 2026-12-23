@@ -179,7 +179,7 @@ export interface SessionsDeps {
   /** Send the chief a notice about a task (the chief domain); it throws while there is no chief to tell. */
   notifyChief(threadId: string, content: Notice): Promise<void>;
   /** Refuse a message bb is about to send when the rule says so (the kernel). */
-  refuseSends(rule: SendRule): void;
+  gateSends(rule: SendRule): void;
   /** Run a stopped landing again once the fix it waited on landed (the landing domain). */
   landAfterFix(threadId: string): Promise<void>;
   /** Land or close a task whose session rests (the landing domain). */
@@ -196,6 +196,18 @@ function sentOn(message: string): Notice {
   const [first = message, ...rest] = message.split(SENTENCE_END);
   return { title: first.replace(/\.$/, ""), ...(rest.length > 0 ? { next: rest.join(" ") } : {}) };
 }
+
+/** bb's kind of a queued row that re-submits a failed turn. */
+const RETRY = "retry";
+/** Why bb shows a held task's queued retry still waits. */
+const HELD_RETRY = "This task is held: its retry goes once the hold ends.";
+/**
+ * How long until bb asks again by itself about a held task's queued retry. A message comes with the end of each hold,
+ * and bb drops the retry its turn overtakes: only a release whose message never arrives leaves the retry to go. 5 minutes
+ * bounds that wait, at one read of the task per ask. No release calls bb's recheck: bb would take the retry up as the
+ * message starts its turn, keep it, and run a second turn after.
+ */
+const HELD_RETRY_RECHECK_MS = 5 * 60_000;
 
 /** bb's runtime failure on a thread whose workspace setup failed: a message to it starts a new setup, never a turn. */
 const PROVISIONING = "provisioning";
@@ -498,9 +510,15 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   // A message from the chief or the plugin to a task whose setup failed would only start a new setup that fails.
   // A message with no sender thread and no plugin goes: the user's own, typed or pressed, or their words the chief
   // passes on, as it may follow a recovery. visor_chief_decide refuses such a task by itself.
-  deps.refuseSends(async ({ thread, senderThreadId, originPluginId }) => {
+  deps.gateSends(async ({ thread, senderThreadId, originPluginId }) => {
     if (!setupFailedOn(thread) || (senderThreadId === null && originPluginId === null)) return null;
     return (await readTask(thread.id)) ? SETUP_REFUSAL : null;
+  });
+  // A held task starts no turn from a retry in bb's queue, whoever holds it: the retry waits there until
+  // the hold ends. A message beside it in the queue goes, and takes the retry with it. An inline retry has no row yet: bb queues it by its time and asks again when it is due.
+  deps.gateSends(async ({ thread, queuedMessages }) => {
+    if (queuedMessages.length === 0 || !queuedMessages.every((each) => each.payload.kind === RETRY)) return null;
+    return (await readTask(thread.id))?.hold ? { wait: HELD_RETRY, recheckAt: Date.now() + HELD_RETRY_RECHECK_MS } : null;
   });
 
   /**

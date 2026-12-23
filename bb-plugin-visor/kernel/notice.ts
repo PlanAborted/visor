@@ -6,7 +6,7 @@
 // gets no card: the user sees only the agent's reply. An agent receives such a message prefixed with its sender's
 // id, so it can try to answer that thread: the dispatch hook refuses every message to the Visor plugin thread after its first,
 // which it holds unsent, since bb undoes a spawn whose first message is refused.
-import type { BbPluginApi, MessageDispatchHookContext } from "@get-bb/plugin-sdk";
+import type { BbPluginApi, MessageDispatchHookContext, MessageDispatchHookDecision } from "@get-bb/plugin-sdk";
 
 /** bb's visibility of a message part only its session reads: bb leaves it out of the user's sight. */
 const AGENT_ONLY = "agent-only";
@@ -83,8 +83,10 @@ export function noticePart(notice: Notice, agentOnly: boolean): VisibleText | Ag
   return agentOnly ? { type: "text", text, mentions: [], visibility: AGENT_ONLY } : { type: "text", text, mentions: [] };
 }
 
-/** A domain's rule on a message bb is about to send: the refusal bb shows its sender, or null to let it go. */
-export type SendRule = (context: MessageDispatchHookContext) => Promise<string | null>;
+/** What a rule answers to hold a message in bb's queue: why, as bb shows it, and when bb asks again by itself. */
+type SendWait = { wait: string; recheckAt: number };
+/** A domain's rule on a message bb is about to send: the refusal bb shows its sender, a wait in bb's queue, or null to let it go. */
+export type SendRule = (context: MessageDispatchHookContext) => Promise<string | SendWait | null>;
 
 /**
  * The Visor plugin thread: made once in bb's personal project, archived, and refused every message, so no
@@ -94,11 +96,12 @@ export function noticeSender(bb: BbPluginApi, rules: readonly SendRule[]) {
   let making: Promise<string> | null = null;
   const stored = () => bb.storage.kv.get<string>(SENDER_KEY);
 
-  /** bb asks one handler per plugin: each domain's rule is read in turn, and the first refusal answers. */
-  async function refusedBy(context: MessageDispatchHookContext): Promise<{ action: "proceed" } | { action: "reject"; message: string }> {
+  /** bb asks one handler per plugin: each domain's rule is read in turn, and the first refusal or wait answers. */
+  async function decidedBy(context: MessageDispatchHookContext): Promise<MessageDispatchHookDecision> {
     for (const rule of rules) {
-      const refusal = await rule(context);
-      if (refusal) return { action: "reject", message: refusal };
+      const answer = await rule(context);
+      if (typeof answer === "string") return { action: "reject", message: answer };
+      if (answer) return { action: "wait", reason: answer.wait, recheckAt: answer.recheckAt };
     }
     return { action: "proceed" };
   }
@@ -109,7 +112,7 @@ export function noticeSender(bb: BbPluginApi, rules: readonly SendRule[]) {
     // Its first message is decided before bb returns its id, so its title and origin name it. A refusal there
     // would undo the spawn, so it waits, never sent.
     if (thread.originPluginId === bb.pluginId && thread.title === SENDER_TITLE) return { action: "wait", reason: SENDER_REFUSAL };
-    return refusedBy(context);
+    return decidedBy(context);
   });
 
   async function make(): Promise<string> {

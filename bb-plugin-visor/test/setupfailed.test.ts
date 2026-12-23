@@ -73,7 +73,7 @@ test("a task whose workspace setup failed is sent nothing, and the chief hears o
   assert.equal(moveOf(task, { working: false, pending: false }).action, null, "the pane offers a send");
   // bb asks before each send: the chief's and the plugin's are refused, and the user's own message goes.
   const dispatch = (from: { senderThreadId: string | null; originPluginId: string | null }) =>
-    harness.registrations.hooks["message.dispatch"]!({ thread: makeThreadResponse(state.thread as never), ...from } as never);
+    harness.registrations.hooks["message.dispatch"]!({ thread: makeThreadResponse(state.thread as never), queuedMessages: [], ...from } as never);
   assert.deepEqual(await dispatch({ senderThreadId: CHIEF, originPluginId: null }), { action: "reject", message: SETUP_REFUSAL });
   assert.deepEqual(await dispatch({ senderThreadId: null, originPluginId: "visor" }), { action: "reject", message: SETUP_REFUSAL });
   assert.deepEqual(await dispatch({ senderThreadId: null, originPluginId: null }), { action: "proceed" });

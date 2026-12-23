@@ -105,8 +105,8 @@ export function createKernel(bb: BbPluginApi) {
   const keepWords = wordsKeeper(bb);
   const sendRules: SendRule[] = [];
   const { senderId } = noticeSender(bb, sendRules);
-  /** Refuse a message bb is about to send when the rule says so: a domain adds its rule once, at its start. */
-  const refuseSends = (rule: SendRule) => void sendRules.push(rule);
+  /** Refuse a message bb is about to send, or hold it in bb's queue, when the rule says so: a domain adds its rule once, at its start. */
+  const gateSends = (rule: SendRule) => void sendRules.push(rule);
 
   // ── The log of outward acts ────────────────────────────────────────────
   //
@@ -215,7 +215,7 @@ export function createKernel(bb: BbPluginApi) {
     },
   ];
 
-  return { said, showing, outward, acts, tell, notice, keepWords, refuseSends, commands };
+  return { said, showing, outward, acts, tell, notice, keepWords, gateSends, commands };
 }
 
 export type Kernel = ReturnType<typeof createKernel>;

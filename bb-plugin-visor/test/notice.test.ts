@@ -87,7 +87,7 @@ async function kernelOf(t: TestContext, kv: Record<string, unknown> = {}) {
         },
         spawn: async (args: (typeof spawned)[number]) => {
           const thread = makeThreadResponse({ id: `${WORK_PLUGIN_THREAD}${spawned.length + 1}`, projectId: args.projectId, title: args.title, originPluginId: args.originPluginId });
-          const decision = await harness.registrations.hooks["message.dispatch"]!({ thread } as never);
+          const decision = await harness.registrations.hooks["message.dispatch"]!({ thread, queuedMessages: [] } as never);
           if (decision.action === "reject") throw new Error(`HTTP 409: ${decision.message}`);
           spawned.push(args);
           if (decision.action === "wait") queued.set(thread.id, ["qmsg_first"]);
@@ -159,7 +159,7 @@ test("the dispatch hook holds the Visor plugin thread's first message, refuses e
   const { kernel, harness } = await kernelOf(t);
   const hook = harness.registrations.hooks["message.dispatch"];
   assert.ok(hook, "no dispatch hook");
-  const decide = (thread: Partial<ReturnType<typeof makeThreadResponse>>) => hook({ thread: makeThreadResponse(thread) } as never);
+  const decide = (thread: Partial<ReturnType<typeof makeThreadResponse>>) => hook({ thread: makeThreadResponse(thread), queuedMessages: [] } as never);
   // Its first message is decided before bb returns its id: its title and origin name it.
   assert.deepEqual(await decide({ id: "thr_new", title: SENDER_TITLE, originPluginId: "visor" }), { action: "wait", reason: SENDER_REFUSAL });
   assert.deepEqual(await decide({ id: "thr_new", title: SENDER_TITLE, originPluginId: null }), { action: "proceed" });
