@@ -967,6 +967,15 @@ test("visor_chief_decide keeps a stopped landing the chief's own until its run s
   assert.match(rules, /the plugin lands it again once the fix lands, so neither decide nor bring it/);
 });
 
+test("the chief's instructions name each moment it holds, archives or leaves a task with no word of the user's", async () => {
+  const { chief } = await setUp();
+  const rule = chief.instructions().split("## Holding a session")[1]?.split("\n## ")[0] ?? "";
+  assert.match(rule, /stop at once a task you started on the wrong target, or one that does harm/);
+  assert.match(rule, /With Automatic On,\s+archive a held task whose whole scope a landed task covered/);
+  assert.match(rule, /closed by the plugin: never ask the user to close it/);
+  assert.match(rule, /`resumes: "chief"`\) is yours: resume it/);
+});
+
 test("the chief's instructions send it to each tool's description for the rules of its moment", async () => {
   const { chief, tools } = await setUp();
   assert.match(chief.instructions(), /Each tool's description holds the rules of its moment, as binding as these: load it and read it whole/);
