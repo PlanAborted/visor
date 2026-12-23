@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient } from "../../read/going";
-import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, TargetRow, TextLink, useAct } from "../ui";
+import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, space, TargetRow, TextLink, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import type { AskSheet } from "./sheet";
 
@@ -56,11 +56,11 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               />
             </Letter>
           </Letters>
-          <p className={cn(sheetType.aside, sheetInk[2])}>
+          <p className={cn("flex flex-wrap items-center", space.gap[2], sheetType.aside, sheetInk[2])}>
             <TextLink disabled={press.pending} onClick={() => press.run(() => decide("drop", null), { key: DROP })}>
               Do not send it
-            </TextLink>{" "}
-            Nothing goes out, and Claude writes no new one for this post.
+            </TextLink>
+            <span>Nothing goes out, and Claude writes no new one for this post.</span>
           </p>
         </>
       }
