@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { SlackColleague } from "../model";
+import { NEW_DM } from "../read/slack";
 import { useRead, useTask, useTaskClosed } from "./data";
 import { ClosedLine, Reading } from "./frame";
 import { titleOf, ConversationsRead, DraftComposer, DraftView, NewMessage, NothingOpen, TalkList, TaskTalkView, TwoPanes, useTalks, type Save } from "./Conversations";
@@ -36,13 +37,13 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
   const showing = chosen ?? (drafted ? DRAFT : null);
   const draftChannel = drafted?.body.channel ?? null;
   const answered = mine.find((each) => each.channel === draftChannel);
-  const draftTo = answered ? titleOf(answered).name : drafted?.body.to.replace(/^a new DM with /, "");
+  const draftTo = answered ? titleOf(answered).name : drafted?.body.to.replace(NEW_DM, "");
   const conversation = mine.find((each) => each.channel === (showing === DRAFT ? draftChannel : showing)) ?? null;
   // The draft takes the composer of the conversation it answers, however that conversation was opened.
-  const draftComposer = drafted && conversation && conversation.channel === draftChannel ? <DraftComposer key={drafted.version} threadId={threadId} artifact={drafted} /> : undefined;
+  const draftComposer = task && drafted && conversation && conversation.channel === draftChannel ? <DraftComposer threadId={threadId} task={task} /> : undefined;
   const open =
-    showing === DRAFT && drafted && !conversation ? (
-      <DraftView key={drafted.version} threadId={threadId} artifact={drafted} onBack={close} />
+    showing === DRAFT && task && drafted && !conversation ? (
+      <DraftView threadId={threadId} task={task} to={drafted.body.to} onBack={close} />
     ) : opened === NEW && !closed ? (
       <NewMessage people={people} then={THROUGH_TASK} send={(person, text) => rpc.call("outgoing_write", { threadId, channel: null, thread: null, person, text })} onBack={close} />
     ) : conversation ? (

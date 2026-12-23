@@ -2,6 +2,7 @@
 // then as one row to follow until it is merged. A draft leaves once a pull
 // request holds it (PULLS_SECTIONS, DRAFT_SECTIONS). Opening and merging leave
 // the laptop, so each takes a second press.
+import { askSheet } from "./asks";
 import { useReplies } from "./RepliesTab";
 import { useContext, type ReactNode } from "react";
 import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
@@ -316,7 +317,7 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
   const refused = closed && (artifact?.status === "waiting" || task.replies?.status === "waiting");
   const held = artifact?.status === "waiting" && !closed ? heldBy(task) : null;
   const pullsWaiting = artifact?.status === "waiting" && !closed && !held;
-  const repliesWaiting = replies.footer !== null;
+  const repliesWaiting = task.replies?.status === "waiting" && !closed;
   const openPulls = livePulls(task).length;
   const pullsAsk = pullsWaiting
     ? {
@@ -324,8 +325,6 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
         action: artifact ? <OpenDecide threadId={threadId} task={task} artifact={artifact} /> : null,
       }
     : null;
-  // The replies are the pane's decision when no draft waits; with drafts waiting, they are an ask of their own before them.
-  const repliesAsk = repliesWaiting ? { question: task.replies?.body.replies.length === 0 ? "Correct the description?" : "Post the replies?", action: replies.footer } : null;
   const shown = sectionsOf(PULLS_SECTIONS, task);
   const afterwards = onPage && task.built ? leftOf(task.built, task.steps) : [];
   const sentBack = artifact?.status === "sent-back" && artifact.note ? artifact.note : null;
@@ -364,12 +363,11 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
             : { label: "Merged", tone: "success" }
       }
       asks={
-        pullsAsk && repliesAsk
-          ? [{ key: "replies", question: repliesAsk.question, children: (<>{replies.section}{replies.footer}</>) }]
-          : []
+        // Beside drafts that wait, the replies come first. Their sheet draws its own question.
+        repliesWaiting ? [{ key: "replies", question: "", sheet: askSheet("post", threadId, task) }] : []
       }
-      final={pullsAsk ?? repliesAsk}
-      shown={pullsAsk && repliesAsk ? { ...shown, open: shown.open.filter((section) => section.id !== "replies") } : shown}
+      final={pullsAsk}
+      shown={repliesWaiting ? { ...shown, open: shown.open.filter((section) => section.id !== "replies") } : shown}
       draw={{
         opened: () => (
           <>

@@ -1,4 +1,89 @@
-// A message drafted to a colleague. Not on the new sheet yet: today's card draws it (app/Messages.tsx).
+// A message drafted to a colleague on the sheet: its text, open to edit, beside the post it answers. Sending is a
+// one-way act: the user ticks where it goes, then presses. An edit takes the tick away.
+import { useState } from "react";
+import { useRpc } from "@get-bb/plugin-sdk/app";
+import type { rpcContract } from "../../server";
+import type { OutgoingArtifact, Task } from "../../model";
+import { answeredPost, recipient } from "../../read/going";
+import { Button, Letter, Letters, NoteField, Sheet, SheetBar, TargetRow, useAct } from "../ui";
+import { ChangesBar } from "./changes";
 import type { AskSheet } from "./sheet";
 
-export const send: AskSheet | null = null;
+/** The key of the press that ends the draft, beside Send's own. */
+const DROP = "drop";
+
+function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: OutgoingArtifact }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const [text, setText] = useState(artifact.body.text);
+  const [ticked, setTicked] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const press = useAct();
+  const who = recipient(task, artifact.body);
+  const answered = answeredPost(task, artifact);
+  const empty = text.trim() === "";
+  const decide = (decision: "approve" | "send-back" | "drop", note: string | null, showId?: string) =>
+    rpc.call("outgoing_decide", { threadId, version: artifact.version, decision, text, note, ...(showId ? { showId } : {}) });
+  // The tick is spent by its press: a send that failed is ticked again before another try.
+  const send = () => {
+    setTicked(false);
+    press.run(() => decide("approve", null));
+  };
+  const sending = press.pendingOn();
+  return (
+    <Sheet
+      quiet={["Message to send", "Others see it at once"]}
+      question={`Send this to ${who}?`}
+      why={artifact.adds ? `You already wrote there. This adds: ${artifact.adds}` : null}
+      proof={
+        <Letters>
+          <Letter side={answered ? `${answered.author} wrote` : null} shows={answered?.text}>
+            <NoteField
+              value={text}
+              disabled={press.pending}
+              onChange={(event) => {
+                setText(event.target.value);
+                setTicked(false);
+              }}
+              aria-label="The message"
+            />
+          </Letter>
+        </Letters>
+      }
+      bar={
+        asking ? (
+          <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />
+        ) : (
+          <SheetBar
+            target={
+              <TargetRow label="Goes to" name={artifact.body.to} detail="On Slack, in your name. A reply in its thread comes back to this task." ticked={ticked} locked={press.pending || empty} onTick={setTicked} />
+            }
+            lines={[empty ? "The message is empty. Write it, or do not send it." : "Do not send it ends the draft: nothing goes out, and Claude writes no new one."]}
+            error={press.error}
+            quiet={
+              <>
+                <Button kind="quiet" pending={press.pendingOn(DROP)} disabled={press.pending} onClick={() => press.run(() => decide("drop", null), { key: DROP })}>
+                  Do not send it
+                </Button>
+                <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), setTicked(false), setAsking(true))}>
+                  Ask for changes
+                </Button>
+              </>
+            }
+          >
+            {ticked || sending ? (
+              <Button kind="primary" pending={sending} disabled={press.pending} onClick={send}>
+                Send to {who}
+              </Button>
+            ) : (
+              // Not faded: it says what the press waits for, so it must read.
+              <Button aria-disabled="true">{empty ? "Write it first" : "Tick it first"}</Button>
+            )}
+          </SheetBar>
+        )
+      }
+    />
+  );
+}
+
+/** The draft that waits: each version mounted anew, so no tick and no edit carries to the next. */
+export const send: AskSheet = ({ threadId, task }) => (task.outgoing?.status === "waiting" ? <SendSheet key={task.outgoing.version} threadId={threadId} task={task} artifact={task.outgoing} /> : null);

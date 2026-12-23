@@ -8,12 +8,12 @@ import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { homeOf, moveOf, panesOf } from "../read/move";
 import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
+import { askSheet } from "./asks";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
 import { useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { IntentTab, useIntentTabVisible } from "./IntentTab";
-import { SendCard } from "./Messages";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
 import { PlanTab } from "./PlanTab";
 import { useOpenOnPage } from "./route";
@@ -59,7 +59,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
     <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
       <TaskFacts threadId={threadId} task={task} />
       <TaskHead task={task} />
-      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} sending={task.outgoing && !closed ? <SendCard threadId={threadId} artifact={task.outgoing} /> : null} />
+      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} sending={closed ? null : askSheet("send", threadId, task)} />
       <Failed reason={press.error} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (

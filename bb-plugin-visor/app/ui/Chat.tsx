@@ -97,11 +97,6 @@ export function DropDownLabel({ children }: { children: ReactNode }) {
   return <span className={cn(space.px[3], space.pt[2], type.label, ink[3])}>{children}</span>;
 }
 
-/** The frame of a composer: what is written over its bar of where it goes and its press, pinned under a stream. */
-export function ComposerFrame({ children }: { children: ReactNode }) {
-  return <div className={cn("flex flex-col", space.gap[2], space.row, radius.box, line.all, surface.pane)}>{children}</div>;
-}
-
 /** bb's prompt box, which SendBox copies: its rounded frame, its lifted shadow, its text's padding and its square press. */
 const PROMPT_BOX = {
   frame: "rounded-xl shadow-lift",

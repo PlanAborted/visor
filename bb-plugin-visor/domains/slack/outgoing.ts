@@ -11,7 +11,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { DraftTool, messageOf, quoted, refuse, typedSince, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
 import { messageStage } from "../../read/workflow.js";
-import { DIRECT_KINDS, lastLine, markAnswered, markDropped, noteAnswered, noteRepeated, placeLabel, placeRefusal, slackTime, YOU, type OwnPost } from "../../read/slack.js";
+import { DIRECT_KINDS, lastLine, markAnswered, markDropped, NEW_DM, noteAnswered, noteRepeated, placeLabel, placeRefusal, slackTime, YOU, type OwnPost } from "../../read/slack.js";
 import { asksSomething, triedRefusal } from "../../read/tried.js";
 import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -59,8 +59,6 @@ const REPLIES_BACK = "Replies in its thread come back to this task. A colleague'
 const SLACK_OFF = "Slack is off on this laptop (the slack setting): no message goes out from here, as no reply could come back.";
 /** Slack's channel_type of a 1:1 DM. */
 const DM_KIND = "im";
-/** How a new DM's place reads, before the person's name. */
-const NEW_DM = "a new DM with ";
 
 /** How long Slack may take to post: chat.postMessage answers in well under a second. */
 const POST_MS = 30_000;
