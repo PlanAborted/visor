@@ -1,6 +1,7 @@
 # Installed or built
 node_modules
 dist/
+__pycache__/
 .DS_Store
 
 # Made on one laptop, about that laptop's work: never shared

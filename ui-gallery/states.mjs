@@ -45,8 +45,6 @@ export const TWO_PRESS = [
   { seed: 'x-pulls-opened', pane: 'land', label: /^Merge/ },
   { seed: 'x-pulls-differs', pane: 'land', label: /^Update the pull request/, file: 'differs' },
   { seed: 'x-redraft', pane: 'land', label: /^Update the pull request/, file: 'redraft' },
-  // A question picks its option first (an option row's name holds its effect too: Go, then what Go does), then Answer arms.
-  { seed: 'go-text', pane: 'build', pick: /^GoThis exact command/, label: /^AnswerConfirm/ },
   // A line not met makes Accept a two-press act.
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
@@ -76,12 +74,15 @@ export async function findPress(page, act) {
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];
 
 // The asks on the new sheet (app/asks), each on its pane: as it opens, then with
-// `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`), a tick that a change of what
-// goes out takes away (`change`: a reply left out, the text edited), armed by its press (`label`) when it takes two, and
-// with its folds open. `sendBack` is the quiet press that opens its note, and `sends` the one call its press then makes,
-// with the fields it must hold. A kind that moves onto the sheet adds its seed here.
+// `pick` picked (an ask of several choices lists its picks), or its target ticked (`tick`; `command` when the press runs
+// one), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press
+// (`label`) when it takes two, and with its folds open. `quiet` and `sendBack` are the quiet press that opens a field,
+// and `sends` the one call its press then makes, with the fields it must hold. A kind that moves onto the sheet adds its
+// seed here.
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
+  // An answer in the user's own words, with no option picked.
+  { seed: 'question', pane: 'build', pick: /^In your own words/, words: 'Ask them by email which tier they want.', label: /^Answer in your words/ },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
   { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/, change: 'reply' },
   { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },
@@ -92,6 +93,10 @@ export const SHEETS = [
   { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
   { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
   { seed: 'heavy-plan', pane: 'build', pick: [/^A manager only/, /^Full refunds only/], label: /^Approve the plan/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [1, 0] } } },
+  { seed: 'x-built-go', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/, quiet: /^Do not run it/ },
+  { seed: 'go-text', pane: 'build', tick: true, command: true, label: /^Run it on the Jira ticket SHOP-61/ },
+  // A Go asked before targets were read names none, and is still ticked first.
+  { seed: 'x-go-early', pane: 'intent', tick: true, command: true, label: /^Run it/ },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
