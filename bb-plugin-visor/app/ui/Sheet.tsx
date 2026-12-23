@@ -7,8 +7,8 @@ import { Fragment, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Labels } from "./Button";
-import { KeepMark } from "./Choice";
-import { control, edge, line, mark, radius, sheetInk, sheetType, surface, tone } from "./tokens";
+import { KeepMark, RadioMark } from "./Choice";
+import { control, edge, line, radius, sheetInk, sheetType, surface, tone } from "./tokens";
 
 /** The columns of a row: its mark, what it claims, and what shows it. */
 const COLUMNS = "grid w-full grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @md:grid-cols-[16px_minmax(0,1fr)_minmax(0,38%)]";
@@ -115,9 +115,7 @@ export function SheetChoice({ label, options, recommended = null, choice, locked
             className={cn(COLUMNS, "min-h-11 px-2 py-2.5 text-left transition-colors", control.focus, chosen && surface.chosen, locked ? "cursor-default" : cn("cursor-pointer", surface.hover))}
           >
             <span className="inline-flex h-5 items-center max-md:h-[22px]">
-              <span className={cn("inline-flex size-4 items-center justify-center border", radius.dot, chosen ? mark.ring : mark.ringOff)}>
-                {chosen ? <span className={cn("size-2", mark.dot, radius.dot)} /> : null}
-              </span>
+              <RadioMark chosen={chosen} large />
             </span>
             <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
               <span className={cn("font-semibold", sheetType.body, sheetInk[1])}>{option.label}</span>
@@ -166,6 +164,9 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
   );
 }
 
+/** The bar's words keep a readable width: a press too wide to stand beside them takes a row of its own. */
+const TOLD = "grow shrink basis-48 max-md:basis-full";
+
 /**
  * The foot of a sheet, always in view: what follows the press, then one quiet press and the one that acts. `lines`
  * holds every sentence the bar can say between two presses, laid in one cell, so a change moves nothing; a failure
@@ -186,13 +187,13 @@ export function SheetBar({ target = null, lines = [], shown = 0, error = null, q
     >
       {target ? <div className="min-w-0 basis-full">{target}</div> : null}
       {error ? (
-        <p role="alert" className={cn("min-w-0 flex-1 [overflow-wrap:anywhere] max-md:basis-full", sheetType.aside, sheetInk.bad)}>{error}</p>
+        <p role="alert" className={cn("min-w-0 [overflow-wrap:anywhere]", TOLD, sheetType.aside, sheetInk.bad)}>{error}</p>
       ) : (
-        <div className={cn("min-w-0 flex-1", lines.length > 0 ? "max-md:basis-full" : "max-md:hidden", sheetType.aside, sheetInk[2])}>
+        <div className={cn("min-w-0", lines.length > 0 ? TOLD : "flex-1 max-md:hidden", sheetType.aside, sheetInk[2])}>
           <Labels start items={lines} shown={shown} />
         </div>
       )}
-      <div className="flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow">
+      <div className="ml-auto flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow">
         {quiet}
         {children}
       </div>

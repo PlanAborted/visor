@@ -44,21 +44,21 @@ function SourceLine({ threadId, source, tickets, roots, pictured = true }: { thr
   );
 }
 
-/** What shows a claim, beside it on a sheet: what Claude saw in each source, unless a line above said it, and where it read it. */
-export function SourceProof({ threadId, sources }: { threadId: string; sources: Rest["sources"] }) {
+/** What shows a claim, beside it on a sheet: what Claude saw in each source and its picture, unless the claim or a line above shows them, and where it read it. */
+export function SourceProof({ threadId, claim, sources }: { threadId: string; claim: string; sources: Rest["sources"] }) {
   const tickets = useTask(threadId)?.tickets ?? [];
   const roots = usePathRoots(threadId);
   return sources.map((source) => (
-    <div key={source.id}>
-      {source.told ? null : <span className="block">{source.seen}</span>}
+    <div key={source.id} data-shows-picture={(!source.again && pictureOf(source) !== null) || undefined}>
+      {source.again || source.seen === claim ? null : <span className="block">{source.seen}</span>}
       Read in{" "}
       {source.kind === "file" ? (
         // The file's name alone: a whole path breaks inside a word in a narrow column, and the press opens it.
-        <CitedPath cited={source.ref} roots={roots} font={type.mono} ink={ink[2]}>{source.ref.slice(source.ref.lastIndexOf("/") + 1)}</CitedPath>
+        <CitedPath cited={source.ref} roots={roots} font={type.mono} ink={ink[2]}>{source.ref.split("/").filter(Boolean).at(-1) ?? source.ref}</CitedPath>
       ) : (
         <SourceRef source={source} tickets={tickets} roots={roots} />
       )}
-      <SourcePicture threadId={threadId} source={source} />
+      {source.again ? null : <SourcePicture threadId={threadId} source={source} />}
     </div>
   ));
 }

@@ -136,6 +136,8 @@ export function Pane<Id extends string>({
   const referenceHolds = shown.fold.some((section) => holdsSelected(section.id));
   const reference = notice !== null || brief !== null || shown.fold.length > 0;
   const count = asks.length + (final ? 1 : 0);
+  // A sheet carries no number, so the cards around it count without it.
+  const cards = asks.filter((ask) => !ask.sheet);
   const waits = band.tone === "attention";
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
@@ -153,17 +155,17 @@ export function Pane<Id extends string>({
           {status}
           {count > 0 ? (
             <ol className={cn("flex flex-col", space.gap[6])}>
-              {asks.map((ask, index) =>
+              {asks.map((ask) =>
                 ask.sheet ? (
                   <li key={ask.key} data-item={ask.item}>{ask.sheet}</li>
                 ) : (
-                  <Numbered key={ask.key} number={index + 1} question={ask.question} plain={ask.plain} position={ask.position} waits={waits} item={ask.item}>
+                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} position={ask.position} waits={waits} item={ask.item}>
                     {ask.children}
                   </Numbered>
                 ),
               )}
               {final ? (
-                <Numbered number={asks.length + 1} question={final.question} waits={waits}>
+                <Numbered number={cards.length + 1} question={final.question} waits={waits}>
                   {evidence.length > 0 ? <div className={cn("flex flex-col", space.gap[4])}>{evidence}</div> : null}
                   {final.action}
                 </Numbered>

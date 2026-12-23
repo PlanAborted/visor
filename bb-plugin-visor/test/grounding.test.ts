@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import entry from "../host.js";
 import plugin from "../server.js";
-import { pictureOf, restsOf } from "../read/grounding.js";
+import { pictureOf, restsOf, unknownIn } from "../read/grounding.js";
 import { askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
@@ -356,8 +356,9 @@ test("what a question rests on reads once each, a source under the fact that cit
   const read = (rests: string[]) => restsOf(grounding, rests).map((each) => [each.claim, each.sources.map((one) => one.id)]);
   assert.deepEqual(read(["tiers", "top", "top"]), [["Platinum is the top tier.", ["tiers"]]]);
   assert.deepEqual(read(["emails", "customer"]), [["Who uses it: The customer, through the app", ["tiers"]], ["Three templates.", ["emails"]]]);
-  // What a source shows is said once: by its first line, or by the claim when it stands alone.
-  assert.deepEqual(restsOf(grounding, ["emails", "top", "customer"]).map((each) => each.sources[0]?.told), [false, true, true]);
+  // What a source shows is shown once, by the first line that cites it.
+  assert.deepEqual(restsOf(grounding, ["emails", "top", "customer"]).map((each) => each.sources[0]?.again), [false, true, false])
+  assert.deepEqual([unknownIn(grounding, ["top", "gone", "gone"]), unknownIn(null, ["top"])], [["gone"], ["top"]]);
   // Nothing named, nothing the grounding holds, or no grounding: the sheet says that no fact was named.
   assert.deepEqual([read([]), read(["gone"]), restsOf(null, ["top"])], [[], [], []]);
 });
