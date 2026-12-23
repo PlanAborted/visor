@@ -5,6 +5,7 @@ import { z } from "zod";
 import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type Pull, type RpcInput, type Template } from "../../model/index.js";
 import { messageOf, refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
 import { decidable, draftsLeft, draftsToOpen, isLive, pullsToUpdate } from "../../read/asks.js";
+import { differsToSettle } from "../../read/merge.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
 import type { Live } from "./live.js";
@@ -208,7 +209,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const missed = written.opened.filter((pull) => !isLive(pull) && pull.draftVersion !== version && pulls.body.pulls.some((draft) => draft.repo === pull.repo));
       // Every pull request that holds this version, those an earlier press wrote on included.
       const opened = written.opened.filter((pull) => pull.draftVersion === version);
-      const differing = opened.filter((pull) => pull.differs);
+      const differing = opened.filter(differsToSettle);
       const done = onlyUpdates
         ? `The new draft is written on the pull request${opened.length === 1 ? "" : "s"}:`
         : opened.length === 1 ? "The pull request is open:" : "The pull requests are open:";

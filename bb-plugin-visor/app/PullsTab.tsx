@@ -16,8 +16,8 @@ import { Button, Card, ConfirmHint, Disclosure, ExternalLink, Failed, ink, Line,
 import { PullGlyph, RepoChip, spansRepos } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { heldBy } from "../read/held";
-import { draftsConfirm, draftsLeft, draftsPress, isLive, livePulls } from "../read/asks";
-import { mergeRefusal, textDiffers } from "../read/merge";
+import { approvedDraft, draftsConfirm, draftsLeft, draftsPress, isLive, livePulls } from "../read/asks";
+import { differsToSettle, mergeRefusal, textDiffers } from "../read/merge";
 import { draftPullKey, pullKey } from "../read/workflow";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
@@ -82,6 +82,7 @@ function OpenedPull({
   const armed = press.armedOn(seen);
   const blocked = pull.state === "open" ? mergeRefusal(pull) : null;
   const hint = rowHint(pull);
+  const settle = differsToSettle(pull);
   const merge = () => press.confirm(() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head }), { key: seen });
   return (
     <Card as="li" item={pullKey(pull)}>
@@ -98,8 +99,7 @@ function OpenedPull({
       {pull.comments.length > 0 && isLive(pull) ? <PullThreads pull={pull} replies={replies} /> : null}
       {hint ? <Text as="p" ink={2} className={cn(space.pl[6], "[overflow-wrap:anywhere]")}>{hint}</Text> : null}
       {pull.readAt ? <Text as="p" role="label" ink={3}>Read from GitHub {ago(pull.readAt)} ago</Text> : null}
-      {/* An approved pull request needs no more reviewers: only its text is left to settle. */}
-      {pull.differs && isLive(pull) && (textDiffers(pull) || pull.review !== "approved") ? <PullDiffers threadId={threadId} pull={pull} differs={pull.differs} draft={draft} /> : null}
+      {settle ? <PullDiffers threadId={threadId} pull={pull} differs={settle} draft={draft} /> : null}
       {/* Merge shows only when it can be pressed: the state line, and the hint for a branch rule, say why it cannot. */}
       {pull.state === "open" && !blocked ? (
         <div className={cn("flex flex-col items-start", space.gap[2])}>
@@ -146,11 +146,11 @@ function PullDiffers({ threadId, pull, differs, draft }: { threadId: string; pul
       ) : null}
       {differs.reviewers.length > 0 ? (
         <Text as="p" className="[overflow-wrap:anywhere]">
-          Not asked to review: {differs.reviewers.join(", ")}.{differs.refused !== null ? " GitHub refused the request." : ""}
+          Not asked to review: {differs.reviewers.join(", ")}.{differs.refused !== null ? " Asking them failed." : ""}
         </Text>
       ) : null}
       {differs.refused !== null ? (
-        <Disclosure label="What GitHub said">
+        <Disclosure label="What gh said">
           <Text as="p" ink={2} className="[overflow-wrap:anywhere]">{differs.refused}</Text>
         </Disclosure>
       ) : null}
@@ -286,10 +286,6 @@ export function OpenCard({ threadId, task }: { threadId: string; task: Task }) {
   );
 }
 
-/** The approved draft of a pull request, which its Update writes: a newer one the user did not approve yet has its own press. */
-const draftOf = (task: Task, pull: Pull): KeptDraft | null =>
-  task.pulls?.status === "approved" ? (task.pulls.body.pulls.find((draft) => draft.repo === pull.repo) ?? null) : null;
-
 /**
  * A merge as a card of its own in On you: the pull request it acts on, its state line and its press, as
  * the pane's row draws them.
@@ -302,7 +298,7 @@ export function PullActCard({ threadId, task, pull }: { threadId: string; task: 
         pull={pull}
         keys={task.keys}
         isLast={task.opened.filter((each) => each.state !== "merged").length === 1}
-        draft={draftOf(task, pull)}
+        draft={approvedDraft(task, pull.repo)}
         replies={task.replies}
       />
     </ul>
@@ -385,7 +381,7 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
                   pull={pull}
                   keys={task.keys}
                   isLast={task.opened.filter((each) => each.state !== "merged").length === 1}
-                  draft={draftOf(task, pull)}
+                  draft={approvedDraft(task, pull.repo)}
                   replies={task.replies}
                 />
               ))}

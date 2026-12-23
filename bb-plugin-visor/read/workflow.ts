@@ -13,6 +13,7 @@
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
 import { count, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
+import { textDiffers } from "./merge.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
@@ -428,7 +429,7 @@ function pullRow(on: On, pull: Pull): StepRow {
   if (redrafted(task, pull)) return { ...base, ...(heldBy(task) ? heldSaid(on, "Redrafted.") : { state: "you" as const, lead: "Redrafted, for you to update.", cta: "See the draft", about: drafted ? `${drafted} too, for you to post.` : undefined }) };
   if (drafted) return { ...base, state: "you", lead: `${drafted}, for you to post.`, cta: corrects ? "See the correction" : "See the replies" };
   if (pull.push) return { ...base, state: "working", about: thread.working ? "A fix is committed: the plugin pushes it once Claude rests." : "The plugin pushes the committed fix." };
-  if (mergeable(task)?.repo === pull.repo) return { ...base, state: "you", lead: "Approved, for you to merge.", cta: "See the pull request" };
+  if (mergeable(task)?.repo === pull.repo) return { ...base, state: "you", lead: textDiffers(pull) ? "Approved, for you to settle its text, then merge." : "Approved, for you to merge.", cta: "See the pull request" };
   const said = pullStateOf(pull);
   if (said.group === "needs-you") {
     // Checks that fail, a conflict, review comments: Claude's to fix or to draft replies for, once it is sent on.

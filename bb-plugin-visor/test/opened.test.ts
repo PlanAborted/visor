@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { taskSchema, type Pull, type Task } from "../model/index.js";
-import { mergeRefusal } from "../read/merge.js";
+import { differsToSettle, mergeRefusal } from "../read/merge.js";
 import plugin from "../server.js";
 import { workHost, listedOpen, call, refusal } from "./support/host.js";
 import { threadsOf } from "./support/threads.js";
@@ -532,6 +532,31 @@ test("a read of the pull request compares a recorded difference with the approve
   assert.equal(called("pullStatus")[reads]?.input.draft, null, "a cleared or kept difference is not looked for again");
 });
 
+test("a read keeps only what the record named: a body edited since asks the user nothing", async (t) => {
+  const pulls = { ...secondOf(DRAFT), status: "approved" };
+  const recorded = { ...DIFFERS, title: null, reviewers: ["bo"] };
+  const { harness, taskNow } = await pluginWith(t, { pulls, opened: [{ ...PULL, differs: recorded }] }, { differs: { ...recorded, title: "Edited", body: DESCRIPTION, reviewers: ["ana", "bo"] } });
+  await harness.callRpc("pulls_refresh", { threadId: TASK });
+  assert.deepEqual((await taskNow()).opened[0]?.differs, recorded);
+});
+
+test("a new draft written while GitHub is read keeps what it recorded", async (t) => {
+  const { harness, taskNow } = await pluginWith(t, { pulls: secondOf(SECOND), landing: "pull-request", opened: [{ ...PULL, draftVersion: 1 }] }, null, [VOICED], {
+    updatePull: () => ({ differs: DIFFERS }),
+    pullStatus: async () => {
+      if ((await taskNow()).opened[0]?.draftVersion === 1 && !pressed) {
+        pressed = true;
+        await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null });
+      }
+      return { ...PULL, differs: DIFFERS };
+    },
+  });
+  let pressed = false;
+  await harness.callRpc("pulls_refresh", { threadId: TASK });
+  const [pull] = (await taskNow()).opened;
+  assert.deepEqual([pull?.draftVersion, pull?.differs], [2, DIFFERS]);
+});
+
 test("a Keep pressed while GitHub is read stays", async (t) => {
   const pulls = { ...secondOf(DRAFT), status: "approved" };
   const { harness, taskNow } = await pluginWith(t, { pulls, opened: [{ ...PULL, differs: DIFFERS }] }, null, [VOICED], {
@@ -771,6 +796,9 @@ test("a Merge press merges the commit its card showed, and refuses one GitHub's 
     await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head }), /now at commit bbb2222, not the one you saw/);
   }
   assert.deepEqual(called("mergePull"), []);
+  const headless = await pluginWith(t, { opened: [{ ...PULL, review: "approved" }] }, { review: "approved", head: null });
+  await assert.rejects(headless.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: null }), /GitHub names no head commit/);
+  assert.deepEqual(headless.called("mergePull"), []);
   await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: (await taskNow()).opened[0]?.head });
   assert.deepEqual(called("mergePull").map(({ input }) => [input.url, input.head]), [[PULL.url, "bbb2222ccc"]]);
 });
@@ -811,6 +839,15 @@ test("a merge whose pull request read fails or finds nothing refuses, and a push
     assert.equal(push.called("pushPull").length, 0, String(status));
     await push.harness.dispose();
   }
+});
+
+test("a card asks the user to settle a difference while the pull request is live: an approved one only for its text", () => {
+  const reviewers = { title: null, body: null, reviewers: ["bo"], refused: null };
+  const text = { ...reviewers, title: "Older" };
+  assert.deepEqual(differsToSettle(pullOf({ review: "waiting", differs: reviewers })), reviewers);
+  assert.equal(differsToSettle(pullOf({ review: "approved", differs: reviewers })), null);
+  assert.deepEqual(differsToSettle(pullOf({ review: "approved", differs: text })), text);
+  assert.equal(differsToSettle(pullOf({ state: "merged", differs: text })), null);
 });
 
 test("the merge rule names the first reason a pull cannot merge, in order, and lets a clear one through", () => {

@@ -467,8 +467,8 @@ export const PULLS_SECTIONS: readonly SectionRow<PullsSection, Task>[] = [
  * the task's diff shows once it merged; the head shows in the Merge press, which merges that commit alone.
  */
 export const PULL_ROW: FrameMap = {
-  slots: { row: ["repo", "url", "state", "checks", "review", "comments", "conflict", "blocked", "outside", "readAt"], differs: ["differs"] },
-  dropped: ["number", "base", "changesAsked", "failedRun", "push", "mergeCommit", "head", "draftVersion"],
+  slots: { row: ["repo", "url", "state", "checks", "review", "comments", "conflict", "blocked", "outside", "readAt"], differs: ["differs"], merge: ["head"] },
+  dropped: ["number", "base", "changesAsked", "failedRun", "push", "mergeCommit", "draftVersion"],
 };
 
 /** The drafts as a whole: one decision, Open, over every draft. */

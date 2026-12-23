@@ -105,7 +105,7 @@ export const pullSchema = z.object({
     .object({ who: z.string().min(1), evidence: z.string().min(1), run: z.string().min(1), at: z.number() })
     .nullable()
     .default(null),
-  /** How the pull request on GitHub differs from the task's draft, read when the press opened or found it and again at each read while it stands; null once it matches or the user kept it as it is. */
+  /** How the pull request on GitHub differs from the task's draft, read when the press opened or found it and again at each read while its draft is approved; null once it matches or the user kept it as it is. */
   differs: differsSchema.nullable().default(null).transform((differs) => (differs && differsInNothing(differs) ? null : differs)),
   /** The version of the pull request drafts the user last approved onto it; null on one opened before the plugin kept it. */
   draftVersion: z.number().int().nullable().default(null),

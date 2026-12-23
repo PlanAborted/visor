@@ -5,7 +5,7 @@
 import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
 import { heldBy, isHeld, questionHoldRefusal } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
-import { awaitsMerge } from "./merge.js";
+import { awaitsMerge, textDiffers } from "./merge.js";
 
 export type AskKind = "question" | "go" | "answer" | "plan" | "built" | "agree" | "open" | "post" | "send" | "merge";
 
@@ -44,6 +44,9 @@ const waitingQuestions = (task: Task, go: boolean) =>
 export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
 type Drafted = Pick<Task, "pulls" | "opened">;
 const draftsOf = (task: Drafted): KeptDraft[] => task.pulls?.body.pulls ?? [];
+/** The approved draft of a repo's pull request, which its Update writes and GitHub is compared with: a newer one the user did not approve yet has its own press. */
+export const approvedDraft = (task: Pick<Task, "pulls">, repo: string): KeptDraft | null =>
+  (task.pulls?.status === "approved" && task.pulls.body.pulls.find((draft) => draft.repo === repo)) || null;
 /** The drafts whose repo has no pull request yet: approving them opens one. */
 export const draftsToOpen = (task: Drafted): KeptDraft[] => draftsOf(task).filter((draft) => !task.opened.some((pull) => pull.repo === draft.repo));
 /** The pull requests still open whose repo has a newer draft the user did not approve yet: approving it writes the draft on them. */
@@ -240,7 +243,8 @@ export const ASK_LIST: readonly AskEntry[] = [
     act: "do",
     waits: (task) => {
       const ready = mergeable(task);
-      return ready ? `Merge ${ready.repo}` : null;
+      if (!ready) return null;
+      return textDiffers(ready) ? `Settle the text of ${ready.repo}, then merge` : `Merge ${ready.repo}`;
     },
   },
 ];
