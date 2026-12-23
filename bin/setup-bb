@@ -382,6 +382,14 @@ command_paths() {
         esac
     done <<< "$parts"
 }
+# on_a_branch_only <folder> <script>: a task's branch brings the script, which the checkout's history never held. The
+# plugin runs a project's commands in the task's worktree, so the script is there when it runs. A script the checkout
+# once held was moved or deleted, and stays missing.
+on_a_branch_only() {
+    [ -e "$1/.git" ] && [[ "$2" == "$1/"* ]] &&
+        [ -z "$(git -C "$1" rev-list -1 HEAD -- "$2" 2>&1)" ] &&
+        [ -n "$(git -C "$1" rev-list -1 --branches -- "$2" 2> /dev/null)" ]
+}
 if [ "$CHECK" != true ]; then
     MISSING=""
     if ! RUNNING=$("${BB[@]}" plugin config visor --json); then
@@ -408,7 +416,12 @@ if [ "$CHECK" != true ]; then
                 # A project folder that is not on this laptop runs no command here.
                 [ -d "$folder" ] || continue
                 while IFS= read -r script; do
-                    [ -n "$script" ] && [ ! -x "$script" ] && MISSING="$MISSING $script (a command of $folder, not executable or missing),"
+                    [ -n "$script" ] && [ ! -x "$script" ] || continue
+                    if on_a_branch_only "$folder" "$script"; then
+                        todo "$script is on a task's branch only: a command of $folder runs it there until it lands."
+                    else
+                        MISSING="$MISSING $script (a command of $folder, not executable or missing),"
+                    fi
                 done < <(command_paths "$folder" "${path#*$'\t'}")
             fi
         done <<< "$PATHS"
