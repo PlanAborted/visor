@@ -182,7 +182,7 @@ test("the chief's answer the user takes back reaches the session, and its questi
 
 const BUILT = { kind: "built", version: 1, status: "approved", body: { outcome: "x", changes: [{ text: "x" }], tryIt: ["x"], visible: false, checks: [{ command: "x", passed: true, saw: "x" }] } };
 
-test("the user's words to the chief land a landing that stopped again, as their Land again press does", async () => {
+test("the user's words to the chief land a landing that stopped again, as their Try again does", async () => {
   const stopped = taskSchema.parse({ landing: "main", built: BUILT, land: { state: "stopped", tries: 1, detail: "config: the main checkout holds changes not committed", at: 1 } });
   const landed: string[] = [];
   const handlers = { land_again: async (input: unknown) => (landed.push((input as { threadId: string }).threadId), stopped) };

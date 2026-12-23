@@ -8,7 +8,7 @@ import { phaseOf } from "../read/flow.js";
 import { workHost } from "./support/host.js";
 
 const TASK = "thr_task";
-const land = (state: "landing" | "blocked" | "landed") => ({ state, tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 });
+const land = (state: "landing" | "blocked" | "landed") => ({ state, tries: 1, detail: null, commits: [], ranBy: null, whose: null, stages: [], ahead: null, line: null, lines: [], at: 1 });
 
 test("the store writes each phase the task enters once, with when it entered it", async (t) => {
   mock.timers.enable({ apis: ["Date"], now: 1_000 });

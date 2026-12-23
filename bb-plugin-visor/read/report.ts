@@ -21,12 +21,14 @@ export interface RequirementRow {
   /** Each picture shows once: these are the ones no row above drew. */
   pictures: Medium[];
 }
-/** Something else the user must know before they accept: a part nobody checked, or a check that failed or did not run. */
+/** Something else the user must know before they accept: a part nobody checked or did, or a check that failed or did not run. */
 export interface NoteRow {
   kind: "note";
   state: typeof Standing.unmet | typeof Standing.unchecked;
   text: string;
   said: string;
+  /** A change to a real system that nobody made, which the counts tell apart from what nobody checked. */
+  undone?: true;
 }
 export type ReportRow = RequirementRow | NoteRow;
 
@@ -55,7 +57,7 @@ export function reportRows({ body, ran }: Pick<BuiltArtifact, "body" | "ran">, d
     ...ran.flatMap((check) => checkRow(check, ran.length > 1)),
     ...body.checks.filter((check) => !check.passed).map((check): NoteRow => ({ kind: "note", state: Standing.unmet, text: check.command, said: `It failed: ${check.saw}` })),
     ...body.unverified.map((text): NoteRow => ({ kind: "note", state: Standing.unchecked, text, said: "Not checked." })),
-    ...body.notDone.map((text): NoteRow => ({ kind: "note", state: Standing.unchecked, text, said: "Not done in this work." })),
+    ...body.notDone.map((text): NoteRow => ({ kind: "note", state: Standing.unchecked, text, said: "Not done in this work.", undone: true })),
   ];
   const ordered = ORDER.flatMap((state) => rows.filter((row) => row.state === state));
   const drawn = new Set<string>();
@@ -94,13 +96,16 @@ export function reportCounts(rows: readonly ReportRow[]): string {
     [of(Standing.seen), "checked"],
   ] as const;
   const said = parts.flatMap(([many, how]) => (many > 0 ? [`${many} ${how}`] : [])).join(", ");
-  const notes = rows.filter((row) => row.kind === "note");
+  const notes = rows.filter((row): row is NoteRow => row.kind === "note");
   const failed = notes.filter((row) => row.state === Standing.unmet).length;
-  const open = notes.length - failed;
+  const undone = notes.filter((row) => row.undone).length;
+  const open = notes.length - failed - undone;
+  const was = (many: number) => (many === 1 ? "was" : "were");
   return [
-    ...(requirements.length > 0 ? [`${count(requirements.length, "requirement")}: ${said}.`] : []),
+    requirements.length > 0 ? `${count(requirements.length, "requirement")}: ${said}.` : "No requirement was agreed, so none was checked.",
     ...(failed > 0 ? [`${count(failed, "check")} failed.`] : []),
-    ...(open > 0 ? [`${count(open, requirements.length > 0 ? "more thing" : "thing")} ${open === 1 ? "was" : "were"} not checked.`] : []),
+    ...(open > 0 ? [`${count(open, "more thing")} ${was(open)} not checked.`] : []),
+    ...(undone > 0 ? [`${count(undone, "change")} to a real system ${was(undone)} not made.`] : []),
   ].join(" ");
 }
 

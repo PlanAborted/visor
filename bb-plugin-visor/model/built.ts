@@ -272,13 +272,15 @@ export const LAND_TRIES = 3;
 
 /** Where a task's landing on main stands. */
 export const landSchema = z.object({
-  /** landing: the plugin runs it. blocked: the session fixes what stopped it, or a press to land again waits, and it runs when the session rests with no command of its own running. stopped: it failed three times, and waits on the user. landed: main holds it. */
+  /** landing: the plugin runs it. blocked: the session fixes what stopped it, or a press on a stop asked for another run, and it runs when the session rests with no command of its own running. stopped: it failed three times, and waits on the user. landed: main holds it. */
   state: z.enum(["landing", "blocked", "stopped", "landed"]),
   tries: z.number().int().min(0),
   detail: z.string().nullable(),
   commits: z.array(landedCommitSchema).default([]),
-  /** Who pressed Land again for this run, or null for the run an Accept started: a stop on the chief's run is the user's. */
+  /** Who asked for this run after a stop, or null for the run an Accept started: a stop on the chief's run is the user's. */
   ranBy: z.enum(["user", "chief"]).nullable().default(null),
+  /** Whose the last stop is to fix, as the host read it: the session's (its work), or the user's (their main checkout, a setting). Null when it never stopped, or on a stop stored before this was kept. */
+  whose: z.enum(["session", "user"]).nullable().default(null),
   /** The stages the host's job of this try plans, from its turn on; empty until the host answered. */
   stages: z.array(z.string()).default([]),
   /** The task whose landing holds the repo while this one waits its turn: its thread and its title; null when none does. */

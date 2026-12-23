@@ -574,7 +574,7 @@ built_body = {
                    {"agent": "correctness-critic", "verdict": "Two behaviour findings, both fixed in 0b6e3d1: the clash query read the day in UTC, and the offer could name a slot past closing. A style note on the slot helper's name is left under the stop rule."}],
 }
 seeds["built"] = ("kit", "Fix double bookings", base(
-    # Landing on main with a line not met: Accept reads its longest label, "Accept and land, 1 line not met". The
+    # Landing on main with a line not met: Accept reads its longest label, "Accept with 1 not met". The
     # plugin reads a landing from its projects setting, which only the fast path's host sets from the seeds.
     keys=["SHOP-52"], tier=LIGHT, intent="Two customers can never book the same bay for the same time.", landing="main",
     brief=brief("Two customers sometimes get the same bay for a slot that crosses midnight, and one drives away unbaked.",
@@ -628,7 +628,7 @@ seeds["land-stopped"] = ("kit", "Staff calendar view", base(
                     "drifts": [], "tryIt": ["Open localhost:3000/staff/calendar."], "visible": True, "checks": [],
                     "media": [{"file": "proof/clash-notice.png", "caption": "The day calendar for 2026-11-18.", "new": True}], "notDone": [], "reviewedBy": []},
            "ran": [{"repo": "kit", "command": "true", "commit": "9a0c3d1", "exit": 0, "output": "", "at": NOW - 50 * M}]},
-    land={"state": "stopped", "tries": 3, "detail": "kit: the rebase onto main conflicts in src/staff/routes.ts, three times.",
+    land={"state": "stopped", "tries": 3, "detail": "kit: the rebase onto main conflicts in src/staff/routes.ts, three times.", "whose": "session",
           "commits": [], "at": NOW - 10 * M, "stages": ["turn", "rebase", "check", "fast-forward"]},
     # The third try stopped in its rebase: the stage list marks it there.
     landTrail=[{"stage": "rest", "at": NOW - 12 * M}, {"stage": "turn", "at": NOW - 11 * M}, {"stage": "rebase", "at": NOW - 11 * M + 4000}],

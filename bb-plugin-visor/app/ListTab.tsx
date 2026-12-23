@@ -104,7 +104,7 @@ function useBuildVisible({ threadId }: ExperimentalThreadTabProps): boolean {
   return !isChief && (panes.includes("plan") || panes.includes("task"));
 }
 
-/** The Land tab: the pull requests, or, for a landing on main, the report it lands with Land again. */
+/** The Land tab: the pull requests, or, for a landing on main, where that landing stands. */
 function LandView(props: ExperimentalThreadTabProps) {
   const task = useTask(props.threadId);
   const onPage = useContext(RowSelector) !== null;

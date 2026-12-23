@@ -124,7 +124,7 @@ export function registerDecide(kit: ChiefToolKit): void {
       : "Answered in the user's place, and recorded it. The session keeps the rest of the tree right; you are woken for its next question.";
   }
 
-  /** A stopped landing: run again under Automatic on the chief's child, as the user's Land again press does. */
+  /** A stopped landing: run again under Automatic on the chief's child, as the user's Try again does. */
   async function decideLanding({ call, task, onMine, theirs }: Deciding, key: string) {
     const { task: id, decision: verdict, reason } = call;
     if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a stopped landing is theirs. Bring it with visor_chief_bring.");
@@ -137,7 +137,7 @@ export function registerDecide(kit: ChiefToolKit): void {
       return refuse(messageOf(cause));
     }
     bb.realtime.publish(CHIEF_CHANGED, {});
-    return `The landing runs again, as the user's Land again press does. If it stops again, it goes to the user. Give the user the line ${taskRef(id)}, with why you ran it again in one sentence.`;
+    return `The landing runs again, as the user's Try again does. If it stops again, it goes to the user. Give the user the line ${taskRef(id)}, with why you ran it again in one sentence.`;
   }
 
   /** A session's question: answered from the user's earlier decision, or under Automatic on the chief's child. */

@@ -484,7 +484,7 @@ const SELECTS = [
   { seed: 'understanding', opens: 'intent', text: 'Cancel from the text', tag: 'answered', change: 'Nah' },
   { seed: 'built', opens: 'built', nth: 0, tag: 'done-when' },
   { seed: 'built', opens: 'built', nth: -1, tag: 'check' },
-  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Not merged: ', 'It stopped here', 'conflicts in src/staff/routes.ts'] },
+  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Not merged: ', 'The landing stopped here', 'conflicts in src/staff/routes.ts'] },
   { seed: 'x-landing', opens: 'land', text: 'Rebase on main', tag: 'stage-done', words: ['Now: run the whole check', 'npm run check', 'Rebased 3 commits onto main at 4f2a9c1'] },
 ];
 /** The room the selected item's content keeps left of its tint's edge: mark.item pads 6 px (app/ui/tokens.ts), and 4 px is the least that reads as air. */
@@ -548,7 +548,7 @@ const PAGE_WORDS = {
   'land/x-land-check-failed': ['Now: Claude fixes what stopped the landing (try 2 of 3)', 'Run the whole check: it stopped', 'exit 1', '1 failed, 414 passed'],
   'land/x-land-ff': ['Now: fast-forward main'],
   'land/x-land-landed': ['Now: landed on main', 'Landed on main: kit 9e1d0b2'],
-  'land/land-stopped': ['Not merged: ', 'Let Claude fix it', 'Try again as it is', 'How far it got', 'It stopped here'],
+  'land/land-stopped': ['Not merged: ', 'Let Claude fix it', 'Try again as it is', 'How far it got', 'The landing stopped here'],
   'land/x-land-held': ['Now: stopped on purpose', 'you paused it until the receipt printer firmware ships', 'It lands again once the hold ends'],
   'land/waiting-review': ['Pull requests'],
 };

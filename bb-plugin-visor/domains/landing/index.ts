@@ -179,7 +179,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     // The try's trail starts at its turn, after the wait for the session to rest that came before it.
     await updateTask(threadId, (latest) => {
       const rest = latest.landTrail.at(-1)?.stage === LandStage.rest ? latest.landTrail.slice(-1) : [];
-      return { ...latest, land: { state: "landing", tries, detail: null, commits: [], ranBy: latest.land?.ranBy ?? null, stages: [], ahead: null, line: null, lines: [], at }, landTrail: [...rest, { stage: LandStage.turn, at }] };
+      return { ...latest, land: { state: "landing", tries, detail: null, commits: [], ranBy: latest.land?.ranBy ?? null, whose: null, stages: [], ahead: null, line: null, lines: [], at }, landTrail: [...rest, { stage: LandStage.turn, at }] };
     });
     await settleLanding(threadId, task, tries, at, async (repos) =>
       outward("land", threadId, async () => {
@@ -331,7 +331,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   /** Record how a landing try ended: landed closes the task, a stop the session can fix goes to it, any other stop waits on the user. */
   async function endLanding(threadId: string, tries: number, result: LandResult): Promise<void> {
     if (result.state === "landed") {
-      await updateTask(threadId, (current) => ({ ...current, land: { state: "landed", tries, detail: null, commits: result.commits, ranBy: current.land?.ranBy ?? null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() } }));
+      await updateTask(threadId, (current) => ({ ...current, land: { state: "landed", tries, detail: null, commits: result.commits, ranBy: current.land?.ranBy ?? null, whose: null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() } }));
       await chiefLanded(threadId);
       await finishCards(threadId);
       // The landing stands whatever the close does: a failure to close is logged as one.
@@ -349,7 +349,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     const blocked = tries < LAND_TRIES && result.whose === "session";
     await updateTask(threadId, (current) => ({
       ...current,
-      land: { state: blocked ? "blocked" : "stopped", tries, detail, commits: [], ranBy: current.land?.ranBy ?? null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
+      land: { state: blocked ? "blocked" : "stopped", tries, detail, commits: [], ranBy: current.land?.ranBy ?? null, whose: result.whose, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
     }));
     const onto = landsOn(await requireTask(threadId));
     if (!blocked) {
@@ -363,7 +363,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   async function endHeld(threadId: string, tries: number, held: Hold): Promise<void> {
     await updateTask(threadId, (current) => ({
       ...current,
-      land: { state: "blocked", tries: tries - 1, detail: `${HELD_DETAIL}: ${held.why}`, commits: [], ranBy: current.land?.ranBy ?? null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
+      land: { state: "blocked", tries: tries - 1, detail: `${HELD_DETAIL}: ${held.why}`, commits: [], ranBy: current.land?.ranBy ?? null, whose: null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
     }));
     await notice(threadId, {
       title: "The plugin stopped this task's landing on purpose",
@@ -514,14 +514,14 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     /**
      * The user sends a stopped landing to its session, which reads the stop as after any other try: the landing then
      * runs at the session's next rest, counting from zero. The stop is written over only once the session was told, so
-     * a word that does not reach it leaves the landing on the user.
+     * a word that does not reach it leaves the landing on the user, and only while it still stops.
      */
     land_fix: async ({ threadId }: RpcInput<"land_fix">) => {
       const task = await requireTask(threadId);
       if (!landingStopped(task)) throw new Error(NO_STOP);
       await notice(threadId, fixNotice(stopOf(task.land?.detail ?? ""), landsOn(task)));
       const ranBy = deciderOf(said);
-      await updateTask(threadId, (latest) => blockedAfresh(latest, ranBy));
+      await updateTask(threadId, (latest) => (landingStopped(latest) ? blockedAfresh(latest, ranBy) : latest));
       return requireTask(threadId);
     },
   };

@@ -96,6 +96,15 @@ export interface StageRow {
   lines: string[];
 }
 
+/** What a landing stage says of what it did, or of where it stands when it kept no result. */
+export function stageSaid(row: StageRow): string {
+  if (row.result) return `${row.result}.`;
+  if (row.state === StageState.stopped) return "The landing stopped here.";
+  if (row.state === StageState.skipped) return row.stage === LandStage.check ? "Skipped: this commit passed the check already." : "Skipped: the landing did not need it.";
+  if (row.state === StageState.toCome) return "To come.";
+  return "Done.";
+}
+
 /** Which try a blocked landing is on; nothing when the user sent the stop to Claude, as the count then starts again. */
 const tryOfThree = (land: Land) => (land.tries > 0 ? ` (try ${land.tries} of ${LAND_TRIES})` : "");
 
@@ -115,11 +124,33 @@ export function stopOf(detail: string): Stop {
   return { cause, printed: (log === null ? rest : rest.slice(0, -1)).join("\n"), log };
 }
 
+/** A stop's cause as the user reads it: with no full stop, and with no repo's name when the task has one repo. */
+export function plainCause(cause: string, repos: readonly string[]): string {
+  const [repo, ...others] = new Set(repos);
+  const prefix = `${repo}: `;
+  return (repo && others.length === 0 && cause.startsWith(prefix) ? cause.slice(prefix.length) : cause).replace(/\.$/, "");
+}
+
+/** A way out of a stopped landing: the call its press makes, what it says and what follows it. */
+export interface WayOut {
+  call: "land_fix" | "land_again";
+  label: string;
+  effect: string;
+}
 /**
- * Whether a stop is Claude's to fix: the plugin gave it every try, and hands the user at once a stop that only they can
- * fix (their main checkout, a setting).
+ * The two ways out of a stopped landing, and the place of the recommended one: Claude's fix, but for a stop that only
+ * the user can fix (their main checkout, a setting), which runs again once they did.
  */
-export const claudeCanFix = (land: Land): boolean => land.tries >= LAND_TRIES;
+export function waysOut(land: Land): { ways: readonly WayOut[]; recommended: number } {
+  const usersToFix = land.whose === "user";
+  return {
+    ways: [
+      { call: "land_fix", label: "Let Claude fix it", effect: "Claude reads why it stopped and fixes the work. It then merges by itself." },
+      { call: "land_again", label: "Try again as it is", effect: usersToFix ? "The work is not what stopped it. Fix the cause first." : "Nothing changes in the work. It can stop at the same place." },
+    ],
+    recommended: usersToFix ? 1 : 0,
+  };
+}
 
 /**
  * What the Evaluate tab says of a landing that landed or stopped: what landed, or why it stopped, with what its command

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { itemKey, recordKindSchema, type BuiltArtifact, type Step } from "../model";
 import { claimOf, type Claim } from "../read/proof";
+import { uncitedPictures } from "../read/report";
 import { Icon } from "@/components/ui/icon";
 import { useRead } from "./data";
 import { Reading } from "./frame";
@@ -75,12 +76,6 @@ function ClaimItem({ answer, line, media, pictures, root, threadId }: { answer: 
   );
 }
 
-/** The pictures no done-when line cites: still evidence, shown once after the lines. */
-const uncited = (body: Body): Medium[] => {
-  const cited = new Set(body.doneWhen.flatMap((answer) => answer.evidence.flatMap((each) => (each.kind === "seen" ? [each.file] : []))));
-  return body.media.filter((item) => !cited.has(item.file));
-};
-
 function ClaimList({ threadId, body, done }: { threadId: string; body: Body; done: readonly string[] }) {
   const rpc = useRpc<typeof rpcContract>();
   const pictures = body.media.length > 0;
@@ -99,7 +94,7 @@ function ClaimList({ threadId, body, done }: { threadId: string; body: Body; don
           <ClaimItem key={answer.line} answer={answer} line={done[answer.line - 1] ?? `Line ${answer.line}`} media={body.media} pictures={fresh} root={root} threadId={threadId} />
         ))}
       </ol>
-      {root && uncited(body).length > 0 ? <Media threadId={threadId} media={uncited(body)} root={root} /> : null}
+      {root && uncitedPictures(body).length > 0 ? <Media threadId={threadId} media={uncitedPictures(body)} root={root} /> : null}
     </div>
   );
   return pictures ? <Reading read={read} what="The pictures">{({ root }) => lines(root)}</Reading> : lines(null);

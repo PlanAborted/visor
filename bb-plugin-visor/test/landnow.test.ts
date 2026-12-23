@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
-import { landNowOf, stopDetail, stopOf } from "../read/landing.js";
+import { landNowOf, plainCause, stopDetail, stopOf, waysOut } from "../read/landing.js";
 
 const built = { kind: "built", version: 1, status: "approved", body: { outcome: "The api lists prices.", visible: false } };
 const onMain = (land: Record<string, unknown> | null, stages: string[]) =>
@@ -75,4 +75,19 @@ test("a stop's detail reads back as its cause, what the command printed last and
   const stop = { cause: "shop: its check failed", printed: "one\ntwo", log: "/tmp/land.log" };
   assert.deepEqual(stopOf(stopDetail(stop)), stop);
   assert.deepEqual(stopOf("main is dirty"), { cause: "main is dirty", printed: "", log: null });
+});
+
+test("a stop in the work recommends Claude's fix, and one only the user can fix recommends another try, whatever its try", () => {
+  const recommended = (land: Record<string, unknown>) => {
+    const { ways, recommended: at } = waysOut(onMain({ state: "stopped", tries: 3, ...land }, []).land!);
+    return [ways.map((way) => way.call), ways[at]!.label];
+  };
+  assert.deepEqual(recommended({ whose: "session" }), [["land_fix", "land_again"], "Let Claude fix it"]);
+  assert.deepEqual(recommended({ whose: "user" }), [["land_fix", "land_again"], "Try again as it is"]);
+});
+
+test("a stop's cause drops its repo's name on a task of one repo, and keeps it on several", () => {
+  assert.equal(plainCause("shop: its check failed.", ["shop"]), "its check failed");
+  assert.equal(plainCause("shop: its check failed.", ["shop", "kit"]), "shop: its check failed");
+  assert.equal(plainCause("the host did not answer", ["shop"]), "the host did not answer");
 });

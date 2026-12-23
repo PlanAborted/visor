@@ -290,9 +290,9 @@ test("a task runs from its begin to an opened pull request, and the only press o
 
 test("Accept takes a second press when it lands on main, met or not, and when it accepts a line not met", () => {
   assert.equal(acceptConfirm(false, 0), null);
-  assert.equal(acceptConfirm(true, 0), "Press Confirm to accept it and merge it into main.");
+  assert.equal(acceptConfirm(true, 0), "Press Confirm to accept it and merge it into main: once pushed, a revert does not undo it.");
   assert.equal(acceptConfirm(false, 1), "1 requirement is not met. Press Confirm to accept it as it is.");
-  assert.equal(acceptConfirm(true, 2), "2 requirements are not met. Press Confirm to accept it and merge it into main.");
+  assert.equal(acceptConfirm(true, 2), "2 requirements are not met. Press Confirm to accept it and merge it into main: once pushed, a revert does not undo it.");
 });
 
 test("a ticket problem shows once, with the tickets it reached only when it did not reach them all", () => {
