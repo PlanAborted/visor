@@ -497,6 +497,10 @@ branch it made in its config; the checkout's branch and files stay (`host/review
 that name, the worktree is detached and bb shows no pull request. Archiving the session removes the
 worktree, never forced, and the branch while it sits where the plugin made it (`host/reviews.ts#dropPeerCheckout`).
 It is not a task. Approve is off while a *Must change* comment is kept (`app/ReviewsPage.tsx#mustKept`).
+The page lists what GitHub asks you to review, and each pull request you name to the chief, whoever GitHub asks: on your
+quoted words the chief puts it there and starts this same review (`domains/chief/tools/review.ts#visor_chief_review`,
+`domains/reviews/index.ts#start`). Your own pull request, a merged or closed one, and one whose repo no bb project holds
+are refused. One you named stays until it is merged or closed, and naming one again drafts it afresh.
 
 ## What the chief may do, and what stops it
 
