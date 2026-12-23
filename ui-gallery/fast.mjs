@@ -986,7 +986,14 @@ async function sheets(surfaces) {
           await page.locator('[data-sheet-bar] button').filter({ hasText: /^Never mind/ }).click();
         }
         if (act.sends) {
-          await sendsOnce(page, button, act.sends, at);
+          await sendsOnce(page, button, act.sends, at, !act.twoPresses ? null : async () => {
+            // Shown again, as a first press falls back to rest after a few seconds.
+            await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
+            await drawn(page);
+            await choose(page, act);
+            await button.click();
+            await button.getByText('Confirm', { exact: true }).waitFor({ timeout: DRAW_MS });
+          });
           if (!act.typed) return;
           await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
           await drawn(page);
@@ -1022,11 +1029,15 @@ async function sheets(surfaces) {
   })));
 }
 
-/** One press makes the ask's one call, with the fields it must hold: each a value, or a check on it. The call is held back, so the seed keeps its state. */
-async function sendsOnce(page, button, { rpc, holds }, at) {
+/** One press makes the ask's one call, with the fields it must hold: each a value, or a check on it. `arm` makes the first of two presses, which sends nothing. The call is held back, so the seed keeps its state. */
+async function sendsOnce(page, button, { rpc, holds }, at, arm = null) {
   const sent = [];
   const url = new RegExp(`${RPC}${rpc}`);
   await page.route(url, (route) => { sent.push(route.request().postDataJSON()); return route.abort(); });
+  if (arm) {
+    await arm();
+    if (sent.length > 0) failures.push(`${at}: the first of two presses already sent ${rpc}`);
+  }
   await button.click(); await page.waitForTimeout(300);
   await page.unroute(url);
   const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => (typeof value === 'function' ? value(sent[0][field]) : JSON.stringify(sent[0][field]) === JSON.stringify(value)));

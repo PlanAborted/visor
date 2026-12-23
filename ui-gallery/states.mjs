@@ -107,8 +107,8 @@ export const SHEETS = [
   { seed: 'answer', pane: 'answer', label: /^Build it/, sends: { rpc: 'answer_build', holds: { version: 1 } },
     typed: { open: /^Ask something else/, words: 'Why this way?', label: /^Send the reply/, sends: { rpc: 'answer_decide', holds: { decision: 'send-back', note: 'Why this way?' } } } },
   { seed: 'x-answer-draft', pane: 'answer', label: /^Close the task/, sends: { rpc: 'answer_decide', holds: { decision: 'approve', note: null } } },
-  { seed: 'built', pane: 'built', label: /^Accept with/, twoPresses: true },
-  { seed: 'land-stopped', pane: 'built', pick: /^Let Claude fix it/, label: /^Go on: /, twoPresses: true },
+  { seed: 'built', pane: 'built', label: /^Accept with/, twoPresses: true, sends: { rpc: 'built_decide', holds: { decision: 'approve' } } },
+  { seed: 'land-stopped', pane: 'built', pick: /^Let Claude fix it/, label: /^Go on: /, twoPresses: true, sends: { rpc: 'land_fix', holds: {} } },
 ];
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
