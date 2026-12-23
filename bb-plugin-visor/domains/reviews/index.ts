@@ -328,6 +328,18 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     return draft(pull.url);
   }
 
+  /**
+   * Whether start would take a pull request an ask names: a colleague's, open, in the repo of a bb project. A link to
+   * a repo with no bb project is answered without GitHub, so it never holds a task back.
+   */
+  async function takes(asked: string, projectId: string): Promise<boolean> {
+    const linked = repoOfPull(asked);
+    const held = async (repo: string, cwd: string) => projectOf(repo, cwd).then(checkoutOf).then(() => true, () => false);
+    if (linked !== null && !(await Promise.all((await sources()).map(({ cwd }) => held(linked, cwd)))).includes(true)) return false;
+    const { source, pull } = await readNamed(asked, projectId);
+    return pull.open && !pull.mine && (await held(pull.repo, source.cwd));
+  }
+
   async function draft(url: string): Promise<PeerReview> {
     const review = (await all()).find((each) => each.url === url);
     if (!review) throw new Error("That pull request is not on the Reviews page");
@@ -498,7 +510,7 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     },
   ];
 
-  return { handlers, commands, all, isReviewing, start };
+  return { handlers, commands, all, isReviewing, start, takes };
 }
 
 export type Reviews = ReturnType<typeof createReviews>;

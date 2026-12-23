@@ -1,5 +1,5 @@
 // Where a review of a colleague's pull request stands, from its status and
-// its drafting session.
+// its drafting session, and the pull requests an ask orders a review of.
 import { REVIEW_STATE, type PeerReview, type ReviewState } from "../model/reviews.js";
 
 /** What the plugin reads of a review's session: a row of bb's thread list, or nothing once it is gone. */
@@ -77,4 +77,30 @@ export function reviewStateOf(review: Pick<PeerReview, "status">, session: Sessi
     case "drafting":
       return session;
   }
+}
+
+/** An ask that opens with an order to review: "Review …", "Please do a fresh code review of …", "Re-review …". */
+const REVIEW_ORDER = /^\W*(?:please\s+)?(?:(?:do|run|make|write|draft)\s+(?:an?|the)\s+)?(?:(?:peer|code|full|fresh|second)\s+)*(?:re-?)?review\b/i;
+/** A pull request as an ask names it: by its link, or by its number after PR, pull request or #. */
+const PULL_NAMED = /https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+|(?:\bPR\s*#?|\bpull request\s*#?|(?<![\w/])#)(\d+)\b/gi;
+/** What names a pull request without its number: the ask then holds the number or the link further down. */
+const PULL_WORDS = /\bPRs?\b|\bpull requests?\b/i;
+/** What a session reads about a pull request rather than its code: its review comments and its checks are task work. */
+const NOT_THE_CODE = /\b(?:comments?|rounds?|threads?|checks?|CI)\b/i;
+
+const pullsIn = (text: string): string[] => [...new Set([...text.matchAll(PULL_NAMED)].map((found) => found[1] ?? found[0]))];
+
+/**
+ * The pull requests an ask orders a peer review of, each by its link or its number; none when its first line orders
+ * no review of a pull request. It guards against a review started as a task by habit, not against an ask worded around it.
+ */
+export function pullsToReview(ask: string): string[] {
+  const first = ask.trim().split("\n")[0] ?? "";
+  const order = REVIEW_ORDER.exec(first);
+  if (!order) return [];
+  const rest = first.slice(order[0].length);
+  const at = [rest.search(PULL_NAMED), rest.search(PULL_WORDS)].filter((index) => index >= 0);
+  if (at.length === 0 || NOT_THE_CODE.test(rest.slice(0, Math.min(...at)))) return [];
+  const named = pullsIn(first);
+  return named.length > 0 ? named : pullsIn(ask);
 }

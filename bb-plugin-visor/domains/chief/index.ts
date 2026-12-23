@@ -94,6 +94,8 @@ export interface ChiefDeps {
   runAsked: Acts["runAsked"];
   /** Put a pull request the user named on their Reviews page, by its link or its number in a bb project, and draft its review (the reviews domain). */
   startReview: Reviews["start"];
+  /** Whether startReview would take a pull request an ask names, by its link or its number in a bb project (the reviews domain). */
+  takesReview: Reviews["takes"];
   /** Run a pane's decision as the chief's own, taken under the user's Automatic switch, with its reason. */
   asChief<T>(reason: string, work: () => Promise<T>): Promise<T>;
   handlers: Handlers;
