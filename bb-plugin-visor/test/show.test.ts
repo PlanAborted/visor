@@ -175,7 +175,7 @@ test("a show records into the thread's storage on its machine, named by the thre
   writesOnRelease(t, sentIn);
   const storage = tempDir(t, "storage-");
   const calls: { method: string; input: unknown; hostId: string | undefined }[] = [];
-  const sent: { threadId: string; input: unknown[] }[] = [];
+  const sent: { threadId: string; mode: string; input: unknown[] }[] = [];
   const { uploads, sdk: projects } = attachments();
   const { bb } = workHost(t, {
     sdk: {
@@ -183,7 +183,7 @@ test("a show records into the thread's storage on its machine, named by the thre
       threads: {
         storageLocation: async () => ({ hostId: "host_mac", storageRootPath: storage }),
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_shop", title: "Add the export" }),
-        send: async ({ threadId, input }: { threadId: string; input: unknown[] }) => void sent.push({ threadId, input }),
+        send: async ({ threadId, mode, input }: { threadId: string; mode: string; input: unknown[] }) => void sent.push({ threadId, mode, input }),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
       },
     } as never,
@@ -214,6 +214,7 @@ test("a show records into the thread's storage on its machine, named by the thre
 
   await show.handlers.show_send({ threadId: "thr_task", showId, note: "Keep the old one too." });
   assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.mode, "steer-if-active");
   const [text, ...rest] = sent[0]!.input as [{ type: string; text: string; visibility?: string }, ...unknown[]];
   assert.equal(text.type, "text");
   assert.equal(text.visibility, undefined);

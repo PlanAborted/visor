@@ -694,6 +694,11 @@ bb comes back to the front on it. Either way, what the user typed and said in th
 quote check, the chief's and a session's, while the show's framing lines and a press's fixed text are not
 (`kernel/said.ts#wordsKeeper`).
 
+What the user types in Tell the session or as a correction of the intent, and a show sent there or from bb's
+composer, steers the session's running turn, and starts a turn at rest (`app/data.ts#useSay`,
+`domains/show/index.ts#show_send`). A steer to a held task resumes it at that turn's end
+(`domains/sessions/index.ts#resumeOnWord`). A button's fixed text and a send-back wait for the turn's end.
+
 show-tell is its own public repo ([PlanAborted/show-tell](https://github.com/PlanAborted/show-tell)),
 and its README says how it picks the frames. `bin/setup-bb` builds it at the commit `show-tell.pin`
 names, and the plugin runs that build with `--return-to` set to bb (`host/show.ts#showHandlers`). It

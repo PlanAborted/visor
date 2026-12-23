@@ -197,10 +197,10 @@ export function createShow(bb: BbPluginApi, { host, tell, showing, openThreads, 
       const { hostId, out } = await placeOf(threadId, showId);
       return host.call("showWait", { out, waitMs: SHOW_WAIT_SLICE_MS }, { hostId, timeoutMs: SHOW_WAIT_SLICE_MS + SHOW_HOST_MARGIN_MS });
     },
-    /** Send a sent show to its thread as the user's message, after what they typed: the result is read again from the show's folder. */
+    /** Send a sent show to its thread as the user's message, a steer of a running turn, after what they typed: the result is read again from the show's folder. */
     show_send: async ({ threadId, showId, note }: RpcInput<"show_send">) => {
       const { lines, parts, said } = await message(threadId, showId, await sentResult(threadId, showId));
-      await showing(threadId, parts, [...(note ? [note] : []), ...said], () => tell(threadId, [...(note ? [note, ""] : []), ...lines]));
+      await showing(threadId, parts, [...(note ? [note] : []), ...said], () => tell(threadId, [...(note ? [note, ""] : []), ...lines], "steer-if-active"));
       return null;
     },
   };

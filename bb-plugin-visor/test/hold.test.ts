@@ -210,3 +210,42 @@ test("the user's Hold in a task's menu pauses it as the chief's hold does, its n
   await settled(async () => (await task()).hold === null);
   assert.equal((await task()).hold, null);
 });
+
+test("a task held while its session works resumes at the turn's end on the user's steer, and never on a notice steered into the turn", async (t) => {
+  const rows: unknown[] = [{ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: "/run-task Build it", createdAt: 1 }];
+  const { bb, harness } = workHost(t, {
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: "idle", parentThreadId: CHIEF }),
+        update: async () => ({}),
+        list: listedOpen,
+        send: async () => ({}),
+        timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
+        context: async () => ({ usage: null }),
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
+  await plugin(bb);
+  await bb.storage.kv.set("index", [TASK]);
+  const task = () => harness.callRpc("task_get", { threadId: TASK } as never) as Promise<Task>;
+  // No thread.active comes: a steer joins the turn that runs.
+  const turnEnds = () => harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: TASK, parentThreadId: CHIEF }) } as never);
+  const at = Date.now();
+  for (const how of ["paused", "deferred"]) {
+    rows.length = 1;
+    await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }], hold: { how, by: "user", why: "Later", at, resumes: "user", quote: null } }));
+
+    rows.push({ kind: "conversation", role: "user", initiator: "agent", senderThreadId: "thr_plugin", text: "A ticket changed", createdAt: at + 1 });
+    await turnEnds();
+    await settled(() => false);
+    assert.equal((await task()).hold?.how, how);
+
+    rows.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: "go on with it", createdAt: at + 2 });
+    await turnEnds();
+    await settled(async () => (await task()).hold === null);
+    assert.equal((await task()).hold, null);
+  }
+});

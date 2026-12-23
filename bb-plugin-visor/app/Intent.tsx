@@ -468,7 +468,7 @@ function Agree({
   onError: (reason: string | null) => void;
 }) {
   const rpc = useRpc<typeof rpcContract>();
-  const say = useSay(threadId);
+  const say = useSay(threadId, "steer-if-active");
   const showSend = useShowSend(threadId);
   return (
     <>

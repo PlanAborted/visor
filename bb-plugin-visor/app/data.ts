@@ -176,18 +176,21 @@ export function useThreadHost(threadId: string): string | null {
   return read.at === "ready" ? read.data : null;
 }
 
-/** Send the user's word into a thread: what a button in a pane stands for. */
-export function useSay(threadId: string): (message: string) => Promise<void> {
+/**
+ * Send the user's word into a thread. What a button stands for waits for a running turn's end; words the user typed
+ * steer it. Either starts a turn where none runs.
+ */
+export function useSay(threadId: string, mode: "queue-if-active" | "steer-if-active" = "queue-if-active"): (message: string) => Promise<void> {
   const sdk = useSdk();
   return useCallback(
     async (message: string) => {
       await sdk.threads.send({
         threadId,
-        mode: "queue-if-active",
+        mode,
         input: [{ type: "text", text: message, mentions: [] }],
       });
     },
-    [sdk, threadId],
+    [sdk, threadId, mode],
   );
 }
 
