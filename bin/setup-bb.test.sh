@@ -135,6 +135,26 @@ setup MOVED=1
 check "a quickCheck relative to a repo folder that is not there fails the run" [ $? -eq 1 ]
 check "it names the script in the folder" grep -q "not on this laptop:.*$HOME/proj/bin/gone (a command" "$tmp/out"
 
+# A new repo's check script comes with its first task's branch, and main holds it only once that task lands.
+fresh="$HOME/fresh"
+git init --quiet -b main "$fresh"
+in_fresh() { git -C "$fresh" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null "$@"; }
+in_fresh commit --quiet --allow-empty -m start
+in_fresh checkout --quiet -b task
+mkdir "$fresh/scripts"; printf '#!/bin/sh\n' > "$fresh/scripts/check.sh"; chmod +x "$fresh/scripts/check.sh"
+in_fresh add scripts; in_fresh commit --quiet -m check
+in_fresh checkout --quiet main
+config "$tools" '{}' "{\"$fresh\":{\"check\":\"npm ci && ./scripts/check.sh\"}}"
+setup MOVED=1
+check "a check script only a task's branch holds passes the run" [ $? -eq 0 ]
+check "it says the script is on a branch only" grep -q "scripts/check.sh is on a task's branch only" "$tmp/out"
+
+in_fresh merge --quiet --ff-only task
+in_fresh rm --quiet scripts/check.sh; in_fresh commit --quiet -m moved
+setup MOVED=1
+check "a check script main deleted fails the run, though a branch still holds it" [ $? -eq 1 ]
+check "it names the deleted script" grep -q "not on this laptop:.*scripts/check.sh (a command of $fresh" "$tmp/out"
+
 config "" '{}'
 setup MOVED=1
 check "unset tools are checked at the plugin's default" grep -q "not on this laptop:.*~/visor/bin/heavy-suite" "$tmp/out"
