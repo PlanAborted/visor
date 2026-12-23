@@ -91,11 +91,13 @@ export function ClaimRow({ state = "seen", mark: own = null, claim, proof = null
   );
 }
 
-/** The options of an ask, one effect each. None is picked until the user picks it: the recommended one carries the word. */
-export function SheetChoice({ label, options, recommended = null, choice, locked = false, onChoose }: {
+/** The options of an ask, one effect each. None is picked until the user picks it: the recommended one carries the word, and why. */
+export function SheetChoice({ label, options, recommended = null, reason = null, choice, locked = false, onChoose }: {
   label: string;
   options: readonly { label: string; effect?: string }[];
   recommended?: number | null;
+  /** Why the recommended option is, after the word. */
+  reason?: string | null;
   choice: number | null;
   locked?: boolean;
   onChoose: (index: number) => void;
@@ -121,7 +123,12 @@ export function SheetChoice({ label, options, recommended = null, choice, locked
               <span className={cn("font-semibold", sheetType.body, sheetInk[1])}>{option.label}</span>
               {option.effect ? <span className={cn(sheetType.aside, sheetInk[2])}>{option.effect}</span> : null}
             </span>
-            {index === recommended ? <span className={cn(PROOF, "font-semibold")}>Recommended</span> : null}
+            {index === recommended ? (
+              <span className={PROOF}>
+                <span className="font-semibold">{reason ? "Recommended:" : "Recommended"}</span>
+                {reason ? ` ${reason}` : null}
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -138,7 +145,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
   label: string;
   /** The target itself. */
   name: string;
-  /** What the act does there, or what follows it. */
+  /** What the running setup calls the target, what the act does there, or what follows it. */
   detail?: ReactNode;
   ticked: boolean;
   locked?: boolean;
