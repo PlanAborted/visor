@@ -80,7 +80,7 @@ export function registerRelay(kit: ChiefToolKit): void {
             }
             await deps.handlers.decision_answer({ threadId: id, id: item.id, choice, note });
           } else if (item.kind === "move") {
-            // Their word to land is their asking: a stopped landing runs again, as their Land again press does.
+            // Their word to land is their asking: a stopped landing runs again, as their Try again does.
             if (!landingStopped(task)) throw new Error(`"${each.move.text}" is the user's own press in the task's pane. You cannot relay it.`);
             if (decision !== "approve") throw new Error("A stopped landing takes approve, which lands it again.");
             await deps.handlers.land_again({ threadId: id });

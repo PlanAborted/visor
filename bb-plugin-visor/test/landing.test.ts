@@ -636,6 +636,7 @@ test("a stopped landing the user sends to Claude reaches the session with its ca
   assert.equal(await accept(await report()), "stopped");
   assert.ok(!sent.some((text) => text.includes("could not land")), "a stop on the user reached the session before their press");
   lands = true;
+  assert.equal((await taskNow()).land?.whose, "user");
   // The word starts the session's turn: nothing lands while it works.
   session.status = "active";
   await harness.callRpc("land_fix", { threadId: TASK });

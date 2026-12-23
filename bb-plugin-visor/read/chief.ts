@@ -62,7 +62,7 @@ export function chiefMay(task: Task | null | undefined, move: Move, automatic = 
   if (item.kind === "move") {
     // The interview's question is the user's own words while Automatic is Off: the chief neither brings nor guesses it.
     if (kind === "answer") return mayDecide ? "decide" : null;
-    // A stopped landing runs again on a Land again: under Automatic the chief presses it, and a stop on its own run is the user's.
+    // A stopped landing runs again on a Try again: under Automatic the chief presses it, and a stop on its own run is the user's.
     if (landingStopped(task)) return mayDecide && !chiefRunStopped(task) ? "decide" : "bring";
     return move.action ? "press" : "bring";
   }

@@ -5,11 +5,11 @@ import { useIsChief } from "./chief";
 import { useContext, type ReactNode } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { LandStage, type BuiltArtifact, type Land, type Task } from "../model";
+import type { BuiltArtifact, Land, Task } from "../model";
 import { useClock, useNow, useTask, useTaskClosed } from "./data";
 import { ClaudeNow } from "./NowView";
 import { ClosedLine, PaneFrame, EmptyPane } from "./frame";
-import { landingStages, landNowOf, landText, StageState, type LandNow, type StageRow } from "../read/landing";
+import { landingStages, landNowOf, landText, stageSaid, StageState, type LandNow, type StageRow } from "../read/landing";
 import { showsRunning } from "../read/now";
 import { agoAt, clockStep } from "../read/time";
 import * as ui from "./ui";
@@ -81,6 +81,8 @@ function BuiltPane({
   const refused = closed && artifact.status === "waiting";
   const waiting = artifact.status === "waiting" && !closed && !held;
   const stopped = land?.state === "stopped" && !closed;
+  // A closed task's stop is no ask: its notice says why it stopped.
+  const stoppedClosed = land?.state === "stopped" && closed ? land : null;
   // What waits on the user takes the new sheet, which draws the whole report, or the whole stop.
   const sheet = waiting || stopped ? askSheet("built", threadId, task) : null;
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
@@ -94,10 +96,11 @@ function BuiltPane({
           brief={brief}
           lead={stages.length > 0 && !sheet ? <ui.Section label="Landing on main"><ui.StepList rows={stages} items /></ui.Section> : null}
           notice={
-            running || sentBack || withdrawn ? (
+            running || stoppedClosed || sentBack || withdrawn ? (
               <>
                 {/* A blocked landing says why; one that stopped is an ask; a landed one is the task's move. */}
                 {running && running.state !== "landing" ? <Landing land={running} /> : null}
+                {stoppedClosed ? <Landing land={stoppedClosed} /> : null}
                 {sentBack ? <p className={cn(ui.type.label, ui.ink[2])}>{artifact.by === "chief" ? "The chief asked" : "You asked"}: {sentBack}</p> : null}
                 {withdrawn ? <ui.Text as="p" role="label" ink={2}>{withdrawn}</ui.Text> : null}
               </>
@@ -168,15 +171,6 @@ function LandNowView({ threadId, now }: { threadId: string; now: LandNow }) {
       <ui.Failed reason={failed && `What Claude does now is not read: ${failed}`} />
     </div>
   );
-}
-
-/** What a landing stage says of what it did, or of where it stands when it kept no result. */
-function stageSaid(row: StageRow): string {
-  if (row.result) return `${row.result}.`;
-  if (row.state === StageState.stopped) return "The landing stopped here.";
-  if (row.state === StageState.skipped) return row.stage === LandStage.check ? "Skipped: this commit passed the check already." : "Skipped: the landing did not need it.";
-  if (row.state === StageState.toCome) return "To come.";
-  return "Done.";
 }
 
 /**

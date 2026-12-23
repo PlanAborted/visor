@@ -57,7 +57,7 @@ for (const { threadId, task, step, planned } of RECORDS) {
 
     // Landed by the plugin, by its pull requests merged, or with nothing to land: the task stays in its Land stage and sends the session on.
     const landed: Task[] = [
-      { ...built, land: { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 } },
+      { ...built, land: { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, whose: null, stages: [], ahead: null, line: null, lines: [], at: 1 } },
       { ...built, opened: taskSchema.parse({ opened: [{ repo: "dotfiles", url: "https://github.com/o/dotfiles/pull/1", state: "merged" }] }).opened },
       // An accepted report that changed no repo leaves nothing to land: the task is past its landing at once.
       { ...built, landing: "pull-request", built: { status: "approved", ahead: [] } as unknown as Task["built"] },

@@ -28,7 +28,7 @@ test("a report's rows come not met, then not checked, then checked, whatever ord
     `seen: ${DONE[0]}`,
   ]);
   assert.equal(reportQuestion(rows), "Accept this work with 1 of 4 requirements not met?");
-  assert.equal(reportCounts(rows), "4 requirements: 1 not met, 2 not checked, 1 checked. 2 more things were not checked.");
+  assert.equal(reportCounts(rows), "4 requirements: 1 not met, 2 not checked, 1 checked. 1 more thing was not checked. 1 change to a real system was not made.");
 });
 
 test("a check that failed stands with what is not met, one that ran nothing with what is not checked, and one that passed nowhere", () => {
@@ -41,6 +41,9 @@ test("a check that failed stands with what is not met, one that ran nothing with
   const passed = reportRows(reportOf({ doneWhen }, [ran("npm run check", 0)]), DONE);
   assert.deepEqual(said(passed), [`seen: ${DONE[0]}`]);
   assert.equal(reportQuestion(passed), "Accept this work?");
+  // Of several repos, the row names the one whose check failed.
+  assert.deepEqual(said(reportRows(reportOf({ doneWhen }, [ran("npm run check", 0), { ...ran("make", 2), repo: "shop" }]), DONE)), ["unmet: The project's check of shop passes", `seen: ${DONE[0]}`]);
+  assert.equal(reportCounts(reportRows(reportOf({}), [])), "No requirement was agreed, so none was checked.");
 });
 
 test("each picture shows once, under the first row drawn that cites it, and one no row cites after them", () => {

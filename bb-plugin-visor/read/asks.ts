@@ -178,7 +178,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     waits: (task) =>
       task.built?.status !== "waiting" || heldBy(task)
         ? null
-        : `${task.landing === "main" ? "Accept and land, or send back" : "Accept or send back"} what was built`,
+        : `${task.landing === "main" ? "Accept and merge, or send back" : "Accept or send back"} what was built`,
   },
   {
     // An answer task ends on what it found or drafted: Close the task ends it, a reply sends it back, Build it builds the change it names.
@@ -354,14 +354,17 @@ export function workIsUsers(task: Pick<Task, "work">): string | null {
 
 /**
  * What the second press of Accept commits to, or null when one press accepts: a merge into main may reach GitHub, by a
- * job of the user's that pushes main or the project's land command; and accepting a requirement not met accepts a gap
+ * job of the user's that pushes main or the project's land command, and a revert does not undo a push; and accepting a requirement not met accepts a gap
  * the user named.
  */
 export function acceptConfirm(landsOnMain: boolean, unmet: number): string | null {
   const gap = unmet > 0 ? `${unmet} ${unmet === 1 ? "requirement is" : "requirements are"} not met. ` : "";
-  if (landsOnMain) return `${gap}Press Confirm to accept it and merge it into main.`;
+  if (landsOnMain) return `${gap}Press Confirm to accept it and merge it into main: once pushed, a revert does not undo it.`;
   return gap === "" ? null : `${gap}Press Confirm to accept it as it is.`;
 }
+
+/** What the second press on a stopped landing commits to: either way out ends on main. */
+export const LAND_CONFIRM = "Press Confirm: it then merges into main by itself. Once pushed, a revert does not undo it.";
 
 /** The kinds of pane artifact the user decides, and how a refusal names each. */
 const DECIDED: Record<DecidedKind, { none: string; now: string; one: string; is: "is" | "are" }> = {

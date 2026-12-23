@@ -178,7 +178,7 @@ export function mergeOver(task: Pick<Task, "opened" | "mergeHandled">): boolean 
   return allMerged(task) && task.mergeHandled;
 }
 
-/** An accepted task on a project that lands on main, whose landing stopped and waits on a Land again. */
+/** An accepted task on a project that lands on main, whose landing stopped and waits on one of its two ways out (landing.ts waysOut). */
 export function landingStopped(task: Pick<Task, "built" | "landing" | "land">): boolean {
   return task.built?.status === "approved" && task.landing === "main" && task.land?.state === "stopped";
 }

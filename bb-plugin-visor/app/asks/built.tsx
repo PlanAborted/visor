@@ -6,13 +6,14 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { count, itemKey, LAND_TRIES, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
-import { acceptConfirm } from "../../read/asks";
+import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
+import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { provenLines } from "../../read/interview";
-import { claudeCanFix, landingStages, StageState, stopOf, type StageRow } from "../../read/landing";
+import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
+import { lastedFor } from "../../read/time";
 import { doneWhenKey, DRIFTS_KEY, landingKey } from "../../read/workflow";
 import { builtItems, builtSections, Media } from "../BuiltSections";
 import { Printed } from "../BuiltPage";
@@ -27,11 +28,11 @@ import type { AskSheet } from "./sheet";
 const ACCEPT = "accept";
 const SEND_BACK = "send-back";
 
-/** Whether a revert undoes the work, as its plan says it; null for work with no plan. */
+/** Whether a revert undoes the work, as its plan says it; null for work with no plan, and never "Can be undone" for work that lands on main, as a revert does not undo a push. */
 function undoOf(task: Task): ReactNode {
   const risk = task.plan?.body.risk;
   if (!risk) return null;
-  if (risk.reversible) return "Can be undone";
+  if (risk.reversible) return task.landing === "main" ? null : "Can be undone";
   return (
     <>
       <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5", tone.warn)} />
@@ -53,9 +54,11 @@ function Fold({ label, holds = [], children }: { label: string; holds?: readonly
   );
 }
 
-/** Why a requirement counts as not checked: each part that could not run on the laptop, or no run and no picture of it. */
-function uncheckedWhy({ claim }: RequirementRow): string[] {
+/** What nobody checked of a requirement: each part that could not run on the laptop, or no run and no picture of it. */
+function uncheckedWhy({ claim, state }: RequirementRow): string[] {
+  if (state === Standing.seen) return [];
   if (claim.cannot.length > 0) return claim.cannot.map((why) => `Not checked: ${why}`);
+  if (state === Standing.unmet) return [];
   return [claim.tests.length > 0 ? "Not checked by eye: only a test ran." : "Not checked: no proof is attached."];
 }
 
@@ -69,7 +72,7 @@ function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures:
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
       {said ? <p className={state === Standing.unmet ? sheetInk[1] : undefined}>{said}</p> : null}
-      {state === Standing.unchecked ? uncheckedWhy(row).map((why, index) => <p key={index} className={sheetInk[1]}>{why}</p>) : null}
+      {uncheckedWhy(row).map((why, index) => <p key={index} className={sheetInk[1]}>{why}</p>)}
       {pictures.length > 0 ? draw(pictures) : null}
       {claim.strongest?.kind === "picture" && pictures.length === 0 ? <p data-picture-elsewhere>Its picture shows under a line above.</p> : null}
       {raw || ran.length > 0 ? (
@@ -131,8 +134,9 @@ function DecidedForYou({ threadId, version }: { threadId: string; version: numbe
   return <SheetPart label="Decided for you"><ChiefLines threadId={threadId} kinds={kinds} item={item} /></SheetPart>;
 }
 
-/** What the checks fold says before it opens: how many failed, or that they passed, and who reviewed the work. */
+/** What the checks fold says before it opens: how many failed, when any did, and how many reviewers read the work. */
 function checksLabel({ body, ran }: BuiltArtifact): string {
+  if (ran.length + body.checks.length === 0) return `What ${count(body.reviewedBy.length, "reviewer")} said`;
   const failed = ran.filter((check) => check.exit !== 0).length + body.checks.filter((check) => !check.passed).length;
   const reviewers = body.reviewedBy.length > 0 ? `, and what ${count(body.reviewedBy.length, "reviewer")} said` : "";
   return `Every check that ran${failed > 0 ? `: ${failed} failed` : ""}${reviewers}`;
@@ -242,42 +246,30 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   );
 }
 
-/** How a landing stage stands on the sheet, and the words for it when it kept no result. */
-const STAGE: Record<StageState, { state: "seen" | "unmet" | "said"; said: string }> = {
-  [StageState.done]: { state: "seen", said: "Done." },
-  [StageState.now]: { state: "said", said: "Now." },
-  [StageState.stopped]: { state: "unmet", said: "It stopped here." },
-  [StageState.skipped]: { state: "said", said: "Skipped: it was not needed." },
-  [StageState.toCome]: { state: "said", said: "To come." },
+/** How a landing stage stands on the sheet. */
+const STAGE: Record<StageState, "seen" | "unmet" | "said"> = {
+  [StageState.done]: "seen",
+  [StageState.now]: "said",
+  [StageState.stopped]: "unmet",
+  [StageState.skipped]: "said",
+  [StageState.toCome]: "said",
 };
 
 function StageRowOf({ row }: { row: StageRow }) {
-  const { state, said } = STAGE[row.state];
   // What the stage it stopped in printed is the stop's own, drawn above.
   const lines = row.state === StageState.stopped ? [] : row.lines;
   return (
     <ClaimRow
-      state={state}
+      state={STAGE[row.state]}
       claim={<div data-item={landingKey(row.stage)}>{row.label}</div>}
       proof={
         <div className={cn("flex flex-col", space.gap[1])}>
-          <p>{row.result ? `${row.result}.` : said}</p>
+          <p>{stageSaid(row)}{row.ms === null ? null : ` It took ${lastedFor(row.ms)}.`}</p>
           {row.command ? <Fold label="The command"><Printed command={row.command} output={lines.join("\n")} /></Fold> : null}
         </div>
       }
     />
   );
-}
-
-/** The ways out of a stopped landing, in the order the sheet lists them. */
-const FIX = 0;
-const AGAIN = 1;
-
-/** A stop's cause as the question holds it: with no full stop, and with no repo's name when the task has one repo. */
-function plainCause(cause: string, task: Task): string {
-  const [repo, ...others] = new Set(task.built?.ran.map((check) => check.repo));
-  const named = repo && others.length === 0 && cause.startsWith(`${repo}: `) ? cause.slice(`${repo}: `.length) : cause;
-  return named.replace(/\.$/, "");
 }
 
 function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; land: Land }) {
@@ -286,20 +278,32 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
   const press = useAct();
   const [choice, setChoice] = useState<number | null>(null);
   const { cause, printed, log } = stopOf(land.detail ?? "");
-  const fixable = claudeCanFix(land);
-  const options = [
-    { label: "Let Claude fix it", effect: "Claude reads why it stopped and fixes it. It then merges by itself." },
-    { label: "Try again as it is", effect: fixable ? "Nothing changes in the work. It can stop at the same place." : "Fix what stopped it first. Nothing changes in the work." },
-  ];
+  const { ways, recommended } = waysOut(land);
+  const chosen = choice === null ? null : ways[choice]!;
+  // Tied to another task's fix, the landing runs again by itself once that fix landed.
+  const [fix] = task.waits;
+  const waits = fix ? `It tries again by itself once ${fix.onName ?? "the task it waits on"} lands.` : null;
+  const armed = press.armedOn();
   // Once the landing runs again, the press stays at work until the task says where it stands.
   const sent = press.pending || press.doneOn();
-  const goOn = () => press.run(() => rpc.call(choice === FIX ? "land_fix" : "land_again", { threadId }), { keep: true });
   return (
     <Sheet
-      quiet={["Stopped, nobody is on it", `${ago(land.at)} ago`]}
-      question={cause ? `Not merged: ${plainCause(cause, task)}` : "Not merged: the landing stopped"}
-      why={fixable ? `You accepted this work. Claude tried to fix the stop, and it stopped ${LAND_TRIES} times.` : "You accepted this work, and it stopped on its way to main."}
-      choice={<SheetChoice label="What now?" options={options} recommended={fixable ? FIX : AGAIN} choice={choice} locked={sent} onChoose={setChoice} />}
+      quiet={[fix ? "Stopped, waits on a fix" : "Stopped", `${ago(land.at)} ago`]}
+      question={cause ? `Not merged: ${plainCause(cause, task.built?.ran.map((check) => check.repo) ?? [])}` : "Not merged: the landing stopped"}
+      why={`${task.built?.by === "chief" ? "The chief accepted this work for you" : "You accepted this work"}. It stopped on its way to main, after ${land.tries === 1 ? "1 try" : `${land.tries} tries`}.`}
+      choice={
+        <SheetChoice
+          label="What now?"
+          options={ways}
+          recommended={recommended}
+          choice={choice}
+          locked={sent}
+          onChoose={(index) => {
+            setChoice(index);
+            if (armed) press.reset();
+          }}
+        />
+      }
       proof={
         <>
           {printed || log ? (
@@ -314,12 +318,14 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
         </>
       }
       bar={
-        <SheetBar lines={["Until you pick, nothing merges.", "It merges into main by itself once it passes."]} shown={choice === null ? 0 : 1} error={press.error}>
-          {choice === null ? (
+        <SheetBar lines={[waits ?? "It waits for your pick.", LAND_CONFIRM]} shown={armed ? 1 : 0} error={press.error}>
+          {chosen ? (
+            <Button kind="primary" armed={armed} pending={sent} disabled={sent} onClick={() => press.confirm(() => rpc.call(chosen.call, { threadId }), { keep: true })}>
+              Go on: {chosen.label}
+            </Button>
+          ) : (
             // Not faded: it says what the press waits for, so it must read.
             <Button aria-disabled="true">Pick one first</Button>
-          ) : (
-            <Button kind="primary" pending={sent} disabled={sent} onClick={goOn}>Go on: {options[choice]!.label}</Button>
           )}
         </SheetBar>
       }

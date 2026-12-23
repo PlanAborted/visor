@@ -78,7 +78,7 @@ const chief: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent:
 test("a decision names its press, and asks a decide", () => {
   const move = moveOf(built(), idle);
   assert.deepEqual([move.ask, move.text], ["decide", "Accept or send back what was built"]);
-  assert.equal(moveOf({ ...built(), landing: "main" }, idle).text, "Accept and land, or send back what was built");
+  assert.equal(moveOf({ ...built(), landing: "main" }, idle).text, "Accept and merge, or send back what was built");
   // moveOf reads only an artifact's status and how many drafts or replies it holds.
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({}), ...artifact }) as unknown as Task;
   const plan = waits({ plan: { status: "waiting", body: { steps: [] } } });
@@ -260,7 +260,7 @@ test("the sidebar says each long move of the user's as a verb and its object, an
   const lines: [string, string][] = [
     [LANDING_UNSET, "Set how it lands"],
     [HELD, "Resume the task"],
-    ["Accept and land, or send back what was built", "Accept and land the work"],
+    ["Accept and merge, or send back what was built", "Accept and merge the work"],
     ["Open or send back 3 PR drafts", "Open 3 PR drafts"],
     ["Update the pull request, or send back the draft", "Update the PR"],
     ["Update 2 pull requests, or send back the drafts", "Update 2 PRs"],

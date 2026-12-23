@@ -226,7 +226,7 @@ export const SIDEBAR_LINES: readonly { full: string | RegExp; line: string | ((m
   { full: AGREE_MOVE, line: "Agree the intent" },
   { full: "Approve or send back the plan", line: "Approve the plan" },
   { full: "Accept or send back what was built", line: "Accept the work" },
-  { full: "Accept and land, or send back what was built", line: "Accept and land the work" },
+  { full: "Accept and merge, or send back what was built", line: "Accept and merge the work" },
   { full: "Close the task on its answer, or reply", line: "Close on the answer" },
   { full: "Build the answer, close the task, or reply", line: "Build or close the answer" },
   { full: "Open or send back the PR draft", line: "Open the PR draft" },

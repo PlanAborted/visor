@@ -247,6 +247,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      (`domains/chief/wake.ts#wakeAgainOnLanding`), and the chief runs it again
      (`domains/chief/tools/decide.ts#decideLanding`). A stop on a run the chief started goes to you
      (`read/move.ts#chiefRunStopped`). With Automatic Off, every such stop goes to you.
+     On its sheet you let Claude fix it, which sends the session the stop as after any other try and lands at its next
+     rest, or try again as it is (`domains/landing/index.ts#land_fix`, `read/landing.ts#waysOut`).
    - *A group*: one thing built by several tasks at once lands on a branch of its own first. The chief writes the split before
      the first task starts: each part, what it builds, the files it owns, and the steps of other parts it needs
      (`model/split.ts#splitPartSchema`). The plugin refuses a split where two parts claim one file and neither needs the other
@@ -268,7 +270,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      job it waits behind while queued (`host/landing.ts#aheadOf`), and reads the last 10 lines its running command
      printed, the last one for the row (`host/landing.ts#progressOf`). Each stage that passed keeps its command, what came of it
      and the last 20 lines its command printed (`host/landing.ts#finish`). On the task page the Land view leads with what the
-     landing does now, and a pressed landing stage, or the one a landing stopped in, shows under it (`app/BuiltTab.tsx#LandOnMain`). It keeps them in a file beside its pid file, so the host worker a reload of
+     landing does now, and a pressed landing stage, or the one a landing stopped in, shows under it (`app/BuiltTab.tsx#LandOnMain`). A landing that
+     stopped on you shows its sheet instead, with why, both ways out and how far each stage got (`app/asks/built.tsx#StoppedSheet`). The host's job keeps them in a file beside its pid file, so the host worker a reload of
      the plugin starts reads them back (`host/landing.ts#keptProgress`). The plugin asks it every 5 seconds and writes the task only when
      something changed (`domains/landing/index.ts#recordProgress`). The wait for the session to rest is the
      plugin's own (`read/landing.ts#withLandTrail`). A project's land command names its own stages by printing
@@ -730,7 +733,7 @@ cleaned-up show's id, or a path to its video or zooms, finds no file, and the pl
 show again with the words that its files were cleaned up (`host/show.ts#showWait`).
 
 The same Show press sits where the user gives feedback in the panes: beside Send back on each decide bar
-(the plan, the Built report, the answer, the pull request and reply drafts, the Slack draft), beside an
+(the plan, the Built report once you press Ask for changes, the answer, the pull request and reply drafts, the Slack draft), beside an
 Intent answer and the correction of the intent, beside a card's Answer when a revert undoes it and it runs
 no command, and beside Tell the session. There the show's words join the press's own note or answer, and the
 message the press sends carries the frames (`domains/show/index.ts#withShow`). The pane stays where it was:
@@ -776,7 +779,7 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 | Send a message to Slack in your name with no task, into a thread no task holds, as a new message in a conversation bb received (a channel's whole membership reads it) or as a new DM to a colleague | You write it on the Messages page and send it | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#slack_write`). Its replies reach the chief. A reply in a thread a task holds goes through that task, as the row above |
 | Push the session's commits (a fix, a rebase) to its task's own open pull request, with a lease on GitHub's head, never main | The session rests, and the task is not held | 0 (`domains/pulls/live.ts#pushFixes`) |
 | Merge a pull request at the commit its card showed you; tickets move to MERGED and get the QA plan | You press Merge | 2 (`read/asks.ts#ASK_LIST`; `domains/pulls/live.ts#pull_merge`; `domains/tickets/index.ts#afterMerge`) |
-| Land on main, which the project's land command may push | Accept and land, or the chief's Accept with Automatic On | 2 (`read/asks.ts#acceptConfirm`) |
+| Land on main, which the project's land command may push | You accept the report, or the chief does with Automatic On. After a stop, you let Claude fix it or try again as it is | 2 (`read/asks.ts#acceptConfirm`, `read/asks.ts#LAND_CONFIRM`) |
 | Submit a peer review | You press Comment or Approve on the Reviews page | 2 (`app/ReviewsPage.tsx`) |
 | Run a command a guard keeps for you | You tick where it runs on its card, then press Run it | 2, the tick first (`read/asks.ts#ASK_LIST`) |
 

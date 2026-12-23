@@ -384,7 +384,8 @@ reach you, you can take them wherever bb is reachable, and the work goes on mean
 
 - **A check fails.** The session sees the output and fixes the cause. It never runs a test again and again until it
   passes: a flaky test is fixed at its cause, and the fix is proven by forcing that cause once.
-- **A landing stops.** The task page shows the stage it stopped in, with the last lines of its output.
+- **A landing stops.** The task page shows the stage it stopped in, with the last lines of its output. You let Claude
+  fix it, or try again as it is.
 - **A task needs to wait.** Hold it, or defer it with a word, from its page or through the chief. Only your word
   brings a deferred task back.
 
