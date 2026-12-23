@@ -157,8 +157,8 @@ export const ASK_LIST: readonly AskEntry[] = [
     // A heavy plan, a plan that holds a decision of the user's, or one that changes a settings file: planWaits says which.
     is: "a heavy plan",
     pane: "plan",
-    // Approve takes a second press on a heavy plan, or one a revert does not undo (planConfirm).
-    presses: TWO_PRESSES,
+    // One press, once each choice is made: a step that changes a real system asks for its own Go before it runs.
+    presses: 1,
     whileWorking: false,
     act: "decide",
     waits: (task) => (task.plan?.status === "waiting" ? "Approve or send back the plan" : null),
@@ -348,16 +348,6 @@ export function builtIsUsers(built: Pick<Built, "notDone">): string | null {
 export function workIsUsers(task: Pick<Task, "work">): string | null {
   if (task.work === false) return null;
   return task.work ? "the task is in a work folder" : "the task's project setting could not be read";
-}
-
-/**
- * What the second press of a plan's Approve commits to, or null when one press approves it: a heavy plan, or one
- * a revert does not undo, takes two, as a Go does. The options the user picked stay marked above it.
- */
-export function planConfirm(plan: Pick<Plan, "decisions" | "risk">, tier: TierLevel | null): string | null {
-  if (tier !== "heavy" && plan.risk.reversible) return null;
-  const n = plan.decisions.length;
-  return n === 0 ? "Press Confirm to approve this plan." : `Press Confirm to approve this plan with the ${n === 1 ? "option" : `${n} options`} you picked.`;
 }
 
 /**

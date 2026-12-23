@@ -1,0 +1,44 @@
+// The words on a plan's sheet (read/presses.ts): its question, the step a revert does not undo, what holds Approve,
+// and what follows it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { planSchema, stepSchema } from "../model/index.js";
+import { choicesLeft, planFollows, planLabel, planQuestion, planUndo } from "../read/presses.js";
+
+const planOf = (steps: object[], more: object = {}) =>
+  planSchema.parse({
+    intent: "A cancelled bake is refunded.",
+    steps: steps.map((step, index) => ({ title: `Part ${index + 1}`, owner: "claude", ...step })),
+    risk: { reversible: !steps.some((step) => "oneWay" in step), undo: "Money sent stays sent.", reach: "Every customer." },
+    ...more,
+  });
+
+test("Approve waits for every choice, the first option included, and says how many are left", () => {
+  assert.deepEqual([[null, null], [0, null], [0, 1], []].map((picks) => planLabel(choicesLeft(picks))), ["2 choices left", "1 choice left", "Approve the plan", "Approve the plan"]);
+});
+
+test("the question says what the plan is for, and a plan that gives no purpose still asks", () => {
+  assert.equal(planQuestion({ purpose: "refund a cancelled bake" }), "Approve the plan to refund a cancelled bake?");
+  assert.equal(planQuestion({ purpose: "refund a cancelled bake?" }), "Approve the plan to refund a cancelled bake?");
+  assert.equal(planQuestion({ purpose: null }), "Approve this plan?");
+});
+
+test("the plan names each step a revert does not undo, and an older plan says that some of it stays", () => {
+  assert.equal(planUndo(planOf([{}, { oneWay: true }])), "Step 2 cannot be undone");
+  assert.equal(planUndo(planOf([{ oneWay: true }, {}, { oneWay: true }])), "Steps 1 and 3 cannot be undone");
+  assert.equal(planUndo(planOf([{}])), null);
+  assert.equal(planUndo(planOf([{}], { risk: { reversible: false, undo: "Rows stay.", reach: "All." } })), "A revert does not undo all of it");
+});
+
+test("the bar says a one-way step asks again only when that step puts its change on a card", () => {
+  const steps = [{}, { oneWay: true }];
+  const card = { system: "Stripe", change: "One bake is refunded." };
+  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 2 }] }), []), "Claude starts on step 1. Step 2 asks you again before it runs.");
+  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 1 }] }), []), "Claude starts on step 1. Step 2 cannot be undone, and does not ask you again.");
+});
+
+test("a plan proposed again names the first step that is still to do", () => {
+  const held = [stepSchema.parse({ title: "Part 1", owner: "claude", state: "done", proof: "Seen." })];
+  assert.equal(planFollows(planOf([{}, {}]), held), "Claude goes on with step 2.");
+  assert.equal(planFollows(planOf([{}, { afterLanding: true }]), held), "Claude goes on with the plan.");
+});

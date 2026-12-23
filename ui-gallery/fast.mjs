@@ -926,20 +926,30 @@ async function sheets(surfaces) {
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked before the user picked one`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
-        const button = page.locator('[data-sheet-bar] button').filter({ hasText: act.label }).first();
+        const bar = page.locator('[data-sheet-bar]');
+        const button = bar.locator('button').filter({ hasText: act.label }).first();
         if (act.tick) {
           if (await button.count()) failures.push(`${at}: the press is there before its target is ticked`);
-          await page.locator('[data-sheet-bar] [role="checkbox"]').first().click();
+          await bar.locator('[role="checkbox"]').first().click();
           if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut once its target is ticked`);
-        } else await page.locator('[data-sheet] [role="radio"]').filter({ hasText: act.pick }).first().click();
+        } else for (const pick of [act.pick].flat()) {
+          if (act.sends && (await button.count()) > 0) failures.push(`${at}: the press is ready with a choice left`);
+          await page.locator('[data-sheet] [role="radio"]').filter({ hasText: pick }).first().click();
+        }
         await page.mouse.move(0, 0);
         await shoot(page, kind, act.pane, act.seed, 'sheet-picked');
         if (act.change) {
           const field = page.locator('[data-sheet] textarea').first();
           if (act.change === 'text') await field.fill(`${await field.inputValue()} Thanks.`);
           else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
-          if (await page.locator('[data-sheet-bar] [role="checkbox"][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
+          if (await bar.locator('[role="checkbox"][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
           await shoot(page, kind, act.pane, act.seed, 'sheet-changed');
+        }
+        if (act.sendBack) {
+          await bar.locator('button').filter({ hasText: act.sendBack }).click();
+          if (!(await bar.locator('button').last().isDisabled())) failures.push(`${at}: the sheet goes back with no words`);
+          await shoot(page, kind, act.pane, act.seed, 'sheet-send-back');
+          await bar.locator('button').first().click();
         }
         if (act.twoPresses) {
           moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
@@ -949,6 +959,7 @@ async function sheets(surfaces) {
         await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
         await shoot(page, kind, act.pane, act.seed, 'sheet-full');
         await page.setViewportSize(VIEWPORTS[kind].viewport);
+        if (act.sends) return sendsOnce(page, button, act.sends, at);
         // What follows reads the answer a question sends; a ticked act sends a decision of its own kind.
         if (act.tick) return;
         // Shown again, as a first press falls back to rest after a few seconds.
@@ -971,6 +982,17 @@ async function sheets(surfaces) {
       });
     }
   })));
+}
+
+/** One press makes the ask's one call, with the fields it must hold. The call is held back, so the seed keeps its state. */
+async function sendsOnce(page, button, { rpc, holds }, at) {
+  const sent = [];
+  const url = new RegExp(`${RPC}${rpc}`);
+  await page.route(url, (route) => { sent.push(route.request().postDataJSON()); return route.abort(); });
+  await button.click(); await page.waitForTimeout(300);
+  await page.unroute(url);
+  const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => JSON.stringify(sent[0][field]) === JSON.stringify(value));
+  if (!held) failures.push(`${at}: one press sent ${JSON.stringify(sent)}, not one ${rpc} with ${JSON.stringify(holds)}`);
 }
 
 /** Shows a stage beside the list of the task's page on the page, by a press of its row, as the user does; false when it never shows. */
