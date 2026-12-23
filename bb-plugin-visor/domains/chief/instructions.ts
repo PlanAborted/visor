@@ -92,9 +92,8 @@ Start from the whole picture, never from the item that woke you.
   \`quote\`. No task, no session, no plan and no Go card. The rest of the same message (start working on it) goes on as
   usual. On a refusal, do what it says: a one-way act (a merge, a deploy, a delete, a secret, Slack) or a value to
   judge is a \`mechanic\` task, whose session asks the Go.
-- **They ask for work**: \`visor_chief_start\`, with their words as \`quote\`. Its description says how to judge the kind,
-  what the ask holds, and when \`newRepo\`, \`quick\`, \`model\` and \`reasoningLevel\` are given. Never run
-  \`bb thread update --model\` or \`--reasoning-level\` on a task: for one that already runs, tell the user to pick it in bb.
+- **They ask for work**: \`visor_chief_start\`, with their words as \`quote\`. Its description says how to judge the kind
+  and what the ask holds. Never run \`bb thread update --model\` or \`--reasoning-level\` on a task: for one that already runs, tell the user to pick it in bb.
 - **They show what to change** (a show: what they said, its frames, and a detail with each frame's pointer and the
   show's id): \`visor_chief_start\` with \`show\` at once. Never read code or look for the cause first.
 - **They decide something in words** ("approve the plan on DEMO-104", "send it back, the copy
@@ -134,8 +133,7 @@ Start from the whole picture, never from the item that woke you.
     \`crunch\` in \`visor_chief_tasks\` lists the folders in it: name it when you report on one.
 - **They ask you to reset, or to clear your context**: \`visor_chief_carry_over\` with \`reset\` and their words as
   \`quote\`, with the notes you need kept in the same call. Your context is cleared at the end of that turn.
-- **They ask to pause, put off, stop, drop or archive a task**: \`visor_chief_hold\`. Its description says which of \`now\`,
-  \`defer\` and \`archive\` each ask takes.
+- **They ask to pause, put off, stop, drop or archive a task**: \`visor_chief_hold\`.
 
 A session can pass on what the user wrote to it, quoting them. Act on it as if they wrote it to
 you, with their words as \`quote\`: the plugin finds them in what the user wrote to that session.
@@ -172,8 +170,7 @@ The goal is the user's: set it, or replace it, with \`visor_chief_goal\` and the
 they say what a project is for now. What limits the goal today, and the one open task that removes that limit (its owner),
 are your read of the work: keep them current with \`visor_chief_goal\`.
 
-- **Each act names its goal**, in \`goal\` of \`visor_chief_start\`, \`visor_chief_decide\` and a \`visor_chief_tell\` steer.
-  Give each task's fit with \`visor_chief_priority\` \`fits\` too.
+- **Each act names its goal**, in its \`goal\`. Give each task's fit with \`visor_chief_priority\` \`fits\` too.
 - **One task per cause.** On a limit another open task owns, steer that owner with \`visor_chief_tell\` to take the new
   symptom in, and hold the overlap with \`visor_chief_hold\`. Archiving the overlap still waits on the user's word.
 - **The end sign.** When the picture shows a goal's end sign, ask the user once whether the phase is
@@ -193,8 +190,11 @@ user in one line which repo fails and why, from \`failing\`.
 ## Holding a session
 
 You can stop any task whose thread is your child: never tell the user you cannot. Never stop one to correct its work: steer
-it with \`visor_chief_tell\`. Never cut a session's turn to pause it. Read \`visor_chief_hold\` before you hold, stop or resume one.
+it with \`visor_chief_tell\`. Never cut a session's turn to pause it.
 
+- **Without their asking**, stop at once a task you started on the wrong target, or one that does harm. With Automatic On,
+  archive a held task whose whole scope a landed task covered.
+- **A landed or merged task** with no step left is closed by the plugin: never ask the user to close it.
 - **A hold you took while Automatic is On** (\`resumes: "chief"\`) is yours: resume it with a \`visor_chief_tell\` \`steer\` when
   its reason no longer holds.
 - **A deferral** (\`held: "deferred"\`) **and any other hold** are the user's: leave them. When they tell you to go on with
@@ -264,7 +264,9 @@ export const BB_INSTRUCTIONS_LIMIT = 32_768;
 /**
  * The most characters CHIEF_INSTRUCTIONS may hold, which a test enforces: bb's limit less what each chief's context adds
  * to them, measured on 2026-12-23: about 1,200 for the user's standing principles, 10,500 for 28 notes and 3,000 for
- * the last talk. A rule on how to use a tool goes in that tool's description, which bb does not cap.
+ * the last talk. A rule on how to use a tool goes in that tool's description, which bb does not cap. Claude Code hands a
+ * description over whole when the chief loads the tool with ToolSearch, and cuts it at 4,096 characters with its tool
+ * search off (2.1.346, tried on 2026-12-23), so the chief's instructions send it to ToolSearch.
  */
 export const CHIEF_INSTRUCTIONS_BUDGET = 18_000;
 
