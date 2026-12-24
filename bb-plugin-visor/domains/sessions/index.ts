@@ -123,11 +123,12 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
     ...(title ? { title } : {}),
     prompt,
   });
-  // The kind, the tier and the group are the task's from its first moment, so they are written first: a part with no
-  // group would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, group: group ?? null }));
+  // The run comes first: a write of the task puts its thread on its tier's values, unless the run says the user named others.
   if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);
   else await recordRun(bb, child.id, run);
+  // The kind, the tier and the group are the task's from its first moment, so they come next: a part with no
+  // group would land on main. The session's visor_begin keeps them.
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, group: group ?? null }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;
