@@ -1,6 +1,6 @@
 // The intent a pane opens on, and the interview that finds it: the ask of the moment, on its sheet (asks/answer.tsx),
 // where the interview stands while none waits, and what it settled so far.
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,7 @@ function Standing({ interview }: { interview: Interview }) {
 function Answered({ threadId, branch }: { threadId: string; branch: Branch }) {
   const rpc = useRpc<typeof rpcContract>();
   const [changing, setChanging] = useState(false);
+  const field = useId();
   // A closed task's session takes no new answer: the answer stays to read, with no Change.
   const closed = useTaskClosed(threadId);
   const title = branch.title ?? branch.question;
@@ -69,14 +70,14 @@ function Answered({ threadId, branch }: { threadId: string; branch: Branch }) {
           {branch.answeredBy === "chief" ? <span className={cn("whitespace-nowrap", ink[3])}> · the chief's answer</span> : null}
         </Text>
         {closed ? null : (
-          <TextLink aria-expanded={changing} aria-label={`Change ${title}`} onClick={() => setChanging(!changing)} className={cn("shrink-0", type.label, ink[2])}>
+          <TextLink aria-expanded={changing} aria-controls={field} aria-label={`Change ${title}`} onClick={() => setChanging(!changing)} className={cn("shrink-0", type.label, ink[2])}>
             {changing ? "Cancel" : "Change"}
           </TextLink>
         )}
       </div>
       <Text className="break-words">{branch.answer}</Text>
       {changing && !closed ? (
-        <SendBox
+        <div id={field}><SendBox
           placeholder="Your new answer"
           label="Your new answer"
           send={(words) => rpc.call("intent_answer", { threadId, id: branch.id, words: words.trim() }).then(() => setChanging(false))}
@@ -90,7 +91,7 @@ function Answered({ threadId, branch }: { threadId: string; branch: Branch }) {
               square={square}
             />
           )}
-        />
+        /></div>
       ) : null}
     </li>
   );

@@ -3,7 +3,8 @@ export { Button, ButtonBar, ConfirmHint, Failed, Labels, useAct, useArming, type
 export { reasonOf } from "./reason";
 export { Card } from "./Card";
 export { Box, Chip, EmptyState, FilePath, Line, Lines, Output, Section, Text } from "./Box";
-export { Choice, ChoiceRow, CHOICE_ROW, Disclosure, ExternalLink, FoldHeading, INLINE_LINK, KeepMark, LINK, Tag, TextLink, TicketKey, Toggle } from "./Choice";
+export { Choice, ChoiceRow, CHOICE_ROW, ExternalLink, INLINE_LINK, KeepMark, LINK, Tag, TextLink, TicketKey, Toggle } from "./Choice";
+export { Behind, Fold, type FoldPart } from "./Fold";
 export { Dialog } from "./Dialog";
 export { Avatar, DropDown, DropDownLabel, initialsOf, ListRow, Message, NARROW_ONLY, SendBox, StreamEnd, TwoPanes } from "./Chat";
 export { Field, NoteField, OnSheet } from "./Field";
@@ -11,7 +12,7 @@ export { PairTable, type PairRow } from "./Table";
 export { RowMark, StepList } from "./StepList";
 export { Letter, Letters } from "./Letter";
 export { Mark, type MarkName } from "./Mark";
-export { ClaimRow, Claims, Blocks, FirstBecause, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetFoldLink, SheetFoot, SheetPart, TargetRow, TickFirst, WayPress, type SheetSlots } from "./Sheet";
+export { ClaimRow, Claims, Blocks, FirstBecause, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetBar, SheetChoice, SheetCode, SheetFoot, SheetPart, TargetRow, TickFirst, WayPress, type SheetSlots } from "./Sheet";
 export { ColumnBody, FactLine, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
 export { ChiefLine, GroupHead, TaskRow, type RowShape } from "./TaskRow";
 export { Track, type TrackWho } from "./Track";

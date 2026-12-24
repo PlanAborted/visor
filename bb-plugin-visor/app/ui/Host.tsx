@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { FOLD_ROW } from "./Choice";
-import { ink, line, radius, space, surface, tone, type } from "./tokens";
+import { FOLD_ROW, FoldWords } from "./Fold";
+import { line, radius, sheetInk, space, surface, tone, type } from "./tokens";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
 
@@ -143,12 +143,9 @@ export function MermaidOpener({ source, label, summary }: { source: string; labe
   }, [asked]);
   return (
     <div className="relative flex flex-col">
-      <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={cn(FOLD_ROW, "items-start")}>
-        <Icon name="Maximize2" aria-hidden="true" className={cn("size-3.5 shrink-0", space.mt[1], ink[3])} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn(type.body, ink[1])}>{label}</span>
-          {summary ? <span className={cn(type.label, ink[2])}>{summary}</span> : null}
-        </span>
+      <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={FOLD_ROW}>
+        <Icon name="Maximize2" aria-hidden="true" className={cn("mt-0.5 size-4", sheetInk[2])} />
+        <FoldWords title={label} holds={summary} />
       </button>
       {/* bb's view hands focus back to its own button on close: it goes on to the press the user saw. */}
       <div

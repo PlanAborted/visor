@@ -1,6 +1,6 @@
-// The controls that are not a press: a choice among options, a fold that opens in place, a link that goes
+// The controls that are not a press: a choice among options, a link that goes
 // somewhere, and the mark of a kept item.
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { type ComponentProps, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { control, edge, ink, line, mark, radius, space, surface, tone, type } from "./tokens";
@@ -124,39 +124,6 @@ export function Tag({ tone: t, children }: { tone: "ok" | "you" | "warn" | "bad"
   return <span className={cn("px-1.5 py-px", radius.box, line.all, type.label, tone[t])}>{children}</span>;
 }
 
-/** A row that is one press across its width, its mark and label inset to line up with the text around it. */
-export const FOLD_ROW = cn("-mx-1.5 flex cursor-pointer gap-2 px-1.5 py-1 text-left max-md:min-h-11", radius.box, surface.hover, control.focus);
-
-/** A fold that opens in place: a caret beside its label. */
-export function Disclosure({
-  label,
-  trailing,
-  defaultOpen = false,
-  children,
-}: {
-  label: ReactNode;
-  trailing?: ReactNode;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className={cn(FOLD_ROW, "items-center")}
-      >
-        <Icon name="ChevronRight" aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", ink[3], open && "rotate-90")} />
-        <span className={cn("flex min-w-0 flex-1 items-center gap-2", type.body, ink[1])}>{label}</span>
-        {trailing}
-      </button>
-      {open ? children : null}
-    </div>
-  );
-}
-
 /** A press that goes somewhere: its own colour and an underline, at rest. */
 // Under a finger a link is 44 px tall, as a press is: its padding grows, not its text.
 /** A link inside a line that must keep its height: a row that is itself a press, a chip, a title. */
@@ -199,21 +166,5 @@ export function KeepMark({ kept }: { kept: boolean }) {
     >
       {kept ? <Icon name="Check" aria-hidden="true" className="size-3" /> : null}
     </span>
-  );
-}
-
-/** A list's heading that folds what is under it: its label and its count, brighter than anything it heads. */
-export function FoldHeading({ label, count, open, onToggle }: { label: string; count: number; open: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={onToggle}
-      className={cn("flex w-full cursor-pointer items-center gap-1.5 px-2 py-0.5 max-md:min-h-11", radius.box, type.section, ink[1], surface.hover, control.focus)}
-    >
-      <Icon name="ChevronRight" aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-      <span className="min-w-0 flex-1 text-left">{label}</span>
-      <span className={type.mono}>{count}</span>
-    </button>
   );
 }

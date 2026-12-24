@@ -44,12 +44,12 @@ function RawDetail({ claim, answer }: { claim: Claim; answer: DoneAnswer }) {
   const runs = answer.evidence.filter((each) => (each.kind === "run" && claim.strongest?.kind !== "printed") || each.kind === "test");
   if (!claim.raw && runs.length === 0) return null;
   return (
-    <ui.Disclosure label={<span className={ui.ink[2]}>Raw detail</span>}>
+    <ui.Fold title="Raw detail">
       <div className={cn("flex flex-col", ui.space.gap[2])}>
         {claim.raw ? <p className={cn(ui.type.label, ui.ink[2], "[overflow-wrap:anywhere]")}>{claim.raw}</p> : null}
         {runs.map((each, index) => (each.kind === "run" || each.kind === "test" ? <Printed key={index} command={each.command} output={each.output} /> : null))}
       </div>
-    </ui.Disclosure>
+    </ui.Fold>
   );
 }
 
@@ -152,9 +152,9 @@ function HowItDid({ threadId, body, draw }: { threadId: string; body: Body; draw
       <div className={cn("flex flex-col", ui.space.gap[3])}>
         {body.approach.length > 0 ? draw.approach() : null}
         {body.reviewedBy.length > 0 ? draw.reviewed() : null}
-        <ui.Disclosure label={<span className={ui.ink[1]}>Show diff</span>}>
+        <ui.Fold title="The diff">
           <TaskDiff threadId={threadId} />
-        </ui.Disclosure>
+        </ui.Fold>
       </div>
     </ui.Section>
   );
@@ -187,7 +187,7 @@ export function BuiltPage({ threadId, artifact, done, decision, full }: { thread
       ) : null}
       {body.followUps.length > 0 ? <ui.Section label="For later">{draw.followUps()}</ui.Section> : null}
       <DecidedOnItsOwn threadId={threadId} version={artifact.version} body={body} draw={draw} />
-      <ui.Disclosure label={<span className={ui.ink[2]}>The full report</span>}>{full}</ui.Disclosure>
+      <ui.Fold title="The full report">{full}</ui.Fold>
     </div>
   );
 }

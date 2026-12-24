@@ -12,7 +12,7 @@ import { planStepKey } from "../read/workflow";
 import { useTask, useTaskClosed } from "./data";
 import { askSheet } from "./asks";
 import { ClosedLine, PaneFrame, Danger, EmptyPane } from "./frame";
-import { Chip, Choice, Disclosure, ink, Line, Lines, space, Text, tone, type } from "./ui";
+import { Chip, Choice, Fold, ink, Line, Lines, space, Text, tone, type } from "./ui";
 import { RepoChip, spansRepos } from "./glyphs";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
@@ -47,7 +47,7 @@ function PlanStep({ number, step, repo, roots }: { number: number; step: PlanArt
   }
   return (
     <div className="min-w-0 flex-1">
-      <Disclosure label={title} trailing={repo}>
+      <Fold title={title} holds={repo}>
         <div className={cn("flex flex-col", space.gap[1], space.pl[6])}>
           {step.check ? <Text as="p" role="label" ink={2}>Check: {step.check}</Text> : null}
           {step.files.length > 0 ? (
@@ -60,7 +60,7 @@ function PlanStep({ number, step, repo, roots }: { number: number; step: PlanArt
             </Lines>
           ) : null}
         </div>
-      </Disclosure>
+      </Fold>
     </div>
   );
 }

@@ -6,6 +6,7 @@
   "rules": {
     "design-system/no-raw": "error",
     "design-system/no-side-accent": "error",
+    "design-system/one-fold": "error",
     "no-restricted-imports": [
       "error",
       {

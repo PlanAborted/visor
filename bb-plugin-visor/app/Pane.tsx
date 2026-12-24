@@ -7,7 +7,7 @@
 // and each file one row), the evidence and a change to an answer open on one more press.
 import { useContext, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Card, Disclosure, ink, Section, space, Text, tone, type, Written } from "./ui";
+import { Card, Fold, ink, Section, space, tone, type, Written } from "./ui";
 import type { Shown } from "./sections";
 import { RowSelector } from "./panel";
 
@@ -98,9 +98,9 @@ export function Pane<Id extends string>({
   const foldKey = (id: string, open: boolean) => (open ? `${id}-selected` : id);
   const sections = shown.open.map((section, index) =>
     asLine(index, section.whole === true) ? (
-      <Disclosure key={foldKey(section.id, holdsSelected(section.id))} defaultOpen={holdsSelected(section.id)} label={<Text role="label" ink={1}>{section.label}</Text>}>
+      <Fold key={foldKey(section.id, holdsSelected(section.id))} defaultOpen={holdsSelected(section.id)} title={section.label}>
         {draw[section.id]()}
-      </Disclosure>
+      </Fold>
     ) : (
       <Section key={section.id} label={section.bare ? null : section.label}>
         {draw[section.id]()}
@@ -151,7 +151,7 @@ export function Pane<Id extends string>({
         </section>
       ) : null}
       {reference ? (
-        <Disclosure key={foldKey("reference", referenceHolds)} defaultOpen={referenceHolds} label={<Text role="label" ink={2}>For reference</Text>}>
+        <Fold key={foldKey("reference", referenceHolds)} defaultOpen={referenceHolds} title="For reference">
           <div className={cn("flex flex-col", space.gap[6], space.pt[2])}>
             {notice}
             {brief}
@@ -161,7 +161,7 @@ export function Pane<Id extends string>({
               </Section>
             ))}
           </div>
-        </Disclosure>
+        </Fold>
       ) : null}
     </div>
   );

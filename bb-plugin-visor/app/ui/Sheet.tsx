@@ -5,18 +5,15 @@
 // what shows it second: beside it where the sheet is wide enough, under it where it is not.
 //
 // Every size, corner and colour is read from the mockup the user approved (tokens.ts: sheetType, sheetInk, frame, corner).
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
+import { COLUMNS, PROOF } from "./columns";
 import { OnSheet } from "./Field";
+import { Behind, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
-
-/** The columns of a row: its mark, what it claims, and what shows it. */
-const COLUMNS = "grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 max-md:grid-cols-[18px_minmax(0,1fr)] max-md:gap-x-2.5 @xl:grid-cols-[16px_minmax(0,1fr)_min(288px,46%)] max-md:@xl:grid-cols-[18px_minmax(0,1fr)_min(288px,46%)]";
-/** The last column of a row, which goes under the one before it where the sheet is narrow. Its links keep its ink, as a theme's link colour may not read at this size. */
-const PROOF = "col-start-2 min-w-0 pt-[3px] [overflow-wrap:anywhere] @xl:col-start-3 @xl:pt-0 @xl:pl-5 [&_a]:text-inherit [&_button]:text-inherit";
 
 /** Why the ask on the page is the first of those that wait, said at the end of its quiet line; null where it is not. */
 export const FirstBecause = createContext<string | null>(null);
@@ -33,15 +30,15 @@ export interface SheetSlots {
   /** What nobody checked, as large and as bright as what was. */
   unchecked?: ReactNode;
   proof?: ReactNode;
-  /** What is read only when it is wanted: SheetFold lines. */
-  folds?: ReactNode;
+  /** What the user does not decide on, read only when it is wanted: it stands behind one fold. */
+  behind?: readonly (FoldPart | null)[];
   /** It asks nothing: its edge is plain. */
   calm?: boolean;
   /** What follows the press and the presses: a SheetBar, or a SheetFoot on a calm sheet. */
   bar: ReactNode;
 }
 
-export function Sheet({ quiet, question, why = null, choice = null, unchecked = null, proof = null, folds = null, calm = false, bar }: SheetSlots) {
+export function Sheet({ quiet, question, why = null, choice = null, unchecked = null, proof = null, behind = [], calm = false, bar }: SheetSlots) {
   const first = useContext(FirstBecause);
   const blocks = useContext(Blocks);
   return (
@@ -71,7 +68,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
         {choice}
         {unchecked}
         {proof}
-        {folds ? <div className={cn("flex flex-col pt-2.5", line.top)}>{folds}</div> : null}
+        {behind.some((part) => part !== null) ? <div><Behind parts={behind} /></div> : null}
       </div>
       {bar}
       </OnSheet.Provider>
@@ -160,35 +157,6 @@ export function PartsLine({ parts }: { parts: readonly { id: string; name: strin
 /** A row's number, in the place of its mark. */
 export function RowNumber({ children }: { children: ReactNode }) {
   return <span className={cn("block text-right tabular-nums", sheetType.small, sheetInk[2])}>{children}</span>;
-}
-
-/** Something looked up only when it is wanted, as a line that opens in place. */
-export function SheetFold({ label, defaultOpen = false, children }: { label: string; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((now) => !now)}
-        className={cn("-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-2 p-2 text-left hover:text-foreground max-md:min-h-11 max-md:py-2.5", corner.row, control.focus, frame.hover, sheetType.fold, sheetInk[2])}
-      >
-        <Icon name={open ? "ChevronDown" : "ChevronRight"} aria-hidden="true" className="size-3.5 shrink-0" />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-      </button>
-      {open ? <div className={cn("flex min-w-0 flex-col gap-3 pt-1 pb-3 pl-[22px]", sheetType.aside, sheetInk[1])}>{children}</div> : null}
-    </div>
-  );
-}
-
-/** A line among the folds that leaves bb. */
-export function SheetFoldLink({ url, children }: { url: string; children: ReactNode }) {
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className={cn("-mx-2 flex items-center gap-2 p-2 hover:text-foreground max-md:min-h-11 max-md:py-2.5", corner.row, control.focus, frame.hover, sheetType.fold, sheetInk[2])}>
-      <Icon name="ExternalLink" aria-hidden="true" className="size-3.5 shrink-0" />
-      {children}
-    </a>
-  );
 }
 
 /** The options of an ask, one effect each. None is picked until the user picks it: the recommended one carries the word, and why. */
@@ -371,7 +339,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
   children: ReactNode;
 }) {
   const failed = error ? <p role="alert" className={cn("min-w-0 basis-full [overflow-wrap:anywhere]", sheetType.aside, tone.bad)}>{error}</p> : null;
-  const pad = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[max(30px,env(safe-area-inset-bottom))]";
+  const pad = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[max(12px,env(safe-area-inset-bottom))]";
   return (
     <InBar.Provider value={true}>
       <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "md:@xl:flex-nowrap", line.top, pad)}>
@@ -404,7 +372,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
 /** The foot of a calm sheet: one quiet line, and at most one link beside it. On a phone, `tell`, a line to type to Claude in, takes the place of the words. */
 export function SheetFoot({ children, link = null, tell = null }: { children: ReactNode; link?: ReactNode; tell?: ReactNode }) {
   return (
-    <footer className={cn("flex shrink-0 flex-wrap items-center gap-3.5 px-8 py-3.5 max-md:px-4 max-md:pt-3 max-md:pb-[max(30px,env(safe-area-inset-bottom))]", tell && "max-md:gap-1 max-md:pt-2.5", line.top, sheetType.aside, "max-md:leading-[19px]", link ? sheetInk[1] : sheetInk[2], link && "[&_a]:text-inherit")}>
+    <footer className={cn("flex shrink-0 flex-wrap items-center gap-3.5 px-8 py-3.5 max-md:px-4 max-md:pt-3 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", tell && "max-md:gap-1 max-md:pt-2.5", line.top, sheetType.aside, "max-md:leading-[19px]", link ? sheetInk[1] : sheetInk[2], link && "[&_a]:text-inherit")}>
       <span className={cn(tell && "max-md:hidden")}>{children}</span>
       {link}
       {tell ? <div className="w-full md:hidden">{tell}</div> : null}

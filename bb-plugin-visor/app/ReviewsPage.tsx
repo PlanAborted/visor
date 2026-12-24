@@ -12,7 +12,7 @@ import { REVIEW_STATE, REVIEWS_CHANGED, type ListedReview, type PeerComment, typ
 import { RepoChip } from "./glyphs";
 import { ago, ReadFailed } from "./frame";
 import { useLive } from "./live";
-import { Button, ButtonBar, Card, ChoiceRow, ConfirmHint, Disclosure, EmptyState, Failed, ink, KeepMark, Line, line, Lines, LINK, Markdown, NoteField, radius, reasonOf, Section, space, Tag, Text, TextLink, tone, type, useAct } from "./ui";
+import { Button, ButtonBar, Card, ChoiceRow, ConfirmHint, EmptyState, Failed, Fold, ink, KeepMark, Line, line, Lines, LINK, Markdown, NoteField, radius, reasonOf, Section, space, Tag, Text, TextLink, tone, type, useAct } from "./ui";
 import { Pane } from "./Pane";
 import { REVIEW_SECTIONS, sectionsOf } from "./sections";
 
@@ -272,9 +272,9 @@ function ReviewCard({ review }: { review: ListedReview }) {
           </span>
         ) : draft ? (
           // Keyed by the status, the fold opens again when a draft comes to wait on the user.
-          <Disclosure key={review.status} label="The drafted review" defaultOpen={review.status === "waiting"}>
+          <Fold key={review.status} title="The drafted review" defaultOpen={review.status === "waiting"}>
             <Draft review={{ ...review, draft }} />
-          </Disclosure>
+          </Fold>
         ) : null}
       </div>
     </Card>

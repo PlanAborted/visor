@@ -11,7 +11,7 @@ import type { rpcContract } from "../server";
 import type { Pull, PullsArtifact, RepliesArtifact, Task } from "../model";
 import { useTask, useTaskClosed, useThreadState } from "./data";
 import { ago, ClosedLine, PaneFrame, EmptyPane } from "./frame";
-import { Button, Card, Disclosure, ExternalLink, Failed, Line, Lines, LINK, Section, space, Text, type, useAct } from "./ui";
+import { Button, Card, ExternalLink, Failed, Fold, Line, Lines, LINK, Section, space, Text, type, useAct } from "./ui";
 import { PullGlyph } from "./glyphs";
 import { pullCardLine, pullName, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { heldBy } from "../read/held";
@@ -88,9 +88,9 @@ function PullRow({ threadId, task, pull, asked }: { threadId: string; task: Task
     <Card as="li" item={pullKey(pull)}>
       <PullFacts pull={pull} replies={task.replies} />
       {canMerge && !asked ? (
-        <Disclosure label="Merge it">
+        <Fold title="Merge it">
           <MergeSheet threadId={threadId} task={task} pull={pull} />
-        </Disclosure>
+        </Fold>
       ) : null}
     </Card>
   );

@@ -17,7 +17,7 @@ import { useChief } from "./chief";
 import { PaneFrame } from "./frame";
 import { useStageParts } from "./StageParts";
 import { cn } from "@/lib/utils";
-import { Disclosure, ink, Section, space, Text, type } from "./ui";
+import { Fold, ink, Section, space, Text, type } from "./ui";
 import { useShortView } from "./panel";
 import { ChiefLines } from "./ChiefLine";
 
@@ -35,7 +35,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
       <PaneFrame className={cn("flex flex-col", space.gap[8])}>
         <IntentPage threadId={threadId} task={task} />
         <div>
-          <Disclosure label={<Text role="label" ink={2}>All the intent rests on</Text>}>
+          <Fold title="All the intent rests on">
             <Pane
               lines
               band={intent.ask || stage.attention ? { tone: "attention" } : { tone: "muted" }}
@@ -51,7 +51,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
                 questions: () => (task.interview ? <SettledList threadId={threadId} interview={task.interview} /> : null),
               }}
             />
-          </Disclosure>
+          </Fold>
         </div>
       </PaneFrame>
     );

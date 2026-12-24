@@ -8,7 +8,7 @@ import { count, type DiffRepo, type RepoChanges } from "../model";
 import { countsOf, useRead, useThreadHost } from "./data";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { Diff, Disclosure, EmptyState, ExternalLink, ink, line, radius, SheetFold, space, TextLink, tone, type } from "./ui";
+import { Diff, EmptyState, ExternalLink, Fold, ink, line, radius, space, TextLink, tone, type, type FoldPart } from "./ui";
 
 /** Past this many, a repo's other files wait behind one press: a 400-file diff stays a short list. */
 const FILES_IN_VIEW = 10;
@@ -36,32 +36,23 @@ function FileName({ path }: { path: string }) {
   );
 }
 
-/** One changed file: its name and counts, one row that opens on its own diff, and in the row a link that opens the file in bb. */
+/** One changed file: its name and counts, one row that opens on its own diff, with a link over it that opens the file in bb. */
 function FileRow({ path, patch, roots }: { path: string; patch: string; roots: PathRoots }) {
   const { added, removed } = countsOf(patch);
   return (
-    <div className={cn("flex min-w-0 items-start", space.gap[2])}>
-      <div className="min-w-0 flex-1">
-        <Disclosure
-          label={<FileName path={path} />}
-          trailing={
-            <span className={cn("flex shrink-0 items-center", space.gap[2], type.label, type.mono)}>
-              <Counts added={added} removed={removed} />
-            </span>
-          }
-        >
-          <div className={cn("overflow-hidden", radius.box, line.all)}>
-            <Diff patch={patch} path={path} />
-          </div>
-        </Disclosure>
-      </div>
-      {/* The fold row's own height and padding, so Open sits on the row's line: a link inside the row's button would nest a press in a press. */}
-      {REMOVED.test(patch) ? null : (
-        <span className={cn("flex shrink-0 items-center max-md:min-h-11", space.py[1], type.body)}>
-          <CitedPath cited={path} roots={roots} font={type.label} ink={ink[2]}>Open</CitedPath>
+    <Fold
+      title={<FileName path={path} />}
+      holds={
+        <span className={cn("flex items-center", space.gap[2], type.label, type.mono)}>
+          <Counts added={added} removed={removed} />
         </span>
-      )}
-    </div>
+      }
+    >
+      {REMOVED.test(patch) ? null : <p><CitedPath cited={path} roots={roots} font={type.label} ink={ink[2]}>Open the file</CitedPath></p>}
+      <div className={cn("overflow-hidden", radius.box, line.all)}>
+        <Diff patch={patch} path={path} />
+      </div>
+    </Fold>
   );
 }
 
@@ -97,10 +88,10 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
 }
 
 /**
- * A repo's changes, its worktree's or, once the task landed or merged, what it put on main: one row with its file count and totals, which opens on its files. They are read when the
+ * A repo's changes, its worktree's or, once the task landed or merged, what it put on main: one row with its file count and totals, which opens on its files, or, for the task's only repo, the files themselves. They are read when the
  * diff is shown, so the folded row can say what it holds; each file's diff draws only when its row opens.
  */
-function RepoDiff({ threadId, repo, open, only, own }: { threadId: string; repo: DiffRepo; open: boolean; only: readonly string[] | null; own: boolean }) {
+function RepoDiff({ threadId, repo, alone, only, own }: { threadId: string; repo: DiffRepo; alone: boolean; only: readonly string[] | null; own: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(() => rpc.call("repo_changes", { threadId, path: repo.path }), [rpc, threadId, repo.path]);
   const hostId = useThreadHost(threadId);
@@ -116,12 +107,13 @@ function RepoDiff({ threadId, repo, open, only, own }: { threadId: string; repo:
     { added: 0, removed: 0 },
   );
   const files = changes?.files.length ?? 0;
+  const drawn = <Reading read={read} what={`The changes in ${repo.name}`}>{() => (changes ? <RepoFiles changes={changes} base={repo.base} roots={roots} /> : null)}</Reading>;
+  if (alone) return drawn;
   return (
-    <Disclosure
-      defaultOpen={open}
-      label={<span className={cn("min-w-0 truncate font-medium", type.body, ink[1])}>{repo.name}</span>}
-      trailing={
-        <span className={cn("flex shrink-0 items-center", space.gap[2], type.label, type.mono, ink[2])}>
+    <Fold
+      title={repo.name}
+      holds={
+        <span className={cn("flex items-center", space.gap[2], type.label, type.mono, ink[2])}>
           {read.at === "failed" ? (
             <span className={tone.bad}>not read</span>
           ) : changes ? (
@@ -135,20 +127,17 @@ function RepoDiff({ threadId, repo, open, only, own }: { threadId: string; repo:
         </span>
       }
     >
-      <Reading read={read} what={`The changes in ${repo.name}`}>{() => (changes ? <RepoFiles changes={changes} base={repo.base} roots={roots} /> : null)}</Reading>
-    </Disclosure>
+      {drawn}
+    </Fold>
   );
 }
 
 /** A landed or merged repo whose changes cannot be read: its row says why. */
 function MissingDiff({ repo }: { repo: DiffRepo }) {
   return (
-    <Disclosure
-      label={<span className={cn("min-w-0 truncate font-medium", type.body, ink[1])}>{repo.name}</span>}
-      trailing={<span className={cn("shrink-0", type.label, type.mono, tone.bad)}>not read</span>}
-    >
+    <Fold title={repo.name} holds={<span className={tone.bad}>not read</span>}>
       <EmptyState>{repo.missing}</EmptyState>
-    </Disclosure>
+    </Fold>
   );
 }
 
@@ -176,15 +165,15 @@ export function useDiffSize(threadId: string): { whole: string | null; of: (repo
   };
 }
 
-/** The task's diff as a line of a sheet that opens, with how large it is. */
-export function DiffFold({ threadId }: { threadId: string }) {
+/** The task's diff behind a sheet, with how large it is. */
+export function useDiffPart(threadId: string): FoldPart {
   const { whole } = useDiffSize(threadId);
-  return <SheetFold label={whole ? `The diff: ${whole}` : "The diff"}><TaskDiff threadId={threadId} /></SheetFold>;
+  return { title: "The diff", holds: whole, body: <TaskDiff threadId={threadId} /> };
 }
 
 /**
  * The task's diff, one row per repo: once landed or merged, each repo's changes on main; else the thread's own repo
- * first, then each linked one. A lone repo opens. `only` keeps the files a step names.
+ * first, then each linked one. A lone repo is its files, with no row of its own. `only` keeps the files a step names.
  */
 export function TaskDiff({ threadId, only = null }: { threadId: string; only?: readonly string[] | null }) {
   const rpc = useRpc<typeof rpcContract>();
@@ -197,7 +186,7 @@ export function TaskDiff({ threadId, only = null }: { threadId: string; only?: r
             repo.missing ? (
               <MissingDiff key={repo.name} repo={repo} />
             ) : (
-              <RepoDiff key={repo.path} threadId={threadId} repo={repo} open={repos.length === 1} only={only} own={index === 0} />
+              <RepoDiff key={repo.path} threadId={threadId} repo={repo} alone={repos.length === 1} only={only} own={index === 0} />
             ),
           )}
         </div>

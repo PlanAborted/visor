@@ -1,6 +1,6 @@
 // The sheet beside a task's stages: what waits on the user in the stage shown, or, when nothing does, a calm sheet that
 // says where the stage stands, each requirement or step beside what showed it, and what Claude does now. Everything
-// else the stage's record holds opens under one line at its end.
+// else the stage's record holds stands behind one fold at its end.
 import { useContext, type ReactNode } from "react";
 import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -21,15 +21,15 @@ import { landWaitOf, pullRowSaid } from "../read/wait";
 import { askSheet } from "./asks";
 import { SettledPart } from "./asks/answer";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
-import { RowFold, useTitle } from "./asks/parts";
+import { useTitle } from "./asks/parts";
 import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
 import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadState } from "./data";
 import { ago } from "./frame";
 import { LIST_TAB_VIEWS } from "./ListTab";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { MoveAction } from "./TaskMove";
-import { DiffFold, TaskDiff } from "./TaskDiff";
-import { Button, ClaimRow, Claims, Mark, QUIET_LINK, QuietPress, ROW_LINK, RowPress, Sheet, SheetBar, SheetFold, SheetFoot, SheetPart, TellLine, Written, type MarkName } from "./ui";
+import { TaskDiff, useDiffPart } from "./TaskDiff";
+import { Button, ClaimRow, Claims, Mark, QUIET_LINK, QuietPress, ROW_LINK, RowPress, Sheet, SheetBar, SheetFoot, SheetPart, TellLine, Written, type FoldPart, type MarkName } from "./ui";
 
 /** The kinds of record the chief decides that a calm sheet shows. */
 const CHIEF_KINDS = ["question", "plan", "built", "intent"] as const;
@@ -60,19 +60,16 @@ function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null 
   return stage === "land" && task.land?.state === "stopped" && task.waits.length === 0 ? "built" : null;
 }
 
-/** All the stage's record holds, as the thread's side panel draws it: one line that opens. */
-function WholeRecord({ threadId, stage }: { threadId: string; stage: ListTab }) {
+/** All the stage's record holds, as the thread's side panel draws it; null where it holds nothing. */
+function useWholeRecord(threadId: string, stage: ListTab): FoldPart | null {
   const { component: View, useVisible } = LIST_TAB_VIEWS[stage];
   const props = { threadId, environment: null } as ExperimentalThreadTabProps;
   if (!useVisible(props)) return null;
-  return (
-    <RowFold label="All that is recorded here">
-      {/* With no row selected, the view draws its whole form. */}
-      <RowSelector.Provider value={null}>
-        <View {...props} />
-      </RowSelector.Provider>
-    </RowFold>
-  );
+  return {
+    title: "All that is recorded here",
+    // With no row selected, the view draws its whole form.
+    body: <RowSelector.Provider value={null}><View {...props} /></RowSelector.Provider>,
+  };
 }
 
 /** What the user asked for, each line beside what was seen once the work was reported. */
@@ -151,7 +148,7 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
           <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart>
         ) : null
       }
-      folds={files.length > 0 ? <SheetFold label={`The diff of its ${count(files.length, "file")}`}><TaskDiff threadId={threadId} only={files} /></SheetFold> : null}
+      behind={[files.length > 0 ? { title: "The diff of its files", holds: count(files.length, "file"), body: <TaskDiff threadId={threadId} only={files} /> } : null]}
       bar={<BackToAsk threadId={threadId} task={task} />}
     />
   );
@@ -202,6 +199,7 @@ function NowRows({ live }: { live: Now }) {
 /** A stage Claude or the plugin works on. */
 function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; task: Task; part: Part; move: Move; stage: ListTab }) {
   const checking = task.checking?.state === CheckingState.running ? task.checking : null;
+  const record = useWholeRecord(threadId, stage);
   const { now: live, failed } = useNow(threadId, checking === null);
   const now = useClock(clockStep(true));
   const { next } = progressOf(buildSteps(task), hasLanded(task));
@@ -226,7 +224,7 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
           {stage === "build" ? <div className="md:hidden"><StepRows task={task} done={false} /></div> : <Requirements task={task} seen={stage !== "intent"} />}
         </>
       }
-      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      behind={[record]}
       bar={<Rest threadId={threadId} task={task}>{stage === "build" ? `Nothing here needs you. The finished work comes to you after ${task.steps.length > 1 ? `step ${task.steps.length}` : "this step"}.` : null}</Rest>}
     />
   );
@@ -271,13 +269,14 @@ function PullRows({ task }: { task: Task }) {
 
 /** The answer the research gave, on a change task made from it. */
 function ReplacedSheet({ threadId, task }: { threadId: string; task: Task }) {
+  const record = useWholeRecord(threadId, "answer");
   return (
     <Sheet
       calm
       quiet={[<><Mark name="past" small />The research before this change</>]}
       question={OVER.answer}
       why={task.replaced?.answer.body.answer}
-      folds={<WholeRecord threadId={threadId} stage="answer" />}
+      behind={[record]}
       bar={<BackToAsk threadId={threadId} task={task} />}
     />
   );
@@ -285,6 +284,7 @@ function ReplacedSheet({ threadId, task }: { threadId: string; task: Task }) {
 
 /** A stage in hand while the ask that holds it waits in another: where the stage stands, and the way to the ask. */
 function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; task: Task; part: Part; stage: ListTab; first: AskKind }) {
+  const record = useWholeRecord(threadId, stage);
   const { people } = usePeople();
   const { next } = progressOf(task.steps, hasLanded(task));
   const waits = stage === "land" ? landWaitOf(task, people) : null;
@@ -300,7 +300,7 @@ function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; t
           {stage === "build" ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}
         </>
       }
-      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      behind={[record]}
       bar={<BackToAsk threadId={threadId} task={task} />}
     />
   );
@@ -308,6 +308,7 @@ function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; t
 
 /** A stage that waits on someone or something else. */
 function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: ListTab }) {
+  const record = useWholeRecord(threadId, stage);
   const { people } = usePeople();
   const { next } = progressOf(task.steps, hasLanded(task));
   const [pull] = task.opened.filter((each) => each.state === "open" || each.state === "draft");
@@ -333,7 +334,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
           {stage === "build" ? <div className="md:hidden"><StepRows task={task} done={false} /></div> : several ? null : <Requirements task={task} seen />}
         </>
       }
-      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      behind={[record]}
       bar={<Rest threadId={threadId} task={task} link={stage === "land" && pull ? <a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>Open {pullName(pull)}</a> : null}>{barred ? "Its page on GitHub names the rule." : null}</Rest>}
     />
   );
@@ -341,6 +342,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
 
 /** A move of the user's that is no ask of its own: a step of theirs, a pause, or Claude at rest with work left. */
 function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; task: Task; move: Move; part: Part; stage: ListTab }) {
+  const record = useWholeRecord(threadId, stage);
   const { next } = progressOf(task.steps, hasLanded(task));
   const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
   const navigate = useBbNavigate();
@@ -356,7 +358,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       question={yours ? yours.title : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
-      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      behind={[record]}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
     />
   );
@@ -380,6 +382,8 @@ const OVER: Record<Exclude<ListTab, "message">, string> = {
 
 /** A stage that is over, or one still to come. */
 function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Task; part: Part; stage: Exclude<ListTab, "message"> }) {
+  const record = useWholeRecord(threadId, stage);
+  const diff = useDiffPart(threadId);
   const understanding = task.interview?.understanding;
   const title = useTitle(threadId, task);
   const { archived } = useThreadState(threadId);
@@ -408,14 +412,7 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
           </>
         )
       }
-      folds={
-        toCome ? null : (
-          <>
-            {stage === "build" || stage === "built" || (stage === "land" && how !== null && !archived) ? <DiffFold threadId={threadId} /> : null}
-            <WholeRecord threadId={threadId} stage={stage} />
-          </>
-        )
-      }
+      behind={toCome ? [] : [stage === "build" || stage === "built" || (stage === "land" && how !== null && !archived) ? diff : null, record]}
       bar={<BackToAsk threadId={threadId} task={task} link={stage === "land" && !toCome && pull ? <a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>Open {pullName(pull)}</a> : null} />}
     />
   );
@@ -423,6 +420,7 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
 
 /** What a mechanic task did, and what it left undone. */
 function FinishedSheet({ threadId, task, report, left }: { threadId: string; task: Task; report: string; left: readonly string[] }) {
+  const record = useWholeRecord(threadId, "build");
   const done = left.length === 0;
   const acts = task.decisions.filter((each) => each.status !== "withdrawn");
   return (
@@ -437,7 +435,7 @@ function FinishedSheet({ threadId, task, report, left }: { threadId: string; tas
           {acts.length > 0 ? <SheetPart label="What you decided"><Claims>{acts.map((each) => <ClaimRow key={each.id} state="known" claim={each.why ?? each.question} />)}</Claims></SheetPart> : null}
         </>
       }
-      folds={<WholeRecord threadId={threadId} stage="build" />}
+      behind={[record]}
       bar={<Rest threadId={threadId} task={task} />}
     />
   );

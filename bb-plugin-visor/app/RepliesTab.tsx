@@ -9,7 +9,7 @@ import { reviewerLabel } from "../read/people";
 import { useRead } from "./data";
 import { postedLine } from "./fold";
 import { withdrawnLine } from "./sections";
-import { Avatar, change, Disclosure, Failed, FilePath, ink, Markdown, radius, Section, space, surface, Text, type } from "./ui";
+import { Avatar, change, Failed, FilePath, Fold, ink, Markdown, radius, Section, space, surface, Text, type } from "./ui";
 
 /**
  * Who wrote the comment a reply answers: their GitHub picture, with their name and role from the people list when their
@@ -95,7 +95,7 @@ export function Replies({ artifact }: { artifact: RepliesArtifact }) {
     const count = kept.filter(Boolean).length;
     // Posting resolved each conversation whose reply asked the reviewer nothing back.
     const closed = replies.filter((reply, index) => kept[index] && !reply.asks).length;
-    return <Disclosure label={<span className={cn(type.body, ink[2])}>{postedLine(count, replies.length - count, closed, corrections.length > 0)}</span>}>{list}</Disclosure>;
+    return <Fold title={postedLine(count, replies.length - count, closed, corrections.length > 0)}>{list}</Fold>;
   }
   return (
     <>

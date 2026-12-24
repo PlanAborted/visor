@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { count, type Step } from "../model";
 import { stepProofOf } from "../read/proof";
-import { Button, control, Disclosure, Failed, ink, radius, Section, space, surface, tone, type, useAct } from "./ui";
+import { Button, control, Failed, Fold, ink, radius, Section, space, surface, tone, type, useAct } from "./ui";
 import { TaskDiff } from "./TaskDiff";
 import { OwnerGlyph, RepoChip, StepGlyph } from "./glyphs";
 
@@ -49,9 +49,9 @@ export function StepRow({
       )}
       <div className="min-w-0 flex-1">
         {done && step.proof ? (
-          <Disclosure label={<span className={ink[1]}>{step.title}</span>}>
+          <Fold title={step.title}>
             <p className={cn(type.body, ink[2], "[overflow-wrap:anywhere]")}>{stepProofOf(step).did ?? stepProofOf(step).detail}</p>
-          </Disclosure>
+          </Fold>
         ) : (
           <p
             className={cn(
@@ -104,16 +104,16 @@ export function StepAlone({ threadId, step, item, files, cites }: { threadId: st
         <div className={cn("flex flex-col", space.gap[2])}>
           {said ? <p className={cn(type.body, ink[1])}>{said}</p> : <p className={cn(type.label, ink[3])}>{done ? "No plain line recorded." : "Nothing recorded."}</p>}
           {done && proof.detail ? (
-            <Disclosure label={<span className={ink[2]}>Raw detail</span>}>
+            <Fold title="Raw detail">
               <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", type.label, ink[2])}>{proof.detail}</p>
-            </Disclosure>
+            </Fold>
           ) : null}
         </div>
       </Section>
       {files.length > 0 ? (
-        <Disclosure label={<span className={ink[1]}>Show diff of {count(files.length, "file")}</span>}>
+        <Fold title="The diff of its files" holds={count(files.length, "file")}>
           <TaskDiff threadId={threadId} only={files} />
-        </Disclosure>
+        </Fold>
       ) : null}
     </article>
   );

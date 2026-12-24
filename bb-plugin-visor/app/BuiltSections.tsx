@@ -58,12 +58,12 @@ export function CheckRun({ check, repo, item }: { check: Ran; repo: string | nul
         {passedNames.length === 0 ? null : passedNames.length <= PASSED_IN_VIEW ? (
           <p className={cn(ui.type.label, ui.ink[2])}>{cut ? "Passed, in the end of its output: " : "Passed: "}{names(passedNames)}</p>
         ) : (
-          <ui.Disclosure label={<span className={cn(ui.type.label, ui.ink[2])}>{counted}</span>}>{names(passedNames)}</ui.Disclosure>
+          <ui.Fold title={counted}>{names(passedNames)}</ui.Fold>
         )}
         {passed || none ? null : (
-          <ui.Disclosure label={<span className={cn(ui.type.label, ui.ink[2])}>What it printed</span>}>
+          <ui.Fold title="What it printed">
             <ui.Output>{check.output || "(no output)"}</ui.Output>
-          </ui.Disclosure>
+          </ui.Fold>
         )}
       </div>
     </li>
@@ -73,15 +73,9 @@ export function CheckRun({ check, repo, item }: { check: Ran; repo: string | nul
 /** What a run or a test printed: one line, which opens on the output. */
 function Printed({ label, command, output, muted }: { label: string; command: string; output: string; muted: boolean }) {
   return (
-    <ui.Disclosure
-      label={
-        <span className={cn("min-w-0 [overflow-wrap:anywhere]", ui.type.label, muted ? ui.ink[3] : ui.ink[2])}>
-          {label}: <span className={ui.type.mono}>{command}</span>
-        </span>
-      }
-    >
+    <ui.Fold title={label} holds={<span className={cn(ui.type.code, muted && ui.ink[3])}>{command}</span>}>
       <ui.Output>{output}</ui.Output>
-    </ui.Disclosure>
+    </ui.Fold>
   );
 }
 
@@ -134,10 +128,10 @@ function DoneWhen({ built, done }: { built: BuiltArtifact["body"]; done: readonl
       <ol className={cn("flex flex-col", ui.space.gap[1])}>
         {[...built.doneWhen].sort((a, b) => Number(a.met) - Number(b.met)).map((answer) => (
           <li key={answer.line} data-item={doneWhenKey(answer.line)}>
-            <ui.Disclosure
+            <ui.Fold
               key={selected === doneWhenKey(answer.line) ? "selected" : "shut"}
               defaultOpen={selected === doneWhenKey(answer.line)}
-              label={
+              title={
                 <span className={cn("flex min-w-0 items-start", ui.space.gap[2])}>
                   <span className="inline-flex h-[18px] shrink-0 items-center max-md:h-5"><DoneMark answer={answer} /></span>
                   <span className="min-w-0">{done[answer.line - 1] ?? `Line ${answer.line}`}</span>
@@ -150,7 +144,7 @@ function DoneWhen({ built, done }: { built: BuiltArtifact["body"]; done: readonl
                   <EvidenceLine key={index} evidence={evidence} media={built.media} />
                 ))}
               </span>
-            </ui.Disclosure>
+            </ui.Fold>
             {/* Why a line is not met is what Accept weighs: it stays in view. */}
             {answer.met ? null : <p className={cn(ui.type.label, ui.tone.bad, ui.space.pl[11])}>{answer.proof}</p>}
           </li>

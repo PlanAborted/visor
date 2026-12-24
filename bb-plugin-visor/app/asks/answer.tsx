@@ -1,6 +1,6 @@
 // The interview's question, and the intent written back for the user's yes, on the sheet. Nothing is picked beforehand,
 // and the user's own words are one press away on both. What they typed or picked stays on this device until it is sent.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
@@ -19,8 +19,8 @@ import { briefOf } from "../Brief";
 import { usePathRoots } from "../CitedPath";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, QuietPress, TicketKey, useAct } from "../ui";
-import { OwnWords, restsFold, RowFold, Undone, useWordsField, WordForWord } from "./parts";
+import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, type FoldPart } from "../ui";
+import { OwnWords, restsPart, Undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -64,6 +64,7 @@ function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: De
 function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
   const draft = useDraft(`work.answer.${threadId}.${row.id}.change`);
   const [changing, setChanging] = useState(draft[0] !== "");
+  const field = useId();
   const isAnswer = row.by === DecidedBy.user || row.by === DecidedBy.chief;
   return (
     <ClaimRow
@@ -72,7 +73,7 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
       claim={
         <div className={cn("flex flex-col", space.gap[1])}>
           <span>{row.title}</span>
-          {changing && isAnswer ? <NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /> : null}
+          {changing && isAnswer ? <div id={field}><NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /></div> : null}
         </div>
       }
       proof={
@@ -80,7 +81,7 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
           <span className="basis-full">{DECIDED_BY[row.by]}: {row.answer}</span>
           {isAnswer ? (
             <span className={sheetType.small}>
-              <QuietPress aria-expanded={changing} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
+              <QuietPress aria-expanded={changing} aria-controls={field} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
                 {changing ? "Cancel" : "Change"}
               </QuietPress>
             </span>
@@ -247,7 +248,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
           <QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />
         </>
       }
-      folds={rests.length > 0 || branch.plain ? <>{restsFold(threadId, rests)}{branch.plain ? <WordForWord label="The question in Claude's exact words">{branch.question}</WordForWord> : null}</> : null}
+      behind={[restsPart(threadId, rests), branch.plain ? wordForWord("The question in Claude's exact words", branch.question) : null]}
       bar={
         <SheetBar
           lines={[after === 1 && last ? `The last question follows: ${last}` : after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
@@ -293,33 +294,35 @@ function DonePart({ task, interview }: { task: Task; interview: Interview }) {
   );
 }
 
-/** What the intent was written from, each a line that opens. */
-function IntentFolds({ threadId, task, interview }: { threadId: string; task: Task; interview: Interview }) {
+/** What the intent was written from, behind the sheet. */
+function useIntentParts(threadId: string, task: Task, interview: Interview): readonly (FoldPart | null)[] {
   const roots = usePathRoots(threadId);
+  const holdsRow = useHoldsRow();
   const { criteria } = interview;
   const settled = decidedOf(interview);
-  return (
-    <>
-      {settled.length > 0 ? (
-        <RowFold label={`Already settled: ${count(settled.length, "answer")}`} holds={settled.map((row) => questionKey(row.id))}>
-          <DecidedRows threadId={threadId} rows={settled} />
-        </RowFold>
-      ) : null}
-      {criteria.length > 0 ? (
-        <RowFold label={`What the ticket asks: ${count(criteria.length, "requirement")}`} holds={[CRITERIA_KEY]}>
-          <div data-item={CRITERIA_KEY}>
-            <Claims>
-              {criteria.map((each, index) => (
-                <ClaimRow key={index} state="said" claim={each.line} proof={<><TicketKey ticketKey={each.key} url={ticketUrlOf(task.tickets, each.key)} dense /> “{each.quote}”</>} />
-              ))}
-            </Claims>
-          </div>
-        </RowFold>
-      ) : null}
-      {task.grounding ? <RowFold label="What Claude read first">{groundingOf(threadId, task.grounding, task.tickets, roots)}</RowFold> : null}
-      {task.brief ? <RowFold label="The problem, the screen and the tickets around it" holds={[BRIEF_KEY]}><div data-item={BRIEF_KEY}>{briefOf(task)}</div></RowFold> : null}
-    </>
-  );
+  return [
+    settled.length > 0
+      ? { title: "Already settled", holds: count(settled.length, "answer"), open: holdsRow(settled.map((row) => questionKey(row.id))), body: <DecidedRows threadId={threadId} rows={settled} /> }
+      : null,
+    criteria.length > 0
+      ? {
+          title: "What the ticket asks",
+          holds: count(criteria.length, "requirement"),
+          open: holdsRow([CRITERIA_KEY]),
+          body: (
+            <div data-item={CRITERIA_KEY}>
+              <Claims>
+                {criteria.map((each, index) => (
+                  <ClaimRow key={index} state="said" claim={each.line} proof={<><TicketKey ticketKey={each.key} url={ticketUrlOf(task.tickets, each.key)} dense /> “{each.quote}”</>} />
+                ))}
+              </Claims>
+            </div>
+          ),
+        }
+      : null,
+    task.grounding ? { title: "What Claude read first", body: groundingOf(threadId, task.grounding, task.tickets, roots) } : null,
+    task.brief ? { title: "The problem, the screen and the tickets around it", open: holdsRow([BRIEF_KEY]), body: <div data-item={BRIEF_KEY}>{briefOf(task)}</div> } : null,
+  ];
 }
 
 const SEND = "send";
@@ -344,6 +347,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const agreed = press.pendingOn(AGREE) || press.doneOn(AGREE);
   const armed = press.armedOn(AGREE);
   const busy = press.pending || agreed;
+  const parts = useIntentParts(threadId, task, interview);
   const { understanding, statedAt } = interview;
   if (!understanding) return null;
   const end = task.grounding?.end ?? null;
@@ -396,7 +400,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
           <SaidPart label="It also touches" lines={understanding.touches} />
         </>
       }
-      folds={<IntentFolds threadId={threadId} task={task} interview={interview} />}
+      behind={parts}
       bar={
         <SheetBar
           lines={LINES}
