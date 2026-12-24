@@ -34,7 +34,8 @@ export const tone = {
   other: "text-subtle-foreground",
   ok: "text-success-foreground",
   warn: "text-warning",
-  bad: "text-destructive",
+  // bb's red as text: darker on a light ground and lighter on a dark one, where the theme's own reads under 4.5:1.
+  bad: "text-[oklch(from_var(--destructive)_min(l,0.5)_c_h)] dark:text-[oklch(from_var(--destructive)_max(l,0.68)_c_h)]",
 } as const;
 export type Tone = keyof typeof tone;
 /** The user's colour as a CSS value, for a style that reaches past the pane: the icon of a waiting pane's tab in bb's strip. */
@@ -141,12 +142,11 @@ export const sheetType = {
 
 /**
  * The sheet's inks: bb's own, held far enough from the sheet's ground to read at 4.5:1 in every theme, as some themes'
- * muted ink and fault red are not.
+ * muted ink is not.
  */
 export const sheetInk = {
   1: "text-[oklch(from_var(--foreground)_min(l,0.4)_c_h)] dark:text-foreground",
-  bad: "text-[oklch(from_var(--destructive)_min(l,0.5)_c_h)] dark:text-[oklch(from_var(--destructive)_max(l,0.68)_c_h)]",
-  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-muted-foreground",
+  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-[oklch(from_var(--muted-foreground)_max(l,0.73)_c_h)]",
 } as const;
 
 /** Radius 4 for every box and control; full for a dot; 16 for a chat message's bubble, as chat apps round it. */

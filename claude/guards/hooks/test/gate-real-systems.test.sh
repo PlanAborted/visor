@@ -145,7 +145,7 @@ for c in 'aws ecs update-service --profile acme-prod-admin --cluster c --service
     expect deny "$c"
 done
 says 'Call visor_go with command set to this exact command' 'aws s3 rm s3://bucket/key'
-says "press on Go runs it in this thread's bb terminal" 'aws s3 rm s3://bucket/key'
+says "press runs it in this thread's bb terminal" 'aws s3 rm s3://bucket/key'
 
 # A write in the name of the user (a ticket, a pull request, a card) waits for the Go: its reads pass.
 for c in 'acli jira workitem comment create --key SHOP-1 --body-file "$GO_TEXT"' 'acli jira workitem transition --key SHOP-1 --status Blocked' \

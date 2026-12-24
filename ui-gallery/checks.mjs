@@ -4,6 +4,7 @@
 // The checks guard against honest layout mistakes:
 // - overflow: an element spills 2 px or more out of its parent's box, or past the viewport;
 // - moved: a first press of a two-press control moves it, or any other control, by more than 1 px;
+// - faint: a text on a sheet (data-sheet) reads under 4.5:1 on its ground, its press not off.
 // - contrast order: empty text (an EmptyState, data-empty, or a line that starts "Nothing") is brighter than the
 //   heading over it;
 // - target: at 390 wide, a control is under 44 px tall (an inline link in prose is exempt).
@@ -52,6 +53,8 @@ export const MIN_TARGET = 44;
 export const FOCUS_ZOOM_BELOW = 16;
 /** A phone held sideways (an iPhone's long side): the zoom check reads each phone full capture again this wide. */
 export const SIDEWAYS_WIDTH = 844;
+/** The least contrast of a sheet's text on its ground: WCAG 2.2 AA (1.4.3) for text under 24 px, and a sheet's largest is 22. */
+export const MIN_SHEET_CONTRAST = 4.5;
 /** The smallest text a phone shows, in px: Apple's Human Interface Guidelines set Caption 2, their smallest, at 11 pt. */
 export const MIN_DIAGRAM_TEXT = 11;
 /** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
@@ -156,7 +159,7 @@ export function diagramText(page) {
 export async function collect(page, minTarget, touch = minTarget > 0) {
   // Diagram text is read on a phone held upright, where minTarget is set: sideways, a phone is as wide as a desk.
   const small = minTarget > 0 ? await diagramText(page) : [];
-  const read = await page.evaluate(({ minTarget, touch, zoomBelow, bars }) => {
+  const read = await page.evaluate(({ minTarget, touch, zoomBelow, bars, leastContrast }) => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
     const g = canvas.getContext('2d', { willReadFrequently: true });
     const rgba = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const [r, gg, b, a] = g.getImageData(0, 0, 1, 1).data; return [r, gg, b, a / 255]; };
@@ -256,7 +259,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions: 0 };
     // bb names each tab of its bar "Show <pane> panel", and a Pane switch names each option by the pane alone.
     const inBar = new Set([...document.querySelectorAll('[role="toolbar"][aria-label="Right panel views"] [data-tab-pill] > button')].filter(visible)
       .map((b) => /^Show (.+) panel$/.exec(b.getAttribute('aria-label') || '')?.[1]).filter(Boolean));
@@ -291,6 +294,8 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       const texts = [];
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
       while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
+      // A press that is off is exempt, as WCAG exempts it.
+      for (const el of new Set(texts)) if (el.closest('[data-sheet]') && !el.closest(':disabled') && contrast(el) < leastContrast) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
       for (const h of root.querySelectorAll(HEADS)) {
         if (!visible(h) || h.closest('[data-host-component], [data-sidebar]')) continue;
         const inside = texts.filter((e) => h.contains(e));
@@ -356,7 +361,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       }
     }
     return out;
-  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, bars: BARS });
+  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, bars: BARS, leastContrast: MIN_SHEET_CONTRAST });
   return { ...read, diagramText: small };
 }
 
@@ -404,6 +409,7 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
   for (const c of captures) {
     const at = `${c.file}`;
     for (const o of c.read.overflow) lines.push(`overflow: ${o.what} "${o.label}" spills ${o.by} px${o.offViewport ? ' past the viewport' : ''} (${at})`);
+    for (const f of c.read.faint ?? []) lines.push(`faint: ${f.what} "${f.label}" reads at ${f.contrast}:1 on its sheet, under ${MIN_SHEET_CONTRAST}:1 (${at})`);
     for (const e of c.read.emptyContrast) if (e.emptyContrast > e.headingContrast) lines.push(`contrast order: "${e.empty}" (${e.emptyContrast}:1) is brighter than its heading "${e.heading}" (${e.headingContrast}:1) (${at})`);
     for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
     for (const z of c.read.zoom) lines.push(`zoom: ${z.what} "${z.label}" has ${z.size} text, under ${FOCUS_ZOOM_BELOW} px, so the iPhone zooms in on it (${at})`);
