@@ -4,7 +4,8 @@
 // read/asks.ts.
 import { MAX_MACHINES, MIN_STATES } from "../model/structure.js";
 import { plainProblems } from "./plain.js";
-import { caseKey, count, MAX_APPROACH, NO_WAIT, type Built, type C4, type Change, type Er, type Outline, type Plan, type Rules, type StateMachine, type Step, type TierLevel } from "../model/index.js";
+import { DAY_MS } from "./timeline.js";
+import { caseKey, count, EndedBy, isDay, MAX_APPROACH, NO_WAIT, type Built, type C4, type Change, type Er, type Outline, type Plan, type Rules, type StateMachine, type Step, type TierLevel } from "../model/index.js";
 
 /** The new plan's steps, each carrying the state and proof of the held step of the same title, used once; and the held steps it leaves out. */
 export function mergeSteps(held: readonly Step[], planned: Plan["steps"]): { steps: Step[]; left: Step[] } {
@@ -101,6 +102,54 @@ function inPersonProblem(step: Plan["steps"][number], named: string): string | n
   }
   return step.inPerson ? null : `${named} is the user's and gives no inPerson. A step of the user's needs them in person: ${IN_PERSON}. Otherwise it is yours.`;
 }
+
+/** The furthest day an after-landing step may wait for: the user judged that work which "could come next week" is too far to hold a landed task open (2026-12-23). */
+const MAX_END_DAYS = 7;
+const THREAD = /^thr_[a-z0-9]+$/;
+/** Words that hang a step on an event nobody scheduled: the next landing, the first real purchase, once someone sends a list. "Next" before a control or a place ("next to", "next page") is not one. */
+const UNSCHEDULED = /\bnext\s+(?!(?:to|step|steps|page|button|row|tab)\b)[\w#-]+|\bfirst (?:real|production|live)\b|\b(?:once|until|after|when|whenever|as soon as) (?:[\w'-]+ ){1,3}(?:asks|sends|answers|replies|gives|says)\b/i;
+const WAY_OUT = "Prove it before the report on a real or practice case, or name it in the report's unverified, and leave the step out.";
+
+/**
+ * Why a plan whose after-landing step has no real end is refused, or null: a
+ * landed task stays open until its last step is done, so a step that waits on
+ * an event nobody scheduled holds it open for good. It judges only the plan
+ * being proposed, never one in force. A step of the user's ends on their
+ * press, and one that already started keeps its words, so neither is read.
+ * Like proofOnUserRefusal, the wording check guards against honest mistakes.
+ */
+export function endlessRefusal(steps: Plan["steps"], task: { threadId: string; keys: readonly string[]; held: readonly Step[] }, now: number): string | null {
+  const merged = mergeSteps(task.held, steps).steps;
+  return problems(
+    steps.map((step, index) => {
+      if (!step.afterLanding || step.owner === "you" || merged[index]?.state !== "todo") return null;
+      const why = endProblem(step, task, now);
+      return why && `Step ${index + 1}, "${step.title}", ${why}`;
+    }),
+  );
+}
+
+function endProblem({ title, check, ends }: Plan["steps"][number], task: { threadId: string; keys: readonly string[] }, now: number): string | null {
+  if (!ends) return `runs after the landing and does not say what ends it. Give ends: now (what you run, open or watch as soon as the task landed), thread, ticket, or date (at most ${MAX_END_DAYS} days ahead). When none is true, it is not a step. ${WAY_OUT}`;
+  // Whatever end it names: a date or a thread put on a step that waits on the user's next ask ends nothing.
+  const event = [title, check ?? "", ends.on].map((text) => text.match(UNSCHEDULED)?.[0]).find(Boolean);
+  if (event) return `waits on an event nobody scheduled ("${event}"). ${WAY_OUT} When it waits on no such event, reword it.`;
+  switch (ends.by) {
+    case EndedBy.now:
+      return null;
+    case EndedBy.thread:
+      return THREAD.test(ends.on) && ends.on !== task.threadId ? null : `ends on "${ends.on}", which is not the id of another bb thread (thr_abc123).`;
+    case EndedBy.ticket:
+      return task.keys.includes(ends.on) ? null : `ends on "${ends.on}", which is not a ticket of this task (${task.keys.join(", ") || "it has none"}): the plugin reads only the task's own tickets.`;
+    case EndedBy.date: {
+      if (isDay(ends.on) && ends.on >= dayOf(now) && ends.on <= dayOf(now + MAX_END_DAYS * DAY_MS)) return null;
+      return `ends on "${ends.on}": give a day as YYYY-MM-DD, from today to ${MAX_END_DAYS} days ahead. When it comes later, it is not a step. ${WAY_OUT}`;
+    }
+  }
+}
+
+/** The laptop's own day at a moment, as YYYY-MM-DD, which en-CA writes. */
+const dayOf = (at: number) => new Date(at).toLocaleDateString("en-CA");
 
 /** The files of the task's repos that hold one old name: the thread's own repo by path, a linked repo's prefixed with its name. */
 export interface Hits {
