@@ -156,7 +156,7 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       return afterMerge(threadId, await readNow(threadId)).catch(() => requireTask(threadId));
     },
 
-    pull_merge: async ({ threadId, repo: name, head }: RpcInput<"pull_merge">) => {
+    pull_merge: async ({ threadId, repo: name, head, base }: RpcInput<"pull_merge">) => {
       const task = await refreshPulls(threadId, await requireTask(threadId), name);
       const pull = task.opened.find((each) => each.repo === name);
       if (!pull) throw new Error(`${name} has no pull request`);
@@ -165,6 +165,8 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       if (refusal) throw new Error(refusal);
       if (!pull.head) throw new Error(`GitHub names no head commit for the ${name} pull request, so nothing was merged`);
       if (pull.head !== head) throw new Error(`The ${name} pull request is now at commit ${shortCommit(pull.head)}, not the one you saw: read it, then press Merge again`);
+      // GitHub moves a stacked pull request to another branch, at the same commit, once the one under it merged.
+      if (pull.base !== base) throw new Error(`The ${name} pull request now merges into ${pull.base ?? "a branch GitHub does not name"}, not into ${base ?? "the branch you saw"}: read it, then press Merge again`);
       const { url, head: seen } = pull;
       const { hostId, repos } = await reposOf(threadId, task);
       const repo = repos.find((each) => each.name === name);
@@ -203,6 +205,8 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       const record = (differs: Pull["differs"]) =>
         updateTask(threadId, (latest) => ({ ...latest, opened: latest.opened.map((each) => (each.repo === name ? { ...each, differs } : each)) }));
       if (keep) {
+        // A text GitHub took since the sheet drew it is one the user did not leave as it is: they read it first.
+        if (pull.differs.title !== seen.title || pull.differs.body !== seen.body) throw new Error(`The ${name} pull request's text changed on GitHub since you read it: read it again, then leave it`);
         const kept = await record(null);
         await remember(threadId, kept, [
           { kind: "pulls", question: `Update the ${name} pull request to its draft: ${pull.url}`, choice: "Kept as it is", recommended: null, note: null },

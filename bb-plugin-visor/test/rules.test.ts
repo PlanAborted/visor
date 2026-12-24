@@ -128,7 +128,7 @@ test("a task whose pull requests all merged closes by itself", async (t) => {
 
 test("a task whose last pull request merges by the pane's own press closes by itself", async (t) => {
   const { harness, archived } = await landedTask(t, { merged: true, onGitHub: "open" });
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "visor", head: "aaa111" });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "visor", head: "aaa111", base: null });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(archived, [TASK]);
 });

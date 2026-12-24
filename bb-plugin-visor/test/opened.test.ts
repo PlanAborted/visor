@@ -512,6 +512,13 @@ test("a new draft the user did not approve is never written by the Update of an 
   assert.equal(called("updatePull").length, 0);
 });
 
+test("Keep it as it is over a text changed since the user read it keeps the difference, for them to read again", async (t) => {
+  const now = { ...DIFFERS, title: "Edited by a colleague" };
+  const { harness, taskNow } = await pluginWith(t, { opened: [{ ...PULL, differs: now }] }, {});
+  await assert.rejects(harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true, seen: SEEN }), /changed on GitHub since you read it/);
+  assert.deepEqual((await taskNow()).opened[0]?.differs, now);
+});
+
 test("Keep it as it is clears the difference and writes nothing on GitHub", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { opened: [{ ...PULL, differs: DIFFERS }] }, {});
   await harness.callRpc("pull_update", { threadId: TASK, repo: "shop", keep: true, seen: SEEN });
@@ -793,7 +800,7 @@ test("a pull request GitHub would refuse gets one refusal, the same in the pane'
     const refusal = mergeRefusal(pull);
     assert.ok(refusal, JSON.stringify(status));
     const { harness, called } = await pluginWith(t, { opened: [pull] }, { review: "approved", ...status });
-    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head }), { message: refusal });
+    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: null }), { message: refusal });
     assert.deepEqual(called("mergePull"), [], JSON.stringify(status));
     await harness.dispose();
   }
@@ -802,19 +809,27 @@ test("a pull request GitHub would refuse gets one refusal, the same in the pane'
 test("a Merge press merges the commit its card showed, and refuses one GitHub's head moved past", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { opened: [{ ...PULL, review: "approved" }] }, { review: "approved", head: "bbb2222ccc" });
   for (const head of [PULL.head, null]) {
-    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head }), /now at commit bbb2222, not the one you saw/);
+    await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head, base: null }), /now at commit bbb2222, not the one you saw/);
   }
   assert.deepEqual(called("mergePull"), []);
   const headless = await pluginWith(t, { opened: [{ ...PULL, review: "approved" }] }, { review: "approved", head: null });
-  await assert.rejects(headless.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: null }), /GitHub names no head commit/);
+  await assert.rejects(headless.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: null, base: null }), /GitHub names no head commit/);
   assert.deepEqual(headless.called("mergePull"), []);
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: (await taskNow()).opened[0]?.head });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: (await taskNow()).opened[0]?.head, base: null });
   assert.deepEqual(called("mergePull").map(({ input }) => [input.url, input.head]), [[PULL.url, "bbb2222ccc"]]);
+});
+
+test("a Merge press merges into the branch its card named, and refuses one GitHub moved to another at the same commit", async (t) => {
+  const { harness, called, taskNow } = await pluginWith(t, { opened: [{ ...PULL, review: "approved", base: "SHOP-1" }] }, { review: "approved", base: "main" });
+  await assert.rejects(harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: "SHOP-1" }), /now merges into main, not into SHOP-1/);
+  assert.deepEqual(called("mergePull"), []);
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: (await taskNow()).opened[0]!.base });
+  assert.equal(called("mergePull").length, 1);
 });
 
 test("a Merge press keeps the commit the merge put on the base, which the task's diff shows", async (t) => {
   const { harness, called, taskNow } = await pluginWith(t, { opened: [PULL] }, { review: "approved" });
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: null });
   assert.deepEqual(called("pullMergeCommit").map((call) => call.input.url), [PULL.url]);
   assert.deepEqual((await taskNow()).opened.map((pull) => [pull.state, pull.mergeCommit]), [["merged", "merge1"]]);
 });
@@ -822,7 +837,7 @@ test("a Merge press keeps the commit the merge put on the base, which the task's
 test("a Merge press goes into the decision record, by the user, with its time and the task's keys", async (t) => {
   const { harness, called } = await pluginWith(t, { keys: ["SHOP-1"], opened: [PULL] }, { review: "approved" });
   const before = Date.now();
-  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head });
+  await harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: null });
   assert.equal(called("mergePull").length, 1);
   const records = JSON.parse((await harness.runCli(["records"])).stdout) as { kind: string; choice: string; by: string; at: number; keys: string[]; threadId: string }[];
   const merged = records.filter((each) => each.choice === "Merged");
@@ -840,7 +855,7 @@ test("a merge whose pull request read fails or finds nothing refuses, and a push
     [null, /GitHub shows no shop pull request for the branch/],
   ] as const) {
     const merge = await pluginWith(t, { opened: [mergeable] }, status);
-    await assert.rejects(merge.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head }), refusal);
+    await assert.rejects(merge.harness.callRpc("pull_merge", { threadId: TASK, repo: "shop", head: PULL.head, base: null }), refusal);
     assert.equal(merge.called("mergePull").length, 0, String(status));
     await merge.harness.dispose();
     const push = await pluginWith(t, { opened: [pushable] }, status);
@@ -897,6 +912,14 @@ test("SHOP-2907 replayed: review comments the Open press read itself still send 
   // The same comments on the read after send nothing again.
   await harness.runSchedule("pulls");
   assert.equal(sent.length, 2);
+});
+
+test("a new draft the user leaves out of an open pull request is told as not written, and the pull request as still open", async (t) => {
+  const url = "https://github.com/me/api/pull/9";
+  const { harness, sent, called } = await pluginWith(t, { landing: "pull-request", repos: [{ name: "api", path: "/work/api", base: "main" }], pulls: secondOf(SECOND, { ...SECOND, repo: "api" }), opened: [{ ...PULL, draftVersion: 1 }, { ...PULL, repo: "api", url, draftVersion: 1 }] }, {}, [VOICED], { updatePull: () => ({ differs: null }) });
+  await harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null, leave: ["api"] });
+  assert.equal(called("updatePull").length, 1);
+  assert.match(sent.join("\n"), /- api: I left it out, so its new draft is not written on its pull request\./);
 });
 
 test("a draft the user leaves out opens nothing, stays left out of the next drafts, and comes back only once drafted again", async (t) => {

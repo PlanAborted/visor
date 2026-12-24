@@ -239,6 +239,11 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     }));
   }
 
+  /** A card's command, which starts in the folder it was asked for. */
+  const inFolder = (folder: string, command: string) => `cd '${folder.replaceAll("'", "'\\''")}' || exit 1\n${command}`;
+  /** The folder a card's command starts in, as inFolder wrote it; null for a command that names none. */
+  const folderOf = (command: string) => /^cd '((?:[^']|'\\'')*)' \|\| exit 1\n/.exec(command)?.[1]?.replaceAll("'\\''", "'") ?? null;
+
   /**
    * Put a go card for one command: the user's Go press runs it once in the thread's bb terminal, in the folder
    * given. The terminal opens in the thread's folder: the cd runs the command where it was asked, and a folder
@@ -255,7 +260,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       reversible: false,
       precedent: null,
       rests: [],
-      command: `cd '${folder.replaceAll("'", "'\\''")}' || exit 1\n${command}`,
+      command: inFolder(folder, command),
       whyNow,
       go,
       text,
@@ -276,6 +281,18 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     if (ran.exitCode !== 0) return `target.read failed with exit ${ran.exitCode}, so nothing shows where the command runs. Run it yourself in ${folder}, fix it, then call visor_go again.`;
     if (!printsWhole(ran.stdout, id)) return `target.read ran, and what it printed does not hold ${JSON.stringify(id)} as a whole name: the command may reach another system than the one you name. Check where it runs, then call visor_go again.`;
     return null;
+  }
+
+  /**
+   * Read a Go's target again at the press: the setup may name another system than when the card was asked, and the user
+   * ticked the one the card names. Throws when it does, and the card waits.
+   */
+  async function stillOn(threadId: string, target: GoFacts["target"], command: string): Promise<void> {
+    const folder = folderOf(command);
+    const refusal = folder === null ? "the card names no folder to read it in" : await targetRefusal(threadId, target, folder);
+    if (refusal === null) return;
+    bb.log.warn(`Go refused at its press for ${threadId}: ${refusal}`);
+    throw new Error(`Go did not run: nothing shows any more that it runs on ${target.name} (${target.id}). Ask Claude to check where it runs and to ask again.`);
   }
 
   /** The character no posted text of the user's holds (global CLAUDE.md, response style). */
@@ -704,6 +721,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       // A command the laptop is not ready for would fail in the terminal: the press is refused with the fix, and the card waits.
       const unready = go && decision.command !== null ? await deps.gateUnready(threadId, decision.command) : null;
       if (unready) throw new Error(`Go did not run: ${unready}, then press it again.`);
+      if (go && decision.command !== null && decision.go) await stillOn(threadId, decision.go.target, decision.command);
       const key = `${threadId}:${id}`;
       if (pressing.has(key)) throw new Error("That question is already being answered");
       pressing.add(key);

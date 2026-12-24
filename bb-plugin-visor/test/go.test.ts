@@ -69,6 +69,7 @@ async function hostWith(
   output?: (args: { sinceSeq: number }) => Output,
   archivedAt: () => number | null = () => null,
   terminals: Terminals = {},
+  actRun?: ReturnType<typeof answering>,
 ) {
   const sent: string[] = [];
   /** Each message as bb gets it: its text, how it meets a running turn, and who sees it. */
@@ -96,7 +97,7 @@ async function hostWith(
         close: terminals.close ?? (async () => ({})),
       },
     } as never,
-  });
+  }, holds, unready, actRun);
   await call(harness, "visor_go", { ...GO, command: COMMAND, folder: FOLDER, why: "Delete the key on the prod bucket." }, { threadId: TASK });
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const card = (await taskNow()).decisions[0];
@@ -346,6 +347,22 @@ test("a Go of a 1Password command says to press at the Mac, and a press with the
   await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }), /Go did not run: the 1Password app is not running\. Fix: open 1Password at the Mac, then press it again\.$/);
   assert.deepEqual(created, [], "no terminal opens");
   assert.equal((await taskNow()).decisions[0]?.status, "waiting");
+});
+
+test("a press on Go reads the target again in the card's folder, and runs nothing once the set-up names another system", async (t) => {
+  let system = GO.target.id;
+  const ran: string[] = [];
+  const created: Created[] = [];
+  const { harness, taskNow, card } = await hostWith(t, async (args) => (created.push(args), { id: "term_go00000001" }), false, undefined, undefined, {}, (threadId, command, folder) => answering(system, 0, ran)(threadId, command, folder));
+  const press = () => harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  system = "prod-db";
+  await assert.rejects(press(), new RegExp(`Go did not run: nothing shows any more that it runs on ${GO.target.name}`));
+  assert.deepEqual(created, [], "no terminal opens");
+  assert.equal((await taskNow()).decisions[0]?.status, "waiting");
+  system = GO.target.id;
+  await press();
+  assert.equal(created.length, 1);
+  assert.deepEqual(new Set(ran), new Set([`${FOLDER}: ${GO.target.read}`]));
 });
 
 test("two presses at once run the command once", async (t) => {

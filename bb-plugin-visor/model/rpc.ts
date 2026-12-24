@@ -35,7 +35,8 @@ export const rpcContract = defineRpcContract({
   },
   /** The user's answer to the interview's question, from the Intent tab: their words, or null to take the session's take. */
   intent_answer: {
-    input: z.object({ threadId: z.string(), id: z.string(), words: z.string().trim().min(1).nullable(), showId: decideInput.shape.showId }),
+    /** `at`: when the question the user read was written, so an answer never lands on one Claude rewrote since; absent on an answer the chief passes on. */
+    input: z.object({ threadId: z.string(), id: z.string(), at: z.number().optional(), words: z.string().trim().min(1).nullable(), showId: decideInput.shape.showId }),
     output: taskSchema,
   },
   /** The user's yes to the intent as the pane showed it: the moment it was written, so a newer one is not agreed blind. */
@@ -120,7 +121,7 @@ export const rpcContract = defineRpcContract({
   slack_on: { input: z.object({}), output: z.boolean() },
   pulls_refresh: { input: z.object({ threadId: z.string() }), output: taskSchema },
   /** The user's Merge press. head: the commit the card showed them, null when it knew none; the merge is refused when GitHub's head is another. */
-  pull_merge: { input: z.object({ threadId: z.string(), repo: z.string(), head: z.string().nullable() }), output: taskSchema },
+  pull_merge: { input: z.object({ threadId: z.string(), repo: z.string(), head: z.string().nullable(), base: z.string().nullable() }), output: taskSchema },
   /** The user's press on how a pull request differs from its draft: keep it as GitHub holds it, or write the draft on it, which is refused when GitHub's text is no longer the one seen. */
   pull_update: { input: z.object({ threadId: z.string(), repo: z.string(), keep: z.boolean(), seen: seenTextSchema }), output: taskSchema },
   /**

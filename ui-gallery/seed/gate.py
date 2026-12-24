@@ -5,13 +5,14 @@ gate() gives the five journeys the user walks: their presses are harmless, as th
 stub-gh.mjs answers for the pull request. kinds() adds the other kinds of ask and the calm tasks, to look at and never to
 press: a message would go to Slack, and stub-gh.mjs refuses to open or post.
 """
+import socket
 import time
 
 NOW = int(time.time() * 1000)
 H, M = 3600_000, 60_000
 
 JOURNEYS = {"approve": "heavy-plan", "judge": "built", "answer": "question", "run": "go", "merge": "x-merge-ready"}
-COMMAND = "echo 'Sample run: 18 204 bookings would get a duration. Nothing was written.'"
+COMMAND = "cd '/tmp' || exit 1\necho 'Sample run: 18 204 bookings would get a duration. Nothing was written.'"
 FACTS = {"changes": "It prints one line. Nothing else changes.", "takes": "a second", "wayBack": "there is nothing to take back.",
          "checks": [{"claim": "It reaches no real system", "proof": "The command is an echo."}]}
 
@@ -123,7 +124,7 @@ def gate(seeds):
     steps = [{k: s[k] for k in ("title", "owner", "check")} | {"serves": [1]} for s in go["task"]["steps"]]
     plan = {**approved, "body": {**approved["body"], "intent": go["task"]["intent"], "steps": steps}}
     go["task"] = {**go["task"], "plan": plan, "decisions": [{**asked, "terminal": None, "goEnd": None, "command": COMMAND, "reversible": True, "whyNow": "It is the sample of this gate: press it to see how a command runs.",
-                                               "go": {**FACTS, "target": {**asked["go"]["target"], "name": "this laptop", "id": "a terminal of the second visor", "read": "hostname"}}, "question": "Run the sample backfill? It only prints a line.",
+                                               "go": {**FACTS, "target": {**asked["go"]["target"], "name": "this laptop", "id": socket.gethostname(), "read": "hostname"}}, "question": "Run the sample backfill? It only prints a line.",
                                                "options": [{"label": "Go", "effect": "The command prints one line in a terminal, and writes nothing."},
                                                            {"label": "No", "effect": "Nothing runs, and the step waits."}]}]}
     return worded(samples, approved)

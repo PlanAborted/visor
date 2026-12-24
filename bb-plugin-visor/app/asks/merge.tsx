@@ -90,7 +90,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
       bar={
         <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
           {words.target ? (
-            <TickedPress tick={tick} label={`Merge into ${pull.base ?? "main"}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head })} />
+            <TickedPress tick={tick} label={`Merge into ${pull.base ?? "main"}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head, base: pull.base })} />
           ) : <ReadAgain threadId={threadId} at={pull.readAt} />}
         </SheetBar>
       }
