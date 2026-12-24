@@ -1,5 +1,6 @@
 // What the app knows of the chief: its thread, and each task's row, which
 // the queue of what waits on the user (read/queue.ts) orders.
+import { titleKeysOf } from "../read/tickets";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
@@ -89,4 +90,11 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
     retryDeferrals();
   }, [retry, retryDeferrals]);
   return { rows, failed: failed ?? deferralsFailed, retry: retryAll };
+}
+
+/** The task that waits on this one, by its title: a wait its session tied, or a step of its that waits. Null when none does. */
+export function useBlocks(threadId: string): string | null {
+  const { rows } = useTaskRows();
+  const waiting = (rows ?? []).find(({ thread, task }) => thread.id !== threadId && task && [...task.waits.map((wait) => wait.on), ...task.steps.filter((step) => step.state === "waiting").map((step) => step.waitsOn)].includes(threadId));
+  return waiting ? titleKeysOf(waiting.thread.displayTitle, waiting.task?.keys ?? []).rest : null;
 }

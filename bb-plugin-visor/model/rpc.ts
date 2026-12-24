@@ -72,8 +72,9 @@ export const rpcContract = defineRpcContract({
   land_again: { input: z.object({ threadId: z.string() }), output: taskSchema },
   /** The user sends a stopped landing to its session to fix; the plugin lands it again once the session rests. */
   land_fix: { input: z.object({ threadId: z.string() }), output: taskSchema },
+  /** The drafts, approved whole or but for those of the repos in leave, or sent back. */
   pulls_decide: {
-    input: decideInput,
+    input: decideInput.extend({ leave: z.array(z.string()).optional() }),
     output: taskSchema,
   },
   replies_decide: {

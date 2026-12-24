@@ -1,7 +1,7 @@
 // Finished work on the sheet: the gap in the question, then each requirement beside what was seen, the ones not met
 // first (read/report.ts). Its two presses weigh the same: neither a gap nor a fix is the plugin's to prefer. The same
 // file draws a landing that stopped: let Claude fix it, or try again as it is.
-import { useContext, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
@@ -20,10 +20,10 @@ import { Printed } from "../BuiltPage";
 import { ChiefLines, chiefRecordsOf } from "../ChiefLine";
 import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
-import { RowSelector } from "../panel";
 import { ShowBack } from "../ShowAction";
+import { DiffFold } from "../TaskDiff";
 import { Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { Undone, useQuietLine, Warned } from "./parts";
+import { RowFold, Undone, useQuietLine, useWorkName, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const ACCEPT = "accept";
@@ -36,17 +36,6 @@ function undoOf(task: Task): ReactNode {
   if (risk.reversible) return <Undone>A revert undoes it</Undone>;
   return (
     <Warned />
-  );
-}
-
-/** A fold of the sheet, open while the task list's row selected is one it holds: it mounts again, open, under a key of its own. */
-function Fold({ label, holds = [], children }: { label: string; holds?: readonly string[]; children: ReactNode }) {
-  const selected = useContext(RowSelector)?.selected ?? null;
-  const open = selected !== null && holds.includes(selected);
-  return (
-    <SheetFold key={open ? "selected" : "shut"} defaultOpen={open} label={label}>
-      {children}
-    </SheetFold>
   );
 }
 
@@ -76,26 +65,35 @@ function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures:
   );
 }
 
-function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
+/** Draws a report's pictures from its thread's storage. The words are known before the folder is read: a row never waits for its picture. */
+function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
   const rpc = useRpc<typeof rpcContract>();
-  const { media } = artifact.body;
   const pictured = media.length > 0;
   const read = useRead(() => (pictured ? rpc.call("storage_root", { threadId }) : Promise.resolve({ root: "" })), [rpc, threadId, pictured]);
-  // The words are known before the pictures' folder is read: a row never waits for its picture.
-  const draw = (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media bare threadId={threadId} media={pictures} root={root} />}</Reading>;
+  return (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media bare threadId={threadId} media={pictures} root={root} />}</Reading>;
+}
+
+/** Each requirement beside what was seen of it. */
+export function SeenRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
+  const draw = usePictures(threadId, artifact.body.media);
+  return rows.map((row, index) =>
+    row.kind === "requirement" ? (
+      <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={<RequirementProof row={row} draw={draw} />} />
+    ) : (
+      <ClaimRow key={`note-${index}`} state={row.state} claim={row.text} proof={<p className={sheetInk[1]}>{row.said}</p>} />
+    ),
+  );
+}
+
+function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
+  const draw = usePictures(threadId, artifact.body.media);
   const uncited = uncitedPictures(artifact.body);
   return (
     <>
       {rows.length > 0 ? (
         <SheetPart label="What you asked for" seen="What was seen">
           <Claims>
-            {rows.map((row, index) =>
-              row.kind === "requirement" ? (
-                <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={<RequirementProof row={row} draw={draw} />} />
-              ) : (
-                <ClaimRow key={`note-${index}`} state={row.state} claim={row.text} proof={<p className={sheetInk[1]}>{row.said}</p>} />
-              ),
-            )}
+            <SeenRows threadId={threadId} artifact={artifact} rows={rows} />
           </Claims>
         </SheetPart>
       ) : null}
@@ -204,13 +202,14 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const rows = reportRows(artifact, done);
   const draw = builtSections(threadId, artifact, done);
   const quiet = useQuietLine("Finished work", userPhaseSince(task), version > 1 ? `Version ${version}` : null, undoOf(task));
+  const name = useWorkName(threadId, task);
   const counts = reportCounts(rows);
   const parts = body.structure.at(-1)?.elements ?? [];
   const checked = artifact.ran.length > 0 || body.checks.length > 0 || body.reviewedBy.length > 0;
   return (
     <Sheet
       quiet={quiet}
-      question={reportQuestion(rows)}
+      question={reportQuestion(rows, name)}
       why={counts}
       proof={
         <>
@@ -228,21 +227,21 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
       }
       folds={
         <>
-            <Fold label="The diff">{draw.diff()}</Fold>
-            <Fold label="What changed">
+            <DiffFold threadId={threadId} />
+            <RowFold label="What changed">
               <p>{body.outcome}</p>
               {body.approach.map((text, index) => <p key={index}>{text}</p>)}
               {drawsAny(body) ? draw.diagrams() : null}
-            </Fold>
+            </RowFold>
             <Ran rows={rows} />
-            {body.tryIt.length > 0 ? <Fold label={`How to try it, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</Fold> : null}
+            {body.tryIt.length > 0 ? <RowFold label={`How to try it, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</RowFold> : null}
             {checked ? (
-              <Fold label={checksLabel(artifact)} holds={builtItems(artifact).checks}>
+              <RowFold label={checksLabel(artifact)} holds={builtItems(artifact).checks}>
                 {draw.checks()}
                 {body.reviewedBy.length > 0 ? draw.reviewed() : null}
-              </Fold>
+              </RowFold>
             ) : null}
-            {body.internals.length > 0 ? <Fold label={`${count(body.internals.length, "small choice")}, with the reasons`}>{draw.internals()}</Fold> : null}
+            {body.internals.length > 0 ? <RowFold label={`${count(body.internals.length, "small choice")}, with the reasons`}>{draw.internals()}</RowFold> : null}
         </>
       }
       bar={<ReportBar key={version} threadId={threadId} task={task} artifact={artifact} />}
@@ -270,7 +269,7 @@ function StageRowOf({ row }: { row: StageRow }) {
       proof={
         <div className={cn("flex flex-col", space.gap[1])}>
           <p>{stageSaid(row)}{row.ms === null ? null : ` It took ${lastedFor(row.ms)}.`}</p>
-          {row.command ? <Fold label="The command"><Printed command={row.command} output={lines.join("\n")} /></Fold> : null}
+          {row.command ? <RowFold label="The command"><Printed command={row.command} output={lines.join("\n")} /></RowFold> : null}
         </div>
       }
     />

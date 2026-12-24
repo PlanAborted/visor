@@ -4,7 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type Pull, type RpcInput, type Template } from "../../model/index.js";
 import { messageOf, refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
-import { decidable, draftsLeft, draftsToOpen, isLive, pullsToUpdate } from "../../read/asks.js";
+import { decidable, draftsLeft, draftsToOpen, isLive, leavingOut, pullsToUpdate } from "../../read/asks.js";
 import { differsToSettle } from "../../read/merge.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
@@ -61,12 +61,14 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const problems: string[] = [];
       // Only a repo whose branch holds commits ahead of its base, as the plugin read them with the report, gets a pull request.
       const ahead = task.built?.ahead ?? null;
+      // A repo the user left out needs no draft: one drafted all the same, on their word, comes back to them.
+      const left = (task.pulls?.left ?? []).filter((repo) => !pulls.some((draft) => draft.repo === repo));
       if (ahead) {
         for (const draft of pulls) {
           if (!ahead.includes(draft.repo)) problems.push(`${draft.repo}: its branch holds no commit ahead of its base, so it gets no pull request.`);
         }
         for (const repo of ahead) {
-          if (!pulls.some((draft) => draft.repo === repo)) problems.push(`${repo}: its branch holds commits ahead of its base, so it needs a draft.`);
+          if (!left.includes(repo) && !pulls.some((draft) => draft.repo === repo)) problems.push(`${repo}: its branch holds commits ahead of its base, so it needs a draft.`);
         }
       }
       const templates = new Map<string, Template | null>();
@@ -106,7 +108,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       }));
       const version = await propose(threadId, "pulls", (current, next) => ({
         ...current,
-        pulls: { kind: "pulls", version: next, status: "waiting", body: { pulls: kept }, note: null },
+        pulls: { kind: "pulls", version: next, status: "waiting", body: { pulls: kept }, note: null, left },
       }));
       const bare = kept.filter((draft) => draft.template === null).map((draft) => draft.repo);
       const said = waiting(pulls.length === 1 ? "The pull request draft," : "The pull request drafts,", "Land", version);
@@ -115,9 +117,10 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
   });
 
   const handlers = {
-    pulls_decide: async ({ threadId, version, decision, note }: RpcInput<"pulls_decide">) => {
-      const task = await requireTask(threadId);
-      const pulls = decidable(task, "pulls", version, decision, note);
+    pulls_decide: async ({ threadId, version, decision, note, leave = [] }: RpcInput<"pulls_decide">) => {
+      const whole = await requireTask(threadId);
+      const pulls = decidable(whole, "pulls", version, decision, note);
+      const task = leavingOut(whole, leave);
       if (decision === "send-back") {
         const sentBack = await updateTask(threadId, (latest) => ({ ...latest, pulls: { ...pulls, status: "sent-back", note } }));
         await remember(threadId, task, [
@@ -145,13 +148,14 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const toUpdate = pullsToUpdate(task);
       const updated = toUpdate.map((pull) => pull.repo);
       const onlyUpdates = toOpen.length === 0;
+      if (draftsLeft(task).length === 0) throw new Error("Every draft is left out, so there is nothing to open");
       const found: string[] = [];
       const wrote: string[] = [];
       let written = task;
       let ended: string | null = null;
       // The store approves the drafts on the write that leaves none to open or to write (settleUntaken).
       const record = async (pull: Pull) => {
-        written = await updateTask(threadId, (latest) => ({ ...latest, opened: withPull(latest.opened, pull) }));
+        written = await updateTask(threadId, (latest) => ({ ...leavingOut(latest, leave), opened: withPull(latest.opened, pull) }));
         wrote.push(pull.repo);
       };
       const left = draftsLeft(task);
@@ -219,6 +223,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
         ...missed.map((pull) => `- ${pull.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
+        ...leave.map((repo) => `- ${repo}: I left it out, so its pull request is not opened. Draft it again only when I ask for it.`),
         ...(failed ? [`- Not written yet: ${draftsLeft(written).map((draft) => draft.repo).join(", ")}. ${messageOf(failed.cause)}`] : []),
         next,
       ]);

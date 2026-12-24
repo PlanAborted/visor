@@ -17,10 +17,10 @@ const THREE = [reply("1", "Marie"), reply("2", "Julia"), reply("3", "Ana", { cha
 
 test("a post names whom it answers, its pull request, and everything the press does", () => {
   const words = postWords(post(THREE, [FIX]), [true, true, true], OPENED, []);
-  assert.equal(words.question, "Post 3 replies to Marie, Julia, and Ana?");
-  assert.equal(words.why, "They reviewed shop #127. 2 of 3 comments changed the code.");
+  assert.equal(words.question, "Post 3 replies to Marie, Julia and Ana?");
+  assert.equal(words.why, "They reviewed shop #127. Two remarks are fixed in the code, one asks back.");
   assert.equal(words.target, "shop #127");
-  assert.equal(words.follows, "The press pushes the branch to GitHub, corrects the pull request's description, posts 3 replies in your name, and resolves 2 conversations. 1 conversation stays open for an answer.");
+  assert.equal(words.follows, "The branch is pushed, the description is corrected and 2 conversations close. 1 conversation stays open for an answer.");
   assert.equal(words.press, "Post 3 replies");
   assert.equal(words.refusal, null);
 });
@@ -29,7 +29,7 @@ test("a reply left out is counted nowhere: not in the question, the press, or wh
   const words = postWords(post(THREE), [true, false, false], OPENED, []);
   assert.equal(words.question, "Post 1 reply to Marie?");
   assert.equal(words.press, "Post 1 reply");
-  assert.equal(words.follows, "The press pushes the branch to GitHub, posts the reply in your name, and resolves 1 conversation.");
+  assert.equal(words.follows, "The branch is pushed and 1 conversation closes.");
 });
 
 test("with every reply left out nothing can be posted, unless a correction of the description goes out alone", () => {
@@ -43,7 +43,7 @@ test("with every reply left out nothing can be posted, unless a correction of th
 
 test("a correction already on GitHub is not said to be made again", () => {
   const words = postWords(post([reply("1", "Marie")], [FIX], { described: true }), [true], OPENED, []);
-  assert.doesNotMatch(words.follows, /corrects/);
+  assert.doesNotMatch(words.follows, /corrected/);
   const alone = postWords(post([], [FIX], { described: true }), [], OPENED, []);
   assert.equal(alone.press, "Push the branch");
   assert.equal(alone.why, "The description is corrected already.");
@@ -54,13 +54,13 @@ test("a post with no pull request read yet names its repo, and says when nothing
   const asks = { change: null, asks: true };
   const words = postWords(post([reply("1", "Marie", asks), reply("2", "Ana", asks)]), [true, true], [], []);
   assert.equal(words.target, "shop");
-  assert.match(words.why, /No comment changed the code\.$/);
+  assert.match(words.why, /No remark changed the code, two ask back\.$/);
   assert.match(words.follows, /2 conversations stay open for an answer\.$/);
 });
 
 test("a question names three people at most, each once, and a colleague as the people list does", () => {
   const five = ["Marie", "Marie", "Julia", "Ana", "Sam"].map((name, index) => reply(String(index), name));
-  assert.equal(postWords(post(five), five.map(() => true), OPENED, []).question, "Post 5 replies to Marie, Julia, and 2 others?");
+  assert.equal(postWords(post(five), five.map(() => true), OPENED, []).question, "Post 5 replies to Marie, Julia and 2 others?");
   const listed = [{ name: "Marie T", role: "PO", github: "marie" }] as unknown as Parameters<typeof postWords>[3];
   assert.equal(postWords(post([reply("1", "Marie")]), [true], OPENED, listed).question, "Post 1 reply to Marie T?");
   assert.equal(postWords(post([reply("1", null)]), [true], OPENED, []).question, "Post 1 reply on shop #127?");
@@ -84,7 +84,7 @@ test("a message names whom it reaches: a thread's people, a new DM's colleague, 
 
 test("a message shows the post it answers, and none when the user wrote last", () => {
   const theirs = taskSchema.parse({ slack: [talk("C1:1.0", "channel")] });
-  assert.deepEqual(answeredPost(theirs, message({}, "C1:1.0")), { author: "Marie (PO)", text: "Before Friday?", since: false });
+  assert.deepEqual(answeredPost(theirs, message({}, "C1:1.0")), { author: "Marie", text: "Before Friday?", since: false });
   assert.equal(answeredPost(theirs, { answers: "C1:1.0", seen: "1.0" })?.since, true);
   assert.equal(answeredPost(theirs, { answers: "C1:1.0", seen: "2.0" })?.since, false);
   assert.equal(answeredPost(theirs, message({})), null);

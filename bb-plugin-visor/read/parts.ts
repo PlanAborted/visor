@@ -1,13 +1,16 @@
 // The four stages of a task as its page lists them: each one mark and one short line, and small rows only under the
 // stage in hand while it holds several things (the interview's questions, the steps that run, two pull requests or more).
 // The states are workflowOf's (workflow.ts); the words are the page's own, a few for each state.
-import { count, type Task } from "../model/index.js";
+import { count, type Pull, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { buildSteps, claudeDoes, hasLanded, moveOf, progressOf, stageInHand, type ThreadState } from "./move.js";
+import { buildSteps, claudeDoes, hasLanded, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { recipient } from "./going.js";
 import { questionPosition } from "./sheets.js";
-import { MESSAGE_KEY, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
+import { agoAt, whenSaid } from "./time.js";
+import { landWaitOf } from "./wait.js";
+import { MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
 
 /** How a stage or a small row stands, by the name of its mark (app/ui/Mark.tsx). */
 export type PartMark = "past" | "you" | "stop" | "work" | "wait" | "todo" | "here" | "aside" | "bad";
@@ -47,9 +50,12 @@ const subOf = (row: StepRow, asks: boolean): PartRow => ({
   folded: row.folded?.map((each) => subOf(each, asks)),
 });
 
-function intentSays(task: Task, state: RowState): string | null {
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function intentSays(task: Task, state: RowState, now: number): string | null {
   const { interview } = task;
   if (state === "done") {
+    if (task.kind === "answer" && interview?.agreed) return `You asked it ${whenSaid(interview.agreed.at, now)}`;
     const lines = interview?.understanding?.done.length ?? 0;
     return lines > 0 ? `You agreed ${count(lines, "requirement")}` : interview?.asStated ? "Taken as you said it" : null;
   }
@@ -81,10 +87,10 @@ function buildSays(task: Task, state: RowState): string | null {
   return at ?? (state === "working" ? "Claude plans it" : null);
 }
 
-function builtSays(task: Task, state: RowState): string | null {
+function builtSays(task: Task, state: RowState, now: number, acceptedAt: number | null): string | null {
   const { built } = task;
   if (state === "todo") return "You accept the result";
-  if (state === "done") return built?.by === "chief" ? "The chief accepted it for you" : built?.by === "plugin" ? "Nothing in it was yours to decide" : built ? "You accepted it" : null;
+  if (state === "done") return built?.by === "chief" ? "The chief accepted it for you" : built?.by === "plugin" ? "Nothing in it was yours to decide" : built ? `You accepted it${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}` : null;
   if (built?.status === "waiting" && !heldBy(task)) {
     const unmet = built.body.doneWhen.filter((line) => !line.met).length;
     return unmet > 0 ? `Finished, ${count(unmet, "requirement")} not met` : "Finished";
@@ -96,9 +102,12 @@ function answerSays(state: RowState): string | null {
   return state === "todo" ? "You read it" : state === "you" ? "The answer is ready" : state === "done" ? "You read it" : null;
 }
 
-function landSays(task: Task, state: RowState): string | null {
+function landSays(task: Task, state: RowState, now: number, wait: { since: number | null; people: readonly SlackColleague[] }): string | null {
   if (state === "todo") return task.landing === "main" ? "Straight to main" : task.landing === "pull-request" ? "By pull request, you merge" : null;
-  if (state === "done") return task.opened.length > 0 ? "Merged" : "On main";
+  if (state === "done") {
+    const landed = [...task.phases].reverse().find((each) => each.phase === "landed");
+    return `${task.opened.length > 0 ? "Merged" : "On main"}${landed ? ` ${whenSaid(landed.at, now)}` : ""}`;
+  }
   if (task.land?.state === "stopped") return "Not merged";
   const kinds = new Set(asksOf(task).map((each) => each.entry.kind));
   if (kinds.has("open")) {
@@ -110,39 +119,53 @@ function landSays(task: Task, state: RowState): string | null {
     return `${replies} ${replies === 1 ? "reply" : "replies"} to post`;
   }
   if (kinds.has("merge")) return "Approved, not merged";
-  return null;
+  const waits = state === "other" ? landWaitOf(task, wait.people) : null;
+  if (!waits) return null;
+  if (waits.who === "GitHub") return "GitHub: the checks";
+  return `${upperFirst(waits.who)}${wait.since === null ? ": the review" : `, for ${agoAt(wait.since, now)}`}`;
 }
 
-/** The stages of the task, in order. */
-export function partsOf(task: Task, thread: ThreadState, now: number = Date.now()): Part[] {
+/** A pull request as a small row, where the task opened several: its number, and where it stands in a word or two. */
+function pullPart(pull: Pull): PartRow {
+  const { group } = pullStateOf(pull);
+  const wait = pullWaitOf(pull);
+  const stands = pull.state === "merged" ? "merged" : pull.state === "closed" ? "closed" : wait === "checks" ? "its checks run" : wait === "review" || wait === "again" ? "in review" : group === "needs-you" ? "to fix" : pull.review === "approved" ? "approved" : "open";
+  const mark = pull.state === "merged" ? "past" : pull.state === "closed" ? "aside" : group === "needs-you" ? "here" : "wait";
+  return { key: pullKey(pull), mark, text: `${pullName(pull)}, ${stands}`, opens: "land" };
+}
+
+/** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login. */
+export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = []): Part[] {
   const rows = workflowOf(task, thread, now).filter((row) => row.key !== MESSAGE_KEY);
   const move = moveOf(task, thread);
   const at = stageInHand(task, thread.archived ?? false);
   const stopped = task.land?.state === "stopped" && !thread.archived;
   return rows.map((row) => {
     const own =
-      row.key === "intent" ? intentSays(task, row.state)
+      row.key === "intent" ? intentSays(task, row.state, now)
       : row.key === "build" ? buildSays(task, row.state)
-      : row.key === "built" ? builtSays(task, row.state)
+      : row.key === "built" ? builtSays(task, row.state, now, acceptedAt)
       : row.key === "answer" ? answerSays(row.state)
-      : row.key === "land" ? landSays(task, row.state)
+      : row.key === "land" ? landSays(task, row.state, now, { since: move.since, people })
       : null;
     const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
     // A stage in hand that has no word of its own says the move: who it waits on, what the plugin runs.
     const say = own ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
     const planned = row.key === "build" && task.plan?.status === "waiting";
-    const listed = (row.rows ?? []).filter((each) => LISTED.test(each.key));
+    const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
     const asks = row.state === "you";
     const subs = !inHand || planned || row.key === "built" || row.key === "answer" ? [] : listed.length === pulls.length && pulls.length < 2 ? [] : listed;
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
+    // A drafted message is what the stage waits on, unless the task asks something else first.
+    const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
     return {
       key: row.key,
       name: row.title,
-      mark: stopped && row.key === "land" ? "stop" : MARKS[row.state],
-      say,
+      mark: stopped && row.key === "land" ? "stop" : sends ? "you" : MARKS[row.state],
+      say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       opens: row.opens ?? (row.key as ListTab),
-      subs: [...subs, ...message].map((each) => subOf(each, asks)),
+      subs: [...[...message, ...subs].map((each) => subOf(each, asks || each.key === MESSAGE_KEY)), ...(inHand && row.key === "land" && task.opened.length > 1 ? task.opened.map(pullPart) : [])],
     };
   });
 }

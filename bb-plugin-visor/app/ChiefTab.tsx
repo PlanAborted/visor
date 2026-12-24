@@ -13,10 +13,10 @@ import type { DecisionRecord, Task, Ticket } from "../model";
 import { AnswerTab } from "./AnswerTab";
 import { BuiltTab } from "./BuiltTab";
 import { useAllTasks, useRecords, type RecordsRead } from "./data";
-import { useChief, useTaskRows, type QueueItem } from "./chief";
+import { useBlocks, useChief, useTaskRows, type QueueItem } from "./chief";
 import { lastDecisionOf } from "./fold";
 import { EmptyPane, ReadFailed } from "./frame";
-import { Button, ButtonBar, control, Disclosure, Failed, fill, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
+import { Blocks, Button, ButtonBar, control, Disclosure, Failed, fill, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
 import { PaneOpener, PaneStrip } from "./panel";
 import { BriefFold } from "./Brief";
 import { KeyedTaskLink } from "./KeyedTitle";
@@ -87,10 +87,13 @@ function ActsOn({ threadId, task, kind }: { threadId: string; task: Task; kind: 
 
 /** One act on its sheet, what it acts on one press away, and a link to the task's pane it is taken in, for the rest of the task. */
 function ActView({ threadId, task, kind, sheet, pane, onOpen }: { threadId: string; task: Task; kind: QueueItem["kind"]; sheet: ReactNode; pane: TaskTabId; onOpen: (pane: TaskTabId) => void }) {
+  const blocks = useBlocks(threadId);
   return (
     <div className={cn("flex h-full flex-col overflow-y-auto", space.gap[4], space.px[4], space.py[4])}>
-      {/* The ask leads, as on every pane; what decides it and what the task is about follow, one press away. */}
-      {sheet}
+      {/* The ask leads, as on every pane, its presses in view; what decides it and what the task is about follow, one press away. */}
+      <div className="h-[calc(100%-52px)] shrink-0">
+        <Blocks.Provider value={blocks}>{sheet}</Blocks.Provider>
+      </div>
       <ActsOn threadId={threadId} task={task} kind={kind} />
       <BriefFold task={task} />
       <div>

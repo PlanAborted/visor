@@ -7,6 +7,9 @@ export function colleagueOf(people: readonly SlackColleague[], login: string): S
   return people.find((person) => person.github?.toLowerCase() === wanted) ?? null;
 }
 
+/** A person as a sentence names them: by the people list when their GitHub login is on it, else by that login. */
+export const nameOf = (people: readonly SlackColleague[], login: string): string => colleagueOf(people, login)?.name ?? login;
+
 /** How a reply card names a reviewer: from the people list when their login is on it, else by GitHub. */
 export interface ReviewerLabel {
   name: string;

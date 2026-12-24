@@ -9,6 +9,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
+import { OnSheet } from "./Field";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
 
@@ -19,6 +20,9 @@ const PROOF = "col-start-2 min-w-0 pt-[3px] [overflow-wrap:anywhere] @xl:col-sta
 
 /** Why the ask on the page is the first of those that wait, said at the end of its quiet line; null where it is not. */
 export const FirstBecause = createContext<string | null>(null);
+
+/** The task that waits on the ask on the page; null when none does. */
+export const Blocks = createContext<string | null>(null);
 
 export interface SheetSlots {
   /** The kind, how long it has waited, whether it can be undone: short parts on one line. */
@@ -39,12 +43,14 @@ export interface SheetSlots {
 
 export function Sheet({ quiet, question, why = null, choice = null, unchecked = null, proof = null, folds = null, calm = false, bar }: SheetSlots) {
   const first = useContext(FirstBecause);
+  const blocks = useContext(Blocks);
   return (
     <section
       data-sheet={calm ? "calm" : "asks"}
       aria-label={question}
       className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, calm ? edge.plain : edge.asks)}
     >
+      <OnSheet.Provider value={true}>
       <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
@@ -60,6 +66,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
           </div>
           <h3 className={cn("max-w-[620px] text-balance [overflow-wrap:anywhere]", sheetType.question, sheetInk[1])}>{question}</h3>
           {why ? <div className={cn("mt-2 max-w-[600px] text-pretty max-md:mt-1.5", sheetType.why, sheetInk[2])}>{why}</div> : null}
+          {blocks && !calm ? <p className={cn("mt-2", sheetType.small, sheetInk[2])}>Blocks <b className={cn("font-semibold", sheetInk[1])}>{blocks}</b></p> : null}
         </header>
         {choice}
         {unchecked}
@@ -67,20 +74,21 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
         {folds ? <div className={cn("flex flex-col pt-2.5", line.top)}>{folds}</div> : null}
       </div>
       {bar}
+      </OnSheet.Provider>
     </section>
   );
 }
 
 /**
  * One part of a sheet under its own heading. `seen` heads the second column ("What was seen"), and the heading then
- * stands over the claims; `side` is one quiet line under the heading.
+ * stands over the claims; `side` is one quiet line under the heading. `table`: the two only name the columns, both quiet.
  */
-export function SheetPart({ label, seen = null, side = null, children }: { label: string; seen?: string | null; side?: ReactNode; children: ReactNode }) {
+export function SheetPart({ label, seen = null, side = null, table = false, children }: { label: string; seen?: string | null; side?: ReactNode; table?: boolean; children: ReactNode }) {
   return (
     <section className="flex flex-col">
       {seen ? (
-        <div className={cn(COLUMNS, "items-end pb-1.5 max-md:block")}>
-          <h4 className={cn("col-start-2", sheetType.part, sheetInk[1])}>{label}</h4>
+        <div className={cn(COLUMNS, "items-end pb-1.5", table ? "max-md:hidden" : "max-md:block")}>
+          <h4 className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : cn(sheetType.part, sheetInk[1]))}>{label}</h4>
           <p className={cn("hidden pl-5 @xl:block", sheetType.small, sheetInk[2])}>{seen}</p>
         </div>
       ) : (
@@ -239,11 +247,26 @@ function RadioDot({ chosen }: { chosen: boolean }) {
   return <span className={cn("mt-0.5 block size-4 rounded-full border-current max-md:mt-px max-md:size-5", chosen ? cn("border-[5px] max-md:border-[6px]", sheetInk[1]) : cn("border-[1.5px]", sheetInk[2]))} />;
 }
 
+/** One of several views of the same thing, by its name: the mockups of an answer. */
+export function WayPress({ chosen, children, onClick }: { chosen: boolean; children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={chosen}
+      onClick={onClick}
+      className={cn("min-h-7 cursor-pointer border px-2.5 py-1 text-left hover:text-foreground max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", corner.row, control.focus, sheetType.aside, chosen ? cn("border-current", sheetInk[1]) : cn(frame.edge, sheetInk[2]))}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** The quiet press under the options that opens the user's own words. */
-export function OwnWordsPress({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+export function OwnWordsPress({ children, icon = "Edit", ...props }: { children: ReactNode; icon?: "Edit" | "Check"; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" className={cn("mt-2.5 inline-flex min-h-7 cursor-pointer items-center gap-2 self-start hover:text-foreground max-md:mt-1 max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", control.focus, sheetType.aside, sheetInk[2])} {...props}>
-      <Icon name="Edit" aria-hidden="true" className="size-3.5" />
+      <Icon name={icon} aria-hidden="true" className="size-3.5" />
       {children}
     </button>
   );
@@ -287,7 +310,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
         <span className={cn(sheetType.body, sheetInk[2])}>
           {label} <span className={cn("font-semibold", sheetInk[1])}>{name}</span>
         </span>
-        {detail ? <span className={cn(sheetType.small, sheetInk[2])}>{detail}</span> : null}
+        {detail ? <span className={cn(sheetType.small, sheetInk[1])}>{detail}</span> : null}
       </span>
     </button>
   );

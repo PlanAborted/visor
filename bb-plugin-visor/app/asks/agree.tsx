@@ -1,73 +1,50 @@
-// An answer task's answer on the sheet: the user's own question, the answer right under it, then what nobody could find
-// out and what the answer rests on. Each press says what follows it: Build it makes this task a change task, Close the
-// task ends it, and a reply sends the answer back to Claude.
-import type { ReactNode } from "react";
+// An answer task's answer on the sheet: the answer in one line over the user's own question, then what was found beside
+// where it was seen, what nobody could find out first. Its two presses weigh the same: End the task, or build the change
+// the answer leads to, which makes this task a change task. A reply sends the answer back to Claude.
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
-import type { AnswerArtifact, Task } from "../../model";
+import { count, type AnswerArtifact, type Task } from "../../model";
 import { doneLines } from "../../read/interview";
 import { askedOf } from "../../read/sheets";
 import { Document, Shown } from "../AnswerParts";
 import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { OwnWords, useQuietLine, WordForWord } from "./parts";
+import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { OwnWords, useQuietLine, useWordsField, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
 const lineOf = (done: readonly string[], line: number) => done[line - 1] ?? `Line ${line}`;
 
-/** What the answer lacks, right under it: the user's lines it does not meet, then what nobody could find out. Null when it lacks nothing. */
-function missingPart(body: AnswerArtifact["body"], done: readonly string[]): ReactNode {
-  const unmet = body.doneWhen.filter((each) => !each.met);
-  if (unmet.length + body.unknowns.length === 0) return null;
+/** The mockups and pictures of the answer: with several mockups, each caption is the press that shows its own. */
+function LookPart({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
+  if (artifact.body.mockups.length + artifact.body.media.length === 0) return null;
   return (
-      <SheetPart label="What is missing">
-        <Claims>
-          {unmet.map((each) => <ClaimRow key={each.line} state="unmet" claim={lineOf(done, each.line)} proof={each.proof} />)}
-          {body.unknowns.map((each, index) => <ClaimRow key={`unknown-${index}`} state="unchecked" claim={each} proof="Claude could not find it out." />)}
-        </Claims>
-      </SheetPart>
+    <SheetPart label="How it would look">
+      <Shown threadId={threadId} artifact={artifact} />
+    </SheetPart>
   );
 }
 
-function AnswerProof({ threadId, task, artifact, done }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[] }) {
+/** What was found, each beside where it was seen: the user's lines it does not meet first, then what nobody could find out. */
+function FoundPart({ threadId, task, artifact, done }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[] }) {
   const roots = usePathRoots(threadId);
-  const { body, version } = artifact;
-  const met = body.doneWhen.filter((each) => each.met);
+  const { body } = artifact;
+  const unmet = body.doneWhen.filter((each) => !each.met);
+  if (unmet.length + body.unknowns.length + body.findings.length === 0) return null;
   return (
-    <>
-      {body.findings.length > 0 ? (
-        <SheetPart label="What it rests on">
-          <Claims>
-            {body.findings.map((finding, index) => (
-              <ClaimRow key={index} claim={finding.text} proof={<Source source={finding.source} tickets={task.tickets} roots={roots} dense />} />
-            ))}
-          </Claims>
-        </SheetPart>
-      ) : null}
-      {body.mockups.length + body.media.length > 0 ? (
-        <SheetPart label="How it looks">
-          <Shown threadId={threadId} artifact={artifact} />
-        </SheetPart>
-      ) : null}
-      {met.length > 0 ? (
-        <SheetPart label="It is done when">
-          <Claims>
-            {met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}
-          </Claims>
-        </SheetPart>
-      ) : null}
-      {body.document ? (
-        <SheetPart label="In full">
-          {/* A new version may rewrite the same file: keyed by it, the document reads again. */}
-          <Document key={version} threadId={threadId} />
-        </SheetPart>
-      ) : null}
-    </>
+    <SheetPart table label="What was found" seen="Where it was seen">
+      <Claims>
+        {unmet.map((each) => <ClaimRow key={each.line} state="unmet" claim={lineOf(done, each.line)} proof={each.proof} />)}
+        {body.unknowns.map((each, index) => <ClaimRow key={`unknown-${index}`} state="unchecked" claim={each} proof="Not known. Claude could not find it out." />)}
+        {body.findings.map((finding, index) => (
+          <ClaimRow key={`found-${index}`} claim={finding.text} proof={<Source source={finding.source} tickets={task.tickets} roots={roots} dense plain />} />
+        ))}
+      </Claims>
+    </SheetPart>
   );
 }
 
@@ -75,18 +52,19 @@ const BUILD = "build";
 const CLOSE = "close";
 const REPLY = "reply";
 
-const BUILDS = "Build it: Claude plans that change in this task.";
-const CLOSES = "Close the task: it closes, unless files it changed are left. The answer stays here to read.";
-const REPLIES = "Your reply goes to Claude, which answers again here.";
+const STAYS = "The answer stays readable under Done";
+/** The most letters of a change that its press carries: a longer one is written over the two presses. */
+const PRESS_MAX = 28;
 
 function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: AnswerArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
   // An unsent reply stays on this device, by the version it replies to.
   const [note, setNote, forgetNote] = useDraft(`work.reply.${threadId}.${artifact.version}`);
+  const typed = note.trim();
+  const field = useWordsField(typed !== "");
   const { body, version } = artifact;
   const { question, whole } = askedOf(task);
-  const typed = note.trim();
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("answer_decide", { threadId, version, decision, note: words, ...(showId ? { showId } : {}) });
   const taken = press.pending || [BUILD, CLOSE, REPLY].some((key) => press.doneOn(key));
@@ -96,23 +74,83 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const reply = () => {
     if (typed !== "" && !taken) press.run(() => decide("send-back", typed).then(forgetNote), { key: REPLY, keep: true });
   };
-  const quiet = useQuietLine("The answer to your question", userPhaseSince(task));
+  const quiet = useQuietLine("Answer to your question", userPhaseSince(task), "Nothing was changed");
   const done = doneLines(task);
-  const closePress = (
-    <Button key={CLOSE} kind={body.change ? "secondary" : "primary"} pending={working(CLOSE)} disabled={taken} onClick={close}>
-      Close the task
-    </Button>
-  );
+  const met = body.doneWhen.filter((each) => each.met);
+  const { change } = body;
+  const short = change !== null && change.length <= PRESS_MAX;
+  const said = (key: string, label: string) => (working(key) ? "Working…" : label);
+  // A reply only ever goes back to Claude: while one is typed, no press can end the task without it.
+  const bar =
+    typed !== "" ? (
+      <SheetBar lines={["Your words go to Claude, which answers again here."]} error={press.error}>
+        <Button key={REPLY} kind="primary" pending={working(REPLY)} disabled={taken} onClick={reply}>
+          Send it to Claude
+        </Button>
+      </SheetBar>
+    ) : change === null ? (
+      <SheetBar lines={[`${STAYS}.`]} error={press.error}>
+        <Button key={CLOSE} kind="primary" pending={working(CLOSE)} disabled={taken} onClick={close}>
+          End the task
+        </Button>
+      </SheetBar>
+    ) : (
+      <SheetBar both error={press.error}>
+        <Button key={CLOSE} disabled={taken} onClick={close}>
+          <PressOver label={said(CLOSE, "End the task")} follows={STAYS} />
+        </Button>
+        <Button key={BUILD} disabled={taken} onClick={build}>
+          <PressOver label={said(BUILD, short ? change.replace(/\.$/, "") : "Build it")} follows="Claude plans it. You read the plan first" />
+        </Button>
+      </SheetBar>
+    );
   return (
     <Sheet
       quiet={quiet}
-      question={question}
-      why={<span className={sheetInk[1]}>{body.answer}</span>}
-      unchecked={missingPart(body, done)}
-      proof={<AnswerProof threadId={threadId} task={task} artifact={artifact} done={done} />}
+      question={body.answer}
+      why={`You asked: ${question}`}
+      proof={
+        <>
+          <FoundPart threadId={threadId} task={task} artifact={artifact} done={done} />
+          <LookPart threadId={threadId} artifact={artifact} />
+          {change !== null && !short ? (
+            <SheetPart label="The change it leads to">
+              <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{change}</p>
+            </SheetPart>
+          ) : null}
+          <div className={cn("flex flex-col", space.gap[3])}>
+            {field.open ? (
+              <OwnWords
+                field={field}
+                value={note}
+                onChange={setNote}
+                onSend={reply}
+                placeholder="What to change, or what to answer next"
+                label="Ask something else about it"
+                disabled={taken}
+                beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setNote("")} sendBack={(words, showId) => decide("send-back", words, showId)} disabled={taken} />}
+              />
+            ) : null}
+            {typed ? null : <OwnWordsPress disabled={taken} onClick={field.toggle}>{field.open ? "Never mind" : "Ask something else about it"}</OwnWordsPress>}
+          </div>
+        </>
+      }
       folds={
         <>
-          <SheetFold label="What Claude read">
+          {body.document ? (
+            <SheetFold label="The whole report">
+              {/* A new version may rewrite the same file: keyed by it, the document reads again. */}
+              <Document key={version} threadId={threadId} />
+            </SheetFold>
+          ) : null}
+          {met.length > 0 ? (
+            <SheetFold label={`What you asked for: ${count(met.length, "requirement")} met`}>
+              <Claims>
+                {met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}
+              </Claims>
+            </SheetFold>
+          ) : null}
+          <SheetFold label={`What Claude read: ${count(body.read.length, "source")}`}>
             <Claims>
               {body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}
             </Claims>
@@ -120,47 +158,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           {whole ? <WordForWord label="Your ask, word for word">{whole}</WordForWord> : null}
         </>
       }
-      choice={
-        <div className={cn("flex flex-col", space.gap[3])}>
-          {body.change ? (
-            <SheetPart label="The change it leads to">
-              <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{body.change}</p>
-            </SheetPart>
-          ) : null}
-          <SheetFold defaultOpen={typed !== ""} label="Ask something else about it">
-            <OwnWords
-              value={note}
-              onChange={setNote}
-              onSend={reply}
-              placeholder="What to change, or what to answer next"
-              label="Your reply"
-              disabled={taken}
-              beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setNote("")} sendBack={(words, showId) => decide("send-back", words, showId)} disabled={taken} />}
-            />
-          </SheetFold>
-        </div>
-      }
-      bar={
-        <SheetBar
-          lines={[body.change ? <span key={BUILD}>{BUILDS}<br />{CLOSES}</span> : CLOSES, REPLIES]}
-          shown={typed === "" ? 0 : 1}
-          error={press.error}
-          quiet={typed === "" && body.change ? closePress : null}
-        >
-          {/* A reply only ever goes back to Claude: while one is typed, no press can end the task without it. */}
-          {typed !== "" ? (
-            <Button key={REPLY} kind="primary" pending={working(REPLY)} disabled={taken} onClick={reply}>
-              Send the reply
-            </Button>
-          ) : body.change ? (
-            <Button key={BUILD} kind="primary" pending={working(BUILD)} disabled={taken} onClick={build}>
-              Build it
-            </Button>
-          ) : (
-            closePress
-          )}
-        </SheetBar>
-      }
+      bar={bar}
     />
   );
 }

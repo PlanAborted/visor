@@ -1,44 +1,56 @@
-// A text that goes out in the user's name, on a sheet: what it answers over it, and beside it, or under it where the
+// A text that goes out in the user's name, on a sheet: whom it answers over it, and beside it, or under it where the
 // sheet is narrow, what shows it is right.
 import { type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { line, sheetInk, sheetType } from "./tokens";
+import { Mark } from "./Mark";
+import { sheetInk, sheetType } from "./tokens";
 
-/** A list of letters, each under a hairline. */
+/** A list of letters, a hairline between two. */
 export function Letters({ children }: { children: ReactNode }) {
-  return <ul className={cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
+  return <ul className="flex flex-col divide-y divide-border">{children}</ul>;
 }
 
 /** One letter. */
-export function Letter({ head = null, answers = null, side = null, shows = null, action = null, out = false, children }: {
-  /** Who it answers, and where. */
+export function Letter({ head = null, title = null, answers = null, side = null, shows = null, gap = null, action = null, out = false, large = false, children }: {
+  /** Who it answers, and where, or the repo it opens in. */
   head?: ReactNode;
+  title?: string | null;
   /** The words it answers, or takes the place of. */
   answers?: ReactNode;
   /** What stands beside it, in a few words, then in full. */
   side?: ReactNode;
   shows?: ReactNode;
+  /** What nothing shows. */
+  gap?: ReactNode;
   /** The press that leaves it out, or puts it back. */
   action?: ReactNode;
   /** It is left out: it does not go. */
   out?: boolean;
+  /** The one text of its sheet, read as its reader will. */
+  large?: boolean;
   /** The text itself. */
   children: ReactNode;
 }) {
-  const beside = side !== null || shows !== null || action !== null;
+  const beside = [side, shows, gap, action].some((each) => each !== null);
   return (
-    <li className={cn("grid items-start gap-x-6 gap-y-2 py-3.5", beside && "@md:grid-cols-[minmax(0,1fr)_minmax(0,34%)]")}>
-      <div className="flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]">
-        {head ? <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", sheetType.aside, sheetInk[2])}>{head}</div> : null}
-        {answers ? <div className={cn("whitespace-pre-wrap", sheetType.body, sheetInk[2])}>{answers}</div> : null}
-        <div className={cn(sheetType.body, out ? cn("line-through", sheetInk[2]) : sheetInk[1])}>{children}</div>
+    <li className={cn("grid items-start gap-x-3 gap-y-[3px] py-3.5 first:pt-0", beside && "@xl:grid-cols-[minmax(0,1fr)_min(288px,46%)]")}>
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.body, out ? cn("line-through opacity-45", sheetInk[2]) : sheetInk[1])}>
+        {head ? <p className={cn("mb-1", sheetType.small, sheetInk[2])}>{head}</p> : null}
+        {title ? <h4 className="mb-1 font-semibold">{title}</h4> : null}
+        {answers ? <div className={cn("mb-1.5 whitespace-pre-wrap", sheetInk[2])}>{answers}</div> : null}
+        <div className={cn(large && "text-[16px] leading-[24px]")}>{children}</div>
       </div>
       {beside ? (
-        <div className={cn("flex min-w-0 flex-col items-start gap-1 [overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>
+        <div className={cn("flex min-w-0 flex-col items-start gap-0.5 [overflow-wrap:anywhere] @xl:pl-5", sheetType.small, sheetInk[2])}>
           {side ? <span className={cn("font-semibold", sheetInk[1])}>{side}</span> : null}
           {shows ? <span>{shows}</span> : null}
-          {out ? <span>Left out: it is not posted.</span> : null}
-          {action}
+          {gap ? (
+            <span className={cn("mt-1.5 grid grid-cols-[14px_minmax(0,1fr)] gap-[7px]", sheetInk[1])}>
+              <Mark name="gap" small className="mt-px" />
+              <span>{gap}</span>
+            </span>
+          ) : null}
+          {action ? <span className="mt-1.5">{action}</span> : null}
         </div>
       ) : null}
     </li>

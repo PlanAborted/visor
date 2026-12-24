@@ -1,5 +1,5 @@
 // Show in bb's composer, in every thread the chief's included: a button in the composer's action row and a command
-// with its own shortcut. Only bb Desktop on the Mac records the screen, so neither shows on the phone or in a browser.
+// with its own shortcut. Only the Mac that runs bb records its screen, so neither shows on the phone or in a browser elsewhere.
 import { useEffect } from "react";
 import {
   experimental_showErrorToast,
@@ -21,9 +21,13 @@ import { Button, fill, Labels, radius, TellPress } from "./ui";
 /** What a press needs from bb, kept by ShowContext, which is always mounted: a command runs outside any component. */
 let live: { rpc: PluginRpcClient<typeof rpcContract>; navigate: ReturnType<typeof useBbNavigate>; shown: string | null; onMac: boolean } | null = null;
 
-/** Whether this client is bb Desktop on its own Mac, whose screen show-tell records. */
+/** The names a page has only in a browser on the machine that serves it. */
+const THIS_MACHINE = ["127.0.0.1", "localhost"];
+
+/** Whether this client is on the Mac whose screen show-tell records: bb Desktop there, or a browser that opened bb by the machine's own address. */
 function useOnMac(): boolean {
-  return experimental_useServers()?.servers.some((server) => server.active && server.kind === "local") ?? false;
+  const local = experimental_useServers()?.servers.some((server) => server.active && server.kind === "local") ?? false;
+  return local || THIS_MACHINE.includes(window.location.hostname);
 }
 
 /** Keeps what a press needs from bb as it changes: the rpc, navigation, the thread bb shows, and whether this is the Mac. */

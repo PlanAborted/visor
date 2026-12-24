@@ -1,5 +1,6 @@
 // What the app reads and sends: each thread's task, kept current by the
 // server's signal; the thread's own state; the decision record; and the user's word to a thread.
+import { partsOf, type Part } from "../read/parts";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
@@ -7,7 +8,7 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, type DecisionRecord, type Deferral, type Now, type Ranked, type Task, type TaskSlotWait } from "../model";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, itemKey, type DecisionRecord, type Deferral, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { clockStep } from "../read/time";
 import { createRanksCache, createSlotWaitsCache, createTaskCache, type RanksCache, type SlotWaitsCache, type SlotWaitsState, type TaskCache } from "./cache";
@@ -167,6 +168,32 @@ export function useConfig(threadId: string): Config | null {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(() => rpc.call("config", { threadId }), [rpc, threadId]);
   return read.at === "ready" ? read.data : null;
+}
+
+const NOBODY: readonly SlackColleague[] = [];
+/** The user's people list, which names a GitHub login: none until it is read, so a login stands for its person meanwhile. */
+export function usePeople(): { people: readonly SlackColleague[]; failed: string | null } {
+  const rpc = useRpc<typeof rpcContract>();
+  const read = useRead(() => rpc.call("people_list", {}), [rpc]);
+  return { people: read.at === "ready" ? read.data : NOBODY, failed: read.at === "failed" ? read.why : null };
+}
+
+/** When the task's report was accepted, from the decision record; null while it is not, or the records are unread. */
+export function useAcceptedAt(threadId: string, task: Task | null | undefined): number | null {
+  const { records } = useRecords();
+  const built = task?.built;
+  if (built?.status !== "approved") return null;
+  const taken = (records ?? []).filter((record) => record.threadId === threadId && record.kind === "built" && record.item === itemKey("built", built.version));
+  return taken.length === 0 ? null : Math.max(...taken.map((record) => record.at));
+}
+
+/** The stages of a task as its page lists them, each with its one line, read again each minute; none while the task is unread. */
+export function useParts(threadId: string, task: Task | null | undefined): Part[] {
+  const thread = useThreadState(threadId);
+  const { people } = usePeople();
+  const now = useMinute();
+  const acceptedAt = useAcceptedAt(threadId, task);
+  return task ? partsOf(task, thread, now, acceptedAt, people) : [];
 }
 
 /** The machine a thread runs on, null until bb answers: a path its session cites is a path there. */

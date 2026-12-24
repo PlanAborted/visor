@@ -83,6 +83,8 @@ export const MAX_LEFT = 3;
 export const builtSchema = z.object({
   /** What is true now that was not before. */
   outcome: line,
+  /** What the work is, as the words that complete "Accept ...?" and "Merge ... into main?", such as "the double booking fix"; null on a report that gives none. */
+  names: line.nullable().default(null),
   /** What changed, in the session's words: no pane draws it, as the diagrams and the diff say it. A stored report may hold it. */
   changes: z
     .array(z.object({ text: line, repo: repoName.nullable().default(null) }))

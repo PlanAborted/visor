@@ -4,18 +4,22 @@ import type { ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import type { Differs, Pull, Task } from "../../model";
+import { count, type Differs, type Pull, type Task } from "../../model";
 import { approvedDraft, mergeable } from "../../read/asks";
 import { textDiffers } from "../../read/merge";
 import { pullName, THREAD_TURN_TEXT, threadTurnOf } from "../../read/move";
-import { differsWords, mergeClaims, mergeWords } from "../../read/pullsheets";
-import { useConfig, useMinute } from "../data";
+import { provenLines } from "../../read/interview";
+import { nameOf, reviewerLabel } from "../../read/people";
+import { differsWords, mergeClaims, mergeWhy, mergeWords, remarksOf } from "../../read/pullsheets";
+import { reportRows } from "../../read/report";
+import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
 import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
-import { TaskDiff } from "../TaskDiff";
+import { DiffFold } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
-import { OthersSee, Undone, useQuietLine } from "./parts";
+import { SeenRows } from "./built";
+import { OthersSee, Undone, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
 
@@ -30,17 +34,21 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const rpc = useRpc<typeof rpcContract>();
   const config = useConfig(threadId);
   const press = useAct();
-  const words = mergeWords(task, pull, config?.mergedStatus ?? "");
+  const { people } = usePeople();
+  const name = useWorkName(threadId, task);
+  const words = mergeWords(task, pull, config?.mergedStatus ?? "", name);
+  const remarks = remarksOf(task, pull);
+  const report = task.built;
   const tick = useTick(words.target);
   return (
     <Sheet
       quiet={useQuietLine("Pull request to merge", userPhaseSince(task), <Undone>A revert undoes it</Undone>)}
       question={words.question}
-      why={task.intent}
+      why={mergeWhy(task, pull, people)}
       proof={
         <SheetPart label="Before it merges">
           <Claims>
-            {mergeClaims(pull).map((each) => (
+            {mergeClaims(pull, remarks, people).map((each) => (
               <ClaimRow key={each.claim} state={each.state} claim={each.claim} proof={each.proof} />
             ))}
             {pull.comments.map((thread) => (
@@ -48,22 +56,30 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
                 key={thread.thread}
                 state="unchecked"
                 claim={<>A conversation is open: <ExternalLink url={thread.url} dense>{thread.where}</ExternalLink></>}
-                proof={`By ${thread.author}, ${THREAD_TURN_TEXT[threadTurnOf(thread, pull.repo, task.replies)]}`}
+                proof={`By ${nameOf(people, thread.author)}, ${THREAD_TURN_TEXT[threadTurnOf(thread, pull.repo, task.replies)]}`}
               />
             ))}
+            {report ? <SeenRows threadId={threadId} artifact={report} rows={reportRows(report, provenLines(task)).filter((row) => row.kind === "requirement")} /> : null}
           </Claims>
         </SheetPart>
       }
       folds={
         <>
-          <SheetFold label="The diff"><TaskDiff threadId={threadId} /></SheetFold>
+          <DiffFold threadId={threadId} />
+          {remarks.length > 0 ? (
+            <SheetFold label={`The review: ${count(remarks.length, "remark")}`}>
+              <Claims>
+                {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
+              </Claims>
+            </SheetFold>
+          ) : null}
           <SheetFoldLink url={pull.url}>Read {pullName(pull)} on GitHub</SheetFoldLink>
         </>
       }
       bar={
         <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
           {words.target ? (
-            <TickedPress tick={tick} label={`Merge ${pullName(pull)}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head })} />
+            <TickedPress tick={tick} label={`Merge into ${pull.base ?? "main"}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head })} />
           ) : null}
         </SheetBar>
       }

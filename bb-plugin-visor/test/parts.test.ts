@@ -48,3 +48,25 @@ test("a question lists the steps under its stage, the one in hand as a plain dot
   assert.ok(build.subs.some((row) => row.mark === "here"));
   assert.ok(build.subs.every((row) => row.mark !== "you"));
 });
+
+test("a stage that waits on a drafted message says whom it is for, and lists the message first", () => {
+  const { task, thread } = seeded("message");
+  const stage = partsOf(task, thread, NOW).find((part) => part.subs.some((row) => row.opens === "message"))!;
+  assert.equal(stage.mark, "you");
+  assert.match(stage.say ?? "", /^A message for /);
+  assert.equal(stage.subs[0]!.opens, "message");
+});
+
+test("an accepted report says when, once the decision record gives it", () => {
+  const { task, thread } = seeded("x-merge-ready");
+  const said = (acceptedAt: number | null) => partsOf({ ...task, built: { ...seeded("built").task.built!, status: "approved", by: "user" } }, thread, NOW, acceptedAt).find((part) => part.key === "built")!.say;
+  assert.equal(said(null), "You accepted it");
+  assert.match(said(NOW) ?? "", /^You accepted it at \d\d:\d\d$/);
+});
+
+test("several pull requests are each a small row under the landing, by where they stand", () => {
+  const { task, thread } = seeded("waiting-review");
+  const [shown] = task.opened;
+  const land = partsOf({ ...task, opened: [{ ...shown!, repo: "kit", number: 40, state: "merged", url: "https://github.com/demo/kit/pull/40" }, shown!] }, thread, NOW).find((part) => part.key === "land")!;
+  assert.deepEqual(land.subs.map((row) => row.text), ["kit #40, merged", "shop #131, in review"]);
+});

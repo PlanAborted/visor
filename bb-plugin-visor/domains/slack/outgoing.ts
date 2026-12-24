@@ -162,7 +162,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
         ...current,
         // The user's words that ask for a message again end the drop, so a version they send back can be written again.
         slack: note?.dropped ? markDropped(current.slack, note, null) : current.slack,
-        outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null, answers: note?.thread ?? null, seen, adds },
+        outgoing: { kind: "outgoing", version: next, status: "waiting", body: message, note: null, answers: note?.thread ?? null, seen, adds, shown: draft.shown, unshown: draft.unshown },
         messageTexts: [...current.messageTexts, message.text],
       }));
       const written = (await deps.readTask(threadId))?.outgoing;

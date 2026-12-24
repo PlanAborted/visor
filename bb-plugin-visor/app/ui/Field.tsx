@@ -1,8 +1,12 @@
 // The one field shape: a line of text, or a note as tall as what is typed in it.
-import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { control, ink, line, radius, surface, type } from "./tokens";
+import { control, corner, frame, ink, line, radius, sheetInk, sheetType, surface, type } from "./tokens";
+
+/** Whether a field stands on a sheet, where it takes the sheet's own look. */
+export const OnSheet = createContext(false);
+const SHEET_FIELD = cn("min-h-16 w-full border bg-background px-3 py-2.5 pointer-coarse:text-base placeholder:text-current placeholder:opacity-60 focus:border-current outline-none", corner.row, frame.edge, sheetType.body, sheetInk[1]);
 
 const FIELD = cn(line.all, radius.box, surface.pane, type.field, ink[1], control.focus, "w-full px-2 placeholder:text-subtle-foreground");
 
@@ -18,6 +22,7 @@ export function Field({ className, ...props }: ComponentProps<typeof Input>) {
  */
 export function NoteField({ className, value, whole = false, ...props }: ComponentProps<"textarea"> & { value: string; whole?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const onSheet = useContext(OnSheet);
   const fit = (field: HTMLTextAreaElement) => {
     field.style.height = "auto";
     // The border's two pixels over the text's height; the class's max-height caps it, and past it the text scrolls.
@@ -45,7 +50,7 @@ export function NoteField({ className, value, whole = false, ...props }: Compone
       rows={2}
       value={value}
       {...props}
-      className={cn(FIELD, control.minHeight, whole ? "overflow-hidden" : "max-h-[280px] overflow-y-auto", "resize-none py-1", className)}
+      className={cn(onSheet ? SHEET_FIELD : cn(FIELD, control.minHeight, "py-1"), whole ? "overflow-hidden" : "max-h-[280px] overflow-y-auto", "resize-none", className)}
     />
   );
 }

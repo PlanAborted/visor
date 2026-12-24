@@ -57,13 +57,13 @@ def set_task(name):
     bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
     if seed.get("priority"):
         bb("visor", "priority", ids[name], seed["priority"])
-    # A file is text (a draft) or a picture of one colour, at its path inside the thread's folder.
+    # A file is text (a draft), a picture of one colour, or a copy of a picture of this folder, at its path inside the thread's folder.
     for file, content in seed.get("files", {}).items():
         path = os.path.join(STORAGE, ids[name], file)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         picture = isinstance(content, dict)
         with open(path, "wb" if picture else "w") as out:
-            out.write(png(*content["png"]) if picture else content)
+            out.write(content if not picture else png(*content["png"]) if "png" in content else open(os.path.join(HERE, content["copy"]), "rb").read())
     if seed.get("archive") and ids[name] not in archived:
         bb("thread", "archive", ids[name])
 
@@ -107,7 +107,9 @@ def panes(name):
     return shown, len(task["steps"]), len(task["built"]["body"]["media"]) if task["built"] else 0
 
 
-bb("visor", "record-import", json.dumps(records(int(time.time() * 1000))))
+# A sample's own records name its task, so its page can say when the user answered.
+own = [{**record, "threadId": ids[n], "task": s["title"], "keys": s["task"].get("keys", [])} for n, s in SEEDS.items() for record in s.get("records", [])]
+bb("visor", "record-import", json.dumps(own or records(int(time.time() * 1000))))
 refuse_other_providers()
 shown = dict(zip(SEEDS, each(panes, SEEDS)))
 json.dump({"projects": projects, "seeds": {n: s["project"] for n, s in SEEDS.items()}, "threads": ids, "chief": chief,
