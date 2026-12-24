@@ -4,7 +4,8 @@
 // The checks guard against honest layout mistakes:
 // - overflow: an element spills 2 px or more out of its parent's box, or past the viewport;
 // - moved: a first press of a two-press control moves it, or any other control, by more than 1 px;
-// - faint: a text on a sheet (data-sheet) reads under 4.5:1 on its ground, its press not off.
+// - faint: a text on a sheet (data-sheet) reads under 4.5:1 on its ground, its press not off and nothing on it moving; bb's own renderers are
+//   left out, as below.
 // - contrast order: empty text (an EmptyState, data-empty, or a line that starts "Nothing") is brighter than the
 //   heading over it;
 // - target: at 390 wide, a control is under 44 px tall (an inline link in prose is exempt).
@@ -294,8 +295,9 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       const texts = [];
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
       while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
-      // A press that is off is exempt, as WCAG exempts it.
-      for (const el of new Set(texts)) if (el.closest('[data-sheet]') && !el.closest(':disabled') && contrast(el) < leastContrast) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
+      // A press that is off is exempt, as WCAG exempts it, and a text in an animation (the blink of a pressed row's item) is read at rest only.
+      const animated = (el) => { for (let e = el; e; e = e.parentElement) if (e.getAnimations().some((a) => a.playState === 'running')) return true; return false; };
+      for (const el of new Set([...texts, ...[...root.querySelectorAll('[data-sheet] pre')].filter(visible)])) if (el.closest('[data-sheet]') && !el.closest(':disabled') && contrast(el) < leastContrast && !animated(el)) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
       for (const h of root.querySelectorAll(HEADS)) {
         if (!visible(h) || h.closest('[data-host-component], [data-sidebar]')) continue;
         const inside = texts.filter((e) => h.contains(e));

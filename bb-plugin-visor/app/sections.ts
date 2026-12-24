@@ -625,7 +625,7 @@ export const GO_SHEET: SheetMap = {
     unchecked: ["go:none"],
     proof: ["text", "command", "go:does", "go:checks"],
     follows: ["go:takes"],
-    // The target is ticked in the bar, over the two presses, which stand for Go and No.
+    // The target is ticked above the bar, whose two presses stand for Go and No.
     presses: ["go:target", "options", "choice", "note"],
   },
   dropped: [

@@ -65,7 +65,7 @@ export async function findPress(page, act) {
   return (await button.count()) ? { button } : { problem: 'the control is not on the pane' };
 }
 
-// The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
+// The presses of a report a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept with/, rpc: 'built_decide' }];
 
 // The asks on the sheet (app/asks), each on its pane: as it opens, then with
@@ -98,6 +98,8 @@ export const SHEETS = [
   { seed: 'x-pulls-differs-bare', pane: 'land' },
   { seed: 'heavy-plan', pane: 'build', pick: [/^A manager only/, /^Full refunds only/], label: /^Approve the plan/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [1, 0] } } },
   { seed: 'x-built-go', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/, quiet: /^Do not run it/ },
+  // A command longer than its box used to be, and than a phone is high.
+  { seed: 'x-go-long', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/ },
   { seed: 'go-text', pane: 'build', tick: true, command: true, label: /^Run it on the Jira ticket SHOP-61/ },
   // A Go asked before targets were read names none, and is still ticked first.
   { seed: 'x-go-early', pane: 'intent', tick: true, command: true, label: /^Run it/ },
@@ -133,7 +135,7 @@ export const PAGES = Object.keys(PAGE_READ);
 
 /**
  * The Overview's next decision, its one-way act unfolded in place by the top card's press, which only shows the act's
- * own card: nothing leaves the laptop. Gives back a failure line, or null. shot() captures; settle waits for the page.
+ * sheet: nothing leaves the laptop. Gives back a failure line, or null. shot() captures; settle waits for the page.
  * The fast path's seeds always put an act on top (required); a practice bb's queue may put a read there, with no act.
  */
 export async function unfoldTop(page, shot, settle = async () => {}, required = true) {
@@ -141,7 +143,8 @@ export async function unfoldTop(page, shot, settle = async () => {}, required = 
   if (!(await press.count())) return required ? 'no capture: top-open--overview: the top card holds no act to unfold' : null;
   await press.click(); await settle();
   await shot();
-  return null;
+  const sheets = await page.locator('[data-bb-plugin="visor"] [data-sheet]').count();
+  return sheets === 1 ? null : `on you: top-open--overview draws ${sheets} sheets, not one`;
 }
 
 /** Answers the plugin's list reads in the browser: slow, failed, or empty; quiet: every notification channel off; crunch: a project in crunch mode. A read of the server that fails goes in `failures`. */

@@ -146,7 +146,7 @@ export const sheetType = {
  */
 export const sheetInk = {
   1: "text-[oklch(from_var(--foreground)_min(l,0.4)_c_h)] dark:text-foreground",
-  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-[oklch(from_var(--muted-foreground)_max(l,0.73)_c_h)]",
+  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-muted-foreground",
 } as const;
 
 /** Radius 4 for every box and control; full for a dot; 16 for a chat message's bubble, as chat apps round it. */
@@ -171,11 +171,6 @@ export const space = {
   page: "px-6 py-6 max-md:px-3",
   /** A bar across the pane, or a list under one: the pane's sides, a short height. */
   bar: "px-4 py-2 max-md:px-3",
-  /**
-   * A bar stuck at the foot of the card it decides covers the card's padding at each side and below it, inside its
-   * line, and once stuck the pane's 16 px of padding under it (with `sticky -bottom-4`).
-   */
-  foot: "-mx-3 -mb-3 px-3 pb-4 rounded-b",
   row: "px-3 py-2",
   gap: { 1: "gap-1", 2: "gap-2", 3: "gap-3", 4: "gap-4", 5: "gap-5", 6: "gap-6", 8: "gap-8" },
   gapX: { 2: "gap-x-2", 5: "gap-x-5" },

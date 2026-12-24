@@ -10,8 +10,9 @@ import { SourceProof } from "../Grounding";
 import { ClaimRow, Claims, Disclosure, NoteField, SheetPart, sheetInk, sheetType, space, tone } from "../ui";
 
 /**
- * The quiet line every sheet opens with: the kind of ask, when it began to wait on the user, then what the kind adds. A
- * null part draws nothing. The time is counted again each minute.
+ * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
+ * asked, or for an artifact when its task began to wait on the user, which an earlier ask can have started. A null part
+ * draws nothing. The time is counted again each minute.
  */
 export function useQuietLine(kind: string, since: number | null, ...rest: ReactNode[]): ReactNode[] {
   useMinute();

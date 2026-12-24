@@ -1,5 +1,5 @@
-// The frames an artifact is read and decided in, built from the design system (app/ui): the pane's frame, its
-// decision bar, the two questions of danger, and a read that failed.
+// The frames an artifact is read and decided in, built from the design system (app/ui): the pane's frame,
+// the two questions of danger, and a read that failed.
 import { type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";

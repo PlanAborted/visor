@@ -32,7 +32,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const tick = useTick(words.target);
   return (
     <Sheet
-      quiet={["Pull request to merge", ...readLine(pull)]}
+      quiet={["Pull request to merge", ...readLine(pull), <OthersSee key="others" />]}
       question={words.question}
       why={<ExternalLink url={pull.url}>Read {pullName(pull)} on GitHub</ExternalLink>}
       proof={

@@ -41,8 +41,8 @@ test("a move taken on another pane draws no act here, and the Build tab takes ev
 
 test("a closed task's pane draws no question, Go or act: bb refuses every answer to its session", () => {
   const asked = taskSchema.parse({ plan, steps: [step("doing")], decisions: [go] });
-  assert.deepEqual(stageShownOf(asked, move("task", "decide"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
-  assert.deepEqual(stageShownOf(buildStage, move("task", "do"), "task", false, true), { decision: null, more: 0, act: false, attention: false });
+  assert.deepEqual(stageShownOf(asked, move("task", "decide"), "task", false, true), { decision: null, act: false, attention: false });
+  assert.deepEqual(stageShownOf(buildStage, move("task", "do"), "task", false, true), { decision: null, act: false, attention: false });
 });
 
 test("a drafted message draws nothing on the stage's pane: the task's list sends it", () => {

@@ -1,7 +1,7 @@
 // The sheet: the one shape every ask takes. Nine slots, always in this order: the quiet line, the question, why it is
 // asked, what nobody checked, the choice, the proof, what was decided for the user, what follows the press, and the
 // presses. The last two are the bar, which stays in view at the sheet's foot while the rest scrolls. The row a one-way
-// act has ticked first stands above the bar and scrolls with the rest, so whoever reaches it passed all that goes out.
+// act has ticked first stands above the bar and scrolls with the rest, after all that goes out: the bar covers none of it.
 // An empty slot draws nothing. On a row, what is claimed stands first and what shows it second: beside it where the sheet is wide
 // enough, under it where it is not.
 import { Fragment, type ReactNode } from "react";
@@ -184,7 +184,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
   );
 }
 
-/** In place of the press of an act whose row is not ticked yet: it shows that row, which can be far below on a phone. */
+/** In place of the press of an act whose row is not ticked yet: it goes to that row, which can be far below on a phone. The text above it stays one scroll away. */
 export function TickFirst() {
   const show = (press: HTMLElement) => {
     const row = press.closest("[data-sheet]")?.querySelector<HTMLElement>("[data-target]");

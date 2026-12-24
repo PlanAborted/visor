@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 const URL = "https://github.com/demo/shop/pull/150";
 const HEAD = "7d3a9c1e42";
+const REVIEW = { author: { login: "marie-dev" }, state: "APPROVED", submittedAt: "2026-12-01T09:00:00Z" };
 const MERGED = join(process.cwd(), ".git", "stub-gh-merged");
 
 const fail = (message) => {
@@ -22,7 +23,7 @@ function pull() {
     number: 150, url: URL, state: merged ? "MERGED" : "OPEN", isDraft: false,
     title: "[SHOP-72] feat(receipt): name the bay", body: "The receipt names the bay the car was baked in.",
     baseRefName: "main", headRefName: "feat/SHOP-72-bay-on-receipts", headRefOid: HEAD,
-    mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", latestReviews: [], reviewRequests: [], commits: [],
+    mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", latestReviews: [REVIEW], reviews: [REVIEW], reviewRequests: [], commits: [],
     statusCheckRollup: [{ name: "test", workflowName: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
     mergeCommit: merged ? { oid: HEAD } : null, mergedAt: null, mergedBy: null, closedAt: null, updatedAt: null, autoMergeRequest: null,
   };

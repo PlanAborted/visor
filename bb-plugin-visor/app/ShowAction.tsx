@@ -105,7 +105,7 @@ const ROW_LABELS = PHASES.map((phase) => (
 const HINT = { ...LABEL, idle: "Show what to change: record the screen and your voice, then press Escape to send it back" };
 
 /**
- * Show beside a decide bar's Send back: it records a show for the task's thread, then sends back with the bar's note and
+ * Show beside a press that sends an ask back: it records a show for the task's thread, then sends back with the note and
  * the show (domains/show/ adds its words and frames). The pane stays where it was: bb comes back to it on its own. In a
  * row it is a labelled press the width of its neighbours; given `square`, the class of a composer's Send, it is a mark
  * alone in that square.

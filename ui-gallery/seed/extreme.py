@@ -963,3 +963,8 @@ seeds["x-merge-text"] = dict(project="shop", title="Bay timer colors", task=base
     opened=[{**pull("shop", 481, "open", review="approved"), "differs": {"title": "[SHOP-76] feat(bay): red timer", "body": None, "reviewers": [], "refused": None}},
             {**pull("kit", 42, "open", review="approved"), "differs": {"title": None, "body": None, "reviewers": ["omar-dev"],
                                                                       "refused": "gh: Validation Failed (HTTP 422)"}}]))
+
+# A command far longer than a phone is high: its sheet shows it whole, and the row to tick stands after its last line.
+_long = seeds["x-built-go"]["task"]
+seeds["x-go-long"] = {**seeds["x-built-go"], "title": "Backfill bays by hand", "task": {**_long, "decisions": [{
+    **_long["decisions"][0], "command": "psql $STAGING_DB <<'SQL'\nBEGIN;\n" + "\n".join(f"UPDATE receipts SET bay = {n % 4 + 1} WHERE id BETWEEN {n * 80} AND {n * 80 + 79} AND bay IS NULL;" for n in range(39)) + "\nCOMMIT;\nSQL"}]}}
