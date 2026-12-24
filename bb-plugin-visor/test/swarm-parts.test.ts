@@ -11,6 +11,7 @@ import { CAP_WHY } from "../domains/chief/cap.js";
 import { taskSchema, type SplitPart, type Task } from "../model/index.js";
 import { moveOf } from "../read/move.js";
 import { queueOf, shownMoveOf } from "../read/queue.js";
+import { splitRefusal } from "../read/split.js";
 import plugin from "../server.js";
 import { call, DRAWN, refusal, workHost } from "./support/host.js";
 import { commit, git, tempDir } from "./support/repo.js";
@@ -37,6 +38,9 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
   /** Each notice, by the thread it reached. */
   const told: { threadId: string; text: string }[] = [];
   const failing = { spawn: false };
+  /** The rows of a thread's timeline: what the user typed there. */
+  const typed = new Map<string, object[]>();
+  const say = (id: string, text: string) => typed.set(id, [...(typed.get(id) ?? []), { kind: "conversation", role: "user", initiator: "user", text, createdAt: Date.now() + 1 }]);
   /** A thread's status when it is not the usual one, and a part's own worktree. */
   const status = new Map<string, "idle" | "active">();
   const worktrees = new Map<string, string>();
@@ -54,7 +58,7 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
         get: async ({ threadId }: { threadId: string }) => threadOf(threadId),
         list: async ({ threadIds = [] }: { threadIds?: string[] }) => threadIds.map(threadOf),
         interactions: { list: async () => [] },
-        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+        timeline: async ({ threadId }: { threadId: string }) => ({ rows: typed.get(threadId) ?? [], timelinePage: { olderCursor: null } }),
         context: async () => ({ usage: null }),
         update: async () => ({}),
         archive: async ({ threadId }: { threadId: string }) => (archived.add(threadId), {}),
@@ -68,7 +72,7 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
         },
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => (told.push({ threadId, text: input.map((each) => each.text).join("\n") }), {}),
       },
-      environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees.get(environmentId.replace("env_", "")) ?? worktree, isWorktree: true, isGitRepo: true, defaultBranch: "main" }) },
+      environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees.get(environmentId.replace("env_", "")) ?? worktree, managed: true, isWorktree: true, isGitRepo: true, defaultBranch: "main" }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
   } as never);
@@ -108,7 +112,7 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
   const tool = (name: string, input: object, threadId = LEAD) => call(harness, name, input, { threadId });
   const refused = (name: string, input: object, threadId = LEAD) => refusal(harness, name, input, { threadId });
   return {
-    status, rest, partTree, kept, heard, tool, refused,
+    bb, say, status, rest, partTree, kept, heard, tool, refused,
     checkout, worktree, spawned, archived, told, failing, harness, taskOf, settled, change,
     approve: () => harness.callRpc("plan_decide", { threadId: LEAD, version: 1, decision: "approve", choices: [], note: null }),
     started: (count: number) => until(async () => spawned.length, (now) => now >= count, `${count} parts to start`),
@@ -133,7 +137,7 @@ test("the approved split starts its free parts as children of the lead, on a bra
   assert.match(spawned[0]!.prompt, /The store serves the shop\.[^]*The shop shows its price list\.[^]*Change only `src\/store`[^]*starts once your step "Serve the prices" is done/);
   assert.deepEqual(await threads(), { store: "thr_new1", search: "thr_new2" });
   const store = await taskOf("thr_new1");
-  assert.deepEqual([store.part, store.swarm, store.tier?.level], [{ lead: LEAD, branch: BRANCH, name: "store", repo: null, owns: ["src/store"], gives: ["Serve the prices"], needs: [] }, null, "light"]);
+  assert.deepEqual([store.part, store.swarm, store.tier?.level], [{ lead: LEAD, branch: BRANCH, name: "store", builds: "The store serves the shop.", repo: null, owns: ["src/store"], gives: ["Serve the prices"], needs: [] }, null, "light"]);
 
   // Another step of the store starts nothing: the page starts on the one it needs.
   await change("thr_new1", { steps: [{ title: "Read the prices", owner: "claude", state: "done" }, { title: "Serve the prices", owner: "claude", state: "doing" }] });
@@ -335,4 +339,164 @@ test("the lead merges each part into the branch, never one that changed a file i
   assert.equal(git(checkout, "rev-parse", "main"), main, "no part reaches main");
   assert.match(heard(LEAD).at(-1)!, /git merge --ff-only swarm\/thr_lead[^]*Carry out step 1/);
   assert.deepEqual(heard(CHIEF), []);
+});
+
+test("words typed in a part are the part's to follow, and its lead is told them once", async (t) => {
+  const { harness, say, rest, heard, approve, started, settled } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const before = heard(LEAD).length;
+  const told = () => heard(LEAD).slice(before);
+  say("thr_new1", "Sort the prices by name");
+  await harness.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: "thr_new1" }) } as never);
+  await settled();
+  assert.equal(told().length, 1);
+  assert.match(told()[0]!, /store \(`thr_new1`\): The user typed in its thread, and it follows their words[^]*Sort the prices by name/);
+  // Typed into the running turn: heard at its end, and the first words are not told again.
+  say("thr_new1", "And round them");
+  await rest("thr_new1");
+  assert.equal(told().length, 2);
+  assert.match(told()[1]!, /And round them/);
+  assert.doesNotMatch(told()[1]!, /Sort the prices/);
+  await rest("thr_new1");
+  assert.equal(told().filter((text) => /The user typed/.test(text)).length, 2, told().join("\n---\n"));
+  assert.match(told().slice(2).join(), /^$|it stopped again on what the plugin sent it on with/);
+  assert.deepEqual(heard(CHIEF), []);
+});
+
+test("a pause of the lead pauses its parts, and its end lifts only those pauses", async (t) => {
+  const { change, kept, heard, tool, refused, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search"), part("cart"), part("page", [{ part: "store", step: "Serve the prices" }])]);
+  await approve();
+  await started(3);
+  await settled();
+  const holdOf = async (id: string) => (await taskOf(id)).hold;
+  await tool("visor_swarm_part", { part: "search", act: "pause", reason: "It waits on the shop's name." });
+  assert.match(heard("thr_new2").at(-1)!, /The lead of your swarm holds this part: It waits on the shop's name/);
+  assert.equal((await holdOf("thr_new2"))?.by, "lead");
+  const USERS = { how: "paused", by: "user", why: "You held it.", at: 5, resumes: "user", quote: null };
+  await kept("thr_new3", { hold: USERS });
+  assert.match(await refused("visor_swarm_part", { part: "cart", act: "resume", reason: "Go on." }), /no pause of yours/);
+
+  await change(LEAD, { hold: { ...USERS, how: "deferred", why: "Next month." } });
+  await until(() => holdOf("thr_new1"), (hold) => hold !== null, "the store's pause");
+  await settled();
+  assert.deepEqual([(await holdOf("thr_new1"))?.whole, (await holdOf("thr_new2"))?.why, (await holdOf("thr_new3"))?.by], [true, "It waits on the shop's name.", "user"]);
+  assert.match(heard("thr_new1").at(-1)!, /the whole swarm is deferred: Next month/);
+  assert.match(await refused("visor_swarm_part", { part: "search", act: "resume", reason: "Go on." }), /Your swarm is held/);
+
+  // The user's word brings one part back alone: the lead's hold does not take it again.
+  await change("thr_new1", { hold: null });
+  await settled();
+  assert.equal(await holdOf("thr_new1"), null);
+
+  await change(LEAD, { hold: null });
+  await settled();
+  assert.deepEqual([(await holdOf("thr_new2"))?.whole, (await holdOf("thr_new3"))?.by], [false, "user"]);
+  await tool("visor_swarm_part", { part: "search", act: "resume", reason: "The name is known." });
+  assert.equal(await holdOf("thr_new2"), null);
+});
+
+test("the lead's return sends each part it held on again, and the session cap's pause of a lead holds no part", async (t) => {
+  const { change, status, heard, kept, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const hold = { how: "paused", by: "chief", why: CAP_WHY, at: 5, resumes: "chief", quote: null };
+  await change(LEAD, { hold });
+  await settled();
+  assert.equal((await taskOf("thr_new1")).hold, null);
+  await change(LEAD, { hold: null });
+  await kept("thr_new1", { steps: [{ title: "Serve the prices", owner: "claude", state: "doing" }], intent: "Serve the prices." });
+  await change(LEAD, { hold: { ...hold, why: "Usage is low." } });
+  await until(async () => (await taskOf("thr_new1")).hold, (held) => held !== null, "the store's pause");
+  await settled();
+  status.set("thr_new1", "idle");
+  const before = heard("thr_new1").length;
+  await change(LEAD, { hold: null });
+  await until(async () => heard("thr_new1").length, (count) => count > before, "the store to be sent on");
+  assert.equal((await taskOf("thr_new1")).hold, null);
+});
+
+test("a changed split keeps the parts that started, and each open part is told what changed for it", async (t) => {
+  const { harness, kept, bb, heard, tool, refused, approve, started, settled, taskOf, threads } = await swarmOn(t, [STORE, PAGE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const lead = (await bb.storage.kv.get(`task:${LEAD}`)) as { swarm: object };
+  assert.match(splitRefusal(lead.swarm as never, [PAGE, { ...STORE, name: "shelf" }, part("search")])!, /store has started: keep it/);
+  assert.equal(splitRefusal({ ...lead.swarm, landed: ["store"] } as never, [part("search"), part("page")]), "store is in the swarm's branch: keep it in the split.");
+  const next = [{ ...STORE, owns: ["src/store", "src/money"] }, { ...PAGE, needs: [{ part: "store", step: "Serve the money" }] }, part("search")];
+  await kept(LEAD, { swarm: { ...lead.swarm, split: next } });
+  await harness.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id: LEAD }) } as never);
+  await until(async () => (await taskOf("thr_new1")).part!.owns.length, (count) => count === 2, "the store's record");
+  await settled();
+  assert.deepEqual((await taskOf("thr_new1")).part?.gives, ["Serve the money"]);
+  const last = heard("thr_new1").at(-1)!;
+  assert.match(last, /changed the split[^]*You now change only `src\/store`, `src\/money`[^]*now waits on your step "Serve the money"[^]*No part waits on your step "Serve the prices"/);
+  assert.equal(heard("thr_new2").some((text) => /changed the split/.test(text)), false, "nothing changed for the search");
+
+  assert.match(await refused("visor_swarm_part", { part: "store", act: "drop", reason: "The page does it." }), /page needs a step of store/);
+  await tool("visor_swarm_part", { part: "page", act: "drop", reason: "The store does it." });
+  assert.deepEqual((await taskOf(LEAD)).swarm?.split.map((each) => each.name), ["store", "search"]);
+  assert.deepEqual(Object.keys(await threads()), ["store", "search"]);
+});
+
+test("the lead restarts a stuck part from the branch, never over work it did not give up, and hears of one closed by hand", async (t) => {
+  const { spawned, archived, change, partTree, heard, tool, refused, approve, started, settled, threads } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const store = partTree("store", "thr_new1");
+  partTree("search", "thr_new2");
+  mkdirSync(join(store, "src/store"), { recursive: true });
+  commit(store, "src/store/prices.ts", "export const prices = [];\n");
+  const restart = { part: "store", act: "restart", reason: "It goes in circles." };
+  assert.match(await refused("visor_swarm_part", restart), /Nothing was closed: the worktree of store holds work[^]*1 commit that/);
+  assert.equal(archived.has("thr_new1"), false);
+  assert.match(String(await tool("visor_swarm_part", { ...restart, anyway: true })), /starts store again/);
+  await started(3);
+  assert.equal(spawned[2]!.title, "store");
+  assert.ok(archived.has("thr_new1"));
+  await until(threads, (now) => now.store === "thr_new3", "the store's new thread");
+
+  const before = heard(LEAD).length;
+  archived.add("thr_new2");
+  await change("thr_new2", {});
+  await settled();
+  assert.equal(heard(LEAD).length, before + 1);
+  assert.match(heard(LEAD).at(-1)!, /search \(`thr_new2`\): It closed before its work was in/);
+});
+
+test("the close of a swarm closes its parts, and what their worktrees hold keeps it open", async (t) => {
+  const { harness, archived, partTree, approve, started, settled } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const store = partTree("store", "thr_new1");
+  partTree("search", "thr_new2");
+  mkdirSync(join(store, "src/store"), { recursive: true });
+  commit(store, "src/store/prices.ts", "export const prices = [];\n");
+  const close = (anyway: boolean) => harness.callRpc("task_close", { threadId: LEAD, anyway }) as Promise<{ closed: boolean; left: { branch: string }[] }>;
+  const kept = await close(false);
+  assert.equal(kept.closed, false);
+  assert.ok(kept.left.some((each) => each.branch === "store"));
+  assert.equal(archived.has(LEAD), false);
+  assert.equal((await close(true)).closed, true);
+  assert.ok(archived.has(LEAD));
+});
+
+test("a lead whose context was cleared finds its split and each part's state in its record", async (t) => {
+  const { kept, tool, approve, started, settled, change, taskOf } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await change("thr_new1", { land: LANDED });
+  await until(async () => (await taskOf(LEAD)).swarm!.landed, (landed) => landed.includes("store"), "the store's merge");
+  await kept("thr_new2", asks("q1"));
+  await settled();
+  const record = String(await tool("visor_show", {}));
+  assert.match(record, /"landed": \[\s*"store"/);
+  assert.match(record, /"search": "thr_new2"/);
+  const { parts } = JSON.parse(String(await tool("visor_swarm_parts", {}))) as { parts: { part: string; state: string }[] };
+  assert.deepEqual(parts.map((each) => [each.part, each.state]), [["store", "in"], ["search", "works"]]);
 });

@@ -4,12 +4,13 @@
 // another's step only once that step is done. No turn of the lead starts a part. What a part asks, reports or stops on
 // goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { SWARM_PARTS_MAX, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
-import { messageOf, type Kernel, type Notice } from "../../kernel/index.js";
+import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
+import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
 import { hasLanded } from "../../read/move.js";
-import { givesOf, NeedState, outsideRefusal, partBrief, partsLeft } from "../../read/split.js";
+import { NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
+import { createSwarmHolds } from "./holds.js";
 import { LEAD_TOOLS, registerLeadTools, type LeadHandlers } from "./tools.js";
 import { createLeadWake } from "./wake.js";
 
@@ -40,15 +41,27 @@ export interface SwarmDeps {
   resetAsked(threadId: string): Promise<boolean>;
   /** A task's move changed while its session rests: send it on, or wake who takes the move (the sessions domain). */
   moved(threadId: string): Promise<void>;
+  /** Whether a hold is the session cap's, which frees a place and says nothing of the task (the chief domain). */
+  isCapHold(hold: Hold): boolean;
+  /** Stop a held part's merge, and read its rest again once the hold ends (the landing domain). */
+  stopLanding(threadId: string): Promise<unknown>;
+  landRested(threadId: string): void;
+  /** Forget the move a session was last sent on, so the same move is sent again (the sessions domain). */
+  forgetSent(threadId: string): Promise<void>;
+  /** Close a task, refused while its worktree holds work unless anyway (the tasks domain). */
+  closeTask: Tasks["closeTask"];
   /** Tell the chief about a task of its own. */
   notifyChief(threadId: string, content: Notice): Promise<void>;
 }
 
 type Need = SplitPart["needs"][number];
+/** Up to when the lead heard what the user typed in a part. */
+const heardKey = (partThread: string) => `swarm-heard:${partThread}`;
 
 export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   const wake = createLeadWake(bb, deps);
-  registerLeadTools(bb, deps, wake);
+  const holds = createSwarmHolds(bb, deps);
+  registerLeadTools(bb, deps, wake, { holds, take });
   /** The threads that lead a swarm: bb asks for a session's tools with no wait, so they are kept here (load, changed). */
   const leads = new Set<string>();
 
@@ -92,16 +105,10 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
       environment: worktreeFrom(hostId, swarm.branch),
       title: part.name,
       ask: partBrief(swarm, part.name, lead.intent, (need) => states.get(need)!),
-      part: {
-        lead: leadId,
-        branch: swarm.branch,
-        name: part.name,
-        repo: part.repo,
-        owns: part.owns,
-        gives: givesOf(swarm.split, part.name),
-        needs: [...new Set(part.needs.map((need) => need.part))].map((name) => ({ part: name, thread: swarm.threads[name]! })),
-      },
+      part: partOf(swarm, leadId, part.name)!,
     });
+    // What the user types in the part from here on is told to the lead: the ask it starts on is the lead's own.
+    await bb.storage.kv.set(heardKey(threadId), Date.now());
     const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, threads: { ...latest.swarm.threads, [part.name]: threadId } } }));
     return written.swarm ?? swarm;
   }
@@ -159,10 +166,29 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     if (partsLeft(written).length === 0) await deps.moved(leadId);
   }
 
+  /** Bring each open part's record in step with the split in force, and tell its session what changed for it. A held part hears it once its hold ends. */
+  async function writeThrough(leadId: string): Promise<void> {
+    const lead = await deps.readTask(leadId);
+    if (!lead?.swarm || lead.plan?.status !== "approved") return;
+    for (const { thread, task } of await holds.openParts(lead)) {
+      const now = task.part && partOf(lead.swarm, leadId, task.part.name);
+      if (!task.part || !now || task.hold || JSON.stringify(now) === JSON.stringify(task.part)) continue;
+      const lines = partChanges(task.part, now);
+      if (lines.length > 0) {
+        await deps.notice(
+          thread,
+          { title: "The lead of your swarm changed the split", lines: lines.map((each) => `- ${each}`), next: "Take it into your work, and say in your final response what you changed for it." },
+          { mode: "steer-if-active" },
+        );
+      }
+      await deps.updateTask(thread, (latest) => ({ ...latest, part: now }));
+    }
+  }
+
   let turn: Promise<void> = Promise.resolve();
   /** One start at a time: each reads the threads the one before it kept, so no part starts twice. */
   function startReady(leadId: string): Promise<void> {
-    turn = turn.then(() => keepLanded(leadId)).then(() => start(leadId)).catch((cause: unknown) => bb.log.error(`the parts of ${leadId} not started: ${messageOf(cause)}`));
+    turn = turn.then(() => holds.follow(leadId)).then(() => keepLanded(leadId)).then(() => writeThrough(leadId)).then(() => start(leadId)).catch((cause: unknown) => bb.log.error(`the parts of ${leadId} not started: ${messageOf(cause)}`));
     return turn;
   }
 
@@ -176,9 +202,21 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     // A lead whose hold ended is told what waited on it meanwhile.
     if (task.swarm) await wake.wake(leadId);
   }
+  /** The parts their lead closes now, to restart or drop them: it hears nothing of a close of its own. */
+  const closing = new Set<string>();
+  /** A part that closed before its work was in, by no act of its lead, leaves the lead waiting on nothing: tell it. */
+  async function closed(threadId: string): Promise<void> {
+    await changed(threadId);
+    const task = await deps.readTask(threadId);
+    if (!task?.part || hasLanded(task) || closing.has(threadId)) return;
+    const { lead, name } = task.part;
+    const target = await deps.waitTarget(lead);
+    if (!target.thread || target.thread.archivedAt != null || target.task?.swarm?.threads[name] !== threadId) return;
+    await wake.fault(lead, { part: name, thread: threadId, title: "It closed before its work was in the swarm's branch.", lines: ["Start it again, or drop it, with visor_swarm_part."], data: [] });
+  }
   // A part that closes frees its place.
   for (const event of ["thread.archived", "thread.deleted"] as const) {
-    bb.events.on(event, ({ thread }) => void changed(thread.id).catch((cause: unknown) => bb.log.warn(`the swarm of ${thread.id} not read: ${messageOf(cause)}`)));
+    bb.events.on(event, ({ thread }) => void closed(thread.id).catch((cause: unknown) => bb.log.warn(`the swarm of ${thread.id} not read: ${messageOf(cause)}`)));
   }
 
   /** What changed while the plugin was not loaded sent no event: each open lead is read once. */
@@ -198,6 +236,51 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
       if (task?.swarm) leads.add(threadId);
     }
   }
+
+  /**
+   * Take a part off its lead's record: its session closes, and the plugin starts it again from the split, or, when
+   * drop, the split in force holds it no more. Answers what its worktree still holds when that keeps it open.
+   */
+  async function take(leadId: string, name: string, how: { drop: boolean; anyway: boolean }): Promise<Awaited<ReturnType<Tasks["closeTask"]>>["left"] | null> {
+    const thread = (await deps.readTask(leadId))?.swarm?.threads[name];
+    if (thread) {
+      const { thread: listed } = await deps.waitTarget(thread);
+      if (listed && listed.archivedAt == null) {
+        closing.add(thread);
+        try {
+          const { closed: done, left } = await deps.closeTask(thread, how.anyway);
+          if (!done) return left;
+        } catch (cause) {
+          closing.delete(thread);
+          throw cause;
+        }
+      }
+      await wake.forget(leadId, thread);
+    }
+    await deps.updateTask(leadId, (latest) => {
+      if (!latest.swarm) return latest;
+      const { [name]: _taken, ...threads } = latest.swarm.threads;
+      return { ...latest, swarm: { ...latest.swarm, threads, split: how.drop ? latest.swarm.split.filter((part) => part.name !== name) : latest.swarm.split } };
+    });
+    await startReady(leadId);
+    return null;
+  }
+
+  const hearing = serial();
+  /** Tell a part's lead, once, what the user typed in the part's own thread: the part follows it at once, and the lead adjusts the others. */
+  function hearWords(threadId: string): Promise<void> {
+    return hearing(threadId, async () => {
+      const part = (await deps.readTask(threadId))?.part;
+      if (!part) return;
+      const since = (await bb.storage.kv.get<number>(heardKey(threadId))) ?? 0;
+      const words = await typedWords(bb, threadId, since);
+      if (words.length === 0) return;
+      await wake.fault(part.lead, { part: part.name, thread: threadId, title: "The user typed in its thread, and it follows their words.", lines: ["Adjust the other parts and the split where the words change them."], data: words.map((each) => each.text) });
+      await bb.storage.kv.set(heardKey(threadId), Math.max(...words.map((each) => each.at)));
+    });
+  }
+  // Words that start a turn are heard as it starts, and those typed into a running turn at its end.
+  for (const event of ["thread.active", "thread.idle"] as const) bb.events.on(event, ({ thread }) => void hearWords(thread.id).catch((cause: unknown) => bb.log.warn(`the words typed in ${thread.id} not read for its lead: ${messageOf(cause)}`)));
 
   /**
    * A session rests, and the plugin did not send it on: a part's rest wakes its lead, and a lead's own rest tells it

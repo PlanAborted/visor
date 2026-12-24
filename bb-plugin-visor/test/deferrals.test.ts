@@ -160,3 +160,16 @@ test("For later offers this evening until the evening begins, then an hour and M
   assert.deepEqual(before.map((each) => each.until), [at(18, 59).getTime(), at(18).getTime(), new Date(2026, 11, 28).getTime()]);
   assert.deepEqual(laterChoices(at(18)).map((each) => each.label), ["In an hour", "Monday"]);
 });
+
+test("a swarm's part is set aside with its lead, and back with it", async (t) => {
+  const { bb } = workHost(t, {});
+  const tasks: Record<string, Task> = {
+    [THREAD]: taskSchema.parse({ swarm: { branch: "swarm/lead", split: [], threads: { page: OTHER } } }),
+    [OTHER]: taskSchema.parse({ part: { lead: THREAD, branch: "swarm/lead", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] } }),
+  };
+  const deferrals = createDeferrals(bb, { readTask: async (id) => tasks[id] ?? null, notify: () => undefined, wakeChief: async () => false, forgetWake: async () => undefined, chiefId: () => CHIEF });
+  await deferrals.handlers.defer_set({ threadId: THREAD, until: Date.now() + MINUTE });
+  assert.equal(await deferrals.isDeferred(OTHER), true);
+  await deferrals.handlers.defer_clear({ threadId: THREAD });
+  assert.equal(await deferrals.isDeferred(OTHER), false);
+});

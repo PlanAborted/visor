@@ -460,7 +460,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   }
 
   /**
-   * A held task resumes once a message reaches it that is not the chief's own: the user's, or the plugin's on their press.
+   * A held task resumes once a message reaches it that is neither the chief's own nor its lead's: the user's, or the plugin's on their press.
    * A deferred one resumes on the user's own message alone: a notice or another thread's message never ends a deferral.
    * So does a task held while its session worked, at that turn's end (`turnEnded`): a notice steered into the turn brings nothing back.
    * True when it released the hold.
@@ -469,7 +469,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     const task = await readTask(threadId);
     if (!task?.hold) return false;
     const since = task.hold.at;
-    const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, deps.chiefId());
+    const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, [deps.chiefId(), task.part?.lead ?? null]);
     if (!reached) return false;
     const released = task.hold;
     const after = await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));

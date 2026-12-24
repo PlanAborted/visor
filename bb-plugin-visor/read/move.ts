@@ -675,7 +675,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   if (ask) return move("needs-you", ask.text, ask.entry.pane, null, ask.entry.act);
   // A held task: the plugin sends it on no more. A hold the chief took under Automatic waits on the chief, never on the user.
   if (task.hold && !thread.working) {
-    if (task.hold.resumes === "chief") return { ...move("waiting", "Held by the chief"), since: task.hold.at };
+    if (task.hold.resumes !== "user") return { ...move("waiting", `Held by the ${task.hold.resumes}`), since: task.hold.at };
     return move("needs-you", HELD);
   }
   if (task.kind === "mechanic") return mechanicMove(task, thread);

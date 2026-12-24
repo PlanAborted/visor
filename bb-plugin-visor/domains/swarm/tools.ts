@@ -3,15 +3,16 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { messageOf, refuse } from "../../kernel/index.js";
-import { line, type RpcInput, type Task } from "../../model/index.js";
+import { count, line, type RpcInput, type Task } from "../../model/index.js";
 import { hasLanded, isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
 import { sentOnKey } from "../sessions/index.js";
+import type { SwarmHolds } from "./holds.js";
 import type { SwarmDeps } from "./index.js";
 import { partIsUsers, partWait } from "./rules.js";
 import type { LeadWake } from "./wake.js";
 
 /** The tools only a swarm's lead gets. */
-export const LEAD_TOOLS = ["visor_swarm_parts", "visor_swarm_decide", "visor_swarm_tell"] as const;
+export const LEAD_TOOLS = ["visor_swarm_parts", "visor_swarm_decide", "visor_swarm_tell", "visor_swarm_part"] as const;
 
 /** The panes' decisions a lead takes on a part. */
 export interface LeadHandlers {
@@ -22,7 +23,8 @@ export interface LeadHandlers {
 }
 
 const NOT_LEAD = "Only the lead of a swarm has this tool, and this thread leads none.";
-const HELD_PART = "This part is held: the user's word resumes it, or the chief once a place frees. Nothing you decide or say reaches it before.";
+const HELD_PART = "This part is held: nothing you decide or say reaches it before the hold ends. A hold of yours ends with visor_swarm_part resume, the user's with their word, and the session cap's once a place frees.";
+const HELD_LEAD = "Your swarm is held: its parts come back with it.";
 
 const decideSchema = z.object({
   part: z.string().trim().min(1),
@@ -36,7 +38,13 @@ const decideSchema = z.object({
 });
 type Call = z.infer<typeof decideSchema>;
 
-export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWake): void {
+/** What the lead's tools do to a part beside deciding on it (index.ts, holds.ts). */
+export interface PartActs {
+  holds: SwarmHolds;
+  take(leadId: string, name: string, how: { drop: boolean; anyway: boolean }): Promise<Awaited<ReturnType<SwarmDeps["closeTask"]>>["left"] | null>;
+}
+
+export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWake, acts: PartActs): void {
   /** The caller's own task, when it leads a swarm. */
   async function leadOf(threadId: string): Promise<(Task & { swarm: NonNullable<Task["swarm"]> }) | null> {
     const task = await deps.readTask(threadId);
@@ -193,6 +201,56 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       }
       if (refused.length === names.length) return refuse(refused.join("\n"));
       return ["Sent. You are told when a part needs you.", ...(refused.length > 0 ? ["Not told:", ...refused.map((each) => `- ${each}`)] : [])].join("\n");
+    },
+  });
+
+  /** Restart or drop a part of the split, or throw why not. */
+  async function takePart(leadId: string, lead: NonNullable<Awaited<ReturnType<typeof leadOf>>>, name: string, drop: boolean, anyway: boolean): Promise<string> {
+    const { swarm } = lead;
+    const task = swarm.threads[name] ? await deps.readTask(swarm.threads[name]) : null;
+    if (swarm.landed.includes(name) || (task && hasLanded(task))) throw new Error(`The part ${name} is in ${swarm.branch}: it stays in.`);
+    if (!swarm.split.some((each) => each.name === name)) throw new Error(`No part ${name}: the split names ${swarm.split.map((each) => each.name).join(", ")}.`);
+    if (!drop && !swarm.threads[name]) throw new Error(`The part ${name} has not started yet: the plugin starts it once it can run.`);
+    const needing = drop ? swarm.split.filter((each) => !swarm.landed.includes(each.name) && each.needs.some((need) => need.part === name)).map((each) => each.name) : [];
+    if (needing.length > 0) throw new Error(`${needing.join(" and ")} need${needing.length === 1 ? "s" : ""} a step of ${name}: revise the split first, so that no part needs it.`);
+    const left = await acts.take(leadId, name, { drop, anyway });
+    if (left) {
+      const what = left.map((each) => each.problem ?? `${each.branch}: ${count(each.files, "file")} not committed, ${count(each.commits, "commit")} that ${each.base} lacks`);
+      throw new Error(`Nothing was closed: the worktree of ${name} holds work that would go with it. ${what.join(". ")}. Take what you want to keep, or have the part commit it and note its branch, then give anyway true.`);
+    }
+    return drop
+      ? `Dropped: ${name} is closed and out of the split in force. Give its work to another part with a revision of the split, or ask the user with visor_ask when a requirement goes with it.`
+      : `Closed: the plugin starts ${name} again from ${swarm.branch}, on the split in force.`;
+  }
+
+  bb.agents.registerTool({
+    name: LEAD_TOOLS[3],
+    description:
+      "Restart, drop, pause or resume one part of the swarm you lead. restart: a part that is stuck after you steered it once closes, and the plugin starts it again on a fresh worktree of the swarm's branch, on the split in force. drop: the part closes and leaves the split; give its work to another part with a revision of the split, or ask the user when a requirement goes with it. Both are refused while the part's worktree holds work the branch lacks, unless anyway, which gives that work up. pause: the part ends its turn at a safe point and is sent on no more, until your resume or the user's word. resume ends a pause of yours, never the user's hold. A hold of your own task holds every part by itself, and its end brings them back.",
+    presentation: { label: { pending: "Changing a part", completed: "Changed a part" } },
+    parameters: z.object({
+      part: z.string().trim().min(1),
+      act: z.enum(["restart", "drop", "pause", "resume"]),
+      reason: line.describe("Why, in one line: a paused part is told it."),
+      anyway: z.boolean().default(false).describe("With restart or drop: give up the work its worktree holds that the branch lacks."),
+    }),
+    async execute({ part, act, reason, anyway }, { threadId }) {
+      const lead = await leadOf(threadId);
+      if (!lead) return refuse(NOT_LEAD);
+      if (lead.hold && !deps.isCapHold(lead.hold)) return refuse(HELD_LEAD);
+      try {
+        if (act === "restart" || act === "drop") return await takePart(threadId, lead, part, act === "drop", anyway);
+        if (act === "pause") {
+          const open = await openPart(lead.swarm, part);
+          if (typeof open === "string") return refuse(open);
+          return (await acts.holds.pause(threadId, open.thread, reason, false)) ? `Paused: ${part} ends its turn at a safe point.` : `Paused: ${part} rests, and nothing sends it on.`;
+        }
+        const thread = lead.swarm.threads[part];
+        if (!thread) return refuse(`The part ${part} has not started.`);
+        return (await acts.holds.resume(thread, false)) ? `Resumed: ${part} goes on.` : refuse(`${part} is under no pause of yours.`);
+      } catch (cause) {
+        return refuse(messageOf(cause));
+      }
     },
   });
 }

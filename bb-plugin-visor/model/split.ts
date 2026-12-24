@@ -48,6 +48,8 @@ export const partSchema = z.object({
   branch: z.string().min(1),
   /** The part's name in the split. */
   name: z.string().min(1),
+  /** What it builds, as the split in force says it; null on a part started before the record kept it. */
+  builds: z.string().nullable().default(null),
   /** The repo it changes; null for the lead's own. */
   repo: repoName.nullable(),
   /** The files and folders the split gives the part, from the repo's root. */
@@ -59,6 +61,6 @@ export const partSchema = z.object({
 });
 export type Part = z.infer<typeof partSchema>;
 /** What a stored part that cannot be read stands as: its branch does not exist, so its landing stops, never on main. */
-export const UNREAD_PART: Part = { lead: "unread", branch: "visor-unread-part", name: "unread", repo: null, owns: [], gives: [], needs: [] };
+export const UNREAD_PART: Part = { lead: "unread", branch: "visor-unread-part", name: "unread", builds: null, repo: null, owns: [], gives: [], needs: [] };
 /** The branch a task lands on, on a project that lands on main. */
 export const landsOn = (task: { part: Part | null }): string => task.part?.branch ?? "main";

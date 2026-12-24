@@ -581,7 +581,7 @@ function setAside({ task, thread, move, now }: On): Said | null {
   if (task.setupFailed && !thread.working) return { state: "you", lead: "bb could not set up the workspace.", about: sentence(task.setupFailed.reason) };
   if (thread.pending) return { state: "you", lead: "A card waits in the thread.", about: "Answer it in the chat." };
   if (hold && !thread.working) {
-    const resumes = hold.resumes !== "chief";
+    const resumes = hold.resumes === "user";
     return { state: "held", lead: `${DECIDER[hold.by]} ${hold.how} it ${agoAt(hold.at, now)} ago.`, about: sentence(hold.why), cta: resumes ? "Resume" : undefined, acts: resumes ? "resume" : undefined };
   }
   return null;
