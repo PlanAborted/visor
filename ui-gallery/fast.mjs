@@ -41,7 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
-import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureFold, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -187,10 +187,11 @@ async function drawn(page, held = null) {
       failed: window.failed ?? null,
       pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
       drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
+      moving: document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'),
       spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]')),
     }), held);
     if (state.failed) return `the page failed: ${state.failed}`;
-    quiet = state.pending.length || !state.drew || state.spinning ? 0 : quiet + 1;
+    quiet = state.pending.length || !state.drew || state.spinning || state.moving ? 0 : quiet + 1;
     if (quiet >= 2) return null;
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -542,33 +543,28 @@ const withDiff = (page) => page.route(/\/rpc\/(task_repos|repo_changes)$/, (rout
 /** Pictures each part behind a task's sheet open, alone, its title at the top of the sheet: closed, no one sees how it opens. */
 async function shootParts(page, kind, name) {
   const at = `${kind}/${name}--page-part`;
-  const sheet = page.locator(`${SHOWN_VIEW} [data-sheet]`).first();
-  const row = (text) => sheet.locator('button[data-fold-row]').filter({ hasText: text });
-  if (await row('Everything behind this').count()) await row('Everything behind this').first().click();
-  const parts = sheet.locator('button[data-fold-row]:not([data-fold-body] *)');
+  const parts = page.locator(`${SHOWN_VIEW} [data-sheet] button[data-fold-row]:not([data-fold-body] *)`);
   const many = await parts.count();
   let shot = 0;
+  const measured = async (part, where, leave) => { for (const wrong of await measureFold(part, leave)) failures.push(`fold: ${where}: ${wrong}`); };
   for (let i = 0; i < many; i++) {
     const part = parts.nth(i);
     if ((await part.getAttribute('aria-expanded')) === 'true') continue;
+    const where = `${at}-${++shot}`;
+    await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 60; });
+    await measured(part, where, false);
     await part.click();
     await drawn(page);
-    await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 60; });
-    await shoot(page, kind, 'task', name, `page-part-${++shot}`);
+    await shoot(page, kind, 'task', name, `page-part-${shot}`);
     // The first thing that folds inside it, open too: a file of the diff, what a command printed, a table. None folds in that.
-    const box = part.locator('xpath=ancestor::*[@data-fold-open][1]');
-    const inside = box.locator('[data-fold-body] button[data-fold-row]');
+    const inside = part.locator('xpath=following-sibling::*').locator('button[data-fold-row]');
     if (await inside.count()) {
-      await inside.first().click();
+      await measured(inside.first(), `${where}-in`, true);
       await drawn(page);
       await shoot(page, kind, 'task', name, `page-part-${shot}-in`);
-      if (await box.locator('[data-fold-body] [data-fold-body] button[data-fold-row]').count()) failures.push(`${at}-${shot}: a fold stands in a fold of a fold`);
+      if (await inside.first().locator('xpath=following-sibling::*').locator('button[data-fold-row]').count()) failures.push(`${where}: a fold stands in a fold of a fold`);
     }
-    // Shut from its middle, its row is back in sight.
-    await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'); body.scrollTop += el.closest('[data-fold-open]').getBoundingClientRect().bottom - body.getBoundingClientRect().top - 80; });
     await part.click();
-    const lost = await part.evaluate((el) => { const box = el.getBoundingClientRect(), body = el.closest('[data-sheet-body]').getBoundingClientRect(); return box.top < body.top - 1 || box.top > body.bottom; });
-    if (lost) failures.push(`${at}-${shot}: shut from its end, its row is out of sight`);
   }
   if (shot === 0) failures.push(`no capture: ${at}: no part to open`);
 }
@@ -616,7 +612,7 @@ const TASK_LISTS = {
 };
 /** What the sheet of each pressed stage must say. */
 const PAGE_WORDS = {
-  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Everything behind this'],
+  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Every check that ran'],
   'built/x-chief-kept': ['Decided for you', 'Decide it myself'],
   'built/real-asked-acts-skip-go': ['What you asked for'],
   'intent/built': ['What you asked for', 'What was seen'],

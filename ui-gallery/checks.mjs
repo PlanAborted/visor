@@ -46,8 +46,8 @@
 // - fold: a press that opens something in place (aria-expanded) is not the design system's one fold (app/ui/Fold.tsx,
 //   data-fold-row), or that fold is under 44 px tall or narrower than the place it stands in. A press that names what it
 //   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup) is no fold.
-// - open fold: an open fold has no box of its own (a ground and an edge on its four sides), or a text of its content is
-//   drawn as large and as bold as its title: its reader cannot tell a title from a line inside it.
+// - open fold: a text of an open fold's content is drawn as large and as bold as its title: its reader cannot tell a
+//   title from a line inside it. measureFold holds how it opens: the row and all above it stay, and nothing is drawn around it.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 64 percent of the screen, bb's bar
 //   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
@@ -329,18 +329,14 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       for (const el of root.querySelectorAll('[data-shows-picture]')) {
         if (visible(el) && ![...el.querySelectorAll('[data-picture]')].some(visible)) out.unpictured.push({ label: label(el) });
       }
-      // The heading of a list of folds (data-fold-list) has no content of its own.
-      for (const row of root.querySelectorAll('button[data-fold-row][aria-expanded="true"]:not([data-fold-list])')) {
-        if (!visible(row)) continue;
-        const fold = row.closest('[data-fold-open]');
-        if (!fold) { out.opened.push({ title: label(row), boxed: false, like: null }); continue; }
+      for (const row of root.querySelectorAll('button[data-fold-row][aria-expanded="true"]')) {
         const title = row.querySelector('[data-fold-title]');
+        if (!visible(row) || !title) continue;
         const weight = (el) => { const cs = getComputedStyle(el); return parseFloat(cs.fontSize) * 1000 + Number(cs.fontWeight); };
         // Its own content alone: a press in it, a fold among them, is a title or an act of its own, and a sheet in it a card of its own.
-        const like = [...fold.querySelectorAll('[data-fold-body] *')].find((el) => !el.closest('button, a, [data-host-component], svg, pre') && el.closest('[data-sheet]') === fold.closest('[data-sheet]') && visible(el)
+        const like = [...row.nextElementSibling.querySelectorAll('*')].find((el) => !el.closest('button, a, [data-host-component], svg, pre') && el.closest('[data-sheet]') === row.closest('[data-sheet]') && visible(el)
           && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && weight(el) >= weight(title));
-        const cs = getComputedStyle(fold);
-        out.opened.push({ title: label(title), boxed: ['Top', 'Right', 'Bottom', 'Left'].every((side) => parseFloat(cs[`border${side}Width`]) > 0) && cs.backgroundColor !== 'rgba(0, 0, 0, 0)', like: like ? label(like) : null });
+        out.opened.push({ title: label(title), like: like ? label(like) : null });
       }
       for (const li of root.querySelectorAll('li')) {
         if (visible(li) && pictured(li) && ![...li.querySelectorAll('[data-picture], [data-picture-elsewhere]')].some(visible)) out.unpictured.push({ label: label(li) });
@@ -360,8 +356,8 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         if (inside.length === 0) continue;
         const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
         const body = texts.slice(texts.indexOf(inside[inside.length - 1]) + 1).find((e) => !e.closest(HEADS) && !e.closest(CONTROLS) && Number(getComputedStyle(e).fontWeight) < BOLD);
-        // What stands after a sheet, or in the box of an open fold beside the heading, has no heading in it.
-        if (!body || ['[data-sheet]', '[data-fold-open]'].some((box) => body.closest(box) !== h.closest(box))) continue;
+        // What stands after a sheet, or in an open fold beside the heading, has no heading in it.
+        if (!body || ['[data-sheet]', '[data-fold-body]'].some((box) => body.closest(box) !== h.closest(box))) continue;
         const [hs, bs] = [getComputedStyle(own), getComputedStyle(body)];
         const read = { label: label(h), size: parseFloat(hs.fontSize), weight: Number(hs.fontWeight), contrast: contrast(own), body: label(body).slice(0, 40), bodySize: parseFloat(bs.fontSize), bodyWeight: Number(bs.fontWeight), bodyContrast: contrast(body) };
         if (read.size < read.bodySize - SAME_SIZE || read.weight < read.bodyWeight || read.contrast < read.bodyContrast - SAME_CONTRAST) out.order.push(read);
@@ -440,6 +436,63 @@ export async function collectSideways(page) {
 }
 
 /**
+ * Opens a fold on a sheet, then shuts it with its row at the top of the sheet, where the page is most ready to move, and
+ * gives back what a reader would see jump. Closed, half open and open, the row and all above it stand still and keep their
+ * size and words, the page does not scroll, and no edge, ground or line is drawn that the closed form lacks. Its motion
+ * is stopped at half, so a slow machine reads the same frame. `leave`: it stays open.
+ */
+export function measureFold(part, leave = false) {
+  return part.evaluate(async (row, leave) => {
+    const body = row.closest('[data-sheet-body]');
+    const wrong = new Set();
+    const frame = () => new Promise(requestAnimationFrame);
+    const seen = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const name = (el) => (el === row ? 'the row' : `"${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 30)}"`);
+    const standing = [...body.querySelectorAll('*')].filter(seen);
+    const above = standing.filter((el) => el.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const own = [row, ...row.querySelectorAll('span')].filter(seen);
+    const drawn = (el) => [null, '::before', '::after'].map((of) => {
+      const cs = getComputedStyle(el, of);
+      if (of && (cs.content === 'none' || cs.display === 'none')) return '';
+      return [...['Top', 'Right', 'Bottom', 'Left'].map((side) => cs[`border${side}Width`]), cs.backgroundColor, cs.backgroundImage, cs.boxShadow].join();
+    }).join('|');
+    const place = (el, still) => { const box = el.getBoundingClientRect(); return [still ? box.left : 0, box.top, box.width, box.height]; };
+    const looks = new Map(standing.map((el) => [el, drawn(el)]));
+    const nothing = (() => { const bare = document.createElement('div'); body.append(bare); const look = drawn(bare); bare.remove(); return look; })();
+    const turn = async (how) => {
+      const places = new Map([...above, ...own].map((el) => [el, place(el, true)]));
+      const words = row.innerText, from = body.scrollTop, before = body.scrollHeight;
+      const holds = (when) => {
+        for (const [el, was] of places) if (place(el, true).some((value, at) => Math.abs(value - was[at]) > 0.5)) { wrong.add(`${name(el)} moves or changes its size as it ${how} (${when})`); break; }
+        if (row.innerText !== words) wrong.add(`the row's words change as it ${how}`);
+        if (Math.abs(body.scrollTop - from) > 0.5) wrong.add(`the page scrolls ${Math.round(body.scrollTop - from)} px as it ${how}`);
+      };
+      row.click();
+      await frame();
+      const part = row.parentElement;
+      const moving = part.getAnimations({ subtree: true }).filter((each) => each instanceof CSSTransition);
+      for (const each of moving) { each.pause(); each.currentTime = each.effect.getComputedTiming().duration / 2; }
+      holds('half way');
+      const slides = moving.some((each) => /height|rows/.test(each.transitionProperty) && row.parentElement.contains(each.effect.target));
+      if (!slides) wrong.add(`what stands under it jumps as it ${how}: nothing slides`);
+      for (const each of moving) each.finish();
+      await frame(); await frame();
+      holds('at its end');
+    };
+    await turn('opens');
+    for (const [el, look] of looks) if (drawn(el) !== look && el !== row.querySelector('svg')) { wrong.add(`open, ${name(el)} is drawn with an edge, a ground or a line it did not have, or has lost one`); break; }
+    // What wraps the content, down to where it holds more than one thing.
+    for (let el = row.nextElementSibling; el; el = el.children.length === 1 && !el.firstElementChild.matches('[data-host-component], pre, table, ul, p') ? el.firstElementChild : null) if (drawn(el) !== nothing) { wrong.add('open, its content stands in a box'); break; }
+    if (!leave) {
+      body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      await frame(); await frame();
+      await turn('shuts');
+    }
+    return [...wrong];
+  }, leave);
+}
+
+/**
  * Presses a control once, captures the page to <out>/<file>, and returns whether it, or any other control of the
  * plugin, moved, and the presses drawn off centre once it is armed: { at, shifted, offCentre, file }.
  */
@@ -478,7 +531,6 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
     // The Reviews page shows its draft with no fold in the step that draws it from the mockup.
     for (const o of c.surface === 'reviews' ? [] : (c.read.opened ?? [])) {
-      if (!o.boxed) lines.push(`open fold: nothing shows where "${o.title}" ends (${at})`);
       if (o.like) lines.push(`open fold: "${o.like}" inside "${o.title}" is drawn as large and as bold as its title (${at})`);
     }
     for (const f of OWN_FOLDS.has(c.surface) ? [] : (c.read.folds ?? [])) {
