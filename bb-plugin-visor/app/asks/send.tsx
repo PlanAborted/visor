@@ -4,10 +4,12 @@ import { useState } from "react";
 import { experimental_showErrorToast, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
+import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient } from "../../read/going";
 import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, space, TargetRow, TextLink, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
+import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The key of the press that ends the draft, beside Send's own. */
@@ -19,6 +21,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const [ticked, setTicked] = useState(false);
   const [asking, setAsking] = useState(false);
   const press = useAct();
+  const quiet = useQuietLine("Message to send", userPhaseSince(task), <OthersSee />);
   const who = recipient(task, artifact.body);
   const answered = answeredPost(task, artifact);
   const empty = text.trim() === "";
@@ -38,7 +41,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const sending = press.pendingOn();
   return (
     <Sheet
-      quiet={["Message to send", "Others see it at once"]}
+      quiet={quiet}
       question={`Send this to ${who}?`}
       why={artifact.adds ? `You already wrote there. This adds: ${artifact.adds}` : null}
       proof={

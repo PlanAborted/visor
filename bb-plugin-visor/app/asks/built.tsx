@@ -1,11 +1,11 @@
-// Finished work on the new sheet: the gap in the question, then each requirement beside what was seen, the ones not met
+// Finished work on the sheet: the gap in the question, then each requirement beside what was seen, the ones not met
 // first (read/report.ts). Its two presses weigh the same: neither a gap nor a fix is the plugin's to prefer. The same
 // file draws a landing that stopped: let Claude fix it, or try again as it is.
 import { useContext, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
+import { userPhaseSince } from "../../read/overview";
 import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { provenLines } from "../../read/interview";
@@ -22,7 +22,8 @@ import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
 import { RowSelector } from "../panel";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, NoteField, Output, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, tone, useAct } from "../ui";
+import { Button, ClaimRow, Claims, Disclosure, NoteField, Output, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const ACCEPT = "accept";
@@ -34,10 +35,7 @@ function undoOf(task: Task): ReactNode {
   if (!risk) return null;
   if (risk.reversible) return task.landing === "main" ? null : "Can be undone";
   return (
-    <>
-      <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5", tone.warn)} />
-      <span className={sheetInk[1]}>Cannot be undone</span>
-    </>
+    <Warned />
   );
 }
 
@@ -202,12 +200,12 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const done = provenLines(task);
   const rows = reportRows(artifact, done);
   const draw = builtSections(threadId, artifact, done);
-  const undo = undoOf(task);
+  const quiet = useQuietLine("Finished work", userPhaseSince(task), version > 1 ? `Version ${version}` : null, undoOf(task));
   const counts = reportCounts(rows);
   const checked = artifact.ran.length > 0 || body.checks.length > 0 || body.reviewedBy.length > 0;
   return (
     <Sheet
-      quiet={["Finished work", ...(version > 1 ? [`Version ${version}`] : []), ...(undo ? [undo] : [])]}
+      quiet={quiet}
       question={reportQuestion(rows)}
       why={body.outcome}
       unchecked={counts || null}

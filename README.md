@@ -17,7 +17,7 @@ workflow with diagrams and the why of each part.
 
 <p>
   <img src="docs/img/task-list.png" width="40%" alt="The task list: each task with whose move it is">
-  <img src="docs/img/go-card-phone.png" width="40%" alt="A Go card on the phone: a staging backfill waits for two presses">
+  <img src="docs/img/go-card-phone.png" width="40%" alt="A Go card on the phone: a staging backfill waits for its tick and its press">
 </p>
 
 ## The life of a task

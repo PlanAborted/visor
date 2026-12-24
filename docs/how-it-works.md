@@ -269,7 +269,7 @@ sequenceDiagram
   P-->>S: the output, for its proof
 ```
 
-![A Go card on the phone: pick Go, then press Answer twice](img/go-card-phone.png)
+![A Go card on the phone: tick where it runs, then press Run it](img/go-card-phone.png)
 
 Your typed words also count as a yes, when they name the act and fix its command: "post this comment on the
 pull request". The plugin then runs it with no card, and shows you the command and what it read back. A one-way act

@@ -13,7 +13,7 @@ import { useConfig, useMinute } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
 import { Button, ClaimRow, Claims, Disclosure, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
-import { othersSee } from "./open";
+import { OthersSee } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
 
@@ -100,7 +100,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
   const missing = differs.reviewers.join(", ");
   return (
     <Sheet
-      quiet={[draft ? "Pull request to update" : "Pull request that differs", ...readLine(pull), ...(draft ? [othersSee(false)] : [])]}
+      quiet={[draft ? "Pull request to update" : "Pull request that differs", ...readLine(pull), ...(draft ? [<OthersSee key="others" />] : [])]}
       question={words.question}
       why={draft ? null : "It differs from its draft, and no approved draft is left to write on it."}
       proof={

@@ -171,7 +171,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
       aria-checked={ticked}
       disabled={locked}
       onClick={() => onTick(!ticked)}
-      className={cn("flex min-h-11 w-full items-start gap-3 px-2 py-1.5 text-left", radius.box, control.focus, locked ? "cursor-default" : cn("cursor-pointer", surface.hover))}
+      className={cn("flex min-h-11 w-full items-start gap-3 px-3 py-2 text-left", line.all, radius.box, control.focus, locked ? "cursor-default" : cn("cursor-pointer", surface.hover))}
     >
       <KeepMark kept={ticked} />
       <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
@@ -218,7 +218,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
 }) {
   return (
     <>
-      {target ? <div className="px-3 pb-4 max-md:px-2">{target}</div> : null}
+      {target ? <div className="px-5 pb-4 max-md:px-4">{target}</div> : null}
       <footer
         data-sheet-bar
         className={cn("sticky -bottom-4 z-10 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-b px-5 py-3 max-md:px-4", line.top, surface.pane)}
@@ -231,7 +231,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
             <Labels start items={lines} shown={shown} />
           </div>
         )}
-        <div className="ml-auto flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow [&>:not(:last-child)]:shrink-0">
+        <div className="ml-auto flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow @2xs:[&>:not(:last-child)]:shrink-0">
           {quiet}
           {children}
         </div>

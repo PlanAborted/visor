@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
+import { userPhaseSince } from "../../read/overview";
 import type { AnswerArtifact, Task } from "../../model";
 import { doneLines } from "../../read/interview";
 import { askedOf } from "../../read/sheets";
@@ -13,7 +14,7 @@ import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
 import { Button, ClaimRow, Claims, Disclosure, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { OwnWords, WordForWord } from "./parts";
+import { OwnWords, useQuietLine, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
@@ -107,6 +108,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const reply = () => {
     if (typed !== "" && !taken) press.run(() => decide("send-back", typed).then(forgetNote), { key: REPLY, keep: true });
   };
+  const quiet = useQuietLine("The answer to your question", userPhaseSince(task));
   const done = doneLines(task);
   const closePress = (
     <Button key={CLOSE} kind={body.change ? "secondary" : "primary"} pending={working(CLOSE)} disabled={taken} onClick={close}>
@@ -115,7 +117,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   );
   return (
     <Sheet
-      quiet={["The answer to your question"]}
+      quiet={quiet}
       question={question}
       why={<span className={sheetInk[1]}>{body.answer}</span>}
       unchecked={missingPart(body, done)}

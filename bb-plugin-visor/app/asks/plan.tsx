@@ -6,6 +6,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
+import { userPhaseSince } from "../../read/overview";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { drawsAny } from "../../read/mermaid";
 import { buildSteps } from "../../read/move";
@@ -17,6 +18,7 @@ import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { Button, ClaimRow, Claims, Disclosure, ink, NoteField, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, tone, type, useAct } from "../ui";
+import { useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
@@ -204,16 +206,13 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const undo = planUndo(plan);
   // A repo's name says something only when the plan spans more than one.
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
+  const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? <Warned>{undo}</Warned> : "Can be undone");
   const oneWay = oneWaySteps(plan);
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("plan_decide", { threadId, version: artifact.version, decision, choices: picks.map((pick) => pick ?? 0), note: words, ...(showId ? { showId } : {}) });
   return (
     <Sheet
-      quiet={[
-        "Plan to approve",
-        ...(artifact.version > 1 ? [`Version ${artifact.version}`] : []),
-        undo ? <>{WARNING}<span className={sheetInk[1]}>{undo}</span></> : "Can be undone",
-      ]}
+      quiet={quiet}
       question={planQuestion(plan)}
       why={
         <div className={cn("flex flex-col", space.gap[1])}>

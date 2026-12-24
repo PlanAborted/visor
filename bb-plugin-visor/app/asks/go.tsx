@@ -1,17 +1,16 @@
-// A command on a real system, on the new sheet. Its last row names where the command runs, as the plugin read it from the
+// A command on a real system, on the sheet. Its last row names where the command runs, as the plugin read it from the
 // running setup: the user ticks that row first, and only then does the press that runs the command open.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { Decision, GoFacts, Task } from "../../model";
 import { goFollows } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
-import { useMinute } from "../data";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, TargetRow, TickFirst, tone, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, TargetRow, TickFirst, useAct } from "../ui";
+import { useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The target as the bar and the first check name it; a Go asked before targets were read names none. */
@@ -45,31 +44,20 @@ function CheckedBefore({ go }: { go: GoFacts }) {
 }
 
 function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; decision: Decision }) {
-  useMinute();
   const rpc = useRpc<typeof rpcContract>();
   const [ticked, setTicked] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState("");
   const press = useAct();
   const { go } = decision;
+  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? "Can be undone" : <Warned />);
   const target = go?.target.name ?? UNREAD;
   const runs = decision.options.findIndex((each) => each.label === GO_LABEL);
   const declines = decision.options.findIndex((each) => each.label !== GO_LABEL);
   const answer = (choice: number, words: string | null) => press.run(() => rpc.call("decision_answer", answerInput(threadId, decision, choice, words)));
   return (
     <Sheet
-      quiet={[
-        "Command to run",
-        `${ago(decision.askedAt)} ago`,
-        go?.wayBack ? (
-          "Can be undone"
-        ) : (
-          <>
-            <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5", tone.warn)} />
-            <span className={sheetInk[1]}>Cannot be undone</span>
-          </>
-        ),
-      ]}
+      quiet={quiet}
       question={decision.question}
       why={decision.whyNow}
       unchecked={go ? null : "Not checked: nothing read where this command runs. Read the command itself before you tick."}
