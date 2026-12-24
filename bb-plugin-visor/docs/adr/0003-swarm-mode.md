@@ -1,0 +1,29 @@
+# 0003. A swarm is one task whose session leads its parts
+
+Status: accepted, 2026-12-23.
+
+## Context
+
+A large piece of work built by several sessions at once was several tasks. Each asked the user on its own, each could reach main on its own, and the chief started and ordered them by hand. The chief's context filled with parts it did not need to know, and the heavy checks ran once for each part.
+
+## Decision
+
+A swarm is one task. Its session is the lead, and each session under it builds one part (`model/split.ts`).
+
+- **The split is a part of the lead's plan**, not a record of its own, so it takes the plan's approval, revisions and history. The first one waits for approval at every tier. A later one with the same intent applies at once.
+- **The plugin runs the parts, the lead decides on them.** The plugin starts, orders and merges the parts, writes a changed split through to them and holds them with their lead (`domains/swarm/`). It takes no turn of the lead. The lead wakes only for what needs a decision.
+- **A part belongs to its lead** (`read/supervisor.ts`). Its questions, plan, report and faults go to the lead, never to the user or the chief. The user keeps what a revert does not undo, and a card of bb's in a part's thread.
+- **The parts meet on a branch of the laptop**, `swarm/<lead's thread>`, one in each repo a part changes. No part reaches main or opens a pull request.
+- **A part that changed a file the split does not give it is refused** at the merge, in code (`read/split.ts`).
+
+## Considered
+
+- **A group the chief runs**: the chief held each part's state, and a group had a second way to start. It is gone: a swarm has one way in.
+- **A bb workflow or subagents inside one session**: no part would have its own thread to read, steer or type in, and one context would hold them all.
+- **Parts that land on main one by one**: main would hold half of the work, and the whole check would run for each.
+
+## Consequences
+
+- What the user types into a part's running turn reaches the lead at the end of that turn, as bb's timeline holds it then.
+- Two parts can agree on a contract and still disagree in code: only the check at the end sees both.
+- The swarm's branch stays on the laptop after the end, and nothing deletes it.

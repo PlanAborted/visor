@@ -36,5 +36,5 @@
   with `revision`, why in one line: it applies at once, and the steps keep their state. A heavy
   task, or a new decision of the user's, waits for them. A steer for what the agreed intent
   does not cover is a change of intent first (`stages/intent.md`).
-- **A part of a swarm** (`part` in `visor_show`): change only the files it `owns`, and give the plan each step in `gives` by its exact title, its work committed before you mark it done, as another part waits on it. Build what rests on no open wait. When a wait on a part ends, rebase on that part's branch, whose worktree `git worktree list` shows under its thread id. The plugin takes your report once each part in `needs` landed: rebase on the swarm's `branch` then. It lands there, never on main: count your change from it (`BB_CHECK_BASE=<branch> bin/check`).
+- **A part of a swarm** (`part` in `visor_show`) follows `stages/part.md` too.
 - A finding outside the task: fix it here if it is small and safe, or drop it and say so.

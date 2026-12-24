@@ -11,8 +11,7 @@ on main, open, post, merge, a real-system Go), and a question of theirs. Everyth
 proceeds, then shows in a pane. The plugin does what code can: it sets the tier, runs the
 checks, lands on main, closes a finished task, and sends you on.
 
-Report through the `visor_*` tools, never through prose in the chat. Find them with ToolSearch
-("visor_"). Each one says how its text is written: short, by guidance. No field is refused for its length.
+Report through the `visor_*` tools, never through prose in the chat. Find them with ToolSearch ("visor_"). Each one says how its text is written: short, by guidance. No field is refused for its length.
 
 ## Rules that hold at every stage
 
@@ -75,6 +74,7 @@ Read a stage's file, in the run-task folder your instructions name (else this sk
 | Set up, then build one step at a time | `stages/build.md` |
 | Review, drift, and hand it over | `stages/handover.md` |
 | Land, and review rounds on a pull request | `stages/land.md` |
+| Lead a swarm (`swarm` in `visor_show`), or build one part of it (`part`), beside the stages above | `stages/swarm.md`, `stages/part.md` |
 | An answer task's steps and its answer, in place of the three above | `stages/answer.md` |
 
 After a context reset, read the file of the stage the task stands in.

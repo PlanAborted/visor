@@ -281,8 +281,19 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
      (`host/landing.ts#lineOf`). Its quick check counts its change from the swarm's branch, given as `BB_CHECK_BASE`
-     (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). The swarm's
+     (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). One that changes
+     another repo starts in that repo's project, from the worktree the plugin links to the lead (`domains/repos/index.ts#leadPlace`). The swarm's
      branch stays on the laptop: the plugin never pushes it.
+     What a part asks, reports or stops on goes to its lead in one notice at the lead's rest, once more when the lead leaves it, then to
+     the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). The lead reads, decides, steers, and restarts, drops or
+     pauses a part with four tools of its own (`domains/swarm/tools.ts#LEAD_TOOLS`), and is refused what is yours: a one-way choice, unless you
+     answered it (`domains/swarm/rules.ts#partIsUsers`). A part that changed a file the split does not give it is not merged
+     (`read/split.ts#outsideRefusal`). Words you type in a part are followed there at once, and the lead is told
+     (`domains/swarm/index.ts#hearWords`). A hold or a deferral of the lead holds its parts, and its end brings back those alone
+     (`domains/swarm/holds.ts#createSwarmHolds`). A changed split reaches each open part (`domains/swarm/index.ts#writeThrough`).
+     Closing the lead closes its parts, and what their worktrees hold keeps it open, as its own does (`domains/tasks/index.ts#closeTask`).
+     Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. The reasons are in
+     `docs/adr/0003-swarm-mode.md`.
    - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
      at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
      how long (`read/landing.ts#landingStages`), until the landing is over: then it lists only the steps left

@@ -156,7 +156,7 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
     own.builds,
     "",
     `You build one part of a swarm, several sessions that build one thing at the same time: ${own.name}.${intent ? ` The whole of it: ${intent}` : ""}`,
-    "- The intent and the split are agreed: record your intent as stated, with the first line above as the ask, and plan lightly.",
+    "- Read the run-task skill's stages/part.md first. The intent and the split are agreed: record your intent as stated, with the first line above as the ask, and plan lightly.",
     `- Change only ${quoted(own.owns)}. When your work needs a change in another part's file, make none there: name it in your final response.`,
     "- Your questions (visor_ask), your plan and your report go to the swarm's lead, which decides them: never ask the user. A command on a real system and a message in the user's name are the lead's to ask for: name them in your final response.",
     "- The other parts:",
@@ -175,9 +175,7 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
 export function leadBrief(): string {
   return [
     "You lead a swarm: one task that several sessions build at once, each one part of it.",
-    "- Find the intent with the user as every task does. The parts never ask for it again.",
-    "- Your plan holds the split: each part, what it builds, the files and folders it alone changes, and the steps of other parts it needs. Two parts share a file only when one needs the other. A part can change another repo: name it, and the plugin links it to your task and starts the part there.",
-    "- The first split waits for approval, and no part starts before it. Change it later with a revision: with the same intent, it applies at once.",
-    "- Commit nothing until every part is in: the parts meet on the swarm's branch, and you take that branch whole, in each repo a part changed.",
+    "- Read the run-task skill's stages/swarm.md first: it says how to split the work, lead the parts and end the swarm.",
+    "- Your plan holds the split, and the first one waits for approval. No part starts before it. Commit nothing until every part is in.",
   ].join("\n");
 }
