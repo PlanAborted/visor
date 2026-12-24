@@ -71,6 +71,15 @@ test("several pull requests are each a small row under the landing, by where the
   assert.deepEqual(land.subs.map((row) => row.text), ["kit #40, merged", "shop #131, in review"]);
 });
 
+test("a pull request whose words differ from its draft is the user's, as its sheet asks", () => {
+  assert.equal(says("x-pulls-differs")["land"], "you: New words to approve");
+  const { task, thread } = seeded("x-pulls-differs");
+  const land = (opened: Task["opened"]) => partsOf({ ...task, opened }, thread, NOW).find((part) => part.key === "land")!;
+  const asked = land(task.opened.map((pull) => ({ ...pull, differs: { ...pull.differs!, title: null, body: null } })));
+  assert.deepEqual([asked.mark, asked.say], ["you", "A reviewer was not asked"]);
+  assert.equal(land(task.opened.map((pull) => ({ ...pull, differs: null }))).mark, "wait");
+});
+
 test("a closed task claims no acceptance and no landing it never had", () => {
   const closed = (name: string) => Object.fromEntries(partsOf(seedTask(name), { working: false, pending: false, archived: true }, NOW).map((part) => [part.key, `${part.mark}: ${part.say ?? ""}`]));
   assert.equal(closed("built")["built"], "aside: Closed before you accepted it");
