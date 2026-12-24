@@ -68,12 +68,12 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
           <DiffFold threadId={threadId} />
           {remarks.length > 0 ? (
             <SheetFold label={`The review: ${count(remarks.length, "remark")}`}>
+              <p><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></p>
               <Claims>
                 {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
               </Claims>
             </SheetFold>
-          ) : null}
-          <SheetFoldLink url={pull.url}>Read {pullName(pull)} on GitHub</SheetFoldLink>
+          ) : <SheetFoldLink url={pull.url}>Read {pullName(pull)} on GitHub</SheetFoldLink>}
         </>
       }
       bar={

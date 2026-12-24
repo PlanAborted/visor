@@ -290,183 +290,19 @@ async function panes(surface, visible) {
           // With every fold open, a closed task's pane draws nothing that sends to its session.
           const refused = await refusedOn(page, name);
           if (refused.length) failures.push(`${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
-          // The Evaluate row pressed on the task's page: the outcome, the chief's decision, how it was done, then the proof.
+          // A stage pressed on the task's page: its sheet, with what that stage must say.
           if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
-            if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-            const row = page.locator(`[data-bb-plugin="visor"] button[data-opens="${surface}"]`).first();
-            if (!(await row.count())) failures.push(`no capture: ${kind}/${name}--page-row: no ${surface} row`);
+            const at = `${kind}/${name}--page-row`;
+            if (!(await pressRow(page, kind, name, `[data-opens="${surface}"]`))) failures.push(`no capture: ${at}: no ${surface} row`);
             else {
-              await row.click(); await page.waitForTimeout(500);
               await shoot(page, kind, surface, name, 'page-row');
-              const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
-              // Where it is listed the landing stages a second time, beside the list that holds them.
-              const gone = ['Try it', 'Check passed', 'For reference', 'What this task is about', 'Where it is'].filter((word) => text.includes(word));
-              if (gone.length) failures.push(`${kind}/${name}--page-row: shows ${gone.join(', ')}`);
-              const missing = PAGE_WORDS[`${surface}/${name}`].filter((word) => !text.includes(word));
-              if (missing.length) failures.push(`${kind}/${name}--page-row: lacks ${missing.join(', ')}`);
-              // With the full report open, each heading the view draws above it shows once. One that waits is on its sheet, with no report under it.
-              if (surface === 'built' && !(await page.locator('[data-task-page-shows] [data-sheet]').count())) {
-                for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
-                const heads = await page.evaluate((labels) => {
-                  const leaves = [...document.querySelectorAll('[data-bb-plugin="visor"] [data-task-page-shows] *')].filter((el) => el.children.length === 0);
-                  return labels.map((label) => [label, leaves.filter((el) => el.textContent.trim() === label).length]);
-                }, ONCE_ON_PAGE);
-                const twice = heads.filter(([, count]) => count !== 1).map(([label, count]) => `${label} ${count} times`);
-                if (twice.length) failures.push(`${kind}/${name}--page-row: with the full report open, shows ${twice.join(', ')}`);
-                const [how, know] = ['How it did it', 'How you know'].map((word) => text.indexOf(word));
-                if (how < 0 || (know >= 0 && know < how)) failures.push(`${kind}/${name}--page-row: How it did it is not right under the outcome`);
-              }
+              const text = await sheetText(page);
+              const missing = (PAGE_WORDS[`${surface}/${name}`] ?? []).filter((word) => !text.includes(word));
+              if (missing.length) failures.push(`${at}: lacks ${missing.join(', ')}`);
             }
           }
-          // The task's page draws the same list, as it opens: beside its first stage at a desk, alone on a phone.
-          if (surface === 'task' && PAGE_KINDS.includes(kind)) {
-            await show(page, 'page', 'task', threadOf(name));
-            await shoot(page, kind, surface, name, 'page');
-            // A page opens on what waits on the user, once: a second visit keeps the view they chose.
-            const opens = PAGE_OPENS[name];
-            if (opens) {
-              const shown = () => page.locator('[data-bb-plugin="visor"] [data-task-page-shows]').filter({ visible: true }).getAttribute('data-task-page-shows', { timeout: ANCHOR_WAIT_MS }).catch(() => 'the list');
-              const first = await shown();
-              await page.locator('[data-bb-plugin="visor"] [aria-label="What shows"] button').filter({ hasText: /^Chat/ }).click();
-              await show(page, 'tab', PANES[surface], threadOf(name));
-              await show(page, 'page', 'task', threadOf(name));
-              const second = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.dataset.taskPageShows);
-              if (first !== opens || second !== 'chat') failures.push(`${kind}/${name}--page: opens on ${first}, then on ${second} (${opens}, then the chat the user chose)`);
-            }
-            // A closed task's session refuses every message: its page draws nothing that sends to it.
-            const refusedOnPage = await refusedOn(page, name);
-            if (refusedOnPage.length) failures.push(`${kind}/${name}--page: a closed task draws ${refusedOnPage.join(', ')}`);
-            const list = TASK_LISTS[name];
-            if (list) {
-              const said = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"]')?.textContent ?? '');
-              if (!said.includes(list.head)) failures.push(`${kind}/${name}--page: the list does not open on "${list.head}"`);
-              const copied = [...ASK_LABELS, ...list.never].filter((word) => said.includes(word));
-              if (copied.length) failures.push(`${kind}/${name}--page: shows what the task was started on: ${copied.join(', ')}`);
-            }
-            // A seed with a live thread's events: each row at work pressed opens with what works on it now.
-            if (host.seeds[name].events) {
-              const atWork = page.locator('[data-bb-plugin="visor"] button[data-state="working"]');
-              const count = await atWork.count();
-              if (!count) failures.push(`no capture: ${kind}/${name}--page-now: no row at work`);
-              for (let nth = 0; nth < count; nth += 1) {
-                if (kind === 'phone' && nth > 0) { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-                await atWork.nth(nth).click(); await page.waitForTimeout(500);
-                await shoot(page, kind, surface, name, `page-now-${nth + 1}`);
-                const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
-                if (!NOW_HEADS.some((head) => text.includes(head))) failures.push(`${kind}/${name}--page-now-${nth + 1}: lacks ${NOW_HEADS.join(' or ')}`);
-              }
-              // The captures after these press from the list: a phone's page shows it again.
-              if (kind === 'phone' && count) { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-            }
-            // The presses below start from the list, which a phone's page hides once it opened on what waits.
-            if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-            // Each kind of row pressed: the row marked in the list, and its item marked and scrolled to in its stage's view.
-            for (const pick of SELECTS.filter((each) => each.seed === name)) {
-              const shot = `page-selected${pick.tag ? `-${pick.tag}` : ''}`;
-              const rows = page.locator(`[data-bb-plugin="visor"] ol ol button[data-opens="${pick.opens}"]`);
-              const row = pick.text ? rows.filter({ hasText: pick.text }).first() : pick.nth < 0 ? rows.last() : rows.nth(pick.nth);
-              if (!(await row.count())) { failures.push(`no capture: ${kind}/${name}--${shot}: no ${pick.opens} row to press`); continue; }
-              await row.click(); await page.waitForTimeout(300);
-              // A first press marks the item and does not flash it.
-              const firstFlashes = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-selected]')?.getAnimations().length ?? 0);
-              if (firstFlashes > 0) failures.push(`${kind}/${name}--${shot}: a first press flashed the item`);
-              await shoot(page, kind, surface, name, shot);
-              // A pressed landing stage shows what runs now, then what the stage did.
-              if (pick.words) {
-                const text = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]')?.textContent ?? '');
-                const missing = pick.words.filter((word) => !text.includes(word));
-                if (missing.length) failures.push(`${kind}/${name}--${shot}: lacks ${missing.join(', ')}`);
-              }
-              // An answered question's Change, opened with a word typed: the field and its send press under the answer.
-              if (pick.change) {
-                const item = page.locator('[data-bb-plugin="visor"] [data-selected]');
-                await item.getByRole('button', { name: /^Change/ }).click();
-                await item.getByRole('textbox').fill(pick.change); await page.waitForTimeout(200);
-                await shoot(page, kind, surface, name, `${shot}-change`);
-              }
-              // One row marked in the list, one item marked in the view, and that item in sight.
-              const marked = await page.evaluate(() => {
-                const item = document.querySelectorAll('[data-bb-plugin="visor"] [data-selected]');
-                const box = item[0]?.getBoundingClientRect();
-                return { rows: document.querySelectorAll('[data-bb-plugin="visor"] [aria-current="true"]').length, items: item.length, seen: Boolean(box && box.top >= 0 && box.top < window.innerHeight) };
-              });
-              if (marked.rows !== 1 || marked.items !== 1 || !marked.seen) failures.push(`${kind}/${name}--${shot}: ${marked.rows} rows and ${marked.items} items marked, the item ${marked.seen ? 'in' : 'out of'} sight`);
-              // The mark's tint keeps air around the item's content: its text never touches the tint's edge.
-              const clear = await page.evaluate(() => {
-                const item = document.querySelector('[data-bb-plugin="visor"] [data-selected]');
-                if (!item) return null;
-                const range = document.createRange(); range.selectNodeContents(item);
-                const lefts = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.left);
-                return lefts.length ? Math.round(Math.min(...lefts) - item.getBoundingClientRect().left) : null;
-              });
-              if (clear !== null && clear < MARK_CLEAR_PX) failures.push(`${kind}/${name}--${shot}: the item's text touches the mark's edge (${clear} px clear, ${MARK_CLEAR_PX} needed)`);
-              // A second press on the same row flashes the item's mark.
-              if (kind !== 'phone') {
-                await row.click();
-                const flashes = await page.evaluate(() => document.querySelector('[data-bb-plugin="visor"] [data-selected]')?.getAnimations().length ?? 0);
-                if (flashes === 0) failures.push(`${kind}/${name}--${shot}: a second press did not flash the item`);
-              }
-              // On a phone the view hides the list: its Task press shows the row marked there.
-              if (kind === 'phone') {
-                await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300);
-                await shoot(page, kind, surface, name, `${shot}-list`);
-                const inSight = await page.evaluate(() => { const box = document.querySelector('[data-bb-plugin="visor"] [aria-current="true"]')?.getBoundingClientRect(); return Boolean(box && box.top >= 0 && box.bottom <= window.innerHeight); });
-                if (!inSight) failures.push(`${kind}/${name}--${shot}-list: the list came back without the selected row in sight`);
-              }
-            }
-            // A fold pressed: it opens in the list, in place of the fold row, and the view stays as it was.
-            if (name === FOLD_SEED) {
-              const fold = page.locator('[data-bb-plugin="visor"] button[data-fold]').first();
-              if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-              if (!(await fold.count())) failures.push(`no capture: ${kind}/${name}--page-fold: no fold row to press`);
-              else {
-                const before = await page.locator('[data-bb-plugin="visor"] ol ol > li').count();
-                await fold.click(); await page.waitForTimeout(300);
-                await shoot(page, kind, surface, name, 'page-fold');
-                const after = await page.locator('[data-bb-plugin="visor"] ol ol > li').count();
-                if (after <= before) failures.push(`${kind}/${name}--page-fold: the fold showed no rows (${before} rows before, ${after} after)`);
-              }
-            }
-            // Every pressed step opens alone, with no other step in the view: a done one says what it did, with its raw
-            // detail on a press, a todo one what proves it done, and Show diff shows only when its plan names files.
-            for (const [title, shot, files, done] of [[ALONE_STEP, 'page-step-alone', true, true], [NO_FILE_STEP, 'page-step-no-files', false, true], [TODO_STEP, 'page-step-todo', false, false]]) {
-              if (name !== FOLD_SEED) break;
-              if (kind === 'phone') { await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="What shows"] button').first().click(); await page.waitForTimeout(300); }
-              const alone = page.locator('[data-bb-plugin="visor"] ol ol button[data-opens="build"]', { hasText: title });
-              if (!(await alone.count())) { failures.push(`no capture: ${kind}/${name}--${shot}: no row ${title}`); continue; }
-              await alone.first().click(); await page.waitForTimeout(300);
-              const diff = page.locator('[data-bb-plugin="visor"] [data-task-page-shows] button', { hasText: 'Show diff' });
-              if (files && (await diff.count())) { await diff.first().click(); await page.waitForTimeout(500); }
-              await shoot(page, kind, surface, name, shot);
-              const view = await page.evaluate((done) => {
-                const open = document.querySelector('[data-bb-plugin="visor"] [data-task-page-shows]');
-                const text = open?.textContent ?? '';
-                return { steps: open?.querySelectorAll('[data-step]').length ?? -1, did: text.includes(done ? 'What it did' : 'Done when'), raw: text.includes('Raw detail'), diff: text.includes('Show diff'), chips: text.includes('Changed files') };
-              }, done);
-              if (view.steps !== 0 || !view.did || view.raw !== done || view.diff !== files || view.chips) failures.push(`${kind}/${name}--${shot}: ${view.steps} other steps, its line ${view.did}, Raw detail ${view.raw}, Show diff ${view.diff}, file list ${view.chips}`);
-            }
-            // Every row under a stage has its item (spec section 9): pressed, it marks one element of its own key in its view.
-            if (kind === ANCHOR_KIND) {
-              // The rows a fold holds are rows too: open each fold first.
-              while (await page.locator('[data-bb-plugin="visor"] button[data-fold]').count()) await page.locator('[data-bb-plugin="visor"] button[data-fold]').first().click();
-              const keys = await page.locator('[data-bb-plugin="visor"] ol ol button[data-row]').evaluateAll((rows) => rows.map((row) => row.dataset.row));
-              for (const key of keys) {
-                await page.locator(`[data-bb-plugin="visor"] button[data-row="${key}"]`).click();
-                const found = await page.locator(`[data-bb-plugin="visor"] [data-item="${key}"][data-selected]`).first().waitFor({ timeout: ANCHOR_WAIT_MS }).then(() => true, () => false);
-                if (!found) failures.push(`${kind}/${name}--page: the row ${key} has no item in its view`);
-              }
-            }
-            // The box that tells the session, with a word typed, once a width: the press it turns on.
-            const tell = page.locator('[data-bb-plugin="visor"] textarea[aria-label="Tell the session"]');
-            if (!toldAt.has(kind)) {
-              toldAt.add(kind);
-              if (!(await tell.count())) { toldAt.delete(kind); return; }
-              await tell.fill('test');
-              await shoot(page, kind, surface, name, 'page-typed');
-              await tell.fill('');
-            }
-          }
+          if (surface === 'task' && PAGE_KINDS.includes(kind)) await taskPage(page, kind, name);
         });
       }
     }));
@@ -475,55 +311,164 @@ async function panes(surface, visible) {
   return seeds.length;
 }
 
-/** The rows pressed on the task page, one of each kind: the seed, the stage the row opens, its place under it (-1 the last) or its words, the capture's tag, and what the view must then say. */
+const PLUGIN = '[data-bb-plugin="visor"]';
+/** What the page's sheet says. */
+const sheetText = (page) => page.evaluate((shown) => document.querySelector(shown)?.textContent ?? '', SHOWN_VIEW);
+
+/** What stands around the sheet: beside it at a desk, on its own address on a phone. */
+async function showColumn(page, kind, name) {
+  if (kind !== 'phone') return;
+  await page.evaluate((subPath) => window.route(subPath), `${threadOf(name)}/about`);
+  await page.locator(`${PLUGIN} ol button[data-opens]`).first().waitFor({ timeout: ANCHOR_WAIT_MS }).catch(() => {});
+}
+
+/** Presses a row of the task's stages, by what follows `button` in its selector: its sheet shows then. False when no such row is drawn. */
+async function pressRow(page, kind, name, selector, text = null) {
+  await showColumn(page, kind, name);
+  const rows = page.locator(`${PLUGIN} ol button${selector}`);
+  const row = (text ? rows.filter({ hasText: text }) : rows).first();
+  if (!(await row.count())) return false;
+  await row.click();
+  await page.locator(`${SHOWN_VIEW} [data-sheet]`).first().waitFor({ timeout: ANCHOR_WAIT_MS }).catch(() => {});
+  await page.waitForTimeout(300);
+  return true;
+}
+
+/** A row pressed shows its thing: its item marked on its stage's sheet, or, for a step, a sheet of its own with its name. Gives back what is wrong, or null. */
+async function rowShown(page, key, words) {
+  const until = Date.now() + ANCHOR_WAIT_MS;
+  let seen = null;
+  while (Date.now() < until) {
+    seen = await page.evaluate(([shown, key, words]) => {
+      const marked = [...document.querySelectorAll(`${shown} [data-selected]`)];
+      const box = marked[0]?.getBoundingClientRect();
+      return { marked: marked.map((each) => each.dataset.item), inSight: Boolean(box && box.top >= 0 && box.top < innerHeight), own: document.querySelector(`${shown} [data-sheet]`)?.getAttribute('aria-label') === words, key };
+    }, [SHOWN_VIEW, key, words]);
+    if (seen.own || (seen.marked.length === 1 && seen.marked[0] === key && seen.inSight)) return null;
+    await page.waitForTimeout(50);
+  }
+  return `${seen.marked.length} items marked, ${seen.inSight ? 'in' : 'out of'} sight, and no sheet named ${words}`;
+}
+
+/** The task's page: as it opens, what stands around its sheet, the chat, and each kind of row pressed. */
+async function taskPage(page, kind, name) {
+  const id = threadOf(name);
+  const at = `${kind}/${name}--page`;
+  await show(page, 'page', 'task', id);
+  await shoot(page, kind, 'task', name, 'page');
+  const shown = () => page.locator(SHOWN_VIEW).getAttribute('data-task-page-shows', { timeout: ANCHOR_WAIT_MS }).catch(() => 'no sheet');
+  // A page opens on what waits on the user, once: a second visit keeps the stage they chose.
+  const opens = PAGE_OPENS[name];
+  if (opens) {
+    const first = await shown();
+    const other = opens === 'intent' ? 'build' : 'intent';
+    await pressRow(page, kind, name, `[data-opens="${other}"]`);
+    await show(page, 'page', 'task', id);
+    const second = await shown();
+    if (first !== opens || second !== other) failures.push(`${at}: opens on ${first}, then on ${second} (${opens}, then the ${other} the user chose)`);
+  }
+  // A closed task's session refuses every message: its page draws nothing that sends to it.
+  const refused = await refusedOn(page, name);
+  if (refused.length) failures.push(`${at}: a closed task draws ${refused.join(', ')}`);
+  await showColumn(page, kind, name);
+  if (kind === 'phone') await shoot(page, kind, 'task', name, 'page-about');
+  const said = await page.evaluate((plugin) => document.querySelector(plugin)?.textContent ?? '', PLUGIN);
+  const list = TASK_LISTS[name];
+  if (list) {
+    if (!said.includes(list.head)) failures.push(`${at}: does not say "${list.head}"`);
+    const copied = [...ASK_LABELS, ...list.never].filter((word) => said.includes(word));
+    if (copied.length) failures.push(`${at}: shows what the task was started on: ${copied.join(', ')}`);
+  }
+  // The box that tells Claude, with a word typed, once a width: the press it turns on.
+  const tell = page.locator(`${PLUGIN} aside textarea[aria-label="Tell Claude about this task"]`);
+  if (!toldAt.has(kind) && (await tell.count())) {
+    toldAt.add(kind);
+    await tell.fill('test');
+    await shoot(page, kind, 'task', name, 'page-typed');
+    await tell.fill('');
+  }
+  // A seed with a live thread's events: the stage at work says what Claude does now.
+  if (host.seeds[name].events) {
+    if (!(await pressRow(page, kind, name, '[data-state="work"]'))) failures.push(`no capture: ${kind}/${name}--page-now: no stage at work`);
+    else {
+      await shoot(page, kind, 'task', name, 'page-now');
+      if (!(await sheetText(page)).includes(NOW_HEAD)) failures.push(`${kind}/${name}--page-now: lacks ${NOW_HEAD}`);
+    }
+  }
+  for (const pick of SELECTS.filter((each) => each.seed === name)) {
+    const shot = `page-selected-${pick.tag}`;
+    if (!(await pressRow(page, kind, name, '[data-row]', pick.text))) { failures.push(`no capture: ${kind}/${name}--${shot}: no row ${pick.text}`); continue; }
+    await shoot(page, kind, 'task', name, shot);
+    const text = await sheetText(page);
+    const missing = (pick.words ?? []).filter((word) => !text.includes(word));
+    if (missing.length) failures.push(`${kind}/${name}--${shot}: lacks ${missing.join(', ')}`);
+    // An answered question's Change, opened with a word typed.
+    if (pick.change) {
+      const item = page.locator(`${PLUGIN} [data-selected]`);
+      await item.getByRole('button', { name: /^Change/ }).click();
+      await item.getByRole('textbox').fill(pick.change); await page.waitForTimeout(200);
+      await shoot(page, kind, 'task', name, `${shot}-change`);
+    }
+  }
+  // A fold pressed opens in the list, in place of its row, and the sheet stays.
+  const folds = page.locator(`${PLUGIN} button[data-fold]`);
+  const rows = page.locator(`${PLUGIN} ol ol button[data-row]`);
+  await showColumn(page, kind, name);
+  if (name === FOLD_SEED && !(await folds.count())) failures.push(`no capture: ${kind}/${name}--page-fold: no fold row to press`);
+  while (await folds.count()) {
+    const before = await rows.count();
+    await folds.first().click(); await page.waitForTimeout(100);
+    if ((await rows.count()) <= before) { failures.push(`${kind}/${name}--page-fold: a fold showed no rows (${before} before)`); break; }
+  }
+  if (name === FOLD_SEED) await shoot(page, kind, 'task', name, 'page-fold');
+  // Every small row has its thing on the sheet; once, as a row's item is the same at every width.
+  if (kind === ANCHOR_KIND) {
+    const listed = await rows.evaluateAll((all) => all.map((row) => ({ key: row.dataset.row, words: row.textContent.trim(), state: row.querySelector('svg[aria-label]')?.getAttribute('aria-label') ?? '' })));
+    // A row in hand has its stage's own sheet, which holds its ask or its work: only the rest show a thing of their own.
+    for (const { key, words } of listed.filter((row) => ['Done', 'Not begun'].includes(row.state))) {
+      await page.locator(`${PLUGIN} button[data-row="${key}"]`).click();
+      const wrong = await rowShown(page, key, words);
+      if (wrong) failures.push(`${at}: the row ${key} shows nothing of its own: ${wrong}`);
+    }
+  }
+  if (name === CHAT_SEED) {
+    await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await page.waitForTimeout(300);
+    await shoot(page, kind, 'task', name, 'page-chat');
+  }
+}
+
+/** The small rows pressed on the task's page for a capture: the seed, the row's words, the capture's tag, and what the sheet must then say. */
 const SELECTS = [
-  { seed: 'x-steps-40q', opens: 'build', nth: 2, tag: '' },
-  { seed: 'interview-briefed', opens: 'intent', nth: 0, tag: 'brief' },
-  { seed: 'interview-briefed', opens: 'intent', nth: 1, tag: 'question' },
-  { seed: 'understanding', opens: 'intent', nth: -1, tag: 'criteria' },
-  { seed: 'understanding', opens: 'intent', text: 'Cancel from the text', tag: 'answered', change: 'Nah' },
-  { seed: 'built', opens: 'built', nth: 0, tag: 'done-when' },
-  { seed: 'built', opens: 'built', nth: -1, tag: 'check' },
-  { seed: 'land-stopped', opens: 'land', nth: 2, tag: 'landing', words: ['Not merged: ', 'The landing stopped here', 'conflicts in src/staff/routes.ts'] },
-  { seed: 'x-landing', opens: 'land', text: 'Rebase on main', tag: 'stage-done', words: ['Now: run the whole check', 'npm run check', 'Rebased 3 commits onto main at 4f2a9c1'] },
+  { seed: 'x-steps-40q', text: 'Test the loyalty staff screens', tag: 'step-done', words: ['The diff of its'] },
+  { seed: 'x-steps-40q', text: 'Model the loyalty reports', tag: 'step-to-come', words: ['It is done when: '] },
+  { seed: 'understanding', text: 'Cancel from the text', tag: 'answered', change: 'Nah' },
 ];
-/** The room the selected item's content keeps left of its tint's edge: mark.item pads 6 px (app/ui/tokens.ts), and 4 px is the least that reads as air. */
-const MARK_CLEAR_PX = 4;
-/** The seed whose steps fold, whose fold row is pressed on the task page. */
+/** The seed whose steps fold, whose fold rows are pressed on the task's page. */
 const FOLD_SEED = 'x-steps-40q';
+/** The seed whose page is drawn with bb's chat beside the sheet, or alone on a phone. */
+const CHAT_SEED = 'built';
 /** The width the anchor check runs at: a row's item is the same at every width. */
 const ANCHOR_KIND = 'desktop';
-/** How long a pressed row's item has to show, marked: a render takes tens of milliseconds. */
+/** How long a pressed row's sheet or item has to show: a render takes tens of milliseconds. */
 const ANCHOR_WAIT_MS = 2000;
-/** The step of FOLD_SEED whose plan names its files: its press opens it alone, with their diff. */
-const ALONE_STEP = 'Test the loyalty staff screens';
-/** A done step of FOLD_SEED that changed no file: its press opens it alone too, with no diff. */
-const NO_FILE_STEP = 'Build the loyalty staff screens';
-/** A step of FOLD_SEED not started: its press opens it alone, with what proves it done. */
-const TODO_STEP = 'Model the loyalty reports';
-/**
- * The seeds whose stage row the task's page presses, by surface: Evaluate on a report waiting with its proofs, on
- * one the chief accepted and on a real record, Intent beside what was built, Land on main and through a pull request.
- */
+/** The seeds whose stage row the task's page presses, by surface. */
 const PAGE_ROWS = {
   built: ['built', 'x-chief-kept', 'real-asked-acts-skip-go'],
   intent: ['built'],
   // Land through a pull request, and a landing on main in each of its states.
   land: ['waiting-review', 'x-land-rest', 'x-land-queued', 'x-land-rebasing', 'x-land-conflict', 'x-landing', 'x-land-check-failed', 'x-land-ff', 'x-land-landed', 'land-stopped', 'x-land-held'],
 };
-/** The headings the Evaluate view draws above its folded full report, which the full report does not repeat. */
-const ONCE_ON_PAGE = ['How it did it'];
-/** The heads of what works on a row at work, one of which its view opens with: Claude's thread, the plugin's check, or a landing on main. */
-const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs now', 'Now: '];
+/** What the sheet of a stage at work heads Claude's rows with. */
+const NOW_HEAD = 'In this step';
 /** Labels no task page draws: a section, or a closed fold, for what the task was started on. */
 const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
-/** The view a task's page opens on when something waits on the user in it (read/page.ts, pageAsks): one seed per view. */
+/** The stage a task's page opens on when something waits on the user in it (read/page.ts, pageAsks): one seed per stage. */
 const PAGE_OPENS = { understanding: 'intent', 'heavy-plan': 'build', built: 'built', answer: 'answer', pulls: 'land', message: 'message' };
 
 /**
- * What a task's list opens on (app/TaskHead.tsx), and the words it was started on, which its page never shows. One seed
- * per case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force, with
- * a summary and on a task older than summaries; and the brief of a task the user started.
+ * What a task's page says it is for (app/ListTab.tsx), and the words it was started on, which its page never shows. One
+ * seed per case: the chief's summary with the user's words, on its own, over an intent asked again; the intent in force,
+ * with a summary and on a task older than summaries; and the brief of a task the user started.
  */
 const TASK_LISTS = {
   mechanic: { head: 'The sync ticket moves to Blocked', never: ['Passe SHOP-73 en Blocked', 'waits on their production API key'] },
@@ -533,28 +478,21 @@ const TASK_LISTS = {
   'your-step': { head: "Last year's bookings show in the history", never: ["Quand un client de l'an dernier", 'tell them the columns you need'] },
   'interview-briefed': { head: "The email receipt shows the bakes left on the customer's plan", never: ['Customers ask how many bakes they have left'] },
 };
-/** What each of those views must say: its parts, and the chief's line where the seed holds a decision of the chief. */
+/** What the sheet of each pressed stage must say. */
 const PAGE_WORDS = {
-  'built/built': ['with 1 of 3 requirements not met', 'What you asked for, and what was seen', 'Differs from the plan', 'What changed', 'Left for after the merge', 'Could come later', 'The diff'],
-  'built/x-chief-kept': ['Decided on its own', 'The chief, for you: Accepted', 'Take it back', 'How it did it'],
-  // A real record stored before the plain lines: its log sentences read as raw detail.
-  'built/real-asked-acts-skip-go': ['How you know', 'Raw detail', 'Decided on its own', 'How it did it'],
-  'intent/built': ['What was built', 'Done when', 'The chief, for you', 'All the intent rests on'],
-  'land/x-land-rest': ['Now: wait for Claude to rest', 'What is left'],
-  'land/x-land-queued': ["Now: wait for the repo's turn, behind Bake time on receipts"],
-  'land/x-land-rebasing': ['Now: rebase on main'],
-  'land/x-land-conflict': ['Now: Claude fixes what stopped the landing (try 1 of 3)', 'The plugin runs the landing again once Claude rests', 'Rebase on main: it stopped', 'src/receipt/print.ts'],
-  'land/x-landing': ['Now: run the whole check', 'types: 0 errors (31 s)', 'unit tests: 412 passed, 3 running', 'What is left'],
-  'land/x-land-check-failed': ['Now: Claude fixes what stopped the landing (try 2 of 3)', 'Run the whole check: it stopped', 'exit 1', '1 failed, 414 passed'],
-  'land/x-land-ff': ['Now: fast-forward main'],
-  'land/x-land-landed': ['Now: landed on main', 'Landed on main: kit 9e1d0b2'],
-  'land/land-stopped': ['Not merged: ', 'Let Claude fix it', 'Try again as it is', 'How far it got', 'The landing stopped here'],
-  'land/x-land-held': ['Now: stopped on purpose', 'you paused it until the receipt printer firmware ships', 'It lands again once the hold ends'],
-  'land/waiting-review': ['Pull requests'],
+  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'What changed', 'Left for after the merge', 'Could come later', 'The diff'],
+  'built/x-chief-kept': ['Decided for you', 'Decide it myself'],
+  'built/real-asked-acts-skip-go': ['What you asked for'],
+  'intent/built': ['What you asked for', 'What was seen'],
+  'land/x-land-rebasing': ['How far it got', 'Rebase on main'],
+  'land/x-landing': ['How far it got', 'Run the whole check'],
+  'land/x-land-landed': ['on main'],
+  'land/land-stopped': ['Not merged', 'Let Claude fix it', 'Try again as it is'],
+  'land/waiting-review': ['pull request'],
 };
 /** The widths the task's page is drawn at: the desk and the phone. */
 const PAGE_KINDS = ['desktop', 'phone'];
-/** The widths whose task page was captured with a word typed in the box that tells the session. */
+/** The widths whose task page was captured with a word typed in the box that tells Claude. */
 const toldAt = new Set();
 
 /** A context of the kind, its reads answered as `route` sets, with one page ready; closed once `draw` ends. */

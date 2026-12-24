@@ -14,7 +14,7 @@ import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
 
 /** The columns of a row: its mark, what it claims, and what shows it. */
-const COLUMNS = "grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 max-md:grid-cols-[20px_minmax(0,1fr)] max-md:gap-x-2.5 @xl:grid-cols-[16px_minmax(0,1fr)_min(288px,46%)]";
+const COLUMNS = "grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 max-md:grid-cols-[18px_minmax(0,1fr)] max-md:gap-x-2.5 @xl:grid-cols-[16px_minmax(0,1fr)_min(288px,46%)] max-md:@xl:grid-cols-[18px_minmax(0,1fr)_min(288px,46%)]";
 /** The last column of a row, which goes under the one before it where the sheet is narrow. Its links keep its ink, as a theme's link colour may not read at this size. */
 const PROOF = "col-start-2 min-w-0 pt-[3px] [overflow-wrap:anywhere] @xl:col-start-3 @xl:pt-0 @xl:pl-5 [&_a]:text-inherit [&_button]:text-inherit";
 
@@ -54,7 +54,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
       <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
-            <p className="flex flex-wrap items-center gap-y-0.5">
+            <p className="flex flex-wrap items-center gap-y-0.5 [&_button]:-my-1 max-md:[&_button]:-my-[13px]">
               {quiet.map((part, index) => (
                 <span key={index} className="inline-flex items-center max-md:has-[[data-loud]]:basis-full">
                   {index > 0 ? <span aria-hidden="true" className={cn("px-[7px] max-md:has-[+[data-part]_[data-loud]]:hidden", sheetInk[3])}>·</span> : null}
@@ -128,12 +128,14 @@ export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof 
   );
 }
 
+/** The most boxes that stand side by side: with a fifth, a name no longer fits its box on one line. */
+const ACROSS = 4;
 /** How a part's box says what the work does to it. */
 const PART_SAID = { added: "new", changed: "changed", removed: "removed", untouched: "not touched" } as const;
 
 /** The parts the work reaches, in the order a request flows, an arrow between two: side by side while they are few and the sheet is wide, else one under the other. */
 export function PartsLine({ parts }: { parts: readonly { id: string; name: string; does: string; change: keyof typeof PART_SAID }[] }) {
-  const across = parts.length <= 4;
+  const across = parts.length <= ACROSS;
   return (
     <ol className={cn("mb-2 flex flex-col", across && "@xl:flex-row @xl:items-stretch")}>
       {parts.map((part, index) => (
@@ -143,11 +145,10 @@ export function PartsLine({ parts }: { parts: readonly { id: string; name: strin
               <Icon name="ArrowRight" aria-hidden="true" className={cn("size-3.5 rotate-90", across && "@xl:rotate-0")} />
             </span>
           ) : null}
-          <span className={cn("min-w-0 flex-1 border px-2.5 py-2 [overflow-wrap:anywhere]", corner.row, part.change === "added" ? edge.added : frame.edge, part.change === "removed" && "border-dashed", sheetType.aside, sheetInk[part.change === "removed" ? 2 : 1])}>
+          <span className={cn("min-w-0 flex-1 border px-2.5 py-2 [overflow-wrap:anywhere]", corner.row, part.change === "added" ? edge.added : frame.edge, part.change === "removed" && "border-dashed", sheetType.fold, part.change === "removed" ? sheetInk[2] : sheetInk[1])}>
             {part.name}
             <small className={cn("block", sheetType.small, sheetInk[2])}>
-              {PART_SAID[part.change]}
-              {part.change === "untouched" ? null : `: ${part.does}`}
+              {`${PART_SAID[part.change]}${part.change === "untouched" ? "" : `: ${part.does}`}`}
             </small>
           </span>
         </li>
@@ -170,7 +171,7 @@ export function SheetFold({ label, defaultOpen = false, children }: { label: str
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((now) => !now)}
-        className={cn("-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-2 p-2 text-left hover:text-foreground max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", corner.row, control.focus, frame.hover, sheetType.aside, sheetInk[2])}
+        className={cn("-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-2 p-2 text-left hover:text-foreground max-md:min-h-11 max-md:py-2.5", corner.row, control.focus, frame.hover, sheetType.fold, sheetInk[2])}
       >
         <Icon name={open ? "ChevronDown" : "ChevronRight"} aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
@@ -183,7 +184,7 @@ export function SheetFold({ label, defaultOpen = false, children }: { label: str
 /** A line among the folds that leaves bb. */
 export function SheetFoldLink({ url, children }: { url: string; children: ReactNode }) {
   return (
-    <a href={url} target="_blank" rel="noreferrer" className={cn("-mx-2 flex items-center gap-2 p-2 hover:text-foreground max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", corner.row, control.focus, frame.hover, sheetType.aside, sheetInk[2])}>
+    <a href={url} target="_blank" rel="noreferrer" className={cn("-mx-2 flex items-center gap-2 p-2 hover:text-foreground max-md:min-h-11 max-md:py-2.5", corner.row, control.focus, frame.hover, sheetType.fold, sheetInk[2])}>
       <Icon name="ExternalLink" aria-hidden="true" className="size-3.5 shrink-0" />
       {children}
     </a>
@@ -215,7 +216,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             onClick={() => onChoose(index)}
             className={cn(
               COLUMNS,
-              "relative -mx-3 min-h-[60px] w-[calc(100%+24px)] px-3 py-2.5 text-left max-md:py-3",
+              "relative -mx-3 min-h-[60px] w-[calc(100%+24px)] px-3 py-2.5 text-left max-md:grid-cols-[20px_minmax(0,1fr)] max-md:py-3",
               // The hairline over an option stops at its text, and gives way around the chosen one.
               "before:absolute before:inset-x-3 before:-top-px before:h-px before:bg-border",
               (chosen || (choice !== null && index === choice + 1)) && "before:bg-transparent",
@@ -228,10 +229,10 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             <RadioDot chosen={chosen} />
             <span className={cn("flex min-w-0 flex-col [overflow-wrap:anywhere]", index !== recommended && "@xl:max-w-none")}>
               <span className={cn("font-semibold", sheetType.body, sheetInk[1])}>{option.label}</span>
-              {option.effect ? <span className={cn(sheetType.aside, sheetInk[2])}>{option.effect}</span> : null}
+              {option.effect ? <span className={cn("max-md:mt-0.5", sheetType.aside, sheetInk[2])}>{option.effect}</span> : null}
             </span>
             {index === recommended ? (
-              <span className={cn(PROOF, "@xl:pt-0.5", sheetType.small, sheetInk[2])}>
+              <span className={cn(PROOF, "@xl:pt-0.5", sheetType.small, "max-md:leading-5", sheetInk[2])}>
                 <span className={cn("font-semibold", sheetInk[1])}>Recommended</span>
                 {reason ? `: ${reason}` : null}
               </span>
@@ -255,7 +256,7 @@ export function WayPress({ chosen, children, onClick }: { chosen: boolean; child
       role="radio"
       aria-checked={chosen}
       onClick={onClick}
-      className={cn("min-h-7 cursor-pointer border px-2.5 py-1 text-left hover:text-foreground max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", corner.row, control.focus, sheetType.aside, chosen ? cn("border-current", sheetInk[1]) : cn(frame.edge, sheetInk[2]))}
+      className={cn("min-h-7 cursor-pointer border px-2.5 py-1 text-left hover:text-foreground max-md:min-h-11", corner.row, control.focus, sheetType.fold, chosen ? cn("border-[oklch(from_var(--foreground)_0.43_min(c,0.05)_h)] dark:border-[oklch(from_var(--foreground)_0.685_min(c,0.052)_h)]", sheetInk[1]) : cn(frame.edge, sheetInk[2]))}
     >
       {children}
     </button>
@@ -265,12 +266,15 @@ export function WayPress({ chosen, children, onClick }: { chosen: boolean; child
 /** The quiet press under the options that opens the user's own words. */
 export function OwnWordsPress({ children, icon = "Edit", ...props }: { children: ReactNode; icon?: "Edit" | "Check"; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className={cn("mt-2.5 inline-flex min-h-7 cursor-pointer items-center gap-2 self-start hover:text-foreground max-md:mt-1 max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", control.focus, sheetType.aside, sheetInk[2])} {...props}>
+    <button type="button" className={cn("mt-2.5 inline-flex min-h-7 cursor-pointer items-center gap-2 self-start hover:text-foreground max-md:mt-1 max-md:min-h-11", control.focus, sheetType.fold, sheetInk[2])} {...props}>
       <Icon name={icon} aria-hidden="true" className="size-3.5" />
       {children}
     </button>
   );
 }
+
+/** What follows a ticked act, which its row says under the target; null outside a bar that has one. */
+const Follows = createContext<ReactNode>(null);
 
 /**
  * The row that names what a one-way act reaches ("on production"), ticked before the press acts: the first of the two
@@ -287,6 +291,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
   locked?: boolean;
   onTick: (ticked: boolean) => void;
 }) {
+  const follows = useContext(Follows);
   return (
     <button
       type="button"
@@ -311,6 +316,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
           {label} <span className={cn("font-semibold", sheetInk[1])}>{name}</span>
         </span>
         {detail ? <span className={cn(sheetType.small, sheetInk[1])}>{detail}</span> : null}
+        {follows ? <span className={cn(sheetType.small, sheetInk[2])}>{follows}</span> : null}
       </span>
     </button>
   );
@@ -330,15 +336,15 @@ export function TickFirst() {
 export function PressOver({ label, follows }: { label: string; follows: string }) {
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
-      <span>{label}</span>
-      <span className={cn("mt-0.5 font-normal", sheetType.small, sheetInk[2])}>{follows}</span>
+      <span className="max-md:leading-[21px]">{label}</span>
+      <span className={cn("mt-0.5 font-normal max-md:mt-[3px]", sheetType.small, sheetInk[2])}>{follows}</span>
     </span>
   );
 }
 
 /** A command, or what one printed, whole: nobody runs or judges a part they did not see. */
 export function SheetCode({ children }: { children: ReactNode }) {
-  return <pre className={cn("border bg-background px-3 py-2.5 font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] max-md:text-sm", corner.row, edge.plain, sheetInk[1])}>{children}</pre>;
+  return <pre className={cn("border bg-background px-3 py-2.5 font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] max-md:text-[14px]", corner.row, edge.plain, sheetInk[1])}>{children}</pre>;
 }
 
 /**
@@ -365,13 +371,12 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
         {field ? <div className="min-w-0 basis-full">{field}</div> : null}
         {failed}
         {both ? (
-          <div className="grid w-full grid-cols-2 gap-3 max-md:gap-2.5 [&>button]:min-h-[60px] [&>button]:items-start [&>button]:justify-start [&>button]:px-4 [&>button]:py-[9px] max-md:[&>button]:px-3">{children}</div>
+          <div className="grid w-full grid-cols-2 gap-3 max-md:gap-2.5 [&>button]:min-h-[60px] [&>button]:items-start [&>button]:justify-start [&>button]:px-4 [&>button]:py-[9px] max-md:[&>button]:px-3 max-md:[&>button]:py-2.5">{children}</div>
         ) : (
           <>
             {target ? (
               <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 @xl:basis-0">
-                {target}
-                {failed || lines.length === 0 ? null : <p className={cn("-mt-1 pr-3 pb-1 pl-11 max-md:mt-2 max-md:px-0", sheetType.small, sheetInk[2])}>{lines[shown]}</p>}
+                <Follows.Provider value={failed ? null : lines[shown]}>{target}</Follows.Provider>
               </div>
             ) : (
               <div className={cn("min-w-0 grow basis-full text-pretty @xl:basis-0", (failed || lines.length === 0) && "max-md:hidden", sheetType.aside, sheetInk[2])}>
@@ -389,12 +394,13 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
   );
 }
 
-/** The foot of a calm sheet: one quiet line, and at most one link beside it. */
-export function SheetFoot({ children, link = null }: { children: ReactNode; link?: ReactNode }) {
+/** The foot of a calm sheet: one quiet line, and at most one link beside it. On a phone, `tell`, a line to type to Claude in, takes the place of the words. */
+export function SheetFoot({ children, link = null, tell = null }: { children: ReactNode; link?: ReactNode; tell?: ReactNode }) {
   return (
-    <footer className={cn("flex shrink-0 flex-wrap items-center gap-3.5 px-8 py-3.5 max-md:px-4 max-md:pt-3 max-md:pb-[30px]", line.top, sheetType.aside, sheetInk[2])}>
-      <span>{children}</span>
+    <footer className={cn("flex shrink-0 flex-wrap items-center gap-3.5 px-8 py-3.5 max-md:px-4 max-md:pt-3 max-md:pb-[max(30px,env(safe-area-inset-bottom))]", tell && "max-md:gap-1 max-md:pt-2.5", line.top, sheetType.aside, "max-md:leading-[19px]", link ? sheetInk[1] : sheetInk[2], link && "[&_a]:text-inherit")}>
+      <span className={cn(tell && "max-md:hidden")}>{children}</span>
       {link}
+      {tell ? <div className="w-full md:hidden">{tell}</div> : null}
     </footer>
   );
 }

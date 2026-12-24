@@ -1334,7 +1334,7 @@ test("On, open, post and an answer task's answer stay the user's: the chief cann
   await chief.setAutomatic(true);
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({}), ...artifact }) as unknown as Task;
   for (const task of [
-    waits({ pulls: { status: "waiting", version: 1, body: { pulls: [{}] } } }),
+    waits({ pulls: { status: "waiting", version: 1, left: [], body: { pulls: [{}] } } }),
     waits({ replies: { status: "waiting", version: 1, body: { replies: [{}] } } }),
     waits({ kind: "answer", answer: { status: "waiting", version: 1, body: { change: null } } }),
   ]) {
@@ -1740,7 +1740,7 @@ test("every item kind reaches the chief or the user, Automatic Off and On, and o
     plan: planWaiting(),
     built: { ...taskSchema.parse(steps), built } as unknown as Task,
     agree: { ...taskSchema.parse({ kind: "answer" }), answer: { status: "waiting", version: 1, body: { change: null } } } as unknown as Task,
-    open: { ...taskSchema.parse(steps), pulls: { status: "waiting", version: 1, body: { pulls: [{}] } } } as unknown as Task,
+    open: { ...taskSchema.parse(steps), pulls: { status: "waiting", version: 1, left: [], body: { pulls: [{}] } } } as unknown as Task,
     post: { ...taskSchema.parse(steps), replies: { status: "waiting", version: 1, body: { replies: [{}] } } } as unknown as Task,
     send: { ...taskSchema.parse(steps), outgoing: { status: "waiting", version: 1, body: { to: "C1" } } } as unknown as Task,
     merge: taskSchema.parse({ opened: [{ ...pull, review: "approved" }] }),

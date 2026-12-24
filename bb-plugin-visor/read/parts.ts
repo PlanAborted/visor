@@ -155,7 +155,7 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
     const asks = row.state === "you";
-    const subs = !inHand || planned || row.key === "built" || row.key === "answer" ? [] : listed.length === pulls.length && pulls.length < 2 ? [] : listed;
+    const subs = !inHand || planned || row.key === "built" || row.key === "answer" ? [] : listed.length === pulls.length && pulls.length <= 1 ? [] : listed;
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
     // A drafted message is what the stage waits on, unless the task asks something else first.
     const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
@@ -164,7 +164,8 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
       name: row.title,
       mark: stopped && row.key === "land" ? "stop" : sends ? "you" : MARKS[row.state],
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
-      opens: row.opens ?? (row.key as ListTab),
+      // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
+      opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),
       subs: [...[...message, ...subs].map((each) => subOf(each, asks || each.key === MESSAGE_KEY)), ...(inHand && row.key === "land" && task.opened.length > 1 ? task.opened.map(pullPart) : [])],
     };
   });

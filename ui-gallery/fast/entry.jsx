@@ -19,10 +19,33 @@ const withBbTitle = new WeakMap();
 function bbTitled(sdk) {
   if (!withBbTitle.has(sdk)) {
     const Bare = sdk.ThreadTitle;
-    withBbTitle.set(sdk, { ...sdk, ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
+    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
   }
   return withBbTitle.get(sdk);
 }
+/** bb keeps a page mounted while its address changes under it; the test runtime only records the call, so the task's page follows it here. */
+const FOLLOWED = 'task';
+function followed(useRecorded) {
+  return () => {
+    const recorded = useRecorded();
+    return React.useMemo(() => ({
+      ...recorded,
+      toPluginPanel: (path, options) => {
+        recorded.toPluginPanel(path, options);
+        if (path === FOLLOWED && options?.subPath) window.route?.(options.subPath);
+      },
+    }), [recorded]);
+  };
+}
+/** The registration of a page whose address window.route(subPath) sets, as bb does on a navigation. */
+const routed = (registration) => ({
+  ...registration,
+  component: (props) => {
+    const [subPath, setSubPath] = React.useState(props.subPath);
+    window.route = setSubPath;
+    return <registration.component {...props} subPath={subPath} />;
+  },
+});
 let runtime;
 Object.defineProperty(globalThis, '__bbPluginRuntime', {
   configurable: true,
@@ -145,7 +168,7 @@ try {
     const registration = { tab: app.tabs, list: app.threadLists, page: app.navPanels, overlay: app.appOverlays }[kind].find((each) => each.id === id);
     if (!registration) throw new Error(`the plugin registers no ${kind} ${id}`);
     const props = kind === 'tab' ? { threadId } : kind === 'list' ? { activeThreadId: null, onNavigate: () => {} } : kind === 'page' && threadId ? { subPath: threadId } : {};
-    shown = renderSlot(registration, props, { rpc, pluginId: 'visor', context: { projectId: threadId ? projectOf[threadId] : null, threadId }, sidebarThreads: kind === 'list' ? listThreads : sidebarThreads, sdk, servers });
+    shown = renderSlot(kind === 'page' && id === FOLLOWED ? routed(registration) : registration, props, { rpc, pluginId: 'visor', context: { projectId: threadId ? projectOf[threadId] : null, threadId }, sidebarThreads: kind === 'list' ? listThreads : sidebarThreads, sdk, servers });
     frame(kind, registration.layout, shown.container);
   };
   /**

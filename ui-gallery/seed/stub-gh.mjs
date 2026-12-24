@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const URL = "https://github.com/demo/shop/pull/150";
 const HEAD = "7d3a9c1e42";
-const REVIEW = { author: { login: "marie-dev" }, state: "APPROVED", submittedAt: "2026-12-01T09:00:00Z" };
+const REVIEW = { author: { login: "Marie" }, state: "APPROVED", submittedAt: "2026-12-01T09:00:00Z" };
 const MERGED = join(process.cwd(), ".git", "stub-gh-merged");
 
 const fail = (message) => {
@@ -33,7 +33,10 @@ const args = process.argv.slice(2);
 const option = (name) => args[args.indexOf(name) + 1];
 const call = args.slice(0, 2).join(" ");
 
-if (call === "pr view" && args.includes("--json")) {
+if (call === "pr view" && args[2]?.startsWith("https:") && args[2] !== URL) {
+  // The other samples keep the state they were set with.
+  fail(`no sample pull request at ${args[2]}`);
+} else if (call === "pr view" && args.includes("--json")) {
   const held = pull();
   const fields = option("--json").split(",");
   const unknown = fields.filter((field) => !(field in held));

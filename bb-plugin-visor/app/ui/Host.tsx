@@ -25,11 +25,11 @@ const SCALE = cn(
 
 /** The same on a sheet, whose body is a step larger (sheetType.body in tokens.ts). */
 const SHEET_SCALE = cn(
-  "[&_:is(p,li,td,th,blockquote)]:text-sm! [&_:is(p,li,td,th,blockquote)]:leading-5!",
-  "max-md:[&_:is(p,li,td,th,blockquote)]:text-[15px]! max-md:[&_:is(p,li,td,th,blockquote)]:leading-[22px]!",
+  "[&_:is(p,li,td,th,blockquote)]:text-[14px]! [&_:is(p,li,td,th,blockquote)]:leading-5!",
+  "max-md:[&_:is(p,li,td,th,blockquote)]:text-[16px]! max-md:[&_:is(p,li,td,th,blockquote)]:leading-[22px]!",
   HEADINGS,
-  "[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm! [&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
-  "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[15px]! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-[22px]!",
+  "[&_:is(h1,h2,h3,h4,h5,h6)]:text-[14px]! [&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
+  "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[16px]! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-[22px]!",
 );
 
 export function Markdown({ sheet = false, ...props }: ComponentProps<typeof BbMarkdown> & { sheet?: boolean }) {
@@ -72,7 +72,7 @@ export function Picture({ threadId, root, file, caption }: { threadId: string; r
   if (failed) return <p className={cn("[overflow-wrap:anywhere]", type.label, tone.bad)}>The picture does not load: {file}</p>;
   const path = file.split("/").map(encodeURIComponent).join("/");
   return (
-    <div ref={box} className={cn("overflow-hidden [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>
+    <div ref={box} className={cn("overflow-hidden [&_img]:my-0! [&_img]:block [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>
       <Markdown
         content={RECORDING.test(file) ? `<video controls src="${path}"></video>\n\n[Open the recording](${path})` : `![${caption}](${path})`}
         experimental_document={{ threadId, rootPath: root, target: { kind: "thread-storage", threadId, path: "proof.md" } }}

@@ -72,11 +72,14 @@ export interface MergeClaim {
   proof: string | null;
 }
 
+/** Two things are "both", more are "all". */
+const PAIR = 2;
+
 /** What the review's remarks came to: "After 2 remarks, both fixed." Null when the record holds none. */
 function remarksSaid(replies: readonly Reply[]): string | null {
   if (replies.length === 0) return null;
   const fixed = replies.filter((reply) => reply.change !== null).length;
-  const all = replies.length === 1 ? "fixed" : replies.length === 2 ? "both fixed" : "all fixed";
+  const all = replies.length === 1 ? "fixed" : replies.length === PAIR ? "both fixed" : "all fixed";
   return `After ${count(replies.length, "remark")}, ${fixed === replies.length ? all : `${fixed} fixed in the code`}.`;
 }
 

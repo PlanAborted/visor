@@ -311,4 +311,17 @@ export interface Drawn {
 }
 
 /** Whether there is any diagram to draw. */
+/** What the drawings of a body show, for the one line they open under: "the messages, the code". */
+export function drawnOf(body: Drawn): string {
+  const parts = [
+    [body.structure.length > 0, "where it changes"],
+    [body.flow !== null || body.diagram !== null, "the messages"],
+    [body.outline !== null, "the code"],
+    [Boolean(body.er && body.changesData !== false), "the tables"],
+    [body.states.length > 0, "the states"],
+    [body.rules !== null, "the cases"],
+  ] as const;
+  return parts.flatMap(([drawn, words]) => (drawn ? [words] : [])).join(", ");
+}
+
 export const drawsAny = (body: Drawn): boolean => body.structure.length > 0 || body.outline !== null || Boolean(body.er && body.changesData !== false) || body.diagram !== null || body.flow !== null || body.rules !== null || body.states.length > 0;

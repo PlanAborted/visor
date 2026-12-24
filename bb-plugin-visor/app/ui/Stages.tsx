@@ -10,21 +10,27 @@ import { control, corner, fill, frame, sheetInk, sheetType, tone } from "./token
 import type { Part, PartRow } from "../../read/parts";
 
 /** A quiet word that is a press or a link: underlined, and as tall as a finger on a phone. */
-export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-w-0 items-center max-md:min-h-11 disabled:cursor-default disabled:opacity-50");
+export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-h-6 min-w-0 items-center max-md:min-h-11 disabled:cursor-default disabled:opacity-50");
+/** A link that is part of a row's own words: plain until the pointer is on it, as tall as a finger on a phone without moving its line. */
+export const ROW_LINK = cn(control.focus, "hover:underline max-md:-my-[11px] max-md:inline-block max-md:py-[11px]");
+/** A row's own words as a press that opens them: underlined, in the row's ink. */
+export function RowPress(props: ComponentProps<"button">) {
+  return <button type="button" className={cn(frame.link, control.focus, "text-left max-md:-my-[11px] max-md:py-[11px]", sheetInk[1])} {...props} />;
+}
 export function QuietPress({ className, ...props }: ComponentProps<"button">) {
   return <button type="button" className={cn(QUIET_LINK, className)} {...props} />;
 }
 
 /** The facts over what a task is for: short words on one wrapping line. */
 export function FactLine({ children, ...props }: ComponentProps<"p">) {
-  return <p className={cn("mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 empty:hidden max-md:mb-1", sheetType.small, sheetInk[2])} {...props}>{children}</p>;
+  return <p className={cn("mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 empty:hidden md:[&_:is(a,button)]:min-h-0", sheetType.small, sheetInk[2])} {...props}>{children}</p>;
 }
 
 /** What the task is for, under its small heading. */
 export function Purpose({ children }: { children: ReactNode }) {
   return (
     <section>
-      <h2 className={cn("mb-2 font-semibold", sheetType.small, sheetInk[2])}>What it is for</h2>
+      <h2 data-quiet-heading className={cn("mb-2 font-semibold", sheetType.small, sheetInk[2])}>What it is for</h2>
       <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{children}</p>
     </section>
   );
@@ -33,6 +39,11 @@ export function Purpose({ children }: { children: ReactNode }) {
 /** The small presses at the end of the column. */
 export function PartActs({ children }: { children: ReactNode }) {
   return <div className={cn("mt-5 flex flex-wrap gap-4 max-md:mt-2 max-md:gap-6", sheetType.small, sheetInk[2])}>{children}</div>;
+}
+
+/** A quiet line under the stages, with presses among its words. */
+export function PartLine({ children }: { children: ReactNode }) {
+  return <p className={cn("mt-5 flex flex-wrap items-center gap-x-1.5", sheetType.small, "max-md:text-[15px] max-md:leading-[21px]", sheetInk[2])}>{children}</p>;
 }
 
 /** A short list of presses that opens under a press of the column, under one quiet line. */
@@ -48,7 +59,7 @@ export function PartMenuPress({ className, ...props }: ComponentProps<"button">)
   return <button type="button" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-11", frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
 }
 
-const ROW = cn("-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 text-left max-md:grid-cols-[18px_minmax(0,1fr)]", corner.row, control.focus);
+const ROW = cn("-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 text-left max-md:grid-cols-[18px_minmax(0,1fr)] max-md:gap-x-2", corner.row, control.focus);
 
 /**
  * The stages. `chosen` is the key of the row whose sheet shows: a stage's own, or a small row's. `open` takes a press on
@@ -82,6 +93,7 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
                 <li key={row.key}>
                   <button
                     type="button"
+                    data-small-row
                     {...(row.folded ? { "data-fold": row.key } : { "data-row": row.key, "data-opens": row.opens ?? part.opens })}
                     aria-current={chosen === row.key || undefined}
                     onClick={() => (row.folded ? setOpened((keys) => new Set([...keys, row.key])) : open({ key: row.key, opens: row.opens ?? part.opens }))}
@@ -105,13 +117,8 @@ export function TellPress({ className, ...props }: ComponentProps<"button">) {
   return <button type="button" className={cn("-ml-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-foreground disabled:cursor-default disabled:opacity-60 max-md:min-h-11 max-md:min-w-11 max-md:pr-3.5", frame.hover, control.focus, sheetType.small, sheetInk[2], className)} {...props} />;
 }
 
-/** The box that tells Claude something: the text, then its presses and a return arrow. The text stays when a send fails. */
-export function TellBox({ placeholder, send, children }: {
-  placeholder: string;
-  send: (text: string) => Promise<unknown>;
-  /** The presses at the row's start, given the text typed and a way to clear it. */
-  children?: (text: string, clear: () => void) => ReactNode;
-}) {
+/** What the user types to Claude, and its send: the text stays when a send fails. */
+function useTell(send: (text: string) => Promise<unknown>) {
   const act = useAct();
   const [text, setText] = useState("");
   const typed = text.trim();
@@ -122,28 +129,65 @@ export function TellBox({ placeholder, send, children }: {
         setText("");
       });
   };
+  return { act, text, setText, typed, press };
+}
+
+function TellText({ tell, placeholder, className }: { tell: ReturnType<typeof useTell>; placeholder: string; className?: string }) {
+  return (
+    <textarea
+      rows={1}
+      value={tell.text}
+      disabled={tell.act.pending}
+      placeholder={placeholder}
+      aria-label={placeholder.replace(/\.+$/, "")}
+      onChange={(event) => tell.setText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        tell.press();
+      }}
+      className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current max-md:text-base", sheetType.body, sheetInk[1], "placeholder:opacity-60", className)}
+    />
+  );
+}
+
+function TellSend({ tell, className }: { tell: ReturnType<typeof useTell>; className?: string }) {
+  return (
+    <TellPress aria-label={tell.act.pending ? "Sending" : "Send"} disabled={tell.act.pending || tell.typed === ""} onClick={tell.press} className={cn("ml-0", className)}>
+      <Icon name={tell.act.pending ? "Spinner" : "CornerDownLeft"} aria-hidden="true" className={cn("size-3.5", tell.act.pending && "animate-spin")} />
+    </TellPress>
+  );
+}
+
+/** The box that tells Claude something: the text, then its presses and a return arrow. */
+export function TellBox({ placeholder, send, children }: {
+  placeholder: string;
+  send: (text: string) => Promise<unknown>;
+  /** The presses at the row's start, given the text typed and a way to clear it. */
+  children?: (text: string, clear: () => void) => ReactNode;
+}) {
+  const tell = useTell(send);
   return (
     <div className={cn("mx-2 mt-2 flex shrink-0 flex-col gap-3.5 border bg-background pt-2.5 pr-2 pb-2 pl-3 focus-within:border-current max-md:mx-4 max-md:mb-[max(30px,env(safe-area-inset-bottom))]", "rounded-[10px]", frame.edge, sheetInk[2])}>
-      <textarea
-        rows={1}
-        value={text}
-        disabled={act.pending}
-        placeholder={placeholder}
-        aria-label={placeholder.replace(/\.+$/, "")}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          press();
-        }}
-        className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current max-md:text-base", sheetType.body, sheetInk[1], "placeholder:opacity-60")}
-      />
-      {act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{act.error}</p> : null}
+      <TellText tell={tell} placeholder={placeholder} />
+      {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
       <div className="flex items-center justify-between">
-        <span className="flex gap-2">{children?.(typed, () => setText(""))}</span>
-        <TellPress aria-label={act.pending ? "Sending" : "Send"} disabled={act.pending || typed === ""} onClick={press} className="ml-0 max-md:pr-1.5">
-          <Icon name={act.pending ? "Spinner" : "CornerDownLeft"} aria-hidden="true" className={cn("size-3.5", act.pending && "animate-spin")} />
-        </TellPress>
+        <span className="flex gap-2">{children?.(tell.typed, () => tell.setText(""))}</span>
+        <TellSend tell={tell} />
+      </div>
+    </div>
+  );
+}
+
+/** The same on one line, at the foot of a phone's calm sheet: the text and the return arrow. */
+export function TellLine({ placeholder, send }: { placeholder: string; send: (text: string) => Promise<unknown> }) {
+  const tell = useTell(send);
+  return (
+    <div className="flex w-full flex-col gap-1">
+      {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
+      <div className={cn("flex min-h-12 items-center gap-2 border py-[5px] pr-1 pl-3.5 focus-within:border-current", "rounded-[12px]", frame.edge, sheetInk[2])}>
+        <TellText tell={tell} placeholder={placeholder} />
+        <TellSend tell={tell} className="justify-center max-md:p-0" />
       </div>
     </div>
   );
