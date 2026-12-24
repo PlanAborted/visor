@@ -27,7 +27,7 @@ import { soonestOut, unreadProviders, windowLine, windowReadOf, type WindowRead 
 import { actSheet } from "./acts";
 import { useChief, useTaskRows, type QueueItem, type TaskRow } from "./chief";
 import { splitLabel } from "./Conversations";
-import { useMinute, type Read } from "./data";
+import { useMinute, useRanks, type Read } from "./data";
 import { ReadFailed } from "./frame";
 import { RepoChip } from "./glyphs";
 import { useLive } from "./live";
@@ -707,10 +707,11 @@ function WaitingTile({ rows, slack, now }: { rows: TaskRow[]; slack: Read<SlackW
 export function OverviewPage(_props: PluginNavPanelProps) {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
+  const { ranks } = useRanks();
   const slack = useSlackWaits();
   const { read: overview, reload } = useOverview();
   const now = useMinute();
-  const queue = rows === null || chief === null ? null : queueOf(rows, chief);
+  const queue = rows === null || chief === null ? null : queueOf(rows, chief, ranks);
   const faults = rows === null ? [] : faultsFrom(rows, overview, now);
   return (
     <div className={cn("h-full min-h-0 overflow-y-auto", space.page)}>

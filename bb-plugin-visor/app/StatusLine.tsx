@@ -9,7 +9,7 @@ import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
 import { useChief, useShownMove, useTaskRows } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useTask } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
 import { untilText } from "./deferrals";
 import { ReadFailed } from "./frame";
 import { KeyedTaskLink } from "./KeyedTitle";
@@ -89,9 +89,10 @@ export function TaskDirective({ attributes }: PluginMessageDirectiveProps) {
 export function OnYouDirective() {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
+  const { ranks } = useRanks();
   if (failed) return <ReadFailed className={space.mb[2]} what="The tasks" why={failed} onRetry={retry} />;
   if (rows === null || chief === null) return <NotDrawn why="Reading what waits on you…" />;
-  const queue = queueOf(rows, chief);
+  const queue = queueOf(rows, chief, ranks);
   const first = queue[0];
   if (!first) return <NotDrawn why="Nothing waits on you." />;
   return (

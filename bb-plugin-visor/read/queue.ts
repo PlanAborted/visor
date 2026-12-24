@@ -3,7 +3,8 @@
 import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
 import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { ASKS, alreadySent, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { alreadySent, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { inOrder, type Levels } from "./order.js";
 import { TakenBy } from "./row.js";
 
 /** A task's thread as the queue reads it: the sidebar's thread, or anything with these fields. */
@@ -26,14 +27,7 @@ export type Queued<Row extends QueueRow> = Row & {
 };
 
 
-/**
- * What waits on the user, across tasks: decisions first, then answers to a
- * session's question, then the user's own acts, a word for the chief included. Within each, what the chief
- * brought comes first, oldest first, and a question the chief may still
- * answer from an earlier decision comes last. What the chief sends on by
- * itself is not the user's, nor is a task that waits on anyone else. A task's
- * one-way acts never come before its question, wherever the question ranks.
- */
+/** What the chief brought of a task's item, or undefined. */
 const broughtFor = (chief: ChiefState, threadId: string, key: string) =>
   chief.brought.find((each) => each.threadId === threadId && each.item === key);
 
@@ -152,7 +146,13 @@ function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Ro
   return { acts, rest: restMove ? { ...row, task: rest, move: restMove } : null };
 }
 
-export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: ChiefState | null): Queued<Row>[] {
+/**
+ * What waits on the user, across tasks, in the one order of order.ts: what is urgent, what stopped, what another task
+ * waits on, then the longest wait. A question the chief may still answer from an earlier decision comes last. What the
+ * chief sends on by itself is not the user's, nor is a task that waits on anyone else. `levels` is each task's
+ * priority (domains/ranks): with none, no item is urgent.
+ */
+export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: ChiefState | null, levels: Levels = null): Queued<Row>[] {
   const items: Queued<Row>[] = [];
   for (const whole of rows) {
     // Only a task is the user's to see here: a thread with no task record (a routine, a one-off session) never is.
@@ -165,10 +165,7 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
     if (own?.kind === "question") items.push(own, ...taken.map((act) => ({ ...act, after: own })));
     else items.push(...taken, ...(own ? [own] : []));
   }
-  const rank = (each: Queued<Row>): number =>
-    Math.max(ASKS.indexOf(askOf(each)) * 3 + (each.brought ? 0 : each.may === "decide" ? 2 : 1), each.after ? rank(each.after) : 0);
-  const broughtAt = (each: Queued<Row>): number => Math.max(each.brought?.at ?? 0, each.after?.brought?.at ?? 0);
-  return items.sort((a, b) => rank(a) - rank(b) || broughtAt(a) - broughtAt(b));
+  return inOrder(items, rows, levels);
 }
 
 /** The item of a task's row past its acts, or null when nothing of it is the user's now. */

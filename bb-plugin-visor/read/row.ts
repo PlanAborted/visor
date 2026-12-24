@@ -121,17 +121,20 @@ function stoppedSay(task: Task, move: Move): string {
   return pullBroken(task)?.stands ?? `Claude stopped. Next: ${move.action!.next}`;
 }
 
+/** Whether a move of the user's is a stop: a workspace bb could not make, or a landing that stopped. */
+export const isStop = (task: Task | undefined, move: Move): boolean =>
+  move.group === "needs-you" && (move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
+
 /** The user's move. */
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
-  if (move.text === SETUP_FAILED) return said(RowMark.stop, "Did not start");
+  if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
   if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
   const asked = kind ?? asksOf(task).find((each) => each.text === move.text)?.entry.kind;
   if (asked) return said(RowMark.you, ASKED[asked](task, item));
   if (move.action) return said(RowMark.you, stoppedSay(task, move));
   if (move.text === LANDING_UNSET) return said(RowMark.you, "How does it reach main?");
   if (stoppedShort(task)) return said(RowMark.you, `Left undone: ${task.finished!.left[0]}`);
-  if (task.land?.state === "stopped" && move.tab === "built") return said(RowMark.stop, notMerged(task));
   const next = progressOf(task.steps, hasLanded(task)).next;
   if (!next) return said(RowMark.you, move.text);
   if (next.step.state !== "waiting") return said(RowMark.you, `Yours: ${next.step.title}`);

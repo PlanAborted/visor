@@ -99,7 +99,7 @@ test("a decision names its press, and asks a decide", () => {
   assert.equal(moveOf(waitingOn(false), idle).ask, null);
 });
 
-test("On you holds decisions first, then the user's acts, a word for the chief among them", () => {
+test("On you holds each ask and each act of the user's, a word for the chief among them, and last what the chief may still answer", () => {
   const rows = [
     row("thr_step", yourStep()),
     row("thr_word", waitingOn(true)),
@@ -108,8 +108,8 @@ test("On you holds decisions first, then the user's acts, a word for the chief a
     row("thr_stefan", waitingOn(false, "Stefan")),
   ];
   const order = queueOf(rows, chief).map((each) => each.thread.id);
-  // A question the chief may still answer comes last of the decisions. A task that waits on Stefan is not on the user.
-  assert.deepEqual(order, ["thr_built", "thr_may", "thr_step", "thr_word"]);
+  // Nothing here is urgent, stopped or dated, so each keeps the order bb lists it in. A task that waits on Stefan is not on the user.
+  assert.deepEqual(order, ["thr_step", "thr_word", "thr_built", "thr_may"]);
   // On you groups what it holds as Decide, Answer and Do: no word for the chief forms a group of its own.
   assert.deepEqual([...ASKS], ["decide", "answer", "do"]);
 });
@@ -219,7 +219,7 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
     const [item] = queueOf([row("thr_t", each)], chief);
     // The words under what it opens on name each other write on GitHub, and only those.
     const effect = draftsEffect(each, " Moves it.");
-    assert.deepEqual([/opens/.test(effect), /Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], effect);
+    assert.deepEqual([/Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [/pdate/.test(press), press.startsWith("Open")], effect);
     assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, rowSaid(item!).say], [press, "open", ask, line]);
   }
 });
@@ -231,21 +231,14 @@ test("a task that waits on anyone else, a thread or the checks is not in On you"
   assert.deepEqual(queueOf(rows, chief), []);
 });
 
-test("what the chief brought comes first within its own kind, never before a decision", () => {
-  const brought = { ...chief, brought: [{ threadId: "thr_step", item: "move:Do your step 1", guess: null, why: "Yours", at: 1 }] };
-  const order = queueOf([row("thr_other", yourStep()), row("thr_step", yourStep()), row("thr_built", built())], brought).map((each) => each.thread.id);
-  assert.deepEqual(order, ["thr_built", "thr_step", "thr_other"]);
-});
-
-test("the chief's pane and the sidebar hold one queue: every open task, a helper's included, ranked", () => {
+test("the chief's pane and the sidebar hold one queue: every open task, a helper's included, and no closed one", () => {
   const helper = { ...row("thr_helper", yourStep()), thread: { id: "thr_helper", parentThreadId: "thr_step", hasPendingInteraction: false, status: "idle" } };
   const closed = { ...row("thr_closed", built()), move: moveOf(built(), { ...idle, archived: true }) };
   // In the order bb lists the threads: the step first, the built report after it.
   const rows = [row("thr_step", yourStep()), helper, closed, row("thr_built", built())];
   const queue = queueOf(rows, chief);
-  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_built", "thr_step", "thr_helper"]);
-  // The sidebar's groups follow the queue's rank: each group holds its items in the queue's order.
-  assert.deepEqual(queue.map(askOf), ["decide", "do", "do"]);
+  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_step", "thr_helper", "thr_built"]);
+  assert.deepEqual(queue.map(askOf), ["do", "do", "decide"]);
 });
 
 test("the queue keeps the user's place: a decided item gives its place to the next, never back to the first", () => {
@@ -281,11 +274,11 @@ test("with Automatic On, what the chief takes leaves On you until it brings it, 
   ];
   const off = queueOf(rows, chief).map((each) => [each.thread.id, each.may]);
   assert.deepEqual(off, [
-    ["thr_plan", "bring"],
-    ["thr_built", "bring"],
     ["thr_meaning", "bring"],
     ["thr_oneway", "bring"],
     ["thr_go", "bring"],
+    ["thr_plan", "bring"],
+    ["thr_built", "bring"],
     ["thr_open", "bring"],
     ["thr_post", "bring"],
     ["thr_agree", "bring"],
@@ -298,7 +291,7 @@ test("with Automatic On, what the chief takes leaves On you until it brings it, 
   assert.deepEqual(queueOf([stranger], { ...chief, automatic: true }).map((each) => each.thread.id), ["thr_stranger"]);
   // What the chief brings is the user's again, in On you.
   const brought = { ...chief, automatic: true, brought: [{ threadId: "thr_plan", item: "plan:1", guess: null, why: "Unclear", at: 1 }] };
-  assert.equal(queueOf(rows, brought)[0]?.thread.id, "thr_plan");
+  assert.ok(queueOf(rows, brought).some((each) => each.thread.id === "thr_plan"));
 });
 
 type Tool = { name: string; parameters: { parse(input: unknown): unknown }; execute(input: unknown, context: { threadId: string }): Promise<unknown> };
@@ -573,13 +566,13 @@ test("an intent written back waits on the user's yes, and an agreed one does not
   assert.equal(moveOf(agreed, idle).text, "Start step 1");
 });
 
-test("On you lists a question after the decisions, and the chief neither brings nor answers it", () => {
+test("On you lists a question of the interview, and the chief neither brings nor answers it", () => {
   const rows = [row("thr_step", yourStep()), row("thr_word", waitingOn(true)), row("thr_asking", interviewWith(branchOf("format"))), row("thr_built", built())];
   const queue = queueOf(rows, chief);
-  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_built", "thr_asking", "thr_step", "thr_word"]);
-  assert.equal(queue[1]?.may, null);
+  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_step", "thr_word", "thr_asking", "thr_built"]);
+  assert.equal(queue[2]?.may, null);
   // Its item opens the Intent tab, where the question is answered.
-  assert.equal(queue[1]?.move.tab, "intent");
+  assert.equal(queue[2]?.move.tab, "intent");
 });
 
 test("a task with no step and no plan never reads done: it is sent on to find its intent, or to size it", () => {

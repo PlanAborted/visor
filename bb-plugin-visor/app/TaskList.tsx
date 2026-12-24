@@ -30,7 +30,7 @@ import { asideUntil, closedInReach, DONE_REACH_MS, isAside, itemsThatFit, sideba
 const ASK_HEADING: Record<Ask, string> = { decide: "Decide", answer: "Answer", do: "Do" };
 import { rowOf, useChief } from "./chief";
 import { PullGlyph, spansRepos } from "./glyphs";
-import { useAllTasks, useDeferrals, useMinute, useNows, useSlotWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useSlotWaits } from "./data";
 import { longCommandOf } from "../read/now";
 import { untilText } from "./deferrals";
 import { ago, agoShort, ReadFailed } from "./frame";
@@ -372,6 +372,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
   const { threads, experimental_archived: archive } = useSidebarThreads(LIFECYCLES);
   const { tasks, failed, retry, readClosed, failedOf } = useAllTasks();
   const chief = useChief();
+  const { ranks } = useRanks();
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
   const { waits: slotWaits, failed: slotsFailed, retry: retrySlots } = useSlotWaits();
@@ -410,7 +411,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
   const { tasks: rows, onYou, working: elsewhere, waiting: others, done: resting, other, helpers, deferred } = sidebarGroupsOf(all, chief?.threadId ?? null, closedSince, aside);
   // What is on the user is the chief's queue of every thread, a helper's included, in its order, as the chief's pane
   // holds it. A move the chief sends on by itself is not theirs, and a thread set aside asks nothing until its date.
-  const queue = queueOf(all.filter((row) => !isAside(row.thread, aside)), chief);
+  const queue = queueOf(all.filter((row) => !isAside(row.thread, aside)), chief, ranks);
   // A thread set aside says when it comes back, in place of its move; a task deferred until the user's word keeps its
   // move, Deferred with how long ago.
   const asideRows = deferred.map((row) =>
