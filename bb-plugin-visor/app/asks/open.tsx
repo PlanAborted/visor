@@ -44,7 +44,7 @@ function DraftText({ draft }: { draft: KeptDraft }) {
     template: () => <p className={aside}>{draft.repo} has no pull request template, so the text takes the plugin's own shape.</p>,
     body: () => (
       <div className={cn("min-w-0", sheetType.body, sheetInk[1])}>
-        <Markdown content={draft.body} />
+        <Markdown sheet content={draft.body} />
       </div>
     ),
     changes: () => list(draft.changes, false),
