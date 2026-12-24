@@ -12,7 +12,7 @@ import { askOf, placeIn, queueOf } from "../read/queue";
 import type { DecisionRecord, Task, Ticket } from "../model";
 import { AnswerTab } from "./AnswerTab";
 import { BuiltTab } from "./BuiltTab";
-import { useAllTasks, useRecords, type RecordsRead } from "./data";
+import { useAllTasks, useRanks, useRecords, type RecordsRead } from "./data";
 import { useBlocks, useChief, useTaskRows, type QueueItem } from "./chief";
 import { lastDecisionOf } from "./fold";
 import { EmptyPane, ReadFailed } from "./frame";
@@ -357,6 +357,7 @@ export function decidedForYou(records: readonly DecisionRecord[], live: Readonly
 export function ChiefTab(_props: ExperimentalThreadTabProps) {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
+  const { ranks } = useRanks();
   const recordsRead = useRecords();
   const { records } = recordsRead;
   const [view, setView] = useState<View>("you");
@@ -365,7 +366,7 @@ export function ChiefTab(_props: ExperimentalThreadTabProps) {
   if (rows === null) {
     return failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} className={space.m[4]} /> : <Text as="p" role="label" ink={3} className={cn(space.px[4], space.py[2])}>Reading the tasks…</Text>;
   }
-  const items = queueOf(rows, chief);
+  const items = queueOf(rows, chief, ranks);
   // A task still open is a row of the sidebar: one finished or archived is not.
   const live = new Set(rows.filter((row) => row.task && row.move.group !== "resting").map((row) => row.thread.id));
   // No count while the records are unread: an unknown number is not 0.

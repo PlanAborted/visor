@@ -36,14 +36,15 @@ export function userPhaseSince(task: Pick<Task, "phases">): number | null {
 }
 
 /**
- * When an item began to wait on the user: a question's time of asking, else the start of the task's phase on the
- * user. Null when the task stands in no such phase, as a card in its thread does.
+ * When an item began to wait on the user: a question's time of asking, else its move's own start (a stopped landing, a
+ * workspace that failed), else the start of the task's phase on the user. Null when no record says, as for a card in
+ * its thread.
  */
-export function sinceOf(row: Pick<Queued<QueueRow>, "task" | "item">): number | null {
-  const { task, item } = row;
+export function sinceOf(row: Pick<Queued<QueueRow>, "task" | "item" | "move">): number | null {
+  const { task, item, move } = row;
   if (!task) return null;
   if (item.kind === "question") return task.decisions.find((decision) => decision.id === item.id)?.askedAt ?? null;
-  return userPhaseSince(task);
+  return move.since ?? userPhaseSince(task);
 }
 
 /** On you as the deck draws it, in the queue's order (queueOf): the first is the next decision. */

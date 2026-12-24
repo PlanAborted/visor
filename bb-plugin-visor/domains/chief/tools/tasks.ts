@@ -312,7 +312,7 @@ export function registerTasks(kit: ChiefToolKit): void {
             slotUnreadOn: flow.unreadHosts,
           }
         : "not read: see the plugin's log";
-      const queued = queueOf(queueRows, chief);
+      const queued = queueOf(queueRows, chief, ranked);
       const first = queued[0];
       const onYou = {
         first: first ? { task: first.thread.id, name: first.name, asks: first.move.ask ?? "do", move: first.move.text } : null,
