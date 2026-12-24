@@ -274,7 +274,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         if (!needed || !hasLanded(needed)) unlanded.push(`${need.part} (${need.thread})`);
       }
       if (unlanded.length > 0) {
-        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.group!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.group!.branch} and report again. If one closed without landing, say so in your final response: the chief starts it again.`);
+        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.group!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.group!.branch}, check that git log ${task!.group!.branch}..HEAD holds your own commits alone, and report again. If one closed without landing, say so in your final response: the chief starts it again.`);
       }
       // The review runs in this session, by agents that did not write the change: the tier names which, and a screen or a work project adds correctness-critic.
       // A task whose every repo is in crunch mode needs none, on the user's word.

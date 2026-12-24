@@ -654,8 +654,9 @@ export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop
     const held = await git(checkout, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false);
     const spent = held && (await git(checkout, "merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`).then(() => true, () => false));
     if (held && !spent) throw new Error(`The branch ${branch} exists and holds commits ${base} lacks, which the group would bring to ${base}: name another branch.`);
+    // A branch the base holds whole starts from the base as it is now, never from the older commit it was left on.
     // git refuses a name that is no branch name.
-    if (!held) await git(checkout, "branch", "--no-track", branch, `refs/heads/${base}`);
+    await git(checkout, "branch", "--no-track", "--force", branch, `refs/heads/${base}`);
     return { created: !held };
   },
   landedBase: async ({ path, head, branch }) => {
