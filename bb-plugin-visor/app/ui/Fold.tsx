@@ -24,13 +24,13 @@ export const FOLD_ROW = cn(COLUMNS, "-mr-2 -ml-9 min-h-11 w-[calc(100%+44px)] cu
 /** The icon of such a row, in the sign's column. */
 export const FOLD_SIGN = cn("h-[1lh] w-4 max-md:w-[18px]", sheetInk[2]);
 
-/** The words of such a row, after its icon: its title, in the style of a part's title, and what it holds, on the same line where the place is narrow. */
+/** The words of such a row, after its icon, on the row's own line height, which centres its sign: its title, in the style of a part's title, and what it holds, on the same line where the place is narrow. */
 export function FoldWords({ title, holds = null }: { title: ReactNode; holds?: ReactNode }) {
   const inner = useContext(FoldDepth) > 0;
   return (
     <span className="min-w-0 [overflow-wrap:anywhere] @xl:contents">
-      <span data-fold-title className={cn("mr-2 min-w-0 @xl:mr-0", !holds && "@xl:col-span-2", inner ? cn("font-semibold", sheetType.aside) : sheetType.part, sheetInk[1])}>{title}</span>
-      {holds ? <span className={cn(PROOF, "inline-block text-pretty @xl:block", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
+      <span data-fold-title className={cn("mr-2 min-w-0 @xl:mr-0", !holds && "@xl:col-span-2", inner ? cn("font-semibold", sheetType.aside, "leading-[inherit] max-md:leading-[inherit]") : sheetType.part, sheetInk[1])}>{title}</span>
+      {holds ? <span className={cn(PROOF, "inline-block pt-0 text-pretty @xl:block", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
     </span>
   );
 }

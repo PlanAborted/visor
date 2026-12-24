@@ -109,6 +109,15 @@ export function reportCounts(rows: readonly ReportRow[]): string {
   ].join(" ");
 }
 
+/** What a report found, as the heading of its sheet once nobody is asked: how many of the requirements hold. */
+export function reportFound(rows: readonly ReportRow[]): string {
+  const requirements = rows.filter(isRequirement);
+  const seen = requirements.filter((row) => row.state === Standing.seen).length;
+  if (requirements.length === 0) return "What was checked";
+  if (seen < requirements.length) return `${seen} of ${count(requirements.length, "requirement")} met`;
+  return requirements.length === 1 ? "The requirement is met" : `All ${requirements.length} requirements are met`;
+}
+
 /** What comes after Accept, by how the project lands. */
 export function acceptFollows(landing: Landing | null): string {
   if (landing === "main") return "It then merges into main by itself";

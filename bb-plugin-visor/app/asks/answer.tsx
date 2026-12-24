@@ -18,7 +18,7 @@ import { ago } from "../frame";
 import { briefOf } from "../Brief";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
+import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
 import { OwnWords, restsPart, undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -286,7 +286,7 @@ function DonePart({ task, interview }: { task: Task; interview: Interview }) {
     <SheetPart label="It is done when" seen={lines.some((each) => each.from) ? "Where it comes from" : null}>
       <Claims>
         {lines.map(({ line, from }, index) => (
-          <ClaimRow key={index} mark={<Mark name="todo" />} claim={line} proof={from ? <><TicketKey ticketKey={from.key} url={ticketUrlOf(task.tickets, from.key)} dense /> “{from.quote}”</> : null} />
+          <ClaimRow key={index} state="said" claim={line} proof={from ? <><TicketKey ticketKey={from.key} url={ticketUrlOf(task.tickets, from.key)} dense /> “{from.quote}”</> : null} />
         ))}
       </Claims>
     </SheetPart>

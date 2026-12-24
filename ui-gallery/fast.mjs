@@ -609,7 +609,7 @@ const PAGE_WORDS = {
   'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Every check that ran'],
   'built/x-chief-kept': ['Decided for you', 'Decide it myself'],
   'built/real-asked-acts-skip-go': ['What you asked for'],
-  'intent/built': ['What you asked for', 'What was seen'],
+  'intent/built': ['It is done when', 'What was seen'],
   'land/x-land-rebasing': ['How far it got', 'Rebase on main'],
   'land/x-landing': ['How far it got', 'Run the whole check'],
   'land/x-land-landed': ['on main'],

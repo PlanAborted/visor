@@ -83,18 +83,18 @@ function DecidedForYou({ threadId }: { threadId: string }) {
 }
 
 /** What the user asked for, each line beside what was seen once the work was reported. */
-function Requirements({ task, over = false }: { task: Task; over?: boolean }) {
+function Requirements({ task, over = false, label = over || task.built ? "What you asked for" : "It is done when" }: { task: Task; over?: boolean; label?: string }) {
   const lines = provenLines(task);
   const answers = task.built?.body.doneWhen ?? [];
   // One requirement in the words the sheet opens with is said already.
   const headed = [headOf(task), task.built?.body.outcome].map((text) => text?.replace(/\.$/, ""));
   if (lines.length === 0 || (lines.length === 1 && answers.length === 0 && headed.includes(lines[0]!.replace(/\.$/, "")))) return null;
   return (
-    <SheetPart label={over || answers.length > 0 ? "What you asked for" : "It is done when"} seen={answers.length > 0 ? "What was seen" : null}>
+    <SheetPart label={label} seen={answers.length > 0 ? "What was seen" : null}>
       <Claims>
         {lines.map((line, index) => {
           const answer = answers.find((each) => each.line === index + 1);
-          return <ClaimRow key={index} item={answer ? doneWhenKey(answer.line) : undefined} state={answer ? (answer.met ? "seen" : "unmet") : "said"} mark={answer || over ? null : <Mark name="todo" />} claim={line} proof={answer && answer.proof !== line ? answer.proof : null} />;
+          return <ClaimRow key={index} item={answer ? doneWhenKey(answer.line) : undefined} state={answer ? (answer.met ? "seen" : "unmet") : "said"} claim={line} proof={answer && answer.proof !== line ? answer.proof : null} />;
         })}
       </Claims>
     </SheetPart>
@@ -119,7 +119,7 @@ function IntentCard({ over = false, ...props }: StageCard) {
       proof={
         <>
           {settles ? <SettledPart threadId={threadId} interview={task.interview!} /> : null}
-          <Requirements task={task} />
+          <Requirements task={task} label="It is done when" />
           <Said label="Not wanted" lines={understanding?.notWanted ?? []} />
           <Said label="It also touches" lines={understanding?.touches ?? []} />
         </>

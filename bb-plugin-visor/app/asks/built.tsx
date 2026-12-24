@@ -8,6 +8,7 @@ import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
+import { headOf } from "../../read/asked";
 import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { openRows, reportChange, type ReportChange } from "../../read/changed";
@@ -244,7 +245,8 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
   // The steps after the landing that are done since are on the task's Build.
   const pending = after.filter((title) => !task.steps.some((step) => step.title === title && step.state === "done"));
   const checked = artifact.ran.length > 0 || body.checks.length > 0;
-  const said = [body.outcome, ...body.approach];
+  // The sheet's own words, and what the task is for, stand on the page already.
+  const said = [body.outcome, ...body.approach].filter((text) => text !== headOf(task));
   return {
     rows,
     change,
@@ -270,7 +272,7 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
       </>
     ),
     behind: [
-      { title: "How it was done", holds: drawsAny(body) ? upperFirst(drawnOf(body)) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} /> : null}</> },
+      said.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? upperFirst(drawnOf(body)) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} /> : null}</> },
       body.tryIt.length > 0 ? { title: "Try it yourself", holds: `In ${count(body.tryIt.length, "step")}`, body: <TryIt actions={body.tryIt} /> } : null,
       checked || body.reviewedBy.length > 0
         ? {
