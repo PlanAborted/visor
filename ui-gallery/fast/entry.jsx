@@ -199,6 +199,19 @@ try {
       return drawn;
     });
   };
+  /** Draws the end of bb's title bar over a task's page and the menu's overlay beside it, as bb does on every page. */
+  window.showBar = (threadId) => {
+    const { headerContent } = app.navPanels.find((each) => each.id === FOLLOWED);
+    const overlay = app.appOverlays.find((each) => each.id === 'task-menu');
+    const context = { rpc, pluginId: 'visor', context: { projectId: projectOf[threadId], threadId }, sidebarThreads, sdk, servers };
+    const drawn = [renderSlot({ component: headerContent }, { subPath: threadId }, context), renderSlot(overlay, {}, context)];
+    const strip = document.createElement('div');
+    strip.style.cssText = 'position: absolute; top: 0; right: 0; height: 48px; display: flex; align-items: center;';
+    for (const each of drawn) markRoot(each.container);
+    strip.append(drawn[0].container);
+    document.getElementById('frame').after(strip, drawn[1].container);
+    shown = [shown, { unmount: () => { for (const each of drawn) each.unmount(); strip.remove(); } }].flat();
+  };
   /** Takes Defer's Pick a date on a thread's menu, as bb's menu does: the defer-date overlay asks for the day. */
   window.pickDate = (threadId) => app.threadActions.find((each) => each.id === 'defer')
     .item({ thread: { id: threadId, archivedAt: null }, data: { rpc, deferrals: {}, chiefId: null } })
