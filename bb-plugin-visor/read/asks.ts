@@ -356,12 +356,11 @@ export function workIsUsers(task: Pick<Task, "work">): string | null {
 /**
  * What the second press of Accept commits to, or null when one press accepts: a merge into main may reach GitHub, by a
  * job of the user's that pushes main or the project's land command, and a revert does not undo a push; and accepting a requirement not met accepts a gap
- * the user named.
+ * the user named. It stands in the press, under Confirm, so it is two short lines at most.
  */
 export function acceptConfirm(landsOnMain: boolean, unmet: number): string | null {
-  const gap = unmet > 0 ? `${unmet} ${unmet === 1 ? "requirement is" : "requirements are"} not met. ` : "";
-  if (landsOnMain) return `${gap}Press Confirm to accept it and merge it into main: once pushed, a revert does not undo it.`;
-  return gap === "" ? null : `${gap}Press Confirm to accept it as it is.`;
+  if (landsOnMain) return unmet > 0 ? `${unmet} not met. On main for good once pushed` : "On main for good once it is pushed";
+  return unmet > 0 ? `${unmet} not met, accepted as it is` : null;
 }
 
 /** What the second press on a stopped landing commits to: either way out ends on main. */

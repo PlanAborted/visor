@@ -79,17 +79,14 @@ function PullFacts({ pull, replies }: { pull: Pull; replies: RepliesArtifact | n
 }
 
 /**
- * One opened pull request in the pane, with the sheet that settles its text. `asked`: its sheet already stands at the
- * pane's head. Its merge is offered whenever GitHub lets it through, even while nobody approved it: folded, as the pane
+ * One opened pull request in the pane. `asked`: its sheet already stands at the pane's head. Its merge is offered whenever GitHub lets it through, even while nobody approved it: folded, as the pane
  * asks for one merge at a time (mergeAsked).
  */
 function PullRow({ threadId, task, pull, asked }: { threadId: string; task: Task; pull: Pull; asked: boolean }) {
-  const settle = differsToSettle(pull);
   const canMerge = pull.state === "open" && mergeRefusal(pull) === null;
   return (
     <Card as="li" item={pullKey(pull)}>
       <PullFacts pull={pull} replies={task.replies} />
-      {settle && !asked ? <DiffersSheet threadId={threadId} task={task} pull={pull} differs={settle} /> : null}
       {canMerge && !asked ? (
         <Disclosure label="Merge it">
           <MergeSheet threadId={threadId} task={task} pull={pull} />
@@ -118,6 +115,10 @@ function PullsPane({ threadId, task, artifact, onPage }: { threadId: string; tas
     ...(repliesWaiting ? [{ key: "replies", sheet: askSheet("post", threadId, task) }] : []),
     ...(pullsWaiting ? [{ key: "open", sheet: askSheet("open", threadId, task) }] : []),
     ...(toMerge ? [{ key: "merge", sheet: askSheet("merge", threadId, task) }] : []),
+    ...task.opened.flatMap((pull) => {
+      const differs = pull.url === toMerge?.url ? null : differsToSettle(pull);
+      return differs ? [{ key: `differs-${pull.url}`, sheet: <DiffersSheet threadId={threadId} task={task} pull={pull} differs={differs} /> }] : [];
+    }),
   ];
   // A sheet draws all of what it asks: it is then no section of the pane.
   const onSheet: PullsSection[] = [...(pullsWaiting ? (["drafts", "changes"] as const) : []), ...(repliesWaiting ? (["replies"] as const) : [])];

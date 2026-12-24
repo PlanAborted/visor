@@ -6,7 +6,7 @@ export { Box, Chip, EmptyState, FilePath, Line, Lines, Output, Section, Text } f
 export { Choice, ChoiceRow, CHOICE_ROW, Disclosure, ExternalLink, FoldHeading, INLINE_LINK, KeepMark, LINK, Tag, TextLink, TicketKey, Toggle } from "./Choice";
 export { Dialog } from "./Dialog";
 export { Avatar, DropDown, DropDownLabel, initialsOf, ListRow, Message, NARROW_ONLY, SendBox, StreamEnd, TwoPanes } from "./Chat";
-export { Field, NoteField } from "./Field";
+export { Field, NoteField, OnSheet } from "./Field";
 export { PairTable, type PairRow } from "./Table";
 export { RowMark, StepList } from "./StepList";
 export { Letter, Letters } from "./Letter";

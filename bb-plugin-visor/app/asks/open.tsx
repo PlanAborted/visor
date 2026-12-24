@@ -78,13 +78,12 @@ export function DraftTexts({ drafts }: { drafts: readonly KeptDraft[] }) {
 /** One draft on the sheet: what goes out, beside how large it is, what its check said, and the press that leaves it out. */
 function DraftLetter({ task, draft, size, out, action }: { task: Task; draft: KeptDraft; size: string | null; out: boolean; action: ReactNode }) {
   const checked = draftChecked(task, draft);
-  const bare = draft.template === null && draft.body !== "";
   return (
     <Letter
       head={<span data-item={draftPullKey(draft.repo)}>{draft.base === "main" || draft.base === "master" ? draft.repo : `${draft.repo}, into ${draft.base}`}</span>}
       title={draft.title}
       side={size}
-      shows={[checked.shown, bare ? "The repo has no pull request template." : null].filter((each) => each !== null).join(" ") || null}
+      shows={checked.shown}
       gap={checked.gap}
       out={out}
       action={action}

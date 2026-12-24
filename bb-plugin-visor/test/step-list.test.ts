@@ -260,14 +260,14 @@ test("a task merged with a step left after it lists only what is left under Land
   for (const row of land.rows!) assert.ok(row.state !== "done" && row.state !== "skipped", `Land lists ${row.title}`);
 });
 
-test("Intent lists the brief, each question asked so far and the intent written back, each keyed to its item", () => {
+test("Intent lists the brief, each question, asked or to come, and the intent written back, each keyed to its item", () => {
   const { task, thread } = seeded("interview-briefed");
   const rows = workflowOf(task, thread, NOW).find((row) => row.key === "intent")!.rows!;
   const asked = task.interview!.branches.filter((branch) => branch.whose === "user" && (branch.state === "answered" || branch.state === "open"));
   assert.equal(rows[0]!.key, BRIEF_KEY);
   const questions = rows.filter((row) => row.key.startsWith("question-"));
-  // A later question is not in the view yet: only the answered ones and the one asked now have a row.
-  assert.ok(questions.length < asked.length, "a question not asked yet has no row");
+  assert.equal(questions.length, asked.length, "a question to come has its row, not begun");
+  assert.ok(questions.some((row) => row.state === "todo"));
   assert.equal(questions.filter((row) => row.state === "you").length, 1);
   assert.ok(questions.filter((row) => row.state === "done").every((row) => row.about));
   const dropped = { ...task, interview: { ...task.interview!, branches: task.interview!.branches.map((branch) => (branch.state === "answered" ? { ...branch, state: "dropped" as const } : branch)) } };

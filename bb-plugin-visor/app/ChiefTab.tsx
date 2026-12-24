@@ -16,7 +16,7 @@ import { useAllTasks, useRecords, type RecordsRead } from "./data";
 import { useBlocks, useChief, useTaskRows, type QueueItem } from "./chief";
 import { lastDecisionOf } from "./fold";
 import { EmptyPane, ReadFailed } from "./frame";
-import { Blocks, Button, ButtonBar, control, Disclosure, Failed, fill, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
+import { Blocks, Button, ButtonBar, control, Disclosure, Failed, fill, frame, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
 import { PaneOpener, PaneStrip } from "./panel";
 import { BriefFold } from "./Brief";
 import { KeyedTaskLink } from "./KeyedTitle";
@@ -89,17 +89,20 @@ function ActsOn({ threadId, task, kind }: { threadId: string; task: Task; kind: 
 function ActView({ threadId, task, kind, sheet, pane, onOpen }: { threadId: string; task: Task; kind: QueueItem["kind"]; sheet: ReactNode; pane: TaskTabId; onOpen: (pane: TaskTabId) => void }) {
   const blocks = useBlocks(threadId);
   return (
-    <div className={cn("flex h-full flex-col overflow-y-auto", space.gap[4], space.px[4], space.py[4])}>
+    // On a phone the sheet runs from edge to edge, as on the task's page, and what follows it stands on its ground.
+    <div className={cn("flex h-full flex-col overflow-y-auto", space.gap[4], space.py[4], "max-md:pt-0", frame.phone)}>
       {/* The ask leads, as on every pane, its presses in view; what decides it and what the task is about follow, one press away. */}
-      <div className="h-[calc(100%-52px)] shrink-0">
+      <div className={cn("h-[calc(100%-52px)] shrink-0", space.px[4], "max-md:px-0")}>
         <Blocks.Provider value={blocks}>{sheet}</Blocks.Provider>
       </div>
-      <ActsOn threadId={threadId} task={task} kind={kind} />
-      <BriefFold task={task} />
-      <div>
-        <TextLink className={cn(type.label, ink[2])} onClick={() => onOpen(pane)}>
-          Open the {TASK_PANES[pane]} tab
-        </TextLink>
+      <div className={cn("flex flex-col", space.gap[4], space.px[4])}>
+        <ActsOn threadId={threadId} task={task} kind={kind} />
+        <BriefFold task={task} />
+        <div>
+          <TextLink className={cn(type.label, ink[2])} onClick={() => onOpen(pane)}>
+            Open the {TASK_PANES[pane]} tab
+          </TextLink>
+        </div>
       </div>
     </div>
   );

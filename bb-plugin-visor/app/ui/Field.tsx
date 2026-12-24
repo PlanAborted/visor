@@ -6,7 +6,7 @@ import { control, corner, frame, ink, line, radius, sheetInk, sheetType, surface
 
 /** Whether a field stands on a sheet, where it takes the sheet's own look. */
 export const OnSheet = createContext(false);
-const SHEET_FIELD = cn("min-h-16 w-full border bg-background px-3 py-2.5 pointer-coarse:text-base placeholder:text-current placeholder:opacity-60 focus:border-current outline-none", corner.row, frame.edge, sheetType.body, sheetInk[1]);
+const SHEET_FIELD = cn("min-h-16 w-full border bg-background px-3 py-2.5 placeholder:text-current placeholder:opacity-60 focus:border-current outline-none", corner.row, frame.edge, sheetType.body, sheetInk[1], "pointer-coarse:text-[16px]");
 
 const FIELD = cn(line.all, radius.box, surface.pane, type.field, ink[1], control.focus, "w-full px-2 placeholder:text-subtle-foreground");
 

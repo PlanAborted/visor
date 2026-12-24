@@ -5,10 +5,10 @@ import { useContext, type ReactNode } from "react";
 import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
-import { CheckingState, count, type Now, type Pull, type Step, type Task } from "../model";
+import { CheckingState, count, type Branch, type Now, type Pull, type Step, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
-import { provenLines } from "../read/interview";
+import { currentOf, provenLines } from "../read/interview";
 import { landingStages, stageSaid, StageState } from "../read/landing";
 import { buildSteps, claudeDoes, HELD, hasLanded, isDeferredHold, moveOf, progressOf, pullCardLine, pullName, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
 import { type Part } from "../read/parts";
@@ -17,6 +17,7 @@ import { agoAt, clockOf, clockStep } from "../read/time";
 import { doneWhenKey, landingKey, MESSAGE_KEY, pullKey, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf, pullRowSaid } from "../read/wait";
 import { askSheet } from "./asks";
+import { SettledPart } from "./asks/answer";
 import { RowFold, useTitle } from "./asks/parts";
 import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
 import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadState } from "./data";
@@ -60,12 +61,9 @@ function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null 
 function WholeRecord({ threadId, stage }: { threadId: string; stage: ListTab }) {
   const { component: View, useVisible } = LIST_TAB_VIEWS[stage];
   const props = { threadId, environment: null } as ExperimentalThreadTabProps;
-  const selected = useContext(RowSelector)?.selected ?? null;
-  // An answered question stands in the record alone, so its row opens it.
-  const holds = selected?.startsWith(questionKey("")) ? [selected] : [];
   if (!useVisible(props)) return null;
   return (
-    <RowFold label="All that is recorded here" holds={holds}>
+    <RowFold label="All that is recorded here">
       {/* With no row selected, the view draws its whole form. */}
       <RowSelector.Provider value={null}>
         <View {...props} />
@@ -156,6 +154,19 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
   );
 }
 
+/** A question of the interview that comes after the one the user answers now. */
+function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Task; branch: Branch }) {
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name="todo" small />A question to come</>]}
+      question={branch.plain ?? branch.question}
+      why={<span data-item={questionKey(branch.id)}>{branch.why}</span>}
+      bar={<BackToAsk threadId={threadId} task={task} />}
+    />
+  );
+}
+
 /** A calm sheet's foot: nothing here needs the user, or where the thing that does stands. */
 function Rest({ threadId, task, link = null, still = false, children = null }: {
   threadId: string;
@@ -206,6 +217,7 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
         <>
           {live && !checking ? <NowRows live={live} /> : null}
           {landing.length > 0 ? <LandingRows task={task} /> : null}
+          {stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}
           <DecidedForYou threadId={threadId} />
           {/* The steps stand beside the sheet, under their stage, but on a phone, where the sheet has the whole screen. */}
           {stage === "build" ? <div className="md:hidden"><StepRows task={task} done={false} /></div> : <Requirements task={task} seen={stage !== "intent"} />}
@@ -284,6 +296,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       proof={
         <>
           {several ? <PullRows task={task} /> : null}
+          {stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}
           <DecidedForYou threadId={threadId} />
           {stage === "build" ? <div className="md:hidden"><StepRows task={task} done={false} /></div> : several ? null : <Requirements task={task} seen />}
         </>
@@ -304,7 +317,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       quiet={[kind, part.say]}
       question={yours ? yours.title : move.text}
       why={yours ? yours.check : headOf(task)}
-      proof={<>{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
+      proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
       folds={<WholeRecord threadId={threadId} stage={stage} />}
       bar={<SheetBar lines={[yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped."]}><MoveAction threadId={threadId} task={task} move={move} pane={move.tab} /></SheetBar>}
     />
@@ -400,8 +413,11 @@ export function StageSheet({ threadId, task, stage }: { threadId: string; task: 
   const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
   const step = task.steps[pressed];
   const { next } = progressOf(task.steps, hasLanded(task));
-  // The step in hand is on its stage's own sheet: a press on it shows that one.
-  if (step && next?.number !== pressed + 1) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
+  const row = parts.flatMap((each) => each.subs).find((each) => each.key === selected);
+  // The step in hand is on its stage's own sheet: a press on it shows that one. The next step, not begun, has its own.
+  if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
+  const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
+  if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
   if (kind) return <>{askSheet(kind, threadId, task)}</>;
   if (stage === "message") return null;
   if (task.kind === "mechanic" && task.finished) return <FinishedSheet threadId={threadId} task={task} report={task.finished.report} left={task.finished.left} />;

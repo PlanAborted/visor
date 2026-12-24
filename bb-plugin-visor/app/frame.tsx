@@ -1,11 +1,11 @@
 // The frames an artifact is read and decided in, built from the design system (app/ui): the pane's frame,
 // the two questions of danger, and a read that failed.
-import { type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Read } from "./data";
 import { agoAt } from "../read/time";
-import { Button, EmptyState, ink, Line, line, Markdown, radius, space, surface, Text, tone, type } from "./ui";
+import { Button, EmptyState, frame, ink, Line, line, Markdown, OnSheet, radius, space, surface, Text, tone, type } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -54,9 +54,11 @@ export function Danger({
  * list says where it stands. The decision is the pane's last numbered ask.
  */
 export function PaneFrame({ className, children }: { className?: string; children: ReactNode }) {
+  // In a fold of a sheet the pane is as tall as what it holds, and the sheet scrolls.
+  const inFold = useContext(OnSheet);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", space.pane, className)}>{children}</div>
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", !inFold && frame.around, space.pane, className)}>{children}</div>
     </div>
   );
 }

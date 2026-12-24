@@ -185,7 +185,7 @@ export function Media({ threadId, media, root, bare = false }: { threadId: strin
     <div className={cn("flex flex-col", ui.space.gap[4])}>
       {media.map((item) => (
         <figure key={item.file} data-picture className={cn("flex flex-col", ui.space.gap[2])}>
-          <figcaption className={bare ? "sr-only" : cn(ui.type.body, ui.ink[1])}>
+          <figcaption className={bare ? "sr-only" : cn(ui.type.body, ui.ink[2])}>
             {item.caption}
             {item.new ? (
               <span className={ui.space.ml[2]}>

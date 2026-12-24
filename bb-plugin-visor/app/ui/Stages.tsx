@@ -146,7 +146,7 @@ function TellText({ tell, placeholder, className }: { tell: ReturnType<typeof us
         event.preventDefault();
         tell.press();
       }}
-      className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current max-md:text-base", sheetType.body, sheetInk[1], "placeholder:opacity-60", className)}
+      className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current", sheetType.body, sheetInk[1], "pointer-coarse:text-[16px] placeholder:opacity-60", className)}
     />
   );
 }
@@ -168,8 +168,8 @@ export function TellBox({ placeholder, send, children }: {
 }) {
   const tell = useTell(send);
   return (
-    <div className={cn("mx-2 mt-2 flex shrink-0 flex-col gap-3.5 border bg-background pt-2.5 pr-2 pb-2 pl-3 focus-within:border-current max-md:mx-4 max-md:mb-[max(30px,env(safe-area-inset-bottom))]", "rounded-[10px]", frame.edge, sheetInk[2])}>
-      <TellText tell={tell} placeholder={placeholder} />
+    <div className={cn("mx-2 mt-2 flex shrink-0 flex-col gap-3.5 border bg-background pt-2.5 pr-2 pb-2 pl-3 max-md:gap-0.5 max-md:pt-0 focus-within:border-current max-md:mx-4 max-md:mb-[max(30px,env(safe-area-inset-bottom))]", "rounded-[10px]", frame.edge, sheetInk[2])}>
+      <TellText tell={tell} placeholder={placeholder} className="max-md:py-[11px]" />
       {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
       <div className="flex items-center justify-between">
         <span className="flex gap-2">{children?.(tell.typed, () => tell.setText(""))}</span>
@@ -185,8 +185,8 @@ export function TellLine({ placeholder, send }: { placeholder: string; send: (te
   return (
     <div className="flex w-full flex-col gap-1">
       {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
-      <div className={cn("flex min-h-12 items-center gap-2 border py-[5px] pr-1 pl-3.5 focus-within:border-current", "rounded-[12px]", frame.edge, sheetInk[2])}>
-        <TellText tell={tell} placeholder={placeholder} />
+      <div className={cn("flex min-h-12 items-center gap-2 border pr-1 pl-3.5 focus-within:border-current", "rounded-[12px]", frame.edge, sheetInk[2])}>
+        <TellText tell={tell} placeholder={placeholder} className="py-3" />
         <TellSend tell={tell} className="justify-center max-md:p-0" />
       </div>
     </div>
