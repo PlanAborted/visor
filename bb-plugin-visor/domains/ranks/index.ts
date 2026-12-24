@@ -90,7 +90,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     const waitsOn = putOff ? [] : [...(task ? waitedOn(task) : []), ...(mainWaits.get(threadId) ?? [])];
     // Nearer to done goes first: within Build, a task whose steps exist is past one whose plan alone does.
     const building = task !== null && stageOf(task) === STAGES.indexOf("Build") && task.steps.length > 0;
-    return { threadId, stage: stageOf(task) + (building ? HALF_STAGE : 0), createdAt: thread.createdAt, waitsOn };
+    return { threadId, stage: stageOf(task) + (building ? HALF_STAGE : 0), createdAt: thread.createdAt, waitsOn, lead: task?.part?.lead ?? null };
   }
 
   /** Every open task the order can read, a few at a time: one that cannot be read holds no rank, and the log says why. */

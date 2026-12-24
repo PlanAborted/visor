@@ -35,6 +35,9 @@ export const swarmSchema = z.object({
 });
 export type Swarm = z.infer<typeof swarmSchema>;
 
+/** How many parts of one swarm are open at once: the user set five (2026-12-23). */
+export const SWARM_PARTS_MAX = 5;
+
 /** The part of a swarm a session builds: it lands on the swarm's branch, never on main. */
 export const partSchema = z.object({
   /** The thread of the swarm's lead. */

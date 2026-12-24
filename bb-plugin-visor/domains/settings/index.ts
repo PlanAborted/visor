@@ -179,7 +179,7 @@ export const SETTING_DEFINITIONS = {
     type: "number",
     label: "Task sessions that work at once under Automatic",
     description:
-      "Under Automatic, at most this many of the chief's tasks work at once, in the order of their priority: a working task past it pauses at a safe point, last in the order first, and resumes when a place frees. 0 sets no cap. bb's own limit on running threads stays as it is.",
+      "Under Automatic, at most this many of the chief's tasks and their swarms' parts work at once, in the order of their priority: a working task past it pauses at a safe point, last in the order first, and resumes when a place frees. 0 sets no cap. bb's own limit on running threads stays as it is.",
     default: SESSION_CAP,
   },
   chiefResetTokens: {

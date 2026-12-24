@@ -60,30 +60,26 @@ export function givesRefusal(gives: readonly string[], titles: readonly string[]
 
 const quoted = (paths: readonly string[]) => paths.map((path) => `\`${path}\``).join(", ");
 
-/** Where a part a new one needs stands at its start: its step is still to come, done but its report not landed, or landed. */
+/** Where the step a part needs stands: still to come, done but its part not on the swarm's branch, or on it. */
 export const NeedState = { open: "open", done: "done", landed: "landed" } as const;
 export type NeedState = (typeof NeedState)[keyof typeof NeedState];
 
-/** What a part is told of a step it needs, by where that step stands. */
+/** What a part is told of a step it needs: it starts only once that step is done. */
 function needLine(branch: string, need: SplitPart["needs"][number], thread: string, state: NeedState): string {
   const commits = `the commits of ${need.part}'s step "${need.step}" (${thread})`;
-  switch (state) {
-    case NeedState.open:
-      return `- You need ${commits}. The plugin tied a wait on it and tells you when it is done. Ground, plan and build what does not rest on it meanwhile.`;
-    case NeedState.done:
-      return `- You need ${commits}. That step is done: take them now.`;
-    case NeedState.landed:
-      return `- You need ${commits}. They landed on \`${branch}\`, so your branch holds them.`;
-  }
+  return state === NeedState.landed ? `- You need ${commits}. They landed on \`${branch}\`, so your branch holds them.` : `- You need ${commits}. That step is done: take them before you build.`;
 }
 
-/** What a part's task is told beside its ask: what it owns, who builds the rest, and how it takes the commits it needs. */
-export function partBrief(branch: string, name: string, { split: parts, threads }: Pick<Swarm, "split" | "threads">, stateOf: (need: SplitPart["needs"][number]) => NeedState): string {
-  const own = parts.find((part) => part.name === name)!;
-  const gives = givesOf(parts, name);
-  const others = parts.filter((part) => part.name !== name).map((part) => `  - ${part.name}${threads[part.name] ? ` (${threads[part.name]})` : ", not started yet"}: ${part.builds} It owns ${quoted(part.owns)}.`);
+/** What a part's session starts on: what it builds and why, what it owns, who builds the rest, and how it takes the commits it needs. */
+export function partBrief({ branch, split, threads }: Swarm, name: string, intent: string | null, stateOf: (need: SplitPart["needs"][number]) => NeedState): string {
+  const own = split.find((part) => part.name === name)!;
+  const gives = givesOf(split, name);
+  const others = split.filter((part) => part.name !== name).map((part) => `  - ${part.name}${threads[part.name] ? ` (${threads[part.name]})` : ", not started yet"}: ${part.builds} It owns ${part.repo ? `in ${part.repo} ` : ""}${quoted(part.owns)}.`);
   return [
-    `You build one part of a swarm, several sessions that build one thing at the same time: ${own.name}. ${own.builds}`,
+    own.builds,
+    "",
+    `You build one part of a swarm, several sessions that build one thing at the same time: ${own.name}.${intent ? ` The whole of it: ${intent}` : ""}`,
+    "- The intent and the split are agreed: record your intent as stated, with the first line above as the ask, and plan lightly.",
     `- Change only ${quoted(own.owns)}. When your work needs a change in another part's file, make none there: name it in your final response.`,
     "- The other parts:",
     ...others,
@@ -93,7 +89,7 @@ export function partBrief(branch: string, name: string, { split: parts, threads 
     ...(own.needs.some((need) => stateOf(need) !== NeedState.landed)
       ? [`- To take a part's commits before it lands, find its worktree in \`git worktree list\` by its thread id in the folder's name, and rebase your branch on that worktree's branch. The plugin takes your report only once each part you need landed: rebase on \`${branch}\` then.`]
       : []),
-    ...gives.map((step) => `- Another part waits on your step "${step}": give your plan a step with exactly that title, and commit its work before you mark it done.`),
+    ...gives.map((step) => `- Another part starts once your step "${step}" is done: give your plan a step with exactly that title, and commit its work before you mark it done.`),
   ].join("\n");
 }
 

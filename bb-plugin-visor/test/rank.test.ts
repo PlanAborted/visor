@@ -9,7 +9,7 @@ import plugin from "../server.js";
 import { listedOpen, workHost } from "./support/host.js";
 import { call, refusal } from "./support/tools.js";
 
-const row = (threadId: string, stage: number, createdAt: number, waitsOn: string[] = []): RankRow => ({ threadId, stage, createdAt, waitsOn });
+const row = (threadId: string, stage: number, createdAt: number, waitsOn: string[] = [], lead: string | null = null): RankRow => ({ threadId, stage, createdAt, waitsOn, lead });
 const levels = (given: Partial<Priorities> = {}) => prioritiesSchema.parse(given);
 const ids = (rows: RankRow[], given: Priorities = levels()) => rankTasks(rows, given).map((each) => each.threadId);
 
@@ -26,6 +26,20 @@ test("urgent goes before normal and normal before later, whatever the nearness t
   const given = levels({ chief: [{ threadId: "done-least", level: "urgent" }, { threadId: "done-most", level: "later" }] });
   assert.deepEqual(ids(rows, given), ["done-least", "middle", "done-most"]);
   assert.deepEqual(rankTasks(rows, given)[0], { threadId: "done-least", rank: 1, level: "urgent", rule: "chief", blocks: null });
+});
+
+test("a swarm's part takes its lead's place, whatever its own age and stage, and a wait inside the swarm raises none of it", () => {
+  // The lead is the youngest, and its parts would each stand elsewhere on their own.
+  const swarm = [row("lead", 2, 30, ["part-b"]), row("part-a", 3, 40, ["part-b"], "lead"), row("part-b", 0, 50, [], "lead")];
+  const rows = [row("other-near", 3, 10), row("other-far", 1, 20), ...swarm];
+  assert.deepEqual(ids(rows), ["other-near", "lead", "part-a", "part-b", "other-far"]);
+  assert.ok(rankTasks(rows, levels()).every((each) => each.level === "normal"));
+  // What raises or lowers the lead moves its parts with it: a level, or a task outside that waits on it.
+  assert.deepEqual(ids(rows, levels({ chief: [{ threadId: "lead", level: "later" }] })), ["other-near", "other-far", "lead", "part-a", "part-b"]);
+  const awaited = rankTasks([...rows, row("waiter", 0, 60, ["lead"])], levels());
+  assert.deepEqual(awaited.slice(0, 3).map((each) => [each.threadId, each.level, each.blocks]), [["lead", "urgent", "waiter"], ["part-a", "urgent", "waiter"], ["part-b", "urgent", "waiter"]]);
+  // The user's own choice on a part wins over its lead's.
+  assert.equal(ids(rows, levels({ user: [{ threadId: "part-b", level: "urgent", at: 1 }] }))[0], "part-b");
 });
 
 test("the user's latest choice wins over the chief's level, and the chief's later level changes nothing under it", () => {
