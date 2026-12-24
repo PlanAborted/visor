@@ -41,6 +41,8 @@ export const decisionSchema = z.object({
   question: line,
   /** The question in plain words, drawn above it; null on a go card, whose command is the question, and on one asked before it. */
   plain: line.nullable().default(null),
+  /** The question in a few words, as the task's row says it; null on a go card, which names its target, and on a card asked before it was kept. */
+  short: line.nullable().default(null),
   /** The first option is the recommended one. */
   options: z.array(optionSchema).min(2).max(3),
   /** Why it is asked now, drawn under the question; null on a card asked before it was kept, and on a switch card. */

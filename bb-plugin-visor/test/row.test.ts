@@ -161,3 +161,14 @@ test("a command names the system it reaches, and a second command keeps its own"
   const queue = queueOf([rowFor({ name: "", task, thread: { working: false, pending: false } })], CHIEF);
   assert.deepEqual(queue.map((each) => rowSaid(each).say), ["A command for the staging database", "A command for production"]);
 });
+
+test("a question asked with its short form says it on its row, and an older one says its own words", () => {
+  const asked = (more: object) => ({ id: "q1", question: "Does the receipt print the count of bakes left when it is 0?", options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: false, status: "waiting", askedAt: 1, ...more });
+  const said = (more: object) => saidOf({ name: "", task: taskSchema.parse({ decisions: [asked(more)] }), thread: { working: false, pending: false } }).say;
+  assert.equal(said({ short: "What shows at 0 bakes left?", plain: "What does the receipt show once no bake is left?" }), "What shows at 0 bakes left?");
+  assert.equal(said({ plain: "What does the receipt show once no bake is left?" }), "What does the receipt show once no bake is left?");
+  assert.equal(said({}), "Does the receipt print the count of bakes left when it is 0?");
+  // The interview names each question in a few words already.
+  const branch = { id: "who", title: "Who exports", plain: "Who exports the price list?", question: "Who exports?", take: "Staff.", state: "open", at: 1 };
+  assert.equal(saidOf({ name: "", task: taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), thread: { working: false, pending: false } }).say, "Who exports");
+});

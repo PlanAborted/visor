@@ -101,8 +101,8 @@ test("a question of the user's says itself in plain words and what each answer c
   await call(harness, "visor_brief", BRIEF, on);
   const { plain: _plain, ...technical } = QUESTION;
   await assert.rejects(harness.callAgentTool("visor_ask", technical, on), /plain: Invalid input/);
-  // The recommended option says why it is recommended, and the question why it comes now.
-  for (const field of ["reason", "whyNow"] as const) {
+  // The recommended option says why it is recommended, and the question why it comes now and what its row says.
+  for (const field of ["reason", "whyNow", "short"] as const) {
     const { [field]: _left, ...without } = QUESTION;
     await assert.rejects(harness.callAgentTool("visor_ask", without, on), new RegExp(`${field}: Invalid input`));
   }
@@ -120,7 +120,7 @@ test("a question of the user's says itself in plain words and what each answer c
   assert.deepEqual([format?.plain, format?.changes], [USER_BRANCH.plain, USER_BRANCH.changes.map((row) => ({ ...row, rests: [], isTake: false }))]);
   assert.equal(shown.openDecisions[0]?.plain, QUESTION.plain);
   const kept = ((await harness.callRpc("task_get", on)) as Task).decisions[0];
-  assert.deepEqual([kept?.whyNow, kept?.reason], [QUESTION.whyNow, QUESTION.reason]);
+  assert.deepEqual([kept?.whyNow, kept?.reason, kept?.short], [QUESTION.whyNow, QUESTION.reason, QUESTION.short]);
 });
 
 test("the brief opens until the intent is settled, and folds once it is agreed or taken as stated", () => {
