@@ -643,8 +643,8 @@ clock.stop();
 await closeBrowser(browser);
 captures.sort((a, b) => a.file.localeCompare(b.file));
 
-failures.push(...findings(captures, moves, seeded));
+const found = [...failures, ...findings(captures, moves, seeded)];
 const notDrawn = rests();
-if (captures.length === 0 && notDrawn.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
-writeReport(OUT, captures, moves, failures, notDrawn);
-process.exit(failures.length ? 1 : 0);
+if (captures.length === 0 && notDrawn.length === 0) found.push(`no capture: no surface matched ${only.join(', ')}`);
+writeReport(OUT, captures, moves, found, notDrawn);
+process.exit(found.length ? 1 : 0);

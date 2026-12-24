@@ -25,15 +25,18 @@ const SLOW = new Set(["server.ts", "host.ts"]);
 /** What every test depends on: its support and recorded data, the package, the configs, and the record of passes itself. */
 const EVERYTHING = /^(test\/(support|fixtures|replay)\/|package(-lock)?\.json$|tsconfig.*\.json$|\.oxlintrc\.json$|\.\.\/bin\/(imports\.mjs|passes\.mjs|worktree-files)$)/;
 /**
- * What a test, or a support file it imports, reads from disk where no import and no path written out in it says so
+ * What a test, or a file it imports, reads from disk where no import and no path written out in it says so
  * (WORKFLOW.md cites files anywhere).
  */
 const READS = {
   "test/boundary.test.ts": /\.tsx?$/,
-  "test/icons.test.ts": /\.tsx?$/,
+  "test/icons.test.ts": /\.(tsx?|json)$/,
   "test/design-system.test.ts": /^lint\//,
   "test/context.test.ts": /^(skills\/|\.\.\/settings\/)/,
   "test/sources.test.ts": /^skills\//,
+  "test/magic-numbers.test.ts": /^lint\//,
+  "host/context.ts": /^docs\/adr\//,
+  "domains/chief/skills.ts": /^skills\/[^/]+\/SKILL\.md$/,
   "test/workflow.test.ts": /./,
   "test/visual.test.ts": /^visual\//,
   "test/support/seeds.ts": /^\.\.\/ui-gallery\/seed\//,

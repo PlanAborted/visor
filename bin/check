@@ -22,7 +22,7 @@
 #   check --all    check everything
 #
 # In a Claude Code session (CLAUDECODE set), check runs --quick and refuses --all: the whole check
-# runs at the landing, which bb's plugin host starts with no CLAUDECODE. A run states its time, and
+# runs at the landing, which bb's plugin host starts with no CLAUDECODE: every suite, but one whose pass still holds. A run states its time, and
 # each suite its seconds and the slowest tests it names on lines starting "slowest:", so a slow check
 # is traced to the test that makes it slow and fixed there, never tuned to a fixed budget.
 #
@@ -214,11 +214,21 @@ plugin_tests() {
     if grep -q '^wait for the rest: ' <<< "$out"; then STALE_TESTS=true; fi
 }
 
+# What reads and writes the record: the tests of check, of the gallery and of the plugin each load it.
+RECORD="bin/imports.mjs bin/passes.mjs bin/worktree-files"
+
+touches_any() {
+    local path
+    for path in "$@"; do touches "$path" && return 0; done
+    return 1
+}
+
 suites() {
     suite "script syntax" "bin .githooks .bb-env-setup.sh claude/guards/hooks" syntax
     hook_tests
-    if touches bin/check || touches bin/check.test.sh || touches bin/passes.mjs || touches bin/worktree-files; then
-        suite "check tests" "bin/check bin/check.test.sh bin/passes.mjs bin/worktree-files" bash bin/check.test.sh
+    # shellcheck disable=SC2086 # the paths hold no space
+    if touches_any bin/check bin/check.test.sh $RECORD; then
+        suite "check tests" "bin/check bin/check.test.sh $RECORD" bash bin/check.test.sh
     fi
     tests_of setup-bb
     tests_of install bin/plugins-check
@@ -233,10 +243,11 @@ suites() {
     tests_of name-check
     tests_of settings-check
     tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery
-    reached "gallery node tests" "ui-gallery bin/npm-ready" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
+    reached "gallery node tests" "ui-gallery bin/npm-ready $RECORD" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
     tests_of ui-gallery-nightly
     reached "bb-app tests" bb-app node --test bb-app/patch-page.test.mjs
-    if touches bb-plugin-visor; then
+    # shellcheck disable=SC2086 # the paths hold no space
+    if touches_any bb-plugin-visor $RECORD; then
         suite "visor plugin types" "bb-plugin-visor bin/npm-ready" in_plugin bun check
         suite "visor plugin lint" "bb-plugin-visor bin/npm-ready" in_plugin npm run lint
         plugin_tests

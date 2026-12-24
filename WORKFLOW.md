@@ -817,13 +817,14 @@ and its `README.md` says how a change reaches the other laptop.
   night; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
 - After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,
   from the plugin's folder. In a Claude Code session, `npm test` runs only the tests the change reaches
-  (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing runs them all.
+  (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing covers them all.
 - A run after a failure starts where it failed. Each suite of `bin/check`, each test file of the plugin and each scene
   of `bin/ui-gallery` writes a line in the worktree's record the moment it passes, with the hash of the files it
   reaches (`./bin/passes.mjs#openPasses`), so a stopped or killed run keeps its passes. The next run takes first what
   has no pass, then once, together, what passed before a fix or a rebase changed a file it reaches, and leaves out the
-  rest by name. The landing runs in the task's worktree, so it rests on the session's passes, and the gallery's stamp
-  on its scenes' (`./ui-gallery/scenes.mjs#openScenes`). `bin/check --all` drops the record.
+  rest by name. The landing runs in the task's worktree, so it covers every suite and test, and leaves out one whose
+  pass still holds. The gallery's stamp rests on its scenes' passes (`./ui-gallery/scenes.mjs#openScenes`).
+  `bin/check --all` drops the record.
 - `bb visor`: prints the plugin's commands.
 - `./demo/`: the practice repos, their local remotes and the stand-ins.
   `./settings/routines.json` and the private layer's `routines.json`: the routines `setup-bb` makes as bb automations.

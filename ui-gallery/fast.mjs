@@ -1022,7 +1022,7 @@ async function notesTyped(surfaces) {
  */
 async function tabWhileReadLags() {
   let lag = false;
-  await scene('desktop/read-lags--land', ['land'], () => withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
+  await scene('desktop/read-lags--land', ['task', 'land'], () => withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
     if (lag) await new Promise((r) => setTimeout(r, 6000));
     return route.continue().catch(() => {});
   }), async (page) => {
@@ -1069,12 +1069,12 @@ server.close();
 await host.dispose();
 captures.sort((a, b) => a.file.localeCompare(b.file));
 
-failures.push(...findings(captures, moves, seeded));
+const found = [...failures, ...findings(captures, moves, seeded)];
 const notDrawn = rests();
-if (captures.length === 0 && !PRESSES_ONLY && notDrawn.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
+if (captures.length === 0 && !PRESSES_ONLY && notDrawn.length === 0) found.push(`no capture: no surface matched ${only.join(', ')}`);
 const seconds = (ms) => (ms / 1000).toFixed(1);
 const over = captures.filter((c) => c.read.words > BUDGET[c.surface]);
-writeReport(OUT, captures, moves, failures, [
+writeReport(OUT, captures, moves, found, [
   ...notDrawn,
   ...(over.length ? ['## Over the word budget', '', ...over.map((c) => `- ${c.name} on ${c.surface}: ${c.read.words} words open, over ${BUDGET[c.surface]} (${c.file})`), ''] : []),
   '## Time per surface',
@@ -1085,4 +1085,4 @@ writeReport(OUT, captures, moves, failures, [
   '|---|---|---|---|',
   ...Object.entries(spent).map(([surface, { ms, seeds }]) => `| ${surface} | ${seeds} | ${captures.filter((c) => c.surface === surface).length} | ${seconds(ms)} |`),
 ]);
-process.exit(failures.length ? 1 : 0);
+process.exit(found.length ? 1 : 0);
