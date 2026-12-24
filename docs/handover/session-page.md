@@ -33,7 +33,7 @@ Where the code is: `app/ui/Sheet.tsx`, `Stages.tsx`, `Letter.tsx`, `tokens.ts` (
 3. Run the fast gallery, one surface after another: `task build`, `built answer land`, `message chief`, `intent`. After a fix, draw only what failed.
 4. Write the tests named above, then one new review of the whole diff.
 5. Send the pictures and the list below to the chief. The user walks the second visor only after the chief's yes.
-6. After the user's yes: bring main in, run the full check once, and send the Built report. The Accept is the user's own.
+6. After the user's yes: rebase the branch on main, run the full check once, and send the Built report. The Accept is the user's own.
 7. `docs/handover/` is deleted before the branch lands on main.
 
 ## What still differs from the mockup

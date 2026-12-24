@@ -47,7 +47,7 @@ Written on 24 December 2026. The work goes on from another laptop, whose bb hold
 - `app/ui` belongs to the sheet's work: a new file there is fine, a change to its lines is agreed first.
 - Another piece of work, "Nobody on it", holds the rules of slices 2.4 to 2.6. It shares `read/move.ts`, `read/queue.ts` and `read/sidebar.ts`: small changes only. `LATER_RULE` in `test/row.test.ts` names the 7 states whose group those rules change.
 - Until slice 2.6, the Overview never says "Nothing needs you" while a Slack conversation waits. A quiet line says how many wait and opens Messages.
-- Bring main in with a merge commit. Never rebase `ui-redesign` on main, nor main's commits onto it: they conflict.
+- When main moves, rebase the branch on it, and never merge main in (`README.md`, section 2).
 
 ## The differences, one by one
 

@@ -11,7 +11,7 @@
 | The redesign, first | `ui-redesign` | This file |
 | Swarm mode, second | `swarm-mode-thr_2bdhhz3uzc` | `docs/handover/swarm-mode.md`, on that branch |
 
-Neither is on main. `ui-redesign` holds all of the redesign: the code, the research, the mockup, the pictures and the briefs. Work on it, or on a branch cut from it and merged back into it, never on one cut from main.
+Neither is on main. `ui-redesign` holds all of the redesign: the code, the research, the mockup, the pictures and the briefs. Work on it, or on a branch cut from it and rebased back onto it, never on one cut from main. The commit ids in these files are from before its rebase on main: the local tag `ui-redesign-before-rebase` holds them, and each commit keeps its title on `ui-redesign`.
 
 ## 2. The redesign
 
@@ -42,7 +42,7 @@ Neither is on main. `ui-redesign` holds all of the redesign: the code, the resea
 5. **The Reviews page and the Messages page.**
 6. **The rules of the one list.**
 
-Then bring main in with a merge commit, never a rebase: the two conflict. Run the whole check once, and give the user one report. Its Accept lands the branch on main, and that Accept is the user's own. **Delete `docs/handover/` before that.** `docs/research/` stays. Section 3 goes with the folder, so keep its text for the swarm: `git show <the commit before the delete>:docs/handover/README.md`.
+When main moves, rebase the branch on it, and never merge main in: settle each conflict in the commit it belongs to, keep the redesign's screens and what main's change meant, and run again only the checks the rebase reaches. Run the whole check once, and give the user one report. Its Accept lands the branch on main, and that Accept is the user's own. **Delete `docs/handover/` before that.** `docs/research/` stays. Section 3 goes with the folder, so keep its text for the swarm: `git show <the commit before the delete>:docs/handover/README.md`.
 
 ### Left for later
 
