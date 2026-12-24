@@ -14,8 +14,8 @@ import { GO, GROUNDING, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 
-/** The limits a refusal names: "at most 18 characters", "at least 3 words", "at most 162 px of 15 px text on a 390 px window", "an absolute path". */
-const LIMIT = /\bat (?:most|least) \d+ [a-z]+(?: of \d+ px text on a \d+ px window)?|\babsolute (?:path|folder)\b/gi;
+/** The limits a refusal names: "at most 18 characters", "at least 3 words", "at most 160.15 px of 15 px text on a 390 px window", "an absolute path". */
+const LIMIT = /\bat (?:most|least) \d+(?:\.\d+)? [a-z]+(?: of \d+ px text on a \d+ px window)?|\babsolute (?:path|folder)\b/gi;
 
 type JsonSchema = { properties?: Record<string, JsonSchema>; items?: JsonSchema; anyOf?: JsonSchema[]; description?: string };
 

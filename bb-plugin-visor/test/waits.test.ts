@@ -341,11 +341,11 @@ test("a wait the chief ties with unblocks names the new task by the chief's titl
   const stuckMove = async () => moveOf((await harness.callRpc("task_get", { threadId: STUCK } as never)) as Task, { working: false, pending: false }).text;
   // The new task has the title the chief gave it at its start, until its session names it.
   assert.equal(await stuckMove(), "Waits on Fix the fault");
-  await call(harness, "visor_begin", { title: "Reread stale PR cards" }, { threadId: FIX });
+  await call(harness, "visor_begin", { title: "Fill till list titles" }, { threadId: FIX });
   // The line keeps the sidebar's room for who it waits on (WHO_MAX), so a long title ends in an ellipsis.
-  assert.equal(await stuckMove(), "Waits on Reread stale PR…");
+  assert.equal(await stuckMove(), "Waits on Fill till list…");
   const onName = async () => taskSchema.parse(await bb.storage.kv.get(`task:${STUCK}`)).waits[0]?.onName;
-  assert.equal(await onName(), "Reread stale PR cards");
+  assert.equal(await onName(), "Fill till list titles");
   // A key the task takes later, as its card or bb visor keys gives it, names the wait in place of the title.
   assert.equal((await harness.runCli(["keys", FIX, "CS-9"])).exitCode, 0);
   await settled(async () => (await onName()) === "CS-9");

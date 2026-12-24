@@ -201,7 +201,7 @@ const frame = (id: string, ref: string, image: string) => ({ id, kind: "page", r
 
 test("under a Figma epic, a grounding that cites no live frame is refused and names the frames the linked tickets link to", async (t) => {
   const harness = await host(t, BAKERY);
-  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a plan member" }, on);
+  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a member" }, on);
   const sources = [...GROUNDING.sources, ...PLAN_TICKETS];
   const refused = await refusal(harness, "visor_ground", { ...GROUNDING, sources }, on);
   assert.match(refused, /sits under a Figma epic/);
@@ -216,7 +216,7 @@ test("under a Figma epic, a grounding that cites no live frame is refused and na
 
 test("under a Figma epic, a frame's screenshot outside the thread's storage is refused", async (t) => {
   const harness = await host(t, BAKERY);
-  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a plan member" }, on);
+  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a member" }, on);
   const sources = [...GROUNDING.sources, ...PLAN_TICKETS, frame("invite", INVITE, shot("invite")), frame("full", FULL, OPENED)];
   assert.match(await refusal(harness, "visor_ground", { ...GROUNDING, sources }, on), new RegExp(`outside the thread's storage.*${OPENED}`));
 });
@@ -234,7 +234,7 @@ test("a ticket under another epic, and a folder that sets no figmaEpics, ground 
   const dismissed = [{ key: "SHOP-2616", why: "The epic holds no screen of its own." }];
   await call(bakery, "visor_ground", { ...GROUNDING, sources: [...GROUNDING.sources, ticketSource("SHOP-2767")], dismissed }, on);
   const other = await host(t);
-  await call(other, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a plan member" }, on);
+  await call(other, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a member" }, on);
   await call(other, "visor_ground", { ...GROUNDING, sources: [...GROUNDING.sources, ...PLAN_TICKETS] }, on);
 });
 
@@ -262,7 +262,7 @@ test("a Figma-epic ticket read slower than bb's default deadline is read in the 
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`host plugin call ${call.method} exceeded its deadline`)), call.timeoutMs ?? BB_DEFAULT_DEADLINE_MS));
   const sent: Sent = [];
   const harness = await host(t, BAKERY, slow, (call) => Promise.race([handlers[call.method]!(call.input), deadline(call)]), sent);
-  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a plan member" }, on);
+  await call(harness, "visor_begin", { keys: ["SHOP-2907"], title: "Invite a member" }, on);
   const sources = [...GROUNDING.sources, ...PLAN_TICKETS, frame("invite", INVITE, shot("invite")), frame("full", FULL, shot("full"))];
   let first: string | null = null;
   void refusal(harness, "visor_ground", { ...GROUNDING, sources }, on).then((said) => (first = said), (cause: Error) => (first = cause.message));
