@@ -1,12 +1,11 @@
 // The frames an artifact is read and decided in, built from the design system (app/ui): the pane's frame, its
 // decision bar, the two questions of danger, and a read that failed.
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Read } from "./data";
 import { agoAt } from "../read/time";
-import { ShowBack } from "./ShowAction";
-import { Button, ButtonBar, ConfirmHint, EmptyState, ink, Line, line, Markdown, NoteField, radius, space, surface, Text, tone, type, useAct } from "./ui";
+import { Button, EmptyState, ink, Line, line, Markdown, radius, space, surface, Text, tone, type } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -58,99 +57,6 @@ export function PaneFrame({ className, children }: { className?: string; childre
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={cn("min-h-0 flex-1 overflow-y-auto", space.pane, className)}>{children}</div>
-    </div>
-  );
-}
-
-/**
- * The decision on an artifact: a note, Send back, which carries it, and the one primary act, off while the note holds text.
- * `confirm` asks for a second press, for an act that leaves the laptop.
- */
-/** The key of DecideBar's second act, so its press alone shows it under way. */
-const ALSO_KEY = "also";
-
-export function DecideBar({
-  approveLabel,
-  backLabel = "Send back",
-  placeholder = "What to change",
-  approveBlocked = null,
-  confirm = null,
-  armKey = "",
-  also = null,
-  showIn = null,
-  onDecide,
-}: {
-  approveLabel: string;
-  /** The press that sends it back with the note: Reply, on an answer. */
-  backLabel?: string;
-  placeholder?: string;
-  /** Why the primary act is not available; shown in place of silence. */
-  approveBlocked?: string | null;
-  confirm?: string | null;
-  /** What the confirm commits to beyond its text, such as the options picked: a change to it disarms the press. */
-  armKey?: string;
-  /** A second act beside the primary one, such as Build this on an answer: the line says what it does, and like the primary act it takes no note. */
-  also?: { label: string; line: string; onPress: () => Promise<unknown> } | null;
-  /** The thread a show is recorded for: Show then sends back with the note and the show, on the Mac. */
-  showIn?: string | null;
-  onDecide: (decision: "approve" | "send-back", note: string | null, showId?: string) => Promise<unknown>;
-}) {
-  const [note, setNote] = useState("");
-  const press = useAct();
-  const { pending, error } = press;
-  const armed = press.armedOn();
-  const trimmed = note.trim();
-  // A note only ever goes back to the session: the primary act closes, lands or posts at once, and no session would read it.
-  const blocked = trimmed === "" ? approveBlocked : `The note goes with ${backLabel}. Clear it to press ${also ? `${approveLabel} or ${also.label}` : approveLabel}.`;
-  // A press armed on one confirm never commits another: a changed choice or confirm asks for its first press again.
-  const armedOn = `${confirm ?? ""}\n${armKey}`;
-  const [seenArm, setSeenArm] = useState(armedOn);
-  if (seenArm !== armedOn) {
-    setSeenArm(armedOn);
-    if (armed) press.reset();
-  }
-  const decide = (decision: "approve" | "send-back") => {
-    const take = () => onDecide(decision, trimmed === "" ? null : trimmed).then(() => setNote(""));
-    if (decision === "approve" && confirm) press.confirm(take);
-    else press.run(take);
-  };
-  // Nothing is said when nothing is wrong: the note's placeholder says what Send back needs. A two-press act's
-  // line lies over the evidence just above the bar for the few seconds it is armed, so it takes no room at rest and
-  // its first press moves nothing. An error, which stays, takes its own row instead of hiding the evidence.
-  // It stays at the foot of its ask's card, on the card's ground, while the evidence above it scrolls: the decision is never a scroll away.
-  return (
-    <div className={cn("sticky -bottom-4 z-10 flex flex-col", space.foot, space.gap[2], space.pt[2], surface.boxSolid)}>
-      {error ? <ConfirmHint armed={armed} text={confirm} error={error} /> : blocked ? <p className={cn(type.body, ink[2])}>{blocked}</p> : null}
-      {!error && armed && confirm ? (
-        <div className={cn("absolute inset-x-0 bottom-full", space.px[3], space.pt[2], surface.boxSolid)}>
-          <ConfirmHint armed text={confirm} />
-        </div>
-      ) : null}
-      {/* The note gets the full width and grows with what is typed: a send-back says what to change, in as many words as it takes. */}
-      {also ? <p className={cn(type.body, ink[2])}>{also.line}</p> : null}
-      <NoteField value={note} onChange={(event) => setNote(event.target.value)} placeholder={placeholder} aria-label="Note" />
-      <ButtonBar>
-        <Button disabled={pending || trimmed === ""} onClick={() => decide("send-back")}>
-          {backLabel}
-        </Button>
-        {showIn ? (
-          <ShowBack
-            threadId={showIn}
-            note={trimmed}
-            clearNote={() => setNote("")}
-            sendBack={(typed, showId) => onDecide("send-back", typed, showId)}
-            disabled={pending}
-          />
-        ) : null}
-        {also ? (
-          <Button pending={press.pendingOn(ALSO_KEY)} disabled={pending || trimmed !== ""} onClick={() => press.run(also.onPress, { key: ALSO_KEY })}>
-            {also.label}
-          </Button>
-        ) : null}
-        <Button kind="primary" armed={armed} pending={press.pendingOn()} disabled={pending || blocked !== null} onClick={() => decide("approve")}>
-          {approveLabel}
-        </Button>
-      </ButtonBar>
     </div>
   );
 }

@@ -65,24 +65,20 @@ export function Toggle({ chosen, className, ...props }: ComponentProps<"button">
 }
 
 /**
- * One choice among a few options: a plan's decision or a question's answers. Options
- * that carry an effect read as a table, the option beside what it changes under one header. The recommended option,
- * when one is, carries the word (recommendedLabel). What an option draws below (a picture of it) sits under its row,
- * outside the press.
+ * One choice among a few options, once it was made: a plan's decision. Options that carry an effect read as a table,
+ * the option beside what it changes under one header. The recommended option, when one is, carries the word.
  */
 export function Choice({
   label,
   options,
   recommended = null,
-  recommendedLabel = "Recommended",
   choice,
   locked,
   onChoose,
 }: {
   label: string;
-  options: readonly { label: string; effect?: string; below?: ReactNode }[];
+  options: readonly { label: string; effect?: string }[];
   recommended?: number | null;
-  recommendedLabel?: string;
   /** The option picked; null when none is. */
   choice: number | null;
   locked: boolean;
@@ -105,21 +101,18 @@ export function Choice({
       {options.map((option, index) => {
         const chosen = index === choice;
         return (
-          <div key={index} className="flex flex-col gap-1">
-            <ChoiceRow role="radio" aria-checked={chosen} chosen={chosen} locked={locked} onClick={() => onChoose(index)}>
-              <span className="inline-flex h-[18px] shrink-0 items-center max-md:h-5">
-                <RadioMark chosen={chosen} />
+          <ChoiceRow key={index} role="radio" aria-checked={chosen} chosen={chosen} locked={locked} onClick={() => onChoose(index)}>
+            <span className="inline-flex h-[18px] shrink-0 items-center max-md:h-5">
+              <RadioMark chosen={chosen} />
+            </span>
+            <span className={columns}>
+              <span className={cn("flex flex-wrap items-center gap-2 self-start [overflow-wrap:anywhere]", type.body, table && "font-semibold", ink[1])}>
+                {option.label}
+                {index === recommended ? <Tag tone="ok">Recommended</Tag> : null}
               </span>
-              <span className={columns}>
-                <span className={cn("flex flex-wrap items-center gap-2 self-start [overflow-wrap:anywhere]", type.body, table && "font-semibold", ink[1])}>
-                  {option.label}
-                  {index === recommended ? <Tag tone="ok">{recommendedLabel}</Tag> : null}
-                </span>
-                {option.effect ? <span className={cn("block [overflow-wrap:anywhere]", type.body, ink[1])}>{option.effect}</span> : null}
-              </span>
-            </ChoiceRow>
-            {option.below}
-          </div>
+              {option.effect ? <span className={cn("block [overflow-wrap:anywhere]", type.body, ink[1])}>{option.effect}</span> : null}
+            </span>
+          </ChoiceRow>
         );
       })}
     </div>

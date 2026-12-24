@@ -14,7 +14,7 @@ export function ChangesBar({ threadId, press, sendBack, onClose }: {
   const typed = note.trim();
   return (
     <SheetBar
-      target={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What to change" aria-label="What to change" />}
+      field={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What to change" aria-label="What to change" />}
       error={press.error}
       quiet={
         <>

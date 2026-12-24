@@ -1,7 +1,7 @@
 // The two presses of an act that leaves the laptop, in two places: the row that names what it reaches, then the verb.
 import { useState } from "react";
 import { isTicked, type Target } from "../../read/pullsheets";
-import { Button, TargetRow, type useAct } from "../ui";
+import { Button, TargetRow, TickFirst, type useAct } from "../ui";
 
 /** What the user ticked, held by its key and not as a yes: once the target's key changes, nothing is ticked. */
 export function useTick(target: Target | null) {
@@ -20,8 +20,7 @@ export function useTick(target: Target | null) {
 /** The verb of a ticked act, or what it waits for. The press spends its tick: one that failed is ticked again first. */
 export function TickedPress({ tick, label, press, act }: { tick: ReturnType<typeof useTick>; label: string; press: ReturnType<typeof useAct>; act: () => Promise<unknown> }) {
   const pending = press.pendingOn();
-  // Not faded: it says what the press waits for, so it must read.
-  if (!tick.ticked && !pending) return <Button aria-disabled="true">Tick it first</Button>;
+  if (!tick.ticked && !pending) return <TickFirst />;
   const take = () => {
     tick.spend();
     press.run(act);

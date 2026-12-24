@@ -83,7 +83,7 @@ function BuiltPane({
   const stopped = land?.state === "stopped" && !closed;
   // A closed task's stop is no ask: its notice says why it stopped.
   const stoppedClosed = land?.state === "stopped" && closed ? land : null;
-  // What waits on the user takes the new sheet, which draws the whole report, or the whole stop.
+  // What waits on the user takes the sheet, which draws the whole report, or the whole stop.
   const sheet = waiting || stopped ? askSheet("built", threadId, task) : null;
   const running = land && (land.state === "landing" || land.state === "blocked") ? land : null;
   const sentBack = artifact.status === "sent-back" && artifact.note ? artifact.note : null;
@@ -108,7 +108,7 @@ function BuiltPane({
           }
           band={band}
           status={folded ? null : refused ? <ClosedLine /> : held}
-          asks={!folded && sheet ? [{ key: "built", question: "", sheet }] : []}
+          asks={!folded && sheet ? [{ key: "built", sheet }] : []}
           shown={waiting ? NOTHING_MORE : folded ? withoutFront(sectionsOf(BUILT_SECTIONS, artifact)) : sectionsOf(BUILT_SECTIONS, artifact)}
           items={builtItems(artifact)}
           draw={builtSections(threadId, artifact, done)}

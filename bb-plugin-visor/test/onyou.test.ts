@@ -8,7 +8,7 @@ import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { CORRECT_MOVE } from "../read/asks.js";
 import { alreadySent, ASKS, HELD, homeOf, itemOf, LANDING_UNSET, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { stageShownOf } from "../read/stage.js";
-import { draftsConfirm, draftsPress } from "../read/asks.js";
+import { draftsEffect, draftsPress } from "../read/asks.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, sidebarLineOf, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
 import { isAside, sidebarGroupsOf } from "../read/sidebar.js";
 import plugin from "../server.js";
@@ -289,9 +289,9 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
   ];
   for (const [each, press, ask, line] of cases) {
     const [item] = queueOf([row("thr_t", each)], chief);
-    // The words before the second press name each write on GitHub, and only those.
-    const confirm = draftsConfirm(each, " Moves it.");
-    assert.deepEqual([/opens/.test(confirm), /Writes the new .*what others added there/.test(confirm), / Moves it\./.test(confirm)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], confirm);
+    // The words above the press name each write on GitHub, and only those.
+    const effect = draftsEffect(each, " Moves it.");
+    assert.deepEqual([/opens/.test(effect), /Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], effect);
     assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, sidebarLineOf(item?.move.text ?? "")], [press, "open", ask, line]);
   }
 });

@@ -1,19 +1,15 @@
-// A task's move on the pane of its stage: whose it is, the one act a move of the user's takes, and the question that
-// waits, one at a time.
+// A task's move on the pane of its stage: whose it is, and the one act a move of the user's takes.
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import type { Decision, Grounding, Task } from "../model";
+import type { Task } from "../model";
 import { HELD, hasLanded, progressOf, TASK_PANES, timedText, type Move, type TaskTabId } from "../read/move";
-import { answerConfirm, answerInput } from "../read/presses";
 import { useMinute, useSay } from "./data";
 import { ago } from "./frame";
-import { Button, Choice, ConfirmHint, Disclosure, Failed, fill, ink, NoteField, radius, space, surface, Text, tone, type, useAct } from "./ui";
+import { Button, Failed, fill, ink, radius, space, Text, tone, type, useAct } from "./ui";
 import { useOpenPane } from "./panel";
-import { GroundedOn } from "./Grounding";
-import { ShowBack } from "./ShowAction";
 
 function MoveGlyph({ move }: { move: Pick<Move, "group"> }) {
   if (move.group === "needs-you") {
@@ -137,89 +133,6 @@ export function MoveLine({ move }: { move: Pick<Move, "group" | "text"> & Partia
         <MoveGlyph move={move} />
       </span>
       <p className={cn("min-w-0 flex-1", type.body, ink[1])}>{text}</p>
-    </div>
-  );
-}
-
-/**
- * One question at a time, under its question in the band. A press picks an option, as on the Build tab, and
- * Answer sends it; when a revert does not undo the choice, Answer takes a second press that names it.
- */
-export function DecisionBody({ threadId, decision, grounding, more }: { threadId: string; decision: Decision; grounding: Grounding | null; more: number }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const [note, setNote] = useState("");
-  // A Go on a real system is the user's call alone: it carries no recommendation, and nothing is picked for it.
-  const recommended = decision.command ? null : 0;
-  const [choice, setChoice] = useState<number | null>(recommended);
-  const press = useAct();
-  const { pending, error } = press;
-  const armed = press.armedOn();
-  const oneWay = decision.reversible === false;
-  const chosen = choice === null ? null : decision.options[choice];
-  const answer = () => {
-    if (choice === null) return;
-    const take = () => rpc.call("decision_answer", answerInput(threadId, decision, choice, note.trim() === "" ? null : note.trim()));
-    if (oneWay) press.confirm(take);
-    else press.run(take);
-  };
-  return (
-    <div className={cn("flex flex-col", space.gap[2])}>
-      {more > 0 ? <Text as="p" role="label" ink={3}>Then {more} more, one at a time</Text> : null}
-      <GroundedOn threadId={threadId} grounding={grounding} rests={decision.rests} />
-      {/* Words posted in the user's name read as they will land, character for character, above the command that posts them. */}
-      {decision.text ? (
-        <div className={cn("flex flex-col", space.gap[1])}>
-          <Text as="p" role="label" ink={2}>Posts these words, exactly</Text>
-          <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", space.px[3], space.py[2], radius.box, surface.box, type.body, ink[1])}>
-            {decision.text}
-          </p>
-        </div>
-      ) : null}
-      {decision.command ? (
-        <pre className={cn("overflow-x-auto whitespace-pre-wrap break-all", space.px[2], space.py[2], radius.box, surface.box, type.code, ink[1])}>
-          {decision.command}
-        </pre>
-      ) : null}
-      {oneWay ? (
-        <p className={cn("flex items-center", space.gap[2], type.label, tone.warn)}>
-          <Icon name="AlertTriangle" aria-hidden="true" className="size-3.5" />
-          A revert does not undo this choice. Answer takes two presses.
-        </p>
-      ) : null}
-      <Choice
-        label={decision.question}
-        options={decision.options}
-        recommended={recommended}
-        choice={choice ?? -1}
-        locked={pending}
-        onChoose={(index) => {
-          setChoice(index);
-          if (armed) press.reset();
-        }}
-      />
-      <Disclosure label={<Text role="label" ink={2}>Answer with a note</Text>}>
-        <NoteField value={note} onChange={(event) => setNote(event.target.value)} placeholder="Your note goes with the option you pick" aria-label="Note" />
-      </Disclosure>
-      {/* A one-way card lays its line out from the start: before a pick it says what Answer needs, so nothing moves. */}
-      <ConfirmHint
-        armed={armed || (oneWay && !chosen)}
-        text={oneWay ? (chosen ? answerConfirm(chosen.label) : "Pick an option, then press Answer twice.") : null}
-        error={error}
-      />
-      <div className={cn("flex items-center", space.gap[2])}>
-        <Button kind="primary" armed={armed} pending={pending} disabled={pending || choice === null} onClick={answer}>
-          Answer
-        </Button>
-        {choice !== null && !decision.command && !oneWay ? (
-          <ShowBack
-            threadId={threadId}
-            note={note.trim()}
-            clearNote={() => setNote("")}
-            sendBack={(typed, showId) => rpc.call("decision_answer", { ...answerInput(threadId, decision, choice, typed), showId })}
-            disabled={pending}
-          />
-        ) : null}
-      </div>
     </div>
   );
 }

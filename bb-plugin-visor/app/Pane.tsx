@@ -11,62 +11,37 @@ import { Card, Disclosure, ink, Section, space, Text, tone, type, Written } from
 import type { Shown } from "./sections";
 import { RowSelector } from "./panel";
 
-/** One thing the user decides on a pane: the question, and what decides it with its controls. */
-export interface Ask {
+/** One thing on a pane that the user decides, on its sheet (app/asks), which draws all of it; or a choice already made, as a numbered card. */
+export type Ask = {
   key: string;
-  question: string;
-  /** The question in plain words, drawn above it; null when the session gave none. */
-  plain?: string | null;
-  /** Where the ask stands among its kind, as "1 of 5", drawn on its question's line; null when it has none. */
-  position?: string | null;
-  children?: ReactNode;
   /** The key of the task list's row it is the item of, which the row's press marks and scrolls to. */
   item?: string;
-  /** The ask on the new sheet (app/asks), which draws all of itself: its question and its children are not drawn. */
-  sheet?: ReactNode;
-}
+} & (
+  | { sheet: ReactNode }
+  | {
+      question: string;
+      /** The question in plain words, drawn above it; null when the session gave none. */
+      plain?: string | null;
+      children: ReactNode;
+    }
+);
 
 /** The band's state: something waits on the user, it was decided (one quiet line says how), or nothing is theirs. */
 export type Band = { tone: "attention" | "muted" } | { tone: "success"; label: string };
 
-/**
- * One ask: a card, its question over what answers it. In a list it carries its number, yellow while it waits; alone
- * (a card in the chief's On you) it has none, is no list item, and says Waits on you on its first line.
- */
-export function Numbered({
-  number,
-  question,
-  plain = null,
-  position = null,
-  waits,
-  item,
-  children,
-}: {
-  number: number | null;
-  item?: string;
-  question: string;
-  plain?: string | null;
-  position?: string | null;
-  waits: boolean;
-  children?: ReactNode;
-}) {
-  // Yellow marks only what waits on the user; a decided ask keeps its place, in grey.
+/** One numbered card: a choice, or the pane's own decision, its question over what answers it. The number is yellow while it waits. */
+function Numbered({ number, question, plain = null, waits, children }: { number: number; question: string; plain?: string | null; waits: boolean; children?: ReactNode }) {
   return (
     <Card
-      as={number === null ? "div" : "li"}
-      item={item}
-      position={position}
-      // In a pane's list its yellow number says it waits, as the task's list does: only a card alone (the chief's On you) says it in words.
-      waits={waits && number === null}
+      as="li"
       title={
         <>
-          {/* An ask with its own position ("2 of 3") counts itself: a second number beside it would disagree. */}
-          {number === null || position ? null : <span className={cn("tabular-nums", space.mr[2], waits ? tone.you : ink[3])}>{number}</span>}
+          <span className={cn("tabular-nums", space.mr[2], waits ? tone.you : ink[3])}>{number}</span>
           {plain ?? question}
         </>
       }
     >
-      {/* The plain line heads the ask; the question as Claude wrote it follows, for the user who wants its exact terms. */}
+      {/* The plain line heads the card; the question as Claude wrote it follows, for the user who wants its exact terms. */}
       {plain ? <Written>{question}</Written> : null}
       {children}
     </Card>
@@ -99,7 +74,7 @@ export function Pane<Id extends string>({
   /** What the evidence answers, drawn before it: the answer sentence on the Answer tab. */
   lead?: ReactNode;
   band: Band;
-  /** The user's own choices, before the pane's decision. */
+  /** What the user decides or decided, before the pane's own decision. */
   asks?: Ask[];
   /** The pane's own decision (Approve, Accept, Open): its open sections are drawn under it as evidence. */
   final?: { question: string; action: ReactNode } | null;
@@ -137,7 +112,7 @@ export function Pane<Id extends string>({
   const reference = notice !== null || brief !== null || shown.fold.length > 0;
   const count = asks.length + (final ? 1 : 0);
   // A sheet carries no number, so the cards around it count without it.
-  const cards = asks.filter((ask) => !ask.sheet);
+  const cards = asks.filter((ask) => !("sheet" in ask));
   const waits = band.tone === "attention";
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
@@ -156,10 +131,10 @@ export function Pane<Id extends string>({
           {count > 0 ? (
             <ol className={cn("flex flex-col", space.gap[6])}>
               {asks.map((ask) =>
-                ask.sheet ? (
+                "sheet" in ask ? (
                   <li key={ask.key} data-item={ask.item}>{ask.sheet}</li>
                 ) : (
-                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} position={ask.position} waits={waits} item={ask.item}>
+                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} waits={waits}>
                     {ask.children}
                   </Numbered>
                 ),

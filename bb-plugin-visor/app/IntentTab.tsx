@@ -64,7 +64,7 @@ export function IntentTab({ threadId }: ExperimentalThreadTabProps) {
         asks={[...stage.asks, ...(intent.ask ? [intent.ask] : [])]}
         final={stage.final}
         status={intent.status}
-        shown={intent.ask?.sheet ? intentBesideSheet(task) : sectionsOf(INTENT_SECTIONS, task)}
+        shown={intent.ask ? intentBesideSheet(task) : sectionsOf(INTENT_SECTIONS, task)}
         items={{
           brief: [BRIEF_KEY],
           criteria: [CRITERIA_KEY],

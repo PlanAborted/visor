@@ -93,10 +93,10 @@ function askedMove(move: Move, task: Task, ask: ReturnType<typeof asksOf>[number
   return ask ? { ...retold(move, ask.text), ask: ask.entry.act, tab: shownPane(task, ask.entry.pane), action: null } : null;
 }
 
-/** The asks that wait in On you as an item each, drawn as a card of their own: a Go, an open, a post, a message to send, a merge. */
-const ACTS: ReadonlySet<AskKind> = new Set<AskKind>(["go", "open", "post", "send", "merge"]);
+/** The asks that wait in On you as an item each, drawn on a sheet of their own: a Go, an open, a post, a message to send, a merge. */
+export const ACTS: ReadonlySet<AskKind> = new Set<AskKind>(["go", "open", "post", "send", "merge"]);
 
-/** A row and the act it holds: a card of its own in On you, which the chief never takes (chiefMayNot, automaticTakes). */
+/** A row and the act it holds: an item of its own in On you, which the chief never takes (chiefMayNot, automaticTakes). */
 interface Act<Row> {
   row: Row;
   item: WaitingItem;

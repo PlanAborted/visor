@@ -29,7 +29,7 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, SHOWN_VIEW, TWO_PRESS, findPress, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, SHOWN_VIEW, TWO_PRESS, findPress, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -436,10 +436,8 @@ async function chiefStates(kind) {
           await back.click(); await refused; await frames(page);
           await shoot(page, kind, 'chief', `${state.name}-failed`); }
         else failures.push(`no capture: ${kind}/${state.name}-failed--chief: no Take it back on the pane`);
-      } else if (state.gos) {
-        await shootGos(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), () => frames(page));
       } else if (state.acts) {
-        await shootActs(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), () => frames(page));
+        await shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures, () => frames(page));
       } else {
         await shoot(page, kind, 'chief', state.name);
       }
@@ -611,18 +609,6 @@ async function firstPresses() {
   }
 }
 
-/** Types a note in each decide bar: its primary press must turn off. */
-async function notesTyped() {
-  await scenesOn('desktop', async () => {}, NOTE_TYPED.filter((a) => wanted(a.pane)).map((act) => ({ label: `desktop/${act.seed}--${act.pane}--note`, from: ['task', act.pane], draw: async (page) => {
-    const at = `note typed: ${act.seed} ${act.pane}`;
-    await page.goto(taskPageUrl(act.seed)); await settle(page);
-    const pane = ((await panes(page, 'desktop')) ?? []).find((p) => p.surface === act.pane);
-    if (!pane || !(await pane.open()) || !(await drawn(page))) return failures.push(`${at}: the pane did not draw`);
-    const failure = await typeNote(page, act, () => page.screenshot({ path: path.join(OUT, `note-${act.seed}.png`) }), SHOWN_VIEW);
-    if (failure) failures.push(failure);
-  } })));
-}
-
 // Captures wait on the practice bb's reads far more than on the browser's CPU, so each viewport's seeds split across
 // parallel pages of the one browser. bb keeps the sidebar and panel layout on its server, and the phone's presses fold them, so the
 // phone pass runs after the wide ones. The first presses run last, alone: a press arms a control another page reads.
@@ -637,7 +623,6 @@ await waves(async () => {
   await Promise.all(lanes(seeds).map((names) => unit('mid threads', () => threads('mid', names))));
   if (wanted('land')) await unit('read lags', () => scene('desktop/read-lags--land', ['task', 'land'], tabWhileReadLags));
   await unit('first presses', firstPresses);
-  await unit('notes typed', notesTyped);
 });
 clock.stop();
 await closeBrowser(browser);

@@ -197,7 +197,7 @@ function PlanPane({ threadId, task, artifact, stage }: {
           lines
           brief={brief}
           band={{ tone: "attention" }}
-          asks={[...stage.asks, { key: "plan", question: "Approve this plan?", sheet: askSheet("plan", threadId, task) }]}
+          asks={[...stage.asks, { key: "plan", sheet: askSheet("plan", threadId, task) }]}
           shown={{ open: [], fold: [] }}
           draw={{}}
         />
@@ -255,4 +255,3 @@ export function PlanTab({ threadId }: ExperimentalThreadTabProps) {
   }
   return <PlanPane threadId={threadId} task={task} artifact={task.plan} stage={stage} />;
 }
-
