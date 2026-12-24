@@ -1,33 +1,26 @@
-# Handover: nobody on it (slices 2.4, 2.5 and 2.6)
+# To do: the rules of the one list (slices 2.4, 2.5 and 2.6)
 
-The rules behind the redesign's one list. No code is written: this task only read. Written on 24 December 2026.
-
-## Done
-
-Nothing is built, and this branch adds this file alone. The build had no agreed intent and no plan when it stopped.
+A full brief with no code yet, and what a session found when it read the code on 24 December 2026. Build the rules behind the redesign's one list, in that order. No layout.
 
 ## Where to start from
 
-- The rules build on the branch `sidebar-and-overview-thr_9ws5siamvz`, at 3a2ee17 when this was written, never on main alone. Its commit 336a9e3 gave each state its one
-  sentence, and 535777d gave every surface one order.
-- The sources are on the branch `docs/ui-research`, in `docs/research/ui-redesign`: `build-order.md` (the slices and their proofs), `state-machine.md` (76 states, six calm
-  cases) and `state-machine-rows.md`. Read them with `git show`, never merge them.
-- The new laptop needs both branches in git first.
+- The rules build on the sidebar's work, which is on `ui-redesign`, never on main alone. Its commit 336a9e3 gave each state its one sentence, and 535777d gave every surface one order.
+- The sources are in `docs/research/ui-redesign/`: `build-order.md` (the slices, whose proofs are your checks), `state-machine.md` (76 states, and the six calm cases that hide a stuck task) and `state-machine-rows.md`.
+- Shared files: `read/move.ts`, `read/queue.ts` and `read/sidebar.ts`. Keep the changes small. `LATER_RULE` in `test/row.test.ts` names the 7 states whose group these rules change.
 
 ## Left, in order
 
-1. **2.4, a pause and "Go on".** A paused task stands in For later. The plugin sends every resting task on. A second stop on the same step is a red stop that asks.
-2. **2.5, nobody on it means Needs you.** The six calm cases, and a stop on the way to main that asks a question.
+1. **2.4, a pause and "Go on".** A paused task stands in For later. The plugin sends every resting task on, but one the user paused, stopped or deferred. A second stop on the same step is a red stop that asks.
+2. **2.5, nobody on it means Needs you.** The six calm cases (among them a blocked merge, no reviewer, closed without a merge, and a wait with no link), and a stop on the way to main that asks a question.
 3. **2.6, one queue.** A colleague's review, a Slack message to answer and bb's own cards stand in it.
 4. **The list to show the user.** Run the old and the new rules on the real record, read only: each task that changes group, with its old and new group. The user checks it before
    anything lands. That record lives in the first laptop's bb, so a new bb has no such tasks: ask the user what replaces this check.
-5. **Merge the rules into `ui-redesign`**, only once the user says so and the sidebar is on it.
 
 If time runs short, 2.4 and 2.5 go before 2.6.
 
 ## What the code does today
 
-Read on `sidebar-and-overview-thr_9ws5siamvz` at 3a2ee17, in `bb-plugin-visor`. Not run.
+Read at commit 3a2ee17, in `bb-plugin-visor`. Not run.
 
 - **"Go on" for every task.** `chiefSendsOn` in `read/queue.ts` holds only for a child of the chief (`childOf`), and only until `alreadySent` says that move went out once. After
   that, `chiefSteers` gives it to the chief under Automatic, or it is the user's. 2.4 widens this place, and `alreadySent` already tells a first stop from a second.
@@ -60,5 +53,5 @@ From the user, or from the ask they approved:
 - No layout: `app/` belongs to the screens' work, except a word that a rule needs. Slices 3.4, 3.5 and milestone 4 are out.
 - Each slice is its own commit, with a test that fails before it, so that one can be taken back alone.
 - Done when a test gives each of the six calm cases and each new rule its row, in the right group and with its sentence, and the user has checked the list of tasks that change group.
-- No Built report before the user says so: its Accept lands on main. The merge into `ui-redesign` is fast-forward only, never forced, never pushed.
-- While building: the typecheck, the lint and the touched tests by name, not the full check.
+- No Built report before the user says so: its Accept lands on main.
+- While building: the typecheck, the lint and the touched tests by name, not the full check. After a fix, start at what failed.
