@@ -99,7 +99,8 @@ function builtSays(task: Task, state: RowState, now: number, acceptedAt: number 
   return task.checking?.state === "running" || state === "working" ? "Being checked" : null;
 }
 
-function answerSays(state: RowState): string | null {
+function answerSays(task: Task, state: RowState, closed: boolean): string | null {
+  if (closed && task.answer?.status !== "approved") return task.answer ? "Closed before you read it" : "Closed before an answer";
   return state === "todo" ? "You read it" : state === "you" ? "The answer is ready" : state === "done" ? "You read it" : null;
 }
 
@@ -155,7 +156,7 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
       row.key === "intent" ? intentSays(task, row.state, now)
       : row.key === "build" ? buildSays(task, row.state)
       : row.key === "built" ? builtSays(task, row.state, now, acceptedAt)
-      : row.key === "answer" ? answerSays(row.state)
+      : row.key === "answer" ? answerSays(task, row.state, thread.archived ?? false)
       : row.key === "land" ? landSays(task, row.state, now, { since: move.since, people })
       : null;
     const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
@@ -169,8 +170,9 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
     // A drafted message is what the stage waits on, unless the task asks something else first.
     const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
-    // A closed task's stages all read done: one it never passed says so, with no tick.
-    const closedShort = row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null));
+    // A stage a closed task never passed says so, with no tick, and asks nothing more.
+    const unread = row.key === "answer" && thread.archived === true && task.answer?.status !== "approved";
+    const closedShort = unread || (row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null)));
     return {
       key: row.key,
       name: row.title,

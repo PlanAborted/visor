@@ -9,12 +9,12 @@ import { experimental_useSidebarThreads as useSidebarThreads, ThreadChat, useBbN
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { isDeferredHold, landingStopped } from "../read/move";
-import { openingOf, pageAsks, PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
+import { isDeferredHold } from "../read/move";
+import { whyFirst, whyFirstText } from "../read/order";
+import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
 import { queueOf } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
-import { PRIORITY, RANK_RULE, type Task } from "../model";
 import { useBlocks, useChief, useTaskRows } from "./chief";
 import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
@@ -46,17 +46,19 @@ export function TaskPage({ subPath }: PluginNavPanelProps) {
 }
 
 /** Why this task's ask is the first of those that wait, when a reason puts it there; null when it is not first, or alone. */
-function useFirstBecause(threadId: string, task: Task | null | undefined): string | null {
+function useFirstBecause(threadId: string): string | null {
   const chief = useChief();
   const { rows } = useTaskRows();
   const { ranks } = useRanks();
-  const queue = rows ? queueOf(rows, chief) : [];
-  const alone = queue.every((each) => each.thread.id === threadId);
-  if (queue[0]?.thread.id !== threadId || alone) return null;
-  const place = ranks?.get(threadId);
-  if (task && landingStopped(task)) return "First because it stopped";
-  if (place?.blocks) return "First because it blocks another task";
-  return place?.level === PRIORITY.urgent && place.rule === RANK_RULE.user ? "First because you marked it urgent" : null;
+  if (!rows) return null;
+  const queue = queueOf(rows, chief, ranks);
+  if (queue[0]?.thread.id !== threadId) return null;
+  const first = whyFirst(queue, rows, ranks);
+  const nameOf = (id: string) => {
+    const row = rows.find((each) => each.thread.id === id);
+    return row ? titleKeysOf(row.thread.displayTitle, row.task?.keys ?? []).rest : "another task";
+  };
+  return first ? whyFirstText(first, nameOf) : null;
 }
 
 function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | null }) {
@@ -66,7 +68,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const navigate = useBbNavigate();
   const compact = useIsCompactViewport();
   const terminalsFailed = useThreadTerminals(threadId, task);
-  const because = useFirstBecause(threadId, task);
+  const because = useFirstBecause(threadId);
   const blocks = useBlocks(threadId);
   const [kept, setKept] = useState(() => window.localStorage.getItem(viewKey(threadId)));
   const [selected, setSelected] = useState<string | null>(null);
@@ -97,7 +99,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const parts = useParts(threadId, task);
   const inHand = parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
   const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
-  const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : [])];
+  const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : []), ...(readsReplaced(task) ? (["answer"] as const) : [])];
   const view = viewOf(kept, stages, inHand?.opens ?? "intent");
   // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it.
   const chosen = selected ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;

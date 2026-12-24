@@ -52,7 +52,7 @@ export interface PostWords {
 /** The words of a post: kept says, by index, which replies go out. A correction already on GitHub is not written again. */
 export function postWords({ body, described }: RepliesArtifact, kept: readonly boolean[], opened: readonly Pick<Pull, "repo" | "number">[], people: readonly SlackColleague[], work: string | null = null): PostWords {
   const number = opened.find((pull) => pull.repo === body.repo)?.number;
-  const target = number === undefined ? body.repo : `${body.repo} #${number}`;
+  const target = number == null ? body.repo : `${body.repo} #${number}`;
   const going = body.replies.filter((_, index) => kept[index] !== false);
   const corrects = body.description.length > 0 && !described;
   const nothing = going.length === 0 && body.description.length === 0;

@@ -1,7 +1,7 @@
 // The Answer tab. An answer that waits is on its sheet (asks/agree.tsx). Every other one is the goal and the answer in
 // one sentence, with the mockups and pictures first, then the done-when lines, the findings, the draft drawn whole
 // and what stays unknown under it. What Claude read is under For reference
-// (ANSWER_SECTIONS). Agree closes the task; a reply sends it back. An agreed answer that names a change keeps Build this,
+// (ANSWER_SECTIONS). End the task closes it; a reply sends it back. An agreed answer that names a change keeps Build this,
 // which starts a change task that carries the answer, and then links to that task. Once the task became a change task,
 // the answer it replaced stays here for reading, with no decision.
 import type { ReactNode } from "react";

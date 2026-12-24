@@ -7,6 +7,7 @@ import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-s
 import type { Task } from "../model";
 import { headOf } from "../read/asked";
 import { homeOf, isDeferredHold, panesOf } from "../read/move";
+import { readsReplaced } from "../read/page";
 import { talksOf } from "../read/slack";
 import { landingRows, type ListTab as ListTabId } from "../read/workflow";
 import { askSheet } from "./asks";
@@ -45,7 +46,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
       <Stages parts={parts} chosen={selection?.selected ?? null} open={open} />
       <OnSlack task={task} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
-      {task.kind !== "answer" && task.replaced ? (
+      {readsReplaced(task) ? (
         <PartActs>
           <QuietPress data-opens="answer" onClick={() => openStage("answer")}>Read the research&apos;s answer</QuietPress>
         </PartActs>
