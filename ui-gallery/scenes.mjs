@@ -84,8 +84,17 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
 
   const current = new AsyncLocalStorage();
   const drawing = new Set();
-  // A failure outside any scene comes from a page event or a route: any scene being drawn can be its cause.
-  const failures = told((line) => { for (const scene of current.getStore() ? [current.getStore()] : drawing) scene.failures.push(line); });
+  /** The scenes this run kept a pass of. */
+  const kept = new Set();
+  // A failure outside any scene comes from a page event or a route: any scene being drawn can be its cause, and with
+  // none being drawn, any scene drawn before it.
+  const failures = told((line) => {
+    const own = current.getStore();
+    for (const scene of own ? [own] : drawing) scene.failures.push(line);
+    if (own || drawing.size > 0) return;
+    for (const label of kept) passes?.fail(`${mode}/${label}`);
+    kept.clear();
+  });
   const captures = told((capture) => current.getStore()?.captures.push(capture));
   const moves = told((move) => current.getStore()?.moves.push(move));
 
@@ -109,7 +118,11 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     await current.run(own, () => guarded(failures, label, draw));
     drawing.delete(own);
     const lines = [...own.failures, ...findings(own.captures, own.moves, seeded)];
-    if (lines.length === 0) return passes?.pass(`${mode}/${label}`, reach(surfaces));
+    if (lines.length === 0) {
+      kept.add(label);
+      passes?.pass(`${mode}/${label}`, reach(surfaces));
+      return;
+    }
     passes?.fail(`${mode}/${label}`);
     // Said at once: the report comes at the end, and a run that is stopped writes none.
     console.log(`failed: ${label}: ${lines[0]}`);

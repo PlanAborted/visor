@@ -90,6 +90,13 @@ test('a failure from a page event, outside every scene, fails the scene being dr
   assert.equal((await run()).order, 'b');
 });
 
+test('a failure that comes while no scene is drawn takes back the passes of the run', async (t) => {
+  const { run } = gallery(t);
+  const { scenes } = await run();
+  scenes.failures.push('crashed: a late read of the plugin');
+  assert.equal((await run()).order, 'a b c');
+});
+
 test('a pass is written as its scene ends, and none on a run that keeps no record', async (t) => {
   const { record, run } = gallery(t);
   let held = '';
