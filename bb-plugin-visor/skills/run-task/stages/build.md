@@ -24,7 +24,7 @@
   the plugin runs the project's quick check at hand-over and its whole check at the landing, and neither in crunch mode. In a session, the dotfiles' `bin/check` and the plugin's `npm test` run only what the change reaches. Then run the real thing the step changed, the
   way its user meets it: start the app or the server and call the path, run the script or the job
   on local data, open the screen. Keep the command and its output, or the picture, for the report. A fix is proven by a test that forces its
-  cause once, never by rerunning. When two fixes resting on one premise fail the same check, stop,
+  cause once, never by rerunning. After a fix, start at the test that failed and go on from there: what passed runs again once, at the end, and only where the fix reaches it. visor's own check, tests and gallery do so by themselves; in another repo, run the failed file first, then the files after it. When two fixes resting on one premise fail the same check, stop,
   write the premise in one sentence, and test it before a third.
 - A foreground command past 15 s moves to the background by itself. Start a long one (a test suite,
   `bin/ui-gallery`, a build) with Bash's `run_in_background`: end your turn with one line, and its end starts your next turn. The plugin
