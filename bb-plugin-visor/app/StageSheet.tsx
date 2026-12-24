@@ -310,7 +310,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const kind = stuck?.kind ?? (move.text === HELD ? "Paused" : yours ? "Yours to do" : "Claude rests");
   return (
     <Sheet
-      quiet={[kind, part.say]}
+      quiet={part.say === move.text ? [kind] : [kind, part.say]}
       question={yours ? yours.title : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
