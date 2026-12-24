@@ -41,7 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
-import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -197,6 +197,9 @@ async function drawn(page, held = null) {
   return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : [])].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
 }
 
+/** The captures of an ask as the user first meets it: a pane, a task's page, a sheet. */
+const FIRST_SEEN = new Set(['seen', 'page', 'sheet']);
+
 /** Shows a surface in the page: a thread's pane ('tab'), the sidebar's list ('list') or a page ('page'). */
 const show = (page, kind, id, threadId = null) => page.evaluate(([kind, id, threadId]) => window.show(kind, id, threadId), [kind, id, threadId]);
 
@@ -208,8 +211,11 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
   if (counted(kind, surface, name, variant)) read.words = await openWords(page);
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
-  await page.locator('#frame').screenshot({ path: path.join(OUT, file) });
-  captures.push({ kind, surface, name, variant, file, read });
+  // A menu on a phone stands over the whole screen.
+  await (variant.startsWith('page-menu') ? page : page.locator('#frame')).screenshot({ path: path.join(OUT, file) });
+  // The chief's page takes its room in the step that draws it from the mockup.
+  const rooms = kind === 'phone' && surface !== 'chief' && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
+  captures.push({ kind, surface, name, variant, file, read, rooms });
 }
 
 /** The presses that send to a task's session, by the start of their names; a waiting decision's options and any text box join them. */
@@ -432,6 +438,17 @@ async function taskPage(page, kind, name) {
     }
   }
   if (name === CHAT_SEED) {
+    // What the user can do with the task, behind the three dots: at a phone's title bar, at a desk by the facts.
+    await page.evaluate((threadId) => (window.show('page', 'task', threadId), innerWidth < 768 && window.showBar(threadId)), id);
+    await drawn(page);
+    await page.getByRole('button', { name: 'What you can do with this task' }).click();
+    await shoot(page, kind, 'task', name, 'page-menu');
+    await page.getByRole('menuitem', { name: 'For later' }).click();
+    await shoot(page, kind, 'task', name, 'page-menu-later');
+    const words = await page.getByRole('menu').innerText();
+    if (!words.includes('When I say so')) failures.push(`${at}: For later offers no "When I say so"`);
+    await page.keyboard.press('Escape');
+    if (await page.getByRole('menu').count()) failures.push(`${at}: Escape leaves the menu open`);
     await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await page.waitForTimeout(300);
     await shoot(page, kind, 'task', name, 'page-chat');
   }
@@ -480,7 +497,7 @@ const TASK_LISTS = {
 };
 /** What the sheet of each pressed stage must say. */
 const PAGE_WORDS = {
-  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'What changed', 'Left for after the merge', 'Could come later', 'The diff'],
+  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Everything behind this'],
   'built/x-chief-kept': ['Decided for you', 'Decide it myself'],
   'built/real-asked-acts-skip-go': ['What you asked for'],
   'intent/built': ['What you asked for', 'What was seen'],

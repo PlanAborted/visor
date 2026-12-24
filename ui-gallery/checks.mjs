@@ -43,6 +43,11 @@
 //   marks together, more than 1 px left or right of its centre: a label of a two-press act laid beside its hidden Confirm and Working….
 // - diagram text: at 390 wide, a diagram drawn in the pane (bb's Mermaid, its SVG) shows text under 11 px: the plugin
 //   draws it too small to read in place, where it must open it full screen instead.
+// - fold: a press that opens something in place (aria-expanded) is not the design system's one fold (app/ui/Fold.tsx,
+//   data-fold-row), or that fold is under 44 px tall or narrower than the place it stands in. A press that names what it
+//   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup) is no fold.
+// - room: at a phone's two real heights, an ask's sheet leaves its decision under 64 percent of the screen, bb's bar
+//   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
 // by every check but heading, which reads the type scale the plugin sets on a Markdown document, host, which reads
 // the box the plugin gives the renderer, and diagram text, which reads the size the plugin's box draws a diagram at.
@@ -58,6 +63,14 @@ export const SIDEWAYS_WIDTH = 844;
 export const MIN_SHEET_CONTRAST = 4.5;
 /** The smallest text a phone shows, in px: Apple's Human Interface Guidelines set Caption 2, their smallest, at 11 pt. */
 export const MIN_DIAGRAM_TEXT = 11;
+/** The heights a phone shows an ask at, in px: the whole screen, and Safari's with its bar drawn, as measured on the user's iPhone. */
+export const ASK_HEIGHTS = [844, 714];
+/** The least share of the screen the decision scrolls in: the user met 24 percent, and the revised mockup draws 64 or more. */
+export const MIN_ASK_ROOM = 0.64;
+/** The most empty px under the lowest press of an ask, on a screen with no home line. */
+export const MAX_ASK_FOOT = 12;
+/** The surfaces whose folds move to the one fold in a later step of the redesign. */
+const OWN_FOLDS = new Set(['sidebar', 'overview', 'messages']);
 /** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
 const DIAGRAM_TEXT_ROUNDING = 0.05;
 
@@ -122,13 +135,37 @@ export function showDone(page) {
   });
 }
 
+/**
+ * How much of a phone's screen the first ask's sheet leaves its decision, at each of ASK_HEIGHTS, and the empty px
+ * under its lowest press. Empty when no ask is in view or its bar holds a field. The share is
+ * of the whole screen, over which the fast gallery keeps the 48 px of bb's own bar empty. The frame is back to its size after.
+ */
+export function askRooms(page) {
+  return page.evaluate((heights) => {
+    const sheet = [...document.querySelectorAll('[data-bb-plugin="visor"] [data-sheet="asks"]')].find((each) => each.getBoundingClientRect().height > 0);
+    const bar = sheet?.querySelector('[data-sheet-bar]');
+    const frame = document.getElementById('frame');
+    if (!frame || !bar || bar.querySelector('textarea, input')) return [];
+    const bottom = frame.style.bottom;
+    // The frame is shortened, not the window: a window that changes its size leaves a phone's next picture drawn twice over.
+    const rooms = heights.map((height) => {
+      frame.style.bottom = `${innerHeight - height}px`;
+      const presses = [...bar.querySelectorAll('button, a')].map((each) => each.getBoundingClientRect()).filter((box) => box.height > 0);
+      const room = sheet.querySelector('[data-sheet-body]').getBoundingClientRect().height / height;
+      return { height, room: +room.toFixed(3), foot: presses.length === 0 ? 0 : Math.round(height - Math.max(...presses.map((box) => box.bottom))) };
+    });
+    frame.style.bottom = bottom;
+    return rooms;
+  }, ASK_HEIGHTS);
+}
+
 /** Opens every closed disclosure inside the plugin's regions, one level deep; gives back how many it opened. */
 export function openDisclosures(page) {
   return page.evaluate(() => {
     let n = 0;
     for (const root of document.querySelectorAll('[data-bb-plugin="visor"]')) {
       for (const d of root.querySelectorAll('details:not([open])')) { d.open = true; n++; }
-      for (const b of root.querySelectorAll('button[aria-expanded="false"]')) { if (!b.closest('h2')) { b.click(); n++; } }
+      for (const b of root.querySelectorAll('button[aria-expanded="false"]:not([aria-haspopup])')) { if (!b.closest('h2')) { b.click(); n++; } }
     }
     return n;
   });
@@ -262,7 +299,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], folds: [], steps: 0, pictures: 0, regions: 0 };
     // bb names each tab of its bar "Show <pane> panel", and a Pane switch names each option by the pane alone.
     const inBar = new Set([...document.querySelectorAll('[role="toolbar"][aria-label="Right panel views"] [data-tab-pill] > button')].filter(visible)
       .map((b) => /^Show (.+) panel$/.exec(b.getAttribute('aria-label') || '')?.[1]).filter(Boolean));
@@ -356,6 +393,11 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         }
         const off = el.matches('button, [role=button]') ? offCentre(el) : null;
         if (off !== null) out.offCentre.push({ what: where(el), label: label(el), by: off });
+        if (el.matches('button[aria-expanded]:not([aria-controls], [aria-haspopup])')) {
+          const place = el.parentElement, pc = getComputedStyle(place);
+          const wide = place.clientWidth - parseFloat(pc.paddingLeft) - parseFloat(pc.paddingRight);
+          out.folds.push({ label: label(el), own: !el.hasAttribute('data-fold-row'), height: Math.round(r.height), short: Math.round(wide - r.width) });
+        }
         if (r.right > innerWidth + 2 && cs.position !== 'fixed' && !clippedInView(el)) out.overflow.push({ what: where(el), label: label(el), by: Math.round(r.right - innerWidth), offViewport: true });
         if (minTarget && isControl(el) && cs.display !== 'inline' && r.height < (el.hasAttribute('data-small-row') ? SMALL_ROW : minTarget) - 0.5) out.small.push({ what: where(el), label: label(el), height: Math.round(r.height) });
         if (touch && el.matches('input:not([type=checkbox]):not([type=radio]), textarea') && parseFloat(cs.fontSize) < zoomBelow) out.zoom.push({ what: where(el), label: label(el), size: cs.fontSize });
@@ -419,6 +461,15 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const f of c.read.faint ?? []) lines.push(`faint: ${f.what} "${f.label}" reads at ${f.contrast}:1 on its sheet, under ${MIN_SHEET_CONTRAST}:1 (${at})`);
     for (const e of c.read.emptyContrast) if (e.emptyContrast > e.headingContrast) lines.push(`contrast order: "${e.empty}" (${e.emptyContrast}:1) is brighter than its heading "${e.heading}" (${e.headingContrast}:1) (${at})`);
     for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
+    for (const f of OWN_FOLDS.has(c.surface) ? [] : (c.read.folds ?? [])) {
+      if (f.own) lines.push(`fold: "${f.label}" opens in place and is not the one fold of the design system (${at})`);
+      else if (f.height < MIN_TARGET) lines.push(`fold: "${f.label}" is ${f.height} px tall, under ${MIN_TARGET} (${at})`);
+      else if (f.short > 1) lines.push(`fold: "${f.label}" is ${f.short} px narrower than its place (${at})`);
+    }
+    for (const r of c.rooms ?? []) {
+      if (r.room < MIN_ASK_ROOM) lines.push(`room: the decision has ${Math.round(r.room * 100)} percent of a screen ${r.height} px tall, under ${MIN_ASK_ROOM * 100} (${at})`);
+      if (r.foot > MAX_ASK_FOOT) lines.push(`room: ${r.foot} px stand empty under the lowest press of a screen ${r.height} px tall, over ${MAX_ASK_FOOT} (${at})`);
+    }
     for (const z of c.read.zoom) lines.push(`zoom: ${z.what} "${z.label}" has ${z.size} text, under ${FOCUS_ZOOM_BELOW} px, so the iPhone zooms in on it (${at})`);
     for (const k of c.read.cut) lines.push(`cut: ${k.what} "${k.label}" clips its text ${k.where ?? 'inside a draft'} (${at})`);
     for (const d of c.read.doubled) lines.push(`doubled: the working line "${d.label}" shows twice (${at})`);
