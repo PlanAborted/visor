@@ -30,6 +30,7 @@ touch "$repo/bb-plugin-visor/test/support/ts-resolve.mjs"
 cat > "$repo/ui-gallery/fast.mjs" <<'STUB'
 import fs from 'node:fs';
 const out = process.argv[3];
+if (process.env.FAST_ARGS && process.argv.slice(4).join(' ') !== process.env.FAST_ARGS) process.exit(3);
 const failure = process.env.FAST_FAILURE ? `- ${process.env.FAST_FAILURE}\n` : '';
 fs.writeFileSync(`${out}/report.md`, `# UI gallery\n\n${failure}`);
 process.exit(Number(process.env.FAST_STATUS ?? 0));
@@ -169,6 +170,19 @@ printf '%s\t%s\t%s\n' "$holder" "$tmp" "another suite" > "$XDG_CACHE_HOME/heavy-
 ANSWER_WITHIN=60 answers 0 "Captures and report" "a fast run renders while the heavy slot is held" --fast task
 kill "$holder"; wait "$holder" 2> /dev/null
 rm -f "$XDG_CACHE_HOME/heavy-suite.lock"
+# The presses alone: run with both slots held, with no run folder in the cache and no stamp, and exit as they end.
+sleep 60 & holder=$!
+for slot in heavy-suite heavy-suite-gallery; do printf '%s\t%s\t%s\n' "$holder" "$tmp" "another draw" > "$XDG_CACHE_HOME/$slot.lock"; done
+echo 'export const b = 7' > "$repo/bb-plugin-visor/app/new.tsx"
+folders=$(ls "$XDG_CACHE_HOME/ui-gallery" | wc -l)
+export TMPDIR="$tmp"
+FAST_ARGS=--presses ANSWER_WITHIN=60 answers 0 "Captures and report" "--presses runs the presses alone while both slots are held" --presses
+FAST_STATUS=1 ANSWER_WITHIN=60 answers 1 "Captures and report" "--presses fails when a press fails" --presses
+answers 2 "--presses (it presses every surface" "--presses takes no surface" --presses task
+expect 1 "--presses stamps nothing"
+if [[ "$(ls "$XDG_CACHE_HOME/ui-gallery" | wc -l)" == "$folders" ]]; then echo "ok    --presses leaves no run folder in the cache"; else echo "FAIL  --presses left a run folder in the cache"; failed=1; fi
+kill "$holder"; wait "$holder" 2> /dev/null
+rm -f "$XDG_CACHE_HOME"/heavy-suite*.lock
 # Another session's fast gallery holds the gallery slot: the fast run renders nothing until it ends.
 reports() { ls "$XDG_CACHE_HOME"/ui-gallery/*-fast-*/report.md 2> /dev/null | wc -l | tr -d ' '; }
 runs() { ls -d "$XDG_CACHE_HOME"/ui-gallery/*-fast-* 2> /dev/null | wc -l | tr -d ' '; }

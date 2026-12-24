@@ -10,6 +10,9 @@
 # already holds the other parts' work (WORKFLOW.md).
 # A change of the plugin's app/ or components/ also needs a gallery run that passed on that UI (bin/ui-gallery
 # writes the stamp, and --stamped reads it): the gallery takes minutes, so check runs none itself.
+# A change of the plugin or of ui-gallery also has each listed two-press control pressed once (bin/ui-gallery
+# --presses, whose header states its budget): one that the change moved, renamed or hid fails check, wherever in the
+# plugin the change is. A stamp does not say this, as it is asked for the UI's folders alone and a run of any surface makes it.
 # A quick change (the visor plugin's quick tier) runs --quick: each suite only when the change reaches
 # its files, and the plugin's tests only those whose imports or reads reach a changed file
 # (bb-plugin-visor/test/support/select.mjs). A suite the change cannot reach has nothing to find.
@@ -123,6 +126,9 @@ fi
 # A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
 if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
     run "this laptop's settings profile" bin/settings-check
+fi
+if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
+    run "the two-press controls" bin/ui-gallery --presses
 fi
 # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
 if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then

@@ -810,7 +810,9 @@ and its `README.md` says how a change reaches the other laptop.
   own claimed port; `--baseline` renders main's plugin once per plugin tree. `--fast` draws the same
   captures from the seeds in a plain browser, with no practice bb: the run a task makes before hand-over
   (`.claude/rules/plugin-ui.md`). It draws three captures more: the Built decide bar armed and at
-  work (built), and the Defer dialog (sidebar).
+  work (built), and the Defer dialog (sidebar). `--presses` presses each listed two-press control once
+  (`./ui-gallery/states.mjs#TWO_PRESS`), and `bin/check` runs it on a change of the plugin or the gallery, so a
+  control the change moved, renamed or hid stops at its landing.
 - `./bin/ui-gallery-nightly`: the `ui-gallery-nightly` routine's script, the full gallery on main each
   night; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
 - After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,

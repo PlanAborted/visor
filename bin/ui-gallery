@@ -34,6 +34,7 @@
 #                                                   gallery's practice bb runs with Slack off, where the tab never shows)
 #   ui-gallery [--worktree <path>] --fast [--sharp] --seeds <file> [surface ...]   the fast path on the seeds a file holds
 #                                                   (seeds.py's JSON, kept outside the repo); such a run stamps nothing
+#   ui-gallery [--worktree <path>] --presses                press each listed two-press control once, on fixtures; stamps nothing
 #   ui-gallery [--worktree <path>] --reuse [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
 #   ui-gallery [--worktree <path>] --drop                   remove the bb --keep left
 #   ui-gallery --baseline                          every surface on main's plugin, rendered once per main plugin
@@ -48,6 +49,12 @@
 # the full run's captures and checks in a few minutes for every surface, seconds for one, with no bb, thread or turn.
 # Its run folder is ~/.cache/ui-gallery/<time>-fast-<pid>, and it stamps as a full run does.
 # Every run, fast or full, also draws seed/real.json: real-size task records, anonymized and committed as fixed seeds.
+#
+# --presses is the fast path's first presses alone (TWO_PRESS and PAGE_PRESS of ui-gallery/states.mjs), each on the page
+# the user presses it on: it fails when a control is moved, renamed or hidden, or moves what is under the finger.
+# bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 25 at load 3, build
+# included, on 2026-12-23. It draws one page at a time and takes no slot, so it never waits for another draw.
+# Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5.
 #
 # --keep leaves the run's bb up, seeded, for --reuse, which skips the claim, the copy and the start. A kept bb
 # keeps the layout the last run's presses left and its seeded times age, so a --reuse run writes no stamp: the
@@ -100,7 +107,7 @@ case "${1:-}" in
             worktree="$(cd "${2:?usage: ui-gallery [--worktree <path>] [surface ...]}" && pwd)" || exit 1
             shift 2
         fi
-        case "${1:-}" in --fast | --keep | --reuse | --drop) mode="${1#--}"; shift ;; esac
+        case "${1:-}" in --fast | --presses | --keep | --reuse | --drop) mode="${1#--}"; shift ;; esac
         [ "${1:-}" = --sharp ] && { export UI_GALLERY_SCALE=2; shift; }
         if [ "$mode" = fast ] && [ "${1:-}" = --seeds ]; then
             [ -f "${2:-}" ] || { echo "ui-gallery: --seeds needs a file of seeds" >&2; exit 1; }
@@ -272,20 +279,31 @@ elif [ "$mode" = baseline ]; then
 else
     kept="$(kept_of "$worktree")"
     case "$mode" in
-        fast)
-            out="$cache/$(date +%Y%m%d-%H%M%S)-fast-$$"
-            mkdir -p "$out" && echo $$ > "$out/pid"
-            prune_runs
+        fast | presses)
+            [ "$mode" = fast ] || [ $# = 0 ] || { echo "usage: ui-gallery [--worktree <path>] --presses (it presses every surface's controls)" >&2; exit 2; }
+            if [ "$mode" = presses ]; then
+                out="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-presses.XXXXXX")" || exit 1
+            else
+                out="$cache/$(date +%Y%m%d-%H%M%S)-fast-$$"
+                mkdir -p "$out" && echo $$ > "$out/pid"
+                prune_runs
+            fi
             plugin="$worktree/bb-plugin-visor"
             # The page loads React and the SDK from the plugin's packages, and Playwright from the gallery's.
             installed "$plugin" && installed "$here/ui-gallery" || exit 1
-            rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
-            # The fast draw takes the gallery slot: it waits for another fast draw, never for a full one or a suite.
-            HEAVY_SUITE_SLOT=gallery draw node --import "$plugin/test/support/ts-resolve.mjs" "$here/ui-gallery/fast.mjs" "$plugin" "$out" "$@"
-            status=$?
+            page=(node --import "$plugin/test/support/ts-resolve.mjs" "$here/ui-gallery/fast.mjs" "$plugin" "$out")
+            if [ "$mode" = presses ]; then
+                "${page[@]}" --presses
+                status=$?
+            else
+                rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
+                # The fast draw takes the gallery slot: it waits for another fast draw, never for a full one or a suite.
+                HEAVY_SUITE_SLOT=gallery draw "${page[@]}" "$@"
+                status=$?
+                # Seeds from a file are not the repo's: the run says nothing of the change's UI on them.
+                if [ -n "${UI_GALLERY_SEEDS:-}" ]; then echo "Not stamped: the run drew the seeds of $UI_GALLERY_SEEDS."; else stamp "$status" "$out" "$rendered" "$@"; fi
+            fi
             rm -f "$out/pid"
-            # Seeds from a file are not the repo's: the run says nothing of the change's UI on them.
-            if [ -n "${UI_GALLERY_SEEDS:-}" ]; then echo "Not stamped: the run drew the seeds of $UI_GALLERY_SEEDS."; else stamp "$status" "$out" "$rendered" "$@"; fi
             echo "Captures and report: $out"
             exit "$status"
             ;;
