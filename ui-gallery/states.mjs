@@ -68,7 +68,7 @@ export async function findPress(page, act) {
 // The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept with/, rpc: 'built_decide' }];
 
-// The asks on the new sheet (app/asks), each on its pane: as it opens, then with
+// The asks on the sheet (app/asks), each on its pane: as it opens, then with
 // `pick` picked (an ask of several choices lists its picks, a report has none), or its target ticked (`tick`; `command` when the press runs
 // one), a tick that a change of what goes out takes away (`change`: a reply left out, the text edited), armed by its press
 // (`label`) when it takes two, and with its folds open. `quiet` and `sendBack` are the quiet press that opens a field,

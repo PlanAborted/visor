@@ -5,12 +5,14 @@ import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
+import { userPhaseSince } from "../../read/overview";
 import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
 import { postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
 import { useRead } from "../data";
 import { Avatar, Button, change, Failed, FilePath, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, TextLink, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
+import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** Who wrote the comment and where it stands. */
@@ -36,6 +38,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const [tickedOn, setTickedOn] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const press = useAct();
+  const quiet = useQuietLine("Replies to a review", userPhaseSince(task), <OthersSee many />);
   const words = postWords(artifact, kept, task.opened, people);
   const row = `${words.target}\n${words.follows}`;
   const ticked = tickedOn === row;
@@ -52,7 +55,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   };
   return (
     <Sheet
-      quiet={["Replies to a review", "Others see them at once"]}
+      quiet={quiet}
       question={words.question}
       why={words.why}
       choice={

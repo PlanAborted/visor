@@ -243,7 +243,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
           lines={[after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
           error={press.error}
           quiet={
-            <Button aria-expanded={field.open} aria-controls={field.id} disabled={taken || typed} onClick={field.toggle}>
+            <Button kind="quiet" aria-expanded={field.open} aria-controls={field.id} disabled={taken || typed} onClick={field.toggle}>
               In your own words
             </Button>
           }
@@ -371,7 +371,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
           shown={LINES.indexOf(line)}
           error={press.error}
           quiet={
-            <Button aria-expanded={field.open} aria-controls={field.id} disabled={busy || typed !== ""} onClick={field.toggle}>
+            <Button kind="quiet" aria-expanded={field.open} aria-controls={field.id} disabled={busy || typed !== ""} onClick={field.toggle}>
               Change something
             </Button>
           }

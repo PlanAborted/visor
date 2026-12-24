@@ -1,10 +1,42 @@
 // What more than one kind of ask draws on its sheet: the field for the user's own words, the facts a question rests on,
 // and the question as Claude wrote it.
 import { useId, useState, type ReactNode } from "react";
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Rest } from "../../read/grounding";
+import { useMinute } from "../data";
+import { ago } from "../frame";
 import { SourceProof } from "../Grounding";
-import { ClaimRow, Claims, Disclosure, NoteField, SheetPart, sheetInk, sheetType, space } from "../ui";
+import { ClaimRow, Claims, Disclosure, NoteField, SheetPart, sheetInk, sheetType, space, tone } from "../ui";
+
+/**
+ * The quiet line every sheet opens with: the kind of ask, when it began to wait on the user, then what the kind adds. A
+ * null part draws nothing. The time is counted again each minute.
+ */
+export function useQuietLine(kind: string, since: number | null, ...rest: ReactNode[]): ReactNode[] {
+  useMinute();
+  return [kind, since === null ? null : `${ago(since)} ago`, ...rest].filter((part) => part !== null);
+}
+
+/** What a revert does not undo, with its warning mark, as bright as the question. */
+export function Warned({ children = "Cannot be undone" }: { children?: ReactNode }) {
+  return (
+    <>
+      <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5 shrink-0", tone.warn)} />
+      <span className={sheetInk[1]}>{children}</span>
+    </>
+  );
+}
+
+/** What the press sends is read by others at once. */
+export function OthersSee({ many = false }: { many?: boolean }) {
+  return (
+    <>
+      <Icon name="Eye" aria-hidden="true" className="size-3.5" />
+      <span className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
+    </>
+  );
+}
 
 /** The field of own words that a press elsewhere on the sheet opens. `pressed`: the press opened it, so it takes the focus. */
 export interface WordsField {

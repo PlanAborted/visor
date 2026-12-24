@@ -732,8 +732,8 @@ its words are text, and its frames are the copies in the project's attachments. 
 cleaned-up show's id, or a path to its video or zooms, finds no file, and the plugin refuses to read the
 show again with the words that its files were cleaned up (`host/show.ts#showWait`).
 
-The same Show press sits where the user gives feedback in the panes: beside Send back on each decide bar
-(the plan, the Built report once you press Ask for changes, the answer, the pull request and reply drafts, the Slack draft), beside an
+The same Show press sits where the user gives feedback in the panes: beside Send it back in the note
+that Ask for changes opens (the plan, the Built report, the answer, the pull request and reply drafts, the Slack draft), beside an
 Intent answer and the correction of the intent, beside a card's Answer when a revert undoes it and it runs
 no command, and beside Tell the session. There the show's words join the press's own note or answer, and the
 message the press sends carries the frames (`domains/show/index.ts#withShow`). The pane stays where it was:
@@ -819,7 +819,7 @@ and its `README.md` says how a change reaches the other laptop.
 - `./bin/ui-gallery`: renders every pane and page in every seeded state, each run on its
   own claimed port; `--baseline` renders main's plugin once per plugin tree. `--fast` draws the same
   captures from the seeds in a plain browser, with no practice bb: the run a task makes before hand-over
-  (`.claude/rules/plugin-ui.md`). It draws three captures more: the Built decide bar armed and at
+  (`.claude/rules/plugin-ui.md`). It draws three captures more: the Built report's Accept armed and at
   work (built), and the Defer dialog (sidebar). `--presses` presses each listed two-press control once
   (`./ui-gallery/states.mjs#TWO_PRESS`), and `bin/check` runs it on a change of the plugin or the gallery, so a
   control the change moved, renamed or hid stops at its landing.

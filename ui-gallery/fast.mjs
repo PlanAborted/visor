@@ -902,7 +902,7 @@ async function navPage(p) {
 const sheetState = (page) => page.evaluate(() => {
   const bar = document.querySelector('[data-bb-plugin="visor"] [data-sheet-bar]')?.getBoundingClientRect();
   const frame = document.getElementById('frame').getBoundingClientRect();
-  return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]:not([data-mockup] *), [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
+  return { sheets: document.querySelectorAll('[data-bb-plugin="visor"] [data-sheet]').length, picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]:not([data-mockup] *), [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
 /** Whether the row to tick stands whole in view, above the bar: what goes out ends before it, so all of it could be read. */
@@ -931,7 +931,7 @@ async function choose(page, act, beforePick = async () => {}) {
   if (act.words) await page.locator('[data-sheet] textarea').first().fill(act.words);
 }
 
-/** Each ask of SHEETS on the new sheet, at every width and in both themes: nothing picked as it
+/** Each ask of SHEETS on the sheet, at every width and in both themes: nothing picked as it
  * opens, its bar in view, and its presses send the option picked. The answer is held back, so the seed stays as it was. */
 async function sheets(surfaces) {
   const acts = SHEETS.filter((act) => surfaces.includes(act.pane) && act.seed in host.seeds);
@@ -947,6 +947,7 @@ async function sheets(surfaces) {
         await shoot(page, kind, act.pane, act.seed, `${state}`);
         const opened = await sheetState(page);
         if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
+        if (act.label && opened.sheets !== 1) failures.push(`${at}: the pane draws ${opened.sheets} sheets, not one`);
         if (opened.picked > 0) failures.push(`${at}: an option is picked or a target ticked before the user did it`);
         // An act that names no press is drawn as it opens, then with its folds open.
         if (!act.label) {

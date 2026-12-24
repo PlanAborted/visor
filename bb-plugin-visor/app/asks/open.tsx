@@ -2,7 +2,6 @@
 // names every repo the press reaches. One version of the drafts is one decision: Open takes them all, or they all go back.
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { KeptDraft, PullsArtifact, Task } from "../../model";
@@ -11,22 +10,15 @@ import { userPhaseSince } from "../../read/overview";
 import { draftsUnchecked, openWords } from "../../read/pullsheets";
 import { draftPullKey } from "../../read/workflow";
 import { CheckRun } from "../BuiltSections";
-import { useConfig, useMinute } from "../data";
-import { ago, Danger } from "../frame";
+import { useConfig } from "../data";
+import { Danger } from "../frame";
 import { DRAFT_SECTIONS, sectionsOf, type DraftSection } from "../sections";
 import { TaskDiff } from "../TaskDiff";
 import { Button, Disclosure, line, Lines, Markdown, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
 import { ChangesBar } from "./changes";
+import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
-
-/** What a press sends is read by others at once, as the quiet line says it. */
-export const othersSee = (many: boolean): ReactNode => (
-  <>
-    <Icon name="Eye" aria-hidden="true" className="size-3.5" />
-    <span className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
-  </>
-);
 
 function DraftText({ draft }: { draft: KeptDraft }) {
   const shown = sectionsOf(DRAFT_SECTIONS, draft);
@@ -87,7 +79,6 @@ export function DraftTexts({ drafts }: { drafts: readonly KeptDraft[] }) {
 }
 
 function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: PullsArtifact }) {
-  useMinute();
   const rpc = useRpc<typeof rpcContract>();
   const config = useConfig(threadId);
   const press = useAct();
@@ -96,15 +87,15 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const words = openWords(task, config?.openedStatus ?? "");
   const tick = useTick(words.target);
   const drafts = draftsLeft(task);
-  const since = userPhaseSince(task);
   const ran = task.built?.ran ?? [];
   const many = drafts.length > 1;
   const kind = draftsToOpen(task).length === 0 ? "update" : pullsToUpdate(task).length === 0 ? "open" : "open or update";
+  const quiet = useQuietLine(`Pull request${many ? "s" : ""} to ${kind}`, userPhaseSince(task), <OthersSee many={many} />);
   const decide = (decision: "approve" | "send-back", typed: string | null, showId?: string) =>
     rpc.call("pulls_decide", { threadId, version: artifact.version, decision, note: typed, ...(showId ? { showId } : {}) });
   return (
     <Sheet
-      quiet={[`Pull request${many ? "s" : ""} to ${kind}`, ...(since === null ? [] : [`Waiting for ${ago(since)}`]), othersSee(many)]}
+      quiet={quiet}
       question={words.question}
       unchecked={draftsUnchecked(task)}
       proof={

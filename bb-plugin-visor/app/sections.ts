@@ -573,7 +573,7 @@ export const CHIEF_RECORD: FrameMap = {
   ],
 };
 
-// ── The new sheet: where each kind of ask draws its fields (app/asks) ────
+// ── The sheet: where each kind of ask draws its fields (app/asks) ────
 
 /** The sheet's slots (ui/Sheet.tsx), in the order it draws them. */
 export type SheetSlot = "quiet" | "question" | "why" | "unchecked" | "choice" | "proof" | "decided" | "follows" | "presses";
@@ -584,7 +584,7 @@ export interface SheetMap extends Omit<FrameMap, "slots"> {
 }
 
 /** A question: a decision with no command. */
-export const QUESTION_SHEET: SheetMap | null = {
+export const QUESTION_SHEET: SheetMap = {
   slots: {
     quiet: ["askedAt", "reversible"],
     // The plain words are the question when the session gave them; its own words then stand under the proof.
@@ -617,7 +617,7 @@ export const QUESTION_SHEET: SheetMap | null = {
 };
 
 /** A Go: a decision whose command the press runs. */
-export const GO_SHEET: SheetMap | null = {
+export const GO_SHEET: SheetMap = {
   slots: {
     quiet: ["askedAt", "go:wayBack"],
     question: ["question"],
@@ -652,7 +652,7 @@ export const GO_SHEET: SheetMap | null = {
 };
 
 /** The interview's question, and the intent written back. */
-export const ANSWER_SHEET: SheetMap | null = {
+export const ANSWER_SHEET: SheetMap = {
   slots: {
     quiet: ["statedAt"],
     // The question that waits fills the question, its choice and its proof; the ones before it are what was decided.
@@ -671,7 +671,7 @@ export const ANSWER_SHEET: SheetMap | null = {
 };
 
 /** A plan that waits. */
-export const PLAN_SHEET: SheetMap | null = {
+export const PLAN_SHEET: SheetMap = {
   slots: {
     // The steps that a revert does not undo are named beside the version, before anything else is read.
     quiet: ["version", "body.steps:oneWay"],
@@ -707,7 +707,7 @@ export const PLAN_SHEET: SheetMap | null = {
 };
 
 /** A Built report that waits. A stopped landing is on the same file's second sheet, drawn from the task's land. */
-export const BUILT_SHEET: SheetMap | null = {
+export const BUILT_SHEET: SheetMap = {
   slots: {
     quiet: ["version"],
     question: ["body.doneWhen:unmet"],
@@ -728,7 +728,7 @@ export const BUILT_SHEET: SheetMap | null = {
 };
 
 /** An answer task's answer. Its question is the task's own ask. */
-export const AGREE_SHEET: SheetMap | null = {
+export const AGREE_SHEET: SheetMap = {
   slots: {
     why: ["body.answer"],
     unchecked: ["body.doneWhen:unmet", "body.unknowns"],
@@ -747,7 +747,7 @@ export const AGREE_SHEET: SheetMap | null = {
 };
 
 /** The pull requests' drafts, one version at a time; each draft's own fields are placed by DRAFT_SECTIONS. */
-export const OPEN_SHEET: SheetMap | null = {
+export const OPEN_SHEET: SheetMap = {
   slots: {
     proof: ["body"],
     // The tick holds for the version it was given on.
@@ -758,7 +758,7 @@ export const OPEN_SHEET: SheetMap | null = {
 };
 
 /** The replies to a review, with the corrections of the pull request's description. */
-export const POST_SHEET: SheetMap | null = {
+export const POST_SHEET: SheetMap = {
   slots: {
     // The question counts the replies kept, and why counts the comments that changed the code.
     choice: ["body.replies", "kept"],
@@ -771,7 +771,7 @@ export const POST_SHEET: SheetMap | null = {
 };
 
 /** A drafted message. */
-export const SEND_SHEET: SheetMap | null = {
+export const SEND_SHEET: SheetMap = {
   slots: {
     // Whom it reaches, read from the conversation it goes into.
     question: ["body.channel", "body.thread"],
@@ -785,7 +785,7 @@ export const SEND_SHEET: SheetMap | null = {
 };
 
 /** A pull request to merge, and first how its text differs from its draft. */
-export const MERGE_SHEET: SheetMap | null = {
+export const MERGE_SHEET: SheetMap = {
   slots: {
     quiet: ["readAt"],
     question: ["number", "base"],

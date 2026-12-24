@@ -1,9 +1,8 @@
-// A question of the session's on the new sheet, and the example the other kinds follow. Nothing is picked beforehand.
+// A question of the session's on the sheet, and the example the other kinds follow. Nothing is picked beforehand.
 // The recommended option says why it is, and the bar says what follows. Answer names the option it sends; when a revert
 // does not undo the choice, it takes a second press.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { Decision, Task } from "../../model";
@@ -12,11 +11,9 @@ import { restsOf } from "../../read/grounding";
 import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
-import { useMinute } from "../data";
-import { ago } from "../frame";
 import { ShowBack } from "../ShowAction";
-import { Button, Disclosure, NoteField, Sheet, SheetBar, SheetChoice, sheetInk, sheetType, tone, useAct } from "../ui";
-import { restsPart, WordForWord } from "./parts";
+import { Button, Disclosure, NoteField, Sheet, SheetBar, SheetChoice, sheetInk, sheetType, useAct } from "../ui";
+import { restsPart, useQuietLine, Warned, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The last row: the user's own words are the answer, with no option picked. */
@@ -27,15 +24,11 @@ function undoOf(decision: Decision) {
   if (decision.reversible === null) return null;
   if (decision.reversible) return "Can be undone";
   return (
-    <>
-      <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5", tone.warn)} />
-      <span className={sheetInk[1]}>Cannot be undone</span>
-    </>
+    <Warned />
   );
 }
 
 function QuestionSheet({ threadId, task, decision }: { threadId: string; task: Task; decision: Decision }) {
-  useMinute();
   const rpc = useRpc<typeof rpcContract>();
   const [choice, setChoice] = useState<number | null>(null);
   const [note, setNote] = useState("");
@@ -48,7 +41,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
   const own = chosen === OWN_WORDS;
   const typed = note.trim();
   const rests = restsOf(task.grounding, decision.rests);
-  const undo = undoOf(decision);
+  const quiet = useQuietLine("Question", decision.askedAt, undoOf(decision));
   const answer = () => {
     const take = () => rpc.call("decision_answer", answerInput(threadId, decision, own ? null : choice, typed === "" ? null : typed));
     if (oneWay) press.confirm(take);
@@ -57,7 +50,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
   const follows = questionFollows(task, decision);
   return (
     <Sheet
-      quiet={["Question", `${ago(decision.askedAt)} ago`, ...(undo ? [undo] : [])]}
+      quiet={quiet}
       question={decision.plain ?? decision.question}
       why={decision.whyNow}
       // A switch card rests on no fact.
