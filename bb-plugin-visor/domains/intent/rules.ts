@@ -11,7 +11,7 @@
 // the task may be sized.
 import { MAX_BRANCHES, type Actor, type Branch, type Criterion, type Interview, type MappedBranch, type Ticket, type Understanding } from "../../model/index.js";
 import { criteriaRefusal } from "./criteria.js";
-import { frontierOf, isAgreed, list, open, statedOf, takeIsStale } from "../../read/interview.js";
+import { AGREED_BY_USER, frontierOf, isAgreed, list, open, statedOf, takeIsStale } from "../../read/interview.js";
 
 export type Applied = { interview: Interview; refusal: null } | { interview: null; refusal: string };
 
@@ -205,9 +205,6 @@ function answeredOnTop(interview: Interview, id: string): Set<string> {
   walk(id);
   return found;
 }
-
-export const AGREED_BY_USER = "Agreed with the user's press";
-export const AGREED_BY_CHIEF = "Agreed by the chief under the user's Automatic switch";
 
 /** The user's yes to the understanding they were shown: refused when it changed since, or a yes already agreed it. */
 export function agreeInPane(current: Interview | null, statedAt: number, now: number, quote = AGREED_BY_USER): Applied {

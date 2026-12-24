@@ -12,14 +12,15 @@ import type { Decisions } from "../decisions/index.js";
 import type { Settings } from "../settings/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
-import { AGREED_BY_CHIEF, AGREED_BY_USER, agreeInPane, answerInPane, applyIntent } from "./rules.js";
+import { AGREED_BY_CHIEF, AGREED_BY_USER } from "../../read/interview.js";
+import { agreeInPane, answerInPane, applyIntent } from "./rules.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { briefRefusal } from "../../read/brief.js";
 import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "../../read/grounding.js";
 import { figmaFrames, figmaRefusal } from "../../read/figma.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
-export { AGREED_BY_CHIEF, AGREED_BY_USER, agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
+export { agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
 
 /** The intent the user agreed, which a plan's or a step list's own line never replaces. */
 export const agreedIntent = (task: Task) => (isAgreed(task.interview) ? (task.interview?.understanding?.purpose ?? null) : null);

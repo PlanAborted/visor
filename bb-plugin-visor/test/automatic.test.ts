@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 
 import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
-import { AGREED_BY_CHIEF } from "../domains/intent/index.js";
+import { AGREED_BY_CHIEF } from "../read/interview.js";
 import plugin from "../server.js";
 import { briefed, call, DRAWN, listedOpen, workHost } from "./support/host.js";
 

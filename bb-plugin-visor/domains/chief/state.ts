@@ -6,24 +6,19 @@ import { z } from "zod";
 import {
   broughtSchema,
   CHIEF_CHANGED,
-  INTENT_ITEM,
-  itemKey,
-  parseItem,
   type Brought,
   type ChiefState,
   type DecisionRecord,
   HoldHow,
   type Hold,
-  type Task,
 } from "../../model/index.js";
-import { agreeKey, answerKey } from "../../read/asks.js";
 import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
 import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
 import { push } from "../../kernel/push.js";
-import { AGREED_BY_CHIEF } from "../intent/index.js";
 import { sentOnKey } from "../sessions/index.js";
+import { reopen, setsOff } from "../../read/takeback.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { ChiefDeps } from "./index.js";
 import { TaskEvent } from "./events.js";
@@ -75,91 +70,8 @@ export async function automaticOf(bb: BbPluginApi): Promise<boolean> {
   return (await bb.storage.kv.get<boolean>(AUTOMATIC_KEY)) === true;
 }
 
-/** Why an item the user took back from the chief waits on them. */
-export const TAKEN_BACK = "You took back the chief's decision";
-/** The kinds of record Take it back reopens; a plan's choices and a report's departures go with them, and Decided for you hides them. */
-const GROUP: Partial<Record<DecisionRecord["kind"], string>> = { plan: "plan", built: "built" };
-
-/**
- * What the task becomes once the user takes back a decision of the chief: the decision waits on
- * them again, under key (the item On you shows), and waits says where. task is null when the task
- * moved on since (a newer version, an answer given again); refusal says why it cannot be taken back.
- */
-export function reopen(task: Task, record: DecisionRecord): { task: Task | null; key: string; waits: string; refusal: string | null } {
-  const none = { task: null, key: "", waits: "", refusal: null };
-  const { kind: what, id: which } = parseItem(record.item ?? "");
-  switch (GROUP[record.kind] ?? record.kind) {
-    case "question": {
-      // A record kept before items were recorded names its question only by its words.
-      const decision = task.decisions.find(
-        (each) => each.answeredBy === "chief" && each.status === "answered" && (record.item ? each.id === which : each.question === record.question),
-      );
-      if (!decision) return none;
-      return {
-        task: {
-          ...task,
-          decisions: task.decisions.map((each) =>
-            each.id === decision.id ? { ...each, status: "waiting" as const, answeredBy: null, choice: null, answeredAt: null } : each,
-          ),
-        },
-        key: itemKey("question", decision.id),
-        waits: "The question is open again in the Intent tab.",
-        refusal: null,
-      };
-    }
-    case "plan":
-      if (task.plan?.by !== "chief" || what !== "plan" || String(task.plan.version) !== which) return none;
-      return {
-        task: { ...task, plan: { ...task.plan, status: "waiting", by: "user" } },
-        key: itemKey("plan", task.plan.version),
-        waits: "The plan waits on me again in the Build tab.",
-        refusal: null,
-      };
-    case "built":
-      if (task.built?.by !== "chief" || what !== "built" || String(task.built.version) !== which) return none;
-      if (task.land && task.land.state !== "stopped") {
-        return { ...none, refusal: "That report landed on main, or is landing: a press cannot take a landing back. Ask the chief for a revert." };
-      }
-      return {
-        task: { ...task, built: { ...task.built, status: "waiting", by: "user" }, land: null },
-        key: itemKey("built", task.built.version),
-        waits: "What was built waits on me again in the Evaluate tab.",
-        refusal: null,
-      };
-    case "intent": {
-      const interview = task.interview;
-      if (!interview) return none;
-      if (what === INTENT_ITEM) {
-        if (interview.agreed?.quote !== AGREED_BY_CHIEF) return none;
-        return { task: { ...task, interview: { ...interview, agreed: null } }, key: agreeKey(interview.statedAt), waits: "The intent waits for my yes in the Intent tab.", refusal: null };
-      }
-      const branch = interview.branches.find(
-        (each) => what === "branch" && each.id === which && each.state === "answered" && each.answeredBy === "chief" && each.answer === record.choice,
-      );
-      if (!branch) return none;
-      // Its answer goes, and so does the agreement built on it: the tree changed.
-      return {
-        task: {
-          ...task,
-          interview: {
-            ...interview,
-            agreed: null,
-            changedAt: Date.now(),
-            branches: interview.branches.map((each) =>
-              each.id === branch.id ? { ...each, state: "open" as const, answer: null, settledAt: null, answeredBy: null } : each,
-            ),
-          },
-        },
-        key: answerKey(branch),
-        waits: "That question of the interview is open again in the Intent tab.",
-        refusal: null,
-      };
-    }
-    default:
-      return none;
-  }
-}
-
+/** Why an item the user took back waits on them, and is no longer the chief's to take. */
+export const TAKEN_BACK = "You took it back";
 export async function createState(deps: ChiefDeps) {
   const { bb, records } = deps;
   // The chief's thread is read when the plugin loads: tool selection is synchronous.
@@ -304,35 +216,51 @@ export async function createState(deps: ChiefDeps) {
   }
 
   /**
-   * The user takes back a decision the chief took in their place: it waits on them again, and the
-   * session is told to stop what depends on it. An intent that waits again refuses the session's
-   * next step (visor_step), and so does a plan on a medium or heavy task. A report that landed on
-   * main stays landed: a revert is a new ask to the chief.
+   * A decision that no longer stands: it waits on the user again, and the session is told to stop what depends on it.
+   * An intent that waits again refuses the session's next step (visor_step), and so does a plan on a medium or heavy
+   * task. A report that landed on main stays landed: a revert is a new ask to the chief.
    */
-  async function overrule(recordId: string): Promise<void> {
-    const record: DecisionRecord | undefined = (await records.all()).find((each) => each.id === recordId);
-    if (!record || record.by !== "chief") throw new Error("That is not a decision of the chief");
+  async function wait(record: DecisionRecord, why: string, said: readonly string[], mode: "queue-if-active" | "steer-if-active"): Promise<void> {
     if (record.overruled) return;
-    const task = record.threadId ? await deps.readTask(record.threadId) : null;
+    const { threadId } = record;
+    const task = threadId ? await deps.readTask(threadId) : null;
     const reopened = task ? reopen(task, record) : null;
     if (reopened?.refusal) throw new Error(reopened.refusal);
-    if (!record.threadId || !reopened?.task) throw new Error("The task moved on since the chief decided: nothing waits there to take back.");
-    await records.change(recordId, { overruled: true });
-    const written = await deps.updateTask(record.threadId, (latest) => reopen(latest, record).task ?? latest);
+    if (!threadId || !reopened?.task) throw new Error("The task moved on since that was decided: nothing waits there to take back.");
+    await records.change(record.id, { overruled: true });
+    const written = await deps.updateTask(threadId, (latest) => reopen(latest, record).task ?? latest);
     // A decision that waits again is a step back: what came after it is withdrawn, for the session to write again.
     const again = writeAgain(written, task);
     // What the user took back is theirs from now on, Automatic or not: it is brought to them, and the chief may not take it again.
-    await bring({ threadId: record.threadId, item: reopened.key, guess: null, why: TAKEN_BACK, at: Date.now() });
+    await bring({ threadId, item: reopened.key, guess: null, why, at: Date.now() });
     const text = [
-      `I take back the chief's decision: ${record.question}`,
-      `It chose "${record.choice}". That no longer stands.`,
+      ...said,
       `Stop what depends on it and end your turn. ${reopened.waits} My decision arrives as my next message.`,
       ...(again ? [again] : []),
     ].join("\n");
     // The user's press, in the plugin's words around the session's question: never the user's words.
-    await deps.keepWords(record.threadId, text);
-    await bb.sdk.threads.send({ threadId: record.threadId, mode: "queue-if-active", input: [{ type: "text", text, mentions: [] }] });
+    await deps.keepWords(threadId, text);
+    await bb.sdk.threads.send({ threadId, mode, input: [{ type: "text", text, mentions: [] }] });
     bb.realtime.publish(CHIEF_CHANGED, {});
+  }
+
+  /** The record of a decision by its id, or null. */
+  const recordOf = async (recordId: string): Promise<DecisionRecord | null> => (await records.all()).find((each) => each.id === recordId) ?? null;
+
+  /** The user takes back a decision the chief took in their place. */
+  async function overrule(recordId: string): Promise<void> {
+    const record = await recordOf(recordId);
+    if (record?.by !== "chief") throw new Error("That is not a decision of the chief");
+    await wait(record, TAKEN_BACK, [`I take back the chief's decision: ${record.question}`, `It chose "${record.choice}". That no longer stands.`], "queue-if-active");
+  }
+
+  /** The user takes back a press of their own, until what it set off is done. The session hears of it in its running turn, as it heard of the press. */
+  async function takeBack(recordId: string): Promise<void> {
+    const record = await recordOf(recordId);
+    if (record?.by !== "user") throw new Error("That is not a decision of yours");
+    const over = record.threadId ? setsOff(await deps.readTask(record.threadId), record) : null;
+    if (over) throw new Error(over);
+    await wait(record, TAKEN_BACK, [`I take back what I decided: ${record.question}`, `I chose "${record.choice}". That no longer stands.`], "steer-if-active");
   }
 
   return {
@@ -366,6 +294,7 @@ export async function createState(deps: ChiefDeps) {
     rest,
     handHoldsToUser,
     overrule,
+    takeBack,
     async setAutomatic(on: boolean): Promise<void> {
       await bb.storage.kv.set(AUTOMATIC_KEY, on);
     },
