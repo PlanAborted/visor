@@ -29,7 +29,7 @@ export type Ask = {
 /** The band's state: something waits on the user, it was decided (one quiet line says how), or nothing is theirs. */
 export type Band = { tone: "attention" | "muted" } | { tone: "success"; label: string };
 
-/** One numbered card: a choice, or the pane's own decision, its question over what answers it. The number is yellow while it waits. */
+/** One numbered card: a choice already made, or the pane's own decision, its question over what answers it. The number is yellow while it waits. */
 function Numbered({ number, question, plain = null, waits, children }: { number: number; question: string; plain?: string | null; waits: boolean; children?: ReactNode }) {
   return (
     <Card
@@ -134,7 +134,7 @@ export function Pane<Id extends string>({
                 "sheet" in ask ? (
                   <li key={ask.key} data-item={ask.item}>{ask.sheet}</li>
                 ) : (
-                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} waits={waits}>
+                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} waits={false}>
                     {ask.children}
                   </Numbered>
                 ),
