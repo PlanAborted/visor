@@ -21,6 +21,18 @@ export PRACTICE_PORT=38970
 practice="$here/bin/practice-bb"
 seed="$here/ui-gallery/seed"
 
+# The daily bb's theme, on this one too: in another theme its screens cannot be judged beside the daily ones. A theme of
+# the user's own is a folder, copied; a built-in one has none.
+wear_theme() {
+    local id folder
+    id="$(bb theme show --json | jq -er .themeId)" || { echo "gate-bb: the daily bb's theme was not read" >&2; return 1; }
+    folder="$(bb theme dir)/$id"
+    if [ -d "$folder" ]; then
+        mkdir -p "$("$practice" bb theme dir)" && cp -R "$folder" "$("$practice" bb theme dir)/" || return 1
+    fi
+    "$practice" bb theme set "$id" > /dev/null
+}
+
 start() {
     local worktree="$1" data repos tools
     "$practice" remove
@@ -34,6 +46,7 @@ start() {
         "$practice" bb plugin config visor set projects "{\"$repos/kit\":{\"landing\":\"main\",\"check\":\"true\"},\"$repos/shop\":{\"landing\":\"pull-request\",\"check\":\"true\"}}" > /dev/null &&
         "$practice" bb plugin config visor set reviewSources "[]" > /dev/null &&
         "$practice" bb plugin config visor set tools "$tools" > /dev/null || return 1
+    wear_theme || return 1
     VISOR_SEEDS=gate python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
     VISOR_SEEDS=gate python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
     echo "The second visor is at http://127.0.0.1:$PRACTICE_PORT, with the plugin of $worktree"
