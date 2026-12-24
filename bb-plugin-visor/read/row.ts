@@ -65,7 +65,7 @@ const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => stri
   question: (task, item) => {
     const open = waitingDecisions(task).filter((each) => each.command === null);
     const asked = open.find((each) => item?.kind === "question" && each.id === item.id) ?? open[0];
-    return asked?.plain ?? asked?.question ?? "A question for you";
+    return asked?.short ?? asked?.plain ?? asked?.question ?? "A question for you";
   },
   go: (task, item) => {
     const open = waitingDecisions(task).filter((each) => each.command !== null);
@@ -75,7 +75,7 @@ const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => stri
   },
   answer: (task) => {
     const current = task.interview && currentOf(task.interview);
-    return current ? (current.plain ?? current.question) : "Is this what you want?";
+    return current ? (current.title ?? current.plain ?? current.question) : "Is this what you want?";
   },
   plan: (task) => {
     const choices = task.plan?.body.decisions?.length ?? 0;

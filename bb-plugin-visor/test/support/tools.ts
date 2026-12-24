@@ -47,8 +47,8 @@ export const BRIEF = {
   words: [{ word: "export", meaning: "A file that holds the entries, made on demand." }],
 };
 
-/** Why a test's question comes now, and why its first option is the recommended one: visor_ask takes no question without both. */
-export const REASONS = { whyNow: "The next step needs the answer.", reason: "it is what the owner does today" };
+/** A test's question in a few words, why it comes now, and why its first option is the recommended one: visor_ask takes no question without them. */
+export const REASONS = { short: "Which one do you want?", whyNow: "The next step needs the answer.", reason: "it is what the owner does today" };
 
 /** What a test's Go says of its command beside the command: the test host answers the target's read with its id. */
 export const GO = {

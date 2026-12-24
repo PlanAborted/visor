@@ -599,6 +599,8 @@ export const QUESTION_SHEET: SheetMap = {
   dropped: [
     "id",
     "status",
+    // The question in a few words is its row's (read/row.ts): the sheet asks it whole.
+    "short",
     // Known only once it is answered or withdrawn, and the sheet shows one that waits.
     "answeredBy",
     "answeredAt",
@@ -631,6 +633,8 @@ export const GO_SHEET: SheetMap = {
   },
   dropped: [
     "id",
+    // A question's row: a Go names its target.
+    "short",
     "status",
     // Known only once it is answered or withdrawn, and the sheet shows one that waits.
     "answeredBy",
