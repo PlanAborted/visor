@@ -248,7 +248,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      (`read/split.ts#splitProblem`), and a project that does not land on main or names no `quickCheck`. It cuts the
      group's branch from the laptop's main (`host/landing.ts#groupBranch`), cuts each part's worktree from that branch, tells each session its part, its files and the
      others' (`read/split.ts#partBrief`), and ties each need as a wait on the other part's step (`domains/chief/tools/group.ts#createGroups`). A
-     part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`). An accepted part is rebased on the
+     part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`), and its report until each part it needs landed,
+     so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      group's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
      (`host/landing.ts#lineOf`). Its quick check counts its change from the group's branch, given as `BB_CHECK_BASE`
      (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). The group's last task starts once every part landed, and lands

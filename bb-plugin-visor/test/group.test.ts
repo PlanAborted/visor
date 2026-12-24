@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import entry from "../host.js";
-import { taskSchema, type SplitPart, type Task } from "../model/index.js";
+import { landsOn, storedTaskSchema, taskSchema, type SplitPart, type Task } from "../model/index.js";
 import { givesRefusal, splitProblem } from "../read/split.js";
 import { readWaitEnd } from "../read/waits.js";
 import plugin from "../server.js";
@@ -92,7 +92,7 @@ test("a group's parts start on their own branch with their brief and waits, and 
   assert.equal(git(repo, "rev-parse", BRANCH), main);
   const cut = { type: "host", hostId: "host_1", workspace: { type: "managed-worktree", baseBranch: { kind: "named", name: BRANCH } } };
   assert.deepEqual(spawned[0]!.environment, cut);
-  assert.deepEqual((await taskOf("thr_new1")).group, { branch: BRANCH, part: "store", owns: ["src/store"], gives: ["Serve the prices"] });
+  assert.deepEqual((await taskOf("thr_new1")).group, { branch: BRANCH, part: "store", owns: ["src/store"], gives: ["Serve the prices"], needs: [] });
   assert.match(spawned[0]!.prompt, /Change only `src\/store`/);
   assert.match(spawned[0]!.prompt, /Another part waits on your step "Serve the prices"/);
   assert.match(await refused({ part: "store" }), /The part store runs already/);
@@ -116,16 +116,72 @@ test("a group's parts start on their own branch with their brief and waits, and 
   assert.equal(spawned.length, 4);
 });
 
-test("a part closed without landing holds the last task up no more, and can start again", async (t) => {
-  const { spawned, archived, start } = await chiefOn(t);
+test("a part closed without landing holds the last task up no more, which is told so, and starts again only while no last task runs", async (t) => {
+  const { spawned, archived, start, refused, landed } = await chiefOn(t);
   const two = [part("store", ["src/store"]), part("page", ["src/page"])];
   await start({ part: "store", split: two });
   await start({ part: "page" });
-  archived.add("thr_new1").add("thr_new2");
-  await start({ part: "store" });
+  archived.add("thr_new1");
+  await landed("thr_new2");
+  await start({ part: null });
+  assert.match(spawned[2]!.prompt, /The store\. It closed without landing/);
+  assert.doesNotMatch(spawned[2]!.prompt, /The page\. It closed/);
+  assert.match(await refused({ part: "store" }), /last task runs, and brings the branch to main without this part/);
   archived.add("thr_new3");
-  assert.match(await start({ part: null }), /last task of the group/);
-  assert.equal(spawned.length, 4);
+  assert.match(await start({ part: "store" }), /start a new last task once it landed/);
+});
+
+test("a part started again takes over the waits on its first thread, and one that needs it cannot start in between", async (t) => {
+  const { archived, start, refused, taskOf } = await chiefOn(t);
+  await start({ part: "store", split: SPLIT });
+  await start({ part: "page" });
+  archived.add("thr_new1").add("thr_new2");
+  assert.match(await refused({ part: "page" }), /page needs store: start that part first/);
+  archived.delete("thr_new2");
+  await start({ part: "store" });
+  const page = await taskOf("thr_new2");
+  assert.deepEqual(page.waits.map((wait) => wait.on), ["thr_new3"]);
+  assert.deepEqual(page.group?.needs, [{ part: "store", thread: "thr_new3" }]);
+});
+
+test("a part whose needed part landed starts with no wait, on a branch that holds the commits", async (t) => {
+  const { spawned, start, taskOf, landed } = await chiefOn(t);
+  await start({ part: "store", split: SPLIT });
+  await landed("thr_new1");
+  assert.doesNotMatch(await start({ part: "page" }), /It waits on/);
+  assert.deepEqual((await taskOf("thr_new2")).waits, []);
+  assert.match(spawned[1]!.prompt, /They landed on `swarm\/price-list`, so your branch holds them/);
+  assert.doesNotMatch(spawned[1]!.prompt, /tied a wait|worktree list/);
+});
+
+test("a group refuses a branch that holds commits main lacks, and takes one main holds whole", async (t) => {
+  const { repo, start, refused } = await chiefOn(t);
+  git(repo, "checkout", "-q", "-b", BRANCH);
+  commit(repo, "OLD.md", "old\n");
+  git(repo, "checkout", "-q", "main");
+  assert.match(await refused({ part: "store", split: SPLIT }), /holds commits main lacks/);
+  git(repo, "branch", "-f", BRANCH, "main");
+  assert.match(await start({ part: "store", split: SPLIT }), /It builds the part store/);
+});
+
+test("a part reports only once each part it needs landed", async (t) => {
+  const { worktree, bb, checkout, report } = await taskOnMain(t);
+  git(checkout, "branch", BRANCH);
+  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as object;
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: BRANCH, part: "page", owns: ["src/page"], gives: [], needs: [{ part: "store", thread: "thr_store" }] } });
+  commit(worktree, "PRICES.md", "a price\n");
+  const store = { land: null as unknown };
+  await bb.storage.kv.set("task:thr_store", taskSchema.parse(store));
+  await assert.rejects(report(), /store \(thr_store\), not landed on swarm\/price-list yet/);
+  await bb.storage.kv.set("task:thr_store", taskSchema.parse({ land: { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 } }));
+  assert.ok((await report()) > 0);
+});
+
+test("a stored group that cannot be read never reads as a task that lands on main", () => {
+  const read = (group: unknown) => storedTaskSchema.shape.group.parse(group);
+  assert.equal(read(undefined), null);
+  assert.equal(read(null), null);
+  assert.equal(landsOn({ group: read({ branch: BRANCH }) }), "visor-unread-group");
 });
 
 test("starts of one group that come together run one after another", async (t) => {
@@ -150,7 +206,7 @@ test("a part's plan is refused until it names the step another part waits on", a
   assert.equal(givesRefusal(["Serve the prices"], ["Serve the prices", "Show them"]), null);
   const { harness, bb } = await taskOnMain(t);
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown> & { plan: { body: Record<string, unknown> } };
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: BRANCH, part: "store", owns: ["src/store"], gives: ["Serve the prices"] } });
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: BRANCH, part: "store", owns: ["src/store"], gives: ["Serve the prices"], needs: [] } });
   const { diagram: _diagram, ...body } = stored.plan.body;
   assert.match(await refusal(harness, "visor_propose_plan", { ...body, revision: "The page waits." }, { threadId: TASK }), /your step "Serve the prices": give the plan a step with exactly that title/);
 });

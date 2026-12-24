@@ -153,8 +153,12 @@ export const groupSchema = z.object({
   owns: z.array(z.string().min(1)),
   /** The titles of the part's steps that other parts wait on: its plan names each word for word. */
   gives: z.array(z.string().min(1)),
+  /** Each part whose commits this one takes, with its thread: this one reports only once each landed. */
+  needs: z.array(z.object({ part: z.string().min(1), thread: z.string().min(1) })),
 });
 export type Group = z.infer<typeof groupSchema>;
+/** What a stored group that cannot be read stands as: its branch does not exist, so its landing stops, never on main. */
+const UNREAD_GROUP: Group = { branch: "visor-unread-group", part: "unread", owns: [], gives: [], needs: [] };
 /** The branch a task lands on, on a project that lands on main. */
 export const landsOn = (task: { group: Group | null }): string => task.group?.branch ?? "main";
 
@@ -309,7 +313,7 @@ export const storedTaskSchema = z.object({
   carry: z.array(z.string()).catch([]),
   resets: z.number().int().min(0).catch(0),
   lastWords: z.array(z.string()).catch([]),
-  group: groupSchema.nullable().catch(null),
+  group: groupSchema.nullable().catch(({ value }) => (value == null ? null : UNREAD_GROUP)),
   landing: landingSchema.nullable().catch(null),
   work: z.boolean().nullable().catch(null),
   tier: tierSchema.nullable().catch(null),
