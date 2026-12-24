@@ -308,7 +308,8 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         if (inside.length === 0) continue;
         const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
         const body = texts.slice(texts.indexOf(inside[inside.length - 1]) + 1).find((e) => !e.closest(HEADS) && !e.closest(CONTROLS) && Number(getComputedStyle(e).fontWeight) < BOLD);
-        if (!body) continue;
+        // What stands after a sheet has no heading in it.
+        if (!body || body.closest('[data-sheet]') !== h.closest('[data-sheet]')) continue;
         const [hs, bs] = [getComputedStyle(own), getComputedStyle(body)];
         const read = { label: label(h), size: parseFloat(hs.fontSize), weight: Number(hs.fontWeight), contrast: contrast(own), body: label(body).slice(0, 40), bodySize: parseFloat(bs.fontSize), bodyWeight: Number(bs.fontWeight), bodyContrast: contrast(body) };
         if (read.size < read.bodySize - SAME_SIZE || read.weight < read.bodyWeight || read.contrast < read.bodyContrast - SAME_CONTRAST) out.order.push(read);
