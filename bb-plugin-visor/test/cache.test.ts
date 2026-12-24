@@ -243,6 +243,33 @@ test("a closed thread's failed read is still said once the read of every task la
   assert.match(cache.failedOf("thr_closed") ?? "", /bb did not answer/);
 });
 
+test("when the connection returns, every open task and each closed one held is read again", async () => {
+  const { cache, all, one } = cacheWith();
+  cache.readAll();
+  all[0]!.resolve({ thr_a: task("A"), thr_b: task("B") });
+  cache.read("thr_closed");
+  one("thr_closed")[0]!.resolve(task("Closed"));
+  await settled();
+  // Each pane's hook asks on the one return.
+  cache.returned();
+  cache.returned();
+  await settled();
+  assert.equal(all.length, 2);
+  // B closed while the page was cut off: the read of every task lacks it.
+  all[1]!.resolve({ thr_a: task("A new") });
+  await settled();
+  one("thr_closed")[1]!.resolve(task("Closed new"));
+  one("thr_b")[0]!.resolve(task("B closed"));
+  await settled();
+  assert.deepEqual(["thr_a", "thr_b", "thr_closed"].map((threadId) => cache.get(threadId)?.carry[0]), ["A new", "B closed", "Closed new"]);
+  assert.equal(one("thr_a").length, 0);
+  // A later read of every task with no return asks for no closed one.
+  cache.readAll(true);
+  all[2]!.resolve({ thr_a: task("A new") });
+  await settled();
+  assert.equal(one("thr_closed").length, 2);
+});
+
 const ranked = (threadId: string, rank: number): Ranked => ({ threadId, rank, level: "normal", rule: "user", blocks: null });
 
 test("the order is read once for every reader that mounts, and once more for the changes of one event", async () => {

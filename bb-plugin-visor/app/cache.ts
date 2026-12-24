@@ -56,6 +56,8 @@ export interface TaskCache {
   readAll: (again?: boolean) => void;
   /** The thread's task changed: read it again. */
   changed: (threadId: string) => void;
+  /** The connection returned, and changes made meanwhile are unknown: read every open task, and each closed one held. */
+  returned: () => void;
 }
 
 const ALL = "\u0000all";
@@ -68,6 +70,8 @@ export function createTaskCache(reads: TaskReads): TaskCache {
   const drawn = new Map<string, number>();
   let allDrawn = 0;
   let allStarted = false;
+  /** Whether the next read of every task that lands also asks again for each held thread it lacks. */
+  let closedDue = false;
   /** Why a read failed, by what it read: a thread, or every task. */
   const failures = new Map<string, string>();
   let allCopy: Record<string, Task> | null = null;
@@ -94,6 +98,10 @@ export function createTaskCache(reads: TaskReads): TaskCache {
         for (const [threadId, task] of Object.entries(result)) {
           failures.delete(threadId);
           land(threadId, read, task);
+        }
+        if (closedDue) {
+          closedDue = false;
+          for (const threadId of tasks.keys()) if (!Object.hasOwn(result, threadId)) joined.changed(threadId);
         }
       } catch (cause) {
         failures.set(ALL, reasonOf(cause));
@@ -142,6 +150,10 @@ export function createTaskCache(reads: TaskReads): TaskCache {
       joined.read(ALL);
     },
     changed: (threadId) => joined.changed(threadId),
+    returned() {
+      closedDue = true;
+      joined.changed(ALL);
+    },
   };
 }
 

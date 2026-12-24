@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
-  useRealtime,
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
@@ -12,6 +11,7 @@ import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_C
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { clockStep } from "../read/time";
 import { createRanksCache, createSlotWaitsCache, createTaskCache, type RanksCache, type SlotWaitsCache, type SlotWaitsState, type TaskCache } from "./cache";
+import { useLive } from "./live";
 import { reasonOf } from "./ui/reason.js";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
@@ -27,9 +27,9 @@ function useTaskCache(): TaskCache {
   return taskCacheOver(useRpc<typeof rpcContract>());
 }
 
-/** A task changed on the server: its thread's copy is read again. */
+/** A task changed on the server: its thread's copy is read again. The connection returned: every copy is. */
 function useTaskChanges(cache: TaskCache): void {
-  useRealtime(TASKS_CHANGED, (payload) => cache.changed((payload as { threadId: string }).threadId));
+  useLive([TASKS_CHANGED], cache.returned, (payload) => cache.changed((payload as { threadId: string }).threadId));
 }
 
 /**
@@ -91,7 +91,7 @@ export function useSlotWaits(): SlotWaitsState & { retry: () => void } {
   const cache = slotWaitsCacheOver(useRpc<typeof rpcContract>());
   const state = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
-  useRealtime(SLOTS_CHANGED, cache.changed);
+  useLive([SLOTS_CHANGED], cache.changed);
   const retry = useCallback(() => cache.read(true), [cache]);
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
@@ -226,7 +226,7 @@ export function useRecords(): RecordsRead {
     );
   }, [rpc]);
   useEffect(refetch, [refetch]);
-  useRealtime(RECORDS_CHANGED, refetch);
+  useLive([RECORDS_CHANGED], refetch);
   return useMemo(() => ({ records, failed, retry: refetch }), [records, failed, refetch]);
 }
 
@@ -248,7 +248,7 @@ export function useNow(threadId: string, reads: boolean): NowRead {
     );
   }, [rpc, threadId, reads]);
   useEffect(load, [load]);
-  useRealtime(NOW_CHANGED, (payload) => {
+  useLive([NOW_CHANGED], load, (payload) => {
     if ((payload as { threadId?: string } | null)?.threadId === threadId) load();
   });
   return reads ? read : { now: null, failed: null };
@@ -292,7 +292,7 @@ export function useDeferrals(): DeferralsRead {
     );
   }, [rpc]);
   useEffect(read, [read]);
-  useRealtime(DEFERRALS_CHANGED, read);
+  useLive([DEFERRALS_CHANGED], read);
   return useMemo(() => ({ deferrals, failed, retry: read }), [deferrals, failed, read]);
 }
 
@@ -316,8 +316,7 @@ export function useRanks(): RanksRead {
   const cache = ranksCacheOver(useRpc<typeof rpcContract>());
   const { ranks, failed } = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
-  useRealtime(RANKS_CHANGED, cache.changed);
-  useRealtime(TASKS_CHANGED, cache.changed);
+  useLive([RANKS_CHANGED, TASKS_CHANGED], cache.changed);
   const retry = useCallback(() => cache.read(true), [cache]);
   return useMemo(() => ({ ranks, failed, retry }), [ranks, failed, retry]);
 }

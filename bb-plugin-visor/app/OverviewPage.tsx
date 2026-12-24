@@ -6,7 +6,6 @@ import {
   experimental_useProviders as useProviders,
   experimental_useSidebarThreads as useSidebarThreads,
   useBbNavigate,
-  useRealtime,
   useRpc,
   type PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
@@ -30,6 +29,7 @@ import { splitLabel } from "./Conversations";
 import { useMinute, type Read } from "./data";
 import { ReadFailed } from "./frame";
 import { RepoChip } from "./glyphs";
+import { useLive } from "./live";
 import { AskGlyph, Avatar, BlastDot, DayStacks, LedgerAxis, LedgerHead, LedgerLine, type LedgerItem, EmptyState, FlowBar, UsualMark, LaneTapes, LIVE_ROOM, OpenTape, TapeName, TapeRow, TapeSection, TimeAxis, useWidth, type LaneTape, type LiveTone, FateChip, FaultLine, fill, ink, Button, Deck, DeckSliver, DeckTop, Figure, LeadLine, Legend, PersonRow, Pips, radius, reasonOf, space, Text, TextLink, Tile, TileNote, tone, type, UsageBar, UsageMarks, type UsageTone } from "./ui";
 
 /** The cards drawn behind the top one: the rest of the queue is one press away, in the chief's pane. */
@@ -46,8 +46,7 @@ function useSlackWaits(): Read<SlackWait[] | null> {
     );
   }, [rpc]);
   useEffect(load, [load]);
-  useRealtime(SLACK_CHANGED, load);
-  useRealtime(TASKS_CHANGED, load);
+  useLive([SLACK_CHANGED, TASKS_CHANGED], load);
   return read.at === "failed" ? { ...read, retry: load } : read;
 }
 
@@ -69,9 +68,7 @@ function useOverview(): { read: Read<Overview>; reload: () => void } {
     const timer = setInterval(load, OVERVIEW_READ_MS);
     return () => clearInterval(timer);
   }, [load]);
-  useRealtime(RANKS_CHANGED, load);
-  useRealtime(SLOTS_CHANGED, load);
-  useRealtime(TASKS_CHANGED, load);
+  useLive([RANKS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED], load);
   return { read: read.at === "failed" ? { ...read, retry: load } : read, reload: load };
 }
 
@@ -651,7 +648,7 @@ function useLedgerReads(): Read<{ reviews: ListedReview[]; people: SlackColleagu
     );
   }, [rpc]);
   useEffect(load, [load]);
-  useRealtime(REVIEWS_CHANGED, load);
+  useLive([REVIEWS_CHANGED], load);
   return read.at === "failed" ? { ...read, retry: load } : read;
 }
 

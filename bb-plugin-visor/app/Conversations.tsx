@@ -2,7 +2,7 @@
 // conversations, the open one as a stream of messages with its composer pinned under it, a new message with a To
 // field, and the people list. A message the user typed goes out on one press of Send.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useBbNavigate, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
@@ -10,6 +10,7 @@ import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type OutgoingArtifa
 import { nameHolds } from "../read/slack";
 import { useRead, useTaskClosed } from "./data";
 import { ago, ClosedLine, Reading, ReadFailed } from "./frame";
+import { useLive } from "./live";
 import { SendCard } from "./Messages";
 import {
   Avatar,
@@ -57,8 +58,7 @@ export function useTalks() {
     );
   }, [rpc]);
   useEffect(load, [load]);
-  useRealtime(SLACK_CHANGED, load);
-  useRealtime(TASKS_CHANGED, load);
+  useLive([SLACK_CHANGED, TASKS_CHANGED], load);
   return { list, failed, retry: load };
 }
 
