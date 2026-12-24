@@ -118,6 +118,8 @@ export const planArtifactSchema = z.object({
   tier: tierLevelSchema.nullable().default(null),
   /** The option taken for each decision, by index. */
   choices: z.array(z.number().int().min(0)).default([]),
+  /** The option the user took for each decision of an earlier version that this one still holds, by index; null where they took none. The sheet starts from it. */
+  taken: z.array(z.number().int().min(0).nullable()).default([]),
   /** Each change of the plan after it was approved, with why, oldest first. */
   revisions: z.array(z.object({ version: z.number().int(), why: z.string(), at: z.number() })).default([]),
 });

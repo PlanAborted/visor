@@ -215,7 +215,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   const plan = artifact.body;
-  const [picks, setPicks] = useState<(number | null)[]>(() => plan.decisions.map(() => null));
+  const [picks, setPicks] = useState<(number | null)[]>(() => plan.decisions.map((_, index) => artifact.taken[index] ?? null));
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
   const press = useAct();
