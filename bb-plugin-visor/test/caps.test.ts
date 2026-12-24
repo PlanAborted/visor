@@ -35,7 +35,7 @@ const IDENTIFIERS = new Set([
   "visor_intent.branches[].dependsOn[]",
   "visor_intent.branches[].rests[]",
   "visor_intent.branches[].changes[].rests[]",
-  ...["approach[].repo", "structure[].elements[].id", "outline.units[].id", "steps[].repo", "steps[].files[]", "renames[].name", "renames[].left[].path", "states[].field"].map((path) => `visor_propose_plan.${path}`),
+  ...["approach[].repo", "structure[].elements[].id", "outline.units[].id", "steps[].repo", "steps[].files[]", "split[].repo", "renames[].name", "renames[].left[].path", "states[].field"].map((path) => `visor_propose_plan.${path}`),
   ...["changes[].repo", "structure[].elements[].id", "outline.units[].id", "doneWhen[].evidence[].file", "media[].file", "media[].before", "states[].field"].map((path) => `visor_report_built.${path}`),
   ...["document", "mockups[].file", "media[].file", "media[].before"].map((path) => `visor_report_answer.${path}`),
   "visor_propose_pulls.pulls[].repo",

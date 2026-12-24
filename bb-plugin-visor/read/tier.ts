@@ -5,15 +5,16 @@
 // undoes; light is one repo that a revert undoes, at any step count; heavy is
 // a one-way door, an undecided approach or a wide reach; medium is everything
 // between. A tier only rises.
-import type { ReviewAgent, Stakes, Task, Tier, TierLevel } from "../model/index.js";
+import type { ReviewAgent, Stakes, Swarm, Task, Tier, TierLevel } from "../model/index.js";
 
 /** The session kinds a task runs as: the sessions setting holds these and the chief's. */
-export type TaskSessionKind = "answer" | Exclude<TierLevel, "quick">;
+export type TaskSessionKind = "answer" | "lead" | Exclude<TierLevel, "quick">;
 
-/** The kind of session a task runs as. */
-export function sessionKindOf(task: Pick<Task, "kind" | "tier">): TaskSessionKind {
+/** The kind of session a task runs as: one that leads a swarm runs as its lead, whatever its tier. */
+export function sessionKindOf(task: Pick<Task, "kind" | "tier"> & { swarm: Swarm | boolean | null }): TaskSessionKind {
   // A mechanic task writes no file outside its storage, as an answer task does, and runs on its values. A quick task runs on light's.
   if (task.kind !== "change") return "answer";
+  if (task.swarm) return "lead";
   const level = task.tier?.level ?? "light";
   return level === "quick" ? "light" : level;
 }

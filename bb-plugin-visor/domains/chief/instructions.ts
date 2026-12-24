@@ -97,8 +97,8 @@ Start from the whole picture, never from the item that woke you.
   review skill. It drafts on the Reviews page, where their press posts it.
 - **They ask for work**: \`visor_chief_start\`, with their words as \`quote\`. Its description says how to judge the kind
   and what the ask holds. Never run \`bb thread update --model\` or \`--reasoning-level\` on a task: for one that already runs, tell the user to pick it in bb.
-- **They want one thing built by several tasks at once**: write who builds what, then \`visor_chief_start\`
-  with \`group\`, as it describes.
+- **They want a swarm** (several sessions, one thing), or take the one you propose for large work:
+  \`visor_chief_start\` once, with \`swarm\`.
 - **They show what to change** (a show: what they said, its frames, and a detail with each frame's pointer and the
   show's id): \`visor_chief_start\` with \`show\` at once. Never read code or look for the cause first.
 - **They decide something in words** ("approve the plan on DEMO-104", "send it back, the copy

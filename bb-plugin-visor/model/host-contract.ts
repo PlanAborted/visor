@@ -49,7 +49,7 @@ const checkJobSchema = z.object({
 
 /** The env name a crunch project's own scripts (its commit gate, its land command) read to skip their heavy checks. */
 export const CRUNCH_ENV = "BB_CRUNCH";
-/** The branch a group's part counts its change from, given to its check: a check with none counts from main. */
+/** The branch a swarm's part counts its change from, given to its check: a check with none counts from main. */
 export const CHECK_BASE_ENV = "BB_CHECK_BASE";
 
 /** One repo of a task's landing: its worktree, its main checkout, and how it lands. */
@@ -63,7 +63,7 @@ const landRepoSchema = z.object({
   checked: z.string().nullable(),
   /** The branch it lands on, for a linked repo; null for the thread's own, which lands on its remote's default. */
   base: z.string().min(1).nullable(),
-  /** True for a part of a group: its base is the group's branch, which no checkout holds, so the landing moves the branch alone. */
+  /** True for a part of a swarm: its base is the swarm's branch, which no checkout holds, so the landing moves the branch alone. */
   part: z.boolean().default(false),
   /** The project's own land command, run in the worktree instead of the rebase, check and fast-forward; null for the plugin's. */
   land: z.string().min(1).nullable(),
@@ -370,7 +370,7 @@ export const hostContract = defineRpcContract({
     output: z.object({ base: z.string(), ahead: z.number().int().min(0) }),
   },
   /**
-   * Cut a new group's branch from the checkout's own default branch. One of that name is taken only when the default
+   * Cut a new swarm's branch from the checkout's own default branch. One of that name is taken only when the default
    * branch holds all of it, as one a failed start cut; the default branch itself is refused.
    */
   groupBranch: {

@@ -120,8 +120,6 @@ export interface ChiefDeps {
   crunchFolders: Settings["crunchFolders"];
   /** How many commits origin's default branch holds that a folder's own lacks, after a fetch; a failed fetch throws. */
   originAhead(source: { hostId: string; path: string }): Promise<{ base: string; ahead: number }>;
-  /** Cut a group's branch from a folder's own default branch when it has none of that name (the host's groupBranch). */
-  groupBranch(at: { hostId: string; path: string; branch: string }): Promise<unknown>;
   /** Whether a project's folder holds the setup itself: the visor folder, where the visor plugin lives. */
   holdsSetup(source: { hostId: string; path: string }): Promise<boolean>;
   /** A show sent in a thread, read again from its folder; refused when it was not sent (the show domain). */

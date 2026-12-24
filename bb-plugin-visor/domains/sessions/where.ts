@@ -58,7 +58,7 @@ function plainRefusal(project: Project, folder: Folder, projects: readonly Proje
 /** A fresh worktree of the repo on this host, cut from origin's default branch. */
 export const freshWorktree = (hostId: string): SpawnEnvironment => ({ type: "host", hostId, workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
 
-/** A worktree of the repo on this host, cut from one branch of it: a group's, which only the laptop holds. */
+/** A worktree of the repo on this host, cut from one branch of it: a swarm's, which only the laptop holds. */
 export const worktreeFrom = (hostId: string, branch: string): SpawnEnvironment => ({ type: "host", hostId, workspace: { type: "managed-worktree", baseBranch: { kind: "named", name: branch } } });
 
 /** A project to start a task in, every bb project, and the task's kind. */

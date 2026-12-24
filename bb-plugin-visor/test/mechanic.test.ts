@@ -166,10 +166,10 @@ test("a task stored under the kind's older name, quick, reads back as mechanic",
 });
 
 test("a mechanic task runs on the answer task's session values: it changes no repo, and has no tier", () => {
-  assert.equal(sessionKindOf({ kind: "mechanic", tier: null }), "answer");
-  assert.equal(sessionKindOf({ kind: "change", tier: null }), "light");
+  assert.equal(sessionKindOf({ kind: "mechanic", tier: null, swarm: null }), "answer");
+  assert.equal(sessionKindOf({ kind: "change", tier: null, swarm: null }), "light");
   // A quick change has no session values of its own: it runs on light's.
-  assert.equal(sessionKindOf({ kind: "change", tier: { level: "quick", why: "named" } }), "light");
+  assert.equal(sessionKindOf({ kind: "change", tier: { level: "quick", why: "named" }, swarm: null }), "light");
 });
 
 // A close that never comes fails at the time limit, not by hanging the run.

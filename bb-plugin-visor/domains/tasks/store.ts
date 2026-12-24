@@ -133,7 +133,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   async function putTask(threadId: string, given: Task): Promise<Task> {
     // A step back to an earlier phase withdraws the later asks before the phase is read: they no longer wait on the user.
     const phased = withLandTrail(withPhase(withdrawLater(given), Date.now()), Date.now());
-    const before = await bb.storage.kv.get<Pick<Task, "kind" | "tier">>(taskKey(threadId));
+    const before = await bb.storage.kv.get<Pick<Task, "kind" | "tier" | "swarm">>(taskKey(threadId));
     const factsBefore = before ? storedTaskSchema.safeParse(before) : null;
     // A question that stops waiting, however it was answered, holds what was handed over before it until the session rests.
     const task = factsBefore?.success ? { ...phased, settling: settlingOf({ ...factsBefore.data, landing: null, work: null }, phased, Date.now()) } : phased;

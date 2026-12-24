@@ -12,11 +12,12 @@
 // - A new task starts under the chief, running /run-task with its ask (startTask).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Group, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
 import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
 import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { readSetting } from "../../read/setting.js";
+import { swarmBranch } from "../../read/split.js";
 import { sessionKindOf } from "../../read/tier.js";
 import { createBackgroundWatch } from "./background.js";
 export { BACKGROUND_WAIT_MS } from "./background.js";
@@ -43,8 +44,10 @@ export interface TaskStart {
   ask: string;
   /** What the chief started it on, kept on the task for the user to read; absent for a task the plugin starts. */
   asked?: Asked;
-  /** The part of a group the task builds; absent for a task of no group. */
-  group?: Group | null;
+  /** Whether its session leads a swarm. */
+  lead?: boolean;
+  /** The part of a swarm the task builds; absent for any other task. */
+  part?: Part | null;
   named?: SessionRun;
 }
 
@@ -53,7 +56,7 @@ const runSchema = z.object({ model: z.string().min(1).optional(), reasoningLevel
 export type SessionRun = z.infer<typeof runSchema>;
 
 export const sessionsSchema = z
-  .object({ chief: runSchema, light: runSchema, medium: runSchema, heavy: runSchema, answer: runSchema })
+  .object({ chief: runSchema, lead: runSchema, light: runSchema, medium: runSchema, heavy: runSchema, answer: runSchema })
   .partial()
   .strict();
 export type Sessions = z.infer<typeof sessionsSchema>;
@@ -107,9 +110,9 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
 /** Start a task under the chief, on its kind's model and effort, and answer its thread. */
-export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, group, named }: TaskStart): Promise<string> {
+export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, lead = false, part = null, named }: TaskStart): Promise<string> {
   const prompt = `${TASK_COMMAND} ${ask}`;
-  const run = (await deps.sessions())[sessionKindOf({ kind, tier })];
+  const run = (await deps.sessions())[sessionKindOf({ kind, tier, swarm: lead })];
   // A spawn's values set the first turn only, and later turns take the last turn's: the user's next pick in bb carries on.
   const child = await bb.sdk.threads.spawn({
     ...run,
@@ -127,9 +130,9 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   // The run comes first: a write of the task puts its thread on its tier's values, unless the run says the user named others.
   if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);
   else await recordRun(bb, child.id, run);
-  // The kind, the tier and the group are the task's from its first moment, so they come next: a part with no
-  // group would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, group: group ?? null }));
+  // The kind, the tier, the swarm and the part are the task's from its first moment, so they come next: a part that
+  // names no lead would land on main. The session's visor_begin keeps them.
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {} } : null, part }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;

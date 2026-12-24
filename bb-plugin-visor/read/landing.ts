@@ -48,7 +48,7 @@ export function stoppedLine(task: Landing): MoveLine {
 /** The stages the plugin's own landing plans before its host's job answered: every stage of a repo it lands itself. */
 const PLANNED = [LandStage.turn, LandStage.rebase, LandStage.check, LandStage.fastForward];
 
-type Landing = Pick<Task, "group" | "built" | "landing" | "land" | "reopened" | "opened" | "landTrail">;
+type Landing = Pick<Task, "part" | "built" | "landing" | "land" | "reopened" | "opened" | "landTrail">;
 
 /** The entries of the task's current landing: from its last wait for the session to rest on. */
 function tryOf(task: Landing): LandEntry[] {
