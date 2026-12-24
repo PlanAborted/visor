@@ -164,6 +164,8 @@ export const fillInk = { ground: "stroke-background" } as const;
 /** The grounds and edges of the redesigned screens: the sheet, raised off the page, a row under the pointer, the row chosen. */
 export const frame = {
   sheet: "bg-[oklch(from_var(--background)_0.962_0.006_h)] dark:bg-background md:dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:bg-background",
+  /** The ground of a menu over a phone's page: raised off it, and opaque. */
+  menu: "border-t border-border bg-background bg-[linear-gradient(var(--surface-raised),var(--surface-raised))]",
   /** The sheet's ground on a phone, for what stands around it there. */
   phone: "max-md:bg-background",
   /**

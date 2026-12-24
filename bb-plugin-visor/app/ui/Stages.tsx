@@ -1,12 +1,12 @@
 // What stands around a task's sheet, from the mockup the user approved: its facts, its stages, the small presses under
 // them, and the box that tells Claude something. A stage is one mark, its name and one short line; the stage on the
 // sheet is on the chosen ground. The small rows under the stage in hand have the same mark, a size smaller.
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { useAct } from "./Button";
 import { Mark } from "./Mark";
-import { control, corner, fill, frame, sheetInk, sheetType, tone } from "./tokens";
+import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from "./tokens";
 import type { Part, PartRow } from "../../read/parts";
 
 /** A quiet word that is a press or a link: underlined, and as tall as a finger on a phone. */
@@ -46,17 +46,48 @@ export function PartLine({ children }: { children: ReactNode }) {
   return <p className={cn("mt-5 flex flex-wrap items-center gap-x-1.5", sheetType.small, "max-md:text-[15px] max-md:leading-[21px]", sheetInk[2])}>{children}</p>;
 }
 
-/** A short list of presses that opens under a press of the column, under one quiet line. */
-export function PartMenu({ label, children }: { label: string; children: ReactNode }) {
+/** The quiet press of three dots that opens a menu. */
+export function MenuPress({ label, open, ...props }: ComponentProps<"button"> & { label: string; open: boolean }) {
   return (
-    <div role="group" aria-label={label} className={cn("mt-4 grid border p-1.5", corner.press, frame.edge)}>
+    <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} className={cn("-my-1.5 ml-auto grid size-7 shrink-0 cursor-pointer place-items-center rounded-md max-md:my-0 max-md:size-11", frame.hover, control.focus, sheetInk[2])} {...props}>
+      <Icon name="MoreHorizontal" aria-hidden="true" className="size-4 max-md:size-5" />
+    </button>
+  );
+}
+
+/** A short list of presses that a press opens, under one quiet line: the arrows walk it, and Escape shuts it. */
+export function PartMenu({ label, shut, children }: { label: string; shut: () => void; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  // The menu took the place of the press under the finger or the pointer: the keyboard goes on from its first row.
+  useEffect(() => list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true }), []);
+  const walk = (event: KeyboardEvent) => {
+    if (event.key === "Escape") return shut();
+    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    rows.at((rows.indexOf(document.activeElement as HTMLElement) + by) % rows.length)?.focus();
+  };
+  return (
+    <div ref={list} role="menu" aria-label={label} onKeyDown={walk} className={cn("mb-5 grid border p-1.5 max-md:mb-0 max-md:border-0 max-md:p-0", corner.press, frame.edge)}>
       <p className={cn("px-2 py-1.5", sheetType.small, sheetInk[2])}>{label}</p>
       {children}
     </div>
   );
 }
 export function PartMenuPress({ className, ...props }: ComponentProps<"button">) {
-  return <button type="button" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-11", frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
+  return <button type="button" role="menuitem" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-12", frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
+}
+
+/** A menu at the foot of a phone's screen, over the dimmed page: a press outside it shuts it. */
+export function MenuSheet({ shut, children }: { shut: () => void; children: ReactNode }) {
+  return (
+    <div className={cn("fixed inset-0 z-50 flex items-end", surface.scrim, frame.letters)} onPointerDown={shut}>
+      <div className={cn("w-full rounded-t-2xl px-2.5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[180ms] motion-reduce:transition-none starting:translate-y-6 starting:opacity-0", frame.menu)} onPointerDown={(event) => event.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 const ROW = cn("-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 text-left max-md:grid-cols-[18px_minmax(0,1fr)] max-md:gap-x-2", corner.row, control.focus);
@@ -168,7 +199,7 @@ export function TellBox({ placeholder, send, children }: {
 }) {
   const tell = useTell(send);
   return (
-    <div className={cn("mx-2 mt-2 flex shrink-0 flex-col gap-3.5 border bg-background pt-2.5 pr-2 pb-2 pl-3 max-md:gap-0.5 max-md:pt-0 focus-within:border-current max-md:mx-4 max-md:mb-[max(30px,env(safe-area-inset-bottom))]", "rounded-[10px]", frame.edge, sheetInk[2])}>
+    <div className={cn("mx-2 mt-2 flex shrink-0 flex-col gap-3.5 border bg-background pt-2.5 pr-2 pb-2 pl-3 max-md:gap-0.5 max-md:pt-0 focus-within:border-current max-md:mx-4 max-md:mb-[max(12px,env(safe-area-inset-bottom))]", "rounded-[10px]", frame.edge, sheetInk[2])}>
       <TellText tell={tell} placeholder={placeholder} className="max-md:py-[11px]" />
       {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
       <div className="flex items-center justify-between">
