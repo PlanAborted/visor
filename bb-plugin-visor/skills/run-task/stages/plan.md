@@ -17,23 +17,22 @@
   contract, moves a layer boundary or sets a pattern carries a real choice: put it in the plan's
   decisions, or ask it with `visor_ask` first. A fork with no named options yet is grilled
   (`stages/intent.md`). Never leave a shape for the build to invent.
-- **Outline the code it changes.** When the work adds, removes or rewires a piece of code (a
-  service, a controller, a hook, a screen, a job, a tool), give `outline`: each unit by its name in
-  the code, its kind, its domain, and the members the work touches with their signatures; who
-  calls whom; the events one unit emits and the units that handle them. It works the same for a
-  backend, a mobile app, a web app or a plugin. Never put an outline in `flow` or in the chat.
+- **Outline the code it changes.** When the work adds, removes or rewires a piece of code (a service, a hook, a
+  screen, a job), give `outline`: each unit by its name in the code, its kind, its domain, and the members the
+  work touches with their signatures; who calls whom; the events one unit emits and the units that handle them.
+  It works the same for any app or plugin. Never put an outline in `flow` or in the chat.
 - **Drawings, each named by its question.** Rules (`rules`, when cases end differently), Where it
   changes (`structure`, C4), Code it changes (`outline`), Data it changes (`er`, with
   `changesData`), States (`states`, for a changed field of a closed set) and How it flows (`flow`):
   the panes draw them in that order, on Plan as planned and on Built as built. Write the words
   first. `flow` orders messages between C4 elements and outline units, by id: each changed C4 link, and each changed
   call between two domains, is one. A light plan draws its C4 view, a medium or heavy one every view its report will.
-- **Heavy adds two gates.** First, ask each fork of the whole approach as its own `visor_ask`, one
-  at a time, recommended option first, answered from the code where the code can. Then spawn one
-  `doubt-pass` agent with the approach lines and recommended options as claims, the repo paths
-  and its records line (`docs/adr/`, when visor_begin listed records), and nothing of your reasoning. Put each claim it returns in `doubts`. A doubtful claim
-  becomes a decision in the plan; a guard it found no evidence for becomes a question, not a step.
-  The plan tool refuses a heavy plan without doubts.
+- **Heavy adds two gates.** First, ask each fork of the whole approach as its own `visor_ask`, one at a time,
+  recommended option first, answered from the code where the code can. Then spawn one `doubt-pass` agent with
+  the approach lines and recommended options as claims, the repo paths and its records line (`docs/adr/`, when
+  visor_begin listed records), and nothing of your reasoning. Put each claim it returns in `doubts`. A doubtful
+  claim becomes a decision in the plan; a guard it found no evidence for becomes a question, not a step. The
+  plan tool refuses a heavy plan without doubts.
 - The agreed intent stands for the plan's approval: a plan proceeds at once and shows in the Plan
   pane. Only a heavy plan, a decision of the user's, or a change to a settings profile or the policy waits for them.
 - **The plan and your notes are the build's only memory.** Once a change task's plan is in force,
