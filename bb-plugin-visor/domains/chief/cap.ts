@@ -1,6 +1,7 @@
 // The session cap: under Automatic, at most the cap of the chief's tasks and their swarms' parts work at once, in the order of open tasks
 // (priority, then nearness to done, then age). A working child past the cap pauses at a safe point, last in the order first, through the chief's own hold; when a place frees,
 // the highest-ranked child the cap paused resumes. Holds the chief or the user took for another reason stay as they are.
+import type { Hold } from "../../model/index.js";
 import { isWorking } from "../../read/move.js";
 import { countsUnderCap } from "../../read/supervisor.js";
 import type { ChiefDeps } from "./index.js";
@@ -8,6 +9,8 @@ import { automaticOf, type ChiefStore } from "./state.js";
 
 /** Why the cap paused a task: the mark the cap reads to know which holds are its own to resume. */
 export const CAP_WHY = "the session cap: higher-ranked tasks work first, and it resumes when a place frees.";
+/** Whether the session cap placed a hold: it frees a place, and says nothing of the task. */
+export const isCapHold = (hold: Hold): boolean => hold.by === "chief" && hold.why === CAP_WHY;
 /** Who resumes a task the cap paused, as its session is told. */
 const CAP_RESUMES = "The chief resumes you when a place frees under the session cap.";
 
@@ -30,7 +33,7 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
       const each = await store.standingOrGone(id);
       if (!each || !countsUnderCap(each.task, each.thread, chiefId) || each.thread.archivedAt) continue;
       const hold = each.task?.hold ?? null;
-      if (hold?.by === "chief" && hold.why === CAP_WHY) capped.push(id);
+      if (hold && isCapHold(hold)) capped.push(id);
       // A session holds its place while it works, and while its next move is the plugin's send-on or the chief's
       // decision: a short rest between turns frees nothing. A held session winding down holds none.
       else if (!hold && (isWorking(each.thread) || each.may === "press" || each.may === "decide")) placed.push(id);

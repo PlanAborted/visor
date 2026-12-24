@@ -16,7 +16,7 @@ const faultsKey = (leadId: string) => `swarm-faults:${leadId}`;
 /** Told once more after a turn that left it, then the chief hears: no third notice goes to the lead. */
 const Told = { never: 0, once: 1, again: 2, chief: 3 } as const;
 /** How a lead goes on from a notice about its parts. */
-const LEAD_NEXT = `Read each in full with ${code("visor_swarm_parts")}. Decide it with ${code("visor_swarm_decide")}, or steer the part with ${code("visor_swarm_tell")}. What a revert does not undo, or what changes the intent, you ask the user once with ${code("visor_ask")}.`;
+const LEAD_NEXT = `Read each in full with ${code("visor_swarm_parts")}. Decide it with ${code("visor_swarm_decide")}, or steer the part with ${code("visor_swarm_tell")}. One that stays stuck after a steer you restart with ${code("visor_swarm_part")}. What a revert does not undo, or what changes the intent, you ask the user once with ${code("visor_ask")}.`;
 
 /** A fault the plugin found on a part, kept until its lead hears it. */
 export interface PartFault {

@@ -27,7 +27,7 @@ import { createReviews, REVIEW_TOOLS } from "./domains/reviews/index.js";
 import { createNow, createSessions, folderGitOf, whereTaskRuns, type WhereTaskRuns } from "./domains/sessions/index.js";
 import { createSwarm } from "./domains/swarm/index.js";
 import { createShow } from "./domains/show/index.js";
-import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
+import { createChief, isCapHold, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
 import { createSeen } from "./domains/seen/index.js";
 import { createVisit } from "./domains/visit/index.js";
@@ -258,6 +258,11 @@ export default async function plugin(bb: BbPluginApi) {
     startTask: sessions.startTask,
     notice,
     changedSince: async ({ hostId, worktree, branch }) => (await host.call("changedSince", { worktree, branch }, { hostId })).files,
+    isCapHold,
+    stopLanding: (threadId) => landing.stopForHold(threadId),
+    landRested: (threadId) => landing.landRested(threadId),
+    forgetSent: sessions.forgetSent,
+    closeTask: tasks.closeTask,
     asLead: (reason, work) => said.run({ standIn: { by: "lead", reason } }, work),
     handlers: { ...decisions.handlers, ...plan.handlers, ...build.handlers, ...landing.handlers },
     waitsOnBackground: sessions.waitsOnBackground,

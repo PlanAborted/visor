@@ -45,6 +45,9 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
 
   /** Whether a thread is set aside now. A deferral its task outgrew ends here, as its caller looks at the thread anyway. */
   async function isDeferred(threadId: string): Promise<boolean> {
+    // A swarm's part is set aside with its lead.
+    const lead = (await deps.readTask(threadId))?.part?.lead;
+    if (lead && (await isDeferred(lead))) return true;
     const deferral = await read(threadId);
     if (!deferral || deferral.until <= Date.now()) return false;
     if (!deferralOutgrown(deferral, await deps.readTask(threadId))) return true;

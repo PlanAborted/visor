@@ -1,5 +1,5 @@
 // The rules of a swarm's split (model/split.ts): why one cannot start as written, and what its lead and each part are told.
-import { count, type SplitPart, type Swarm, type Task } from "../model/index.js";
+import { count, type Part, type SplitPart, type Swarm, type Task } from "../model/index.js";
 
 /** Whether two owned paths are the same, or one is a folder over the other. */
 const meets = (one: string, other: string) => one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
@@ -42,9 +42,20 @@ export function splitProblem(parts: readonly SplitPart[]): string | null {
   return faults.length > 0 ? faults.join(" ") : null;
 }
 
+/** Why a split drops or moves what already started, or null: a started part keeps its name and its repo until its lead drops it. */
+function startedProblem(swarm: Swarm, split: readonly SplitPart[]): string | null {
+  const faults = Object.keys(swarm.threads).flatMap((name) => {
+    const kept = split.find((part) => part.name === name);
+    if (!kept) return [swarm.landed.includes(name) ? `${name} is in the swarm's branch: keep it in the split.` : `${name} has started: keep it in the split, or drop it first with visor_swarm_part.`];
+    const was = swarm.split.find((part) => part.name === name);
+    return was && was.repo !== kept.repo ? [`${name} has started in ${was.repo ?? "the task's own repo"}: it cannot move to another.`] : [];
+  });
+  return faults.length > 0 ? faults.join(" ") : null;
+}
+
 /** Why a plan's split is refused, or null: a lead's plan gives one that holds, and no other plan gives any. */
 export function splitRefusal(swarm: Swarm | null, split: readonly SplitPart[]): string | null {
-  if (swarm) return splitProblem(split);
+  if (swarm) return [splitProblem(split), startedProblem(swarm, split)].filter(Boolean).join(" ") || null;
   return split.length > 0 ? "This task leads no swarm, so one session builds it: leave split out." : null;
 }
 
@@ -89,6 +100,28 @@ export function outsideRefusal(swarm: Swarm | null | undefined, name: string, ch
 }
 
 const quoted = (paths: readonly string[]) => paths.map((path) => `\`${path}\``).join(", ");
+
+/** What the split in force gives a started part, as its own record holds it: a need whose part has not started yet names no thread, so it waits. */
+export function partOf({ branch, split, threads }: Swarm, lead: string, name: string): Part | null {
+  const own = split.find((part) => part.name === name);
+  if (!own) return null;
+  const needs = [...new Set(own.needs.map((need) => need.part))].flatMap((part) => (threads[part] ? [{ part, thread: threads[part] }] : []));
+  return { lead, branch, name, builds: own.builds, repo: own.repo, owns: own.owns, gives: givesOf(split, name), needs };
+}
+
+/** What a changed split changes for a part, a line each; none when only a thread it needs is another. */
+export function partChanges(was: Part, now: Part): string[] {
+  const lines: string[] = [];
+  const names = (part: Part) => part.needs.map((need) => need.part);
+  const added = <T,>(before: readonly T[], after: readonly T[]) => after.filter((each) => !before.includes(each));
+  if (was.builds !== null && was.builds !== now.builds) lines.push(`You now build: ${now.builds}`);
+  if (added(was.owns, now.owns).length + added(now.owns, was.owns).length > 0) lines.push(`You now change only ${quoted(now.owns)}.`);
+  for (const step of added(was.gives, now.gives)) lines.push(`Another part now waits on your step "${step}": give your plan a step with exactly that title, by a revision if your plan is in force.`);
+  for (const step of added(now.gives, was.gives)) lines.push(`No part waits on your step "${step}" any more.`);
+  for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${now.needs.find((need) => need.part === part)!.thread}): report once it landed on \`${now.branch}\`, rebased on it.`);
+  for (const part of added(names(now), names(was))) lines.push(`You no longer need ${part}.`);
+  return lines;
+}
 
 /** Where the step a part needs stands: still to come, done but its part not on the swarm's branch, or on it. */
 export const NeedState = { open: "open", done: "done", landed: "landed" } as const;

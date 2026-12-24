@@ -56,6 +56,7 @@ import { claimsIn, type NamedTask } from "../../read/claims.js";
 export const CLAIMS = "claims";
 
 export { CHIEF_INSTRUCTIONS, CHIEF_TOOLS } from "./instructions.js";
+export { isCapHold } from "./cap.js";
 export { automaticOf } from "./state.js";
 export { FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF } from "./wake.js";
 

@@ -85,10 +85,12 @@ export const holdSchema = z.object({
   /** Why, in one line: the chief's reason, or the user's stop. */
   why: z.string(),
   at: z.number(),
-  /** Whose word resumes it: the user's, or the chief's own for a hold it took under Automatic. */
+  /** Whose word resumes it: the user's, the chief's own for a hold it took under Automatic, or the lead's for one it placed on a part. The user's always does. */
   resumes: actorSchema.default("user"),
   /** A deferral's words: the user's own, as they told the chief; null for their press. */
   quote: z.string().nullable().default(null),
+  /** On a swarm's part: the hold of its lead reached it, and ends with that one. */
+  whole: z.boolean().optional(),
 });
 export type Hold = z.infer<typeof holdSchema>;
 

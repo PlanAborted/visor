@@ -217,6 +217,11 @@ export async function typedSince(bb: BbPluginApi, threadId: string, since: numbe
   return textsOf(typedIn(pages.flat(), since, kept));
 }
 
+/** What the user typed in one thread after a moment, each message with its time. */
+export async function typedWords(bb: BbPluginApi, threadId: string, since: number): Promise<TypedWords[]> {
+  return typed(bb, threadId, await rowsOf(bb, threadId), since);
+}
+
 /** bb lists threads this many at a time. */
 const LIST_PAGE = 200;
 
@@ -301,10 +306,10 @@ export async function stoppedLast(bb: BbPluginApi, threadId: string): Promise<bo
   return stop >= 0 && stop > last(fromUser);
 }
 
-/** Whether a message reached the thread after a moment from anyone but the given sender: the user typed it, or the plugin sent it on their press. */
-export async function reachedSince(bb: BbPluginApi, threadId: string, since: number, except: string | null): Promise<boolean> {
+/** Whether a message reached the thread after a moment from anyone but the given senders: the user typed it, or the plugin sent it on their press. */
+export async function reachedSince(bb: BbPluginApi, threadId: string, since: number, except: readonly (string | null)[]): Promise<boolean> {
   return (await rowsOf(bb, threadId)).some(
-    (row) => fromUser(row) && (row.createdAt ?? 0) > since && (except === null || row.senderThreadId !== except),
+    (row) => fromUser(row) && (row.createdAt ?? 0) > since && (!row.senderThreadId || !except.includes(row.senderThreadId)),
   );
 }
 

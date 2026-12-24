@@ -558,8 +558,9 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
    * is in a turn moves under the chief first (a top thread with no chief), with its own children; the walk goes down
    * through every other child, which closes with the parent. Hidden threads (a session's forks) close with it.
    */
-  async function releaseLiveChildren(parentThreadId: string, open: Set<string>): Promise<void> {
+  async function releaseLiveChildren(parentThreadId: string, open: Set<string>, parts: ReadonlySet<string> = new Set()): Promise<void> {
     for (const child of await childrenOf(parentThreadId)) {
+      if (parts.has(child.id)) continue;
       if (!open.has(child.id) && !inATurn(child)) await releaseLiveChildren(child.id, open);
       else await moveUnderChief(child.id);
     }
@@ -581,20 +582,25 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   /** Close a task, as the user's Close press does: refused while a worktree still holds work, unless anyway. */
   async function closeTask(threadId: string, anyway: boolean): Promise<{ closed: boolean; left: Left[] }> {
     const task = await readTask(threadId);
-    const end = () => (task ? updateTask(threadId, (latest) => ({ ...latest, ended: Date.now() })) : null);
+    const end = (id: string) => updateTask(id, (latest) => ({ ...latest, ended: Date.now() }));
     // A thread closed in bb already: the press only says that the work it left is ended too.
     if ((await bb.sdk.threads.get({ threadId })).archivedAt) {
-      await end();
+      if (task) await end(threadId);
       return { closed: true, left: [] };
     }
+    const open = new Set(await store.openThreads());
+    // The end of a swarm closes its parts: what their worktrees hold counts as the lead's own.
+    const parts = Object.values(task?.swarm?.threads ?? {}).filter((id) => open.has(id));
     const left = await deps.workLeft(threadId, task);
+    for (const part of parts) left.push(...(await deps.workLeft(part, await readTask(part))));
     if (left.length > 0 && !anyway) return { closed: false, left };
-    await releaseLiveChildren(threadId, new Set(await store.openThreads()));
+    await releaseLiveChildren(threadId, open, new Set(parts));
     // Archived first: bb then refuses every message to the thread. Stopped
     // second, so a session that works ends now and not 30 seconds later.
     await bb.sdk.threads.archive({ threadId });
     // A write that fails still leaves no archived session at work.
-    await Promise.resolve(end()).finally(() => bb.sdk.threads.stop({ threadId }));
+    await Promise.resolve(task ? end(threadId) : null).finally(() => bb.sdk.threads.stop({ threadId }));
+    for (const part of parts) await end(part).finally(() => bb.sdk.threads.stop({ threadId: part }));
     return { closed: true, left };
   }
   // A task opened again in bb is no longer ended, so work closed there before it lands asks the user once more.
