@@ -54,7 +54,8 @@
 # the user presses it on: it fails when a control is moved, renamed or hidden, or moves what is under the finger.
 # bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 25 at load 3, build
 # included, on 2026-12-23. It draws one page at a time and takes no slot, so it never waits for another draw.
-# Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5.
+# Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5, and one that
+# passes deletes it.
 #
 # --keep leaves the run's bb up, seeded, for --reuse, which skips the claim, the copy and the start. A kept bb
 # keeps the layout the last run's presses left and its seeded times age, so a --reuse run writes no stamp: the
@@ -295,6 +296,7 @@ else
             if [ "$mode" = presses ]; then
                 "${page[@]}" --presses
                 status=$?
+                [ "$status" = 0 ] && { rm -rf "$out"; exit 0; }
             else
                 rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
                 # The fast draw takes the gallery slot: it waits for another fast draw, never for a full one or a suite.
