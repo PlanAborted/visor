@@ -645,7 +645,7 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.swarm && !thread.working && next.group === "needs-you" && next.action) {
     const left = partsLeft(task).length;
     if (left > 0) return move("waiting", partsWait(left));
-    if (task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm.branch)} ${next.action.message}` } };
+    if (task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm, task.repos)} ${next.action.message}` } };
   }
   if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {
     const stopped = onceSent(thread.sent, next);

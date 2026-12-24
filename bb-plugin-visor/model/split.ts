@@ -15,7 +15,7 @@ export const splitPartSchema = z
   .object({
     name: line.describe("The part's name in a few words, by which part and needs name it."),
     builds: line.describe("What the part builds, in one sentence."),
-    repo: repoName.nullable().default(null).describe("The repo the part changes; null for the task's own."),
+    repo: repoName.nullable().default(null).describe("The repo the part changes, by its bb project's name or its folder's; null for the task's own. The plugin links another repo to the task by itself."),
     owns: z.array(ownedPath).min(1).describe("The files and folders the part changes, from that repo's root."),
     needs: z
       .array(z.object({ part: line, step: line.describe("The title of the other part's step whose commits this part needs, word for word as that part's plan must name it.") }).strict())

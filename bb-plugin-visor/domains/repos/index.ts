@@ -5,7 +5,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { basename } from "node:path";
-import { repoSchema, rpcContract, type DiffRepo, type HostClient, type Left, type Task } from "../../model/index.js";
+import { repoSchema, rpcContract, type DiffRepo, type HostClient, type Left, type SplitPart, type Task } from "../../model/index.js";
 import { messageOf, refuse, short, type Command } from "../../kernel/index.js";
 import type { Hits } from "../../read/plan.js";
 import { raised } from "../../read/tier.js";
@@ -255,6 +255,49 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     }`;
   }
 
+  /** The main checkout of a repo on a machine and its bb project, by the project's name or the folder's; or why there is none. */
+  async function sourceOf(hostId: string, name: string): Promise<{ projectId: string; path: string } | string> {
+    const projects = await bb.sdk.projects.list();
+    const sources = projects.flatMap((project) =>
+      project.sources.flatMap((each) => (each.type === "local_path" && each.hostId === hostId && "path" in each ? [{ projectId: project.id, project: project.name, path: each.path }] : [])),
+    );
+    const same = (one: string) => one.toLowerCase() === name.toLowerCase();
+    const found = sources.find((each) => same(each.project)) ?? sources.find((each) => same(basename(each.path)));
+    return found ?? `No bb project named ${name} on this machine. The projects are: ${projects.map((each) => each.name).join(", ")}.`;
+  }
+
+  /** A split with each repo by its folder's name, and none for the lead's own, so one repo has one name; or why a repo is none. */
+  async function splitRepos(threadId: string, split: readonly SplitPart[]): Promise<SplitPart[] | string> {
+    if (!split.some((part) => part.repo)) return [...split];
+    const place = await placeOf(threadId);
+    const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
+    const named: SplitPart[] = [];
+    for (const part of split) {
+      if (!part.repo || part.repo.toLowerCase() === own.name.toLowerCase()) {
+        named.push({ ...part, repo: null });
+        continue;
+      }
+      const source = await sourceOf(place.hostId, part.repo);
+      if (typeof source === "string") return `${part.name}: ${source}`;
+      const name = basename(source.path);
+      named.push({ ...part, repo: name === own.name ? null : name });
+    }
+    return named;
+  }
+
+  /** Where a part of a swarm starts from: its lead's own worktree of the part's repo, linked to the lead first when it is another one. */
+  async function leadPlace(leadId: string, repo: string | null): Promise<{ projectId: string; hostId: string; worktree: string }> {
+    const { hostId, path } = await placeOf(leadId);
+    if (!repo) return { projectId: (await bb.sdk.threads.get({ threadId: leadId })).projectId, hostId, worktree: path };
+    const source = await sourceOf(hostId, repo);
+    if (typeof source === "string") throw new Error(source);
+    const linked = async () => (await readTask(leadId))?.repos.find((each) => each.name === repo);
+    if (!(await linked())) await linkRepo(leadId, source.path);
+    const worktree = (await linked())?.path;
+    if (!worktree) throw new Error(`${repo} is not linked to the lead's task`);
+    return { projectId: source.projectId, hostId, worktree };
+  }
+
   bb.agents.registerTool({
     name: "visor_link_repo",
     description:
@@ -266,13 +309,8 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
       if (mechanic) return refuse(mechanic);
       if ((await readTask(threadId))?.kind === "answer") return refuse("An answer task changes no repo, so it links none: read the repo by its path.");
       const { hostId } = await placeOf(threadId);
-      const projects = await bb.sdk.projects.list();
-      const names = projects.map((each) => each.name);
-      const found = projects.find((each) => each.name.toLowerCase() === project.toLowerCase());
-      const source = found?.sources.find((each) => each.type === "local_path" && each.hostId === hostId);
-      if (!found || !source || !("path" in source)) {
-        return refuse(`No bb project named ${project} on this machine. The projects are: ${names.join(", ")}.`);
-      }
+      const source = await sourceOf(hostId, project);
+      if (typeof source === "string") return refuse(source);
       try {
         return await linkRepo(threadId, source.path);
       } catch (cause) {
@@ -360,7 +398,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     },
   ];
 
-  return { placeOf, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, namesIn, handlers, commands };
+  return { placeOf, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

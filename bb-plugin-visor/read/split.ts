@@ -81,8 +81,12 @@ export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
 export const partsWait = (left: number): string => `Waits on ${count(left, "part")}`;
 
 /** What a lead does first once every part is in, whatever its next move: its worktree takes the branch whole. */
-export const takeBranch = (branch: string): string =>
-  `Every part is in, on \`${branch}\`. If your worktree does not hold that branch yet, take it first: \`git merge --ff-only ${branch}\`, then bring your branch up to date with main.`;
+export function takeBranch({ branch, split }: Pick<Swarm, "branch" | "split">, repos: Task["repos"]): string {
+  const linked = repos.filter((repo) => split.some((part) => part.repo === repo.name));
+  if (linked.length === 0) return `Every part is in, on \`${branch}\`. If your worktree does not hold that branch yet, take it first: \`git merge --ff-only ${branch}\`, then bring your branch up to date with main.`;
+  const takes = [...(split.some((part) => part.repo === null) ? [`\`git merge --ff-only ${branch}\` in your own worktree`] : []), ...linked.map((repo) => `\`git -C ${repo.path} merge --ff-only ${branch}\` for ${repo.name}`)];
+  return `Every part is in, on \`${branch}\` of each repo a part changed. Take that branch first in each worktree that does not hold it yet: ${takes.join(", ")}. Then bring each branch up to date with its repo's main.`;
+}
 
 /** What the lead of a swarm is told once its split is in force: nothing is its own to build before the parts are in. */
 export const PARTS_START = "The plugin starts the parts now, and wakes you for each question, report or part that is stuck. Start no step of yours before every part is in: end your turn.";
@@ -118,7 +122,7 @@ export function partChanges(was: Part, now: Part): string[] {
   if (added(was.owns, now.owns).length + added(now.owns, was.owns).length > 0) lines.push(`You now change only ${quoted(now.owns)}.`);
   for (const step of added(was.gives, now.gives)) lines.push(`Another part now waits on your step "${step}": give your plan a step with exactly that title, by a revision if your plan is in force.`);
   for (const step of added(now.gives, was.gives)) lines.push(`No part waits on your step "${step}" any more.`);
-  for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${now.needs.find((need) => need.part === part)!.thread}): report once it landed on \`${now.branch}\`, rebased on it.`);
+  for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${now.needs.find((need) => need.part === part)!.thread}): report once it landed on \`${now.branch}\`, rebased on that branch when it changes your repo.`);
   for (const part of added(names(now), names(was))) lines.push(`You no longer need ${part}.`);
   return lines;
 }
@@ -128,7 +132,11 @@ export const NeedState = { open: "open", done: "done", landed: "landed" } as con
 export type NeedState = (typeof NeedState)[keyof typeof NeedState];
 
 /** What a part is told of a step it needs: it starts only once that step is done. */
-function needLine(branch: string, need: SplitPart["needs"][number], thread: string, state: NeedState): string {
+function needLine(branch: string, need: SplitPart["needs"][number], thread: string, state: NeedState, elsewhere: string | null): string {
+  if (elsewhere) {
+    const where = state === NeedState.landed ? `It landed on \`${branch}\` there` : "It is done, on that part's own branch there: the plugin takes your report only once that part landed";
+    return `- You need what ${need.part}'s step "${need.step}" (${thread}) built in ${elsewhere}. ${where}. Read it in that repo: your branch cannot hold its commits.`;
+  }
   const commits = `the commits of ${need.part}'s step "${need.step}" (${thread})`;
   return state === NeedState.landed ? `- You need ${commits}. They landed on \`${branch}\`, so your branch holds them.` : `- You need ${commits}. That step is done: take them before you build.`;
 }
@@ -137,7 +145,13 @@ function needLine(branch: string, need: SplitPart["needs"][number], thread: stri
 export function partBrief({ branch, split, threads }: Swarm, name: string, intent: string | null, stateOf: (need: SplitPart["needs"][number]) => NeedState): string {
   const own = split.find((part) => part.name === name)!;
   const gives = givesOf(split, name);
-  const others = split.filter((part) => part.name !== name).map((part) => `  - ${part.name}${threads[part.name] ? ` (${threads[part.name]})` : ", not started yet"}: ${part.builds} It owns ${part.repo ? `in ${part.repo} ` : ""}${quoted(part.owns)}.`);
+  const repoOf = (repo: string | null) => repo ?? "the lead's own repo";
+  /** The repo of a part this one needs, when it is another repo: its commits never reach this part's branch. */
+  const elsewhere = (need: SplitPart["needs"][number]) => {
+    const other = split.find((part) => part.name === need.part)!;
+    return other.repo === own.repo ? null : repoOf(other.repo);
+  };
+  const others = split.filter((part) => part.name !== name).map((part) => `  - ${part.name}${threads[part.name] ? ` (${threads[part.name]})` : ", not started yet"}: ${part.builds} It owns ${part.repo === own.repo ? "" : `in ${repoOf(part.repo)} `}${quoted(part.owns)}.`);
   return [
     own.builds,
     "",
@@ -149,8 +163,8 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
     ...others,
     `- Your branch is cut from \`${branch}\`, the swarm's branch on this laptop. The plugin lands your accepted report there, never on main; the swarm's lead brings that branch to main, with the whole check.`,
     `- Count your change from the swarm's branch: \`BB_CHECK_BASE=${branch}\` before a check you run by hand, and \`git diff ${branch}...HEAD\` for a review.`,
-    ...own.needs.map((need) => needLine(branch, need, threads[need.part]!, stateOf(need))),
-    ...(own.needs.some((need) => stateOf(need) !== NeedState.landed)
+    ...own.needs.map((need) => needLine(branch, need, threads[need.part]!, stateOf(need), elsewhere(need))),
+    ...(own.needs.some((need) => !elsewhere(need) && stateOf(need) !== NeedState.landed)
       ? [`- To take a part's commits before it lands, find its worktree in \`git worktree list\` by its thread id in the folder's name, and rebase your branch on that worktree's branch. The plugin takes your report only once each part you need landed: rebase on \`${branch}\` then.`]
       : []),
     ...gives.map((step) => `- Another part starts once your step "${step}" is done: give your plan a step with exactly that title, and commit its work before you mark it done.`),
@@ -162,8 +176,8 @@ export function leadBrief(): string {
   return [
     "You lead a swarm: one task that several sessions build at once, each one part of it.",
     "- Find the intent with the user as every task does. The parts never ask for it again.",
-    "- Your plan holds the split: each part, what it builds, the files and folders it alone changes, and the steps of other parts it needs. Two parts share a file only when one needs the other.",
+    "- Your plan holds the split: each part, what it builds, the files and folders it alone changes, and the steps of other parts it needs. Two parts share a file only when one needs the other. A part can change another repo: name it, and the plugin links it to your task and starts the part there.",
     "- The first split waits for approval, and no part starts before it. Change it later with a revision: with the same intent, it applies at once.",
-    "- Commit nothing until every part is in: the parts meet on the swarm's branch, and you take that branch whole.",
+    "- Commit nothing until every part is in: the parts meet on the swarm's branch, and you take that branch whole, in each repo a part changed.",
   ].join("\n");
 }
