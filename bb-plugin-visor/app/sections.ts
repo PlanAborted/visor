@@ -122,6 +122,8 @@ const TASK_DROPPED = [
   "work",
   // Where the task's time went is the chief's measure: no pane restates it.
   "phases",
+  // The group says where a part's landing goes: the landing reads it, and no pane draws it.
+  "group",
   // Whether the chief heard that work left keeps the task open is the plugin's own record: the chief brings it to the user.
   "leftTold",
   // A wait tied with visor_wait is the chief's to see in its picture of the open waits; a step's own wait shows on its step.
