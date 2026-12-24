@@ -11,7 +11,7 @@ import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport
 import { cn } from "@/lib/utils";
 import { count, TABLE_CONDITIONS, type C4, type Change, type Er, type Flow, type Outline, type Rules, type StateMachine } from "../model";
 import { Diagram } from "./frame";
-import { change as changeInk, Disclosure, ink, line, MermaidOpener, space, Text, type } from "./ui";
+import { change as changeInk, Fold, ink, line, MermaidOpener, space, Text, type } from "./ui";
 import { c4Mermaid, COLOUR, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid, type Drawn } from "../read/mermaid";
 import { partsOf } from "../read/plan";
 
@@ -62,17 +62,17 @@ export function Folded({ label, summary, source, head, legend }: { label: string
     );
   }
   return (
-    <Disclosure
+    <Fold
       defaultOpen={open}
-      label={<span className="min-w-0 flex-1 truncate">{label}</span>}
-      trailing={<span className={cn("shrink-0", type.label, ink[2])}>{summary}</span>}
+      title={label}
+      holds={summary}
     >
       <figure className={cn("flex flex-col", space.gap[1])}>
         {head}
         <Diagram source={source} />
         {legend}
       </figure>
-    </Disclosure>
+    </Fold>
   );
 }
 
@@ -171,10 +171,10 @@ function RulesTable({ rules }: { rules: Rules }) {
   const head = cn("text-left align-bottom", type.label, ink[2], space.py[1], space.px[2]);
   const cell = cn("align-top", type.body, ink[1], space.py[1], space.px[2]);
   return (
-    <Disclosure
+    <Fold
       defaultOpen={open}
-      label={<span className="min-w-0 flex-1">Rules</span>}
-      trailing={<span className={cn("shrink-0", type.label, ink[2])}>{casesSummary(rules)}</span>}
+      title="Rules"
+      holds={casesSummary(rules)}
     >
       <figure className={cn("flex flex-col", space.gap[1])}>
         {phone ? (
@@ -225,7 +225,7 @@ function RulesTable({ rules }: { rules: Rules }) {
         )}
         {legend}
       </figure>
-    </Disclosure>
+    </Fold>
   );
 }
 
@@ -243,7 +243,7 @@ function States({ machine }: { machine: StateMachine }) {
   const inkOf = (change: Change) => (change === "untouched" ? ink[1] : changeInk[change]);
   const stateOf = (name: string) => machine.states.find((state) => state.name === name)?.change ?? "untouched";
   return (
-    <Disclosure defaultOpen={open} label={<span className="min-w-0 flex-1">{label}</span>} trailing={<span className={cn("shrink-0", type.label, ink[2])}>{summary}</span>}>
+    <Fold defaultOpen={open} title={label} holds={summary}>
       <ol className={cn("flex flex-col", space.gap[1])}>
         {machine.transitions.map((transition, index) => (
           <li key={index} className={type.body}>
@@ -262,7 +262,7 @@ function States({ machine }: { machine: StateMachine }) {
           ))}
       </ol>
       {legend}
-    </Disclosure>
+    </Fold>
   );
 }
 

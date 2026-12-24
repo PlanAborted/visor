@@ -12,7 +12,7 @@ import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
 import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, useAct } from "../ui";
-import { restsFold, Undone, useQuietLine, Warned, WordForWord } from "./parts";
+import { restsPart, Undone, useQuietLine, Warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** Whether a revert undoes the choice, as the quiet line says it; null when the choice changes no code. */
@@ -68,14 +68,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
         </div>
       }
       unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
-      folds={
-        rests.length > 0 || decision.plain ? (
-          <>
-            {restsFold(threadId, rests)}
-            {decision.plain ? <WordForWord label="The question in Claude's exact words">{decision.question}</WordForWord> : null}
-          </>
-        ) : null
-      }
+      behind={[restsPart(threadId, rests), decision.plain ? wordForWord("The question in Claude's exact words", decision.question) : null]}
       bar={
         <SheetBar
           field={writing ? <NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => {

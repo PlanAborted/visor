@@ -3,9 +3,9 @@
 // what it runs and the last line it printed. It shows only while the row is at work: a finished row's view is as it was.
 import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { TurnState, type Checking, type Now, type Running, type SaidLine as Said } from "../model";
+import { count, TurnState, type Checking, type Now, type Running, type SaidLine as Said } from "../model";
 import { agoAt, lastedFor } from "../read/time";
-import { Disclosure, ink, Line, Lines, RowMark, Section, space, type } from "./ui";
+import { Fold, ink, Line, Lines, RowMark, Section, space, type } from "./ui";
 
 /** The lines before the last one that show without a press. */
 const EARLIER_OPEN = 3;
@@ -83,9 +83,9 @@ export function ClaudeNow({ live, now }: { live: Now; now: number }) {
           <div className={cn("flex flex-col", space.gap[2])}>
             <Earlier lines={open} />
             {folded.length > 0 ? (
-              <Disclosure label={<span className={ink[2]}>{folded.length} earlier {folded.length === 1 ? "line" : "lines"}</span>}>
+              <Fold title="Earlier" holds={count(folded.length, "line")}>
                 <Earlier lines={folded} />
-              </Disclosure>
+              </Fold>
             ) : null}
           </div>
         </Section>

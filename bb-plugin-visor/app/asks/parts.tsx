@@ -10,7 +10,7 @@ import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, Mark, NoteField, SheetFold, sheetInk, space } from "../ui";
+import { ClaimRow, Claims, Mark, NoteField, sheetInk, space, type FoldPart } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -93,27 +93,25 @@ export function OwnWords({ field, value, onChange, onSend, placeholder, label, d
   );
 }
 
-/** The facts a question rests on, each beside where it was read, as a line that opens; null when it names none. */
-export function restsFold(threadId: string, rests: readonly Rest[]): ReactNode {
+/** The facts a question rests on, each beside where it was read, behind the sheet; null when it names none. */
+export function restsPart(threadId: string, rests: readonly Rest[]): FoldPart | null {
   if (rests.length === 0) return null;
-  return (
-    <SheetFold label={`What Claude read: ${count(rests.length, "fact")}`}>
+  return {
+    title: "What Claude read",
+    holds: count(rests.length, "fact"),
+    body: (
       <Claims>
         {rests.map((each) => (
           <ClaimRow key={each.id} state="known" claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
         ))}
       </Claims>
-    </SheetFold>
-  );
+    ),
+  };
 }
 
 /** A text word for word, one press away. */
-export function WordForWord({ label, children }: { label: string; children: string }) {
-  return (
-    <SheetFold label={label}>
-      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</p>
-    </SheetFold>
-  );
+export function wordForWord(title: string, text: string): FoldPart {
+  return { title, body: <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p> };
 }
 
 /** The task's title without its keys; null while bb has not given it. */
@@ -129,13 +127,8 @@ export function useWorkName(threadId: string, task: Task): string {
   return task.built?.body.names?.replace(/[.?]$/, "") ?? (title ? `“${title}”` : "this work");
 }
 
-/** A fold of the sheet, open while the task list's row selected is one it holds: it mounts again, open, under a key of its own. */
-export function RowFold({ label, holds = [], children }: { label: string; holds?: readonly string[]; children: ReactNode }) {
+/** Whether the row selected in the task's list is one of a part's own: the part then opens, so the sheet can show it. */
+export function useHoldsRow(): (keys: readonly string[]) => boolean {
   const selected = useContext(RowSelector)?.selected ?? null;
-  const open = selected !== null && holds.includes(selected);
-  return (
-    <SheetFold key={open ? "selected" : "shut"} defaultOpen={open} label={label}>
-      {children}
-    </SheetFold>
-  );
+  return (keys) => selected !== null && keys.includes(selected);
 }

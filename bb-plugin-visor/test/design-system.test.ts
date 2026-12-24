@@ -156,3 +156,10 @@ test("a 1 px side border is a side line too", () => {
 test("divide-x between two panes, and a top or bottom border, are no side line", () => {
   assert.deepEqual(lint({ "app/ui/Chat.tsx": DIVIDER }).filter((line) => line.includes("side stripe")), []);
 });
+
+test("what opens in place is the one fold: a press of another shape names the field or the menu it opens", () => {
+  const fold = `import { Press } from "./ui";\nexport const A = ({ open }: { open: boolean }) => <Press aria-expanded={open}>More</Press>;\n`;
+  const named = `import { Press } from "./ui";\nexport const A = ({ open }: { open: boolean }) => <><Press aria-expanded={open} aria-controls="field">Change</Press><Press aria-expanded={open} aria-haspopup="menu">More</Press></>;\n`;
+  assertFound(lint({ "app/TaskBar.tsx": fold }), "app/TaskBar.tsx", ["A fold of its own"]);
+  assert.deepEqual(lint({ "app/TaskBar.tsx": named, "app/ui/Fold.tsx": fold }), []);
+});

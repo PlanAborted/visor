@@ -15,8 +15,8 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, type, useAct } from "../ui";
-import { DiffFold } from "../TaskDiff";
+import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct } from "../ui";
+import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
 import { OthersSee, Undone, useQuietLine, useWorkName } from "./parts";
@@ -50,6 +50,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const words = mergeWords(task, pull, config?.mergedStatus ?? "", name);
   const remarks = remarksOf(task, pull);
   const report = task.built;
+  const diff = useDiffPart(threadId);
   const tick = useTick(words.target);
   return (
     <Sheet
@@ -74,19 +75,23 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
           </Claims>
         </SheetPart>
       }
-      folds={
-        <>
-          <DiffFold threadId={threadId} />
-          {remarks.length > 0 ? (
-            <SheetFold label={`The review: ${count(remarks.length, "remark")}`}>
+      behind={[
+        diff,
+        {
+          title: "The review",
+          holds: remarks.length > 0 ? count(remarks.length, "remark") : "No remark",
+          body: (
+            <>
               <p><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></p>
-              <Claims>
-                {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
-              </Claims>
-            </SheetFold>
-          ) : <SheetFoldLink url={pull.url}>Read {pullName(pull)} on GitHub</SheetFoldLink>}
-        </>
-      }
+              {remarks.length > 0 ? (
+                <Claims>
+                  {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
+                </Claims>
+              ) : null}
+            </>
+          ),
+        },
+      ]}
       bar={
         <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
           {words.target ? (
@@ -149,7 +154,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
                 <ClaimRow state="unmet" claim={`Not asked to review: ${missing}`} proof={differs.refused === null ? null : "Asking them failed."} />
               </Claims>
               {differs.refused === null ? null : (
-                <SheetFold label="What gh said"><p className="[overflow-wrap:anywhere]">{differs.refused}</p></SheetFold>
+                <Fold title="What gh said"><p className="[overflow-wrap:anywhere]">{differs.refused}</p></Fold>
               )}
             </SheetPart>
           ) : null}

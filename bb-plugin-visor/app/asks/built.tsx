@@ -21,9 +21,10 @@ import { ChiefLines, chiefRecordsOf } from "../ChiefLine";
 import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
 import { ShowBack } from "../ShowAction";
-import { DiffFold } from "../TaskDiff";
-import { Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { RowFold, Undone, useQuietLine, useWorkName, Warned } from "./parts";
+import { useDiffPart } from "../TaskDiff";
+import { Button, ClaimRow, Claims, Fold, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, sheetInk, sheetType, space, useAct, type FoldPart } from "../ui";
+import { upperFirst } from "../../read/move";
+import { Undone, useHoldsRow, useQuietLine, useWorkName, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const ACCEPT = "accept";
@@ -123,15 +124,15 @@ function DecidedForYou({ threadId, version }: { threadId: string; version: numbe
   return <SheetPart label="Decided for you"><ChiefLines threadId={threadId} kinds={kinds} item={item} /></SheetPart>;
 }
 
-/** What the checks fold says before it opens. */
-function checksLabel({ body, ran }: BuiltArtifact): string {
-  if (ran.length + body.checks.length === 0) return `What ${count(body.reviewedBy.length, "reviewer")} said`;
+/** The checks behind the sheet, by name and how they went. */
+function checksSaid({ body, ran }: BuiltArtifact): Pick<FoldPart, "title" | "holds"> {
+  if (ran.length + body.checks.length === 0) return { title: "What the reviewers said", holds: count(body.reviewedBy.length, "reviewer") };
   const failed = ran.filter((check) => check.exit !== 0).length + body.checks.filter((check) => !check.passed).length;
-  return `Every check that ran: ${failed > 0 ? `${failed} failed` : "all passed"}`;
+  return { title: "Every check that ran", holds: failed > 0 ? `${failed} failed` : "All passed" };
 }
 
 /** What the session ran for each requirement and what it printed, with its own long words where the row holds a plain line. */
-function Ran({ rows }: { rows: readonly ReportRow[] }) {
+function ranPart(rows: readonly ReportRow[]): FoldPart | null {
   const requirements = rows.filter((row): row is RequirementRow => row.kind === "requirement");
   const kept = requirements.flatMap((row) => {
     const raw = row.state === Standing.unmet || (row.claim.raw?.length ?? 0) <= SHORT_PROOF ? null : row.claim.raw;
@@ -139,17 +140,17 @@ function Ran({ rows }: { rows: readonly ReportRow[] }) {
     return raw || ran.length > 0 ? [{ row, raw, ran }] : [];
   });
   if (kept.length === 0) return null;
-  return (
-    <SheetFold label="What ran, and what it printed">
-      {kept.map(({ row, raw, ran }) => (
+  return {
+    title: "What ran, and what it printed",
+    holds: count(kept.length, "requirement"),
+    body: kept.map(({ row, raw, ran }) => (
         <div key={row.answer.line} className={cn("flex flex-col", space.gap[2])}>
           <p className="font-semibold">{row.text}</p>
           {raw ? <p>{raw}</p> : null}
           {ran.map((each, index) => <Printed key={index} command={each.command} output={each.output} />)}
         </div>
-      ))}
-    </SheetFold>
-  );
+      )),
+  };
 }
 
 function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task; artifact: BuiltArtifact }) {
@@ -204,6 +205,9 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const name = useWorkName(threadId, task);
   const counts = reportCounts(rows);
   const parts = body.structure.at(-1)?.elements ?? [];
+  const holdsRow = useHoldsRow();
+  const diff = useDiffPart(threadId);
+  const ran = ranPart(rows);
   const checked = artifact.ran.length > 0 || body.checks.length > 0 || body.reviewedBy.length > 0;
   return (
     <Sheet
@@ -224,26 +228,35 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           <Told label="Could come later" items={body.followUps.map((text) => ({ text }))} />
         </>
       }
-      folds={
-        <>
-            <DiffFold threadId={threadId} />
-            <RowFold label={drawsAny(body) ? `What changed, drawn: ${drawnOf(body)}` : "What changed, in full"}>
+      behind={[
+        diff,
+        body.tryIt.length > 0 ? { title: "Try it yourself", holds: `In ${count(body.tryIt.length, "step")}`, body: draw.tryIt() } : null,
+        checked
+          ? {
+              ...checksSaid(artifact),
+              open: holdsRow(builtItems(artifact).checks ?? []),
+              body: (
+                <>
+                  {draw.checks()}
+                  {ran ? <Fold title={ran.title} holds={ran.holds}>{ran.body}</Fold> : null}
+                  {body.reviewedBy.length > 0 ? draw.reviewed() : null}
+                </>
+              ),
+            }
+          : ran,
+        {
+          title: drawsAny(body) ? "What changed, drawn" : "What changed, in full",
+          holds: drawsAny(body) ? upperFirst(drawnOf(body)) : null,
+          body: (
+            <>
               <p>{body.outcome}</p>
               {body.approach.map((text, index) => <p key={index}>{text}</p>)}
               {drawsAny(body) ? draw.diagrams() : null}
-            </RowFold>
-            {checked ? null : <Ran rows={rows} />}
-            {body.tryIt.length > 0 ? <RowFold label={`Try it yourself, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</RowFold> : null}
-            {checked ? (
-              <RowFold label={checksLabel(artifact)} holds={builtItems(artifact).checks}>
-                {draw.checks()}
-                <Ran rows={rows} />
-                {body.reviewedBy.length > 0 ? draw.reviewed() : null}
-              </RowFold>
-            ) : null}
-            {body.internals.length > 0 ? <RowFold label={`${count(body.internals.length, "small choice")}, with ${body.internals.length === 1 ? "its reason" : "their reasons"}`}>{draw.internals()}</RowFold> : null}
-        </>
-      }
+            </>
+          ),
+        },
+        body.internals.length > 0 ? { title: "Small choices", holds: `${body.internals.length}, with ${body.internals.length === 1 ? "its reason" : "their reasons"}`, body: draw.internals() } : null,
+      ]}
       bar={<ReportBar key={version} threadId={threadId} task={task} artifact={artifact} />}
     />
   );
@@ -269,7 +282,7 @@ function StageRowOf({ row }: { row: StageRow }) {
       proof={
         <div className={cn("flex flex-col", space.gap[1])}>
           <p>{stageSaid(row)}{row.ms === null ? null : ` It took ${lastedFor(row.ms)}.`}</p>
-          {row.command ? <RowFold label="The command"><Printed command={row.command} output={lines.join("\n")} /></RowFold> : null}
+          {row.command ? <Fold title="The command"><Printed command={row.command} output={lines.join("\n")} /></Fold> : null}
         </div>
       }
     />

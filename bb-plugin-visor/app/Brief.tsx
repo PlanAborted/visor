@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Brief, Grounding, Task, Ticket } from "../model";
 import { briefOpensOf } from "../read/brief";
 import { ticketUrlOf } from "../read/tickets";
-import { Disclosure, ExternalLink, ink, Lines, PairTable, Section, space, Text, TicketKey, type } from "./ui";
+import { ExternalLink, Fold, ink, Lines, PairTable, Section, space, Text, TicketKey, type } from "./ui";
 
 function Where({ brief, tickets }: { brief: Brief; tickets: readonly Ticket[] }) {
   const { epic, screen, before, after } = brief.where;
@@ -87,15 +87,15 @@ export function BriefFold({ task }: { task: Pick<Task, "brief" | "grounding" | "
   const { brief } = task;
   if (!brief) return null;
   return (
-    <Disclosure
-      label={<Text role="label" ink={2}>What this task is about</Text>}
-      trailing={brief.version > 1 ? <Text role="label" ink={3}>v{brief.version}</Text> : undefined}
+    <Fold
+      title="What this task is about"
+      holds={brief.version > 1 ? `Version ${brief.version}` : null}
       // The fold mounts again when the intent settles, so it closes in a pane already open.
       key={String(briefOpensOf(task))}
       defaultOpen={briefOpensOf(task)}
     >
       <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} pad />
-    </Disclosure>
+    </Fold>
   );
 }
 

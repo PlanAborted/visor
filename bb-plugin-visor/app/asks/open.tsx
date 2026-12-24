@@ -12,8 +12,8 @@ import { draftPullKey } from "../../read/workflow";
 import { useAcceptedAt, useConfig, useMinute, usePeople } from "../data";
 import { Danger } from "../frame";
 import { DRAFT_SECTIONS, sectionsOf, type DraftSection } from "../sections";
-import { DiffFold, useDiffSize } from "../TaskDiff";
-import { Button, Letter, Letters, line, Lines, Markdown, Sheet, SheetBar, SheetFold, sheetInk, sheetType, space, QuietPress, useAct } from "../ui";
+import { useDiffPart, useDiffSize } from "../TaskDiff";
+import { Button, Fold, Letter, Letters, line, Lines, Markdown, Sheet, SheetBar, sheetInk, sheetType, space, QuietPress, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import { OthersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -58,7 +58,7 @@ function DraftText({ draft }: { draft: KeptDraft }) {
         <div key={section.id} className="min-w-0">{draw[section.id]()}</div>
       ))}
       {shown.fold.map((section) => (
-        <SheetFold key={section.id} label={section.label}>{draw[section.id]()}</SheetFold>
+        <Fold key={section.id} title={section.label}>{draw[section.id]()}</Fold>
       ))}
     </li>
   );
@@ -101,6 +101,7 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const name = useWorkName(threadId, task);
   const acceptedAt = useAcceptedAt(threadId, task);
   const size = useDiffSize(threadId);
+  const diff = useDiffPart(threadId);
   const now = useMinute();
   const press = useAct();
   // While the note is open the bar holds no Open: a note goes only to the session.
@@ -135,7 +136,7 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           ))}
         </Letters>
       }
-      folds={<DiffFold threadId={threadId} />}
+      behind={[diff]}
       bar={
         asking ? (
           <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />

@@ -12,8 +12,8 @@ import { Document, Shown } from "../AnswerParts";
 import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { OwnWords, Undone, useQuietLine, useWordsField, WordForWord } from "./parts";
+import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { OwnWords, Undone, useQuietLine, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
@@ -135,29 +135,23 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           </div>
         </>
       }
-      folds={
-        <>
-          {body.document ? (
-            <SheetFold label="The whole report">
-              {/* A new version may rewrite the same file: keyed by it, the document reads again. */}
-              <Document key={version} threadId={threadId} />
-            </SheetFold>
-          ) : null}
-          {met.length > 0 ? (
-            <SheetFold label={`What you asked for: ${count(met.length, "requirement")} met`}>
-              <Claims>
-                {met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}
-              </Claims>
-            </SheetFold>
-          ) : null}
-          <SheetFold label={`What Claude read: ${count(body.read.length, "source")}`}>
-            <Claims>
-              {body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}
-            </Claims>
-          </SheetFold>
-          {whole ? <WordForWord label="Your ask, word for word">{whole}</WordForWord> : null}
-        </>
-      }
+      behind={[
+        // A new version may rewrite the same file: keyed by it, the document reads again.
+        body.document ? { title: "The whole report", body: <Document key={version} threadId={threadId} /> } : null,
+        met.length > 0
+          ? {
+              title: "What you asked for",
+              holds: `${count(met.length, "requirement")} met`,
+              body: <Claims>{met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}</Claims>,
+            }
+          : null,
+        {
+          title: "What Claude read",
+          holds: count(body.read.length, "source"),
+          body: <Claims>{body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}</Claims>,
+        },
+        whole ? wordForWord("Your ask, word for word", whole) : null,
+      ]}
       bar={bar}
     />
   );

@@ -1,14 +1,14 @@
 // A plan that waits for the user, on the sheet. What a revert does not undo is named on top, by its step. No choice is
 // picked beforehand, and Approve waits until each is made. One press approves: a step that changes a real system asks
 // again on a card of its own before it runs.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { drawnOf, drawsAny } from "../../read/mermaid";
-import { buildSteps } from "../../read/move";
+import { buildSteps, upperFirst } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
@@ -16,8 +16,8 @@ import { RepoChip, spansRepos } from "../glyphs";
 import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../sections";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
-import { Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetFold as Fold, PartsLine, SheetPart, sheetInk, space, type, useAct } from "../ui";
-import { Undone, useQuietLine, Warned } from "./parts";
+import { Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
+import { Undone, useQuietLine, Warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
@@ -112,62 +112,60 @@ function LeftOut({ plan, roots }: { plan: Plan; roots: PathRoots }) {
   );
 }
 
-/** What the plan rests on and how it came to be: read by the user who wants to know more. */
-function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; task: Task; roots: PathRoots; repos: boolean }) {
+/** What the plan rests on and how it came to be, behind the sheet: read by the user who wants to know more. */
+function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots, repos: boolean): readonly (FoldPart | null)[] {
   const plan = artifact.body;
   const held = heldDoubts(artifact);
   const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   const earlier = earlierRevisions(artifact).reverse();
-  return (
-    <>
-      {plan.context.length > 0 ? (
-        <Fold label="What the plan rests on">
-          <Claims>
-            {plan.context.map((fact, index) => (
-              <ClaimRow key={index} mark={PLAIN} claim={fact.text} proof={fact.source ? <Source source={fact.source} tickets={task.tickets} roots={roots} /> : null} />
-            ))}
-          </Claims>
-        </Fold>
-      ) : null}
-      {plan.approach.length > 0 ? (
-        <Fold label="How it goes about it">
-          <Claims>
-            {plan.approach.map((change, index) => (
-              <ClaimRow key={index} mark={PLAIN} claim={change.text} proof={repos && change.repo ? <RepoChip name={change.repo} /> : null} />
-            ))}
-          </Claims>
-        </Fold>
-      ) : null}
-      {drawsAny(plan) ? <Fold label={`Drawn: ${drawnOf(plan)}`}><Diagrams body={plan} /></Fold> : null}
-      {held.length > 0 ? (
-        <Fold label={`What a second agent doubted, and holds: ${held.length} of ${plan.doubts.length}`}>
-          <Claims>
-            {held.map((doubt, index) => (
-              <ClaimRow key={index} claim={doubt.claim} proof={doubt.reason} />
-            ))}
-          </Claims>
-        </Fold>
-      ) : null}
-      {plan.structure.length > 0 || heavy ? (
-        <Fold label={heavy ? "Whom it reaches, and why it gets the full checks" : "Whom it reaches"}>
-          <Claims>
-            <ClaimRow mark={PLAIN} claim={plan.risk.reach} />
-            {heavy ? <ClaimRow mark={PLAIN} claim="It gets the full checks" proof={`The task is heavy: ${heavy}.`} /> : null}
-          </Claims>
-        </Fold>
-      ) : null}
-      {earlier.length > 0 ? (
-        <Fold label={count(earlier.length, "earlier change")}>
-          <Claims>
-            {earlier.map((revision) => (
-              <ClaimRow key={revision.version} mark={PLAIN} claim={revision.why} proof={`Version ${revision.version}`} />
-            ))}
-          </Claims>
-        </Fold>
-      ) : null}
-      {plan.steps.some((step) => step.files.length > 0) ? (
-        <Fold label="The files each step changes">
-          {plan.steps.map((step, index) =>
+  const filed = plan.steps.filter((step) => step.files.length > 0).length;
+  const claims = (rows: ReactNode) => <Claims>{rows}</Claims>;
+  return [
+    plan.context.length > 0
+      ? {
+          title: "What the plan rests on",
+          holds: count(plan.context.length, "fact"),
+          body: claims(plan.context.map((fact, index) => <ClaimRow key={index} mark={PLAIN} claim={fact.text} proof={fact.source ? <Source source={fact.source} tickets={task.tickets} roots={roots} /> : null} />)),
+        }
+      : null,
+    plan.approach.length > 0
+      ? {
+          title: "How it goes about it",
+          holds: count(plan.approach.length, "change"),
+          body: claims(plan.approach.map((change, index) => <ClaimRow key={index} mark={PLAIN} claim={change.text} proof={repos && change.repo ? <RepoChip name={change.repo} /> : null} />)),
+        }
+      : null,
+    drawsAny(plan) ? { title: "Drawn", holds: upperFirst(drawnOf(plan)), body: <Diagrams body={plan} /> } : null,
+    held.length > 0
+      ? {
+          title: "What a second agent doubted, and holds",
+          holds: `${held.length} of ${plan.doubts.length}`,
+          body: claims(held.map((doubt, index) => <ClaimRow key={index} claim={doubt.claim} proof={doubt.reason} />)),
+        }
+      : null,
+    plan.structure.length > 0 || heavy
+      ? {
+          title: heavy ? "Whom it reaches, and why it gets the full checks" : "Whom it reaches",
+          body: claims(
+            <>
+              <ClaimRow mark={PLAIN} claim={plan.risk.reach} />
+              {heavy ? <ClaimRow mark={PLAIN} claim="It gets the full checks" proof={`The task is heavy: ${heavy}.`} /> : null}
+            </>,
+          ),
+        }
+      : null,
+    earlier.length > 0
+      ? {
+          title: "Earlier changes to it",
+          holds: count(earlier.length, "change"),
+          body: claims(earlier.map((revision) => <ClaimRow key={revision.version} mark={PLAIN} claim={revision.why} proof={`Version ${revision.version}`} />)),
+        }
+      : null,
+    filed > 0
+      ? {
+          title: "The files each step changes",
+          holds: count(filed, "step"),
+          body: plan.steps.map((step, index) =>
             step.files.length > 0 ? (
               <div key={index}>
                 <p className="font-semibold">{index + 1}. {step.title}{repos && step.repo ? `, in ${step.repo}` : ""}</p>
@@ -178,18 +176,11 @@ function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; 
                 </ul>
               </div>
             ) : null,
-          )}
-        </Fold>
-      ) : null}
-      {plan.decisions.map((decision, index) =>
-        decision.plain ? (
-          <Fold key={index} label={`In Claude's exact words: ${decision.plain}`}>
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{decision.question}</p>
-          </Fold>
-        ) : null,
-      )}
-    </>
-  );
+          ),
+        }
+      : null,
+    ...plan.decisions.map((decision) => (decision.plain ? { ...wordForWord("In Claude's exact words", decision.question), holds: decision.plain } : null)),
+  ];
 }
 
 /** What nobody checked, and what was checked and does not hold: read before any choice. */
@@ -258,7 +249,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           <LeftOut plan={plan} roots={roots} />
         </>
       }
-      folds={<Background artifact={artifact} task={task} roots={roots} repos={repos} />}
+      behind={backgroundOf(artifact, task, roots, repos)}
       bar={
         writing ? (
           <SheetBar

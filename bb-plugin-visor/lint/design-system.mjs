@@ -6,7 +6,7 @@
 // style object. It is not hardened against a class name built at run time, which Tailwind would not compile anyway.
 
 const RAW_ELEMENTS = {
-  button: "Button, ChoiceRow, Toggle, TextLink or Disclosure",
+  button: "Button, ChoiceRow, Toggle, TextLink or Fold",
   input: "Field",
   textarea: "NoteField",
   select: "Choice or Toggle",
@@ -105,6 +105,26 @@ function checkStripe(context, node, text) {
   }
 }
 
+/** The files whose folds move to the one fold in a later step of the redesign: each leaves this list in its step. */
+const OWN_FOLDS = ["/app/OverviewPage.tsx", "/app/Conversations.tsx"];
+
+const oneFold = {
+  meta: { type: "problem", docs: { description: "What opens in place is app/ui's one Fold." } },
+  create(context) {
+    const path = context.filename.replaceAll("\\", "/");
+    if (!bound(path) || OWN_FOLDS.some((file) => path.endsWith(file))) return {};
+    return {
+      JSXOpeningElement(node) {
+        const has = (name) => node.attributes.some((each) => each.type === "JSXAttribute" && each.name.name === name);
+        // A press that names the field it opens, or that opens a menu, is no fold.
+        if (has("aria-expanded") && !has("aria-controls") && !has("aria-haspopup")) {
+          context.report({ node, message: "A fold of its own (aria-expanded): use Fold from app/ui, or name what the press opens with aria-controls or aria-haspopup." });
+        }
+      },
+    };
+  },
+};
+
 const noSideAccent = {
   meta: { type: "problem", docs: { description: "No pane draws an accent bar down one edge of an item." } },
   create(context) {
@@ -127,4 +147,4 @@ const noSideAccent = {
   },
 };
 
-export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent } };
+export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent, "one-fold": oneFold } };

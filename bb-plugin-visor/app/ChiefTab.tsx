@@ -16,7 +16,7 @@ import { useAllTasks, useRanks, useRecords, type RecordsRead } from "./data";
 import { useBlocks, useChief, useTaskRows, type QueueItem } from "./chief";
 import { lastDecisionOf } from "./fold";
 import { EmptyPane, ReadFailed } from "./frame";
-import { Blocks, Button, ButtonBar, control, Disclosure, Failed, fill, frame, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
+import { Blocks, Button, ButtonBar, control, Failed, fill, Fold, frame, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
 import { PaneOpener, PaneStrip } from "./panel";
 import { BriefFold } from "./Brief";
 import { KeyedTaskLink } from "./KeyedTitle";
@@ -59,7 +59,7 @@ function ActsOn({ threadId, task, kind }: { threadId: string; task: Task; kind: 
   const diff = task.kind === "change" && kind !== "open";
   if (answers.length === 0 && !diff) return null;
   return (
-    <Disclosure label={<Text role="label" ink={2}>What it acts on</Text>}>
+    <Fold title="What it acts on">
       <div className={cn("flex flex-col", space.gap[4])}>
         {answers.length > 0 ? (
           <Section label="Done when">
@@ -81,7 +81,7 @@ function ActsOn({ threadId, task, kind }: { threadId: string; task: Task; kind: 
           </Section>
         ) : null}
       </div>
-    </Disclosure>
+    </Fold>
   );
 }
 
@@ -300,12 +300,12 @@ function ChiefRecord({ record, tickets, precedent, onTakeBack }: {
       )}
       <Failed reason={press.error} />
       {precedent || record.reason ? (
-        <Disclosure label={<span className={cn(type.label, ink[2])}>Why</span>}>
+        <Fold title="Why">
           <div className={cn("flex flex-col", space.gap[1], type.label, ink[2])}>
             {precedent ? <p>From your decision: {precedent.question} → {precedent.choice}</p> : null}
             {record.reason ? <p>{record.reason}</p> : null}
           </div>
-        </Disclosure>
+        </Fold>
       ) : null}
     </li>
   );
