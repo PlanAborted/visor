@@ -73,7 +73,7 @@ export function SheetPart({ label, children }: { label: string; children: ReactN
 const CLAIM = {
   seen: { icon: "Check", label: "Seen", ink: sheetInk[2] },
   unchecked: { icon: "Circle", label: "Not checked", ink: tone.warn },
-  unmet: { icon: "X", label: "Not so", ink: sheetInk.bad },
+  unmet: { icon: "X", label: "Not so", ink: tone.bad },
   said: { icon: "Minus", label: "Said", ink: sheetInk[2] },
 } as const;
 
@@ -225,7 +225,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
       >
         {field ? <div className="min-w-0 basis-full">{field}</div> : null}
         {error ? (
-          <p role="alert" className={cn("min-w-0 [overflow-wrap:anywhere]", TOLD, sheetType.aside, sheetInk.bad)}>{error}</p>
+          <p role="alert" className={cn("min-w-0 [overflow-wrap:anywhere]", TOLD, sheetType.aside, tone.bad)}>{error}</p>
         ) : (
           <div className={cn("min-w-0", lines.length > 0 ? TOLD : "flex-1 max-md:hidden", sheetType.aside, sheetInk[2])}>
             <Labels start items={lines} shown={shown} />

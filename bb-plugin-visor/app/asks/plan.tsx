@@ -44,7 +44,7 @@ function Steps({ plan, task, roots, repos }: { plan: Plan; task: Task; roots: Pa
             claim={
               <div>
                 {step.title}
-                {step.owner === "you" ? <span className={cn(space.ml[2], type.label, tone.you)}>You</span> : null}
+                {step.owner === "you" ? <span className={cn("font-semibold", space.ml[2], type.label)}>You</span> : null}
                 {step.afterLanding ? <span className={cn(space.ml[2], type.label, sheetInk[2])}>After it lands</span> : null}
                 {repos && step.repo ? <> <RepoChip name={step.repo} /></> : null}
                 {step.files.length > 0 ? (
