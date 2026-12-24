@@ -1,6 +1,7 @@
 // The plan domain: a task's plan and the tier it gives the task. The session proposes the plan with
 // visor_propose_plan; it proceeds at once unless it holds what is the user's, who decides it in the Build tab
 // (plan_decide). The plan's pure rules (its steps carried across, its shape) are in read/plan.ts.
+import { decidedPlan } from "../../read/changed.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { itemKey, line, planSchema, stakesSchema, type Plan, type PlanArtifact, type RpcInput, type Task, type Tier } from "../../model/index.js";
@@ -111,6 +112,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
         taken: takenBefore(current, plan),
         note: null,
         revisions: [...current.revisions, { version, why, at: Date.now() }],
+        before: decidedPlan(current),
       },
     }));
   const proposePlan = (threadId: string, plan: Plan, tier: Tier) =>
@@ -130,6 +132,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
         taken: takenBefore(task.plan, plan),
         note: null,
         revisions: task.plan?.revisions ?? [],
+        before: decidedPlan(task.plan),
       },
     }));
   bb.agents.registerTool({
@@ -208,6 +211,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
             choices: carriedChoices(current, plan),
             taken: [],
             note: null,
+            before: decidedPlan(current),
             revisions: [...(current?.revisions ?? []), ...(approved && revision ? [{ version, why: revision, at: Date.now() }] : [])],
           },
         }));

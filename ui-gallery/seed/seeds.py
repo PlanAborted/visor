@@ -20,7 +20,7 @@ def load():
     samples = os.environ.get("VISOR_SEEDS")
     if samples in ("gate", "kinds"):
         return runpy.run_path(os.path.join(HERE, "gate.py"))[samples](seeds)
-    return {**seeds, **held(seeds), **redrafted(seeds), **closed(seeds)}
+    return {**seeds, **held(seeds), **redrafted(seeds), **returned(seeds), **closed(seeds)}
 
 
 # The seeds drawn again beside a question the session asked since, by the held copy's name: the report, the answer and
@@ -64,6 +64,21 @@ def redrafted(seeds):
     both = {**two["task"], "opened": [{**pull, "repo": first}], "pulls": {**two["task"]["pulls"], "version": 2}}
     plain = {k: v for k, v in two.items() if k not in ("realSize", "slotWait", "priority", "waits")}
     return {"x-redraft": {**one, "title": "Bay timer, redrafted", "task": again}, "x-redraft-more": {**plain, "title": "Drafts, one open", "task": both}}
+
+
+def returned(seeds):
+    """A report and a plan back after the user asked for changes: each holds the version they sent back, and is read against it."""
+    plain = lambda name: {k: v for k, v in seeds[name].items() if k not in ("realSize", "slotWait", "priority", "waits")}
+    built = seeds["built"]["task"]["built"]
+    lines = [line if line["met"] else {**line, "met": True, "proof": "Bay 2 stands on Tuesday from 23:30 and on Wednesday until 00:30.",
+                                       "evidence": [{"kind": "run", "command": "npm run calendar -- --bay 2", "output": "Tue 23:30-24:00, Wed 00:00-00:30"}]} for line in built["body"]["doneWhen"]]
+    report = {**built, "version": 2, "before": {"version": 1, "note": "Draw both days, and check Safari", "body": built["body"], "ran": built.get("ran", [])},
+              "body": {**built["body"], "doneWhen": lines, "unverified": []}}
+    plan = seeds["heavy-plan"]["task"]["plan"]
+    steps = [{**step, "check": "The staff app says Refunded, and by whom."} if at == 2 else step for at, step in enumerate(plan["body"]["steps"])]
+    again = {**plan, "version": 2, "before": {"version": 1, "note": "Say who refunded it", "body": plan["body"]}, "body": {**plan["body"], "steps": steps}}
+    return {"x-built-back": {**plain("built"), "title": "Double bookings, again", "task": {**seeds["built"]["task"], "built": report}},
+            "x-plan-back": {**plain("heavy-plan"), "title": "Refund plan, again", "task": {**seeds["heavy-plan"]["task"], "plan": again}}}
 
 
 # The seeds drawn again as closed tasks, by the closed copy's name: each waits on the user in its own way (a plan, a

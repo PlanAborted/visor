@@ -122,5 +122,7 @@ export const planArtifactSchema = z.object({
   taken: z.array(z.number().int().min(0).nullable()).default([]),
   /** Each change of the plan after it was approved, with why, oldest first. */
   revisions: z.array(z.object({ version: z.number().int(), why: z.string(), at: z.number() })).default([]),
+  /** The plan the user last decided, with what they said: this one is read against it. Null on a first plan. */
+  before: z.object({ version: z.number().int(), note: z.string().nullable(), body: planSchema }).nullable().default(null),
 });
 export type PlanArtifact = z.infer<typeof planArtifactSchema>;

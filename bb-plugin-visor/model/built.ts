@@ -307,5 +307,7 @@ export const builtArtifactSchema = z.object({
   ahead: z.array(repoName).nullable().default(null),
   /** The titles of the steps marked afterLanding when the report was made: they run once the task landed, and the plugin sends the session on to them then. */
   after: z.array(z.string()).default([]),
+  /** The report the user last decided, with what they said: this one is read against it. Null on a first report. */
+  before: z.object({ version: z.number().int(), note: z.string().nullable(), body: builtSchema, ran: z.array(ranSchema) }).nullable().default(null),
 });
 export type BuiltArtifact = z.infer<typeof builtArtifactSchema>;

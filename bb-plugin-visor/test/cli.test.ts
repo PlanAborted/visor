@@ -127,6 +127,11 @@ test("plan proposes a plan and refuses one that does not parse", async (t) => {
   };
   assert.equal(out(await harness.runCli(["plan", TASK, JSON.stringify(plan)])), "Proposed v1, light.");
   assert.equal(json(await harness.runCli(["show", TASK])).plan.version, 1);
+  // Sent back by the user and proposed again, it keeps the version they read, with what they asked.
+  await harness.callRpc("plan_decide", { threadId: TASK, version: 1, decision: "send-back", choices: [], note: "Name the file" });
+  await harness.runCli(["plan", TASK, JSON.stringify(plan)]);
+  const { version, before } = json(await harness.runCli(["show", TASK])).plan;
+  assert.deepEqual([version, before.version, before.note, before.body.intent], [2, 1, "Name the file", plan.intent]);
 });
 
 test("built runs the project's check, reports what was built, and refuses a report that does not parse", async (t) => {
@@ -136,6 +141,10 @@ test("built runs the project's check, reports what was built, and refuses a repo
   const built = { outcome: "The shop exports its entries.", approach: ["A command writes the entries."], changes: [{ text: "An export command." }], visible: false };
   assert.equal(out(await harness.runCli(["built", TASK, JSON.stringify(built)])), "Reported v1.");
   assert.equal(json(await harness.runCli(["show", TASK])).built.version, 1);
+  await harness.callRpc("built_decide", { threadId: TASK, version: 1, decision: "send-back", note: "Name the file" });
+  await harness.runCli(["built", TASK, JSON.stringify(built)]);
+  const { version, before } = json(await harness.runCli(["show", TASK])).built;
+  assert.deepEqual([version, before.version, before.note, before.body.outcome], [2, 1, "Name the file", built.outcome]);
 });
 
 test("comments and pr-facts read the task's repo on GitHub", async (t) => {

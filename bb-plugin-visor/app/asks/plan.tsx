@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
+import { planChange, type PlanChange } from "../../read/changed";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { buildSteps, upperFirst } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
@@ -16,21 +17,21 @@ import { RepoChip, spansRepos } from "../glyphs";
 import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../sections";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
-import { Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
-import { Undone, useQuietLine, Warned, wordForWord } from "./parts";
+import { Behind, Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
+import { Undone, useHoldsRow, useQuietLine, Warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
 const PLAIN = <Mark name="none" />;
 const LOCK = <Mark name="lock" />;
 
-/** A plan's steps in order, each beside its check. A step that a revert does not undo says so there. */
-function Steps({ plan, task }: { plan: Plan; task: Task }) {
+/** A plan's steps in order, or those at `places` alone, each beside its check. A step that a revert does not undo says so there. */
+function Steps({ plan, task, label = count(plan.steps.length, "step"), places = null, gone = [] }: { plan: Plan; task: Task; label?: string; places?: readonly number[] | null; gone?: readonly string[] }) {
   const held = buildSteps(task);
   return (
-    <SheetPart label={count(plan.steps.length, "step")}>
+    <SheetPart label={label}>
       <Claims>
-        {plan.steps.map((step, index) => (
+        {plan.steps.map((step, index) => (places && !places.includes(index) ? null : (
           <ClaimRow
             key={index}
             mark={step.oneWay ? LOCK : <RowNumber>{index + 1}</RowNumber>}
@@ -56,9 +57,50 @@ function Steps({ plan, task }: { plan: Plan; task: Task }) {
               ) : null
             }
           />
-        ))}
+        )))}
+        {gone.map((title) => <ClaimRow key={title} mark={PLAIN} claim={<s>{title}</s>} proof="No longer in the plan." />)}
       </Claims>
     </SheetPart>
+  );
+}
+
+/**
+ * A plan that came back, for what is new in it: the steps that changed since the one the user decided, and those a
+ * revert does not undo, which stay in sight. The rest is as they know it, behind one fold.
+ */
+function ChangedPlan({ plan, task, roots, change }: { plan: Plan; task: Task; roots: PathRoots; change: PlanChange }) {
+  const held = buildSteps(task);
+  const holdsRow = useHoldsRow();
+  const lasting = change.steps.same.filter((index) => plan.steps[index]!.oneWay);
+  const known = change.steps.same.filter((index) => !plan.steps[index]!.oneWay);
+  const touches = <Touches plan={plan} task={task} />;
+  const leftOut = <LeftOut plan={plan} roots={roots} />;
+  const folds = known.length > 0 || change.sameReach;
+  return (
+    <>
+      {change.count > 0 ? <Steps plan={plan} task={task} label="Changed since you read it" places={change.steps.changed} gone={change.gone} /> : null}
+      {lasting.length > 0 ? <Steps plan={plan} task={task} label="Still cannot be undone" places={lasting} /> : null}
+      {change.sameReach ? null : touches}
+      {change.sameLeftOut && folds ? null : leftOut}
+      <Behind
+        parts={[
+          folds
+            ? {
+                title: "The same as before",
+                holds: [known.length > 0 ? count(known.length, "step") : null, change.sameReach ? "what it touches" : null].filter((each) => each !== null).join(", "),
+                open: holdsRow(known.map((index) => planStepKey(held, plan.steps[index]!.title, index))),
+                body: (
+                  <>
+                    {known.length > 0 ? <Steps plan={plan} task={task} label={count(known.length, "step")} places={known} /> : null}
+                    {change.sameReach ? touches : null}
+                    {change.sameLeftOut ? leftOut : null}
+                  </>
+                ),
+              }
+            : null,
+        ]}
+      />
+    </>
   );
 }
 
@@ -213,6 +255,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const left = choicesLeft(picks);
   const typed = note.trim();
   const undo = planUndo(plan);
+  const change = planChange(artifact);
   // A repo's name says something only when the plan spans more than one.
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
   const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? <Warned>{undo}</Warned> : <Undone>A revert undoes it</Undone>);
@@ -225,6 +268,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       why={
         <div className={cn("flex flex-col", space.gap[1])}>
           <p>{undo ? plan.risk.undo : (task.intent ?? plan.intent)}</p>
+          {change ? <p>{change.note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{change.note}</b>. </> : null}{change.count === 0 ? "No step changed since you read it." : `${upperFirst(count(change.count, "step"))} changed since you read it.`}</p> : null}
           {planStateLines(artifact).map((line) => <p key={line}>{line}</p>)}
         </div>
       }
@@ -243,11 +287,15 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         </SheetPart>
       )) : null}
       proof={
-        <>
-          <Steps plan={plan} task={task} />
-          <Touches plan={plan} task={task} />
-          <LeftOut plan={plan} roots={roots} />
-        </>
+        change ? (
+          <ChangedPlan plan={plan} task={task} roots={roots} change={change} />
+        ) : (
+          <>
+            <Steps plan={plan} task={task} />
+            <Touches plan={plan} task={task} />
+            <LeftOut plan={plan} roots={roots} />
+          </>
+        )
       }
       behind={backgroundOf(artifact, task, roots, repos)}
       bar={
