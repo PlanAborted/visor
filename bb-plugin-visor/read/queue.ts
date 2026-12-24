@@ -1,9 +1,10 @@
 // The chief's queue: what waits on the user across tasks, in the order they
 // take it, and how each task's move reads once the chief takes it from them.
-import { count, itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
-import { AGREE_MOVE, asksOf, CORRECT_MOVE, draftsLeft, goMove, SEND_MOVE, type AskKind } from "./asks.js";
+import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
+import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { ASKS, alreadySent, CARD_IN_THREAD, FIND_INTENT, FINISH_ASK, HELD, STOPPED_SHORT, isDeferredHold, isWorking, itemOf, LANDING_UNSET, retold, shownPane, SIZE_TASK, type Ask, type Move, type WaitingItem } from "./move.js";
+import { ASKS, alreadySent, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { TakenBy } from "./row.js";
 
 /** A task's thread as the queue reads it: the sidebar's thread, or anything with these fields. */
 export interface QueueRow {
@@ -75,12 +76,19 @@ export const SENT_ON = "The plugin sends Claude on";
 export const CHIEF_DECIDES = "The chief decides it for you";
 export const CHIEF_STEERS = "The chief steers Claude";
 
+const TAKEN_TEXT: Record<TakenBy, string> = { [TakenBy.plugin]: SENT_ON, [TakenBy.decides]: CHIEF_DECIDES, [TakenBy.steers]: CHIEF_STEERS };
+
+/** Who has a move of the user's that the chief's queue takes from them, or null when it stays theirs. */
+export function takenBy(row: QueueRow, chief: ChiefState | null): TakenBy | null {
+  if (chiefSendsOn(row, chief)) return TakenBy.plugin;
+  if (chiefTakes(row, chief)) return TakenBy.decides;
+  return chiefSteers(row, chief) ? TakenBy.steers : null;
+}
+
 /** A task's move as every surface shows it: one the chief's queue leaves to Claude reads as Claude's, never as the user's. */
 export function shownMoveOf(row: QueueRow, chief: ChiefState | null): Move {
-  if (chiefSendsOn(row, chief)) return { ...retold(row.move, SENT_ON), group: "working", ask: null };
-  if (chiefTakes(row, chief)) return { ...retold(row.move, CHIEF_DECIDES), group: "working", ask: null };
-  if (chiefSteers(row, chief)) return { ...retold(row.move, CHIEF_STEERS), group: "working", ask: null };
-  return row.move;
+  const by = takenBy(row, chief);
+  return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: "working", ask: null } : row.move;
 }
 
 /** What an item in the queue asks of the user, as the queue groups it: a move that names no ask is one to do. */
@@ -175,110 +183,10 @@ function restItem<Row extends QueueRow>(rest: Row, whole: Task, chief: ChiefStat
   return { ...rest, task: whole, item, kind, may, brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined };
 }
 
-/** How many of a noun an item holds, by its kind: one or several. */
-interface Count {
-  one: string;
-  of: (item: Queued<QueueRow>) => number;
-}
-
-const ONE = () => 1;
-const noun = (one: string, of: Count["of"] = ONE): Count => ({ one, of });
-const NOUNS: Record<AskKind | "do", Count> = {
-  // One question item holds every waiting question that is not a Go: "Decide 2 questions".
-  question: noun("question", (item) => item.task!.decisions.filter((each) => each.status === "waiting" && each.command === null).length),
-  answer: noun("question"),
-  go: noun("Go"),
-  open: noun("PR draft", (item) => draftsLeft(item.task!).length),
-  post: noun("reply", (item) => Math.max(1, item.task!.replies!.body.replies.length)),
-  send: noun("message"),
-  plan: noun("plan"),
-  built: noun("build to accept"),
-  agree: noun("answer to agree"),
-  merge: noun("merge"),
-  do: noun("thing to do"),
-};
-const nounOf = (item: Queued<QueueRow>): Count => NOUNS[item.kind ?? "do"];
-
-/**
- * The short line that heads a row for an item whose move holds a question's whole text: a verb and how many it holds,
- * for example "Decide 1 question". The question itself stays in its pane, which reads the item's move. Null when the
- * item's move already says the act in a few words ("Open or send back 2 PR drafts") and heads the row whole.
- */
-const SHORT: Partial<Record<AskKind, (n: number) => string>> = {
-  question: (n) => `Decide ${count(n, "question")}`,
-  go: (n) => `Go or no on ${count(n, "command")}`,
-  answer: (n) => `Answer ${count(n, "question")}`,
-};
-
-/**
- * The sidebar's short form of each move of the user's whose words run past a phone's line: a verb and what it acts on.
- * A move's whole words stay where they are read in full (the pane, the task's list, the notification). A pattern matches
- * the whole text; a move that matches none is short already and is said as it is.
- */
-export const SIDEBAR_LINES: readonly { full: string | RegExp; line: string | ((match: RegExpMatchArray) => string) }[] = [
-  { full: CARD_IN_THREAD, line: "Answer the thread's card" },
-  { full: HELD, line: "Resume the task" },
-  { full: FIND_INTENT, line: "Find the intent" },
-  { full: SIZE_TASK, line: "Size the task" },
-  { full: FINISH_ASK, line: "Finish the ask" },
-  { full: STOPPED_SHORT, line: "Stopped short" },
-  { full: LANDING_UNSET, line: "Set how it lands" },
-  { full: AGREE_MOVE, line: "Agree the intent" },
-  { full: "Approve or send back the plan", line: "Approve the plan" },
-  { full: "Accept or send back what was built", line: "Accept the work" },
-  { full: "Accept and merge, or send back what was built", line: "Accept and merge the work" },
-  { full: "Close the task on its answer, or reply", line: "Close on the answer" },
-  { full: "Build the answer, close the task, or reply", line: "Build or close the answer" },
-  { full: "Open or send back the PR draft", line: "Open the PR draft" },
-  { full: /^Open or send back (\d+) PR drafts$/, line: (match) => `Open ${match[1]} PR drafts` },
-  { full: CORRECT_MOVE, line: "Correct the PR description" },
-  { full: /^Update the pull request, or .+$/, line: "Update the PR" },
-  { full: /^Update (\d+) pull requests, or .+$/, line: (match) => `Update ${match[1]} PRs` },
-  { full: /^Open (\d+) and update (\d+) pull requests?, or .+$/, line: (match) => `Open ${match[1]}, update ${count(Number(match[2]), "PR")}` },
-  { full: "Post or send back the reply", line: "Post the reply" },
-  { full: SEND_MOVE, line: "Send the message" },
-  { full: /^Post or send back (\d+) replies$/, line: (match) => `Post ${match[1]} replies` },
-  { full: /^Fix the checks on .+$/, line: "Fix the checks" },
-  { full: /^Rebase .+ on .+$/, line: "Rebase the branch" },
-  { full: /^Answer (\d+) review (comments?) on .+$/, line: (match) => `Answer ${match[1]} ${match[2]}` },
-  { full: /^Answer the change request on .+$/, line: "Answer the change request" },
-  { full: /^Tell the chief the word step (\d+) waits on$/, line: (match) => `Unblock step ${match[1]}` },
-];
-
-/** The sidebar's line of a move: its short form, or its own words when they are short already. */
-export function sidebarLineOf(text: string): string {
-  for (const { full, line } of SIDEBAR_LINES) {
-    const match = typeof full === "string" ? (full === text ? [text] as RegExpMatchArray : null) : text.match(full);
-    if (match) return typeof line === "string" ? line : line(match);
-  }
-  return text;
-}
-
-const shortOf = (item: Queued<QueueRow>) => (item.move.text === AGREE_MOVE || item.kind === null ? undefined : SHORT[item.kind]);
-
-/**
- * What waits on the user, one row per task, as the sidebar lists it: in the queue's order, with the group, the item and
- * the pane of the task's first item. The row's line says the first item's act in a few words, counting with it the
- * rest of its noun, then how many more wait, as the row counts pull requests past its line: "Go or no on 2 commands +1".
- */
-export function byTask<Row extends QueueRow>(queue: readonly Queued<Row>[]): (Queued<Row> & { counted: boolean })[] {
-  const tasks = new Map<string, Queued<Row>[]>();
-  for (const item of queue) tasks.set(item.thread.id, [...(tasks.get(item.thread.id) ?? []), item]);
-  return [...tasks.values()].map(([first, ...rest]) => {
-    const short = shortOf(first!);
-    const head = nounOf(first!);
-    // A short head counts every item of its noun; any other head is the task's only item of its kind. The rest is counted.
-    let own = short ? head.of(first!) : 0;
-    let more = 0;
-    for (const item of rest) {
-      const noun = nounOf(item);
-      if (short && noun.one === head.one) own += noun.of(item);
-      else more += noun.of(item);
-    }
-    const tail = more > 0 ? ` +${more}` : "";
-    // A counted line says how many this task holds, so it is never said once over the rows of other tasks.
-    return { ...first!, counted: short !== undefined || more > 0, move: retold(first!.move, `${short ? short(own) : sidebarLineOf(first!.move.text)}${tail}`) };
-  });
+/** What waits on the user, one row per task, as the sidebar lists it: in the queue's order, each task on its first item. */
+export function byTask<Row extends QueueRow>(queue: readonly Queued<Row>[]): Queued<Row>[] {
+  const seen = new Set<string>();
+  return queue.filter(({ thread }) => !seen.has(thread.id) && seen.add(thread.id));
 }
 
 /**

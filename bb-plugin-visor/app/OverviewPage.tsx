@@ -16,7 +16,8 @@ import type { rpcContract } from "../server";
 import { RANKS_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, type ListedReview, type Overview, type SlackColleague } from "../model";
 import { deckOf, heldOf, oldestOf, slackWaitsOf, topLineOf, type DeckItem, type SlackWait } from "../read/overview";
 import { faultsOf, tasksHeldBy, type Fault } from "../read/faults";
-import { queueOf, sidebarLineOf } from "../read/queue";
+import { queueOf } from "../read/queue";
+import { rowSaid } from "../read/row";
 import { hasLanded } from "../read/move";
 import { agoAt, lastedFor } from "../read/time";
 import { factsOf, lateOf, nightsOf, packed, sharesOf, spansOf, stretchesOf, ticksOf, timeScale, WEEK_MS, type Stretch, type TapeWho } from "../read/timeline";
@@ -465,7 +466,7 @@ function TimelineTile({ rows, overview, reload, now }: { rows: TaskRow[]; overvi
             state={
               <span className={cn("flex min-w-0 items-baseline justify-end md:justify-start", space.gap[2], type.label)}>
                 <span className={cn("min-w-0 truncate", LIVE_TONE[live])}>
-                  {sidebarLineOf(row.move.text)}
+                  {rowSaid(row).say}
                   {row.move.since !== null ? ` · ${agoAt(row.move.since, now)}` : ""}
                 </span>
                 {late && !phone ? <span className={cn("shrink-0 underline decoration-dotted underline-offset-2", type.mono, ink[1])}>{late.times.toFixed(1)}× usual</span> : null}

@@ -33,13 +33,13 @@ const built = taskSchema.parse({
 
 test("a one-press act is a press, holds the task's open steps, and waits since it was asked", () => {
   assert.deepEqual(deckOfRows(row("thr_go", go)), [
-    { key: "thr_go:question:g1", threadId: "thr_go", ask: "Go or no: Run the reindex script", how: "press", holds: 3, since: NOW - 5 * HOUR },
+    { key: "thr_go:question:g1", threadId: "thr_go", ask: "Run the reindex script", how: "press", holds: 3, since: NOW - 5 * HOUR },
   ]);
 });
 
 test("a Built report is a read, and waits since its task's phase on the user began", () => {
   const [item] = deckOfRows(row("thr_built", built));
-  assert.deepEqual([item?.ask, item?.how, item?.holds, item?.since], ["Accept the work", "read", 0, NOW - 2 * HOUR]);
+  assert.deepEqual([item?.ask, item?.how, item?.holds, item?.since], ["Finished, all checked", "read", 0, NOW - 2 * HOUR]);
   // A task in no phase on the user says no time.
   const unstamped = deckOfRows(row("thr_unstamped", { ...built, phases: [] }));
   assert.equal(unstamped[0]?.since, null);
