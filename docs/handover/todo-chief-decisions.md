@@ -1,6 +1,13 @@
 # To do: the chief's page and the Decisions page
 
-A full brief with no code yet. Bring both pages to the mockup of the redesign, as whole pages.
+The chief's page is built (`app/ChiefTab.tsx`, `app/ui/Queue.tsx`). The Decisions page has a brief and no code yet. Bring it to the mockup of the redesign, as a whole page.
+
+The chief's page, against the mockup, each difference with its reason:
+
+- One line holds the place, the task and the two arrows, on a laptop too: the mockup puts the task's name in the quiet line there. One form serves both widths.
+- "The chief decided 4 for you" opens a list inside the chief's page, with Take it back. It moves to the Decisions page once that page has the press.
+- A decided sheet stays until the user presses Next, with Take it back, as on a task's page. The line that named the last decision for four seconds is gone.
+- "The chief keeps in mind", the task cards in the chat and the box "Tell the chief" are not drawn: bb owns the chat beside the page.
 
 The user, on 24 December 2026, on a first part that looked too much like the old screens: "well it doesn't quite look like the mockups you showed me, it looks alot like what we have today". The mockup is the target.
 

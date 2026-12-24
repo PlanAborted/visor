@@ -11,7 +11,7 @@ import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport
 import { cn } from "@/lib/utils";
 import { count, TABLE_CONDITIONS, type C4, type Change, type Er, type Flow, type Outline, type Rules, type StateMachine } from "../model";
 import { Diagram } from "./frame";
-import { change as changeInk, Fold, ink, line, MermaidOpener, space, Text, type } from "./ui";
+import { change as changeInk, Fold, ink, line, MermaidOpener, sheetType, space, Text, type } from "./ui";
 import { c4Mermaid, COLOUR, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid, type Drawn } from "../read/mermaid";
 import { partsOf } from "../read/plan";
 
@@ -172,7 +172,7 @@ function RulesTable({ rules }: { rules: Rules }) {
   );
   if (rules.conditions.length > TABLE_CONDITIONS) return <Folded label="Rules" summary={casesSummary(rules)} source={rulesMermaid(rules)} legend={legend} />;
   const head = cn("text-left align-bottom", type.label, ink[2], space.py[1], space.px[2]);
-  const cell = cn("align-top", type.body, ink[1], space.py[1], space.px[2]);
+  const cell = cn("align-top", sheetType.aside, ink[1], space.py[1], space.px[2]);
   return (
     <Fold
       defaultOpen={open}
@@ -185,7 +185,7 @@ function RulesTable({ rules }: { rules: Rules }) {
             {rules.cases.map((each, index) => (
               <li key={index} className={cn("flex flex-col", line.bottom, space.py[1])}>
                 <span className={cn(type.label, ink[2])}>{rules.conditions.map((condition, at) => `${condition}: ${each.when[at]}`).join(" · ")}</span>
-                <span className={type.body}>
+                <span className={sheetType.aside}>
                   <Outcome rule={each} />
                 </span>
                 <span className={cn(type.label, ink[3])}>line {each.line}</span>
@@ -249,7 +249,7 @@ function States({ machine }: { machine: StateMachine }) {
     <Fold defaultOpen={open} title={label} holds={summary}>
       <ol className={cn("flex flex-col", space.gap[1])}>
         {machine.transitions.map((transition, index) => (
-          <li key={index} className={type.body}>
+          <li key={index} className={sheetType.aside}>
             <span className={inkOf(stateOf(transition.from))}>{transition.from}</span>
             <span className={cn(space.px[1], inkOf(transition.change))}>→ {transition.event} →</span>
             <span className={inkOf(stateOf(transition.to))}>{transition.to}</span>
@@ -259,7 +259,7 @@ function States({ machine }: { machine: StateMachine }) {
         {machine.states
           .filter((state) => !machine.transitions.some((transition) => transition.from === state.name || transition.to === state.name))
           .map((state) => (
-            <li key={state.name} className={cn(type.body, inkOf(state.change))}>
+            <li key={state.name} className={cn(sheetType.aside, inkOf(state.change))}>
               {state.name}
             </li>
           ))}

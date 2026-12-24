@@ -91,7 +91,7 @@ Read in bb's public source at `desktop-v0.52.0` and in its plugin guide. Nothing
 | The Overview | One ask on its sheet | | |
 | The task's column | Four stages | Four links at all times: Mark urgent, For later, Pause Claude, End the task. Most days none is pressed | One "..." menu, the same as the long press |
 | The phone's first page | The first question | Five rows of working tasks under it, which need nothing | One line, "5 working, all moving", which opens. A task that stands still leaves that line and says so |
-| The sheet's folds | Closed | Up to nine folds in a row | One fold: "Everything behind this", with the parts inside |
+| The sheet's folds | Closed | Up to nine folds in a row | One plain row for each part, at the end of the sheet |
 | Options | A reason on the recommended one | | Two or three options, never more. The tool refuses a fourth already |
 
 ## Where principles pull apart, and which wins
@@ -130,6 +130,8 @@ Measured again on the second visor, at 402 x 714 px, which is that iPhone's page
 
 **The number.** What scrolls takes at least 64 percent of the page's height, for every kind of ask, on the chief's page and on a task's page, with Safari's bar shown and hidden. On the revised mockup the least is 65 percent (a message, a timer or pull requests, whose press names its target first), and a plan has more. It counts until the person opens the field to write in.
 
+**Built, 24 December.** The same iPhone, on the second visor, with the plan to refund a bake: the decision went from 24 percent of the page to 78 with Safari's bar shown, and 82 with it hidden. A question and a report have 75 and 79, a merge 70 and 75, a command 67 and 72. The first question of the plan and both its options stand over the press with no scroll. The gallery fails a page under 75, and a one-way act under 64: its row to tick, which names what it reaches, stays in sight.
+
 ### The folds looked like afterthoughts
 
 > "they look too small, out of place and not really part of the whole UI, they look like afterthoughts"
@@ -151,7 +153,7 @@ They were: the app draws an expand in eight ways, each with its own size, sign a
 
 | Where | What opens today | Verdict |
 |---|---|---|
-| Every sheet | Up to nine folds in a row: the diff, the checks, the drawings, what it rests on | One fold, "Everything behind this", which says how many parts it holds and names them |
+| Every sheet | Up to nine folds in a row: the diff, the checks, the drawings, what it rests on | One plain row for each part, at the end of the sheet, which says what it holds |
 | A plan, an answer | A sheet's second page, such as the whole report | A part behind the same fold |
 | A plan already approved, step by step | Each step's check | Shown on the step's row. The files are a part behind the fold |
 | A step at work | Raw detail, the diff of the step | One fold on the step's own page |
@@ -168,9 +170,9 @@ They were: the app draws an expand in eight ways, each with its own size, sign a
 | Reviews | Sent this week, the drafted review | The one fold. The review is shown |
 | Messages | The replies of a conversation, which messages come here, who someone is | The replies are shown. The other two: the one fold |
 
-**The one fold.** A whole row on the grid of its neighbours, with the line over it that they have. Its sign stands in the column of their marks and turns a quarter in 180 ms. Its name has the size and ink of a row, and what is inside, with how much, stands where a row has its proof. The whole row presses: 44 px high at least on a sheet, 48 px on a phone. In a list it is as high as the list's rows. A sign on the left opens in place. A sign on the right goes to another page.
+**The one fold.** A whole row on the grid of its neighbours, with no line of its own. Its sign stands in the column of their marks and turns a quarter in 180 ms. Its name has the size and ink of a row, and what is inside, with how much, stands where a row has its proof. The whole row presses: 44 px high at least on a sheet, 48 px on a phone. In a list it is as high as the list's rows. A sign on the left opens in place. A sign on the right goes to another page.
 
-**Open, it is one box.** The first mockup and its pictures showed the fold with its parts closed, so nobody judged it open. On their phone the user could not tell a title from a line inside it: both had the same size, ink and left edge, with the same line between them. So the box of an open part has its own ground and an edge on its four sides. Its title is bold and stays in sight at the top of a long part. Its content is a size smaller, with a space and no line between its items. "Everything behind this" is no box: open, it is the heading of its list, so no box holds another. Only a diff's files, a command's output and a drawing on a wide screen open inside a part, and their box takes the other ground.
+**Open, only its content comes.** Two forms failed on the user's phone on 24 December. In the first, a title and a line inside it had the same size, ink and left edge. In the second, a box appeared round the open part, its title grew bold, its edge moved, and the page jumped. The user's words: "no jumping is allowed, and no out of nowhere borders, make it leaner". So the row is the same open and closed: only its sign turns. The content slides out under the title's words in 180 ms and pushes the rows below, and nothing above it moves. No line, ground or edge appears. The content is a size smaller and quieter than its title, with space after it: that alone says where it ends. A fold that shuts at the end of a page leaves the page where it stands. Only a diff's files, a command's output and a drawing open inside a part, never deeper.
 
 One part, `Fold` in the app's design system, takes the place of all eight. The lint refuses `aria-expanded` in any other file of the app, except on a menu and on a field that an act opens.
 

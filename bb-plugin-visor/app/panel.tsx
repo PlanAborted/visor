@@ -5,12 +5,9 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { experimental_useAppPanel as useAppPanel, experimental_usePanelTabs as usePanelTabs } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import type { Task } from "../model";
-import { runningGoTerminal, TASK_PANES, waitingKey, waitingPanes, type TaskTabId, type ThreadState } from "../read/move";
+import { runningGoTerminal, waitingKey, waitingPanes, type TaskTabId, type ThreadState } from "../read/move";
 import { decidedTabs, LIST_TAB_IDS, staysOnTab, tabOfPane, workflowOf, type ListTab } from "../read/workflow";
-import { fill, line, radius, space, Toggle } from "./ui";
 import { waitingTabCss } from "./strip";
 
 /** The thread's fixed tabs: the task's list (its id is "task") and the chief's pane. */
@@ -200,22 +197,14 @@ export function useOpenStage(kind: Task["kind"] | null = null): (id: ListTab) =>
   return provided ?? ((id) => void openListTab(panel, id, kind));
 }
 
-/**
- * How a pane opens another pane of the same task. In the chief's pane it is the pane drawn there, which the chief's
- * pane provides through this context. Elsewhere it is the stage that holds the pane, on the task page or in the side panel.
- */
-export const PaneOpener = createContext<((id: TaskTabId) => void) | null>(null);
-
+/** How a pane opens another pane of the same task: the stage that holds it, on the task page or in the side panel. */
 export function useOpenPane(): (id: TaskTabId) => void {
   const panel = useAppPanel();
-  const provided = useContext(PaneOpener);
   const stage = useContext(StageOpener);
-  if (provided) return provided;
-  if (stage) return (id) => stage(tabOfPane(id));
-  return (id) => void openPane(panel, id);
+  return (id) => (stage ? stage(tabOfPane(id)) : void openPane(panel, id));
 }
 
-/** Each pane's icon: bb's strip draws it from the pane's registration, and the chief's switch draws the same. */
+/** Each pane's icon: bb's strip draws it from the pane's registration. */
 export const PANE_ICONS = {
   intent: "Target",
   task: "ListTodo",
@@ -225,33 +214,3 @@ export const PANE_ICONS = {
   answer: "Search",
   pulls: "GitPullRequest",
 } as const satisfies Record<TaskTabId | "chief", string>;
-
-/**
- * The switch between a task's panes inside the chief's pane, where bb's strip
- * holds only the chief: each pane's icon as bb's strip draws it, the pane in
- * view, and a dot on the one the user's move is taken in. A task with one pane
- * has no switch.
- */
-export function PaneStrip({
-  panes,
-  shown,
-  marked,
-  onOpen,
-}: {
-  panes: readonly TaskTabId[];
-  shown: TaskTabId;
-  marked: TaskTabId | null;
-  onOpen: (id: TaskTabId) => void;
-}) {
-  if (panes.length < 2) return null;
-  return (
-    <div role="radiogroup" aria-label="Pane" className={cn("flex shrink-0", space.bar, space.gap[2], line.bottom)}>
-      {panes.map((each) => (
-        <Toggle key={each} chosen={shown === each} onClick={() => onOpen(each)} aria-label={TASK_PANES[each]} title={TASK_PANES[each]}>
-          <Icon name={PANE_ICONS[each]} aria-hidden="true" className="size-4" />
-          {each === marked ? <span className={cn("inline-block size-1.5", radius.dot, fill.you)} /> : null}
-        </Toggle>
-      ))}
-    </div>
-  );
-}

@@ -22,6 +22,14 @@ export const FirstBecause = createContext<string | null>(null);
 /** The task that waits on the ask on the page; null when none does. */
 export const Blocks = createContext<string | null>(null);
 
+/** What a page puts around the sheet it draws, all of it in the part that scrolls: a line over it, more parts at its end, and a row after them. */
+export interface Around {
+  over?: ReactNode;
+  behind?: readonly (FoldPart | null)[];
+  after?: ReactNode;
+}
+export const SheetAround = createContext<Around | null>(null);
+
 /**
  * How an ask stands once the user pressed: its sheet stays as it was, quiet, with the answer behind the question, and
  * `bar` (a DidBar) in the place of its presses. Null while it waits.
@@ -49,7 +57,7 @@ export interface SheetSlots {
   /** What nobody checked, as large and as bright as what was. */
   unchecked?: ReactNode;
   proof?: ReactNode;
-  /** What the user does not decide on, read only when it is wanted: it stands behind one fold. */
+  /** What the user does not decide on, read only when it is wanted: one row for each part, at the end. */
   behind?: readonly (FoldPart | null)[];
   /** It asks nothing: its edge is plain. */
   calm?: boolean;
@@ -61,6 +69,8 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
   const first = useContext(FirstBecause);
   const blocks = useContext(Blocks);
   const did = useContext(DecidedSheet);
+  const around = useContext(SheetAround);
+  const behindIt = [...behind, ...(around?.behind ?? [])];
   const plain = calm || did !== null;
   const parts = did ? [<><Mark name="past" small />{did.line}</>] : quiet;
   const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : why;
@@ -70,11 +80,13 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
       aria-label={question}
       className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, plain ? edge.plain : edge.asks)}
     >
+      <SheetAround.Provider value={null}>
       <OnSheet.Provider value={true}>
       {/* A sheet that stands in a fold is a card of its own: its rows are drawn as on the page. */}
       <FoldDepth.Provider value={0}>
       <ScrollBody>
         <header>
+          {around?.over}
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
             <p className="flex flex-wrap items-center gap-y-0.5 [&_button]:-my-1 max-md:[&_button]:-my-[13px]">
               {parts.map((part, index) => (
@@ -95,13 +107,14 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
         {/* One tree before the press and after it, so nothing the user opened shuts. What was pressed is pressed: the choice stays to read. */}
         <div inert={did !== null} className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{choice}</div>
         <div className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{unchecked}{proof}</div>
-        {behind.some((part) => part !== null) ? <div><Behind parts={behind} /></div> : null}
+        {behindIt.some((part) => part !== null) || around?.after ? <div><Behind parts={behindIt} />{around?.after}</div> : null}
       </ScrollBody>
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
       <div className={did ? "hidden" : "contents"}>{bar}</div>
       {did?.bar}
       </FoldDepth.Provider>
       </OnSheet.Provider>
+      </SheetAround.Provider>
     </section>
   );
 }

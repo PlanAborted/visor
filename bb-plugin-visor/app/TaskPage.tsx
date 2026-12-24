@@ -30,6 +30,8 @@ const FLASH_MS = 700;
 
 /** Where the page keeps each task's stage, so a task with no new ask shows what the user left open when they come back. */
 const viewKey = (threadId: string) => `work:task-page:${threadId}`;
+/** Has the page open on a stage, for a page that sends the user there. */
+export const openOnStage = (threadId: string, stage: ListTabId): void => window.localStorage.setItem(viewKey(threadId), stage);
 /** Where the page keeps the asks of each task the user has had in front of them: a report hidden while the session works comes back as one of them. */
 const seenKey = (threadId: string) => `${viewKey(threadId)}:asks`;
 const seenAsks = (threadId: string): Set<string> => new Set(JSON.parse(window.localStorage.getItem(seenKey(threadId)) ?? "[]") as string[]);
@@ -83,7 +85,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const arrived = useRef(false);
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
   const holdStage = (stage: ListTabId) => {
-    window.localStorage.setItem(viewKey(threadId), stage);
+    openOnStage(threadId, stage);
     setKept(stage);
   };
   const keep = (stage: ListTabId) => {

@@ -1,7 +1,7 @@
-// An ask on the task's page, before the press and after it. Once the user pressed, its sheet stays in place, quiet: what
+// An ask on the task's page and on the chief's, before the press and after it. Once the user pressed, its sheet stays in place, quiet: what
 // they decided, when Claude took it up, the press that takes it back, and the next thing that waits on them. It leaves
 // when they go on, or when Claude asks again in the same stage.
-import { Fragment, useContext, useState } from "react";
+import { createContext, Fragment, useContext, useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { DecisionRecord, Task } from "../model";
@@ -23,6 +23,8 @@ const MARKS: Record<Pressed, MarkName> = { [Pressed.yes]: "ok", [Pressed.back]: 
 /** An ask as the page last showed it live. */
 export interface Asked {
   kind: AskKind;
+  /** One of several commands that wait, where the page asks each on its own. */
+  decision?: string;
   /** What it asked, by the decision record's key. */
   item: string;
   task: Task;
@@ -37,32 +39,37 @@ type Stands = "waits" | "taken back" | Did;
  * The ask the stage shows, `kind` being the one that waits now or null: that one, else the last one it showed, while the
  * user stays on it and they decided it or took it back. `backs` counts the presses taken back.
  */
-export function useAsked(task: Task, kind: AskKind | null, moves: number): { asked: Asked; stands: Stands; backs: number; onBack: () => void } | null {
+export function useAsked(task: Task, kind: AskKind | null, moves: number, decision?: string): { asked: Asked; stands: Stands; backs: number; onBack: () => void } | null {
   const [held, setHeld] = useState<Asked | null>(null);
   const [backs, setBacks] = useState(0);
   const [taken, setTaken] = useState(false);
-  const item = kind && askedItem(task, kind);
+  const item = kind && askedItem(task, kind, decision);
   if (kind && item && (held?.task !== task || held.item !== item || held.moves !== moves)) {
-    setHeld({ kind, item, task, moves });
+    setHeld({ kind, item, task, moves, decision });
     setTaken(false);
   }
   const onBack = () => {
     setTaken(true);
     setBacks((many) => many + 1);
   };
-  if (kind) return { asked: { kind, item: item ?? "", task, moves }, stands: "waits", backs, onBack };
+  if (kind) return { asked: { kind, item: item ?? "", task, moves, decision }, stands: "waits", backs, onBack };
   if (held?.moves !== moves) return null;
   const did = didOf(task, held.item);
   if (did) return { asked: held, stands: did, backs, onBack };
-  return taken && askedItem(task, held.kind) === held.item ? { asked: held, stands: "taken back", backs, onBack } : null;
+  return taken && askedItem(task, held.kind, held.decision) === held.item ? { asked: held, stands: "taken back", backs, onBack } : null;
 }
 
+/** The way on from a decided ask, where the page steps through what waits itself: the chief's page. */
+export const NextPlace = createContext<ReactNode>(null);
+
 /** What waits on the user next, and the press that goes there. */
-function useNext(threadId: string, task: Task) {
+function useNext(threadId: string, task: Task): ReactNode {
+  const place = useContext(NextPlace);
   const queue = useQueue();
   const thread = useThreadState(threadId);
   const open = useContext(StageOpener);
   const navigate = useBbNavigate();
+  if (place !== null) return place;
   if (queue === null) return null;
   const [here] = pageAsks(task, thread);
   if (here && open) return <NextPress name="More on this task" onClick={() => open(here.opens)} />;
@@ -125,7 +132,7 @@ export function AskedSheet({ threadId, task, asked, stands, backs, onBack }: { t
   };
   return (
     <DecidedSheet.Provider value={decided()}>
-      <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task)}</Fragment>
+      <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task, asked.decision)}</Fragment>
     </DecidedSheet.Provider>
   );
 }

@@ -9,7 +9,7 @@
 // a pane alone where the full gallery draws it on the task's page, and each task's page once, the chief pane and its states (an interview item included), the sidebar's task list and its Done group, the Overview, Reviews and Decisions pages and their
 // fixtures (the Overview's top card unfolded, and each lower tile scrolled into view), the read states (loading, failed, empty, and the sidebar with every notification channel off), the first presses of the two-press acts, the show press held recording and held sending, and a pane whose task
 // read lags; at 1440 and 390 wide and in light (each thread pane 700 wide too: bb's phone layout and text on a
-// window wider than a phone), as seen, scrolled to the end of each box around a pane's bars, and in
+// window wider than a phone), as seen, and in
 // full (every fold open, a tall window). Each phone full
 // capture is read again 844 wide for the zoom check alone: the plugin's frame keeps its phone layout, and the window's
 // width and pointer decide a field's text size.
@@ -33,7 +33,7 @@
 //   or a read of the plugin failed (states.mjs, fetchFresh): the line names the read and its error.
 // - a sheet (states.mjs, SHEETS) that opens with an option picked or its bar out of view, whose press sends another
 //   option than the one picked, or whose first of two presses already sends.
-// - on you: the chief pane's first interview item, opened by its "to answer" link, shows a pane other than Intent.
+// - on you: the chief's page holds no interview question, or none of its sheets is reached by Next.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -41,10 +41,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
-import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureFold, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureFold, measurePress, openDisclosures, openWords, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -151,9 +151,10 @@ async function context(kind) {
   ctx.setDefaultTimeout(DRAW_MS);
   await openSections(ctx);
   // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
-  // the page does not depend on the moment it ran.
+  // the page does not depend on the moment it ran. measureFold lets them run while it reads a fold.
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
     const still = document.createElement('style');
+    still.dataset.still = '';
     still.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
     document.head.append(still);
   }));
@@ -214,8 +215,8 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
   // A menu on a phone stands over the whole screen.
   await (variant.startsWith('page-menu') ? page : page.locator('#frame')).screenshot({ path: path.join(OUT, file) });
-  // The chief's page, the Overview and the Messages tab take their room in the steps that draw them from the mockup.
-  const rooms = kind === 'phone' && !['chief', 'overview', 'messages-tab'].includes(surface) && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
+  // The Overview and the Messages tab take their room in the steps that draw them from the mockup.
+  const rooms = kind === 'phone' && !['overview', 'messages-tab'].includes(surface) && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
   captures.push({ kind, surface, name, variant, file, read, rooms });
 }
 
@@ -259,12 +260,6 @@ async function shootSideways(page, kind, surface, name) {
   captures.push({ kind, surface, name, variant: 'sideways', file, read });
 }
 
-/** The pane as seen, scrolled to its end, when a box around its bars scrolls: the bars must stay at its top. Scrolls back after. */
-async function shootScrolled(page, kind, surface, name) {
-  if (await scrollToEnd(page)) await shoot(page, kind, surface, name, 'scrolled');
-  await scrollToTop(page);
-}
-
 /** The panes each seed's thread shows, by each pane's own useVisible, once the probe's reads landed. */
 async function visiblePanes() {
   const ctx = await context('desktop'); const page = await newPage(ctx);
@@ -292,7 +287,6 @@ async function panes(surface, visible) {
         await scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), async () => {
           await show(page, 'tab', PANES[surface], threadOf(name));
           await shoot(page, kind, surface, name);
-          await shootScrolled(page, kind, surface, name);
           await shootFull(page, kind, surface, name);
           // With every fold open, a closed task's pane draws nothing that sends to its session.
           const refused = await refusedOn(page, name);
@@ -683,7 +677,6 @@ async function chief() {
   await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/on-you--chief`, ['chief'], () => withPage(kind, null, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
     await shoot(page, kind, 'chief', 'on-you-1');
-    await shootScrolled(page, kind, 'chief', 'on-you-1');
     for (let i = 0; i < 5; i++) {
       const next = page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]');
       if (!(await next.count())) break;
@@ -692,7 +685,7 @@ async function chief() {
     }
     const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'));
     if (answer) failures.push(`${answer} (${kind})`);
-    const decided = page.locator('[role="radiogroup"][aria-label="View"] button').nth(1);
+    const decided = decidedRow(page);
     if (await decided.count()) { await decided.click(); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');
@@ -714,7 +707,7 @@ async function chief() {
         if (state.acts) return shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures);
         if (!state.records) return shoot(page, kind, 'chief', state.name, 'seen', held);
         await drawn(page);
-        await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="View"] button').nth(1).click();
+        await decidedRow(page).click();
         await shoot(page, kind, 'chief', state.name);
         const back = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: /^Take it back/ }).first();
         if (!(await back.count())) return failures.push(`no capture: ${kind}/${state.name}-failed--chief: no Take it back on the pane`);

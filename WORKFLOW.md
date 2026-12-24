@@ -130,7 +130,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    - The session writes the brief once it grounded the task (`domains/intent/index.ts#visor_brief`):
      what the task is about, in plain words, open on the Intent tab once no question waits (`app/IntentTab.tsx#IntentTab`),
      under For reference on the Build, Evaluate, Answer and Land tabs (`app/Brief.tsx#briefOf`), and folded after the ask on each card in On you
-     (`app/Brief.tsx#BriefFold`), open there until the intent is settled. The plugin refuses a question
+     (`app/Brief.tsx#briefPart`), open there until the intent is settled. The plugin refuses a question
      until the task has one (`read/brief.ts#briefRefusal`), and the chief reads it to explain the task.
      Each question of yours opens on a sheet, in plain words, with nothing picked: each answer beside what it changes, Claude's take marked Recommended, the mocks under the answer each one shows, and what you decided before. A press picks an answer, In your own words opens a field, and Answer sends them (`app/asks/answer.tsx#InterviewSheet`). The intent written back opens on the same sheet, with Yes, plan it and Change something (`app/asks/answer.tsx#IntentSheet`).
    - The session records what you mean (`domains/intent/index.ts#visor_intent`). The Intent tab,

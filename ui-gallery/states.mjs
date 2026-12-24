@@ -246,20 +246,21 @@ export async function shootActs(page, name, shot, failures, settle = async () =>
   if (asked.size !== items) failures.push(`on you: the ${items} items of ${name} draw ${asked.size} questions on the chief pane`);
 }
 
+/** The row under the chief's page that opens what the chief decided. */
+export const decidedRow = (page) => page.locator('[data-bb-plugin="visor"] [data-sheet-body] button').filter({ hasText: /^The chief decided/ }).first();
+
 /**
- * The chief pane's first interview item, reached by its "to answer" link: it opens on the Intent tab, which the pane
- * marks on the box that holds it (data-chief-pane). shot() captures; settle waits for the pane. Gives back a failure
- * line, or null.
+ * The chief's page on its first interview question, reached by Next. shot() captures; settle waits for the page. Gives
+ * back a failure line, or null.
  */
 export async function shootAnswer(page, shot, settle = async () => {}) {
   const pane = page.locator('[data-bb-plugin="visor"]');
-  const link = pane.locator('button').filter({ hasText: /\d+ to answer$/ }).first();
-  if (!(await link.count())) return 'no capture: on-you-answer--chief: the pane draws no "to answer" link';
-  await link.click(); await settle();
-  await shot();
-  const shown = pane.locator('[data-chief-pane]').first();
-  const name = (await shown.count()) ? await shown.getAttribute('data-chief-pane') : 'no';
-  return name === 'intent' ? null : `on you: on-you-answer--chief opens the ${name} pane, not the intent pane`;
+  const items = Number((await pane.getByText(/^\d+ of \d+$/).first().innerText()).split(' ').at(-1));
+  for (let i = 0; i < items; i++) {
+    if (await pane.locator('[data-sheet] header').filter({ hasText: /Question \d+ of \d+/ }).count()) { await shot(); return null; }
+    await pane.locator('button[aria-label="Next"]').first().click(); await settle();
+  }
+  return 'no capture: on-you-answer--chief: no sheet of the page asks an interview question';
 }
 function chiefRecords(threads) {
   const record = (id, seed, question, choice, overruled) => ({

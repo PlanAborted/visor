@@ -1,6 +1,6 @@
 // The sheet beside a task's stages: what waits on the user in the stage shown, or, when nothing does, a calm sheet that
 // says where the stage stands, each requirement or step beside what showed it, and what Claude does now. Everything
-// else the stage's record holds stands behind one fold at its end.
+// else the stage's record holds stands at its end, one row for each part.
 import { useContext, type ReactNode } from "react";
 import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -27,7 +27,7 @@ import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadSta
 import { ago } from "./frame";
 import { LIST_TAB_VIEWS } from "./ListTab";
 import { RowSelector, StageOpener, TELL } from "./panel";
-import { MoveAction } from "./TaskMove";
+import { MoveAction, pausedSaid } from "./TaskMove";
 import { TaskDiff, useDiffPart } from "./TaskDiff";
 import { Button, ClaimRow, Claims, Mark, QUIET_LINK, QuietPress, ROW_LINK, RowPress, Sheet, SheetBar, SheetFoot, SheetPart, TellLine, Written, type FoldPart, type MarkName } from "./ui";
 
@@ -346,6 +346,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const { next } = progressOf(task.steps, hasLanded(task));
   const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
   const navigate = useBbNavigate();
+  const paused = task.hold && move.text === HELD ? pausedSaid(task.hold) : null;
   const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "Its card waits in the chat.", foot: "Claude goes on once you answer it." }
     : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
@@ -356,10 +357,10 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
     <Sheet
       quiet={part.say === move.text ? [kind] : [kind, part.say]}
       question={yours ? yours.title : move.text}
-      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : headOf(task)}
+      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
       behind={[record]}
-      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} bare />}</SheetBar>}
     />
   );
 }

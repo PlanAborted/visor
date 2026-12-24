@@ -33,7 +33,7 @@ test("the plan names each step a revert does not undo, and an older plan says th
 test("the bar says a one-way step asks again only when that step puts its change on a card", () => {
   const steps = [{}, { oneWay: true }];
   const card = { system: "Stripe", change: "One bake is refunded." };
-  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 2 }] }), []), "Claude starts on step 1. Step 2 asks you again before it runs.");
+  assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 2 }] }), []), "Claude starts on step 1. Step 2 asks you first.");
   assert.equal(planFollows(planOf(steps, { realSystems: [{ ...card, step: 1 }] }), []), "Claude starts on step 1. Step 2 cannot be undone, and the plan names no card that asks you first.");
 });
 
@@ -60,5 +60,5 @@ test("several one-way steps are named together", () => {
   const card = { system: "Stripe", change: "One bake is refunded." };
   const plan = planOf([{ oneWay: true }, { oneWay: true }, { oneWay: true }], { realSystems: [1, 2, 3].map((step) => ({ ...card, step })) });
   assert.equal(planUndo(plan), "Steps 1, 2 and 3 cannot be undone");
-  assert.equal(planFollows(plan, []), "Claude starts on step 1. Steps 1, 2 and 3 ask you again before they run.");
+  assert.equal(planFollows(plan, []), "Claude starts on step 1. Steps 1, 2 and 3 ask you first.");
 });

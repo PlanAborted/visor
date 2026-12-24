@@ -89,7 +89,7 @@ export function planFollows(plan: Pick<Plan, "steps" | "realSystems">, held: rea
   const silent = steps.filter((number) => !asksAgain(plan, held, number));
   return [
     starts,
-    asks.length > 0 ? `${named(asks)} ${asks.length === 1 ? "asks" : "ask"} you again before ${asks.length === 1 ? "it runs" : "they run"}.` : null,
+    asks.length > 0 ? `${named(asks)} ${asks.length === 1 ? "asks" : "ask"} you first.` : null,
     silent.length > 0 ? `${named(silent)} cannot be undone, and the plan names no card that asks you first.` : null,
   ]
     .filter((line) => line !== null)

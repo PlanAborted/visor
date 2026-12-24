@@ -9,7 +9,7 @@
 // a page (sidebar, overview, reviews, messages, decisions); none named means all. It writes <out>/report.md and the captures, and exits 1 when a check fails.
 //
 // The checks on what the browser drew are in checks.mjs: overflow, moved, contrast order, target, zoom, cut,
-// heading, doubled, host, folded, picture, unpressed, scrolled and lines.
+// heading, doubled, host, folded, picture, unpressed.
 // The gallery adds its own, on what it could capture:
 // - read failed: a page whose list read failed draws no alert saying so.
 // - still loading: a read of the plugin is still in flight, or draws a Loading spinner, 60 s on: nothing is captured.
@@ -26,10 +26,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showDone, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, decidedRow, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -229,12 +229,6 @@ async function shootSideways(page, kind, surface, name) {
   if (!again || !(await drawn(page))) failures.push(`no capture: ${kind}/${name}--${surface}: bb did not show the ${shown} pane again after the sideways read`);
 }
 
-/** The pane as seen, scrolled to its end, when a box around its bars scrolls: the bars must stay at its top. Scrolls back after. */
-async function shootScrolled(page, kind, surface, name) {
-  if (await scrollToEnd(page)) await shoot(page, kind, surface, name, 'scrolled');
-  await scrollToTop(page);
-}
-
 const TOOLBAR = '[role="toolbar"][aria-label="Right panel views"]';
 /** The chief's tab in bb's strip, which bb labels by its pane. */
 const chiefPill = (page) => page.locator(`${TOOLBAR} button[aria-label="Show chief panel"]`);
@@ -291,7 +285,6 @@ async function threads(kind, names) {
       const pane = shown.find((p) => p.surface === surface);
       if (!pane || !(await pane.open())) return failures.push(`no capture: ${label}: the page did not show the ${surface} pane`);
       await shoot(page, kind, surface, name);
-      await shootScrolled(page, kind, surface, name);
       await shootFull(page, kind, surface, name);
     });
   }
@@ -424,7 +417,7 @@ async function chiefStates(kind) {
       await page.goto(chiefUrl); await settle(page, state.read === 'loading' ? 'tasks_all' : null); await openPanel(page, kind);
       if (!(await chiefShown(page))) { failures.push(`no capture: ${kind}/${state.name}--chief: bb did not show the chief pane`); await ctx.unrouteAll({ behavior: 'ignoreErrors' }); await ctx.close(); return; }
       if (state.records) {
-        await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="View"] button').nth(1).click(); await frames(page);
+        await decidedRow(page).click(); await frames(page);
         await shoot(page, kind, 'chief', state.name);
         const back = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: /^Take it back/ }).first();
         if (await back.count()) {
@@ -465,7 +458,7 @@ async function drawSidebar(page, kind) {
 async function drawChief(page, kind) {
   await page.goto(chiefUrl); await settle(page); await openPanel(page, kind);
   await page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]').first().waitFor({ state: 'attached', timeout: DRAW_MS }).catch(() => {});
-  if (await chiefShown(page)) { await shoot(page, kind, 'chief', 'on-you-1'); await shootScrolled(page, kind, 'chief', 'on-you-1'); }
+  if (await chiefShown(page)) { await shoot(page, kind, 'chief', 'on-you-1'); }
   else failures.push(`no capture: ${kind}/on-you-1--chief: bb did not show the chief pane`);
   for (let i = 0; i < 5; i++) {
     const next = page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]');
@@ -475,7 +468,7 @@ async function drawChief(page, kind) {
   }
   const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'), () => frames(page));
   if (answer) failures.push(`${answer} (${kind})`);
-  const decided = page.locator('[role="radiogroup"][aria-label="View"] button').nth(1);
+  const decided = decidedRow(page);
   if (await decided.count()) { await decided.click(); await frames(page); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
 }
 

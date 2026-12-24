@@ -27,7 +27,7 @@ Neither is on main. `ui-redesign` holds all of the redesign: the code, the resea
 | The session page: a task's page, and the sheet of every ask | Built. The last fixes were seen by no gallery run and no review | `session-page.md` |
 | The sidebar | Half built: the new rows and groups are drawn, the chief's row is not finished, its box is not there | `sidebar-overview.md` |
 | The Overview | Not begun on the screen. Its sentences and its order are in the code | `sidebar-overview.md` |
-| The chief's page and the Decisions page | A brief, no code | `todo-chief-decisions.md` |
+| The chief's page and the Decisions page | The chief's page is built. The Decisions page: a brief, no code | `todo-chief-decisions.md` |
 | The Reviews page and the Messages page | A brief, no code | `todo-reviews-messages.md` |
 | The rules of the one list | A brief and a reading of the code, no code | `todo-rules.md` |
 

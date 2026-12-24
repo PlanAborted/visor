@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Brief, Grounding, Task, Ticket } from "../model";
 import { briefOpensOf } from "../read/brief";
 import { ticketUrlOf } from "../read/tickets";
-import { ExternalLink, Fold, ink, Lines, PairTable, Section, space, Text, TicketKey, type } from "./ui";
+import { ExternalLink, ink, Lines, PairTable, Section, space, Text, TicketKey, type, type FoldPart } from "./ui";
 
 function Where({ brief, tickets }: { brief: Brief; tickets: readonly Ticket[] }) {
   const { epic, screen, before, after } = brief.where;
@@ -43,9 +43,9 @@ function TodayAfter({ end }: { end: Grounding["end"] }) {
 }
 
 /** What the brief says: today and after, the problem, what we build, where it sits, its words and links. */
-function BriefBody({ brief, tickets, end, pad }: { brief: Brief; tickets: readonly Ticket[]; end: Grounding["end"] | null; pad: boolean }) {
+function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ticket[]; end: Grounding["end"] | null }) {
   return (
-    <div className={cn("flex flex-col", space.gap[4], pad && space.pl[5])}>
+    <div className={cn("flex flex-col", space.gap[4])}>
       {brief.revision ? <Text as="p" role="label" ink={2}>Written again: {brief.revision}</Text> : null}
       {end ? <TodayAfter end={end} /> : null}
       <Section label="The problem">
@@ -82,21 +82,16 @@ function BriefBody({ brief, tickets, end, pad }: { brief: Brief; tickets: readon
   );
 }
 
-/** The brief's fold on a card in On you, or nothing for a task with none (a mechanic task, or one whose session has not written it yet). */
-export function BriefFold({ task }: { task: Pick<Task, "brief" | "grounding" | "interview" | "tickets"> }) {
+/** The brief behind an ask in On you; null for a task with none (a mechanic task, or one whose session has not written it yet). */
+export function briefPart(task: Pick<Task, "brief" | "grounding" | "interview" | "tickets">): FoldPart | null {
   const { brief } = task;
   if (!brief) return null;
-  return (
-    <Fold
-      title="What this task is about"
-      holds={brief.version > 1 ? `Version ${brief.version}` : null}
-      // The fold mounts again when the intent settles, so it closes in a pane already open.
-      key={String(briefOpensOf(task))}
-      defaultOpen={briefOpensOf(task)}
-    >
-      <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} pad />
-    </Fold>
-  );
+  return {
+    title: "What this task is about",
+    holds: brief.version > 1 ? `Version ${brief.version}` : null,
+    open: briefOpensOf(task),
+    body: <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} />,
+  };
 }
 
 /** The brief as a pane's first part under For reference, folded with it; null for a task with none. */
@@ -105,7 +100,7 @@ export function briefOf(task: Pick<Task, "brief" | "grounding" | "tickets">): Re
   if (!brief) return null;
   return (
     <Section label="What this task is about" trailing={brief.version > 1 ? `v${brief.version}` : undefined}>
-      <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} pad={false} />
+      <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} />
     </Section>
   );
 }
