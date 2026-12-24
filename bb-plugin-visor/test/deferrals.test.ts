@@ -150,3 +150,13 @@ test("a task's write that changes its phase after its deferral brings it back at
   await until(async () => Object.keys((await harness.callRpc("deferrals_all", null)) as object), (aside) => aside.length === 1, "the outgrown deferral ended");
   assert.deepEqual(Object.keys((await harness.callRpc("deferrals_all", null)) as object), [OTHER]);
 });
+
+test("For later offers this evening until the evening begins, then an hour and Monday alone", async () => {
+  const { laterChoices } = await import("../app/defer-dates.js");
+  // A Thursday.
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 24, hour, minute);
+  const before = laterChoices(at(17, 59));
+  assert.deepEqual(before.map((each) => each.label), ["In an hour", "This evening", "Monday"]);
+  assert.deepEqual(before.map((each) => each.until), [at(18, 59).getTime(), at(18).getTime(), new Date(2026, 11, 28).getTime()]);
+  assert.deepEqual(laterChoices(at(18)).map((each) => each.label), ["In an hour", "Monday"]);
+});

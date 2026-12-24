@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DoneTask, Phase } from "../model/index.js";
-import { DAY_MS, factsOf, lateOf, nightsOf, packed, RECENT_SHARE, sharesOf, spansOf, stretchesOf, timeScale, WEEK_MS } from "../read/timeline.js";
+import { DAY_MS, factsOf, lateOf, nightsOf, packed, RECENT_SHARE, sharesOf, spansOf, stretchesOf, timeScale, tookSaid, WEEK_MS } from "../read/timeline.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -71,4 +71,13 @@ test("the nights are 23:00 to 07:00, and a done task's facts say its steps, its 
   assert.deepEqual(nights.map((night) => [new Date(night.from).getHours(), new Date(night.to).getHours()]), [[23, 7]]);
   const task: DoneTask = { threadId: "thr_a", title: "Single-tab mockups", projectId: "proj_cs", phases: [{ phase: "building", at: NOW - 25 * HOUR }, { phase: "user", at: NOW - 20 * HOUR }, { phase: "building", at: NOW - 13 * HOUR }, { phase: "landed", at: NOW - 3 * HOUR }], ended: "landed", end: NOW - 3 * HOUR, how: "main", steps: 12 };
   assert.equal(factsOf(task, NOW), "12 steps · took 22 h · 7 h on you · landed on main 3 h ago");
+});
+
+test("a landed task says how long it took and how much of it waited on the user, up to its last landing", () => {
+  const phases: Phase[] = [{ phase: "building", at: 0 }, { phase: "user", at: 5 * HOUR }, { phase: "building", at: 12 * HOUR }, { phase: "landed", at: 22 * HOUR }];
+  assert.equal(tookSaid(phases), "It took 22 h, 7 h of them waiting on you");
+  assert.equal(tookSaid([phases[0]!, phases[3]!]), "It took 22 h");
+  // Reopened after its landing, and landed again.
+  assert.equal(tookSaid([...phases, { phase: "building", at: 23 * HOUR }, { phase: "landed", at: 30 * HOUR }]), "It took 30 h, 7 h of them waiting on you");
+  assert.equal(tookSaid(phases.slice(0, 3)), null);
 });
