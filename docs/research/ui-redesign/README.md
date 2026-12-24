@@ -19,6 +19,7 @@ Start with `synthesis.md`: the goal, the seven principles, and the rules the moc
 | [phone.md](phone.md) | Reach, target size, bars and sheets, swipes, notifications, how much text is judged well |
 | [agent-tools.md](agent-tools.md) | How the agent tools of 2025 and 2026 show many agents, what users complain about, what none of them does |
 | [craft.md](craft.md) | What makes a developer tool feel fine, and the signs of a generic interface |
+| [five-principles.md](five-principles.md) | Five principles from a video, checked, held against each screen, and what they change in the mockup and the build order |
 | [trust.md](trust.md) | How to lay out a report so that a wrong result is caught, and how to show "not checked" |
 | [time-and-flow.md](time-and-flow.md) | Waits, progress, twenty tasks side by side, and which charts to refuse |
 | [words.md](words.md) | Labels, state lines, stage names, presses, errors and empty states |
