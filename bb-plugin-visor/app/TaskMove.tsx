@@ -58,8 +58,8 @@ export function MoveAction({ threadId, task, move, pane }: { threadId: string; t
   if (move.ask === "do" && next?.step.owner === "you" && next.step.state !== "waiting") {
     const index = next.number - 1;
     return (
-      <div className={cn("flex flex-col", space.gap[2])}>
-        <div>
+      <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
+        <div className="flex">
           <Button kind="primary"
             disabled={sent}
             onClick={() => press.run(() => rpc.call("step_set", { threadId, index, state: "done" }), once)}
@@ -73,8 +73,8 @@ export function MoveAction({ threadId, task, move, pane }: { threadId: string; t
   }
   if (move.action) {
     return (
-      <div className={cn("flex flex-col", space.gap[2])}>
-        <div>
+      <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
+        <div className="flex">
           <Button kind="primary"
             disabled={sent}
             onClick={() => press.run(() => say(move.action?.message ?? ""), once)}
@@ -91,10 +91,10 @@ export function MoveAction({ threadId, task, move, pane }: { threadId: string; t
   // A landing that stopped says what stopped it here too: the pane it is taken in is one press away.
   const stopped = move.tab === "built" && task.land?.state === "stopped" ? task.land.detail : null;
   return (
-    <div className={cn("flex flex-col", space.gap[2])}>
+    <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
       {/* The detail ends with the land command's last lines: they keep their breaks. */}
       {stopped ? <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", type.body, ink[1])}>{stopped}</p> : null}
-      <div>
+      <div className="flex">
         <Button kind="primary" onClick={() => openPane(move.tab)}>Open the {TASK_PANES[move.tab]} tab</Button>
       </div>
     </div>
@@ -110,9 +110,9 @@ function HoldPress({ threadId, label, children }: { threadId: string; label: str
   const press = useAct();
   const sent = press.pendingOn() || press.doneOn();
   return (
-    <div className={cn("flex flex-col", space.gap[2])}>
+    <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
       <Text as="p">{children}</Text>
-      <div>
+      <div className="flex">
         <Button kind="primary" disabled={sent} onClick={() => press.run(() => say(GO_ON), { keep: true })}>
           {sent ? "Sent" : label}
         </Button>
