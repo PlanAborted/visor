@@ -70,7 +70,7 @@ export function createTaskCache(reads: TaskReads): TaskCache {
   const drawn = new Map<string, number>();
   let allDrawn = 0;
   let allStarted = false;
-  /** Whether the next read of every task that lands also asks again for each held thread it lacks. */
+  /** Whether the next read of every task also asks again for each held thread its answer lacks. */
   let closedDue = false;
   /** Why a read failed, by what it read: a thread, or every task. */
   const failures = new Map<string, string>();
@@ -90,6 +90,9 @@ export function createTaskCache(reads: TaskReads): TaskCache {
   const joined = joinedReads(async (key) => {
     const read = ++next;
     if (key === ALL) {
+      // Taken as the read starts: one that runs as the connection returns may answer from before a task closed.
+      const readsClosed = closedDue;
+      closedDue = false;
       try {
         const result = await reads.all();
         allDrawn = read;
@@ -99,11 +102,11 @@ export function createTaskCache(reads: TaskReads): TaskCache {
           failures.delete(threadId);
           land(threadId, read, task);
         }
-        if (closedDue) {
-          closedDue = false;
+        if (readsClosed) {
           for (const threadId of tasks.keys()) if (!Object.hasOwn(result, threadId)) joined.changed(threadId);
         }
       } catch (cause) {
+        closedDue ||= readsClosed;
         failures.set(ALL, reasonOf(cause));
       }
       publish();
