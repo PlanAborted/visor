@@ -92,6 +92,9 @@ export function recipientInFull(task: Pick<Task, "slack">, body: OutgoingArtifac
 /** A person's name without what the plugin adds after it: their role, or their handle. */
 const nameOnly = (label: string) => label.replace(/ \(.*$/, "");
 
+/** Whom a message goes to when bb knows no name there. */
+export const UNNAMED = "the conversation";
+
 /** Whom a message goes to, in a few words, from the plugin's own record of the conversation, never from a session's words. */
 export function recipient({ slack }: Pick<Task, "slack">, { channel, thread, to }: OutgoingArtifact["body"]): string {
   // A new DM: its person stands only in the place the plugin wrote.
@@ -100,7 +103,7 @@ export function recipient({ slack }: Pick<Task, "slack">, { channel, thread, to 
   // A note names one thread's authors: outside a thread, a channel or a group DM reaches more people than it names.
   if (thread === null && note?.kind !== "im") return note?.kind === "mpim" ? "everyone in the group DM" : "everyone in the channel";
   const others = (note?.people ?? []).filter((each) => each !== YOU).map(nameOnly);
-  return others.length > 0 ? named(others) : "the conversation";
+  return others.length > 0 ? named(others) : UNNAMED;
 }
 
 /**

@@ -443,7 +443,7 @@ export function NextPress({ name, onClick }: { name: string | null; onClick: () 
         <>
           <span className={cn("font-normal", sheetInk[2])}>Next</span>
           <span className="min-w-0 truncate">{name}</span>
-          <Icon name="ArrowRight" aria-hidden="true" className={cn("max-md:ml-auto", sheetInk[2])} />
+          <Icon name="ArrowRight" aria-hidden="true" className={cn("size-4 shrink-0 max-md:ml-auto", sheetInk[2])} />
         </>
       )}
     </Button>
