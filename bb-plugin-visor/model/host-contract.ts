@@ -519,22 +519,6 @@ export const hostContract = defineRpcContract({
     input: z.object({ paths: z.array(z.string().min(1)).max(MAX_PATHS) }).strict(),
     output: z.object({ unwatched: z.array(z.string()) }),
   },
-  /**
-   * What Claude Code loads for a session that starts in a folder, by the rules
-   * of its memory doc: the files at start, and those it loads once the session
-   * reads a file they cover. Also where the helper agents' files are on this
-   * machine, and the home folder.
-   */
-  sources: {
-    input: z.object({ folder: z.string().min(1) }).strict(),
-    output: z.object({
-      start: z.array(z.string()),
-      later: z.array(z.object({ path: z.string(), when: z.string() })),
-      agents: z.string(),
-      home: z.string(),
-    }),
-    experimental_retryable: true,
-  },
   /** The records of decision in each folder's docs/adr/, by their file and their first heading. A folder with no docs/adr/ has none. */
   records: {
     input: z.object({ folders: z.array(z.string().min(1)).max(10) }).strict(),

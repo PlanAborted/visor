@@ -344,7 +344,6 @@ export default async function plugin(bb: BbPluginApi) {
   const handlers = {
     ...tasks.handlers,
     ...repos.handlers,
-    ...context.handlers,
     ...tickets.handlers,
     ...decisions.handlers,
     ...intent.handlers,

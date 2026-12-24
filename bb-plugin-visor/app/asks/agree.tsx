@@ -12,8 +12,8 @@ import { Document, Shown } from "../AnswerParts";
 import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { OwnWords, Undone, useQuietLine, useWordsField, wordForWord } from "./parts";
+import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetPart, space, useAct, Words, type FoldPart } from "../ui";
+import { OwnWords, undone, useQuietLine, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
@@ -29,23 +29,62 @@ function LookPart({ threadId, artifact }: { threadId: string; artifact: AnswerAr
   );
 }
 
-/** What was found, each beside where it was seen: the user's lines it does not meet first, then what nobody could find out. */
+/** What was found, each beside where it was seen: the user's lines it does not meet first; over it, what nobody could find out. */
 function FoundPart({ threadId, task, artifact, done }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[] }) {
   const roots = usePathRoots(threadId);
   const { body } = artifact;
   const unmet = body.doneWhen.filter((each) => !each.met);
-  if (unmet.length + body.unknowns.length + body.findings.length === 0) return null;
+  const found = unmet.length + body.findings.length > 0;
   return (
+    <>
+    {body.unknowns.length > 0 ? <SheetPart label="What Claude could not find out"><Claims>{body.unknowns.map((each, index) => <ClaimRow key={index} state="unchecked" claim={each} />)}</Claims></SheetPart> : null}
+    {found ? (
     <SheetPart table label="What was found" seen="Where it was seen">
       <Claims>
         {unmet.map((each) => <ClaimRow key={each.line} state="unmet" claim={lineOf(done, each.line)} proof={each.proof} />)}
-        {body.unknowns.map((each, index) => <ClaimRow key={`unknown-${index}`} state="unchecked" claim={each} proof="Not known. Claude could not find it out." />)}
         {body.findings.map((finding, index) => (
           <ClaimRow key={`found-${index}`} claim={finding.text} proof={<Source source={finding.source} tickets={task.tickets} roots={roots} dense plain />} />
         ))}
       </Claims>
     </SheetPart>
+    ) : null}
+    </>
   );
+}
+
+/** What an answer shows on its sheet: what was found, then how it would look. `done` holds the requirements' words. */
+export function AnswerProof({ threadId, task, artifact, done }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[] }) {
+  return (
+    <>
+      <FoundPart threadId={threadId} task={task} artifact={artifact} done={done} />
+      <LookPart threadId={threadId} artifact={artifact} />
+    </>
+  );
+}
+
+/** What stands behind an answer. */
+export function answerParts(threadId: string, task: Task, { body, version }: AnswerArtifact, done: readonly string[] = doneLines(task)): readonly (FoldPart | null)[] {
+  const met = body.doneWhen.filter((each) => each.met);
+  const { whole } = askedOf(task);
+  return [
+    // A new version may rewrite the same file: keyed by it, the document reads again.
+    body.document ? { title: "The whole report", body: <Document key={version} threadId={threadId} /> } : null,
+    met.length > 0
+      ? {
+          title: "What you asked for",
+          holds: `${count(met.length, "requirement")} met`,
+          body: <Claims>{met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}</Claims>,
+        }
+      : null,
+    body.read.length > 0
+      ? {
+          title: "What Claude read",
+          holds: count(body.read.length, "source"),
+          body: <Claims>{body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}</Claims>,
+        }
+      : null,
+    whole ? wordForWord("Your ask, word for word", whole) : null,
+  ];
 }
 
 const BUILD = "build";
@@ -64,7 +103,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const typed = note.trim();
   const field = useWordsField(typed !== "");
   const { body, version } = artifact;
-  const { question, whole } = askedOf(task);
+  const { question } = askedOf(task);
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("answer_decide", { threadId, version, decision, note: words, ...(showId ? { showId } : {}) });
   const taken = press.pending || [BUILD, CLOSE, REPLY].some((key) => press.doneOn(key));
@@ -74,9 +113,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const reply = () => {
     if (typed !== "" && !taken) press.run(() => decide("send-back", typed).then(forgetNote), { key: REPLY, keep: true });
   };
-  const quiet = useQuietLine("Answer to your question", userPhaseSince(task), <Undone>Nothing was changed</Undone>);
-  const done = doneLines(task);
-  const met = body.doneWhen.filter((each) => each.met);
+  const quiet = useQuietLine("Answer to your question", userPhaseSince(task), undone("Nothing was changed"));
   const { change } = body;
   const short = change !== null && change.length <= PRESS_MAX;
   const said = (key: string, label: string) => (working(key) ? "Working…" : label);
@@ -111,12 +148,9 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
       why={`You asked: ${question}`}
       proof={
         <>
-          <FoundPart threadId={threadId} task={task} artifact={artifact} done={done} />
-          <LookPart threadId={threadId} artifact={artifact} />
+          <AnswerProof threadId={threadId} task={task} artifact={artifact} done={doneLines(task)} />
           {change !== null && !short ? (
-            <SheetPart label="The change it leads to">
-              <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{change}</p>
-            </SheetPart>
+            <SheetPart label="The change it leads to"><Words>{change}</Words></SheetPart>
           ) : null}
           <div className={cn("flex flex-col", space.gap[3])}>
             {field.open ? (
@@ -135,23 +169,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           </div>
         </>
       }
-      behind={[
-        // A new version may rewrite the same file: keyed by it, the document reads again.
-        body.document ? { title: "The whole report", body: <Document key={version} threadId={threadId} /> } : null,
-        met.length > 0
-          ? {
-              title: "What you asked for",
-              holds: `${count(met.length, "requirement")} met`,
-              body: <Claims>{met.map((each) => <ClaimRow key={each.line} claim={lineOf(done, each.line)} proof={each.proof} />)}</Claims>,
-            }
-          : null,
-        {
-          title: "What Claude read",
-          holds: count(body.read.length, "source"),
-          body: <Claims>{body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}</Claims>,
-        },
-        whole ? wordForWord("Your ask, word for word", whole) : null,
-      ]}
+      behind={answerParts(threadId, task, artifact)}
       bar={bar}
     />
   );

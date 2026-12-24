@@ -1,17 +1,8 @@
-// What the Task and Evaluate tabs fold (app/fold.ts), the sub-checks a check names in its output among them, and whether a
-// step's owner is worth naming.
+// The sub-checks a check names in its output, and the one line posted replies fold into (app/fold.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ownersMix, postedLine, subChecks } from "../app/fold.js";
-import { CHECK_OUTPUT_KEPT, stepSchema, type Step } from "../model/index.js";
-
-const step = (state: Step["state"], owner: Step["owner"] = "claude"): Step => stepSchema.parse({ title: "A step", owner, state });
-
-test("an owner is named only when the steps' owners mix", () => {
-  assert.equal(ownersMix([step("todo"), step("done")]), false);
-  assert.equal(ownersMix([step("todo", "you"), step("todo", "you")]), false);
-  assert.equal(ownersMix([step("todo"), step("todo", "you")]), true);
-});
+import { postedLine, subChecks } from "../app/fold.js";
+import { CHECK_OUTPUT_KEPT } from "../model/index.js";
 
 test("each ✓ or ✗ line names a sub-check, and other lines name none", () => {
   const output = "  ✓ shell syntax of bin/check\n  ✗ visor plugin\nError: 2 tests failed\n  ✓ bin tests\n";

@@ -5,8 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
-import { alreadySent, ASKS, HELD, homeOf, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
-import { stageShownOf } from "../read/stage.js";
+import { alreadySent, ASKS, HELD, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { draftsEffect, draftsPress } from "../read/asks.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
 import { rowSaid } from "../read/row.js";
@@ -679,8 +678,6 @@ test("a task the user deferred until their word sits in Deferred once it rests, 
   const groups = sidebarGroupsOf(rows, "thr_chief", 0, { deferrals: { thr_dated: { until: 300, ownLevel: null, at: null } }, now: 100 });
   assert.deepEqual(ids(groups.deferred), ["thr_dated", "thr_held_early", "thr_held_late"]);
   assert.deepEqual([ids(groups.onYou), ids(groups.working)], [["thr_asking"], ["thr_winding"]]);
-  // Its stage pane asks nothing: no question, no act. The task's list says it is deferred.
-  assert.deepEqual(stageShownOf(deferred(10), rows[1]!.move, homeOf(deferred(10)), false, false), { decision: null, act: false, attention: false });
   assert.deepEqual(waitingPanes(deferred(10), idle), []);
   // A card of bb's own in its thread does not bring it back to On you.
   const carded = { thread: { ...thread("thr_carded"), hasPendingInteraction: true }, task: deferred(10), move: moveOf(deferred(10), { ...idle, pending: true }) };

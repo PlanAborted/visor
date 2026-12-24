@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { NOW_CHANGED, taskSchema } from "../model/index.js";
-import { foldEvent, longCommandOf, nowAt, nowOf, showsRunning, startFold, type ThreadEvent } from "../read/now.js";
-import { clockStep } from "../read/time.js";
+import { foldEvent, longCommandOf, nowAt, nowOf, startFold, type ThreadEvent } from "../read/now.js";
 import type { Move } from "../read/move.js";
 import { createNow } from "../domains/sessions/now.js";
 import { workHost } from "./support/host.js";
@@ -182,12 +181,6 @@ test("Thinks counts from the last thing the turn said or did, across reasoning i
   assert.deepEqual([nowOf(fold).doing?.label, nowOf(fold).doing?.since], ["Thinks", 5_000]);
   foldEvent(fold, { seq: 7, type: "item/completed", createdAt: 12_000, ...item("reasoning", "r2") });
   assert.deepEqual([nowOf(fold).doing?.label, nowOf(fold).doing?.since], ["Thinks", 5_000]);
-});
-
-test("a view reads the time each second while it shows a running row, and each minute otherwise", () => {
-  const thinking = nowAt(EVENTS, at("14:42:00"));
-  const resting = { ...thinking, doing: null, jobs: [] };
-  assert.deepEqual([clockStep(showsRunning(thinking)), clockStep(showsRunning(resting))], [1_000, 60_000]);
 });
 
 test("a helper agent keeps its own line, by its name, while the turn thinks beside it", () => {

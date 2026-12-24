@@ -71,11 +71,14 @@ const MARK = {
 } as const satisfies Record<string, { label: string; ink: string; draw: ReactNode }>;
 export type MarkName = keyof typeof MARK;
 
-/** One mark. `size` is its square: 16 px in a row, 14 in a step under a stage or on a quiet line. */
+/**
+ * One mark. A row's is as tall as one line of the row's text, which centres it on the first line of the words; `small`,
+ * a square of 14 px, stands in a line of words or under a stage.
+ */
 export function Mark({ name, small = false, className }: { name: MarkName; small?: boolean; className?: string }) {
   const { label, ink, draw } = MARK[name];
   return (
-    <svg viewBox="0 0 16 16" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} className={cn("block shrink-0", small ? "size-3.5" : "size-4 max-md:size-[18px]", ink, className)}>
+    <svg viewBox="0 0 16 16" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} className={cn("block shrink-0", small ? "size-3.5" : "h-[1lh] w-4 max-md:w-[18px]", ink, className)}>
       {draw}
     </svg>
   );

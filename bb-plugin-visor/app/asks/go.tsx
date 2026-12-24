@@ -10,7 +10,7 @@ import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
 import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
-import { Undone, useQuietLine, Warned } from "./parts";
+import { undone, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The target as the bar and the first check name it; a Go asked before targets were read names none. */
@@ -50,7 +50,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   const [note, setNote] = useState("");
   const press = useAct();
   const { go } = decision;
-  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? <Undone>A second command undoes it</Undone> : <Warned />);
+  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? undone("A second command undoes it") : warned());
   const target = go?.target.name ?? UNREAD;
   const runs = decision.options.findIndex((each) => each.label === GO_LABEL);
   const declines = decision.options.findIndex((each) => each.label !== GO_LABEL);

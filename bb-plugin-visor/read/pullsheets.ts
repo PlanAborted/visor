@@ -4,8 +4,8 @@
 import { runsNoCheck, shortCommit } from "../model/built.js";
 import { count, type Differs, type KeptDraft, type Pull, type Reply, type SlackColleague, type Task } from "../model/index.js";
 import { nameOf } from "./people.js";
-import { draftsLeft, draftsPress, opensNew, writesOver, draftsToOpen, mergeable, pullsToUpdate } from "./asks.js";
-import { isDeferredHold, pullName } from "./move.js";
+import { draftsLeft, draftsPress, opensNew, writesOver, draftsToOpen, pullsToUpdate } from "./asks.js";
+import { pullName } from "./move.js";
 import { whenSaid } from "./time.js";
 
 const IN_WORDS = new Intl.ListFormat("en-GB", { type: "conjunction" });
@@ -124,13 +124,6 @@ export function mergeClaims(pull: Pull, replies: readonly Reply[], people: reado
   );
   return claims;
 }
-
-/**
- * The pull request whose merge waits on the user now, or null: none while the session works, as it may still change the
- * commit, and none on a closed task or a deferred one, which ask nothing.
- */
-export const mergeAsked = (task: Task, thread: { working: boolean; archived?: boolean }): Pull | null =>
-  thread.working || thread.archived || isDeferredHold(task.hold) ? null : mergeable(task);
 
 /**
  * The sheet that merges a pull request GitHub lets through (mergeRefusal gives no reason against it). A record that

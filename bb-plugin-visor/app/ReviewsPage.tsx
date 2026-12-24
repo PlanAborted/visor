@@ -12,7 +12,7 @@ import { REVIEW_STATE, REVIEWS_CHANGED, type ListedReview, type PeerComment, typ
 import { RepoChip } from "./glyphs";
 import { ago, ReadFailed } from "./frame";
 import { useLive } from "./live";
-import { Button, ButtonBar, Card, ChoiceRow, ConfirmHint, EmptyState, Failed, Fold, ink, KeepMark, Line, line, Lines, LINK, Markdown, NoteField, radius, reasonOf, Section, space, Tag, Text, TextLink, tone, type, useAct } from "./ui";
+import { Button, ButtonBar, Card, ChoiceRow, ConfirmHint, EmptyState, Failed, Fold, Hung, ink, KeepMark, Line, line, Lines, LINK, Markdown, NoteField, radius, reasonOf, Section, space, Tag, Text, TextLink, tone, type, useAct } from "./ui";
 import { Pane } from "./Pane";
 import { REVIEW_SECTIONS, sectionsOf } from "./sections";
 
@@ -167,15 +167,13 @@ function Draft({ review }: { review: Drafted }) {
   return (
     <div data-draft="" className={cn("flex flex-col", space.pt[3], space.gap[4], line.top)}>
       <Pane
-        goalLabel="What it does"
-        goal={<Text as="p">{draft.does}</Text>}
-        band={done ? { label: "Submitted", tone: "success" } : { tone: "attention" }}
+        does={<Text as="p">{draft.does}</Text>}
         final={
           done
             ? null
             : { question: "Send this review, with the comments you keep?", action: <SendReview review={review} body={body} setBody={setBody} kept={kept} /> }
         }
-        status={done ? <SubmittedLine submitted={review.submitted} /> : null}
+        submitted={done ? <SubmittedLine submitted={review.submitted} /> : null}
         shown={sectionsOf(REVIEW_SECTIONS, draft)}
         draw={{
           comments: () => (
@@ -272,9 +270,11 @@ function ReviewCard({ review }: { review: ListedReview }) {
           </span>
         ) : draft ? (
           // Keyed by the status, the fold opens again when a draft comes to wait on the user.
-          <Fold key={review.status} title="The drafted review" defaultOpen={review.status === "waiting"}>
-            <Draft review={{ ...review, draft }} />
-          </Fold>
+          <Hung>
+            <Fold key={review.status} title="The drafted review" defaultOpen={review.status === "waiting"}>
+              <Draft review={{ ...review, draft }} />
+            </Fold>
+          </Hung>
         ) : null}
       </div>
     </Card>

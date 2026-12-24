@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { control, edge, ink, line, mark, radius, space, surface, tone, type } from "./tokens";
 
 /** A row that picks one value in a visible container: an option, a view, a kind. 44 px tall under a finger. */
-export const CHOICE_ROW = cn(
+const CHOICE_ROW = cn(
   "flex w-full items-start text-left max-md:min-h-11",
   space.gap[3],
   space.row,
@@ -15,15 +15,6 @@ export const CHOICE_ROW = cn(
   control.focus,
   "transition-colors",
 );
-
-/** The mark of one option among a few: a ring, with its dot once picked. */
-export function RadioMark({ chosen, large = false }: { chosen: boolean; large?: boolean }) {
-  return (
-    <span className={cn("inline-flex items-center justify-center border", large ? "size-4" : "size-3.5", radius.dot, chosen ? mark.ring : mark.ringOff)}>
-      {chosen ? <span className={cn(large ? "size-2" : "size-1.5", mark.dot, radius.dot)} /> : null}
-    </span>
-  );
-}
 
 /** A press that picks one value in a choice row. It carries its own state: `chosen` and `locked`. */
 export function ChoiceRow({ chosen = false, locked = false, className, ...props }: ComponentProps<"button"> & { chosen?: boolean; locked?: boolean }) {
@@ -61,61 +52,6 @@ export function Toggle({ chosen, className, ...props }: ComponentProps<"button">
       )}
       {...props}
     />
-  );
-}
-
-/**
- * One choice among a few options, once it was made: a plan's decision. Options that carry an effect read as a table,
- * the option beside what it changes under one header. The recommended option, when one is, carries the word.
- */
-export function Choice({
-  label,
-  options,
-  recommended = null,
-  choice,
-  locked,
-  onChoose,
-}: {
-  label: string;
-  options: readonly { label: string; effect?: string }[];
-  recommended?: number | null;
-  /** The option picked; null when none is. */
-  choice: number | null;
-  locked: boolean;
-  onChoose: (index: number) => void;
-}) {
-  const table = options.some((option) => option.effect);
-  const columns = cn("min-w-0 flex-1", table && cn("grid grid-cols-2", space.gap[3]));
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-col gap-1">
-      {table ? (
-        // The header sits over the columns: a blank the width of the radio mark, then the two labels.
-        <div aria-hidden="true" className={cn("flex", space.gap[3], space.px[3], type.label, ink[3])}>
-          <span className="w-3.5 shrink-0" />
-          <span className={columns}>
-            <span>If you choose</span>
-            <span>What changes</span>
-          </span>
-        </div>
-      ) : null}
-      {options.map((option, index) => {
-        const chosen = index === choice;
-        return (
-          <ChoiceRow key={index} role="radio" aria-checked={chosen} chosen={chosen} locked={locked} onClick={() => onChoose(index)}>
-            <span className="inline-flex h-[18px] shrink-0 items-center max-md:h-5">
-              <RadioMark chosen={chosen} />
-            </span>
-            <span className={columns}>
-              <span className={cn("flex flex-wrap items-center gap-2 self-start [overflow-wrap:anywhere]", type.body, table && "font-semibold", ink[1])}>
-                {option.label}
-                {index === recommended ? <Tag tone="ok">Recommended</Tag> : null}
-              </span>
-              {option.effect ? <span className={cn("block [overflow-wrap:anywhere]", type.body, ink[1])}>{option.effect}</span> : null}
-            </span>
-          </ChoiceRow>
-        );
-      })}
-    </div>
   );
 }
 

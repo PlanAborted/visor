@@ -51,7 +51,8 @@ What the person gets: every decision loses the press that only opened it, and ea
 | 1.7 | The intent and the answer on the sheet. The six old panes' cards go | 1.4, 1.5, 1.6 | No file draws an ask but the sheet. All ten kinds in one gallery picture |
 
 **Gate 1.** The person walks "Approve a plan", "Judge work with a gap", "Answer a question", "Run a real command" and "Merge a pull request" on the second visor, on the phone. **Their ruling to confirm:** a task's
-page opens on the view last left (16 December). It still does when nothing waits. To keep it always, leave 1.1 out: the rest stands.
+page opens on the view last left (16 December). It still does when nothing waits.
+**Confirmed by the person on 24 December 2026** ("Yes it's right"): a task that needs them opens on the decision.
 
 ## Milestone 2. One list, one order, one sentence
 

@@ -68,26 +68,6 @@ export function Chip({ children, title }: { children: ReactNode; title?: string 
   );
 }
 
-/**
- * A file path whole, framed like a Chip but wrapping: the folders in a dim ink, the file name (with its line) in the
- * body ink. Each segment is a unit that wraps only after its slash, never at a hyphen inside it, and breaks anywhere
- * only when it alone is longer than the line.
- */
-export function FilePath({ path }: { path: string }) {
-  const segments = path.split("/");
-  const file = segments.pop();
-  return (
-    <span className={cn("inline-block max-w-full px-1.5 py-px align-middle [overflow-wrap:anywhere]", radius.box, surface.raised, line.all, type.code)}>
-      {segments.map((folder, index) => (
-        <span key={index} className={cn("inline-block max-w-full", ink[3])}>
-          {folder}/
-        </span>
-      ))}
-      <span className={cn("inline-block max-w-full", ink[1])}>{file}</span>
-    </span>
-  );
-}
-
 /** Text in one of the roles of the type scale, in one of the inks or tones. */
 export function Text({
   as: Tag = "span",
@@ -105,7 +85,3 @@ export function Text({
   return <Tag className={cn(type[role], ink[level], className)}>{children}</Tag>;
 }
 
-/** Code, or what a command printed, in a box that scrolls past its height. `whole`: a command that waits for its press has no such limit, so nobody runs a part they did not see. */
-export function Output({ whole = false, children }: { whole?: boolean; children: ReactNode }) {
-  return <pre className={cn(!whole && "max-h-60 overflow-auto", "whitespace-pre-wrap [overflow-wrap:anywhere]", space.px[2], space.py[2], radius.box, surface.box, type.code, ink[2])}>{children}</pre>;
-}

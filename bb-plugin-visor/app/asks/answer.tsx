@@ -12,15 +12,14 @@ import { agreeInput, answerWords } from "../../read/presses";
 import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, takeReason, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
 import { ticketUrlOf } from "../../read/tickets";
 import { BRIEF_KEY, CRITERIA_KEY, questionKey } from "../../read/workflow";
-import { useMinute, useSay } from "../data";
+import { useMinute, useSay, useTaskClosed } from "../data";
 import { useDraft } from "../draft";
 import { ago } from "../frame";
 import { briefOf } from "../Brief";
-import { usePathRoots } from "../CitedPath";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, type FoldPart } from "../ui";
-import { OwnWords, restsPart, Undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
+import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
+import { OwnWords, restsPart, undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -65,7 +64,9 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
   const draft = useDraft(`work.answer.${threadId}.${row.id}.change`);
   const [changing, setChanging] = useState(draft[0] !== "");
   const field = useId();
-  const isAnswer = row.by === DecidedBy.user || row.by === DecidedBy.chief;
+  // A closed task's session takes no new answer: the answer stays to read.
+  const closed = useTaskClosed(threadId);
+  const isAnswer = !closed && (row.by === DecidedBy.user || row.by === DecidedBy.chief);
   return (
     <ClaimRow
       state="known"
@@ -77,16 +78,14 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
         </div>
       }
       proof={
-        <span className={cn("flex flex-wrap items-center", space.gapX[2])}>
-          <span className="basis-full">{DECIDED_BY[row.by]}: {row.answer}</span>
+        <>
+          <p>{DECIDED_BY[row.by]}: {row.answer}</p>
           {isAnswer ? (
-            <span className={sheetType.small}>
-              <QuietPress aria-expanded={changing} aria-controls={field} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
-                {changing ? "Cancel" : "Change"}
-              </QuietPress>
-            </span>
+            <QuietPress aria-expanded={changing} aria-controls={field} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
+              {changing ? "Cancel" : "Change"}
+            </QuietPress>
           ) : null}
-        </span>
+        </>
       }
     />
   );
@@ -119,7 +118,7 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
     <SheetPart label="How each answer looks">
       {pictured.map(({ pick, sources }) => (
         <figure key={pick.answer}>
-          <figcaption className={cn("font-semibold", sheetType.body, sheetInk[1])}>{pick.label}</figcaption>
+          <figcaption className={cn(sheetType.body, sheetInk[1])}>{pick.label}</figcaption>
           <div className={cn(sheetType.aside, sheetInk[2])}>
             <SourceProof threadId={threadId} claim={pick.label} sources={sources.map((source) => ({ ...source, again: false }))} />
           </div>
@@ -136,7 +135,7 @@ function QuestionProof({ threadId, task, branch, picks }: { threadId: string; ta
       <AnswerPictures threadId={threadId} task={task} picks={picks} />
       {typeof branch.changes === "string" ? (
         <SheetPart label="What your answer changes">
-          <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.changes}</p>
+          <Words>{branch.changes}</Words>
         </SheetPart>
       ) : null}
     </>
@@ -193,7 +192,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   }));
   return (
     <Sheet
-      quiet={[questionPosition(interview), ago(branch.at), <Undone key="undone">You can change it later</Undone>]}
+      quiet={[questionPosition(interview), ago(branch.at), undone("You can change it later")]}
       question={question}
       why={branch.why}
       unchecked={
@@ -294,12 +293,16 @@ function DonePart({ task, interview }: { task: Task; interview: Interview }) {
   );
 }
 
-/** What the intent was written from, behind the sheet. */
-function useIntentParts(threadId: string, task: Task, interview: Interview): readonly (FoldPart | null)[] {
-  const roots = usePathRoots(threadId);
+/**
+ * What the intent was written from, behind the sheet. `shown` says what the sheet holds itself, which no part says
+ * again: the requirements beside the ticket's words, what the interview settled, and what the user at the end sees.
+ */
+export function useIntentParts(threadId: string, task: Task, shown: { quotes?: boolean; settled?: boolean; end?: boolean } = {}): readonly (FoldPart | null)[] {
   const holdsRow = useHoldsRow();
-  const { criteria } = interview;
-  const settled = decidedOf(interview);
+  const { interview, brief } = task;
+  const stated = interview?.understanding?.done ?? [];
+  const criteria = (interview?.criteria ?? []).filter((each) => !(shown.quotes && stated.includes(each.line)));
+  const settled = interview && !shown.settled ? decidedOf(interview) : [];
   return [
     settled.length > 0
       ? { title: "Already settled", holds: count(settled.length, "answer"), open: holdsRow(settled.map((row) => questionKey(row.id))), body: <DecidedRows threadId={threadId} rows={settled} /> }
@@ -313,15 +316,15 @@ function useIntentParts(threadId: string, task: Task, interview: Interview): rea
             <div data-item={CRITERIA_KEY}>
               <Claims>
                 {criteria.map((each, index) => (
-                  <ClaimRow key={index} state="said" claim={each.line} proof={<><TicketKey ticketKey={each.key} url={ticketUrlOf(task.tickets, each.key)} dense /> “{each.quote}”</>} />
+                  <ClaimRow key={index} state="said" claim={stated.includes(each.line) ? `“${each.quote}”` : each.line} proof={<>In <TicketKey ticketKey={each.key} url={ticketUrlOf(task.tickets, each.key)} dense />{stated.includes(each.line) ? null : <>: “{each.quote}”</>}</>} />
                 ))}
               </Claims>
             </div>
           ),
         }
       : null,
-    task.grounding ? { title: "What Claude read first", body: groundingOf(threadId, task.grounding, task.tickets, roots) } : null,
-    task.brief ? { title: "The problem, the screen and the tickets around it", open: holdsRow([BRIEF_KEY]), body: <div data-item={BRIEF_KEY}>{briefOf(task)}</div> } : null,
+    task.grounding ? { title: "What Claude read first", body: groundingOf(threadId, task.grounding, task.tickets, brief === null) } : null,
+    brief ? { title: "The problem, and what we build", holds: brief.version > 1 ? `Version ${brief.version}` : null, open: holdsRow([BRIEF_KEY]), body: <div data-item={BRIEF_KEY} className={cn("flex flex-col", rhythm.inner)}>{briefOf(task, shown.end ? null : (task.grounding?.end ?? null))}</div> } : null,
   ];
 }
 
@@ -347,7 +350,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const agreed = press.pendingOn(AGREE) || press.doneOn(AGREE);
   const armed = press.armedOn(AGREE);
   const busy = press.pending || agreed;
-  const parts = useIntentParts(threadId, task, interview);
+  const parts = useIntentParts(threadId, task, { quotes: true, end: true });
   const { understanding, statedAt } = interview;
   if (!understanding) return null;
   const end = task.grounding?.end ?? null;
@@ -369,7 +372,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const line = typed !== "" ? REWRITES : armed ? WITHOUT : changeSent ? SENT : PLANS;
   return (
     <Sheet
-      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), <Undone key="undone">You can change it later</Undone>]}
+      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), undone("You can change it later")]}
       question={understanding.purpose.replace(/\.$/, "")}
       why="Is this what you want? Everything is built and judged from this page."
       choice={
@@ -391,7 +394,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
           {end ? (
             <SheetPart label="What changes">
               <Claims>
-                <ClaimRow state="said" claim={`Today ${sentence(end.today)}`} proof={`After: ${sentence(end.after)}.`} />
+                <ClaimRow state="said" claim={`Today: ${sentence(end.today)}`} proof={`After: ${sentence(end.after)}.`} />
               </Claims>
             </SheetPart>
           ) : null}

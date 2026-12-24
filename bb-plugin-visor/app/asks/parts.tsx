@@ -10,42 +10,24 @@ import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, Mark, NoteField, sheetInk, space, type FoldPart } from "../ui";
+import { ClaimRow, Claims, NoteField, space, type FoldPart, type Loud } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
  * asked, or for an artifact when its task began to wait on the user, which an earlier ask can have started. A null part
  * draws nothing. The time is counted again each minute.
  */
-export function useQuietLine(kind: string, since: number | null, ...rest: ReactNode[]): ReactNode[] {
+export function useQuietLine(kind: string, since: number | null, ...rest: (ReactNode | Loud)[]): (ReactNode | Loud)[] {
   useMinute();
   return [kind, since === null ? null : ago(since), ...rest].filter((part) => part !== null);
 }
 
 /** What a revert does not undo, with its warning mark, as bright as the question. */
-export function Warned({ children = "Cannot be undone" }: { children?: ReactNode }) {
-  return (
-    <>
-      <Mark name="lock" small />
-      <span data-loud className={sheetInk[1]}>{children}</span>
-    </>
-  );
-}
-
+export const warned = (loud = "Cannot be undone"): Loud => ({ loud, sign: "lock" });
 /** What takes the act back, in quiet words. */
-export function Undone({ children }: { children: ReactNode }) {
-  return <span data-loud>{children}</span>;
-}
-
+export const undone = (loud: string): Loud => ({ loud });
 /** What the press sends is read by others at once. */
-export function OthersSee({ many = false }: { many?: boolean }) {
-  return (
-    <>
-      <Mark name="seen" small />
-      <span data-loud className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
-    </>
-  );
-}
+export const othersSee = (many = false): Loud => ({ loud: `Others see ${many ? "them" : "it"} at once`, sign: "seen" });
 
 /** The field of own words that a press elsewhere on the sheet opens. `pressed`: the press opened it, so it takes the focus. */
 export interface WordsField {

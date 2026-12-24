@@ -12,7 +12,6 @@ import { seenTextSchema, diffRepoSchema, leftSchema } from "./repos.js";
 import { listedReviewSchema, peerReviewSchema, reviewEventSchema } from "./reviews.js";
 import { stepStateSchema } from "./steps.js";
 import { taskSchema } from "./task.js";
-import { sourcesSchema } from "./tier.js";
 import { showResultSchema } from "./show.js";
 
 /** What every press on a pane's decision carries: the version the user saw, their verdict and their note. */
@@ -153,8 +152,6 @@ export const rpcContract = defineRpcContract({
   },
   /** The repos whose diff the task shows: once landed or merged, what it put on main; else the thread's own first, then the linked ones. */
   task_repos: { input: z.object({ threadId: z.string() }), output: z.array(diffRepoSchema) },
-  /** What the task's session and its helper agents receive, each source openable. */
-  task_sources: { input: z.object({ threadId: z.string() }), output: sourcesSchema },
   /** The chief: its thread, what it brought to the user, and the kinds it may decide by precedent. */
   chief_get: { input: z.null(), output: chiefStateSchema },
   /** Take back a decision the chief took in the user's place: the question opens again. */

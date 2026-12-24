@@ -9,25 +9,6 @@ export type TierLevel = z.infer<typeof tierLevelSchema>;
 /** The task's tier and why it holds. It only rises: only the user lowers one. */
 export const tierSchema = z.object({ level: tierLevelSchema, why: z.string() });
 
-/**
- * How a source reaches its reader. start: Claude Code loads it when the
- * session starts. later: Claude Code loads it when the session reads a file it
- * covers. handed: the visor plugin hands it whole. pointer: the plugin names it,
- * and the reader reads it when its moment comes. skill: a file of the work
- * skill, read when its stage starts. agent: a helper agent's own instructions.
- */
-export const sourceHowSchema = z.enum(["start", "later", "handed", "pointer", "skill", "agent"]);
-export const sourceSchema = z.object({ path: z.string(), how: sourceHowSchema, when: z.string().nullable() });
-export type Source = z.infer<typeof sourceSchema>;
-/** What a task's session receives, and each helper agent its tier spawns, as the plugin works it out from the rules that hand each source. */
-export const sourcesSchema = z.object({
-  /** The machine the files are on, for the pane to open them. */
-  hostId: z.string(),
-  session: z.array(sourceSchema),
-  /** Each helper agent also loads the session's start files. */
-  agents: z.array(z.object({ name: z.string(), when: z.string().nullable(), reads: z.array(sourceSchema) })),
-});
-export type Sources = z.infer<typeof sourcesSchema>;
 export type Tier = z.infer<typeof tierSchema>;
 
 /** What a session declares about a task's stakes when it sizes it. */

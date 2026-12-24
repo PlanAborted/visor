@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { asksOf } from "../read/asks.js";
-import { heldBy, HeldBy, heldLine, questionHoldRefusal, settlingOf } from "../read/held.js";
+import { heldBy, HeldBy, questionHoldRefusal, settlingOf } from "../read/held.js";
 import { itemOf, moveOf, stageInHand, STAGES, waitingKey, type ThreadState } from "../read/move.js";
 import { DRIFTS_KEY, workflowOf, type StepRow } from "../read/workflow.js";
 import { withdrawLater } from "../read/withdraw.js";
@@ -278,16 +278,13 @@ test("a step opened again withdraws the drafts and tells the session, which can 
   assert.match(await refusal(on.harness, "visor_propose_pulls", { pulls: [handed] }, { threadId: TASK }), /Step 1 is not done/);
 });
 
-test("the pane and the refusal give each reason its own words", () => {
+test("the refusal gives each reason its own words", () => {
   const { parts } = HANDED.report!;
   const settling = taskWith(parts, { settling: 1 });
-  assert.match(heldLine(settling, HeldBy.question), /your answer to a question/);
-  assert.match(heldLine(settling, HeldBy.answer), /while Claude works/);
   assert.match(questionHoldRefusal(taskWith(parts, { decisions: [QUESTION] }))!, /Answer it first/);
   assert.match(questionHoldRefusal(settling)!, /once Claude rests/);
   assert.equal(questionHoldRefusal(taskWith(parts)), null);
   // On a task set aside Claude works on nothing: only its resume ends the wait.
   const paused = taskWith(parts, { settling: 1, hold: { how: "paused", by: "user", why: "Later", at: 1, resumes: "user", quote: null } });
-  assert.match(heldLine(paused, HeldBy.answer), /resume it first/);
   assert.match(questionHoldRefusal(paused)!, /once the task resumes/);
 });

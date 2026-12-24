@@ -125,11 +125,10 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    - Where the workspace keeps a `CONTEXT.md` among its standing files, the plugin holds the brief's
      words to its terms, and refuses a word that looks like code in the brief, the intent and the plan
      (`read/glossary.ts#wordsRefusal`). Each question of yours names the grounding's facts it rests
-     on (`read/grounding.ts#restsRefusal`), and the Intent tab draws them in the question's fold and the
-     grounding whole (`app/Grounding.tsx#groundingOf`), folded while a question waits.
+     on (`read/grounding.ts#restsRefusal`), and the question's sheet draws them in a fold, and the Intent stage the
+     grounding whole, as a part at its end (`app/Grounding.tsx#groundingOf`).
    - The session writes the brief once it grounded the task (`domains/intent/index.ts#visor_brief`):
-     what the task is about, in plain words, open on the Intent tab once no question waits (`app/IntentTab.tsx#IntentTab`),
-     under For reference on the Build, Evaluate, Answer and Land tabs (`app/Brief.tsx#briefOf`), and folded after the ask on each card in On you
+     what the task is about, in plain words, a part at the end of the Intent stage (`app/Brief.tsx#briefOf`), and folded after the ask on each card in On you
      (`app/Brief.tsx#briefPart`), open there until the intent is settled. The plugin refuses a question
      until the task has one (`read/brief.ts#briefRefusal`), and the chief reads it to explain the task.
      Each question of yours opens on a sheet, in plain words, with nothing picked: each answer beside what it changes, Claude's take marked Recommended, the mocks under the answer each one shows, and what you decided before. A press picks an answer, In your own words opens a field, and Answer sends them (`app/asks/answer.tsx#InterviewSheet`). The intent written back opens on the same sheet, with Yes, plan it and Change something (`app/asks/answer.tsx#IntentSheet`).
@@ -137,8 +136,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      first in a task's panes, asks the first question you can answer now (`read/interview.ts#currentOf`), and stays open from one question to the next until you agree the intent (`read/workflow.ts#decidedTabs`). A question that rests on an answer Claude has not read yet goes after the others, off until Claude keeps or rewrites it (`read/interview.ts#checkingOf`). On a ticket,
      each criterion the session restates quotes the ticket's own words, found in its text as read
      (`host/tickets.ts#adfText`), and a field the rest of the ticket leaves out, while it names its
-     siblings, becomes your question (`domains/intent/criteria.ts#criteriaRefusal`). The Intent tab shows each criterion over
-     its quote (`app/Intent.tsx#CriteriaList`). A step of
+     siblings, becomes your question (`domains/intent/criteria.ts#criteriaRefusal`). The Intent stage shows each criterion over
+     its quote, in What the ticket asks (`app/asks/answer.tsx#useIntentParts`). A step of
      Claude's is refused while a question is open or the intent waits for your yes
      (`domains/tasks/rules.ts#stepRefusal`). A steer outside the agreed intent is a change of intent
      (`./claude/ENGINEERING.md#A steer outside the intent is a change of intent`).
@@ -201,7 +200,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
    (`domains/build/index.ts#repoChecks`). The report call answers at once, never after bb's 300 s cut of a tool call
    (`domains/build/index.ts#checkTaken`): the task keeps the report and its commits while the check runs, the plugin records it once the check passes,
    and waits on the same job again after a reload of the plugin (`domains/build/index.ts#settle`). The session hears the outcome as a notice, and reads the check's commits, start and outcome
-   in `visor_show` (`domains/tasks/index.ts#visor_show`); the user sees them in the Build tab's Check section (`app/sections.ts#TASK_SECTIONS`), and the Evaluate row of the task's list says the check runs (`read/workflow.ts#workflowOf`).
+   in `visor_show` (`domains/tasks/index.ts#visor_show`); the user sees them on the Build stage while it runs or once it stopped the report (`app/BuiltSections.tsx#LastCheck`), and the Evaluate row of the task's list says the check runs (`read/workflow.ts#workflowOf`).
 5. **Land.** By the project's `landing`.
    - *pull-request*: one draft per repo ahead of its base (`domains/repos/index.ts#aheadOf`),
      on the repo's template (`domains/pulls/drafts.ts#visor_propose_pulls`), with a title of at most 72 characters
@@ -272,8 +271,8 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      fast-forward. A job lists only those its repos run (`host/landing.ts#stagesOf`). The host's job records each stage it enters with its time, names the
      job it waits behind while queued (`host/landing.ts#aheadOf`), and reads the last 10 lines its running command
      printed, the last one for the row (`host/landing.ts#progressOf`). Each stage that passed keeps its command, what came of it
-     and the last 20 lines its command printed (`host/landing.ts#finish`). On the task page the Land view leads with what the
-     landing does now, and a pressed landing stage, or the one a landing stopped in, shows under it (`app/BuiltTab.tsx#LandOnMain`). A landing that
+     and the last 20 lines its command printed (`host/landing.ts#finish`). On the task page the Land stage leads with what the
+     landing does now, then how far each stage got, and what each one ran (`app/record.tsx#LandingNow`, `app/asks/built.tsx#LandingStages`). A landing that
      stopped on you shows its sheet instead, with why, both ways out and how far each stage got (`app/asks/built.tsx#StoppedSheet`). The host's job keeps them in a file beside its pid file, so the host worker a reload of
      the plugin starts reads them back (`host/landing.ts#keptProgress`). The plugin asks it every 5 seconds and writes the task only when
      something changed (`domains/landing/index.ts#recordProgress`). The wait for the session to rest is the
@@ -669,8 +668,8 @@ typed in the task's thread after the question was written (`kernel/said.ts#typed
   `~/.claude/rules/`, and each `CLAUDE.md` and `AGENTS.md` from the top folder down
   (the `instructionFiles` option of Claude Code's agents-md plugin, in the user's `~/.claude/settings.json`).
 - **The plugin, at `visor_begin`**: the `contextFiles` setting's files (`domains/settings/index.ts#contextFiles`)
-  and each repo's records as pointers. The Build tab lists what the session received
-  (`domains/context/index.ts#task_sources`).
+  and each repo's records as pointers. `visor_context` gives them again
+  (`domains/context/index.ts#visor_context`).
 - **The run-task skill**: its router, and each stage's file when the stage starts.
 - **A reset**: at `resetAt`, for the chief also at `chiefResetTokens` (`domains/sessions/index.ts#considerReset`),
   once when a change task's plan comes into force (`#askBuildReset`), and when the user asks the chief in words

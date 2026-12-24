@@ -92,7 +92,7 @@ export const SHEETS = [
     typed: { open: /^Ask something else/, words: 'Why this way?', label: /^Send it to Claude/, sends: { rpc: 'answer_decide', holds: { decision: 'send-back', note: 'Why this way?' } } } },
   { seed: 'x-answer-draft', pane: 'answer', label: /^End the task/, sends: { rpc: 'answer_decide', holds: { decision: 'approve', note: null } } },
   { seed: 'built', pane: 'built', label: /^Accept with/, twoPresses: true, sends: { rpc: 'built_decide', holds: { decision: 'approve' } } },
-  { seed: 'land-stopped', pane: 'built', pick: /^Let Claude fix it/, label: /^Go on: /, twoPresses: true, sends: { rpc: 'land_fix', holds: {} } },
+  { seed: 'land-stopped', pane: 'land', pick: /^Let Claude fix it/, label: /^Go on: /, twoPresses: true, sends: { rpc: 'land_fix', holds: {} } },
 ];
 
 /** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */

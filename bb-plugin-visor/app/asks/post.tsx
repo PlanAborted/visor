@@ -10,15 +10,43 @@ import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
 import { placeSaid, postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
 import { usePeople } from "../data";
-import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, QuietPress, TickFirst, useAct } from "../ui";
+import { postedLine } from "../fold";
+import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, QuietPress, TickFirst, useAct, type FoldPart } from "../ui";
 import { ChangesBar } from "./changes";
-import { OthersSee, useQuietLine, useWorkName } from "./parts";
+import { othersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { useTick } from "./ticked";
 
 /** Who wrote the comment, and where it stands. */
 const headSaid = (reply: Reply, people: readonly SlackColleague[]): string =>
   reply.reviewer ? `${reviewerLabel(people, reply.reviewer).name}, on ${placeSaid(reply.where)}` : placeSaid(reply.where);
+
+/** The replies once they wait no more: what went out, or what Claude drafted, on one row that opens on them. */
+export function repliesPart(artifact: RepliesArtifact, people: readonly SlackColleague[]): FoldPart {
+  const { replies, description } = artifact.body;
+  const kept = replies.map((_, index) => artifact.kept[index] !== false);
+  const posted = artifact.status === "approved";
+  const count = kept.filter(Boolean).length;
+  // Posting resolved each conversation whose reply asked the reviewer nothing back.
+  const closed = replies.filter((reply, index) => kept[index] && !reply.asks).length;
+  return {
+    title: posted ? postedLine(count, replies.length - count, closed, description.length > 0) : "The replies Claude drafted",
+    body: (
+      <Letters>
+        {replies.map((reply, index) => (
+          <Letter key={reply.thread} head={headSaid(reply, people)} answers={reply.comment} out={!kept[index]} side={reply.asks ? "It asks back" : null} shows={reply.change}>
+            <Markdown content={reply.reply} />
+          </Letter>
+        ))}
+        {description.map(({ was, now }) => (
+          <Letter key={was} head={artifact.described ? "Corrected in the description" : "To correct in the description"} answers={<span className={change.removed}>{was.trim()}</span>}>
+            {now.trim() === "" ? "Taken out" : <span className={cn("whitespace-pre-wrap", change.added)}>{now.trim()}</span>}
+          </Letter>
+        ))}
+      </Letters>
+    ),
+  };
+}
 
 function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: RepliesArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
@@ -28,7 +56,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const [kept, setKept] = useState(() => replies.map((_, index) => artifact.kept[index] !== false));
   const [asking, setAsking] = useState(false);
   const press = useAct();
-  const quiet = useQuietLine("Replies to a review", userPhaseSince(task), <OthersSee many />);
+  const quiet = useQuietLine("Replies to a review", userPhaseSince(task), othersSee(true));
   const words = postWords(artifact, kept, task.opened, people, useWorkName(threadId, task));
   const tick = useTick({ label: "Goes to", name: words.target, detail: "On GitHub, under your name.", key: `${words.target}\n${words.follows}` });
   const decide = (decision: "approve" | "send-back", note: string | null, showId?: string) =>
@@ -70,7 +98,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
                 }
               >
                 {/* As GitHub will draw it: it is posted as written. */}
-                <Markdown sheet content={reply.reply} />
+                <Markdown content={reply.reply} />
               </Letter>
             ))}
           </Letters>

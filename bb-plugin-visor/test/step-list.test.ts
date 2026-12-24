@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outgoingArtifactSchema, taskSchema, type Task } from "../model/index.js";
-import { isDeferredHold, moveOf, stageInHand, STAGES, type TaskTabId, type ThreadState } from "../read/move.js";
-import { stageShownOf } from "../read/stage.js";
+import { asksOf } from "../read/asks.js";
+import { isDeferredHold, moveOf, shownPane, stageInHand, STAGES, type ThreadState } from "../read/move.js";
 import { BRIEF_KEY, checkKey, decidedTabs, doneWhenKey, DRIFTS_KEY, MESSAGE_KEY, messageStage, staysOnTab, STEPS_SHOWN, tabOfPane, waitsIn, workflowOf, type StepRow } from "../read/workflow.js";
 import { SEEDS, seedTask } from "./support/seeds.js";
 
@@ -371,8 +371,6 @@ test("a drafted message brings the list forward, whatever tab the user is on", (
 
 const QUESTION = { id: "ask", question: "Do both fixes ship?", options: [{ label: "Yes", effect: "Both." }, { label: "No", effect: "One." }], status: "waiting", askedAt: 1, command: null };
 const GO = { ...QUESTION, id: "go", question: "Run the backfill?", command: "aws s3 ls" };
-const PANES: readonly TaskTabId[] = ["intent", "plan", "task", "built", "answer", "pulls"];
-
 test("a question or a Go is said on the row of the stage whose pane draws it, in every stage and kind of task, and on no other", () => {
   const stages = new Set<string>();
   for (const name of Object.keys(SEEDS)) {
@@ -385,14 +383,13 @@ test("a question or a Go is said on the row of the stage whose pane draws it, in
         const rows = workflowOf(task, state, NOW);
         const holder = rows.filter((row) => row.asks);
         assert.equal(holder.length, 1, says);
-        const move = moveOf(task, state);
-        const drawn = PANES.filter((pane) => stageShownOf(task, move, pane, task[pane as "plan"]?.status === "waiting", false).decision !== null);
-        assert.equal(drawn.length, 1, `${says}: one pane draws it`);
-        assert.equal(holder[0]!.opens, tabOfPane(drawn[0]!), `${says}: its press opens the pane that draws it`);
+        const [drawn] = asksOf(task, state.working).filter(({ entry }) => entry.kind === "question" || entry.kind === "go");
+        assert.ok(drawn, `${says}: a stage draws it`);
+        assert.equal(holder[0]!.opens, tabOfPane(shownPane(task, drawn.entry.pane)), `${says}: its press opens the stage that draws it`);
         assert.notEqual(holder[0]!.state, "done", says);
         assert.match(holder[0]!.lead!, asked.some((each) => each.command === null) ? /[Qq]uestion/ : /Go/, says);
         // The question comes before a Go on the row and in the pane alike.
-        assert.equal(stageShownOf(task, move, drawn[0]!, false, false).decision?.id, asked.some((each) => each.id === "ask") ? "ask" : "go", says);
+        assert.equal(drawn.entry.kind, asked.some((each) => each.id === "ask") ? "question" : "go", says);
         assert.ok(!rows.some((row) => !row.asks && /Do both fixes|Run the backfill/.test(`${row.lead} ${row.about}`)), `${says}: no other row repeats it`);
         assert.equal(waitsIn(rows, holder[0]!.opens!), true, says);
         stages.add(`${STAGES[stageInHand(task, false)] ?? "over"}>${holder[0]!.key}`);

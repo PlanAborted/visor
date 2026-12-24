@@ -43,7 +43,7 @@ export function PartActs({ children }: { children: ReactNode }) {
 
 /** A quiet line under the stages, with presses among its words. */
 export function PartLine({ children }: { children: ReactNode }) {
-  return <p className={cn("mt-5 flex flex-wrap items-center gap-x-1.5", sheetType.small, "max-md:text-[15px] max-md:leading-[21px]", sheetInk[2])}>{children}</p>;
+  return <p className={cn("mt-5 flex flex-wrap items-center gap-x-1.5", sheetType.small, sheetInk[2])}>{children}</p>;
 }
 
 /** The quiet press of three dots that opens a menu. */
@@ -110,9 +110,9 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
             data-state={part.mark}
             aria-current={chosen === part.key || undefined}
             onClick={() => open(part)}
-            className={cn(ROW, "p-2 max-md:py-3", chosen === part.key ? frame.chosen : frame.hover)}
+            className={cn(ROW, "p-2 max-md:py-3", sheetType.body, chosen === part.key ? frame.chosen : frame.hover)}
           >
-            <Mark name={part.mark} className="mt-0.5" />
+            <Mark name={part.mark} />
             <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
               <span className={cn(sheetType.body, part.mark === "todo" ? cn("font-medium", sheetInk[2]) : cn("font-semibold", sheetInk[1]))}>{part.name}</span>
               {part.say ? <span className={cn(sheetType.small, sheetInk[2])}>{part.say}</span> : null}
@@ -130,7 +130,7 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
                     onClick={() => (row.folded ? setOpened((keys) => new Set([...keys, row.key])) : open({ key: row.key, opens: row.opens ?? part.opens }))}
                     className={cn(ROW, "py-1 pr-2 pl-[34px] text-[13px] leading-[18px] hover:text-foreground max-md:py-2 max-md:pl-9 max-md:text-[15px] max-md:leading-5", sheetInk[2], chosen === row.key ? frame.chosen : frame.hover)}
                   >
-                    <Mark name={row.mark} small className="mt-0.5" />
+                    <span className="flex h-[1lh] items-center"><Mark name={row.mark} small /></span>
                     <span className="min-w-0 [overflow-wrap:anywhere]">{row.text}</span>
                   </button>
                 </li>
