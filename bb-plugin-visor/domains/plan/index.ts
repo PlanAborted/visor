@@ -4,7 +4,7 @@
 import { decidedPlan } from "../../read/changed.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { itemKey, line, planSchema, stakesSchema, type Plan, type PlanArtifact, type RpcInput, type Task, type Tier } from "../../model/index.js";
+import { itemKey, line, planSchema, stakesSchema, type Plan, type PlanArtifact, type RpcInput, type Task, type Tier, type SplitPart } from "../../model/index.js";
 import { MAX_DONE_LINES } from "../../model/line.js";
 import { deciderOf, messageOf, parseJson, refuse, USER_OR_CHIEF, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { carriedChoices, decidable, planIsUsers, planWaits, takenBefore } from "../../read/asks.js";
@@ -50,6 +50,8 @@ export interface PlanDeps {
   namesIn(threadId: string, names: readonly string[]): Promise<Hits[]>;
   /** Write the task's own card description again, as the plan sets the task's intent (the tickets domain). */
   describeCard: Tickets["describeCard"];
+  /** A split with one name for each repo, the lead's own as null, or why a repo is none (the repos domain). */
+  splitRepos(threadId: string, split: readonly SplitPart[]): Promise<SplitPart[] | string>;
   /** A swarm's split came into force: start the parts that can run (the swarm domain). */
   startParts(leadId: string): Promise<void>;
   /** Write the task's steps as the Steps checklist on its own card, as the plan sets the steps (the tickets domain). */
@@ -148,7 +150,9 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
     parameters: proposedPlanSchema,
     async execute({ revision, ...proposed }, { threadId }) {
       // What the plan's own diagrams already say is filled in, so the checks refuse only what is missing.
-      const plan = derived({ ...proposed, diagram: null });
+      const split = await deps.splitRepos(threadId, proposed.split);
+      if (typeof split === "string") return refuse(split);
+      const plan = derived({ ...proposed, split, diagram: null });
       const mechanic = mechanicRefusal(await readTask(threadId));
       if (mechanic) return refuse(mechanic);
       const missing = await missingContext(threadId);

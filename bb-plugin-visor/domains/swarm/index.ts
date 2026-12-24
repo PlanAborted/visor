@@ -1,7 +1,8 @@
 // The swarm domain: one task that several sessions build at once (model/split.ts). Its lead's plan holds the split. Once
 // that plan is in force, the plugin cuts the swarm's branch from the lead's own commit and starts each part under the
 // lead, on a worktree of that branch: at most SWARM_PARTS_MAX open at once, in the split's order, and a part that needs
-// another's step only once that step is done. No turn of the lead starts a part. What a part asks, reports or stops on
+// another's step only once that step is done. A part of another repo starts in that repo's project, on a branch of the
+// same name cut there. No turn of the lead starts a part. What a part asks, reports or stops on
 // goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
@@ -22,6 +23,8 @@ export interface SwarmDeps {
   updateTask: Tasks["updateTask"];
   /** A part's thread as bb lists it now, and its task (the tasks domain). */
   waitTarget: Tasks["waitTargetOf"];
+  /** Where a part starts from: the lead's own worktree of its repo, null for the lead's own repo (the repos domain). */
+  leadPlace(leadId: string, repo: string | null): Promise<{ projectId: string; hostId: string; worktree: string }>;
   /** The machine and folder a thread works in (the repos domain). */
   placeOf(threadId: string): Promise<{ hostId: string; path: string }>;
   /** Cut the swarm's branch from a worktree's own commit, unless the repo holds it already (the host's swarmBranch). */
@@ -94,10 +97,8 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
 
   /** Start one part under its lead, on a worktree of the swarm's branch, and keep its thread on the lead's record. */
   async function startPart(leadId: string, lead: Task, swarm: Swarm, part: SplitPart, states: ReadonlyMap<Need, NeedState>): Promise<Swarm> {
-    if (part.repo) throw new Error(`it changes ${part.repo}, and a part starts only in the lead's own repo`);
-    const { hostId, path } = await deps.placeOf(leadId);
-    await deps.cutBranch({ hostId, worktree: path, branch: swarm.branch });
-    const { projectId } = await bb.sdk.threads.get({ threadId: leadId });
+    const { projectId, hostId, worktree } = await deps.leadPlace(leadId, part.repo);
+    await deps.cutBranch({ hostId, worktree, branch: swarm.branch });
     const threadId = await deps.startTask({
       projectId,
       kind: "change",

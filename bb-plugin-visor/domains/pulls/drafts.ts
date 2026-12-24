@@ -46,6 +46,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       const mechanic = mechanicRefusal(await readTask(threadId));
       if (mechanic) return refuse(mechanic);
       const task = (await readTask(threadId)) ?? taskSchema.parse({});
+      if (task.part) return refuse("This task builds one part of a swarm: the lead of the swarm drafts the pull requests, one for each repo, once every part is in.");
       const stepped = laterRefusal(task, "land") ?? undoneRefusal(task);
       if (stepped) return refuse(stepped);
       // Only a project that lands by pull request drafts one: the projects setting says so, not the session.

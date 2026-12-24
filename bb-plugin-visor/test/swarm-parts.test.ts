@@ -24,7 +24,7 @@ const part = (name: string, needs: SplitPart["needs"] = []): SplitPart => ({ nam
 const LANDED = { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 };
 
 /** A lead whose split waits on the user, in a worktree one commit ahead of the checkout's main. */
-async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<string, unknown> = {}) {
+async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<string, unknown> = {}, project: Record<string, unknown> = {}) {
   const dir = tempDir(t, "swarm-");
   const checkout = join(dir, "shop");
   const worktree = join(dir, "lead");
@@ -32,8 +32,8 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
   commit(checkout, "README.md", "one\n");
   git(checkout, "worktree", "add", "-q", "-b", "lead", worktree);
   commit(worktree, "AHEAD.md", "origin had this\n");
-  const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
-  const spawned: { environment: unknown; prompt: string; parentThreadId?: string; title?: string }[] = [];
+  const handlers = entry.handlers as unknown as Record<string, (input: unknown, context?: unknown) => Promise<unknown>>;
+  const spawned: { projectId?: string; environment: unknown; prompt: string; parentThreadId?: string; title?: string }[] = [];
   const archived = new Set<string>();
   /** Each notice, by the thread it reached. */
   const told: { threadId: string; text: string }[] = [];
@@ -50,9 +50,13 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
     parentThreadId: id === CHIEF ? null : id === LEAD ? CHIEF : LEAD, archivedAt: archived.has(id) ? 1 : null, createdAt: 1,
     activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 },
   });
+  // A second project, whose repo the lead's task does not hold yet.
+  const api = join(dir, "api");
+  git(dir, "init", "-q", "-b", "main", api);
+  commit(api, "README.md", "api\n");
   const { bb, harness } = workHost(t, {
-    settings: { projects: JSON.stringify({ [dir]: { landing: "main", check: "true" } }), resetAt: 0, ...settings },
-    experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
+    settings: { projects: JSON.stringify({ [dir]: { landing: "main", check: "true", ...project } }), resetAt: 0, ...settings },
+    experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input, { experimental_paths: { dataDir: join(dir, "data") } }),
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => threadOf(threadId),
@@ -73,7 +77,7 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => (told.push({ threadId, text: input.map((each) => each.text).join("\n") }), {}),
       },
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees.get(environmentId.replace("env_", "")) ?? worktree, managed: true, isWorktree: true, isGitRepo: true, defaultBranch: "main" }) },
-      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
+      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }, { id: "proj_api", name: "Prices API", sources: [{ type: "local_path", hostId: "host_1", path: api }] }] },
     } as never,
   } as never);
   const body = {
@@ -101,9 +105,9 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
     await settled();
   };
   /** A started part works in a worktree of its own, cut from the swarm's branch. */
-  const partTree = (name: string, id: string) => {
-    const path = join(dir, name);
-    git(checkout, "worktree", "add", "-q", "-b", name, path, BRANCH);
+  const partTree = (name: string, id: string, repo = checkout) => {
+    const path = join(dir, `tree-${name}`);
+    git(repo, "worktree", "add", "-q", "-b", name, path, BRANCH);
     worktrees.set(id, path);
     return path;
   };
@@ -113,7 +117,7 @@ async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<stri
   const refused = (name: string, input: object, threadId = LEAD) => refusal(harness, name, input, { threadId });
   return {
     bb, say, status, rest, partTree, kept, heard, tool, refused,
-    checkout, worktree, spawned, archived, told, failing, harness, taskOf, settled, change,
+    api, checkout, worktree, spawned, archived, told, failing, harness, taskOf, settled, change,
     approve: () => harness.callRpc("plan_decide", { threadId: LEAD, version: 1, decision: "approve", choices: [], note: null }),
     started: (count: number) => until(async () => spawned.length, (now) => now >= count, `${count} parts to start`),
     threads: async () => (await taskOf(LEAD)).swarm!.threads,
@@ -198,6 +202,7 @@ const REPORT = {
   kind: "built", version: 1, status: "waiting", ran: [], ahead: ["shop"],
   body: { outcome: "The part works.", visible: false, ...DRAWN, doneWhen: [], risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." } },
 };
+const draft = (repo: string) => ({ repo, title: "feat: show the price list", why: "The shop shows no price.", changes: ["The shop lists its prices."], risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, qa: [], reviewers: [], sections: [] });
 const DONE = [{ title: "Serve the prices", owner: "claude", state: "done" }];
 
 test("what the parts wait on reaches the lead alone, in one notice at its rest", async (t) => {
@@ -499,4 +504,65 @@ test("a lead whose context was cleared finds its split and each part's state in 
   assert.match(record, /"search": "thr_new2"/);
   const { parts } = JSON.parse(String(await tool("visor_swarm_parts", {}))) as { parts: { part: string; state: string }[] };
   assert.deepEqual(parts.map((each) => [each.part, each.state]), [["store", "in"], ["search", "works"]]);
+});
+
+test("a split names each repo once, by its folder, and refuses one that is no project", async (t) => {
+  const { refused, settled } = await swarmOn(t, [STORE, PAGE]);
+  await settled();
+  const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
+  assert.match(await refused("visor_propose_plan", plan([STORE, { ...part("page"), repo: "nowhere" }])), /page: No bb project named nowhere/);
+  assert.match(await refused("visor_propose_plan", plan([{ ...STORE, repo: "shop" }, { ...part("page"), owns: ["src/store"] }])), /both claim src\/store/);
+});
+
+test("a part of another repo builds and merges there, and the lead takes the branch in each repo and drafts one pull request for each", async (t) => {
+  const PROJECT = { landing: "pull-request" };
+  const { api, checkout, worktree, rest, spawned, partTree, kept, heard, tool, refused, approve, started, settled, taskOf } = await swarmOn(
+    t,
+    [{ ...STORE, repo: "api" }, part("page", [{ part: "store", step: "Serve the prices" }])],
+    {},
+    PROJECT,
+  );
+  await approve();
+  await started(1);
+  await settled();
+  const linked = (await taskOf(LEAD)).repos;
+  assert.deepEqual(linked.map((repo) => repo.name), ["api"], "the plugin linked the repo to the lead");
+  assert.equal(git(api, "rev-parse", BRANCH), git(linked[0]!.path, "rev-parse", "HEAD"));
+  assert.deepEqual([spawned[0]!.projectId, spawned[0]!.parentThreadId], ["proj_api", LEAD]);
+  assert.match(spawned[0]!.prompt, /page, not started yet: [^]*It owns in the lead's own repo `src\/page`/);
+
+  const store = partTree("store", "thr_new1", api);
+  mkdirSync(join(store, "src/store"), { recursive: true });
+  commit(store, "src/store/prices.ts", "export const prices = [];\n");
+  const land = async (name: string, id: string) => {
+    await kept(id, { built: { ...REPORT, ahead: null }, steps: DONE });
+    await rest(id);
+    await tool("visor_swarm_decide", { part: name, decision: "approve", reason: "It does what the split says." });
+    await until(async () => (await taskOf(LEAD)).swarm!.landed, (landed) => landed.includes(name), `the merge of ${name}`);
+  };
+  await land("store", "thr_new1");
+  assert.equal(git(api, "rev-parse", BRANCH), git(store, "rev-parse", "HEAD"));
+  await started(2);
+  assert.match(spawned[1]!.prompt, /You need what store's step "Serve the prices" \(thr_new1\) built in api\. It landed on `swarm\/thr_lead` there/);
+  assert.doesNotMatch(spawned[1]!.prompt, /rebase your branch on that worktree/);
+  assert.equal(spawned[1]!.projectId, "proj_shop");
+  const page = partTree("page", "thr_new2");
+  mkdirSync(join(page, "src/page"), { recursive: true });
+  commit(page, "src/page/list.ts", "export const list = [];\n");
+  assert.match(await refused("visor_propose_pulls", { pulls: [draft("shop")] }, "thr_new2"), /the lead of the swarm drafts/);
+  await land("page", "thr_new2");
+  await settled();
+  const last = heard(LEAD).at(-1)!;
+  assert.match(last, /`git merge --ff-only swarm\/thr_lead` in your own worktree, `git -C [^`]*\/api merge --ff-only swarm\/thr_lead` for api/);
+  for (const [path, file] of [[worktree, "src/page/list.ts"], [linked[0]!.path, "src/store/prices.ts"]] as const) {
+    git(path, "merge", "-q", "--ff-only", BRANCH);
+    assert.match(git(path, "show", `HEAD:${file}`), /export const/);
+  }
+
+  for (const repo of [checkout, api]) git(repo, "remote", "add", "origin", repo);
+  await kept(LEAD, { built: { ...REPORT, status: "approved", ahead: ["shop", "api"] }, steps: [{ title: "Bring the parts together", owner: "claude", state: "done" }] });
+  assert.match(await refused("visor_propose_pulls", { pulls: [draft("shop")] }), /api: its branch holds commits ahead of its base, so it needs a draft/);
+  await tool("visor_propose_pulls", { pulls: [draft("shop"), draft("api")] });
+  const { pulls } = await taskOf(LEAD);
+  assert.deepEqual([pulls?.status, pulls?.body.pulls.map((each) => each.repo)], ["waiting", ["shop", "api"]]);
 });
