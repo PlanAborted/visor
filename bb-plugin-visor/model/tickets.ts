@@ -112,3 +112,6 @@ export type CheckItem = z.infer<typeof checkItemSchema>;
  */
 export const cardStepsSchema = z.object({ key: z.string(), checklist: z.string().nullable(), items: z.array(checkItemSchema), problem: z.string().nullable().default(null) });
 export type CardSteps = z.infer<typeof cardStepsSchema>;
+
+/** Why no ticket of a project with no tracker is read: the setting's matter, never the task's. */
+export const NO_TRACKER = "This project names no tracker in the plugin's projects setting.";

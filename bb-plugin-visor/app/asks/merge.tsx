@@ -12,9 +12,10 @@ import { differsWords, mergeClaims, mergeWords } from "../../read/pullsheets";
 import { useConfig, useMinute } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
 import { TaskDiff } from "../TaskDiff";
-import { OthersSee } from "./parts";
+import { userPhaseSince } from "../../read/overview";
+import { OthersSee, Undone, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
 
@@ -33,7 +34,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const tick = useTick(words.target);
   return (
     <Sheet
-      quiet={["Pull request to merge", ...readLine(pull), "A revert undoes it"]}
+      quiet={useQuietLine("Pull request to merge", userPhaseSince(task), <Undone>A revert undoes it</Undone>)}
       question={words.question}
       why={task.intent}
       proof={
@@ -56,7 +57,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
       folds={
         <>
           <SheetFold label="The diff"><TaskDiff threadId={threadId} /></SheetFold>
-          <p className={cn("flex min-h-[34px] items-center", sheetType.aside, sheetInk[2])}><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></p>
+          <SheetFoldLink url={pull.url}>Read {pullName(pull)} on GitHub</SheetFoldLink>
         </>
       }
       bar={

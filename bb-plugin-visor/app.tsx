@@ -1,7 +1,7 @@
 // The visor plugin's frontend: the task list in the sidebar, the task page a task opens on (its list, its stages, its
 // chat, and bb's side panel with the task's tabs), and in a thread's right panel the task's list and closable tabs.
 import { definePluginApp, type ExperimentalSidebarNavigationProps } from "@get-bb/plugin-sdk/app";
-import { automaticHeaderAction, ChiefSwitches, notificationsHeaderAction } from "./app/ChiefSwitches";
+import { automaticHeaderAction, notificationsHeaderAction, TaskPageSwitches } from "./app/ChiefSwitches";
 import { ChiefTab, useChiefTabVisible } from "./app/ChiefTab";
 import { DecisionsPage } from "./app/DecisionsPage";
 import { DeferDialog } from "./app/DeferDialog";
@@ -19,7 +19,7 @@ import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
 import { ReviewsPage, useReviewsBadge } from "./app/ReviewsPage";
 import { TaskList } from "./app/TaskList";
 import { TASK_PAGE_ID, TASK_PAGE_PATH } from "./read/page";
-import { TaskPage, useTaskPageTitle } from "./app/TaskPage";
+import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
 import { PAGE_TABS } from "./app/PageTabs";
 import { TAB_STRIP } from "./app/strip";
 
@@ -135,7 +135,8 @@ export default definePluginApp((app) => {
     icon: "ListTodo",
     path: TASK_PAGE_PATH,
     component: TaskPage,
-    headerContent: ChiefSwitches,
+    headerContent: TaskPageSwitches,
+    experimental_headerTitle: TaskPageTitle,
     experimental_usePageTitle: useTaskPageTitle,
     experimental_hideFromNavigation: true,
   });

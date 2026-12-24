@@ -32,7 +32,10 @@ The plugin's structure, and where new code goes, are in
 The run-task skill (`skills/run-task/SKILL.md`) tells a session what to do at each stage, and the files in
 `skills/run-task/stages/` the detail. The plugin enforces each stage in the domain named here.
 You work a task on its page (`app/TaskPage.tsx#TaskPage`): a sidebar row links to it, and a thread view of a task
-sends itself on to it (`app/route.ts#useOpenOnPage`). bb's side panel on the page holds the task's terminals, Info,
+sends itself on to it (`app/route.ts#useOpenOnPage`). The task's four stages stand at its start, each with one short line
+(`read/parts.ts#partsOf`), and the sheet of one stage beside them (`app/StageSheet.tsx#StageSheet`): what waits on you, or a calm
+sheet that says where the stage stands. Under the stages you leave the task for later, pause Claude or end the task
+(`app/TaskEnds.tsx#TaskEnds`). bb's side panel on the page holds the task's terminals, Info,
 Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
 
 1. **Intent.**
@@ -283,7 +286,7 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      request is one row whose line says where it stands, drafted, open with what it waits on, or merged
      (`read/workflow.ts#workflowOf`); the plugin still records the stage it is in (`read/landing.ts#pullStageOf`).
      Its waits on the row say how long their stage has run (`read/move.ts#timedText`).
-   - A task that landed, merged or changed no repo first sends its session on to its after-landing steps (`read/move.ts#afterLandingLeft`), and closes once they are done and its session rests (`domains/landing/index.ts#closeFinished`). Close, at the foot of the task's list (`app/ListTab.tsx#ListTab`), closes it at any point, and asks a
+   - A task that landed, merged or changed no repo first sends its session on to its after-landing steps (`read/move.ts#afterLandingLeft`), and closes once they are done and its session rests (`domains/landing/index.ts#closeFinished`). End the task, under the task's stages (`app/TaskEnds.tsx#TaskEnds`), closes it at any point, and asks a
      second press when a worktree still holds work (`domains/tasks/index.ts#closeTask`).
      bb removes the thread's own worktree once the thread is archived, so files not committed are
      lost (`domains/repos/index.ts#workLeft`). bb's archive also takes every visible child of the thread, so

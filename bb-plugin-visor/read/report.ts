@@ -91,9 +91,9 @@ export function reportCounts(rows: readonly ReportRow[]): string {
   const requirements = rows.filter(isRequirement);
   const of = (state: Standing) => requirements.filter((row) => row.state === state).length;
   const parts = [
+    [of(Standing.seen), "checked"],
     [of(Standing.unmet), "not met"],
     [of(Standing.unchecked), "not checked"],
-    [of(Standing.seen), "checked"],
   ] as const;
   const said = parts.flatMap(([many, how]) => (many > 0 ? [`${many} ${how}`] : [])).join(", ");
   const notes = rows.filter((row): row is NoteRow => row.kind === "note");

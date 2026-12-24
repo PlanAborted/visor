@@ -22,18 +22,18 @@ import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
 import { RowSelector } from "../panel";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, NoteField, Output, PressOver, Sheet, SheetBar, SheetChoice, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { useQuietLine, Warned } from "./parts";
+import { Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { Undone, useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const ACCEPT = "accept";
 const SEND_BACK = "send-back";
 
-/** Whether a revert undoes the work, as its plan says it; null for work with no plan, and never "Can be undone" for work that lands on main, as a revert does not undo a push. */
+/** Whether a revert undoes the work, as its plan says it; null for work with no plan. */
 function undoOf(task: Task): ReactNode {
   const risk = task.plan?.body.risk;
   if (!risk) return null;
-  if (risk.reversible) return task.landing === "main" ? null : "A revert undoes it";
+  if (risk.reversible) return <Undone>A revert undoes it</Undone>;
   return (
     <Warned />
   );
@@ -58,11 +58,14 @@ function uncheckedWhy({ claim, state }: RequirementRow): string[] {
   return [claim.tests.length > 0 ? "Not checked by eye: only a test ran." : "Not checked: no proof is attached."];
 }
 
+/** The longest proof that is not a plain line and still reads beside its requirement: about four lines of that column. */
+const SHORT_PROOF = 160;
+
 /** What shows a requirement: the plain line, its pictures, and what the session ran in a fold. */
 function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures: RequirementRow["pictures"]) => ReactNode }) {
   const { claim, pictures, state } = row;
   // An old record's log sentence folds away, but never why a requirement is not met.
-  const said = claim.shown ?? (state === Standing.unmet ? claim.raw : null);
+  const said = claim.shown ?? (claim.raw && (state === Standing.unmet || claim.raw.length <= SHORT_PROOF) ? claim.raw : null);
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
       {said ? <p className={state === Standing.unmet ? sheetInk[1] : undefined}>{said}</p> : null}
@@ -79,7 +82,7 @@ function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: 
   const pictured = media.length > 0;
   const read = useRead(() => (pictured ? rpc.call("storage_root", { threadId }) : Promise.resolve({ root: "" })), [rpc, threadId, pictured]);
   // The words are known before the pictures' folder is read: a row never waits for its picture.
-  const draw = (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media threadId={threadId} media={pictures} root={root} />}</Reading>;
+  const draw = (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media bare threadId={threadId} media={pictures} root={root} />}</Reading>;
   const uncited = uncitedPictures(artifact.body);
   return (
     <>
@@ -102,12 +105,12 @@ function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: 
 }
 
 /** Lines the user reads and decides nothing on, each with its reason when it has one. */
-function Told({ label, items, item }: { label: string; items: readonly { text: string; why?: string }[]; item?: string }) {
+function Told({ label, items, item, toCome = false }: { label: string; items: readonly { text: string; why?: string }[]; item?: string; toCome?: boolean }) {
   if (items.length === 0) return null;
   return (
     <div data-item={item}>
       <SheetPart label={label}>
-        <Claims>{items.map(({ text, why }, index) => <ClaimRow key={index} state="said" claim={text} proof={why} />)}</Claims>
+        <Claims>{items.map(({ text, why }, index) => <ClaimRow key={index} state="said" mark={toCome ? <Mark name="todo" /> : null} claim={text} proof={why} />)}</Claims>
       </SheetPart>
     </div>
   );
@@ -134,7 +137,7 @@ function checksLabel({ body, ran }: BuiltArtifact): string {
 function Ran({ rows }: { rows: readonly ReportRow[] }) {
   const requirements = rows.filter((row): row is RequirementRow => row.kind === "requirement");
   const kept = requirements.flatMap((row) => {
-    const raw = row.claim.shown === null && row.state === Standing.unmet ? null : row.claim.raw;
+    const raw = row.state === Standing.unmet || (row.claim.raw?.length ?? 0) <= SHORT_PROOF ? null : row.claim.raw;
     const ran = row.answer.evidence.flatMap((each) => (each.kind === "run" || each.kind === "test" ? [each] : []));
     return raw || ran.length > 0 ? [{ row, raw, ran }] : [];
   });
@@ -186,14 +189,10 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
   return (
     <SheetBar both error={press.error}>
       <Button disabled={press.pending} onClick={() => { setAsking(true); press.reset(); }}>
-        <PressOver labels={["Ask for changes"]} follows={["Claude fixes it, then asks you again"]} />
+        <PressOver label="Ask for changes" follows="Claude fixes it, then asks you again" />
       </Button>
       <Button disabled={press.pending} onClick={accept}>
-        <PressOver
-          labels={[acceptLabel(task.landing, unmet), "Confirm", "Working…"]}
-          follows={[acceptFollows(task.landing), ...(confirm ? [confirm] : [])]}
-          shown={press.pendingOn(ACCEPT) ? 2 : armed ? 1 : 0}
-        />
+        <PressOver label={press.pendingOn(ACCEPT) ? "Working…" : armed ? "Confirm" : acceptLabel(task.landing, unmet)} follows={armed && confirm ? confirm : acceptFollows(task.landing)} />
       </Button>
     </SheetBar>
   );
@@ -206,6 +205,7 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const draw = builtSections(threadId, artifact, done);
   const quiet = useQuietLine("Finished work", userPhaseSince(task), version > 1 ? `Version ${version}` : null, undoOf(task));
   const counts = reportCounts(rows);
+  const parts = body.structure.at(-1)?.elements ?? [];
   const checked = artifact.ran.length > 0 || body.checks.length > 0 || body.reviewedBy.length > 0;
   return (
     <Sheet
@@ -217,7 +217,12 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           <ReportRows threadId={threadId} artifact={artifact} rows={rows} />
           <Told label="Differs from the plan" items={body.drifts} item={DRIFTS_KEY} />
           <DecidedForYou threadId={threadId} version={version} />
-          <Told label="Left for after the merge" items={after.map((text) => ({ text }))} />
+          {parts.length > 0 ? (
+            <SheetPart label="What changed" side={body.approach[0] ?? body.outcome}>
+              <PartsLine parts={parts} />
+            </SheetPart>
+          ) : null}
+          <Told label="Left for after the merge" items={after.map((text) => ({ text }))} toCome />
           <Told label="Could come later" items={body.followUps.map((text) => ({ text }))} />
         </>
       }
@@ -308,7 +313,7 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
         <>
           {printed || log ? (
             <SheetPart label="What it printed last">
-              {printed ? <Output>{printed}</Output> : null}
+              {printed ? <SheetCode>{printed}</SheetCode> : null}
               {log ? <p className={cn("[overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>All of it: {log}</p> : null}
             </SheetPart>
           ) : null}

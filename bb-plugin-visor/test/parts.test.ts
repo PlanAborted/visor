@@ -1,0 +1,50 @@
+// The four stages as the task's page lists them: one mark and one short line each, on every seeded state.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Task } from "../model/index.js";
+import type { ThreadState } from "../read/move.js";
+import { partsOf } from "../read/parts.js";
+import { SEEDS, seedTask } from "./support/seeds.js";
+
+const NOW = Date.now();
+function seeded(name: string): { task: Task; thread: ThreadState } {
+  const seed = SEEDS[name]!;
+  return { task: seedTask(name), thread: { working: seed.working === true, pending: false, archived: seed.archive === true } };
+}
+
+const says = (name: string) => {
+  const { task, thread } = seeded(name);
+  return Object.fromEntries(partsOf(task, thread, NOW).map((part) => [part.key, `${part.mark}: ${part.say ?? ""}`]));
+};
+
+test("a stage's line fits one line of the column, on every seeded task", () => {
+  for (const name of Object.keys(SEEDS)) {
+    const { task, thread } = seeded(name);
+    for (const part of partsOf(task, thread, NOW)) assert.ok((part.say ?? "").length <= 60, `${name}: ${part.say}`);
+  }
+});
+
+test("a plan that waits says its choices, and lists no step under it", () => {
+  assert.equal(says("heavy-plan")["build"], "you: Plan ready, 2 choices");
+  const { task, thread } = seeded("heavy-plan");
+  assert.deepEqual(partsOf(task, thread, NOW).find((part) => part.key === "build")!.subs, []);
+});
+
+test("a report that waits says what is not met, and a merge that it is approved", () => {
+  assert.match(says("built")["built"]!, /^you: Finished, 1 requirement not met$/);
+  assert.equal(says("x-merge-ready")["land"], "you: Approved, not merged");
+});
+
+test("a stage to come says what it brings", () => {
+  const plan = says("heavy-plan");
+  assert.equal(plan["built"], "todo: You accept the result");
+  assert.match(plan["land"]!, /^todo: (Straight to main|By pull request, you merge|)$/);
+});
+
+test("a question lists the steps under its stage, the one in hand as a plain dot", () => {
+  const { task, thread } = seeded("question");
+  const build = partsOf(task, thread, NOW).find((part) => part.key === "build")!;
+  assert.equal(build.mark, "you");
+  assert.ok(build.subs.some((row) => row.mark === "here"));
+  assert.ok(build.subs.every((row) => row.mark !== "you"));
+});

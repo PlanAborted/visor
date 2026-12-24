@@ -16,7 +16,7 @@ import { Icon } from "@/components/ui/icon";
 import type { rpcContract } from "../server";
 import { runShow, ShowPhase, useShow } from "./show";
 import { cn } from "@/lib/utils";
-import { Button, fill, Labels, radius } from "./ui";
+import { Button, fill, Labels, radius, TellPress } from "./ui";
 
 /** What a press needs from bb, kept by ShowContext, which is always mounted: a command runs outside any component. */
 let live: { rpc: PluginRpcClient<typeof rpcContract>; navigate: ReturnType<typeof useBbNavigate>; shown: string | null; onMac: boolean } | null = null;
@@ -110,13 +110,15 @@ const HINT = { ...LABEL, idle: "Show what to change: record the screen and your 
  * row it is a labelled press the width of its neighbours; given `square`, the class of a composer's Send, it is a mark
  * alone in that square.
  */
-export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square }: {
+export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square, words }: {
   threadId: string;
   note: string;
   clearNote: () => void;
   sendBack: (note: string | null, showId: string) => Promise<unknown>;
   disabled: boolean;
   square?: string;
+  /** Drawn as quiet words, with this label at rest: the box under a task's list. */
+  words?: string;
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const show = useShow();
@@ -124,10 +126,10 @@ export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square
   if (!onMac) return null;
   const phase = show?.phase ?? null;
   const hint = HINT[phase ?? "idle"];
+  const Press = words === undefined ? Button : TellPress;
   return (
-    <Button
-      iconOnly={square !== undefined}
-      className={square}
+    <Press
+      {...(words === undefined ? { iconOnly: square !== undefined, className: square } : {})}
       aria-label={hint}
       title={hint}
       disabled={disabled || show !== null}
@@ -143,7 +145,16 @@ export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square
         })
       }
     >
-      {square === undefined ? <Labels items={ROW_LABELS} shown={PHASES.indexOf(phase)} /> : <ShowMark phase={phase} />}
-    </Button>
+      {words !== undefined ? (
+        <>
+          {phase === null ? <Icon name="Target" aria-hidden="true" className="size-3.5" /> : <ShowMark phase={phase} />}
+          {phase === null ? words : SHORT[phase]}
+        </>
+      ) : square === undefined ? (
+        <Labels items={ROW_LABELS} shown={PHASES.indexOf(phase)} />
+      ) : (
+        <ShowMark phase={phase} />
+      )}
+    </Press>
   );
 }

@@ -24,9 +24,14 @@ export function Warned({ children = "Cannot be undone" }: { children?: ReactNode
   return (
     <>
       <Mark name="lock" small />
-      <span className={sheetInk[1]}>{children}</span>
+      <span data-loud className={sheetInk[1]}>{children}</span>
     </>
   );
+}
+
+/** What takes the act back, in quiet words. */
+export function Undone({ children }: { children: ReactNode }) {
+  return <span data-loud>{children}</span>;
 }
 
 /** What the press sends is read by others at once. */
@@ -34,7 +39,7 @@ export function OthersSee({ many = false }: { many?: boolean }) {
   return (
     <>
       <Mark name="seen" small />
-      <span className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
+      <span data-loud className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
     </>
   );
 }

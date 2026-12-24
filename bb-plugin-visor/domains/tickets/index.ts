@@ -4,7 +4,7 @@
 // after the user opens or merges, posts the QA plan once all merged, and moves a task's own card to done once the
 // task ended: at its landing, its merge, a mechanic task's finish, and its close.
 import { z } from "zod";
-import { hostContract, jiraUrl, NOT_READ, rpcContract, ticketStatusesSchema, type HostClient, type Task, type Tracker } from "../../model/index.js";
+import { NO_TRACKER, hostContract, jiraUrl, NOT_READ, rpcContract, ticketStatusesSchema, type HostClient, type Task, type Tracker } from "../../model/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { allMerged, hasEnded, hasLanded, stoppedShort } from "../../read/move.js";
 import { cardTextOf } from "../../read/card.js";
@@ -96,7 +96,7 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
   /** The tracker a ticket is read through. A project that names none reads no ticket, and says so. */
   async function trackerOf(threadId: string): Promise<Tracker> {
     const tracker = await trackerOrNone(threadId);
-    if (!tracker) throw new Error("This project names no tracker in the plugin's projects setting.");
+    if (!tracker) throw new Error(NO_TRACKER);
     return tracker;
   }
   /** The Jira tracker of a thread's project: the only kind whose tickets the plugin moves and comments on. */

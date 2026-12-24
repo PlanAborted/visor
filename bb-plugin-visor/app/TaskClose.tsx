@@ -49,7 +49,7 @@ export function useClose(threadId: string) {
       .catch((cause) => setFailed({ threadId, text: reasonOf(cause) }))
       .finally(() => setPending(false));
   };
-  return { press, busy, left, error, label: <Labels items={["Close the task", "Close anyway", "Closing…"]} shown={pending ? 2 : left ? 1 : 0} /> };
+  return { press, busy, left, error, label: <Labels items={["End the task", "End it anyway", "Ending…"]} shown={pending ? 2 : left ? 1 : 0} /> };
 }
 
 
@@ -61,7 +61,7 @@ export function CloseNotice({ left, error }: { left: Left[] | null; error: strin
     <div role="alert" className={cn("flex flex-col", space.gap[1], type.label, tone.warn)}>
       <p className={cn("flex items-center", space.gap[2])}>
         <Icon name="AlertTriangle" aria-hidden="true" className="size-3.5 shrink-0" />
-        Work is left. Press again to close anyway.
+        Work is left. Press again to end it anyway.
       </p>
       <ul className={cn("flex flex-col", space.gap[1], ink[1])}>
         {left.map((each) => (
@@ -79,7 +79,7 @@ export function CloseNotice({ left, error }: { left: Left[] | null; error: strin
       </ul>
       <p className={ink[2]}>
         Commits stay on their branch. Files not committed in the thread's own worktree are deleted with it, five
-        minutes after Close.
+        minutes after the end.
       </p>
     </div>
   );

@@ -1,0 +1,319 @@
+// The sheet beside a task's stages: what waits on the user in the stage shown, or, when nothing does, a calm sheet that
+// says where the stage stands, each requirement or step beside what showed it, and what Claude does now. Everything
+// else the stage's record holds opens under one line at its end.
+import { useContext, type ReactNode } from "react";
+import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import { CheckingState, count, type Now, type Step, type Task } from "../model";
+import { headOf } from "../read/asked";
+import { asksOf, type AskKind } from "../read/asks";
+import { provenLines } from "../read/interview";
+import { landingStages, stageSaid, StageState } from "../read/landing";
+import { buildSteps, claudeDoes, HELD, hasLanded, isDeferredHold, moveOf, progressOf, pullCardLine, pullName, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { partsOf, type Part } from "../read/parts";
+import { stepProofOf } from "../read/proof";
+import { agoAt, clockStep, lastedFor } from "../read/time";
+import { doneWhenKey, landingKey, MESSAGE_KEY, pullKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
+import { askSheet } from "./asks";
+import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
+import { useClock, useNow, useRecords, useThreadState } from "./data";
+import { ago } from "./frame";
+import { LIST_TAB_VIEWS } from "./ListTab";
+import { RowSelector } from "./panel";
+import { MoveAction } from "./TaskMove";
+import { TaskDiff } from "./TaskDiff";
+import { ClaimRow, Claims, Mark, QUIET_LINK, RowNumber, Sheet, SheetBar, SheetFold, SheetFoot, SheetPart, Written, type MarkName } from "./ui";
+
+/** The kinds of record the chief decides that a calm sheet shows. */
+const CHIEF_KINDS = ["question", "plan", "built", "intent"] as const;
+
+/** The ask of the user's in a stage, by its kind: the first in the order they take them; null when it holds none. */
+function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null {
+  if (thread.archived || isDeferredHold(task.hold)) return null;
+  const ask = asksOf(task, thread.working).find(({ entry }) => (entry.kind === "send" ? MESSAGE_KEY : tabOfPane(shownPane(task, entry.pane))) === stage);
+  if (ask) return ask.entry.kind;
+  // A landing that stopped is no ask of the closed list, and is the user's all the same, unless it waits on another task's fix.
+  return stage === "land" && task.land?.state === "stopped" && task.waits.length === 0 ? "built" : null;
+}
+
+/** All the stage's record holds, as the thread's side panel draws it: one line that opens. */
+function WholeRecord({ threadId, stage }: { threadId: string; stage: ListTab }) {
+  const { component: View, useVisible } = LIST_TAB_VIEWS[stage];
+  const props = { threadId, environment: null } as ExperimentalThreadTabProps;
+  if (!useVisible(props)) return null;
+  return (
+    <SheetFold label="All that is recorded here">
+      {/* With no row selected, the view draws its whole form. */}
+      <RowSelector.Provider value={null}>
+        <View {...props} />
+      </RowSelector.Provider>
+    </SheetFold>
+  );
+}
+
+/** What the user asked for, each line beside what was seen once the work was reported. */
+function Requirements({ task, seen }: { task: Task; seen: boolean }) {
+  const lines = provenLines(task);
+  const answers = seen ? (task.built?.body.doneWhen ?? []) : [];
+  if (lines.length === 0) return null;
+  return (
+    <SheetPart label="What you asked for" seen={answers.length > 0 ? "What was seen" : null}>
+      <Claims>
+        {lines.map((line, index) => {
+          const answer = answers.find((each) => each.line === index + 1);
+          return <ClaimRow key={index} item={answer ? doneWhenKey(answer.line) : undefined} state={answer ? (answer.met ? "seen" : "unmet") : "said"} mark={answer ? null : <Mark name="todo" />} claim={line} proof={answer?.proof ?? null} />;
+        })}
+      </Claims>
+    </SheetPart>
+  );
+}
+
+const STEP_MARK: Record<Step["state"], MarkName> = { todo: "todo", doing: "work", waiting: "wait", done: "ok" };
+
+/** The task's steps, each beside what showed it works, or what will. */
+function StepRows({ task, done }: { task: Task; done: boolean }) {
+  if (task.steps.length === 0) return null;
+  return (
+    <SheetPart label="The steps" seen={done ? "What showed it works" : null}>
+      <Claims>
+        {task.steps.map((step, index) => (
+          <ClaimRow
+            key={index}
+            mark={step.state === "todo" ? <RowNumber>{index + 1}</RowNumber> : <Mark name={STEP_MARK[step.state]} />}
+            claim={step.title}
+            proof={step.state === "done" ? stepProofOf(step, task.kind === "answer").did : step.state === "waiting" ? (step.waitsOnName ?? step.note) : null}
+          />
+        ))}
+      </Claims>
+    </SheetPart>
+  );
+}
+
+function DecidedForYou({ threadId }: { threadId: string }) {
+  const { records } = useRecords();
+  if (chiefRecordsOf(records ?? [], threadId, CHIEF_KINDS, null).length === 0) return null;
+  return (
+    <SheetPart label="Decided for you">
+      <ChiefLines threadId={threadId} kinds={CHIEF_KINDS} />
+    </SheetPart>
+  );
+}
+
+/** One step on a sheet of its own: what it did, or what will prove it done, and what ran. */
+function StepSheet({ threadId, task, index, step }: { threadId: string; task: Task; index: number; step: Step }) {
+  const proof = stepProofOf(step, task.kind === "answer");
+  const files = step.state === "todo" ? [] : (task.plan?.body.steps.find((planned) => planned.title === step.title)?.files ?? []);
+  const how = { todo: "not begun", doing: "now", waiting: "waits", done: "done" }[step.state];
+  const said = step.state === "done" ? proof.did : step.state === "waiting" ? step.note : step.check ? `It is done when: ${step.check}` : null;
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name={step.state === "done" ? "past" : STEP_MARK[step.state]} small />Step {index + 1} of {task.steps.length}, {how}</>]}
+      question={step.title}
+      why={said ? <span data-item={stepKey(index)}>{said}</span> : null}
+      proof={
+        step.state === "done" && proof.detail ? (
+          <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart>
+        ) : null
+      }
+      folds={files.length > 0 ? <SheetFold label={`The diff of its ${count(files.length, "file")}`}><TaskDiff threadId={threadId} only={files} /></SheetFold> : null}
+      bar={<Rest task={task} />}
+    />
+  );
+}
+
+/** A calm sheet's foot: nothing here needs the user, or where the thing that does stands. */
+function Rest({ task, link = null, children = null }: { task: Task; link?: ReactNode; children?: ReactNode }) {
+  return <SheetFoot link={link}>{children ?? (task.hold ? "It is set aside." : "Nothing here needs you.")}</SheetFoot>;
+}
+
+/** What Claude does now, as rows: what runs, then the lines it said before. */
+function NowRows({ live, now }: { live: Now; now: number }) {
+  const runs = [...(live.doing ? [live.doing] : []), ...live.jobs];
+  const EARLIER = 3;
+  if (runs.length + live.earlier.length === 0) return null;
+  return (
+    <SheetPart label="In this step">
+      <Claims>
+        {runs.map((each) => <ClaimRow key={`${each.since} ${each.label}`} mark={<Mark name="work" />} claim={each.label} proof={`For ${lastedFor(now - each.since)}`} />)}
+        {live.earlier.slice(0, EARLIER).map((line) => <ClaimRow key={line.at} state="known" claim={line.text.replaceAll("`", "")} proof={`${agoAt(line.at, now)} ago`} />)}
+      </Claims>
+    </SheetPart>
+  );
+}
+
+/** A stage Claude or the plugin works on. */
+function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; task: Task; part: Part; move: Move; stage: ListTab }) {
+  const checking = task.checking?.state === CheckingState.running ? task.checking : null;
+  const { now: live, failed } = useNow(threadId, checking === null);
+  const now = useClock(clockStep(true));
+  const { next } = progressOf(buildSteps(task), hasLanded(task));
+  const step = stage === "build" ? next : null;
+  const landing = stage === "land" && task.land ? landingStages(task) : [];
+  const said = checking ? checking.line : (live?.said?.text ?? live?.doing?.label ?? null);
+  const since = checking?.at ?? move.since;
+  const question = step ? step.step.title : checking ? "The finished work is being checked" : stage === "land" ? (move.timed ? move.timed.before.replace(/,$/, "") : move.text) : claudeDoes(task, stageInHand(task, false));
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name="work" small />{part.say ?? part.name}{since ? `, for ${agoAt(since, now)}` : ""}</>]}
+      question={question.replace(/\.$/, "")}
+      why={failed ? `What Claude does now is not read: ${failed}` : said ? `Now: ${said.replaceAll("`", "")}` : null}
+      proof={
+        <>
+          {live && !checking ? <NowRows live={live} now={now} /> : null}
+          {landing.length > 0 ? <LandingRows task={task} /> : null}
+          <DecidedForYou threadId={threadId} />
+          {stage === "build" ? <StepRows task={task} done={false} /> : <Requirements task={task} seen={stage !== "intent"} />}
+        </>
+      }
+      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      bar={<Rest task={task}>{stage === "build" ? "Nothing here needs you. The finished work comes to you after the last step." : null}</Rest>}
+    />
+  );
+}
+
+const LANDING_MARK: Record<StageState, MarkName> = { [StageState.done]: "ok", [StageState.now]: "work", [StageState.stopped]: "bad", [StageState.skipped]: "none", [StageState.toCome]: "todo" };
+
+function LandingRows({ task }: { task: Task }) {
+  return (
+    <SheetPart label="How far it got">
+      <Claims>
+        {landingStages(task).map((row) => <ClaimRow key={row.stage} item={landingKey(row.stage)} mark={<Mark name={LANDING_MARK[row.state]} />} claim={row.label} proof={row.state === StageState.toCome ? null : stageSaid(row)} />)}
+      </Claims>
+    </SheetPart>
+  );
+}
+
+/** The pull requests the task opened, each beside what it waits on. */
+function PullRows({ task }: { task: Task }) {
+  if (task.opened.length === 0) return null;
+  return (
+    <SheetPart label={task.opened.length === 1 ? "Its pull request" : `Its ${task.opened.length} pull requests`}>
+      <Claims>
+        {task.opened.map((pull) => (
+          <ClaimRow
+            key={pull.url}
+            item={pullKey(pull)}
+            mark={<Mark name={pull.state === "merged" ? "past" : pull.state === "closed" ? "bad" : "wait"} />}
+            claim={<a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>{pullName(pull)}</a>}
+            proof={`${pullCardLine(pull).text}.${pull.readAt ? ` Read ${ago(pull.readAt)} ago.` : ""}`}
+          />
+        ))}
+      </Claims>
+    </SheetPart>
+  );
+}
+
+/** A stage that waits on someone or something else. */
+function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: ListTab }) {
+  const { next } = progressOf(task.steps, hasLanded(task));
+  const [pull] = task.opened.filter((each) => each.state === "open" || each.state === "draft");
+  const line = move.timed && move.since ? timedText(move, ago(move.since)) : `${move.text}${move.since ? `, for ${ago(move.since)}` : ""}`;
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name={task.hold ? "aside" : "wait"} small />{line}</>]}
+      question={stage === "build" && next ? next.step.title : move.text}
+      why={next?.step.note ?? headOf(task)}
+      proof={
+        <>
+          {stage === "land" ? <PullRows task={task} /> : null}
+          <DecidedForYou threadId={threadId} />
+          {stage === "build" ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}
+        </>
+      }
+      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      bar={<Rest task={task} link={stage === "land" && pull ? <a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>Open {pullName(pull)}</a> : null} />}
+    />
+  );
+}
+
+/** A move of the user's that is no ask of its own: a step of theirs, a pause, or Claude at rest with work left. */
+function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; task: Task; move: Move; part: Part; stage: ListTab }) {
+  const { next } = progressOf(task.steps, hasLanded(task));
+  const yours = next?.step.owner === "you" && move.ask === "do" ? next.step : null;
+  const kind = move.text === HELD ? "Paused" : yours ? "Yours to do" : "Claude rests";
+  return (
+    <Sheet
+      quiet={[kind, part.say]}
+      question={yours ? yours.title : move.text}
+      why={yours ? yours.check : headOf(task)}
+      proof={<>{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
+      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      bar={<SheetBar lines={[yours ? "Claude goes on once you say it is done." : move.action ? `Claude goes on to ${move.action.next}.` : null]}><MoveAction threadId={threadId} task={task} move={move} pane={move.tab} /></SheetBar>}
+    />
+  );
+}
+
+/** What a stage that did not begin waits for. */
+const TO_COME: Record<Exclude<ListTab, "message" | "intent">, string> = {
+  build: "The work starts once you agree what you want",
+  built: "The result comes here once the work is done",
+  answer: "The answer comes here once Claude found it",
+  land: "It lands here once you accept the work",
+};
+/** A stage that is over, as its sheet's heading. */
+const OVER: Record<Exclude<ListTab, "message">, string> = {
+  intent: "What you asked for",
+  build: "How it was done, step by step",
+  built: "What was checked before it was accepted",
+  answer: "What Claude found",
+  land: "It is merged",
+};
+
+/** A stage that is over, or one still to come. */
+function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Task; part: Part; stage: Exclude<ListTab, "message"> }) {
+  const understanding = task.interview?.understanding;
+  const toCome = part.mark === "todo" && stage !== "intent";
+  const said = (label: string, lines: readonly string[]) =>
+    lines.length > 0 ? <SheetPart label={label}><Claims>{lines.map((line, index) => <ClaimRow key={index} state="said" claim={line} />)}</Claims></SheetPart> : null;
+  return (
+    <Sheet
+      calm
+      quiet={[toCome ? "Not begun" : <><Mark name={part.mark} small />{part.say ?? part.name}</>, stage === "intent" ? "You can change it at any time" : null].filter((each) => each !== null)}
+      question={toCome ? TO_COME[stage] : OVER[stage]}
+      why={stage === "land" && !toCome ? task.built?.body.outcome : stage === "answer" ? task.answer?.body.answer : null}
+      proof={
+        toCome ? null : (
+          <>
+            {stage === "build" ? <StepRows task={task} done /> : <Requirements task={task} seen={stage !== "intent" || task.built !== null} />}
+            {stage === "intent" ? said("Not wanted", understanding?.notWanted ?? []) : null}
+            {stage === "intent" ? said("It also touches", understanding?.touches ?? []) : null}
+            {stage === "land" ? <PullRows task={task} /> : null}
+          </>
+        )
+      }
+      folds={
+        toCome ? null : (
+          <>
+            {stage === "build" || stage === "built" ? <SheetFold label="The diff"><TaskDiff threadId={threadId} /></SheetFold> : null}
+            <WholeRecord threadId={threadId} stage={stage} />
+          </>
+        )
+      }
+      bar={<Rest task={task} />}
+    />
+  );
+}
+
+/** The sheet of one stage of the task, or of the small row selected under it. */
+export function StageSheet({ threadId, task, stage }: { threadId: string; task: Task; stage: ListTab }) {
+  const thread = useThreadState(threadId);
+  const selected = useContext(RowSelector)?.selected ?? null;
+  const parts = partsOf(task, thread);
+  const part = parts.find((each) => each.opens === stage || each.key === stage) ?? parts[0]!;
+  const kind = askIn(task, thread, stage);
+  const move = moveOf(task, thread);
+  const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
+  const step = task.steps[pressed];
+  const { next } = progressOf(task.steps, hasLanded(task));
+  // The step in hand is on its stage's own sheet: a press on it shows that one.
+  if (step && next?.number !== pressed + 1) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
+  if (kind) return <>{askSheet(kind, threadId, task)}</>;
+  if (stage === "message") return null;
+  const inHand = part.mark === "you" || part.mark === "work" || part.mark === "wait" || part.mark === "stop" || part.mark === "aside";
+  if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
+  if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
+  if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;
+  return <PastSheet threadId={threadId} task={task} part={part} stage={stage} />;
+}

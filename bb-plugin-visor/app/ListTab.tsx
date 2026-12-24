@@ -1,75 +1,55 @@
-// The task's own tab: its tickets, tier and priority (TaskFacts.tsx), what it does (TaskHead.tsx), then its workflow as one list
-// (read/workflow.ts, drawn by ui/StepList), and Close and Defer at its foot. A row shows its stage, or the drafted message (LIST_TAB_VIEWS): beside the list on the task page (TaskPage.tsx), or as a closable
+// What stands around a task's sheet: its facts (TaskFacts.tsx), what it is for, its four stages with one short line
+// each (read/parts.ts, drawn by ui/Stages), and what ends it or sets it aside (TaskEnds.tsx). A row shows its stage, or the drafted message (LIST_TAB_VIEWS): beside the list on the task page (TaskPage.tsx), or as a closable
 // tab of the thread view's side panel, which closes once what waited on the user in it was decided (panel.tsx's
 // useCloseDecided).
 import { useContext, type FunctionComponent } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
-import { cn } from "@/lib/utils";
-import { homeOf, isDeferredHold, moveOf, panesOf } from "../read/move";
-import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
+import { headOf } from "../read/asked";
+import { homeOf, isDeferredHold, panesOf } from "../read/move";
+import { partsOf } from "../read/parts";
+import { landingRows, type ListTab as ListTabId } from "../read/workflow";
 import { askSheet } from "./asks";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
-import { useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { useTask, useTaskClosed, useThreadState } from "./data";
 import { PaneFrame } from "./frame";
 import { IntentTab, useIntentTabVisible } from "./IntentTab";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
 import { PlanTab } from "./PlanTab";
 import { useOpenOnPage } from "./route";
 import { PullsTab } from "./PullsTab";
-import { StageClose } from "./StageParts";
+import { TaskEnds } from "./TaskEnds";
 import { TaskFacts } from "./TaskFacts";
-import { TaskHead } from "./TaskHead";
-import { GO_ON } from "./TaskMove";
 import { TaskTab } from "./TaskTab";
-import { Failed, ink, space, StepList, TextLink, type, useAct } from "./ui";
+import { ColumnBody, PartActs, Purpose, QuietPress, Stages } from "./ui";
 
 export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const task = useTask(threadId);
   const thread = useThreadState(threadId);
+  const closed = useTaskClosed(threadId);
   const openStage = useOpenStage(task?.kind ?? null);
-  const say = useSay(threadId);
-  const press = useAct();
   const selection = useContext(RowSelector);
   if (!task) return null;
-  const rows = workflowOf(task, thread);
-  // A press that acts in place says the user's word in the thread: the move's own act, or Go on for a held task.
-  const open = (row: StepRow) => {
-    if (!row.opens) return;
+  const purpose = headOf(task);
+  // A press on a stage shows its sheet; a small row's press shows its own part of it.
+  const open = (row: { key: string; opens: ListTabId }) => {
     openStage(row.opens);
     selection?.select(row.key);
   };
-  // A press that acts in place is taken once on its move, as MoveAction takes it: a second press sends nothing more.
-  const move = moveOf(task, thread);
-  const act = (row: StepRow) => {
-    if (!row.acts) {
-      if (!row.opens) return;
-      openStage(row.opens);
-      // A See press selects its row as a row's press does, and takes the keyboard to the item's first button.
-      selection?.select(row.key, true);
-      return;
-    }
-    if (press.pendingOn(move.text) || press.doneOn(move.text)) return;
-    const message = row.acts === "send" ? (move.action?.message ?? null) : GO_ON;
-    if (message) press.run(() => say(message), { key: move.text, keep: true });
-  };
   return (
-    <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
-      <TaskFacts threadId={threadId} task={task} />
-      <TaskHead task={task} />
-      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} />
-      <Failed reason={press.error} />
+    <ColumnBody>
+      <TaskFacts threadId={threadId} task={task} closed={closed} />
+      {purpose ? <Purpose>{purpose}</Purpose> : null}
+      <Stages parts={partsOf(task, thread)} chosen={selection?.selected ?? null} open={open} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (
-        <div>
-          <TextLink data-opens="answer" onClick={() => openStage("answer")} className={cn(type.label, ink[2])}>
-            Read the research&apos;s answer
-          </TextLink>
-        </div>
+        <PartActs>
+          <QuietPress data-opens="answer" onClick={() => openStage("answer")}>Read the research&apos;s answer</QuietPress>
+        </PartActs>
       ) : null}
-      <StageClose threadId={threadId} task={task} />
-    </div>
+      <TaskEnds threadId={threadId} task={task} closed={closed} />
+    </ColumnBody>
   );
 }
 

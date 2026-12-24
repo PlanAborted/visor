@@ -137,13 +137,13 @@ export const type = {
  * approved: the quiet line, the question, a part's heading, the body, what stands beside it, and the small line of a row.
  */
 export const sheetType = {
-  quiet: "text-xs leading-4 max-md:text-[13px] max-md:leading-[18px]",
-  question: "text-[20px] leading-7 font-semibold tracking-[-0.012em] max-md:text-[22px]",
-  part: "text-sm leading-5 font-semibold max-md:text-base max-md:leading-[22px]",
-  body: "text-sm leading-5 max-md:text-base max-md:leading-[22px]",
-  why: "text-sm leading-5 max-md:text-[15px] max-md:leading-[21px]",
-  aside: "text-[13px] leading-[18px] max-md:text-sm max-md:leading-5",
-  small: "text-xs leading-4 max-md:text-sm max-md:leading-[19px]",
+  quiet: "text-[12px] leading-[16px] max-md:text-[13px] max-md:leading-[18px]",
+  question: "text-[20px] leading-[28px] font-semibold tracking-[-0.012em] max-md:text-[22px]",
+  part: "text-[14px] leading-[20px] font-semibold max-md:text-[16px] max-md:leading-[22px]",
+  body: "text-[14px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]",
+  why: "text-[14px] leading-[20px] max-md:text-[15px] max-md:leading-[21px]",
+  aside: "text-[13px] leading-[18px] max-md:text-[14px] max-md:leading-[20px]",
+  small: "text-[12px] leading-[16px] max-md:text-[14px] max-md:leading-[19px]",
 } as const;
 
 /**
@@ -161,9 +161,13 @@ export const fillInk = { ground: "stroke-background" } as const;
 
 /** The grounds and edges of the redesigned screens: the sheet, raised off the page, a row under the pointer, the row chosen. */
 export const frame = {
-  sheet: "bg-[oklch(from_var(--background)_0.962_0.006_h)] dark:bg-background dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:bg-background max-md:bg-none",
+  sheet: "bg-[oklch(from_var(--background)_0.962_0.006_h)] dark:bg-background md:dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:bg-background",
   hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
   chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
+  /** How the redesigned screens draw their letters: thin, as the mockup does. */
+  letters: "antialiased",
+  /** The hairline under bb's bar on a phone. */
+  phoneTop: "max-md:border-t max-md:border-border",
   /** The edge of a field, a press at rest and a box, a step over the hairline between rows. */
   edge: "border-border dark:border-input",
   link: "cursor-pointer underline decoration-border underline-offset-[3px] hover:text-foreground dark:decoration-input",

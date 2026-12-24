@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
 import { DRAWN } from "./support/host.js";
 import type { ThreadState } from "../read/move.js";
-import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, viewOf } from "../read/page.js";
+import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, pagePath, partOfPage, viewOf } from "../read/page.js";
 
 const brief = { problem: "x", build: "x", where: { epic: null, screen: null, before: [], after: [] }, words: [], links: [], version: 1, revision: null, at: 1 };
 const planBody = { intent: "x", changesData: false, renames: [], realSystems: [], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "x", reach: "x" } };
@@ -35,18 +35,21 @@ test("bb's route names a thread only on the visor plugin's task page", () => {
   assert.equal(pageThreadOf(null), null);
 });
 
-test("the page shows the view kept for a task while the task has it, else the Intent, else its first stage, else the chat", () => {
-  const all = { intent: true, build: true, land: false };
-  assert.equal(viewOf(null, all, "intent"), "intent");
-  assert.equal(viewOf("build", all, "intent"), "build");
-  assert.equal(viewOf("chat", all, "intent"), "chat");
-  // A kept stage the task no longer has, or a value the page never wrote, falls back.
-  assert.equal(viewOf("land", all, "intent"), "intent");
-  assert.equal(viewOf("junk", all, "intent"), "intent");
-  // The Intent comes first whatever the stages' order.
-  assert.equal(viewOf(null, { build: true, intent: true }, "intent"), "intent");
-  assert.equal(viewOf(null, { intent: false, build: true, land: false }, "intent"), "build");
-  assert.equal(viewOf(null, { intent: false, build: false, land: false }, "intent"), "chat");
+test("the page shows the stage kept for a task while the task has it, else the stage in hand", () => {
+  const stages = ["intent", "build", "built", "land"] as const;
+  assert.equal(viewOf(null, stages, "build"), "build");
+  assert.equal(viewOf("intent", stages, "build"), "intent");
+  // A drafted message that went, or a value the page never wrote, falls back.
+  assert.equal(viewOf("message", stages, "build"), "build");
+  assert.equal(viewOf("junk", stages, "build"), "build");
+});
+
+test("the address names the part of the page it shows", () => {
+  assert.equal(partOfPage("thr_1"), null);
+  assert.equal(partOfPage("thr_1/chat"), "chat");
+  assert.equal(partOfPage("thr_1/about"), "about");
+  assert.equal(partOfPage("thr_1/junk"), null);
+  assert.equal(threadOfPage(pagePath("thr_1", "chat")), "thr_1");
 });
 
 test("a task opens on the plan or the report that waits", () => {

@@ -43,15 +43,16 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
     <section
       data-sheet={calm ? "calm" : "asks"}
       aria-label={question}
-      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, calm ? edge.plain : edge.asks)}
+      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, calm ? edge.plain : edge.asks)}
     >
       <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
             <p className="flex flex-wrap items-center gap-y-0.5">
               {quiet.map((part, index) => (
-                <span key={index} className={cn("inline-flex items-center gap-[5px]", index > 0 && "before:px-[2px] before:content-['·']")}>
-                  {part}
+                <span key={index} className="inline-flex items-center max-md:has-[[data-loud]]:basis-full">
+                  {index > 0 ? <span aria-hidden="true" className={cn("px-[7px] max-md:has-[+[data-part]_[data-loud]]:hidden", sheetInk[3])}>·</span> : null}
+                  <span data-part className="inline-flex items-center gap-[5px]">{part}</span>
                 </span>
               ))}
             </p>
@@ -168,6 +169,16 @@ export function SheetFold({ label, defaultOpen = false, children }: { label: str
       </button>
       {open ? <div className={cn("flex min-w-0 flex-col gap-3 pt-1 pb-3 pl-[22px]", sheetType.aside, sheetInk[1])}>{children}</div> : null}
     </div>
+  );
+}
+
+/** A line among the folds that leaves bb. */
+export function SheetFoldLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className={cn("-mx-2 flex items-center gap-2 p-2 hover:text-foreground max-md:min-h-11 max-md:text-[15px] max-md:leading-[21px]", corner.row, control.focus, frame.hover, sheetType.aside, sheetInk[2])}>
+      <Icon name="ExternalLink" aria-hidden="true" className="size-3.5 shrink-0" />
+      {children}
+    </a>
   );
 }
 
@@ -292,16 +303,19 @@ export function TickFirst() {
   );
 }
 
-/** One of two presses of the same weight, each over what follows it. `labels` and `follows` hold every state the press can take, so arming moves nothing. */
-export function PressOver({ labels, follows, shown = 0 }: { labels: readonly string[]; follows: readonly string[]; shown?: number }) {
+/** One of two presses of the same weight, over what follows it. The two share their room evenly, so another label moves neither. */
+export function PressOver({ label, follows }: { label: string; follows: string }) {
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
-      <Labels start items={labels} shown={shown} />
-      <span className={cn("mt-0.5 font-normal", sheetType.small, sheetInk[2])}>
-        <Labels start items={follows} shown={Math.min(shown, follows.length - 1)} />
-      </span>
+      <span>{label}</span>
+      <span className={cn("mt-0.5 font-normal", sheetType.small, sheetInk[2])}>{follows}</span>
     </span>
   );
+}
+
+/** A command, or what one printed, whole: nobody runs or judges a part they did not see. */
+export function SheetCode({ children }: { children: ReactNode }) {
+  return <pre className={cn("border bg-background px-3 py-2.5 font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] max-md:text-sm", corner.row, edge.plain, sheetInk[1])}>{children}</pre>;
 }
 
 /**
@@ -332,7 +346,10 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
         ) : (
           <>
             {target ? (
-              <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 @xl:basis-0">{target}</div>
+              <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 @xl:basis-0">
+                {target}
+                {failed || lines.length === 0 ? null : <p className={cn("-mt-1 pr-3 pb-1 pl-11 max-md:mt-2 max-md:px-0", sheetType.small, sheetInk[2])}>{lines[shown]}</p>}
+              </div>
             ) : (
               <div className={cn("min-w-0 grow basis-full text-pretty @xl:basis-0", (failed || lines.length === 0) && "max-md:hidden", sheetType.aside, sheetInk[2])}>
                 {failed ? null : <Labels start items={lines} shown={shown} />}
