@@ -19,6 +19,7 @@ import { automaticItemOf, bellItemOf } from "../read/switches";
 import type { rpcContract } from "../server";
 import { useChief } from "./chief";
 import { useRead } from "./data";
+import { TaskMenuPress } from "./TaskMenu";
 import { Button, Failed, QuietIcon, sheetInk, sheetType, space, SwitchWord, useAct } from "./ui";
 
 /**
@@ -78,7 +79,7 @@ async function switched(what: string, task: () => Promise<unknown>): Promise<voi
 
 /**
  * The end of a task page's title bar: who decides, as a switch that says it in words, and the bell. On a phone the
- * chat takes their place, and both switches stay in the chief thread's header.
+ * chat and the task's menu take their place, and both switches stay in the chief thread's header.
  */
 export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   const rpc = useRpc<typeof rpcContract>();
@@ -91,6 +92,7 @@ export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   if (compact) {
     const inChat = partOfPage(subPath) === PagePart.chat;
     return (
+      <span className="flex items-center">
       <Button
         kind="quiet"
         iconOnly
@@ -100,6 +102,8 @@ export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
       >
         <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
       </Button>
+      <TaskMenuPress threadId={threadOfPage(subPath)} />
+      </span>
     );
   }
   return (

@@ -19,6 +19,7 @@ import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
 import { ReviewsPage, useReviewsBadge } from "./app/ReviewsPage";
 import { TaskList } from "./app/TaskList";
 import { TASK_PAGE_ID, TASK_PAGE_PATH } from "./read/page";
+import { TaskMenuOverlay } from "./app/TaskMenu";
 import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
 import { PAGE_TABS } from "./app/PageTabs";
 import { TAB_STRIP } from "./app/strip";
@@ -161,6 +162,7 @@ export default definePluginApp((app) => {
   app.slots.experimental_threadAction(normalAction);
   app.slots.experimental_threadAction(laterAction);
   app.slots.experimental_appOverlay({ id: "defer-date", component: DeferDialog });
+  app.slots.experimental_appOverlay({ id: "task-menu", component: TaskMenuOverlay });
   // bb opens on the Overview at a fresh start; a thread's link still opens its thread (app/StartOnOverview.tsx).
   app.slots.experimental_appOverlay({ id: "start-on-overview", component: StartOnOverview });
   // Show what to change, in every thread's composer, on the Mac (app/ShowAction.tsx).
