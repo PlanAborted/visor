@@ -26,11 +26,19 @@ interface Replayed {
 
 const CASES = JSON.parse(readFileSync(new URL("./replay/refused-calls.json", import.meta.url), "utf8")) as Replayed[];
 
+interface LoggedPlan {
+  risk: { reversible: boolean };
+  steps: object[];
+}
+
+/** The log predates the one-way step: a plan it holds that a revert does not undo names its last one. The rule is proven in plan.test.ts. */
+const withOneWay = (plan: LoggedPlan) => (plan.risk.reversible ? plan : { ...plan, steps: plan.steps.map((step, index) => ({ ...step, oneWay: index === plan.steps.length - 1 })) });
+
 /** What the tool answers for a case: the parameters' issues, all at once, or its shape checks' one refusal. */
 function answerFor({ tool, lines, input }: Replayed): string | null {
   const done = Array.from({ length: lines }, (_, index) => `line ${index + 1}`);
   if (tool === "visor_propose_plan") {
-    const parsed = proposedPlanSchema.safeParse(input);
+    const parsed = proposedPlanSchema.safeParse(withOneWay(input as LoggedPlan));
     if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n");
     return refusalOf(planProblems(derived({ ...parsed.data, diagram: null }), done, done));
   }
