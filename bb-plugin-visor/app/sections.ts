@@ -343,8 +343,8 @@ export const PLAN_FRAME: FrameMap = {
   // The stakes set the tier, which the band names, and the plan's own tier only gates a step.
   // The plan's own intent stands as the goal on the task's list, on a task with no agreed intent (read/workflow.ts).
   elsewhere: { list: ["body.intent"] },
-  // What the plan is for, and what an earlier version took, are read only by the plan that waits (PLAN_SHEET).
-  dropped: ["kind", "body.stakes", "body.purpose", "tier", "taken"],
+  // What the plan is for, and what an earlier version took and held, are read only by the plan that waits (PLAN_SHEET).
+  dropped: ["kind", "body.stakes", "body.purpose", "tier", "taken", "before"],
 };
 
 // ── The Evaluate tab: the done-when answers lead the evidence for Accept, and the departures are read beside them ──
@@ -422,7 +422,8 @@ export const BUILT_FRAME: FrameMap = {
   // what changed. The plugin still reads the outcome (domains/build).
   // landTitle is the squash title the landing gives the land command, checked against the project's rule (read/title.ts).
   // names only completes the question of the report's sheet and of the merge's.
-  dropped: ["kind", "body.visible", "ahead", "body.outcome", "body.names", "body.changes", "body.landTitle"],
+  // before is what the report that waits is read against (BUILT_SHEET).
+  dropped: ["kind", "before", "body.visible", "ahead", "body.outcome", "body.names", "body.changes", "body.landTitle"],
 };
 
 // ── The Answer tab: what an answer task found or drafted, agreed with or replied to ──
@@ -682,7 +683,8 @@ export const PLAN_SHEET: SheetMap = {
     quiet: ["version", "body.steps:oneWay"],
     question: ["body.purpose"],
     // The intent the user agreed, and the plan's own on a task with none.
-    why: ["body.intent", "body.risk:oneWay", "revisions:latest"],
+    // On a plan that came back, what the user asked with the version before, and how many steps changed since it.
+    why: ["body.intent", "body.risk:oneWay", "revisions:latest", "before"],
     unchecked: ["body.risk:unverified", "body.doubts:failing"],
     // Each choice opens on the option the user took in an earlier version, and unpicked where they took none.
     choice: ["body.decisions", "taken"],
@@ -716,7 +718,8 @@ export const BUILT_SHEET: SheetMap = {
   slots: {
     quiet: ["version"],
     question: ["body.doneWhen:unmet", "body.names"],
-    why: ["body.outcome"],
+    // On a report that came back, what the user asked with the version before, and how many lines changed since it.
+    why: ["body.outcome", "before"],
     unchecked: ["body.doneWhen:counts"],
     // Not met, then not checked, then checked, each beside what was seen; then where the work left the plan.
     proof: ["body.doneWhen:evidence", "body.unverified", "body.notDone", "body.media", "body.drifts"],

@@ -10,6 +10,7 @@ import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type T
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
+import { openRows, reportChange, type ReportChange } from "../../read/changed";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
@@ -22,7 +23,7 @@ import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
 import { ShowBack } from "../ShowAction";
 import { useDiffPart } from "../TaskDiff";
-import { Button, ClaimRow, Claims, Fold, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, sheetInk, sheetType, space, useAct, type FoldPart } from "../ui";
+import { Behind, Button, ClaimRow, Claims, Fold, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, sheetInk, sheetType, space, useAct, type FoldPart } from "../ui";
 import { upperFirst } from "../../read/move";
 import { Undone, useHoldsRow, useQuietLine, useWorkName, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -86,9 +87,58 @@ export function SeenRows({ threadId, artifact, rows }: { threadId: string; artif
   );
 }
 
+/** What the work differs in, as rows beside the requirements. The first is the item of the list's row for them. */
+const driftRows = (drifts: readonly { text: string; why: string }[], listed = true) =>
+  drifts.map(({ text, why }, index) => <ClaimRow key={text} item={listed && index === 0 ? DRIFTS_KEY : undefined} state="said" claim={text} proof={why} />);
+
+/**
+ * A report that came back, for what is new in it: the lines that changed since the one the user decided, then those
+ * still not met or not checked. The rest is as they know it, behind one fold.
+ */
+function ChangedRows({ threadId, artifact, change, rest }: { threadId: string; artifact: BuiltArtifact; change: ReportChange; rest: ReactNode }) {
+  const open = openRows(change.rows.same);
+  const holdsRow = useHoldsRow();
+  const newDrifts = change.drifts.changed.length > 0;
+  const known = change.rows.same.filter((row) => !open.includes(row));
+  const holds = [known.length > 0 ? count(known.length, "requirement") : null, change.drifts.same.length > 0 ? count(change.drifts.same.length, "difference") : null].filter((each) => each !== null);
+  return (
+    <>
+      {change.count > 0 ? (
+        <SheetPart label="Changed since you read it" seen="What was seen">
+          <Claims>
+            <SeenRows threadId={threadId} artifact={artifact} rows={change.rows.changed} />
+            {driftRows(change.drifts.changed)}
+          </Claims>
+        </SheetPart>
+      ) : null}
+      {open.length > 0 ? <SheetPart label="Still not met, or not checked" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} /></Claims></SheetPart> : null}
+      <Behind
+        parts={[
+          {
+            title: "The same as before",
+            holds: upperFirst(holds.join(", ")) || null,
+            open: holdsRow([...known.flatMap((row) => (row.kind === "requirement" ? [doneWhenKey(row.answer.line)] : [])), ...(newDrifts ? [] : [DRIFTS_KEY])]),
+            body: (
+              <>
+        {known.length > 0 ? <Claims><SeenRows threadId={threadId} artifact={artifact} rows={known} /></Claims> : null}
+        {change.drifts.same.length > 0 ? <SheetPart label="Differs from the plan"><Claims>{driftRows(change.drifts.same, !newDrifts)}</Claims></SheetPart> : null}
+        {rest}
+              </>
+            ),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+/** What a report that came back says under its question: what the user asked, and how much changed. */
+function changeSaid({ note, count: many }: ReportChange): ReactNode {
+  const changed = many === 0 ? "Nothing in it changed since you read it." : `${upperFirst(count(many, "thing"))} changed since you read it.`;
+  return <>{note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{note}</b>. </> : null}{changed}</>;
+}
+
 function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
-  const draw = usePictures(threadId, artifact.body.media);
-  const uncited = uncitedPictures(artifact.body);
   return (
     <>
       {rows.length > 0 ? (
@@ -98,7 +148,6 @@ function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: 
           </Claims>
         </SheetPart>
       ) : null}
-      {uncited.length > 0 ? <SheetPart label="Also seen">{draw(uncited)}</SheetPart> : null}
     </>
   );
 }
@@ -205,6 +254,13 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const name = useWorkName(threadId, task);
   const counts = reportCounts(rows);
   const parts = body.structure.at(-1)?.elements ?? [];
+  const change = reportChange(artifact, done);
+  const uncited = usePictures(threadId, body.media)(uncitedPictures(body));
+  const touched = parts.length > 0 ? (
+    <SheetPart label="What changed" side={body.approach[0] ?? body.outcome}>
+      <PartsLine parts={parts} />
+    </SheetPart>
+  ) : null;
   const holdsRow = useHoldsRow();
   const diff = useDiffPart(threadId);
   const ran = ranPart(rows);
@@ -213,19 +269,24 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
     <Sheet
       quiet={quiet}
       question={reportQuestion(rows, name)}
-      why={counts}
+      why={change ? <><p>{changeSaid(change)}</p><p>{counts}</p></> : counts}
       proof={
         <>
-          <ReportRows threadId={threadId} artifact={artifact} rows={rows} />
-          <Told label="Differs from the plan" items={body.drifts} item={DRIFTS_KEY} />
-          <DecidedForYou threadId={threadId} version={version} />
-          {parts.length > 0 ? (
-            <SheetPart label="What changed" side={body.approach[0] ?? body.outcome}>
-              <PartsLine parts={parts} />
-            </SheetPart>
+          {change ? null : <ReportRows threadId={threadId} artifact={artifact} rows={rows} />}
+          {change ? (
+            <ChangedRows
+              threadId={threadId}
+              artifact={artifact}
+              change={change}
+              rest={<>{change.sameParts ? touched : null}<Told label="Could come later" items={change.followUps.same.map((text) => ({ text }))} /></>}
+            />
           ) : null}
+          {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{uncited}</SheetPart> : null}
+          {change ? null : <Told label="Differs from the plan" items={body.drifts} item={DRIFTS_KEY} />}
+          <DecidedForYou threadId={threadId} version={version} />
+          {change?.sameParts ? null : touched}
           <Told label="Left for after the merge" items={after.map((text) => ({ text }))} toCome />
-          <Told label="Could come later" items={body.followUps.map((text) => ({ text }))} />
+          <Told label="Could come later" items={(change ? change.followUps.changed : body.followUps).map((text) => ({ text }))} />
         </>
       }
       behind={[

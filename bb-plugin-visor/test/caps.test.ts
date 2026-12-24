@@ -137,7 +137,8 @@ test("every text field of every tool takes 100 words whole, but the identifiers 
 test("the stored task record holds each text field of 100 words whole", () => {
   const found = new Map<string, boolean>();
   textFields(taskSchema, "task", found);
-  const identifier = (path: string) => STORED_IDENTIFIERS.has(path) || ID_NAMES.test(path);
+  // The version a report or a plan is read against holds the fields of the one that waits.
+  const identifier = (path: string) => STORED_IDENTIFIERS.has(path.replace(".before.body.", ".body.")) || ID_NAMES.test(path);
   const refused = [...found].filter(([path, took]) => !took && !identifier(path)).map(([path]) => path);
   assert.deepEqual(refused, [], "These stored fields refuse or cut a 100-word value");
   assert.equal(found.get("task.steps[].title"), true);

@@ -1,5 +1,6 @@
 // The build domain: what a change task hands over and what an answer task answers. The plugin runs each
 // project's check before a Built report reaches anyone (startChecks, then settle in the background), and carries out the user's Accept or send-back in the Evaluate and Answer tabs.
+import { decidedBuilt } from "../../read/changed.js";
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { answerSchema, BUILD_IT, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
@@ -226,6 +227,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         ran,
         ahead,
         after: task.steps.filter((step) => step.afterLanding).map((step) => step.title),
+        before: decidedBuilt(task.built),
         note: null,
       },
     }));
