@@ -299,8 +299,8 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
               body: (
                 <>
                   {draw.checks()}
-                  {ran ? <Fold title={ran.title} holds={ran.holds}>{ran.body}</Fold> : null}
                   {body.reviewedBy.length > 0 ? draw.reviewed() : null}
+                  {ran ? <Fold title={ran.title} holds={ran.holds}>{ran.body}</Fold> : null}
                 </>
               ),
             }

@@ -20,7 +20,7 @@ function ReviewerLine({ reviewer, people }: { reviewer: Reviewer; people: readon
   return (
     <span className={cn("flex min-w-0 items-center", space.gap[2])}>
       <Avatar name={name} src={reviewer.avatar} small />
-      <span className={cn("min-w-0 [overflow-wrap:anywhere]", type.ask, ink[1])}>
+      <span className={cn("min-w-0 [overflow-wrap:anywhere]", type.section, ink[1])}>
         {name}
         {role ? <span className={cn("font-normal", ink[3])}> · {role}</span> : null}
         {login ? <span className={cn("font-normal", ink[3])}> @{login}</span> : null}

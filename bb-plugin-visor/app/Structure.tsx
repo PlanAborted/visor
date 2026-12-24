@@ -54,10 +54,13 @@ export function Folded({ label, summary, source, head, legend }: { label: string
   const open = useContext(DrawnOpen);
   if (useIsCompactViewport()) {
     return (
-      <div className={cn("flex flex-col", space.gap[1])}>
+      <div className="flex flex-col">
         <MermaidOpener source={source} label={label} summary={summary} />
-        {head}
-        {legend}
+        {/* Under its row's name, and clear of the line over the next row. */}
+        <div className={cn("flex flex-col", space.gap[1], space.pl[7], space.pb[3])}>
+          {head}
+          {legend}
+        </div>
       </div>
     );
   }
