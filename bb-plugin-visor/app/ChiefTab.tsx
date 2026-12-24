@@ -8,7 +8,8 @@ import type { rpcContract } from "../server";
 import { TAKEN_BACK, type DecisionRecord, type Task, type Ticket } from "../model";
 import type { AskKind } from "../read/asks";
 import { awaitsAgreement, provenLines } from "../read/interview";
-import { pagePath, TASK_PAGE_PATH } from "../read/page";
+import { threadStateOf } from "../read/move";
+import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
 import { tabOfPane } from "../read/workflow";
@@ -20,6 +21,7 @@ import { useAllTasks, useRecords, useTask, type RecordsRead } from "./data";
 import { EmptyPane, ReadFailed } from "./frame";
 import { KeyedTaskLink } from "./KeyedTitle";
 import { StageOpener } from "./panel";
+import { useMarkSeen } from "./seen";
 import { StageSheet } from "./StageSheet";
 import { useDiffPart } from "./TaskDiff";
 import { openOnStage } from "./TaskPage";
@@ -58,6 +60,8 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
   const blocks = useBlocks(thread.id);
   const task = (live ? entry.task : read) ?? entry.task!;
   const asked = useAsked(task, live ? kind : null, 0, kind === "go" && item.kind === "question" ? item.id : undefined);
+  const waits = live && entry.task ? pageAsks(entry.task, threadStateOf(thread, false)) : [];
+  useMarkSeen(thread.id, waits.filter((ask) => ask.opens === tabOfPane(homePane(entry))).map((ask) => ask.key), waits.map((ask) => ask.key));
   const gone = !live && asked === null;
   useEffect(() => {
     if (gone) onGone();

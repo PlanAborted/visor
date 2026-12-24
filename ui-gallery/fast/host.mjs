@@ -27,6 +27,10 @@ function waiting(seed, seeds) {
   return { ...task, steps: task.steps.map((step, index) => (index + 1 === waits.step ? { ...step, waitsOn: threadOf(waits.on), waitsOnName } : step)) };
 }
 
+/** The seed whose ask the user looked at. */
+const LOOKED_AT = 'built';
+/** The titles of threads that hold no task: the task list's Other threads. */
+const LOOSE = ['Which soap for the winter', 'A name for the loyalty card, and what stands behind it', 'Weekly numbers'];
 /** When an archived seed closed: an hour ago, within the reach of the task list's Done group. */
 const CLOSED = Date.now() - 60 * 60_000;
 
@@ -122,6 +126,10 @@ export async function startFixtureHost(pluginDir) {
     if (seeds[name].priority) await run(['priority', threadOf(name), seeds[name].priority], `the priority of ${name}`);
   }
   await run(['record-import', JSON.stringify(records)], 'the decision records');
+  // The user looked at one of the asks: its mark on the task list is a ring.
+  const { pageAsks } = await import(pathToFileURL(path.join(pluginDir, 'read/page.ts')).href);
+  const looked = pageAsks(await harness.callRpc('task_get', { threadId: threadOf(LOOKED_AT) }), { working: false, pending: false }).map((ask) => ask.key);
+  await harness.callRpc('seen_set', { threadId: threadOf(LOOKED_AT), keys: looked, waits: looked });
   const slotWaits = names
     .filter((name) => seeds[name].slotWait)
     .map((name) => ({ threadId: threadOf(name), since: Date.now() - seeds[name].slotWait.minutes * 60_000, holder: seeds[seeds[name].slotWait.holder].title }));
@@ -130,10 +138,12 @@ export async function startFixtureHost(pluginDir) {
     projects: projects.map((id) => ({ id, name: id.slice('proj_'.length), isPersonal: false, href: `/projects/${id}`, settingsHref: `/projects/${id}/settings` })),
     projectOf: (threadId) => projectIdOf[threadId],
     threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
-    sidebar: open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id))),
+    // Three threads that hold no task stand beside them, one with words not read yet.
+    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id))), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
     archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
-    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : harness.callRpc(method, input)),
+    // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.
+    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
     dispose: () => harness.dispose(),
   };
 }

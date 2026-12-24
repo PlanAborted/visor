@@ -171,16 +171,6 @@ export function stub(ctx, how, failures) {
   });
 }
 
-/** The sidebar's sections, each opened before the page loads, so a capture draws every row the seed holds. */
-const SECTIONS = ['work:on-you-open', 'work:working-open', 'work:waiting-open', 'work:deferred-open', 'work:resting-open', 'work:other-threads-open'];
-
-/** The page setup both paths give every context: the sidebar's sections open. */
-export async function openSections(ctx) {
-  await ctx.addInitScript((keys) => {
-    for (const k of keys) if (localStorage.getItem(k) === null) localStorage.setItem(k, '1');
-  }, SECTIONS);
-}
-
 /**
  * The chief pane's states the seed does not hold, drawn by answering the chief's reads in the browser: 1 and 5 items
  * on the user (the task list holds only those seeds' tasks), the one item whose four ticket keys make the longest keys

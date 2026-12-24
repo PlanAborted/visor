@@ -26,10 +26,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, decidedRow, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -155,7 +155,6 @@ const clock = stallClock(BASE);
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE, colorScheme: kind.startsWith('light') ? 'light' : 'dark' });
   ctx.setDefaultTimeout(DRAW_MS);
-  await openSections(ctx);
   // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
   // the page does not depend on the moment it ran.
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
@@ -450,7 +449,7 @@ async function drawSidebar(page, kind) {
   await page.goto(`${BASE}/`); await settle(page); await openSidebar(page, kind);
   await shoot(page, kind, 'sidebar', 'list');
   await shootFull(page, kind, 'sidebar', 'list');
-  if (await showDone(page)) { await frames(page); await shoot(page, kind, 'sidebar', 'done'); }
+  if (await showGroup(page, 'done')) { await frames(page); await shoot(page, kind, 'sidebar', 'done'); }
   else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
   await newThreadCheck(page, kind);
 }

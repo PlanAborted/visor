@@ -15,6 +15,7 @@ import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TAS
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { useBlocks, useQueue, useTaskRows } from "./chief";
+import { useMarkSeen } from "./seen";
 import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
@@ -130,6 +131,9 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     const fresh = asks.filter((ask) => ask.opens === inFront && !seen.has(ask.key)).map((ask) => ask.key);
     if (fresh.length > 0) window.localStorage.setItem(seenKey(threadId), JSON.stringify([...seen, ...fresh]));
   });
+  const waiting = task && status === "ready" ? pageAsks(task, thread) : [];
+  // On a phone the page about the task covers the sheet.
+  useMarkSeen(threadId, part === null || !compact ? waiting.filter((ask) => ask.opens === view).map((ask) => ask.key) : [], waiting.map((ask) => ask.key));
   // The sheet draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;

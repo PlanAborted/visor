@@ -14,6 +14,7 @@ const CLOCK = (
 
 const MARK = {
   you: { label: "Needs you", ink: tone.you, draw: <circle cx="8" cy="8" r="5" fill="currentColor" /> },
+  saw: { label: "Needs you, seen", ink: tone.you, draw: <circle cx="8" cy="8" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6" /> },
   stop: {
     label: "Stopped, needs you",
     ink: tone.bad,
