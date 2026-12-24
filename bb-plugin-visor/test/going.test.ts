@@ -54,6 +54,7 @@ test("a post with no pull request read yet names its repo, and says when nothing
   const asks = { change: null, asks: true };
   const words = postWords(post([reply("1", "Marie", asks), reply("2", "Ana", asks)]), [true, true], [], []);
   assert.equal(words.target, "shop");
+  assert.equal(postWords(post([reply("1", "Marie", asks)]), [true], [{ repo: "shop", number: null }], []).target, "shop");
   assert.match(words.why, /No remark changed the code, two ask back\.$/);
   assert.match(words.follows, /2 conversations stay open for an answer\.$/);
 });

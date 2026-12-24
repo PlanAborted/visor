@@ -42,6 +42,9 @@ export function pageThreadOf(page: { pluginId: string; path: string; subPath: st
 /** The panel id of the task page, which bb's side panel tabs of the page name as their context. */
 export const TASK_PAGE_ID = "task";
 
+/** Whether a task made from research keeps the research's answer, which its page opens though no stage of its own holds it. */
+export const readsReplaced = (task: Pick<Task, "kind" | "replaced"> | null | undefined): boolean => Boolean(task && task.kind !== "answer" && task.replaced);
+
 /** The stage the page shows: the one kept for the task while the task still has it, else the stage in hand. */
 export function viewOf<Stage extends string>(kept: string | null, stages: readonly Stage[], inHand: NoInfer<Stage>): Stage {
   return stages.find((stage) => stage === kept) ?? inHand;

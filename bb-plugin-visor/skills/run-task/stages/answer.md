@@ -23,11 +23,11 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
 - **Mockups and pictures.** A mockup goes in the answer's `mockups`, never only in the chat: the
   `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. Screenshots and recordings
   go in its `media`. The Answer tab draws both first, under the answer line.
-- **The user's move.** Close the task ends it. Build it makes it a change task and starts the
+- **The user's move.** End the task ends it. Build it makes it a change task and starts the
   change's plan. A reply reaches you as their message: revise, report the answer again, and end your turn.
 - **A change it finds.** When the answer needs a repo changed, name the change in one line as the
   answer's `change` (what it does, and in which repo): the Answer pane then shows Build it beside
-  Close the task, which the user alone presses, never the chief. On that press the plugin makes the task a
+  End the task, which the user alone presses, never the chief. On that press the plugin makes the task a
   change task in this thread, and its line is the ask: record it with `visor_intent`, with `asStated`
   unless the line leaves a decision of the user's open,
   and plan it at once at its own tier: a light plan proceeds, and a heavier one waits on its

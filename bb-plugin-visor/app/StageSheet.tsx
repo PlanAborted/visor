@@ -8,10 +8,10 @@ import { CheckingState, count, type Branch, type Now, type Pull, type Step, type
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
-import { landingStages, stageSaid, StageState } from "../read/landing";
-import { differsToSettle } from "../read/merge";
-import { buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, lowerFirst, moveOf, progressOf, pullCardLine, pullName, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
-import { PagePart, pagePath, TASK_PAGE_PATH } from "../read/page";
+import { landingStages, stageSaid, StageState, stopOf } from "../read/landing";
+import { differsToSettle, mergeRefusal } from "../read/merge";
+import { buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, lowerFirst, moveOf, progressOf, pullCardLine, pullName, pullWaitOf, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { agoAt, clockOf, clockStep } from "../read/time";
@@ -20,7 +20,7 @@ import { doneWhenKey, landingKey, MESSAGE_KEY, pullKey, questionKey, stepKey, ta
 import { landWaitOf, pullRowSaid } from "../read/wait";
 import { askSheet } from "./asks";
 import { SettledPart } from "./asks/answer";
-import { DiffersSheet, ReadAgain } from "./asks/merge";
+import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
 import { RowFold, useTitle } from "./asks/parts";
 import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
 import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadState } from "./data";
@@ -269,6 +269,43 @@ function PullRows({ task }: { task: Task }) {
   );
 }
 
+/** The answer the research gave, on a change task made from it. */
+function ReplacedSheet({ threadId, task }: { threadId: string; task: Task }) {
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name="past" small />The research before this change</>]}
+      question={OVER.answer}
+      why={task.replaced?.answer.body.answer}
+      folds={<WholeRecord threadId={threadId} stage="answer" />}
+      bar={<BackToAsk threadId={threadId} task={task} />}
+    />
+  );
+}
+
+/** A stage in hand while the ask that holds it waits in another: where the stage stands, and the way to the ask. */
+function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; task: Task; part: Part; stage: ListTab; first: AskKind }) {
+  const { people } = usePeople();
+  const { next } = progressOf(task.steps, hasLanded(task));
+  const waits = stage === "land" ? landWaitOf(task, people) : null;
+  return (
+    <Sheet
+      calm
+      quiet={[<><Mark name={waits ? "wait" : "aside"} small />{waits ? `Waits on ${waits.who}` : (part.say ?? part.name)}</>]}
+      question={waits?.question ?? (stage === "build" && next ? next.step.title : `${WAITS[first]} comes first`)}
+      why={waits ? waits.why : headOf(task)}
+      proof={
+        <>
+          {stage === "land" ? <PullRows task={task} /> : null}
+          {stage === "build" ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}
+        </>
+      }
+      folds={<WholeRecord threadId={threadId} stage={stage} />}
+      bar={<BackToAsk threadId={threadId} task={task} />}
+    />
+  );
+}
+
 /** A stage that waits on someone or something else. */
 function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: ListTab }) {
   const { people } = usePeople();
@@ -276,6 +313,9 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
   const [pull] = task.opened.filter((each) => each.state === "open" || each.state === "draft");
   const several = stage === "land" && task.opened.length > 1;
   const waits = stage === "land" && !task.hold ? landWaitOf(task, people) : null;
+  // A rule of the branch holds the merge: only its page on GitHub names it.
+  const barred = stage === "land" && !waits && pull && pullWaitOf(pull) === "blocked" ? mergeRefusal(pull) : null;
+  const stopped = stage === "land" && task.land?.state === "stopped" ? stopOf(task.land.detail ?? "").cause : "";
   const line = waits
     ? `Waits on ${waits.who}${move.since ? ` for ${ago(move.since)}` : ""}`
     : move.timed && move.since ? timedText(move, ago(move.since)) : `${move.text}${move.since ? `, for ${ago(move.since)}` : ""}`;
@@ -284,7 +324,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       calm
       quiet={[<><Mark name={task.hold ? "aside" : "wait"} small />{line}</>, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
       question={waits ? waits.question : stage === "build" && next ? next.step.title : move.text}
-      why={waits ? waits.why : (next?.step.note ?? headOf(task))}
+      why={waits ? waits.why : (barred ?? (stopped ? `The landing stopped: ${stopped}. It tries again by itself once the fix lands.` : (next?.step.note ?? headOf(task))))}
       proof={
         <>
           {several ? <PullRows task={task} /> : null}
@@ -294,7 +334,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
         </>
       }
       folds={<WholeRecord threadId={threadId} stage={stage} />}
-      bar={<Rest threadId={threadId} task={task} link={stage === "land" && pull ? <a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>Open {pullName(pull)}</a> : null} />}
+      bar={<Rest threadId={threadId} task={task} link={stage === "land" && pull ? <a href={pull.url} target="_blank" rel="noreferrer" className={QUIET_LINK}>Open {pullName(pull)}</a> : null}>{barred ? "Its page on GitHub names the rule." : null}</Rest>}
     />
   );
 }
@@ -307,7 +347,9 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "Its card waits in the chat.", foot: "Claude goes on once you answer it." }
     : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
-  const kind = stuck?.kind ?? (move.text === HELD ? "Paused" : yours ? "Yours to do" : "Claude rests");
+  // Two moves are taken outside the page, with no press here: what follows them is not Claude's going on.
+  const outside = move.text === LANDING_UNSET ? "Nothing lands before that." : next?.step.state === "waiting" && next.step.onUser ? "Claude goes on once the chief has your word." : null;
+  const kind = stuck?.kind ?? (move.text === HELD ? "Paused" : yours || outside ? "Yours to do" : "Claude rests");
   return (
     <Sheet
       quiet={part.say === move.text ? [kind] : [kind, part.say]}
@@ -315,7 +357,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
       folds={<WholeRecord threadId={threadId} stage={stage} />}
-      bar={<SheetBar lines={[stuck?.foot ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
     />
   );
 }
@@ -422,8 +464,14 @@ export function StageSheet({ threadId, task, stage }: { threadId: string; task: 
   const differs = stage === "land" && !thread.archived && !isDeferredHold(task.hold) ? task.opened.find((pull) => differsToSettle(pull)) : undefined;
   if (differs) return <DiffersSheet key={differs.url} threadId={threadId} task={task} pull={differs} differs={differsToSettle(differs)!} />;
   if (stage === "message") return null;
+  if (stage === "answer" && readsReplaced(task)) return <ReplacedSheet threadId={threadId} task={task} />;
   if (task.kind === "mechanic" && task.finished) return <FinishedSheet threadId={threadId} task={task} report={task.finished.report} left={task.finished.left} />;
   const inHand = part.mark === "you" || part.mark === "work" || part.mark === "wait" || part.mark === "stop" || part.mark === "aside";
+  const asks = thread.archived || isDeferredHold(task.hold) ? [] : asksOf(task, thread.working);
+  if (inHand && asks[0] && move.text !== CARD_IN_THREAD) return <HeldSheet threadId={threadId} task={task} part={part} stage={stage} first={asks[0].entry.kind} />;
+  // Nobody is asked to review it and nothing holds it: the merge is the user's to take, though no ask says so.
+  const free = stage === "land" && !thread.archived && !thread.working && !task.hold ? task.opened.find((pull) => pull.state === "open" && pullWaitOf(pull) === null && mergeRefusal(pull) === null) : undefined;
+  if (free) return <MergeSheet key={free.url} threadId={threadId} task={task} pull={free} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;

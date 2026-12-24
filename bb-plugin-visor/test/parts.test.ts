@@ -77,4 +77,7 @@ test("a closed task claims no acceptance and no landing it never had", () => {
   assert.equal(closed("built")["land"], "aside: Closed before it landed");
   assert.equal(closed("waiting-review")["land"], "aside: Closed before it landed");
   assert.match(closed("merged")["land"]!, /^past: Merged/);
+  assert.equal(closed("answer")["answer"], "aside: Closed before you read it");
+  const early = partsOf({ ...seedTask("answer"), answer: null }, { working: false, pending: false, archived: true }, NOW).find((part) => part.key === "answer")!;
+  assert.deepEqual([early.mark, early.say], ["aside", "Closed before an answer"]);
 });
