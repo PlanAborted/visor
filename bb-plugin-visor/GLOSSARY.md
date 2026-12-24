@@ -79,7 +79,8 @@ the panes use these words and define none of them again. Each term serves one li
   landing stage it happened in, and the next try starts a fresh list. Avoid: *step*, which is the task's own.
 - **After-landing step**: a plan step that can run only once the task landed. It comes last, the
   Built report names it, and the plugin sends the session on to it after the landing. A step
-  never waits on its own task's landing.
+  never waits on its own task's landing. It says what ends it: what the session does at once, another
+  thread, the task's own ticket, or a day within the week. A wait on an event nobody scheduled is not one.
 - **Proof**: the real thing run on the laptop (a command and its output), a picture, or why no
   press of the user can run it. A run that needs the user at the Mac is a Go card, never a
   `cannot`. A test stands beside these, never alone.

@@ -4,12 +4,12 @@
   files, lines, current values. Compare what they return: the drift between repos is the value.
 - **Slice vertically.** Each step is a change you test end to end, in one commit per repo, with a
   check you run. A one-layer step is re-sliced. Every command is yours: a user step needs them in person.
-- **A step that can run only once the task landed is an after-landing step.** Give it
-  `afterLanding` true and put it last: a check on the running bb, a write to a real system on the
-  code that landed. The Built report names it, and the plugin sends you on to it once the task landed.
-  Never set a step waiting on its own task's landing: the landing needs the Built report, so
-  nothing would move, and `visor_step` refuses it. Propose the plan again as a `revision` with that
-  step after the landing, then hand the Built report over.
+- **A step that can run only once the task landed is an after-landing step.** Give it `afterLanding` true, put it last, and say in `ends` what ends it:
+  `now` (what you run, open or watch at once), `thread` or `ticket` (tie it with `visor_step`'s waits), or `date`, at most a week ahead: nothing wakes you on it,
+  so once landed run `bb automation create --project <id> --name <name> --at <ISO datetime> --prompt <text> --target-thread "$BB_THREAD_ID"`.
+  A step that waits on the user's next ask, or on an event nobody scheduled, is not a step, and its plan is refused: prove it before the report on
+  a real or practice case, or name it in the report's `unverified`. Never set a step waiting on its own task's landing, which needs the Built report:
+  `visor_step` refuses it. Propose the plan again as a `revision` with that step after the landing, then hand the Built report over.
 - **Cover every acceptance criterion.** Each one (or each stated requirement, when the ticket
   lists none) maps to a step, named in that step's check (`AC2: …`), or to `notDoing` with its
   reason. A step no criterion asks for leaves the plan.
