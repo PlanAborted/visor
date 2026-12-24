@@ -3,6 +3,7 @@ import { z } from "zod";
 import { chiefStateSchema } from "./chief.js";
 import { changesSchema } from "./host-contract.js";
 import { deferralSchema } from "./deferrals.js";
+import { seenSchema } from "./seen.js";
 import { slackColleagueSchema, slackPersonSchema, slackTalkReadSchema, slackTalkRowSchema, slackTaskPostSchema, slackTaskSchema, slackThreadPostSchema } from "./slack.js";
 import { prioritySchema, rankedSchema, taskSlotWaitSchema } from "./rank.js";
 import { nowSchema } from "./now.js";
@@ -192,6 +193,10 @@ export const rpcContract = defineRpcContract({
   defer_set: { input: z.object({ threadId: z.string(), until: z.number().int() }), output: deferralSchema },
   /** Bring a thread back now: the right-click menu's Undefer. */
   defer_clear: { input: z.object({ threadId: z.string() }), output: z.null() },
+  /** Which asks of each task the user looked at, by its thread. */
+  seen_all: { input: z.null(), output: z.record(z.string(), seenSchema) },
+  /** The user looks at these asks of a task; `waits` names every ask it has now. */
+  seen_set: { input: z.object({ threadId: z.string(), keys: z.array(z.string()), waits: z.array(z.string()) }), output: z.null() },
   /** Every open task's level and place, 1 first. */
   ranks_all: { input: z.null(), output: z.array(rankedSchema) },
   /** Each task that waits for a heavy-suite slot, from a new read of the slots, which also tells the chief of a queue. */
@@ -226,6 +231,8 @@ export const REVIEWS_CHANGED = "reviews-changed";
 /** The chief's record of its Slack threads changed: the Messages page reads its conversations again. */
 export const SLACK_CHANGED = "slack-changed";
 export const DEFERRALS_CHANGED = "deferrals-changed";
+/** The user looked at an ask: every device draws its mark quiet. */
+export const SEEN_CHANGED = "seen-changed";
 export const RANKS_CHANGED = "ranks-changed";
 /** A read of the heavy-suite slots found other waits: the sidebar reads them again. */
 export const SLOTS_CHANGED = "slots-changed";

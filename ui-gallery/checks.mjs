@@ -9,9 +9,8 @@
 // - contrast order: empty text (an EmptyState, data-empty, or a line that starts "Nothing") is brighter than the
 //   heading over it;
 // - target: at 390 wide, a control is under 44 px tall (an inline link in prose is exempt).
-// - cut: inside a draft (data-draft: a review's draft), a box clips its text; a name that must show whole
-//   (data-whole: a sidebar row's name) clips its text, as one that spills out of its row is an overflow; or a pull
-//   request on a task row (data-pull) runs past its line (data-pulls), which shows what fits whole and counts the rest.
+// - cut: inside a draft (data-draft: a review's draft), a box clips its text; or on a task row, a name of two lines
+//   runs into the sentence under it.
 // - heading: inside a document bb renders, a heading is larger than the document's body text.
 // - order: in a pane or a page, a heading of the plugin's own (h1 to h4, or role heading) is smaller, lighter or of
 //   lower contrast than the first body text after it, so it reads quieter than what it heads. The sidebar is not a
@@ -30,11 +29,6 @@
 //   grounding's "Page: " line, or a "File: " line whose path is an image) holds no picture (data-picture) in view
 //   under it, nor says it shows beside its answer (data-picture-elsewhere): the screenshot or the mock is hidden.
 // - unpressed: a question draws its fixed answers as a table (headed "If you answer") instead of one pick per answer.
-// - wrapped: at 390 wide, a sidebar row's move line (data-move-line)
-//   takes more than one line or is cut: it says a verb and its object, or who a wait is on, in a few words. A row's
-//   step count (data-row-count) takes a line of its own, or its stage bar (data-row-track) stands off the name's line.
-// - cut: a row's stage bar or step count runs past the row's edge, or a wait line is cut before the first word of who
-//   it waits on.
 // - off centre: a press that centres its content (justify-content center) draws its shown label, text, icons and
 //   marks together, more than 1 px left or right of its centre: a label of a two-press act laid beside its hidden Confirm and Working….
 // - diagram text: at 390 wide, a diagram drawn in the pane (bb's Mermaid, its SVG) shows text under 11 px: the plugin
@@ -101,17 +95,60 @@ export function openWords(page) {
   });
 }
 
-/** Opens the sidebar's Done group and scrolls it to the top of its list; gives back whether the list holds it. */
-export function showDone(page) {
+/** Opens a group at the foot of the task list by its key, once its motion ended; false when the list draws no such group. */
+export async function showGroup(page, key) {
+  const press = page.locator(`[data-dock-group="${key}"] h2 button`);
+  if ((await press.count()) === 0) return false;
+  if ((await press.getAttribute('aria-expanded')) === 'false') await press.click();
+  await page.evaluate(() => Promise.all(document.querySelector('[data-dock]').getAnimations({ subtree: true }).map((each) => each.finished.catch(() => {}))));
+  return true;
+}
+
+/**
+ * What goes wrong as the groups at the foot of the task list open, close and turn back half way: a row of the room
+ * above that moves, a list that scrolls, a name that does not come back to its place, a jump in place of a slide, or
+ * an open group that takes more than half of the list. Every group is shut at the start and at the end.
+ */
+export function measureDock(page) {
   return page.evaluate(async () => {
-    const heading = [...document.querySelectorAll('[data-bb-plugin="visor"] h2')].find((h2) => [...h2.querySelectorAll('button span')].some((span) => span.textContent === 'Done'));
-    if (!heading) return false;
-    const fold = heading.querySelector('button');
-    if (fold.getAttribute('aria-expanded') === 'false') fold.click();
-    // The rows draw on the next frames: scrolled before them, the heading stays at the list's end.
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    heading.scrollIntoView({ block: 'start' });
-    return true;
+    const wrong = [];
+    const still = document.querySelector('style[data-still]');
+    still.disabled = true;
+    const frame = () => new Promise(requestAnimationFrame);
+    const live = document.querySelector('[data-list-live]'), dock = document.querySelector('[data-dock]');
+    const presses = [...dock.querySelectorAll('h2 button')];
+    const top = (el) => el.getBoundingClientRect().top;
+    const slides = () => dock.getAnimations({ subtree: true }).filter((each) => each instanceof CSSTransition);
+    const press = async (button) => { button.click(); await frame(); await frame(); };
+    const half = () => { for (const each of slides()) { each.pause(); each.currentTime = each.effect.getComputedTiming().duration / 2; } };
+    const end = async () => { for (const each of slides()) each.finish(); await frame(); await frame(); };
+    for (const open of presses.filter((each) => each.getAttribute('aria-expanded') === 'true')) { await press(open); await end(); }
+    const rows = [...live.querySelectorAll('[data-task-row], h2, textarea')], were = rows.map(top), names = presses.map(top), from = live.scrollTop;
+    const holds = (when) => {
+      const at = rows.findIndex((row, index) => Math.abs(top(row) - were[index]) > 0.5);
+      if (at !== -1) wrong.push(`"${rows[at].textContent.trim().slice(0, 30)}" moves ${Math.round(top(rows[at]) - were[at])} px ${when}`);
+      if (Math.abs(live.scrollTop - from) > 0.5) wrong.push(`the list scrolls ${when}`);
+    };
+    const back = (when) => presses.forEach((each, index) => { if (Math.abs(top(each) - names[index]) > 0.5) wrong.push(`"${each.textContent}" stands ${Math.round(top(each) - names[index])} px off its place ${when}`); });
+    for (const [index, button] of presses.entries()) {
+      const name = button.firstElementChild.textContent;
+      await press(button);
+      if (!slides().some((each) => each.transitionProperty === 'grid-template-rows')) wrong.push(`${name} jumps open: nothing slides`);
+      half(); holds(`as ${name} opens`);
+      // Turned back on the way, it goes back from where it stands.
+      const there = top(button);
+      await press(button);
+      for (const each of slides()) { each.pause(); each.currentTime = 0; }
+      if (Math.abs(top(button) - there) > 1) wrong.push(`${name} jumps ${Math.round(top(button) - there)} px when it is turned back on the way`);
+      await end(); back(`once ${name} turned back`);
+      await press(button); await end(); holds(`with ${name} open`);
+      if (top(button) >= names[index] - 1) wrong.push(`${name} does not rise as it opens`);
+      const share = button.closest('[data-dock-group]').querySelector('[data-dock-rows]').getBoundingClientRect().height / (live.parentElement.getBoundingClientRect().height);
+      if (share > 0.5) wrong.push(`${name} takes ${Math.round(share * 100)} percent of the list`);
+      await press(button); half(); holds(`as ${name} shuts`); await end(); back(`once ${name} shut`);
+    }
+    still.disabled = false;
+    return wrong;
   });
 }
 
@@ -302,58 +339,11 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
     // A text size within half a pixel, or a contrast within 0.05:1, is the same: subpixel sizes and colour rounding.
     const SAME_SIZE = 0.5;
     const SAME_CONTRAST = 0.05;
-    // Chrome lays text out in 1/64 px units and ends a line in an ellipsis when its text passes the box by any of them;
-    // scrollWidth and clientWidth round to whole px, so they miss a clip of under a pixel. The text's own box does not.
-    const LAYOUT_UNIT = 1 / 64;
-    // A phone's width, where the sidebar is narrowest; a box taller than one line and a half holds a second line.
-    const PHONE_WIDTH = 390;
-    const ONE_LINE = 1.5;
     // A source's line that shows a picture: a page (its screenshot) or a file whose path is an image. The line's text
     // (a Line's second box) holds the kind, then the path, then what Claude saw.
     const pictured = (li) => li.textContent.startsWith('Page: ') || (li.textContent.startsWith('File: ') && /\.(png|jpe?g|gif|webp)$/i.test(li.children[1]?.children[1]?.textContent.trim() ?? ''));
     // The head of the table a question draws its fixed answers in, when it offers no press per answer.
     const ANSWERS_HEAD = 'If you answer';
-    // A row's step count shares its line with other text of the row: alone, it spends a line the row does not need.
-    const aloneOnExtraLine = (el) => {
-      const row = el.closest('[data-task-row]');
-      if (!row) return false;
-      const box = el.getBoundingClientRect();
-      const texts = [...row.querySelectorAll('*')].filter((e) => !el.contains(e) && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())).map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
-      return !texts.some((r) => r.top < box.bottom && r.bottom > box.top);
-    };
-    // A row's stage bar stands on the name's line, beside it: its middle falls within the name's first line.
-    const offNameLine = (el) => {
-      const row = el.closest('[data-task-row]');
-      if (!row) return false;
-      const name = row.querySelector('[data-row-name]');
-      if (!name) return true;
-      const box = el.getBoundingClientRect();
-      const top = name.getBoundingClientRect().top;
-      const middle = (box.top + box.bottom) / 2;
-      return middle < top || middle > top + parseFloat(getComputedStyle(name).lineHeight);
-    };
-    // A row's stage bar and step count end inside the row: past its edge they are clipped by the list.
-    const clippedTrack = (el) => { const row = el.closest('[data-task-row]'); return !!row && el.getBoundingClientRect().right > row.getBoundingClientRect().right + LAYOUT_UNIT; };
-    // A wait line shows at least its verb and the first word of who: the text up to that word fits the line's box.
-    // A wait's line may hold its time between "waits" and "on" ("CI waits 3 min on GitHub"), and its words may stand
-    // in parts that each cut their own text: the head ends in the part that holds it, which clips it.
-    const WAIT_HEAD = /^.*?waits\b.*?\son\s\S+/i;
-    const hidesWho = (el) => {
-      const head = WAIT_HEAD.exec(el.textContent)?.[0];
-      if (!head) return false;
-      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let left = head.length;
-      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (node.length < left) { left -= node.length; continue; }
-        const range = document.createRange();
-        range.setStart(node, 0);
-        range.setEnd(node, left);
-        const clip = Math.min(el.getBoundingClientRect().right, node.parentElement.getBoundingClientRect().right);
-        return range.getBoundingClientRect().right > clip + LAYOUT_UNIT;
-      }
-      return false;
-    };
-    const wider = (el) => { const text = document.createRange(); text.selectNodeContents(el); const box = el.getBoundingClientRect(); const cs = getComputedStyle(el); return text.getBoundingClientRect().width > box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + LAYOUT_UNIT; };
     // A press's shown label: its text, icons and marks outside a label laid out hidden (visibility hidden). An icon
     // hidden from a screen reader (aria-hidden) still draws.
     // A label within a pixel of its centre is centred: text boxes land on subpixels.
@@ -379,7 +369,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
     for (const root of roots) {
       // A region drawn off screen (the phone's closed sidebar) is read where it opens, not here.
       // A region can be display: contents, with no box of its own: its children's boxes say where it is.
@@ -439,17 +429,9 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
           const clips = (axis) => ['hidden', 'clip'].includes(cs[axis]);
           if (el.textContent.trim() && ((clips('overflowX') && el.scrollWidth > el.clientWidth + 1) || (clips('overflowY') && el.scrollHeight > el.clientHeight + 1))) out.cut.push({ what: where(el), label: label(el) });
         }
-        const twoLines = () => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * ONE_LINE;
-        if (el.matches('[data-move-line]') && innerWidth <= PHONE_WIDTH && (twoLines() || wider(el))) out.wrapped.push({ label: label(el), where: 'the move line', says: 'takes more than one line, or is cut,', at: 'at 390 wide' });
-        // A count that wrapped out of its one-line box is not drawn: a row drops it when the move leaves no room.
-        const dropped = el.matches('[data-row-count]') && el.getBoundingClientRect().top >= el.parentElement.getBoundingClientRect().bottom - LAYOUT_UNIT;
-        if (el.matches('[data-row-track], [data-row-count]') && !dropped && clippedTrack(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a row\'s stage bar or step count, past the row\'s edge' });
-        if (el.matches('[data-move-line]') && hidesWho(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a wait line, before the first word of who it waits on' });
-        if (el.matches('[data-row-count]') && !dropped && aloneOnExtraLine(el)) out.wrapped.push({ label: label(el), where: 'a row\'s step count', says: 'takes a line of its own', at: `at ${innerWidth} wide` });
-        if (el.matches('[data-row-track]') && offNameLine(el)) out.wrapped.push({ label: label(el), where: 'a row\'s stage bar', says: 'stands off the line of the task\'s name', at: `at ${innerWidth} wide` });
-        if (el.matches('[data-whole]') && wider(el)) out.cut.push({ what: where(el), label: label(el), where: 'on a name that shows whole' });
-        const pulls = el.matches('[data-pull]') ? el.closest('[data-pulls]') : null;
-        if (pulls && el.getBoundingClientRect().right > pulls.getBoundingClientRect().right + 0.5) out.cut.push({ what: where(el), label: label(el), where: 'on a task row' });
+        // A name of two lines pushes its row's sentence down, never over it.
+        const say = el.matches('[data-task-row=asks]') ? el.querySelector('[data-row-say]') : null;
+        if (say && el.querySelector('[data-row-name]').getBoundingClientRect().bottom > say.getBoundingClientRect().top + 1) out.cut.push({ what: where(el), label: label(el), where: 'on a task row, where its name runs into its sentence' });
         const body = host && /^H[1-6]$/.test(el.tagName) ? host.querySelector('p, li') : null;
         if (body && parseFloat(getComputedStyle(el).fontSize) > parseFloat(getComputedStyle(body).fontSize) + 0.5) out.heading.push({ label: label(el), size: getComputedStyle(el).fontSize, body: getComputedStyle(body).fontSize });
         // bb's own renderers (Markdown, Mermaid, a diff) draw and size their controls: the plugin cannot. It owns the
@@ -500,7 +482,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
  */
 export async function collectSideways(page) {
   const { zoom, regions } = await collect(page, 0, true);
-  return { overflow: [], emptyContrast: [], small: [], zoom, cut: [], heading: [], order: [], doubled: [], hostSpill: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions };
+  return { overflow: [], emptyContrast: [], small: [], zoom, cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions };
 }
 
 /**
@@ -624,7 +606,6 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent tab shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
     for (const u of c.read.unpictured ?? []) lines.push(`picture: the source "${u.label}" shows no picture under its line (${at})`);
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
-    for (const w of c.read.wrapped ?? []) lines.push(`wrapped: ${w.where} "${w.label}" ${w.says ?? 'takes more than one line'} ${w.at} (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);
     for (const { rule, says, label } of c.read.craft ?? []) lines.push(`${rule}: ${says}: "${label}" (${at})`);
     for (const h of c.read.order) lines.push(`order: the heading "${h.label}" at ${h.size} px, weight ${h.weight} (${h.contrast}:1) reads quieter than "${h.body}" under it at ${h.bodySize} px, weight ${h.bodyWeight} (${h.bodyContrast}:1) (${at})`);

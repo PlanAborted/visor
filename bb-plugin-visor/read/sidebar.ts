@@ -1,4 +1,4 @@
-// The sidebar's groups of threads, by each task's move, and how many items of a row's line fit its width.
+// The sidebar's groups of threads, by each task's move.
 import type { Deferral, Task } from "../model/index.js";
 import { allMerged, isDeferredHold, startsTask, type Move, type MoveGroup } from "./move.js";
 
@@ -123,12 +123,4 @@ export function sidebarGroupsOf<
     deferred,
     helpers: open.filter((row) => row.thread.id !== chiefId && !topLevel(row)),
   };
-}
-
-/** How many items fit in a width, by each item's right edge, keeping room for the count of the rest when some are left out. */
-export function itemsThatFit(rights: readonly number[], width: number, gap: number, moreWidth: number): number {
-  if (rights.length === 0 || rights[rights.length - 1]! <= width) return rights.length;
-  let fit = 0;
-  while (fit < rights.length && rights[fit]! + gap + moreWidth <= width) fit += 1;
-  return fit;
 }

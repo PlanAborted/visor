@@ -38,6 +38,13 @@ sheet that says where the stage stands. Under the stages you leave the task for 
 (`app/TaskEnds.tsx#TaskEnds`). bb's side panel on the page holds the task's terminals, Info,
 Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
 
+The sidebar lists your tasks (`app/TaskList.tsx#TaskList`). Under the chief's row, which says what it did last
+(`read/chief-last.ts#chiefLastOf`), a line writes to it. Needs you, Working and Waiting scroll above. Done, For later and
+Other threads keep their names at the foot, and one of them opens upward at a time (`app/ui/Dock.tsx#DockedList`). A
+row that needs you has a filled mark, and a ring once you looked at its ask on any device, until the ask changes or a
+day passes (`read/seen.ts#isSeen`). While your pointer is on the list, no row changes its place. A long press on a row opens the menu of its
+task's page (`app/ui/useLongPress.ts#useLongPress`).
+
 1. **Intent.**
    - The chief starts a task on your quoted ask, with its kind, and refuses a start with no kind
      (`domains/chief/tools/start.ts#visor_chief_start`, `#KIND_NEEDED`). Your own `/run-task` names the task with `visor_begin`,
@@ -365,7 +372,7 @@ while bb's `resumeThreadsAfterRestart` is on (off by default) waits behind the r
 is not held: its retry goes.
 
 A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
-sidebar draws it in Deferred (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
+sidebar draws it in For later (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
 wakes no chief (`domains/deferrals/index.ts#isDeferred`). A thread with no task has bb's own notices muted
 meanwhile. At its date, by one timer armed for the earliest date (`domains/deferrals/index.ts#arm`), or at your
 Undefer, it returns and the plugin looks at it once, so what it still waits on notifies then
@@ -381,7 +388,7 @@ A task you defer until your word is held: Defer at the foot of its list (`domain
 your words to the chief, which `visor_chief_hold` takes with `defer` and your quote (`domains/chief/tools/hold.ts#visor_chief_hold`).
 Its move reads Deferred in place of what waited, a card in its thread included, so it leaves On you
 (`read/move.ts#DEFERRED`), wakes no chief, and `visor_chief_tasks` and `visor_show` give when and your words. The sidebar
-draws it in Deferred once its session rests (`read/sidebar.ts#sidebarGroupsOf`), and its list says when, with Bring
+draws it in For later once its session rests (`read/sidebar.ts#sidebarGroupsOf`), and its list says when, with Bring
 it back (`read/workflow.ts#workflowOf`). The chief's steer, pause or decision does not end it, Automatic or not, and
 its stop cuts the session's turn and leaves the deferral (`domains/chief/tools/kit.ts#heldRefusal`). Only your own
 message in its thread, your press, or words you wrote the chief since you deferred it, which it passes on, bring it

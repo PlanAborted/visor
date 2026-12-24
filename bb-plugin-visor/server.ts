@@ -28,6 +28,7 @@ import { createNow, createSessions, folderGitOf, whereTaskRuns, type WhereTaskRu
 import { createShow } from "./domains/show/index.js";
 import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
+import { createSeen } from "./domains/seen/index.js";
 import { createActs, onThreadHost } from "./domains/acts/index.js";
 import { createGoals } from "./domains/goals/index.js";
 import { createRoutines } from "./domains/routines/index.js";
@@ -353,6 +354,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...pulls.handlers,
     ...reviews.handlers,
     ...deferrals.handlers,
+    ...createSeen(bb).handlers,
     ...ranks.handlers,
     ...slack.handlers,
     ...overview.handlers,

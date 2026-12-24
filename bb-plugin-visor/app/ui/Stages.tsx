@@ -177,7 +177,7 @@ function TellText({ tell, placeholder, className }: { tell: ReturnType<typeof us
         event.preventDefault();
         tell.press();
       }}
-      className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current", sheetType.body, sheetInk[1], "pointer-coarse:text-[16px] placeholder:opacity-60", className)}
+      className={cn("field-sizing-content max-h-40 w-full resize-none bg-transparent outline-none placeholder:text-current", sheetType.body, sheetInk[1], "pointer-coarse:text-[16px] placeholder:truncate placeholder:opacity-60", className)}
     />
   );
 }
@@ -210,14 +210,14 @@ export function TellBox({ placeholder, send, children }: {
   );
 }
 
-/** The same on one line, at the foot of a phone's calm sheet: the text and the return arrow. */
-export function TellLine({ placeholder, send }: { placeholder: string; send: (text: string) => Promise<unknown> }) {
+/** The same on one line, the text and the return arrow: at the foot of a phone's calm sheet, or `small` in the task list. */
+export function TellLine({ placeholder, send, small = false }: { placeholder: string; small?: boolean; send: (text: string) => Promise<unknown> }) {
   const tell = useTell(send);
   return (
     <div className="flex w-full flex-col gap-1">
       {tell.act.error ? <p role="alert" className={cn(sheetType.small, tone.bad)}>{tell.act.error}</p> : null}
-      <div className={cn("flex min-h-12 items-center gap-2 border pr-1 pl-3.5 focus-within:border-current", "rounded-[12px]", frame.edge, sheetInk[2])}>
-        <TellText tell={tell} placeholder={placeholder} className="py-3" />
+      <div className={cn("flex items-center gap-2 border pr-1 focus-within:border-current", small ? "min-h-8 pl-2.5 max-md:min-h-11" : "min-h-12 pl-3.5", small ? corner.row : "rounded-[12px]", frame.edge, sheetInk[2])}>
+        <TellText tell={tell} placeholder={placeholder} className={small ? "py-[5px] text-[13px] leading-[20px] max-md:py-[11px]" : "py-3"} />
         <TellSend tell={tell} className="justify-center max-md:p-0" />
       </div>
     </div>

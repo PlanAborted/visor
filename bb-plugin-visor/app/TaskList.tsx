@@ -1,6 +1,6 @@
 // The sidebar's thread list, drawn as tasks. What needs the user comes first, each with its age and one sentence, and a
 // task it blocks stands under it. What goes on without them takes one line: its name and one fact.
-import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import {
   experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
   experimental_useSidebarThreads as useSidebarThreads,
@@ -11,20 +11,24 @@ import {
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { isWorking } from "../read/move";
+import { isWorking, threadStateOf } from "../read/move";
+import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { blockedUnder } from "../read/order";
 import { sinceOf } from "../read/overview";
 import { pageThreadOf, TASK_PAGE_PATH, taskPageHref } from "../read/page";
 import { byTask, queueOf, takenBy } from "../read/queue";
 import { RowMark, rowSaid, type RowSaid } from "../read/row";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } from "../read/sidebar";
+import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
 import { longCommandOf } from "../read/now";
 import { rowOf, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useSlotWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useRecords, useSay, useSlotWaits } from "./data";
 import { untilText } from "./deferrals";
 import { ago, ReadFailed } from "./frame";
-import { ChiefLine, control, corner, GroupHead, space, TaskRow, Text, tone, type, type RowShape } from "./ui";
+import { useSeen } from "./seen";
+import { useOpenedMenu } from "./TaskMenu";
+import { ChiefLine, control, corner, DockedList, GroupHead, space, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
 
 /** The press of a row, over the whole of it. bb reads the two data attributes for its jump keys. */
 function RowLink({ thread, href, label, title, active, onClick }: { thread: PluginSidebarThread; href: string; label: string; title?: string; active: boolean; onClick: MouseEventHandler<HTMLAnchorElement> }) {
@@ -44,18 +48,20 @@ function RowLink({ thread, href, label, title, active, onClick }: { thread: Plug
 }
 
 /** The chief's own row: always first, saying what it does or that it waits on the user in its chat. */
-function ChiefRow({ thread, crunch, active, onNavigate }: {
+function ChiefRow({ thread, last, crunch, active, onNavigate }: {
   thread: PluginSidebarThread;
+  /** What it did last; null while nothing is recorded. */
+  last: ChiefAct | null;
   /** The folders in crunch mode, whose reports and landings run no check. */
   crunch: readonly string[];
   active: boolean;
   onNavigate: () => void;
 }) {
   const asks = thread.hasPendingInteraction;
-  const say = asks ? "Asks you in its chat" : isWorking(thread) ? "Working" : thread.isUnread ? "Wrote to you" : "Starts and follows your tasks";
+  const say = asks ? "Asks you in its chat" : isWorking(thread) ? "Working" : thread.isUnread ? "Wrote to you" : (last?.say ?? "Starts and follows your tasks");
   return (
     <ThreadActionsContextMenu thread={thread}>
-      <ChiefLine when="" say={say} asks={asks} chosen={active} link={<RowLink thread={thread} href={thread.href} label="Chief" active={active} onClick={onNavigate} />}>
+      <ChiefLine when={last ? ago(last.at) : ""} say={say} asks={asks} chosen={active} link={<RowLink thread={thread} href={thread.href} label="Chief" active={active} onClick={onNavigate} />}>
         {crunch.length > 0 ? (
           <span className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", type.label, tone.warn)}>
             Crunch mode: {crunch.map((folder) => folder.split("/").pop()).join(", ")}
@@ -64,6 +70,12 @@ function ChiefRow({ thread, crunch, active, onNavigate }: {
       </ChiefLine>
     </ThreadActionsContextMenu>
   );
+}
+
+/** The line that writes to the chief, under its row. Its own page has its chat, so it is not drawn there. */
+function ChiefBox({ threadId }: { threadId: string }) {
+  const say = useSay(threadId, "steer-if-active");
+  return <TellLine small placeholder="Start or ask anything..." send={say} />;
 }
 
 /** The hour a task ended, as the user's clock writes it; the day in its place once it is another day's. */
@@ -83,6 +95,7 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   onNavigate: () => void;
 }) {
   const navigate = useBbNavigate();
+  const [, openMenu] = useOpenedMenu();
   const { thread, task } = row;
   const { keys, rest } = titleKeysOf(thread.displayTitle, task?.keys ?? []);
   const fact = shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
@@ -97,6 +110,8 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
         shape={shape}
         chosen={active}
         strong={!task && thread.isUnread}
+        // The menu of "..." on the task's page; a closed task has none.
+        onHold={task && !thread.isArchived ? () => openMenu(thread.id) : null}
         link={
           <RowLink
             thread={thread}
@@ -119,19 +134,48 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   );
 }
 
-/** A group that opens on a press. Its open state lives in localStorage under its own key, so it stays as the user left it. */
-function Fold({ label, count, storageKey, children }: { label: string; count: number; storageKey: string; children: ReactNode }) {
-  const [open, setOpen] = useState(() => window.localStorage.getItem(storageKey) === "1");
-  const toggle = () => {
-    setOpen(!open);
-    window.localStorage.setItem(storageKey, open ? "0" : "1");
+/** Which group at the foot is open, kept on this device under one key, so the list is as the user left it. */
+const OPEN_GROUP = "visor:list-open-group";
+function useOpenGroup(): [string | null, (key: string | null) => void] {
+  const [open, setOpen] = useState(() => window.localStorage.getItem(OPEN_GROUP));
+  return [open, (key) => {
+    setOpen(key);
+    if (key === null) window.localStorage.removeItem(OPEN_GROUP);
+    else window.localStorage.setItem(OPEN_GROUP, key);
+  }];
+}
+
+/** The groups' places, by thread: which rows each one holds, in order. */
+interface Places {
+  asks: string[];
+  /** The rows a row that asks holds back, under it. */
+  under: Record<string, string[]>;
+  working: string[];
+  /** The rows of Working whose move the chief or the plugin took from the user. */
+  sentOn: string[];
+  waiting: string[];
+  done: string[];
+  later: string[];
+  other: string[];
+}
+
+/** How long after the last move of a pointer on the list a row still keeps its place, in ms: long enough for a finger to land. */
+const HOLD_MS = 1200;
+
+/** The places as they were while the user's finger or pointer is on the list, so no row leaves from under it; what each row says goes on changing. */
+function useHeldPlaces(places: Places): { places: Places; onPointer: () => void } {
+  const [held, setHeld] = useState<Places | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const onPointer = () => {
+    if (timer.current) clearTimeout(timer.current);
+    else setHeld(places);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setHeld(null);
+    }, HOLD_MS);
   };
-  return (
-    <>
-      <GroupHead label={label} count={count} open={open} onToggle={toggle} />
-      {open ? children : null}
-    </>
-  );
+  return { places: held ?? places, onPointer };
 }
 
 /** The open threads and the archived ones: a closed task is an archived thread, and Done lists it. */
@@ -145,6 +189,8 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
   const { tasks, failed, retry, readClosed, failedOf } = useAllTasks();
   const chief = useChief();
   const { ranks } = useRanks();
+  const { records } = useRecords();
+  const seen = useSeen();
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
   const { waits: slotWaits, failed: slotsFailed, retry: retrySlots } = useSlotWaits();
@@ -179,6 +225,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
     const row = rowOf(thread, tasks?.[thread.id], slotWaits);
     return { ...row, move: longCommandOf(row.move, row.task, nows[thread.id], now) };
   });
+  const chiefLast = chiefLastOf(all, records ?? [], chiefId);
   const aside = { deferrals: deferrals ?? {}, now };
   const { onYou, working: elsewhere, waiting: others, done: resting, other, helpers, deferred } = sidebarGroupsOf(all, chiefId, closedSince, aside);
   // What needs the user is the chief's queue of every thread, a helper's included, in its order, as the chief's pane
@@ -190,8 +237,28 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
   const under = blockedUnder(queue, here);
   const placed = new Set([...under.values()].flat().map((row) => row.thread.id));
   const waiting = others.filter((row) => !placed.has(row.thread.id));
+  const [openGroup, setOpenGroup] = useOpenGroup();
   // What leaves the user's group: a move the plugin sends on itself, or under Automatic a decision the chief takes.
   const sentOn = onYou.filter((row) => !queued.has(row.thread.id));
+  const idsOf = (rows: readonly Row[]) => rows.map((row) => row.thread.id);
+  const { places, onPointer } = useHeldPlaces({
+    asks: idsOf(asking),
+    under: Object.fromEntries([...under].map(([threadId, rows]) => [threadId, idsOf(rows)])),
+    working: idsOf(elsewhere),
+    sentOn: idsOf(sentOn),
+    waiting: idsOf(waiting),
+    done: idsOf(resting),
+    later: idsOf(deferred),
+    other: idsOf(other),
+  });
+  /** A row that asks: its mark is a ring once the user looked at all that the task asks. */
+  const askSaid = (row: Row): RowSaid => {
+    const said = rowSaid(row);
+    return said.mark === RowMark.you && row.task && isSeen(row.task, threadStateOf(row.thread, row.thread.isArchived), seen?.[row.thread.id], now) ? { ...said, mark: RowMark.saw } : said;
+  };
+  const since = new Map(asking.map((row) => [row.thread.id, sinceOf(row)]));
+  const rowById = new Map(all.map((row) => [row.thread.id, row]));
+  const rowsAt = (ids: readonly string[] = []) => ids.flatMap((threadId) => rowById.get(threadId) ?? []);
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
   const helpersOf = (row: Row) =>
     helpers
@@ -199,41 +266,32 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
       .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id))
       .map((helper) => <ListedRow key={helper.thread.id} {...rowProps(helper)} said={rowSaid(helper)} shape="under" />);
   const line = (row: Row, said: RowSaid = rowSaid(row)) => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape="line" />, ...helpersOf(row)];
+  /** A row set aside: until when, where it has a date. */
+  const later = (row: Row) => {
+    const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;
+    return line(row, until ? { mark: RowMark.aside, say: until, fact: until.replace("Until ", "until "), at: null } : rowSaid(row));
+  };
   // Until the tasks and the deferrals are read, no thread is drawn: a thread whose task is not read yet would read as
   // Other, and one set aside would ask for the user.
   if (tasks === null || deferrals === null) {
     if (deferralsFailed) return <ReadFailed what="The deferred threads" why={deferralsFailed} onRetry={retryDeferrals} className={space.m[2]} />;
     return failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} className={space.m[2]} /> : <Text as="p" role="label" ink={3} className={cn(space.px[4], space.py[2])}>Reading the tasks…</Text>;
   }
+  const [asks, working, taken, waits] = [rowsAt(places.asks), rowsAt(places.working), rowsAt(places.sentOn), rowsAt(places.waiting)];
+  const [done, setAside, otherRows] = [rowsAt(places.done), rowsAt(places.later), rowsAt(places.other)];
   return (
-    <div className={cn("flex flex-col", space.px[2], space.py[2])}>
+    <DockedList
+      open={openGroup}
+      onOpen={setOpenGroup}
+      onPointer={onPointer}
+      groups={[
+        { key: "done", label: "Done", count: done.length, rows: () => done.flatMap((row) => line(row)) },
+        { key: "later", label: "For later", count: setAside.length, rows: () => setAside.flatMap(later) },
+        // bb gives no time for a thread with no task, so a rested one says only that it holds words not read yet.
+        { key: "other", label: "Other threads", count: otherRows.length, rows: () => otherRows.flatMap((row) => line(row, row.move.group === "resting" ? { ...rowSaid(row), fact: row.thread.isUnread ? "new reply" : "" } : rowSaid(row))) },
+      ]}
+    >
       {slotsFailed ? <ReadFailed what="Who waits for a test slot" why={slotsFailed} onRetry={retrySlots} /> : null}
-      {chiefThread ? <ChiefRow thread={chiefThread} crunch={chief?.crunch ?? []} active={chiefThread.id === activeThreadId} onNavigate={onNavigate} /> : null}
-      {asking.length > 0 ? <GroupHead label="Needs you" count={asking.length} /> : null}
-      {asking.flatMap((row) => [
-        <ListedRow key={row.thread.id} {...rowProps(row)} said={rowSaid(row)} shape="asks" age={sinceOf(row)} />,
-        ...(under.get(row.thread.id) ?? []).map((held) => <ListedRow key={held.thread.id} {...rowProps(held)} said={{ ...rowSaid(held), fact: "blocked" }} shape="under" />),
-        ...helpersOf(row),
-      ])}
-      {elsewhere.length + sentOn.length > 0 ? <GroupHead label="Working" count={elsewhere.length + sentOn.length} /> : null}
-      {elsewhere.flatMap((row) => line(row))}
-      {sentOn.flatMap((row) => line(row, rowSaid(row, takenBy(row, chief))))}
-      {waiting.length > 0 ? <GroupHead label="Waiting" count={waiting.length} /> : null}
-      {waiting.flatMap((row) => line(row))}
-      {resting.length > 0 ? (
-        <Fold label="Done" count={resting.length} storageKey="work:resting-open">
-          {resting.flatMap((row) => line(row))}
-        </Fold>
-      ) : null}
-      {deferred.length > 0 ? (
-        <Fold label="For later" count={deferred.length} storageKey="work:deferred-open">
-          {deferred.flatMap((row) => {
-            const said = rowSaid(row);
-            const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;
-            return line(row, until ? { mark: RowMark.aside, say: until, fact: until.replace("Until ", "until "), at: null } : said);
-          })}
-        </Fold>
-      ) : null}
       {unread.length > 0 ? (
         <ReadFailed
           what={unread.length === 1 ? "A closed task" : `${unread.length} closed tasks`}
@@ -241,12 +299,19 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
           onRetry={() => unread.forEach((threadId) => readClosed(threadId, true))}
         />
       ) : null}
-      {other.length > 0 ? (
-        <Fold label="Other threads" count={other.length} storageKey="work:other-threads-open">
-          {/* bb gives no time for a thread with no task, so a rested one says only that it holds words not read yet. */}
-          {other.flatMap((row) => line(row, row.move.group === "resting" ? { ...rowSaid(row), fact: row.thread.isUnread ? "new reply" : "" } : rowSaid(row)))}
-        </Fold>
-      ) : null}
-    </div>
+      {chiefThread ? <ChiefRow thread={chiefThread} last={chiefLast} crunch={chief?.crunch ?? []} active={chiefThread.id === activeThreadId} onNavigate={onNavigate} /> : null}
+      {chiefThread && chiefThread.id !== activeThreadId ? <ChiefBox threadId={chiefThread.id} /> : null}
+      {asks.length > 0 ? <GroupHead label="Needs you" count={asks.length} /> : null}
+      {asks.flatMap((row) => [
+        <ListedRow key={row.thread.id} {...rowProps(row)} said={askSaid(row)} shape="asks" age={since.get(row.thread.id) ?? null} />,
+        ...rowsAt(places.under[row.thread.id]).map((held) => <ListedRow key={held.thread.id} {...rowProps(held)} said={{ ...rowSaid(held), fact: "blocked" }} shape="under" />),
+        ...helpersOf(row),
+      ])}
+      {working.length + taken.length > 0 ? <GroupHead label="Working" count={working.length + taken.length} /> : null}
+      {working.flatMap((row) => line(row))}
+      {taken.flatMap((row) => line(row, rowSaid(row, takenBy(row, chief))))}
+      {waits.length > 0 ? <GroupHead label="Waiting" count={waits.length} /> : null}
+      {waits.flatMap((row) => line(row))}
+    </DockedList>
   );
 }

@@ -41,10 +41,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
-import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureFold, measurePress, openDisclosures, openWords, showDone, writeReport } from './checks.mjs';
+import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -149,7 +149,6 @@ const { captures, moves, failures, wants, scene, waves, rests } = openScenes({ m
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
   ctx.setDefaultTimeout(DRAW_MS);
-  await openSections(ctx);
   // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
   // the page does not depend on the moment it ran. measureFold lets them run while it reads a fold.
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
@@ -797,14 +796,17 @@ async function sidebarList() {
       await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, SIDEBAR_DEFAULT - SIDEBAR_RAIL);
     }
     await shootFull(page, kind, 'sidebar', 'list');
-    if (await showDone(page)) {
-      await shoot(page, kind, 'sidebar', 'done');
-      // The Done group lists each closed seed, as bb lists a thread closed within its reach.
-      const listed = await page.$$eval('[data-sidebar-thread-id]', (els) => els.map((el) => el.dataset.sidebarThreadId));
-      for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !listed.includes(threadOf(each)))) {
-        failures.push(`not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
-      }
-    } else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
+    for (const wrong of await measureDock(page)) failures.push(`dock: ${kind}: ${wrong}`);
+    // One group is open at a time, so each has its own capture.
+    for (const key of ['other', 'later', 'done']) {
+      if (await showGroup(page, key)) await shoot(page, kind, 'sidebar', key);
+      else failures.push(`no capture: ${kind}/${key}--sidebar.png: the sidebar draws no such group, so nothing was captured`);
+    }
+    // The Done group lists each closed seed, as bb lists a thread closed within its reach.
+    const listed = await page.$$eval('[data-sidebar-thread-id]', (els) => els.map((el) => el.dataset.sidebarThreadId));
+    for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !listed.includes(threadOf(each)))) {
+      failures.push(`not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
+    }
   })));
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
 }

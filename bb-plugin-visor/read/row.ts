@@ -13,7 +13,7 @@ import {
 import { doneAt } from "./sidebar.js";
 
 /** The marks of a row, by the name the design system draws each under (app/ui). */
-export const RowMark = { you: "you", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", none: "none" } as const;
+export const RowMark = { you: "you", saw: "saw", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", none: "none" } as const;
 export type RowMark = (typeof RowMark)[keyof typeof RowMark];
 
 export interface RowSaid {
