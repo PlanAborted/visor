@@ -43,7 +43,7 @@ function FileRow({ path, patch, roots }: { path: string; patch: string; roots: P
     <Fold
       title={<FileName path={path} />}
       holds={
-        <span className={cn("flex items-center", space.gap[2], type.label, type.mono)}>
+        <span className={cn("inline-flex items-center", space.gap[2], type.label, type.mono)}>
           <Counts added={added} removed={removed} />
         </span>
       }
@@ -179,7 +179,7 @@ export function useDiffSize(threadId: string): { whole: string | null; of: (repo
 /** The task's diff behind a sheet, with how large it is. */
 export function useDiffPart(threadId: string): FoldPart {
   const { whole } = useDiffSize(threadId);
-  return { title: "The diff", holds: whole, body: <TaskDiff threadId={threadId} /> };
+  return { title: "The diff", holds: whole, ahead: true, body: <TaskDiff threadId={threadId} /> };
 }
 
 /**

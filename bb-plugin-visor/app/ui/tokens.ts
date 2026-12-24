@@ -174,14 +174,6 @@ export const frame = {
    * the pane's padding, and an ask's fills the pane, so its presses stand at the foot. A sheet inside a fold stays as tall as its text.
    */
   around: "[container-type:size] [&_[data-sheet]]:max-h-[calc(100cqh-2rem)] max-md:bg-background max-md:[&_[data-sheet]]:-mx-3 max-md:[&_[data-sheet]]:max-h-[100cqh] max-md:has-[[data-sheet]]:py-0 max-md:[&_[data-sheet=asks]:not([data-fold-body]_*)]:h-[100cqh]",
-  /**
-   * The box of an open fold, by how deep it stands: set off the sheet's ground, then off its own parent's. Each is
-   * opaque, as an open fold's title stays over the content that scrolls under it.
-   */
-  open: [
-    "bg-[oklch(from_var(--background)_0.962_0.006_h)] md:bg-background dark:bg-background max-md:dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))]",
-    "bg-background md:bg-[oklch(from_var(--background)_0.962_0.006_h)] md:dark:bg-background md:dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:dark:bg-background",
-  ],
   hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
   chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
   /** How the redesigned screens draw their letters: thin, as the mockup does. */

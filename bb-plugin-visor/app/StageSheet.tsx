@@ -148,7 +148,7 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
           <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart>
         ) : null
       }
-      behind={[files.length > 0 ? { title: "The diff of its files", holds: count(files.length, "file"), body: <TaskDiff threadId={threadId} only={files} /> } : null]}
+      behind={[files.length > 0 ? { title: "The diff of its files", holds: count(files.length, "file"), ahead: true, body: <TaskDiff threadId={threadId} only={files} /> } : null]}
       bar={<BackToAsk threadId={threadId} task={task} />}
     />
   );
