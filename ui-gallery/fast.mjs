@@ -923,9 +923,12 @@ async function sheets(surfaces) {
         if (act.pick || act.tick) await shoot(page, kind, act.pane, act.seed, `${state}-picked`);
         if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut after the pick or the tick`);
         if (act.change) {
-          const field = page.locator('[data-sheet] textarea').first();
-          if (act.change === 'text') await field.fill(`${await field.inputValue()} Thanks.`);
-          else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
+          if (act.change === 'text') {
+            // The text reads as it goes out until its press opens it.
+            await page.locator('[data-sheet] button').filter({ hasText: 'Edit the text' }).first().click();
+            const field = page.locator('[data-sheet] textarea').first();
+            await field.fill(`${await field.inputValue()} Thanks.`);
+          } else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
           if (await page.locator('[data-sheet] [data-target][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
           await shoot(page, kind, act.pane, act.seed, `${state}-changed`);
         }
