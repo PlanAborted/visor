@@ -270,6 +270,28 @@ test("when the connection returns, every open task and each closed one held is r
   assert.equal(one("thr_closed").length, 2);
 });
 
+test("a task closed while the page was cut off is read again, though a read ran at the return and the next one failed", async () => {
+  const { cache, all, one } = cacheWith();
+  cache.readAll();
+  all[0]!.resolve({ thr_b: task("B open") });
+  await settled();
+  cache.readAll(true);
+  cache.returned();
+  await settled();
+  // The read that ran at the return answers from before B closed, and the one after it fails.
+  all[1]!.resolve({ thr_b: task("B open") });
+  await settled();
+  all[2]!.reject(new Error("bb did not answer"));
+  await settled();
+  assert.equal(one("thr_b").length, 0);
+  cache.readAll(true);
+  all[3]!.resolve({});
+  await settled();
+  one("thr_b")[0]!.resolve(task("B closed"));
+  await settled();
+  assert.equal(cache.get("thr_b", true)?.carry[0], "B closed");
+});
+
 const ranked = (threadId: string, rank: number): Ranked => ({ threadId, rank, level: "normal", rule: "user", blocks: null });
 
 test("the order is read once for every reader that mounts, and once more for the changes of one event", async () => {
