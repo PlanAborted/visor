@@ -74,6 +74,8 @@ export const planSchema = z.object({
         /** The question in plain words, drawn above it; null on a plan proposed before it. */
         plain: line.nullable().default(null),
         question: line,
+        /** Why the first option is the recommended one, in a few words; null on a plan proposed before it. */
+        reason: line.nullable().default(null),
         options: z.array(optionSchema).min(2).max(3),
       }),
     )

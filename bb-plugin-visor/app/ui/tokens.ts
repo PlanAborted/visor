@@ -85,6 +85,10 @@ export const edge = {
   strong: "border-muted-foreground",
   /** The edge of what waits on the user: the next decision's card. */
   you: "border-attention/60",
+  /** The edge of a part the work adds. */
+  added: "border-success-foreground/60",
+  /** The edge of a sheet that asks. */
+  asks: "border-[color-mix(in_oklab,var(--attention)_55%,var(--background))]",
 } as const;
 
 /** The marks of a choice: a radio's ring and its dot, and a kept item's box, on and off. */
@@ -129,25 +133,44 @@ export const type = {
 } as const;
 
 /**
- * The sheet's own scale (ui/Sheet.tsx), a step over the pane's, as it is the one thing the user reads there: the quiet
- * line, the question, a part's heading, the body, and what stands beside it.
+ * The scale of the redesigned screens (the task list, the task page and every sheet), read from the mockup the user
+ * approved: the quiet line, the question, a part's heading, the body, what stands beside it, and the small line of a row.
  */
 export const sheetType = {
   quiet: "text-xs leading-4 max-md:text-[13px] max-md:leading-[18px]",
   question: "text-[20px] leading-7 font-semibold tracking-[-0.012em] max-md:text-[22px]",
   part: "text-sm leading-5 font-semibold max-md:text-base max-md:leading-[22px]",
-  body: "text-sm leading-5 max-md:text-[15px] max-md:leading-[22px]",
+  body: "text-sm leading-5 max-md:text-base max-md:leading-[22px]",
+  why: "text-sm leading-5 max-md:text-[15px] max-md:leading-[21px]",
   aside: "text-[13px] leading-[18px] max-md:text-sm max-md:leading-5",
+  small: "text-xs leading-4 max-md:text-sm max-md:leading-[19px]",
 } as const;
 
 /**
- * The sheet's inks: bb's own, held far enough from the sheet's ground to read at 4.5:1 in every theme, as some themes'
- * muted ink is not.
+ * The three inks of the redesigned screens, from bb's foreground: full, quiet and faint. The first two are held far
+ * enough from the ground to read at 4.5:1 in every theme, as some themes' muted ink is not. The faint one is for marks only.
  */
 export const sheetInk = {
-  1: "text-[oklch(from_var(--foreground)_min(l,0.4)_c_h)] dark:text-foreground",
-  2: "text-[oklch(from_var(--muted-foreground)_min(l,0.42)_c_h)] dark:text-muted-foreground",
+  1: "text-[oklch(from_var(--foreground)_0.34_0.11_h)] dark:text-foreground",
+  2: "text-[oklch(from_var(--foreground)_0.43_0.05_h)] dark:text-[oklch(from_var(--foreground)_0.685_0.052_h)]",
+  3: "text-[oklch(from_var(--foreground)_0.62_0.04_h)] dark:text-[oklch(from_var(--foreground)_0.5_0.045_h)]",
 } as const;
+
+/** A line drawn in the ground's own colour, over a filled mark. */
+export const fillInk = { ground: "stroke-background" } as const;
+
+/** The grounds and edges of the redesigned screens: the sheet, raised off the page, a row under the pointer, the row chosen. */
+export const frame = {
+  sheet: "bg-[oklch(from_var(--background)_0.962_0.006_h)] dark:bg-background dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:bg-background max-md:bg-none",
+  hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
+  chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
+  /** The edge of a field, a press at rest and a box, a step over the hairline between rows. */
+  edge: "border-border dark:border-input",
+  link: "cursor-pointer underline decoration-border underline-offset-[3px] hover:text-foreground dark:decoration-input",
+} as const;
+
+/** The corners of the redesigned screens: a row, a press or a field, the sheet. */
+export const corner = { row: "rounded-lg", press: "rounded-[10px] max-md:rounded-xl", sheet: "rounded-xl max-md:rounded-none" } as const;
 
 /** Radius 4 for every box and control; full for a dot; 16 for a chat message's bubble, as chat apps round it. */
 export const radius = { box: "rounded", dot: "rounded-full", bubble: "rounded-2xl" } as const;

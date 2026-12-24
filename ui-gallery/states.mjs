@@ -45,26 +45,6 @@ export const TWO_PRESS = [
   { seed: 'built', pane: 'built', label: /^Accept with/ },
 ];
 
-/** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */
-export const SHOWN_VIEW = '[data-bb-plugin="visor"] [data-task-page-shows]';
-/** The buttons of a task page's pane: the list's lie outside the view beside it, and a stage's inside that view. */
-const pressesOf = (pane) => (pane === 'task' ? '[data-bb-plugin="visor"] button:not([data-task-page-shows] *)' : `${SHOWN_VIEW} button`);
-
-/**
- * The control of a TWO_PRESS act on its task's page, whose pane is open: { button }, its option picked first, or
- * { problem } when the pane does not draw it.
- */
-export async function findPress(page, act) {
-  const presses = page.locator(pressesOf(act.pane)).filter({ visible: true });
-  if (act.pick) {
-    const option = presses.filter({ hasText: act.pick }).first();
-    if (!(await option.count())) return { problem: 'the option to pick is not on the pane' };
-    await option.click(); await page.waitForTimeout(300);
-  }
-  const button = presses.filter({ hasText: act.label }).first();
-  return (await button.count()) ? { button } : { problem: 'the control is not on the pane' };
-}
-
 // The presses of a report a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept with/, rpc: 'built_decide' }];
 
@@ -78,7 +58,7 @@ export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept with/, r
 export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   // An answer in the user's own words, with no option picked.
-  { seed: 'question', pane: 'build', pick: /^In your own words/, words: 'Ask them by email which tier they want.', label: /^Answer in your words/ },
+  { seed: 'question', pane: 'build', own: /^Say it in your own words/, words: 'Ask them by email which tier they want.', label: /^Answer in your words/ },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
   { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/, change: 'reply' },
   { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },
@@ -104,7 +84,7 @@ export const SHEETS = [
   // A Go asked before targets were read names none, and is still ticked first.
   { seed: 'x-go-early', pane: 'intent', tick: true, command: true, label: /^Run it/ },
   { seed: 'interview', pane: 'intent', pick: /^Claude's own answer/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: null } },
-    typed: { open: /^In your own words/, words: 'Only for a manager.', label: /^Answer/, sends: { rpc: 'intent_answer', holds: { words: (words) => words.includes('Only for a manager.') } } } },
+    typed: { open: /^Say it in your own words/, words: 'Only for a manager.', label: /^Answer/, sends: { rpc: 'intent_answer', holds: { words: (words) => words.includes('Only for a manager.') } } } },
   { seed: 'interview-pictures', pane: 'intent', pick: /^A: hairline/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: 'A: hairline rail under the title' } } },
   { seed: 'understanding', pane: 'intent', label: /^Yes, plan it/, sends: { rpc: 'intent_agree', holds: { statedAt: (at) => at > 0 } },
     typed: { open: /^Change something/, words: 'Only for a manager.' } },
@@ -114,6 +94,26 @@ export const SHEETS = [
   { seed: 'built', pane: 'built', label: /^Accept with/, twoPresses: true, sends: { rpc: 'built_decide', holds: { decision: 'approve' } } },
   { seed: 'land-stopped', pane: 'built', pick: /^Let Claude fix it/, label: /^Go on: /, twoPresses: true, sends: { rpc: 'land_fix', holds: {} } },
 ];
+
+/** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */
+export const SHOWN_VIEW = '[data-bb-plugin="visor"] [data-task-page-shows]';
+/** The buttons of a task page's pane: the list's lie outside the view beside it, and a stage's inside that view. */
+const pressesOf = (pane) => (pane === 'task' ? '[data-bb-plugin="visor"] button:not([data-task-page-shows] *)' : `${SHOWN_VIEW} button`);
+
+/**
+ * The control of a TWO_PRESS act on its task's page, whose pane is open: { button }, its option picked first, or
+ * { problem } when the pane does not draw it.
+ */
+export async function findPress(page, act) {
+  const presses = page.locator(pressesOf(act.pane)).filter({ visible: true });
+  if (act.pick) {
+    const option = presses.filter({ hasText: act.pick }).first();
+    if (!(await option.count())) return { problem: 'the option to pick is not on the pane' };
+    await option.click(); await page.waitForTimeout(300);
+  }
+  const button = presses.filter({ hasText: act.label }).first();
+  return (await button.count()) ? { button } : { problem: 'the control is not on the pane' };
+}
 
 // The show presses a capture holds, at an action row and in a composer: recording, as the show's start never answers,
 // then sending, as the show ends sent and its send (send, the read the press sends it by) never answers.
@@ -219,7 +219,7 @@ async function tickAct(pane, at) {
   if ((await sheet.count()) !== 1) return `on you: ${at}--chief draws ${await sheet.count()} sheets, not one`;
   const shut = sheet.locator('[data-tick-first]');
   if (!(await shut.count())) return `on you: ${at}--chief opens its press before the tick`;
-  if (await sheet.locator('[data-sheet-bar] [data-target]').count()) return `on you: ${at}--chief holds the row to tick in its bar`;
+  if (!(await sheet.locator('[data-sheet-bar] [data-target]').count())) return `on you: ${at}--chief holds the row to tick out of its bar`;
   await sheet.locator('[data-target]').click();
   return (await shut.count()) ? `on you: ${at}--chief keeps its press shut after the tick` : null;
 }

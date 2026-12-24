@@ -1,9 +1,9 @@
 // The one button shape, in three kinds, and the two-press act that confirms in place.
-import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { reasonOf } from "./reason";
-import { control, ink, line, radius, space, surface, tone, type } from "./tokens";
+import { control, corner, frame, ink, line, radius, sheetInk, space, surface, tone, type } from "./tokens";
 
 // The kinds of press. Nothing else on a pane looks pressable.
 // primary: the one act a pane or card exists for, at most one per card.
@@ -28,6 +28,17 @@ const SHAPE = cn(
 const LABELLED = cn(control.minHeight, control.pad, "px-2.5");
 const ICON_ONLY = cn(control.height, "w-[26px] px-0 max-md:w-11");
 
+/** Whether a press stands in a sheet's bar, where it takes the bar's own look (BAR_KIND). */
+export const InBar = createContext(false);
+const BAR_PRESS = cn("min-h-11 min-w-0 shrink-0 border px-5 py-1 text-sm leading-5 font-semibold max-md:min-h-14 max-md:flex-1 max-md:px-2.5 max-md:text-base", corner.press);
+// The kinds in a sheet's bar. primary: the amber press, the one act. secondary: a press at rest, quiet while it is shut.
+// quiet: words alone.
+const BAR_KIND = {
+  primary: cn(BAR_PRESS, "border-[oklch(from_var(--attention)_0.66_0.13_h)] bg-[oklch(from_var(--attention)_0.79_0.13_h)] text-[oklch(from_var(--foreground)_0.27_0.05_h)] hover:brightness-105 dark:border-attention dark:bg-attention dark:text-background"),
+  secondary: cn(BAR_PRESS, "bg-transparent", frame.edge, frame.hover, sheetInk[1], "aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-[oklch(from_var(--foreground)_0.43_0.05_h)] dark:aria-disabled:text-[oklch(from_var(--foreground)_0.685_0.052_h)]"),
+  quiet: cn("min-h-11 shrink-0 px-2 text-[13px] leading-[18px] font-normal hover:text-foreground hover:underline hover:underline-offset-[3px] max-md:min-h-14 max-md:px-1.5 max-md:text-[15px]", corner.row, sheetInk[2]),
+} as const;
+
 export interface ButtonProps extends ComponentProps<"button"> {
   kind?: ButtonKind;
   /** A quiet press shows an icon alone, in a square the size of a control's height; it carries an aria-label. */
@@ -44,10 +55,11 @@ export interface ButtonProps extends ComponentProps<"button"> {
  */
 export function Button({ kind = "secondary", iconOnly = false, armed, pending, className, children, ...props }: ButtonProps) {
   const states = armed !== undefined || pending !== undefined;
+  const inBar = useContext(InBar);
   return (
     <button
       data-icon-only={iconOnly || undefined}
-      className={cn(SHAPE, iconOnly ? ICON_ONLY : LABELLED, control.focus, radius.box, type.ask, KIND[kind], className)}
+      className={inBar && !iconOnly ? cn(SHAPE, control.focus, BAR_KIND[kind], className) : cn(SHAPE, iconOnly ? ICON_ONLY : LABELLED, control.focus, radius.box, type.ask, KIND[kind], className)}
       {...props}
     >
       {states ? (

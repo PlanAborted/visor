@@ -12,7 +12,8 @@ import { differsWords, mergeClaims, mergeWords } from "../../read/pullsheets";
 import { useConfig, useMinute } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, Disclosure, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { TaskDiff } from "../TaskDiff";
 import { OthersSee } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
@@ -20,7 +21,7 @@ import { TickedPress, useTick } from "./ticked";
 /** The key of Leave it as it is, so Update never shows it under way. */
 const KEEP = "keep";
 
-const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read from GitHub ${ago(pull.readAt)} ago`]);
+const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read ${ago(pull.readAt)} ago`]);
 
 /** The merge of one pull request. `later` holds the quiet press that puts the ask off; null where the merge is not what waits. */
 export function MergeSheet({ threadId, task, pull, later = null }: { threadId: string; task: Task; pull: Pull; later?: ReactNode }) {
@@ -32,9 +33,9 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const tick = useTick(words.target);
   return (
     <Sheet
-      quiet={["Pull request to merge", ...readLine(pull), <OthersSee key="others" />]}
+      quiet={["Pull request to merge", ...readLine(pull), "A revert undoes it"]}
       question={words.question}
-      why={<ExternalLink url={pull.url}>Read {pullName(pull)} on GitHub</ExternalLink>}
+      why={task.intent}
       proof={
         <SheetPart label="Before it merges">
           <Claims>
@@ -51,6 +52,12 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
             ))}
           </Claims>
         </SheetPart>
+      }
+      folds={
+        <>
+          <SheetFold label="The diff"><TaskDiff threadId={threadId} /></SheetFold>
+          <p className={cn("flex min-h-[34px] items-center", sheetType.aside, sheetInk[2])}><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></p>
+        </>
       }
       bar={
         <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
@@ -113,9 +120,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
                 <ClaimRow state="unmet" claim={`Not asked to review: ${missing}`} proof={differs.refused === null ? null : "Asking them failed."} />
               </Claims>
               {differs.refused === null ? null : (
-                <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>What gh said</span>}>
-                  <p className={cn("[overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>{differs.refused}</p>
-                </Disclosure>
+                <SheetFold label="What gh said"><p className="[overflow-wrap:anywhere]">{differs.refused}</p></SheetFold>
               )}
             </SheetPart>
           ) : null}
@@ -138,7 +143,7 @@ function Later({ threadId }: { threadId: string }) {
   const [, setPicking] = usePicking();
   return (
     <Button kind="quiet" onClick={() => setPicking(threadId)}>
-      Not now
+      Not yet
     </Button>
   );
 }

@@ -16,8 +16,8 @@ import { useDraft } from "../draft";
 import { ago } from "../frame";
 import { picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Failed, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, TextLink, TicketKey, useAct } from "../ui";
-import { OwnWords, restsPart, useWordsField, WordForWord } from "./parts";
+import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, TextLink, TicketKey, useAct } from "../ui";
+import { OwnWords, restsFold, useWordsField, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -64,7 +64,7 @@ function DecidedRow({ threadId, row, bears }: { threadId: string; row: Decided; 
   const isAnswer = row.by === DecidedBy.user || row.by === DecidedBy.chief;
   return (
     <ClaimRow
-      state="said"
+      state="known"
       item={questionKey(row.id)}
       claim={
         <div className={cn("flex flex-col", space.gap[1])}>
@@ -93,7 +93,7 @@ function decidedPart(threadId: string, interview: Interview, bearing: readonly s
   const rows = decidedOf(interview);
   if (rows.length === 0) return null;
   return (
-    <SheetPart label="Already decided">
+    <SheetPart label="Already settled">
       <Claims>
         {rows.map((row) => <DecidedRow key={row.id} threadId={threadId} row={row} bears={bearing.includes(row.id)} />)}
       </Claims>
@@ -121,12 +121,6 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
 
 /** What the question rests on, but the pictures its answers show already. */
 function QuestionProof({ threadId, task, branch, picks }: { threadId: string; task: Task; branch: Branch; picks: readonly AnswerPick[] }) {
-  const byAnswer = picks.flatMap((pick) => pick.rests);
-  // A fact that cites a picture shown under an answer names it, and does not show it again.
-  const rests = restsOf(task.grounding, branch.rests.filter((id) => !byAnswer.includes(id))).map((rest) => ({
-    ...rest,
-    sources: rest.sources.map((source) => ({ ...source, again: source.again || byAnswer.includes(source.id) })),
-  }));
   const takeSaysMore = !picks.some((pick) => pick.answer === branch.take);
   return (
     <>
@@ -141,8 +135,6 @@ function QuestionProof({ threadId, task, branch, picks }: { threadId: string; ta
           <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.changes}</p>
         </SheetPart>
       ) : null}
-      {restsPart(threadId, rests)}
-      {branch.plain ? <WordForWord label="The question in Claude's exact words">{branch.question}</WordForWord> : null}
     </>
   );
 }
@@ -187,17 +179,23 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   const question = branch.plain ?? branch.question;
   const rewritten = branch.at !== shownAt;
   const unchecked = uncheckedRests(task.grounding, branch.rests);
+  const byAnswer = picks.flatMap((pick) => pick.rests);
+  // A fact that cites a picture shown under an answer names it, and does not show it again.
+  const rests = restsOf(task.grounding, branch.rests.filter((id) => !byAnswer.includes(id))).map((rest) => ({
+    ...rest,
+    sources: rest.sources.map((source) => ({ ...source, again: source.again || byAnswer.includes(source.id) })),
+  }));
   return (
     <Sheet
-      quiet={[questionPosition(interview), `${ago(branch.at)} ago`, "You can change it later"]}
+      quiet={[questionPosition(interview), ago(branch.at), "You can change it later"]}
       question={question}
       why={branch.why}
       unchecked={
         rewritten || unchecked ? (
-          <>
-            {rewritten ? <p>Claude updated this question while you read it.</p> : null}
-            {unchecked ? <p>{unchecked}</p> : null}
-          </>
+          <Claims>
+            {rewritten ? <ClaimRow state="said" claim="Claude updated this question while you read it." /> : null}
+            {unchecked ? <ClaimRow state="unchecked" claim={unchecked} /> : null}
+          </Claims>
         ) : null
       }
       choice={
@@ -234,19 +232,20 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
               }
             />
           ) : null}
+          {typed ? null : <OwnWordsPress disabled={taken} onClick={field.toggle}>{field.open ? "Never mind" : "Say it in your own words"}</OwnWordsPress>}
         </div>
       }
-      proof={<QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />}
-      decided={decidedPart(threadId, interview, branch.dependsOn)}
+      proof={
+        <>
+          {decidedPart(threadId, interview, branch.dependsOn)}
+          <QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />
+        </>
+      }
+      folds={rests.length > 0 || branch.plain ? <>{restsFold(threadId, rests)}{branch.plain ? <WordForWord label="The question in Claude's exact words">{branch.question}</WordForWord> : null}</> : null}
       bar={
         <SheetBar
           lines={[after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
           error={press.error}
-          quiet={
-            <Button kind="quiet" aria-expanded={field.open} aria-controls={field.id} disabled={taken || typed} onClick={field.toggle}>
-              In your own words
-            </Button>
-          }
         >
           {sent ? (
             <Button kind="primary" pending={taken} disabled={taken} onClick={send}>
@@ -317,7 +316,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const line = typed !== "" ? REWRITES : armed ? WITHOUT : changeSent ? SENT : PLANS;
   return (
     <Sheet
-      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [`${ago(statedAt)} ago`]), "You can change it later"]}
+      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), "You can change it later"]}
       question={understanding.purpose}
       why="Is this what you want?"
       choice={
@@ -362,9 +361,9 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
               </SheetPart>
             </div>
           ) : null}
+          {decidedPart(threadId, interview)}
         </>
       }
-      decided={decidedPart(threadId, interview)}
       bar={
         <SheetBar
           lines={LINES}

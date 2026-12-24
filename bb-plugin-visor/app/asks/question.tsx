@@ -3,7 +3,6 @@
 // does not undo the choice, it takes a second press.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { Decision, Task } from "../../model";
 import { questionFollows } from "../../read/follows";
@@ -12,17 +11,14 @@ import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
-import { Button, Disclosure, NoteField, Sheet, SheetBar, SheetChoice, sheetInk, sheetType, useAct } from "../ui";
-import { restsPart, useQuietLine, Warned, WordForWord } from "./parts";
+import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, useAct } from "../ui";
+import { restsFold, useQuietLine, Warned, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
-
-/** The last row: the user's own words are the answer, with no option picked. */
-const OWN_WORDS = { label: "In your own words", effect: "Claude gets what you write as your answer, and none of the options." };
 
 /** Whether a revert undoes the choice, as the quiet line says it; null when the choice changes no code. */
 function undoOf(decision: Decision) {
   if (decision.reversible === null) return null;
-  if (decision.reversible) return "Can be undone";
+  if (decision.reversible) return "You can change it later";
   return (
     <Warned />
   );
@@ -32,34 +28,32 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
   const rpc = useRpc<typeof rpcContract>();
   const [choice, setChoice] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [writing, setWriting] = useState(false);
   const press = useAct();
   const armed = press.armedOn();
   const oneWay = decision.reversible === false;
-  // A switch card is made or not: it takes no other answer.
-  const rows = decision.toChange === null ? [...decision.options, OWN_WORDS] : decision.options;
-  const chosen = choice === null ? null : rows[choice];
-  const own = chosen === OWN_WORDS;
+  const chosen = choice === null ? null : decision.options[choice];
   const typed = note.trim();
   const rests = restsOf(task.grounding, decision.rests);
   const quiet = useQuietLine("Question", decision.askedAt, undoOf(decision));
   const answer = () => {
-    const take = () => rpc.call("decision_answer", answerInput(threadId, decision, own ? null : choice, typed === "" ? null : typed));
+    const take = () => rpc.call("decision_answer", answerInput(threadId, decision, choice, typed === "" ? null : typed));
     if (oneWay) press.confirm(take);
     else press.run(take);
   };
   const follows = questionFollows(task, decision);
+  // A switch card rests on no fact.
+  const unchecked = decision.toChange === null ? uncheckedRests(task.grounding, decision.rests) : null;
   return (
     <Sheet
       quiet={quiet}
       question={decision.plain ?? decision.question}
       why={decision.whyNow}
-      // A switch card rests on no fact.
-      unchecked={decision.toChange === null ? uncheckedRests(task.grounding, decision.rests) : null}
       choice={
         <div className="flex flex-col">
           <SheetChoice
             label={decision.plain ?? decision.question}
-            options={rows}
+            options={decision.options}
             recommended={0}
             reason={decision.reason}
             choice={choice}
@@ -69,45 +63,49 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
               if (armed) press.reset();
             }}
           />
-          {own ? (
-            <NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="Your answer" aria-label="Your answer" />
-          ) : (
-            <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>Add a note to your answer</span>}>
-              <NoteField value={note} onChange={(event) => setNote(event.target.value)} placeholder="Your note goes with the option you pick" aria-label="Note" />
-            </Disclosure>
-          )}
+          {/* A switch card is made or not: it takes no other answer. */}
+          {decision.toChange === null && !writing ? <OwnWordsPress disabled={press.pending} onClick={() => setWriting(true)}>Say it in your own words</OwnWordsPress> : null}
         </div>
       }
-      proof={
-        <>
-          {restsPart(threadId, rests)}
-          {decision.plain ? <WordForWord label="The question in Claude's exact words">{decision.question}</WordForWord> : null}
-        </>
+      unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
+      folds={
+        rests.length > 0 || decision.plain ? (
+          <>
+            {restsFold(threadId, rests)}
+            {decision.plain ? <WordForWord label="The question in Claude's exact words">{decision.question}</WordForWord> : null}
+          </>
+        ) : null
       }
       bar={
         <SheetBar
-          lines={[oneWay ? `You cannot undo this answer: press Answer, then Confirm. ${follows}` : follows, ...(oneWay && chosen ? [answerConfirm(chosen.label)] : [])]}
+          field={writing ? <NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => setNote(event.target.value)} placeholder={chosen ? "What goes with your pick" : "Your answer"} aria-label="Your answer" /> : null}
+          lines={[oneWay ? `You cannot undo this answer. ${follows}` : follows, ...(oneWay ? [answerConfirm(chosen?.label ?? "your words")] : [])]}
           shown={armed ? 1 : 0}
           error={press.error}
           quiet={
-            choice !== null && !oneWay ? (
-              <ShowBack
-                threadId={threadId}
-                note={typed}
-                clearNote={() => setNote("")}
-                sendBack={(words, showId) => rpc.call("decision_answer", { ...answerInput(threadId, decision, own ? null : choice, words), showId })}
-                disabled={press.pending}
-              />
+            writing ? (
+              <>
+                {oneWay ? null : (
+                  <ShowBack
+                    threadId={threadId}
+                    note={typed}
+                    clearNote={() => setNote("")}
+                    sendBack={(words, showId) => rpc.call("decision_answer", { ...answerInput(threadId, decision, choice, words), showId })}
+                    disabled={press.pending}
+                  />
+                )}
+                <Button kind="quiet" disabled={press.pending} onClick={() => { setWriting(false); setNote(""); press.reset(); }}>Never mind</Button>
+              </>
             ) : null
           }
         >
-          {chosen && (!own || typed) ? (
+          {chosen || typed ? (
             <Button kind="primary" armed={armed} pending={press.pending} disabled={press.pending} onClick={answer}>
-              {own ? "Answer in your words" : `Answer: ${chosen.label}`}
+              {chosen ? `Answer: ${chosen.label}` : "Answer in your words"}
             </Button>
           ) : (
             // Not faded: it says what the press waits for, so it must read.
-            <Button aria-disabled="true">{own ? "Write your answer first" : "Pick one first"}</Button>
+            <Button aria-disabled="true">{writing ? "Write it first" : "Pick one first"}</Button>
           )}
         </SheetBar>
       }
