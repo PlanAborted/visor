@@ -33,7 +33,7 @@ export function Letter({ head = null, title = null, answers = null, side = null,
 }) {
   const beside = [side, shows, gap, action].some((each) => each !== null);
   return (
-    <li className={cn("grid items-start gap-x-3 gap-y-[3px] py-3.5 first:pt-0", beside && "@xl:grid-cols-[minmax(0,1fr)_min(288px,46%)]")}>
+    <li className={cn("grid items-start gap-x-3 gap-y-[3px] py-3.5", beside && "@xl:grid-cols-[minmax(0,1fr)_min(288px,46%)]")}>
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.body, out ? cn("line-through opacity-45", sheetInk[2]) : sheetInk[1])}>
         {head ? <p className={cn("mb-1", sheetType.small, sheetInk[2])}>{head}</p> : null}
         {title ? <h4 className="mb-1 font-semibold">{title}</h4> : null}
@@ -41,7 +41,7 @@ export function Letter({ head = null, title = null, answers = null, side = null,
         <div className={cn(large && "text-[16px] leading-[24px]")}>{children}</div>
       </div>
       {beside ? (
-        <div className={cn("flex min-w-0 flex-col items-start gap-0.5 [overflow-wrap:anywhere] @xl:pl-5", sheetType.small, sheetInk[2])}>
+        <div className={cn("flex min-w-0 flex-col items-start gap-0.5 [overflow-wrap:anywhere] @xl:pl-5", sheetType.small, "max-md:leading-5", sheetInk[2])}>
           {side ? <span className={cn("font-semibold", sheetInk[1])}>{side}</span> : null}
           {shows ? <span>{shows}</span> : null}
           {gap ? (

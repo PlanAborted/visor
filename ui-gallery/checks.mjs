@@ -175,6 +175,8 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
     // An ancestor that clips its overflow and ends inside the viewport hides what lies past it (a truncated title).
     const clippedInView = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible' && e.getBoundingClientRect().right <= innerWidth + 2) return true; return false; };
     const isControl = (el) => { const tag = el.tagName.toLowerCase(); const role = el.getAttribute('role'); return ['button', 'input', 'textarea', 'select', 'summary'].includes(tag) || ['button', 'radio', 'checkbox', 'switch', 'tab'].includes(role) || (tag === 'a' && el.hasAttribute('href')); };
+    // The small rows under a stage are full-width lines one under the other, 36 px each in the mockup the user approved.
+    const SMALL_ROW = 36;
     const HEADS = 'h1,h2,h3,h4,[role=heading]';
     // A control or a field: its text has its own size (a field's is 16 px under a finger), so it is not body text.
     const CONTROLS = 'a, button, label, input, textarea, select, [role=button], [role=radio], [role=checkbox], [role=tab], [role=switch]';
@@ -295,11 +297,13 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       const texts = [];
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
       while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
+      // A dot between two words is a mark and says nothing.
+      const WORDS = /[\p{L}\p{N}]/u;
       // A press that is off is exempt, as WCAG exempts it, and a text in an animation (the blink of a pressed row's item) is read at rest only.
       const animated = (el) => { for (let e = el; e; e = e.parentElement) if (e.getAnimations().some((a) => a.playState === 'running')) return true; return false; };
-      for (const el of new Set([...texts, ...[...root.querySelectorAll('[data-sheet] pre')].filter(visible)])) if (el.closest('[data-sheet]') && !el.closest(':disabled') && contrast(el) < leastContrast && !animated(el)) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
+      for (const el of new Set([...texts, ...[...root.querySelectorAll('[data-sheet] pre')].filter(visible)])) if (el.closest('[data-sheet]') && !el.closest(':disabled') && WORDS.test(el.textContent) && contrast(el) < leastContrast && !animated(el)) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
       for (const h of root.querySelectorAll(HEADS)) {
-        if (!visible(h) || h.closest('[data-host-component], [data-sidebar]')) continue;
+        if (!visible(h) || h.closest('[data-host-component], [data-sidebar], [data-quiet-heading]')) continue;
         const inside = texts.filter((e) => h.contains(e));
         if (inside.length === 0) continue;
         const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
@@ -352,7 +356,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         const off = el.matches('button, [role=button]') ? offCentre(el) : null;
         if (off !== null) out.offCentre.push({ what: where(el), label: label(el), by: off });
         if (r.right > innerWidth + 2 && cs.position !== 'fixed' && !clippedInView(el)) out.overflow.push({ what: where(el), label: label(el), by: Math.round(r.right - innerWidth), offViewport: true });
-        if (minTarget && isControl(el) && cs.display !== 'inline' && r.height < minTarget - 0.5) out.small.push({ what: where(el), label: label(el), height: Math.round(r.height) });
+        if (minTarget && isControl(el) && cs.display !== 'inline' && r.height < (el.hasAttribute('data-small-row') ? SMALL_ROW : minTarget) - 0.5) out.small.push({ what: where(el), label: label(el), height: Math.round(r.height) });
         if (touch && el.matches('input:not([type=checkbox]):not([type=radio]), textarea') && parseFloat(cs.fontSize) < zoomBelow) out.zoom.push({ what: where(el), label: label(el), size: cs.fontSize });
         const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
         if ((el.hasAttribute('data-empty') && el.textContent.trim()) || (own && /^Nothing\b/.test(el.textContent.trim()))) {

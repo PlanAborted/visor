@@ -82,7 +82,7 @@ test("a decision names its press, and asks a decide", () => {
   // moveOf reads only an artifact's status and how many drafts or replies it holds.
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({}), ...artifact }) as unknown as Task;
   const plan = waits({ plan: { status: "waiting", body: { steps: [] } } });
-  const pulls = waits({ pulls: { status: "waiting", body: { pulls: [{}, {}] } } });
+  const pulls = waits({ pulls: { status: "waiting", left: [], body: { pulls: [{}, {}] } } });
   const replies = waits({ replies: { status: "waiting", body: { replies: [{}] } } });
   const decisions = [moveOf(plan, idle), moveOf(pulls, idle), moveOf(replies, idle), moveOf(undefined, { ...idle, pending: true })];
   assert.deepEqual(
@@ -152,7 +152,7 @@ test("each Go waits in On you as its own item, after the task's question and bef
 
 test("an open, a post and a merge each wait in On you as their own item, and a question holds the open and comes first", () => {
   const waits = (artifact: Record<string, unknown>) => ({ ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions] }), ...artifact }) as unknown as Task;
-  const both = waits({ pulls: { status: "waiting", version: 3, body: { pulls: [{}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } });
+  const both = waits({ pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } });
   const queue = queueOf([row("thr_acts", both)], chief);
   assert.deepEqual(
     queue.map((each) => [each.item.key, each.move.text, each.move.tab, each.may]),
@@ -174,7 +174,7 @@ test("an open, a post and a merge each wait in On you as their own item, and a q
   assert.deepEqual(queueOf([row("thr_built", built()), row("thr_acts", both)], broughtBoth).map((each) => each.item.key).slice(0, 2), ["question:q1", "question:g1"]);
   // What is left after the acts is read without them: the interview's question behind an open is its own item, never the open again.
   const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
-  const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, body: { pulls: [{}] } } } as unknown as Task;
+  const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}] } } } as unknown as Task;
   assert.deepEqual(queueOf([row("thr_open_ask", openAndAsk)], chief).map((each) => each.item.key), ["pulls:3", "move:Answer: Who exports?@1"]);
   // A merge splits off when it is the move itself, and keeps its place among what is to do.
   const approved = taskSchema.parse({ opened: [{ repo: "kit", url: "u", number: 1, state: "open", checks: "passing", review: "approved", comments: [] }] });
@@ -188,7 +188,7 @@ test("an open, a post and a merge each wait in On you as their own item, and a q
 test("the sidebar lists a task once, naming everything that waits on it, in the group of its first item", () => {
   const all = {
     ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions, go("g2", "Post the comment")] }),
-    pulls: { status: "waiting", version: 3, body: { pulls: [{}, {}] } },
+    pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}, {}] } },
     replies: { status: "waiting", version: 2, body: { replies: [{}] } },
   } as unknown as Task;
   const queue = queueOf([row("thr_all", all), row("thr_built", built())], chief);
@@ -206,7 +206,7 @@ test("the sidebar lists a task once, naming everything that waits on it, in the 
   assert.deepEqual(byTask(queueOf([row("thr_two", goAndQuestion)], chief)).map((each) => each.move.text), ["Decide 1 question +1"]);
   // An open leads with its own move, and the interview's question behind it is counted.
   const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
-  const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, body: { pulls: [{}] } } } as unknown as Task;
+  const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}] } } } as unknown as Task;
   assert.deepEqual(byTask(queueOf([row("thr_open_ask", openAndAsk)], chief)).map((each) => each.move.text), ["Open the PR draft +1"]);
 });
 
@@ -214,7 +214,7 @@ test("a row's head says its first item's act in a few words, and the tail counts
   const text = (task: Task, on = chief) => byTask(queueOf([row("thr_t", task)], on)).map((each) => each.move.text);
   const bring = (item: string) => ({ ...chief, brought: [{ threadId: "thr_t", item, guess: null, why: "Yours", at: 1 }] });
   // An open names every draft it holds, and the post's replies are counted after it.
-  const acts = { ...taskSchema.parse({}), pulls: { status: "waiting", version: 3, body: { pulls: [{}, {}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } } as unknown as Task;
+  const acts = { ...taskSchema.parse({}), pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}, {}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } } as unknown as Task;
   assert.deepEqual(text(acts), ["Open 2 PR drafts +2"]);
   const corrects = { ...acts, replies: { status: "waiting", version: 2, body: { replies: [] } } } as unknown as Task;
   assert.deepEqual(text(corrects), ["Open 2 PR drafts +1"], "a post of a correction alone still counts");
@@ -289,9 +289,9 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
   ];
   for (const [each, press, ask, line] of cases) {
     const [item] = queueOf([row("thr_t", each)], chief);
-    // The words above the press name each write on GitHub, and only those.
+    // The words under what it opens on name each other write on GitHub, and only those.
     const effect = draftsEffect(each, " Moves it.");
-    assert.deepEqual([/opens/.test(effect), /Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], effect);
+    assert.deepEqual([/Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [/pdate/.test(press), press.startsWith("Open")], effect);
     assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, sidebarLineOf(item?.move.text ?? "")], [press, "open", ask, line]);
   }
 });
@@ -347,7 +347,7 @@ test("with Automatic On, what the chief takes leaves On you until it brings it, 
     row("thr_meaning", meaning),
     row("thr_oneway", question(false)),
     row("thr_go", go),
-    row("thr_open", waits({ pulls: { status: "waiting", version: 1, body: { pulls: [{}] } } })),
+    row("thr_open", waits({ pulls: { status: "waiting", version: 1, left: [], body: { pulls: [{}] } } })),
     row("thr_post", waits({ replies: { status: "waiting", version: 1, body: { replies: [{}] } } })),
     row("thr_agree", waits({ kind: "answer", answer: { status: "waiting", version: 1, body: { change: null } } })),
   ];

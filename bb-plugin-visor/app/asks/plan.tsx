@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
-import { drawsAny } from "../../read/mermaid";
+import { drawnOf, drawsAny } from "../../read/mermaid";
 import { buildSteps } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
@@ -46,7 +46,7 @@ function Steps({ plan, task }: { plan: Plan; task: Task }) {
               step.oneWay || step.check ? (
                 <>
                   {step.oneWay ? (
-                    <p className={sheetInk[1]}>
+                    <p>
                       Cannot be undone.{isStepDone(plan, held, index + 1) ? " It is done." : asksAgain(plan, held, index + 1) ? " It asks you again before it runs." : ""}
                     </p>
                   ) : null}
@@ -61,16 +61,20 @@ function Steps({ plan, task }: { plan: Plan; task: Task }) {
   );
 }
 
-/** Who and what the plan reaches: the systems it changes, whether a revert undoes it, and a drawing of where. */
+/** Whether a step that only you can undo says what the plan changes on a real system: its own row does, among the steps. */
+const saidByStep = (plan: Plan, step: number | null): boolean => step !== null && plan.steps[step - 1]?.oneWay === true;
+
+/** What the plan reaches: a drawing of where, the systems it changes, and whether a revert undoes it. */
 function Touches({ plan, task }: { plan: Plan; task: Task }) {
-  const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   const parts = plan.structure.at(-1)?.elements ?? [];
+  const systems = plan.realSystems.filter((real) => !saidByStep(plan, real.step));
+  if (parts.length > 0 && systems.length === 0 && !plan.risk.reversible) return <SheetPart label="What it touches"><PartsLine parts={parts} /></SheetPart>;
   return (
-    <SheetPart label="What it touches" side={parts.length > 0 ? plan.risk.reach : null}>
+    <SheetPart label="What it touches">
       {parts.length > 0 ? <PartsLine parts={parts} /> : null}
       <Claims>
         {parts.length > 0 ? null : <ClaimRow mark={PLAIN} claim={plan.risk.reach} />}
-        {plan.realSystems.map((real, index) => (
+        {systems.map((real, index) => (
           <ClaimRow
             key={index}
             state={real.step === null ? "unchecked" : "said"}
@@ -79,7 +83,6 @@ function Touches({ plan, task }: { plan: Plan; task: Task }) {
           />
         ))}
         {plan.risk.reversible ? <ClaimRow mark={PLAIN} claim="It can be undone" proof={plan.risk.undo} /> : null}
-        {heavy ? <ClaimRow mark={PLAIN} claim="It gets the full checks" proof={`The task is heavy: ${heavy}.`} /> : null}
       </Claims>
     </SheetPart>
   );
@@ -112,6 +115,7 @@ function LeftOut({ plan, roots }: { plan: Plan; roots: PathRoots }) {
 function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; task: Task; roots: PathRoots; repos: boolean }) {
   const plan = artifact.body;
   const held = heldDoubts(artifact);
+  const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   const earlier = earlierRevisions(artifact).reverse();
   return (
     <>
@@ -133,13 +137,21 @@ function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; 
           </Claims>
         </Fold>
       ) : null}
-      {drawsAny({ ...plan, structure: [] }) ? <Diagrams body={plan} only="rest" /> : null}
+      {drawsAny(plan) ? <Fold label={`Drawn: ${drawnOf(plan)}`}><Diagrams body={plan} /></Fold> : null}
       {held.length > 0 ? (
         <Fold label={`What a second agent doubted, and holds: ${held.length} of ${plan.doubts.length}`}>
           <Claims>
             {held.map((doubt, index) => (
               <ClaimRow key={index} claim={doubt.claim} proof={doubt.reason} />
             ))}
+          </Claims>
+        </Fold>
+      ) : null}
+      {plan.structure.length > 0 || heavy ? (
+        <Fold label={heavy ? "Whom it reaches, and why it gets the full checks" : "Whom it reaches"}>
+          <Claims>
+            <ClaimRow mark={PLAIN} claim={plan.risk.reach} />
+            {heavy ? <ClaimRow mark={PLAIN} claim="It gets the full checks" proof={`The task is heavy: ${heavy}.`} /> : null}
           </Claims>
         </Fold>
       ) : null}
@@ -168,7 +180,6 @@ function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; 
           )}
         </Fold>
       ) : null}
-      {plan.structure.length > 0 ? <Fold label="A drawing of where it changes"><Diagrams body={plan} only="where" open /></Fold> : null}
       {plan.decisions.map((decision, index) =>
         decision.plain ? (
           <Fold key={index} label={`In Claude's exact words: ${decision.plain}`}>

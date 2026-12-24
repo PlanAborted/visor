@@ -20,7 +20,7 @@ import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } fr
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
-import { RowSelector, StageOpener } from "./panel";
+import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageSheet } from "./StageSheet";
 import { Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
 
@@ -51,7 +51,8 @@ function useFirstBecause(threadId: string, task: Task | null | undefined): strin
   const { rows } = useTaskRows();
   const { ranks } = useRanks();
   const queue = rows ? queueOf(rows, chief) : [];
-  if (queue[0]?.thread.id !== threadId || new Set(queue.map((each) => each.thread.id)).size < 2) return null;
+  const alone = queue.every((each) => each.thread.id === threadId);
+  if (queue[0]?.thread.id !== threadId || alone) return null;
   const place = ranks?.get(threadId);
   if (task && landingStopped(task)) return "First because it stopped";
   if (place?.blocks) return "First because it blocks another task";
@@ -204,7 +205,7 @@ function Tell({ threadId, openChat }: { threadId: string; openChat: () => void }
   const say = useSay(threadId, "steer-if-active");
   const showSend = useShowSend(threadId);
   return (
-    <TellBox placeholder="Tell Claude about this task..." send={say}>
+    <TellBox placeholder={TELL} send={say}>
       {(text, clear) => (
         <>
           <TellPress onClick={openChat}><Icon name="MessageSquare" aria-hidden="true" className="size-3.5" />Chat</TellPress>

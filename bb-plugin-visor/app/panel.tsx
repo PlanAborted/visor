@@ -171,6 +171,9 @@ function waitedIn(key: string): ListTab[] {
 /** How long a thread's arrival watches bb's panel after the view mounts; after it, the user's own choice of tab stands. */
 const PANEL_SETTLE_MS = 600;
 
+/** The words in every box that tells the task's session something. */
+export const TELL = "Tell Claude about this task...";
+
 /**
  * How the task's list opens a stage: a closable tab of the side panel in the thread view, or the view beside the list
  * on the task page, which provides it through this context (TaskPage.tsx).

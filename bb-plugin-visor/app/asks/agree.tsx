@@ -13,7 +13,7 @@ import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
 import { Button, ClaimRow, Claims, OwnWordsPress, PressOver, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
-import { OwnWords, useQuietLine, useWordsField, WordForWord } from "./parts";
+import { OwnWords, Undone, useQuietLine, useWordsField, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
@@ -74,7 +74,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const reply = () => {
     if (typed !== "" && !taken) press.run(() => decide("send-back", typed).then(forgetNote), { key: REPLY, keep: true });
   };
-  const quiet = useQuietLine("Answer to your question", userPhaseSince(task), "Nothing was changed");
+  const quiet = useQuietLine("Answer to your question", userPhaseSince(task), <Undone>Nothing was changed</Undone>);
   const done = doneLines(task);
   const met = body.doneWhen.filter((each) => each.met);
   const { change } = body;

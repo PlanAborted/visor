@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type Left } from "../model";
-import { Failed, ink, Labels, reasonOf, space, tone, type, useArming } from "./ui";
+import { Failed, ink, reasonOf, space, tone, type, useArming } from "./ui";
 import { RepoChip } from "./glyphs";
 
 /**
@@ -49,7 +49,8 @@ export function useClose(threadId: string) {
       .catch((cause) => setFailed({ threadId, text: reasonOf(cause) }))
       .finally(() => setPending(false));
   };
-  return { press, busy, left, error, label: <Labels items={["End the task", "End it anyway", "Ending…"]} shown={pending ? 2 : left ? 1 : 0} /> };
+  // Shown shut only while the warning is new: a page that just came keeps its look, and takes no press yet.
+  return { press, busy: pending || (unread && left !== null), left, error, label: pending ? "Ending…" : left ? "End it anyway" : "End the task" };
 }
 
 

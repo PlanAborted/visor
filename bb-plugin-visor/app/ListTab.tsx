@@ -3,9 +3,11 @@
 // tab of the thread view's side panel, which closes once what waited on the user in it was decided (panel.tsx's
 // useCloseDecided).
 import { useContext, type FunctionComponent } from "react";
-import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import type { Task } from "../model";
 import { headOf } from "../read/asked";
 import { homeOf, isDeferredHold, panesOf } from "../read/move";
+import { talksOf } from "../read/slack";
 import { landingRows, type ListTab as ListTabId } from "../read/workflow";
 import { askSheet } from "./asks";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
@@ -21,11 +23,10 @@ import { PullsTab } from "./PullsTab";
 import { TaskEnds } from "./TaskEnds";
 import { TaskFacts } from "./TaskFacts";
 import { TaskTab } from "./TaskTab";
-import { ColumnBody, PartActs, Purpose, QuietPress, Stages } from "./ui";
+import { ColumnBody, PartActs, PartLine, Purpose, QuietPress, Stages } from "./ui";
 
 export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const task = useTask(threadId);
-  const thread = useThreadState(threadId);
   const closed = useTaskClosed(threadId);
   const openStage = useOpenStage(task?.kind ?? null);
   const selection = useContext(RowSelector);
@@ -42,6 +43,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
       <TaskFacts threadId={threadId} task={task} closed={closed} />
       {purpose ? <Purpose>{purpose}</Purpose> : null}
       <Stages parts={parts} chosen={selection?.selected ?? null} open={open} />
+      <OnSlack task={task} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (
         <PartActs>
@@ -50,6 +52,19 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
       ) : null}
       <TaskEnds threadId={threadId} task={task} closed={closed} />
     </ColumnBody>
+  );
+}
+
+/** Whom the task talks with on Slack, each a press that opens the conversation. */
+function OnSlack({ task }: { task: Task }) {
+  const navigate = useBbNavigate();
+  const talks = talksOf(task);
+  if (talks.length === 0) return null;
+  return (
+    <PartLine>
+      On Slack:
+      {talks.map(({ channel, who }) => <QuietPress key={channel} onClick={() => navigate.toPluginPanel("messages", { subPath: channel })}>{who}</QuietPress>)}
+    </PartLine>
   );
 }
 

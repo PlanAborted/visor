@@ -94,6 +94,12 @@ export const markAnswered = (notes: readonly SlackNote[], post: OwnPost, last: S
 /** A Slack ts as a time the user reads, in the laptop's time zone. */
 const localTime = (ts: string) => new Date(Number(ts) * MS_PER_SECOND).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
 
+/** The conversations a task's posts came from, each by the colleagues in it, without what each one does ("Marie", for "Marie (PO)"). */
+export function talksOf(task: Pick<Task, "slack">): { channel: string; who: string }[] {
+  const talks = new Map(task.slack.map((note) => [note.thread.split(":")[0]!, note.people.filter((each) => each !== YOU).map((each) => each.replace(/ \([^)]*\)$/, ""))]));
+  return [...talks].map(([channel, people]) => ({ channel, who: people.join(", ") || "a conversation" }));
+}
+
 /**
  * Where a message goes, in words the user can check before they tick it: the people the plugin knows there, and the
  * thread by its local time. Slack gives the plugin no channel name (the app holds no channels:read grant), so a channel

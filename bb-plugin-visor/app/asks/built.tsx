@@ -10,7 +10,7 @@ import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type T
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
-import { drawsAny } from "../../read/mermaid";
+import { drawnOf, drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
 import { lastedFor } from "../../read/time";
@@ -123,12 +123,11 @@ function DecidedForYou({ threadId, version }: { threadId: string; version: numbe
   return <SheetPart label="Decided for you"><ChiefLines threadId={threadId} kinds={kinds} item={item} /></SheetPart>;
 }
 
-/** What the checks fold says before it opens: how many failed, when any did, and how many reviewers read the work. */
+/** What the checks fold says before it opens. */
 function checksLabel({ body, ran }: BuiltArtifact): string {
   if (ran.length + body.checks.length === 0) return `What ${count(body.reviewedBy.length, "reviewer")} said`;
   const failed = ran.filter((check) => check.exit !== 0).length + body.checks.filter((check) => !check.passed).length;
-  const reviewers = body.reviewedBy.length > 0 ? `, and what ${count(body.reviewedBy.length, "reviewer")} said` : "";
-  return `Every check that ran${failed > 0 ? `: ${failed} failed` : ""}${reviewers}`;
+  return `Every check that ran: ${failed > 0 ? `${failed} failed` : "all passed"}`;
 }
 
 /** What the session ran for each requirement and what it printed, with its own long words where the row holds a plain line. */
@@ -228,20 +227,21 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
       folds={
         <>
             <DiffFold threadId={threadId} />
-            <RowFold label="What changed">
+            <RowFold label={drawsAny(body) ? `What changed, drawn: ${drawnOf(body)}` : "What changed, in full"}>
               <p>{body.outcome}</p>
               {body.approach.map((text, index) => <p key={index}>{text}</p>)}
               {drawsAny(body) ? draw.diagrams() : null}
             </RowFold>
-            <Ran rows={rows} />
-            {body.tryIt.length > 0 ? <RowFold label={`How to try it, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</RowFold> : null}
+            {checked ? null : <Ran rows={rows} />}
+            {body.tryIt.length > 0 ? <RowFold label={`Try it yourself, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</RowFold> : null}
             {checked ? (
               <RowFold label={checksLabel(artifact)} holds={builtItems(artifact).checks}>
                 {draw.checks()}
+                <Ran rows={rows} />
                 {body.reviewedBy.length > 0 ? draw.reviewed() : null}
               </RowFold>
             ) : null}
-            {body.internals.length > 0 ? <RowFold label={`${count(body.internals.length, "small choice")}, with the reasons`}>{draw.internals()}</RowFold> : null}
+            {body.internals.length > 0 ? <RowFold label={`${count(body.internals.length, "small choice")}, with ${body.internals.length === 1 ? "its reason" : "their reasons"}`}>{draw.internals()}</RowFold> : null}
         </>
       }
       bar={<ReportBar key={version} threadId={threadId} task={task} artifact={artifact} />}

@@ -30,12 +30,12 @@ const ICON_ONLY = cn(control.height, "w-[26px] px-0 max-md:w-11");
 
 /** Whether a press stands in a sheet's bar, where it takes the bar's own look (BAR_KIND). */
 export const InBar = createContext(false);
-const BAR_PRESS = cn("min-h-11 min-w-0 shrink-0 border px-5 py-1 text-sm leading-5 font-semibold max-md:min-h-14 max-md:flex-1 max-md:px-2.5 max-md:text-base", corner.press);
+const BAR_PRESS = cn("min-h-11 min-w-0 shrink-0 border px-5 py-1 text-[14px] leading-5 font-semibold max-md:min-h-14 max-md:flex-1 max-md:px-2.5 max-md:text-[16px]", corner.press);
 // The kinds in a sheet's bar. primary: the amber press, the one act. secondary: a press at rest, quiet while it is shut.
 // quiet: words alone.
 const BAR_KIND = {
-  primary: cn(BAR_PRESS, "border-[oklch(from_var(--attention)_0.66_0.13_h)] bg-[oklch(from_var(--attention)_0.79_0.13_h)] text-[oklch(from_var(--foreground)_0.27_0.05_h)] hover:brightness-105 dark:border-attention dark:bg-attention dark:text-background"),
-  secondary: cn(BAR_PRESS, "bg-transparent", frame.edge, frame.hover, sheetInk[1], "aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-[oklch(from_var(--foreground)_0.43_0.05_h)] dark:aria-disabled:text-[oklch(from_var(--foreground)_0.685_0.052_h)]"),
+  primary: cn(BAR_PRESS, "border-[oklch(from_var(--attention)_0.66_0.13_h)] bg-[oklch(from_var(--attention)_0.79_0.13_h)] text-[oklch(from_var(--foreground)_0.27_min(c,0.05)_h)] hover:brightness-105 dark:border-attention dark:bg-attention dark:text-background"),
+  secondary: cn(BAR_PRESS, "bg-transparent", frame.edge, frame.hover, sheetInk[1], "aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-[oklch(from_var(--foreground)_0.43_min(c,0.05)_h)] dark:aria-disabled:text-[oklch(from_var(--foreground)_0.685_min(c,0.052)_h)]"),
   quiet: cn("min-h-11 shrink-0 px-2 text-[13px] leading-[18px] font-normal hover:text-foreground hover:underline hover:underline-offset-[3px] max-md:min-h-14 max-md:px-1.5 max-md:text-[15px]", corner.row, sheetInk[2]),
 } as const;
 

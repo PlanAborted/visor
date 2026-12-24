@@ -19,7 +19,7 @@ import { usePathRoots } from "../CitedPath";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
 import { Button, ClaimRow, Claims, Failed, Mark, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, QuietPress, TicketKey, useAct } from "../ui";
-import { OwnWords, restsFold, RowFold, useWordsField, WordForWord } from "./parts";
+import { OwnWords, restsFold, RowFold, Undone, useWordsField, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -195,7 +195,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   }));
   return (
     <Sheet
-      quiet={[questionPosition(interview), ago(branch.at), "You can change it later"]}
+      quiet={[questionPosition(interview), ago(branch.at), <Undone key="undone">You can change it later</Undone>]}
       question={question}
       why={branch.why}
       unchecked={
@@ -367,8 +367,8 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const line = typed !== "" ? REWRITES : armed ? WITHOUT : changeSent ? SENT : PLANS;
   return (
     <Sheet
-      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), "You can change it later"]}
-      question={understanding.purpose}
+      quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), <Undone key="undone">You can change it later</Undone>]}
+      question={understanding.purpose.replace(/\.$/, "")}
       why="Is this what you want? Everything is built and judged from this page."
       choice={
         field.open ? (

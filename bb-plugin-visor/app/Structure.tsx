@@ -269,20 +269,15 @@ function States({ machine }: { machine: StateMachine }) {
 /** Whether each diagram is drawn at once (the Build tab) or waits on a press on its row (the Evaluate tab). */
 const DrawnOpen = createContext(false);
 
-/** A body with no drawing but where the work changes. */
-const NO_REST = { outline: null, er: null, diagram: null, flow: null, rules: null, states: [] };
-
 /**
- * The drawings, in one order on every pane: the rules, where, the code, the data, the states, then how it flows. The
- * plan's sheet draws where the work changes apart from the rest (`only`).
+ * The drawings, in one order on every pane: the rules, where, the code, the data, the states, then how it flows.
  */
-export function Diagrams({ body: whole, open = false, only = null }: { body: Drawn; open?: boolean; only?: "where" | "rest" | null }) {
-  const body = only === "where" ? { structure: whole.structure, ...NO_REST } : whole;
+export function Diagrams({ body, open = false }: { body: Drawn; open?: boolean }) {
   return (
     <DrawnOpen.Provider value={open}>
       <div className={cn("flex flex-col", space.gap[1])}>
         {body.rules ? <RulesTable rules={body.rules} /> : null}
-        {(only === "rest" ? [] : body.structure).map((diagram) => (
+        {body.structure.map((diagram) => (
           <Where key={diagram.level} diagram={diagram} named={body.structure.length > 1} />
         ))}
         {body.outline ? <CodeChange outline={body.outline} /> : null}

@@ -142,18 +142,20 @@ export const sheetType = {
   part: "text-[14px] leading-[20px] font-semibold max-md:text-[16px] max-md:leading-[22px]",
   body: "text-[14px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]",
   why: "text-[14px] leading-[20px] max-md:text-[15px] max-md:leading-[21px]",
+  /** A quiet line that is a press: a fold, a link among them, one of several views. */
+  fold: "text-[13px] leading-[18px] max-md:text-[15px] max-md:leading-[21px]",
   aside: "text-[13px] leading-[18px] max-md:text-[14px] max-md:leading-[20px]",
   small: "text-[12px] leading-[16px] max-md:text-[14px] max-md:leading-[19px]",
 } as const;
 
 /**
  * The three inks of the redesigned screens, from bb's foreground: full, quiet and faint. The first two are held far
- * enough from the ground to read at 4.5:1 in every theme, as some themes' muted ink is not. The faint one is for marks only.
+ * enough from the ground to read at 4.5:1 in every theme, as some themes' muted ink is not; a theme whose ink holds no colour keeps none (min). The faint one is for marks only.
  */
 export const sheetInk = {
-  1: "text-[oklch(from_var(--foreground)_0.34_0.11_h)] dark:text-foreground",
-  2: "text-[oklch(from_var(--foreground)_0.43_0.05_h)] dark:text-[oklch(from_var(--foreground)_0.685_0.052_h)]",
-  3: "text-[oklch(from_var(--foreground)_0.62_0.04_h)] dark:text-[oklch(from_var(--foreground)_0.5_0.045_h)]",
+  1: "text-[oklch(from_var(--foreground)_0.34_min(c,0.11)_h)] dark:text-foreground",
+  2: "text-[oklch(from_var(--foreground)_0.43_min(c,0.05)_h)] dark:text-[oklch(from_var(--foreground)_0.685_min(c,0.052)_h)]",
+  3: "text-[oklch(from_var(--foreground)_0.62_min(c,0.04)_h)] dark:text-[oklch(from_var(--foreground)_0.5_min(c,0.045)_h)]",
 } as const;
 
 /** A line drawn in the ground's own colour, over a filled mark. */
