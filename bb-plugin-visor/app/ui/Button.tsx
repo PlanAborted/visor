@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type Compo
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { reasonOf } from "./reason";
+import { Touch, touch } from "./touch";
 import { control, corner, frame, ink, line, radius, sheetInk, space, surface, tone, type } from "./tokens";
 
 // The kinds of press. Nothing else on a pane looks pressable.
@@ -182,8 +183,14 @@ export function useAct(holdMs = 8000) {
       setAct({ at: "pending", key, confirmed });
       // An answer for a press the pane has since reset (its move changed) leaves the new state alone.
       task().then(
-        () => setAct((now) => (now.at === "pending" && now.key === key ? (keep ? { at: "done", key } : IDLE) : now)),
-        (cause: unknown) => setAct((now) => (now.at === "pending" && now.key === key ? { at: "failed", reason: reasonOf(cause) } : now)),
+        () => {
+          touch(Touch.done);
+          setAct((now) => (now.at === "pending" && now.key === key ? (keep ? { at: "done", key } : IDLE) : now));
+        },
+        (cause: unknown) => {
+          touch(Touch.failed);
+          setAct((now) => (now.at === "pending" && now.key === key ? { at: "failed", reason: reasonOf(cause) } : now));
+        },
       );
     },
     [],
