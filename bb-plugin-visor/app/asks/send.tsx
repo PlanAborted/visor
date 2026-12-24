@@ -5,7 +5,7 @@ import { experimental_showErrorToast, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
-import { answeredPost, recipient, recipientInFull } from "../../read/going";
+import { answeredPost, recipient, recipientInFull, UNNAMED } from "../../read/going";
 import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, TickFirst, useAct } from "../ui";
 import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -69,7 +69,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       bar={
         <SheetBar
           target={tick.row(press.pending || empty)}
-          lines={[empty ? "The message is empty." : `What ${who} answers comes back to this task.`]}
+          lines={[empty ? "The message is empty." : `${who === UNNAMED ? "An answer" : `What ${who} answers`} comes back to this task.`]}
           error={press.error}
           quiet={
             <Button kind="quiet" title="Claude writes no other message for this post." pending={press.pendingOn(DROP)} disabled={press.pending} onClick={() => press.run(() => decide("drop"), { key: DROP })}>
