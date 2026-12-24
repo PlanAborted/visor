@@ -24,7 +24,11 @@
 # (but its docs, skills and tests) and to ui-gallery, and bin/check fails a change of app/ or components/ that no
 # stamp matches. A hand-over run also holds no failure on a surface the task moved onto the design system (app/ui).
 # A fast run's budget is a minute for one surface and five for all thirteen, counted from the end of its wait for the
-# gallery slot, and a run over it is a finding. The full gallery also draws what the fast path does not: each task's
+# gallery slot, and a run over it is a finding. A run after a fix draws first the scenes that failed, then once the ones
+# that passed before a file they reach changed, and leaves out the rest: each scene's pass is a line in the record
+# bin/check keeps too (bin/passes.mjs, ui-gallery/scenes.mjs). Such a run stamps as a whole one does, as every scene
+# it was asked for is drawn or rests on a pass. A run on --keep, --reuse, --seeds or --sharp, and the baseline, draw
+# every scene and keep no pass. The full gallery also draws what the fast path does not: each task's
 # panes on its task page, the task page's title bar, the chief thread's header, bb's icons, bb's tab bar around the
 # chief's pane (two tab lines on a phone fail there alone).
 #
@@ -55,7 +59,8 @@
 # bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 25 at load 3, build
 # included, on 2026-12-23. It draws one page at a time and takes no slot, so it never waits for another draw.
 # Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5, and one that
-# passes deletes it.
+# passes deletes it. Each control is a scene of the fast path, in the same record: after a fast run on the same files
+# it has none left to press.
 #
 # --keep leaves the run's bb up, seeded, for --reuse, which skips the claim, the copy and the start. A kept bb
 # keeps the layout the last run's presses left and its seeded times age, so a --reuse run writes no stamp: the
@@ -229,7 +234,8 @@ crashed() { grep -q '^- crashed: ' "$1" 2> /dev/null; }
 failures() { grep '^- ' "$1" | sed -E 's/ \([^()]*\)$//; s/[0-9]+ px/N px/g; s/\([0-9.]+:1\)//g' | sort -u; }
 
 # stamp <status> <out> <rendered> [surface ...]: a run that passed, or failed only where main's baseline fails,
-# stamps the change it rendered, unless the change moved during the run. A fast run and a full one stamp alike: both
+# stamps the change it rendered, unless the change moved during the run. A resumed run stamps the same: its text names
+# the runs its other scenes rest on. A fast run and a full one stamp alike: both
 # draw the same captures with the same checks.
 stamp() {
     local status="$1" out="$2" rendered="$3" main_holds
@@ -240,7 +246,7 @@ stamp() {
         echo "Not stamped: a capture crashed, so the captures after it were not checked." >&2
     elif [ "$status" = 0 ] || { [ -f "$out/report.md" ] && [ -f "$main_holds" ] && [ -z "$(comm -23 <(failures "$out/report.md") <(failures "$main_holds"))" ]; }; then
         if [ -n "$rendered" ] && [ "$(stamp_key "$worktree")" = "$rendered" ]; then
-            mkdir -p "$cache/stamps" && echo "$out, surfaces: ${*:-all}" > "$cache/stamps/$rendered" &&
+            mkdir -p "$cache/stamps" && echo "$out, surfaces: ${*:-all}$([ -f "$out/rests" ] && echo "; $(cat "$out/rests")")" > "$cache/stamps/$rendered" &&
                 echo "Stamped: bin/check takes this run for this change's UI."
         else
             echo "Not stamped: the change moved during the run, or its diff since main cannot be read." >&2
@@ -250,6 +256,16 @@ stamp() {
     else
         echo "Not stamped: the run fails where main's baseline does not." >&2
     fi
+}
+
+# The record of the scenes that passed is kept in the drawn worktree, and read from it, on a plain run alone: what else
+# a run draws is a bb left up, other seeds, main's plugin, or pictures for a person, who needs them all.
+# The run's pid file says when it began, before the plugin is built: a scene of files that changed after it keeps no pass.
+keeps_passes() {
+    [ -z "${UI_GALLERY_SEEDS:-}" ] && [ -z "${UI_GALLERY_SCALE:-}" ] || return 0
+    export UI_GALLERY_PASSES="$worktree" UI_GALLERY_SINCE="$out/pid"
+    UI_GALLERY_BASELINE="$(baseline_dir)/report.md" && export UI_GALLERY_BASELINE
+    return 0
 }
 
 baseline=""
@@ -283,7 +299,7 @@ else
         fast | presses)
             [ "$mode" = fast ] || [ $# = 0 ] || { echo "usage: ui-gallery [--worktree <path>] --presses (it presses every surface's controls)" >&2; exit 2; }
             if [ "$mode" = presses ]; then
-                out="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-presses.XXXXXX")" || exit 1
+                out="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-presses.XXXXXX")" && echo $$ > "$out/pid" || exit 1
             else
                 out="$cache/$(date +%Y%m%d-%H%M%S)-fast-$$"
                 mkdir -p "$out" && echo $$ > "$out/pid"
@@ -292,6 +308,7 @@ else
             plugin="$worktree/bb-plugin-visor"
             # The page loads React and the SDK from the plugin's packages, and Playwright from the gallery's.
             installed "$plugin" && installed "$here/ui-gallery" || exit 1
+            keeps_passes
             page=(node --import "$plugin/test/support/ts-resolve.mjs" "$here/ui-gallery/fast.mjs" "$plugin" "$out")
             if [ "$mode" = presses ]; then
                 "${page[@]}" --presses
@@ -330,7 +347,7 @@ if [ "$reuse" = true ]; then
     touch "$kept"
     out="$cache/$(date +%Y%m%d-%H%M%S)-$(cat "$kept/port")"
     mkdir -p "$out"
-    draw node "$gallery/gallery.mjs" "http://127.0.0.1:$(cat "$kept/port")" "$kept/seeded.json" "$out" "$@"
+    draw node "$gallery/gallery.mjs" "http://127.0.0.1:$(cat "$kept/port")" "$worktree/bb-plugin-visor" "$kept/seeded.json" "$out" "$@"
     status=$?
     echo "Captures and report (on the kept bb, so no stamp): $out"
     exit "$status"
@@ -382,6 +399,7 @@ export -f build_template
 export here worktree gallery port repos seeded
 # The stamp names what the run renders: the change as it stands before the plugin is built.
 rendered="$(stamp_key "$worktree" 2> /dev/null)" || rendered=""
+[ "$mode" = render ] && keeps_passes
 # setup <step> <command ...>: run a step before the draw. One that fails writes the run's report, a crashed line that
 # names the step and its last error line, and ends the run.
 setup() {
@@ -408,7 +426,7 @@ if [ "$keep_bb" = true ]; then
     mkdir -p "$kept" && cp "$out/seeded.json" "$out/seed" "$kept/" && echo "$port" > "$kept/port" &&
         echo "$kept" > "$(kept_data "$kept")/.kept-by"
 fi
-draw node "$gallery/gallery.mjs" "$url" "$out/seeded.json" "$out" "$@"
+draw node "$gallery/gallery.mjs" "$url" "$worktree/bb-plugin-visor" "$out/seeded.json" "$out" "$@"
 status=$?
 if [ -z "$baseline" ]; then
     stamp "$status" "$out" "$rendered" "$@"

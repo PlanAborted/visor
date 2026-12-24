@@ -443,11 +443,17 @@ export async function guarded(failures, label, run) {
 }
 
 /**
+ * What two failure lines share when they name one problem: the line without its capture and its sizes. bin/ui-gallery's
+ * failures() reads a report by the same rule.
+ */
+export const failureKey = (line) => line.replace(/ \([^()]*\)$/, '').replace(/\d+ px/g, 'N px').replace(/\([\d.]+:1\)/g, '');
+
+/**
  * Writes <out>/report.md and <out>/captures.json, prints the report's head, and returns the distinct failures: the
  * same problem on 30 captures is one line, with its first capture. The notes, lines of markdown, close the report.
  */
 export function writeReport(out, captures, moves, failures, notes = []) {
-  const distinct = [...new Map(failures.map((f) => [f.replace(/ \([^()]*\)$/, '').replace(/\d+ px/g, 'N px').replace(/\([\d.]+:1\)/g, ''), f])).values()];
+  const distinct = [...new Map(failures.map((f) => [failureKey(f), f])).values()];
   const report = [`# UI gallery`, '', `${captures.length} captures, ${moves.length} first presses, ${distinct.length} distinct failures (${failures.length} in all).`, '', ...distinct.map((f) => `- ${f}`), '', ...notes, ...(notes.length ? [''] : [])].join('\n');
   fs.writeFileSync(path.join(out, 'report.md'), report);
   fs.writeFileSync(path.join(out, 'captures.json'), JSON.stringify({ captures, moves }, null, 1));

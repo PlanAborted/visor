@@ -3,7 +3,7 @@
 // 1440 and 390 wide and in light (each task's pane 700 wide too: bb's phone layout and text on a window wider than a
 // phone; and each phone full capture 844 wide, for the zoom check), then the checks on what the browser drew.
 //
-//   node gallery.mjs <bb url> <seeded.json> <out dir> [surface ...]
+//   node gallery.mjs <bb url> <plugin dir> <seeded.json> <out dir> [surface ...]
 //
 // A surface is a pane of a task's page (task, the list; intent, build, built, answer, land), the chief's tab (chief) or
 // a page (sidebar, overview, reviews, messages, decisions); none named means all. It writes <out>/report.md and the captures, and exits 1 when a check fails.
@@ -27,10 +27,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
+import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
 import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, SHOWN_VIEW, TWO_PRESS, findPress, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
 
-const [BASE, seededFile, OUT, ...only] = process.argv.slice(2);
+const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
 // The checks read the page, never the pictures: scale 1 is enough for them, and bin/ui-gallery --sharp asks for 2.
 const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
@@ -145,10 +146,10 @@ async function drawnOnce(page, held) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-const captures = [];
-const moves = [];
-const failures = [];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
+/** bb's version, which its page names in the bundle it loads. */
+const bbBundle = /assets\/index-[\w-]+\.js/.exec(await (await fetch(BASE)).text())?.[0] ?? 'unnamed';
+const { captures, moves, failures, wants, scene, waves, rests } = openScenes({ mode: 'full', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbBundle}`, seeded, out: OUT });
 const clock = stallClock(BASE);
 
 async function context(kind) {
@@ -268,29 +269,30 @@ async function openPane(page, surface) {
   return attached(page.locator(`[data-task-page-shows="${surface}"]`).filter({ visible: true }));
 }
 
+/** The scenes of a seed's page at a size: one per pane the run asks for, each on a page opened for it. */
+const threadScenes = (kind, name) => seeded.panes[name].filter(wanted).map((surface) => ({ name, surface, label: `${kind}/${name}--${surface}`, from: surface === 'task' ? ['task'] : ['task', surface] }));
+
 async function threads(kind, names) {
+  const toDraw = names.flatMap((name) => threadScenes(kind, name)).filter(({ label, from }) => wants(label, from));
+  if (toDraw.length === 0) return;
   const ctx = await context(kind); const page = await newPage(ctx);
-  for (const name of names) {
-    await guarded(failures, `${kind}/${name}`, async () => {
+  for (const { name, surface, label, from } of toDraw) {
+    await scene(label, from, async () => {
       await page.setViewportSize(VIEWPORTS[kind].viewport);
+      // The full capture opens every fold of the page, so each pane is read on a fresh page, as a closable tab of bb's
+      // strip was read on its own mount.
       await page.goto(taskPageUrl(name)); await settle(page);
       const shown = await panes(page, kind);
       // Every seeded task shows at least its list: none means the page did not draw, and the gallery reads nothing.
       if (shown === null) return;
-      if (shown.length === 0) failures.push(`no capture: ${kind}/${name} shows no task page in ${DRAW_MS / 1000} s`);
-      // A run visits only the seeds whose panes it asks for, by the seed's list: a list that drifted from bb skips a seed.
-      else if (shown.map((p) => p.surface).sort().join() !== [...seeded.panes[name]].sort().join())
+      // A run visits only the panes a seed lists: a list that drifted from bb skips one.
+      if (shown.map((p) => p.surface).sort().join() !== [...seeded.panes[name]].sort().join())
         failures.push(`panes: ${kind}/${name} shows ${shown.map((p) => p.surface).join(', ')}, but the seed lists ${seeded.panes[name].join(', ')} (seed.py, panes)`);
-      for (const [index, pane] of shown.entries()) {
-        if (!wanted(pane.surface)) continue;
-        // The full capture opened every fold of the page: each pane after the first is read on a fresh page, as a
-        // closable tab of bb's strip was read on its own mount.
-        if (index > 0) { await page.goto(taskPageUrl(name)); await settle(page); }
-        if (!(await pane.open())) { failures.push(`no capture: ${kind}/${name}--${pane.surface}: the page did not show the ${pane.surface} pane`); continue; }
-        await shoot(page, kind, pane.surface, name);
-        await shootScrolled(page, kind, pane.surface, name);
-        await shootFull(page, kind, pane.surface, name);
-      }
+      const pane = shown.find((p) => p.surface === surface);
+      if (!pane || !(await pane.open())) return failures.push(`no capture: ${label}: the page did not show the ${surface} pane`);
+      await shoot(page, kind, surface, name);
+      await shootScrolled(page, kind, surface, name);
+      await shootFull(page, kind, surface, name);
     });
   }
   await ctx.close();
@@ -298,7 +300,6 @@ async function threads(kind, names) {
 
 /** A seeded task's page, where every way into a task lands. */
 const taskPageUrl = (name) => `${BASE}/plugins/visor/task/${seeded.threads[name]}`;
-
 
 /** The seed whose plan, in its Build tab, the phone presses a diagram row on. */
 const DIAGRAM_SEED = 'heavy-plan';
@@ -334,7 +335,6 @@ async function diagramState(page, row, errors) {
 }
 /** On a phone, a diagram row opens bb's full-screen view: one press on the first row, before bb's HTML renderer loads, and bb's dialog must open and stay open once it loads. */
 async function diagramPress() {
-  if (!wanted('build') || !seeded.panes[DIAGRAM_SEED]?.includes('build')) return;
   const ctx = await context('phone');
   const page = await newPage(ctx);
   const errors = [];
@@ -415,15 +415,17 @@ const inView = (page) => page.waitForFunction(() => [...document.querySelectorAl
 /** Whether bb shows the chief's pane in its panel. */
 const chiefShown = (page) => attached(chiefPill(page).and(page.locator('[aria-pressed="true"]')));
 
+/** The chief's thread. */
+const chiefUrl = `${BASE}/projects/${seeded.projects.shop}/threads/${seeded.chief}`;
+
 async function chiefStates(kind) {
   if (!wanted('chief')) return;
-  const chief = `${BASE}/projects/${seeded.projects.shop}/threads/${seeded.chief}`;
   for (const state of chiefStateList(kind)) {
-    await guarded(failures, `${kind}/${state.name}--chief`, async () => {
+    await scene(`${kind}/${state.name}--chief`, ['chief'], async () => {
       const ctx = await context(kind);
       await (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, seeded.threads, failures));
       const page = await newPage(ctx);
-      await page.goto(chief); await settle(page, state.read === 'loading' ? 'tasks_all' : null); await openPanel(page, kind);
+      await page.goto(chiefUrl); await settle(page, state.read === 'loading' ? 'tasks_all' : null); await openPanel(page, kind);
       if (!(await chiefShown(page))) { failures.push(`no capture: ${kind}/${state.name}--chief: bb did not show the chief pane`); await ctx.unrouteAll({ behavior: 'ignoreErrors' }); await ctx.close(); return; }
       if (state.records) {
         await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="View"] button').nth(1).click(); await frames(page);
@@ -447,74 +449,84 @@ async function chiefStates(kind) {
   }
 }
 
+/** Draws scenes on one page of a context, opened only when the wave draws one of them: each opens its own address. */
+async function scenesOn(kind, route, list) {
+  if (!list.some(({ label, from }) => wants(label, from))) return;
+  const ctx = await context(kind); await route(ctx); const page = await newPage(ctx);
+  for (const { label, from, draw } of list) await scene(label, from, async () => { await page.setViewportSize(VIEWPORTS[kind].viewport); await draw(page); });
+  // A read the page started still runs its stub: closing under it must not throw.
+  await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+  await ctx.close();
+}
+
+async function drawSidebar(page, kind) {
+  await page.goto(`${BASE}/`); await settle(page); await openSidebar(page, kind);
+  await shoot(page, kind, 'sidebar', 'list');
+  await shootFull(page, kind, 'sidebar', 'list');
+  if (await showDone(page)) { await frames(page); await shoot(page, kind, 'sidebar', 'done'); }
+  else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
+  await newThreadCheck(page, kind);
+}
+
+async function drawChief(page, kind) {
+  await page.goto(chiefUrl); await settle(page); await openPanel(page, kind);
+  await page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]').first().waitFor({ state: 'attached', timeout: DRAW_MS }).catch(() => {});
+  if (await chiefShown(page)) { await shoot(page, kind, 'chief', 'on-you-1'); await shootScrolled(page, kind, 'chief', 'on-you-1'); }
+  else failures.push(`no capture: ${kind}/on-you-1--chief: bb did not show the chief pane`);
+  for (let i = 0; i < 5; i++) {
+    const next = page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]');
+    if (!(await next.count())) break;
+    await next.first().click(); await frames(page);
+    await shoot(page, kind, 'chief', `on-you-next-${i + 1}`);
+  }
+  const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'), () => frames(page));
+  if (answer) failures.push(`${answer} (${kind})`);
+  const decided = page.locator('[role="radiogroup"][aria-label="View"] button').nth(1);
+  if (await decided.count()) { await decided.click(); await frames(page); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
+}
+
+/** The scenes of one read state: every surface that shows it, on reads the context's stub answers. */
+function stateScenes(kind, how) {
+  // The loading state holds the task list's read: its capture waits until that read is asked and the plugin drew.
+  const open = async (page, url) => {
+    const asked = page.waitForRequest(/rpc\/tasks_all/, { timeout: DRAW_MS }).catch(() => null);
+    await page.goto(url); await settle(page, how === 'loading' ? 'tasks_all' : null);
+    if (how === 'loading') await asked;
+  };
+  // Crunch (a project in crunch mode) changes only the sidebar's chief row, and quiet (every notification channel
+  // off) only the bell on a task page's title bar, which draws the bell's failed read too.
+  const rowOnly = how === 'crunch';
+  const barOnly = how === 'quiet';
+  const named = (surface, draw) => ({ surface, label: `${kind}/state-${how}--${surface}`, from: [surface], draw });
+  return [
+    ...(barOnly || how === 'failed' ? [named('task', async (page) => { await open(page, taskPageUrl('working')); await shoot(page, kind, 'task', `state-${how}`); })] : []),
+    ...(barOnly ? [] : [named('sidebar', async (page) => { await open(page, `${BASE}/`); await openSidebar(page, kind); await shoot(page, kind, 'sidebar', `state-${how}`); })]),
+    ...(rowOnly || barOnly ? [] : [named('chief', async (page) => {
+      await open(page, chiefUrl); await openPanel(page, kind);
+      if (await chiefShown(page)) await shoot(page, kind, 'chief', `state-${how}`);
+      else failures.push(`no capture: ${kind}/state-${how}--chief: bb did not show the chief pane`);
+    })]),
+    // A page's loading state holds its own list read instead, below.
+    ...(how === 'loading' || rowOnly || barOnly ? [] : PAGES.map((p) => named(p, async (page) => {
+      await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page); await shoot(page, kind, p, `state-${how}`);
+      if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) failures.push(`read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
+    }))),
+  ].filter(({ surface }) => wanted(surface));
+}
+
 async function pages(kind) {
-  const chief = `${BASE}/projects/${seeded.projects.shop}/threads/${seeded.chief}`;
-  {
-    const ctx = await context(kind); const page = await newPage(ctx);
-    if (wanted('sidebar')) {
-      await page.goto(`${BASE}/`); await settle(page); await openSidebar(page, kind);
-      await shoot(page, kind, 'sidebar', 'list');
-      await shootFull(page, kind, 'sidebar', 'list');
-      if (await showDone(page)) { await frames(page); await shoot(page, kind, 'sidebar', 'done'); }
-      else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
-      await newThreadCheck(page, kind);
-    }
-    if (wanted('chief')) {
-      await page.goto(chief); await settle(page); await openPanel(page, kind);
-      await page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]').first().waitFor({ state: 'attached', timeout: DRAW_MS }).catch(() => {});
-      if (await chiefShown(page)) { await shoot(page, kind, 'chief', 'on-you-1'); await shootScrolled(page, kind, 'chief', 'on-you-1'); }
-      else failures.push(`no capture: ${kind}/on-you-1--chief: bb did not show the chief pane`);
-      for (let i = 0; i < 5; i++) {
-        const next = page.locator('[data-bb-plugin="visor"] button[aria-label="Next"]');
-        if (!(await next.count())) break;
-        await next.first().click(); await frames(page);
-        await shoot(page, kind, 'chief', `on-you-next-${i + 1}`);
-      }
-      const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'), () => frames(page));
-      if (answer) failures.push(`${answer} (${kind})`);
-      const decided = page.locator('[role="radiogroup"][aria-label="View"] button').nth(1);
-      if (await decided.count()) { await decided.click(); await frames(page); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
-    }
-    for (const p of PAGES.filter(wanted)) {
+  await scenesOn(kind, async () => {}, [
+    { surface: 'sidebar', label: `${kind}/list--sidebar`, from: ['sidebar'], draw: (page) => drawSidebar(page, kind) },
+    { surface: 'chief', label: `${kind}/on-you--chief`, from: ['chief'], draw: (page) => drawChief(page, kind) },
+    ...PAGES.map((p) => ({ surface: p, label: `${kind}/page--${p}`, from: [p], draw: async (page) => {
       await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page);
       await shoot(page, kind, p, 'page');
       await shootFull(page, kind, p, 'page');
-    }
-    await ctx.close();
-  }
-  for (const how of ['loading', 'failed', 'empty', 'quiet', 'crunch']) {
-    // Crunch (a project in crunch mode) changes only the sidebar's chief row, and quiet (every notification channel
-    // off) only the bell on a task page's title bar.
-    const rowOnly = how === 'crunch';
-    const barOnly = how === 'quiet';
-    if (rowOnly && !wanted('sidebar')) continue;
-    if (barOnly && !wanted('task')) continue;
-    const ctx = await context(kind); await stub(ctx, how, failures); const page = await newPage(ctx);
-    // The loading state holds the task list's read: its capture waits until that read is asked and the plugin drew.
-    const open = async (url) => {
-      const asked = page.waitForRequest(/rpc\/tasks_all/, { timeout: DRAW_MS }).catch(() => null);
-      await page.goto(url); await settle(page, how === 'loading' ? 'tasks_all' : null);
-      if (how === 'loading') await asked;
-    };
-    // A task page's title bar draws the bell's state (quiet) and its failed read (failed).
-    if ((barOnly || how === 'failed') && wanted('task')) { await open(taskPageUrl('working')); await shoot(page, kind, 'task', `state-${how}`); }
-    if (wanted('sidebar') && !barOnly) { await open(`${BASE}/`); await openSidebar(page, kind); await shoot(page, kind, 'sidebar', `state-${how}`); }
-    if (wanted('chief') && !rowOnly && !barOnly) {
-      await open(chief); await openPanel(page, kind);
-      if (await chiefShown(page)) await shoot(page, kind, 'chief', `state-${how}`);
-      else failures.push(`no capture: ${kind}/state-${how}--chief: bb did not show the chief pane`);
-    }
-    for (const p of PAGES.filter(wanted)) {
-      if (how === 'loading' || rowOnly || barOnly) continue;
-      await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page); await shoot(page, kind, p, `state-${how}`);
-      if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) failures.push(`read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
-    }
-    // A read the page started still runs its stub: closing under it must not throw.
-    await ctx.unrouteAll({ behavior: 'ignoreErrors' });
-    await ctx.close();
-  }
+    } })),
+  ].filter(({ surface }) => wanted(surface)));
+  for (const how of ['loading', 'failed', 'empty', 'quiet', 'crunch']) await scenesOn(kind, (ctx) => stub(ctx, how, failures), stateScenes(kind, how));
   // A page's loading capture holds its own list read until the capture is taken, and answers every other read.
-  for (const p of PAGES.filter(wanted)) {
+  for (const p of PAGES.filter(wanted)) await scene(`${kind}/state-loading--${p}`, [p], async () => {
     const ctx = await context(kind);
     let release; const shot = new Promise((r) => (release = r));
     await ctx.route(new RegExp(`/api/v1/plugins/visor/rpc/${PAGE_READ[p]}`), async (route) => { await shot; return route.continue().catch(() => {}); });
@@ -525,15 +537,13 @@ async function pages(kind) {
     release();
     await ctx.unrouteAll({ behavior: 'ignoreErrors' });
     await ctx.close();
-  }
+  });
 }
 
 /** The rail's pages on the fixtures, every fold opened in the full capture. */
 async function fixturePages(kind) {
   const shown = PAGES.filter(wanted);
-  if (shown.length === 0) return;
-  const ctx = await context(kind); await withFixtures(ctx, seeded.threads); if (shown.includes('overview')) await withPhases(ctx, failures); const page = await newPage(ctx);
-  for (const p of shown) {
+  await scenesOn(kind, async (ctx) => { await withFixtures(ctx, seeded.threads); if (shown.includes('overview')) await withPhases(ctx, failures); }, shown.map((p) => ({ label: `${kind}/many--${p}`, from: [p], draw: async (page) => {
     await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page);
     await shoot(page, kind, p, 'many');
     // Before the full capture, which opens every fold, the top card's press among them.
@@ -546,8 +556,7 @@ async function fixturePages(kind) {
       }
     }
     await shootFull(page, kind, p, 'many');
-  }
-  await ctx.close();
+  } })));
 }
 
 /**
@@ -556,7 +565,6 @@ async function fixturePages(kind) {
  * after it opens.
  */
 async function tabWhileReadLags() {
-  if (!wanted('land')) return;
   const ctx = await context('desktop'); const page = await newPage(ctx);
   let reads = null;
   await ctx.route(/\/api\/v1\/plugins\/visor\/rpc\/task_get/, async (route) => {
@@ -580,45 +588,39 @@ async function tabWhileReadLags() {
 
 /** Presses each two-press act once and measures every control in the plugin's regions before and after. */
 async function firstPresses() {
-  const ctx = await context('desktop'); const page = await newPage(ctx);
-  for (const act of TWO_PRESS.filter((a) => wanted(a.pane))) {
+  await scenesOn('desktop', async () => {}, TWO_PRESS.filter((a) => wanted(a.pane)).map((act) => ({ label: `desktop/${act.seed}--${act.pane}--press-${act.file ?? 'first'}`, from: ['task', act.pane], draw: async (page) => {
     const at = `${act.seed} ${act.pane} ${act.label}`;
     await page.goto(taskPageUrl(act.seed)); await settle(page);
     const pane = ((await panes(page, 'desktop')) ?? []).find((p) => p.surface === act.pane);
-    if (!pane) { moves.push({ at, problem: `the ${act.pane} pane is not shown` }); continue; }
-    if (!(await pane.open()) || !(await drawn(page))) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
+    if (!pane) return moves.push({ at, problem: `the ${act.pane} pane is not shown` });
+    if (!(await pane.open()) || !(await drawn(page))) return moves.push({ at, problem: `the ${act.pane} pane did not draw` });
     const { button, problem } = await findPress(page, act);
-    if (problem) { moves.push({ at, problem }); continue; }
+    if (problem) return moves.push({ at, problem });
     moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
-  }
-  await ctx.close();
+  } })));
   if (!wanted('reviews')) return;
   for (const kind of ['desktop', 'phone']) {
-  const reviews = await context(kind); await withFixtures(reviews, seeded.threads); const onPage = await newPage(reviews);
-  for (const act of PAGE_PRESS) {
-    const at = `reviews page ${kind} ${act.label}`;
-    await onPage.goto(`${BASE}/plugins/visor/reviews`); await settle(onPage);
-    if (!(await drawn(onPage))) { moves.push({ at, problem: 'the Reviews page did not draw' }); continue; }
-    const button = onPage.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
-    if (!(await button.count())) { moves.push({ at, problem: 'the control is not on the page' }); continue; }
-    moves.push(await measurePress(onPage, button, at, OUT, `press-${act.file}-${kind}.png`));
-  }
-  await reviews.close();
+    await scenesOn(kind, (ctx) => withFixtures(ctx, seeded.threads), PAGE_PRESS.map((act) => ({ label: `${kind}/${act.file}--reviews`, from: ['reviews'], draw: async (page) => {
+      const at = `reviews page ${kind} ${act.label}`;
+      await page.goto(`${BASE}/plugins/visor/reviews`); await settle(page);
+      if (!(await drawn(page))) return moves.push({ at, problem: 'the Reviews page did not draw' });
+      const button = page.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
+      if (!(await button.count())) return moves.push({ at, problem: 'the control is not on the page' });
+      moves.push(await measurePress(page, button, at, OUT, `press-${act.file}-${kind}.png`));
+    } })));
   }
 }
 
 /** Types a note in each decide bar: its primary press must turn off. */
 async function notesTyped() {
-  const ctx = await context('desktop'); const page = await newPage(ctx);
-  for (const act of NOTE_TYPED.filter((a) => wanted(a.pane))) {
+  await scenesOn('desktop', async () => {}, NOTE_TYPED.filter((a) => wanted(a.pane)).map((act) => ({ label: `desktop/${act.seed}--${act.pane}--note`, from: ['task', act.pane], draw: async (page) => {
     const at = `note typed: ${act.seed} ${act.pane}`;
     await page.goto(taskPageUrl(act.seed)); await settle(page);
     const pane = ((await panes(page, 'desktop')) ?? []).find((p) => p.surface === act.pane);
-    if (!pane || !(await pane.open()) || !(await drawn(page))) { failures.push(`${at}: the pane did not draw`); continue; }
+    if (!pane || !(await pane.open()) || !(await drawn(page))) return failures.push(`${at}: the pane did not draw`);
     const failure = await typeNote(page, act, () => page.screenshot({ path: path.join(OUT, `note-${act.seed}.png`) }), SHOWN_VIEW);
     if (failure) failures.push(failure);
-  }
-  await ctx.close();
+  } })));
 }
 
 // Captures wait on the practice bb's reads far more than on the browser's CPU, so each viewport's seeds split across
@@ -629,17 +631,20 @@ const lanes = (names) => Array.from({ length: LANES }, (_, i) => names.filter((_
 const seeds = Object.keys(seeded.panes).filter((name) => seeded.panes[name].some(wanted));
 // A unit that throws is named in the report as 'crashed', and the units after it still run.
 const unit = (label, run) => guarded(failures, label, run);
-await Promise.all([...lanes(seeds).map((names) => unit('desktop threads', () => threads('desktop', names))), unit('desktop pages', () => pages('desktop')), unit('desktop fixture pages', () => fixturePages('desktop')), unit('desktop chief', () => chiefStates('desktop')), unit('light threads', () => threads('light', seeds.filter((n) => LIGHT_SEEDS.includes(n)))), unit('light fixture pages', () => fixturePages('light')), unit('light chief', () => chiefStates('light'))]);
-await Promise.all([...lanes(seeds).map((names) => unit('phone threads', () => threads('phone', names))), (async () => { await unit('phone pages', () => pages('phone')); await unit('phone chief', () => chiefStates('phone')); await unit('light-phone chief', () => chiefStates('light-phone')); })(), unit('phone fixture pages', () => fixturePages('phone')), unit('diagram press', diagramPress)]);
-await Promise.all(lanes(seeds).map((names) => unit('mid threads', () => threads('mid', names))));
-await unit('read lags', tabWhileReadLags);
-await unit('first presses', firstPresses);
-await unit('notes typed', notesTyped);
+await waves(async () => {
+  await Promise.all([...lanes(seeds).map((names) => unit('desktop threads', () => threads('desktop', names))), unit('desktop pages', () => pages('desktop')), unit('desktop fixture pages', () => fixturePages('desktop')), unit('desktop chief', () => chiefStates('desktop')), unit('light threads', () => threads('light', seeds.filter((n) => LIGHT_SEEDS.includes(n)))), unit('light fixture pages', () => fixturePages('light')), unit('light chief', () => chiefStates('light'))]);
+  await Promise.all([...lanes(seeds).map((names) => unit('phone threads', () => threads('phone', names))), (async () => { await unit('phone pages', () => pages('phone')); await unit('phone chief', () => chiefStates('phone')); await unit('light-phone chief', () => chiefStates('light-phone')); })(), unit('phone fixture pages', () => fixturePages('phone')), ...(seeded.panes[DIAGRAM_SEED]?.includes('build') && wanted('build') ? [unit('diagram press', () => scene(`phone/${DIAGRAM_SEED}--build--diagram-press`, ['task', 'build'], diagramPress))] : [])]);
+  await Promise.all(lanes(seeds).map((names) => unit('mid threads', () => threads('mid', names))));
+  if (wanted('land')) await unit('read lags', () => scene('desktop/read-lags--land', ['task', 'land'], tabWhileReadLags));
+  await unit('first presses', firstPresses);
+  await unit('notes typed', notesTyped);
+});
 clock.stop();
 await closeBrowser(browser);
 captures.sort((a, b) => a.file.localeCompare(b.file));
 
 failures.push(...findings(captures, moves, seeded));
-if (captures.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
-writeReport(OUT, captures, moves, failures);
+const notDrawn = rests();
+if (captures.length === 0 && notDrawn.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
+writeReport(OUT, captures, moves, failures, notDrawn);
 process.exit(failures.length ? 1 : 0);
