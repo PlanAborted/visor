@@ -199,8 +199,8 @@ try {
       return drawn;
     });
   };
-  /** Sends a signal of the plugin's server to what is drawn, as bb brings it to a page. */
-  window.signal = (channel, payload) => { for (const each of [shown].flat()) each?.emitRealtime(channel, payload); };
+  /** Sends a signal of the plugin's server to what is drawn, as bb brings it to a page. One at a time: the test runtime draws nothing more once two overlap. */
+  window.signal = async (channel, payload) => { for (const each of [shown].flat()) await each?.emitRealtime(channel, payload); };
   /** Draws the end of bb's title bar over a task's page and the menu's overlay beside it, as bb does on every page. */
   window.showBar = (threadId) => {
     const { headerContent } = app.navPanels.find((each) => each.id === FOLLOWED);

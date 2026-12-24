@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -213,8 +213,8 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
   // A menu on a phone stands over the whole screen.
   await (variant.startsWith('page-menu') ? page : page.locator('#frame')).screenshot({ path: path.join(OUT, file) });
-  // The chief's page takes its room in the step that draws it from the mockup.
-  const rooms = kind === 'phone' && surface !== 'chief' && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
+  // The chief's page, the Overview and the Messages tab take their room in the steps that draw them from the mockup.
+  const rooms = kind === 'phone' && !['chief', 'overview', 'messages-tab'].includes(surface) && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
   captures.push({ kind, surface, name, variant, file, read, rooms });
 }
 
@@ -483,7 +483,7 @@ async function sendBack(page, kind, name) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: answers[method](input, real) }) });
   });
   const hear = async () => {
-    await page.evaluate((threadId) => { window.signal('tasks-changed', { threadId }); window.signal('records-changed', {}); }, id);
+    await page.evaluate(async (threadId) => { await window.signal('tasks-changed', { threadId }); await window.signal('records-changed', {}); }, id);
     await page.waitForTimeout(300);
   };
   const sheet = page.locator(`${SHOWN_VIEW} [data-sheet]`);
@@ -776,7 +776,7 @@ async function navPage(p) {
         await shootFull(page, kind, p, 'page');
       }));
     }
-    await scene(`${kind}/many--${p}`, [p], () => withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), p === 'overview' ? withPhases(ctx, failures) : null]), async (page) => {
+    await scene(`${kind}/many--${p}`, [p], () => withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), ...(p === 'overview' ? [withPhases(ctx, failures), withFirst(ctx, threadOf('replies'), failures)] : [])]), async (page) => {
       await show(page, 'page', p);
       await shoot(page, kind, p, 'many');
       // Before the full capture, which opens every fold, the top card's press among them.
@@ -879,6 +879,7 @@ async function navPage(p) {
       await scene(`${kind}/draft-open--messages-tab`, ['messages-tab'], () => withPage(kind, tabReads, async (page) => {
         await show(page, 'tab', 'messages', threadOf('message'));
         if (!(await press(page, 'Draft to'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the tab shows no draft`);
+        if (!(await press(page, 'Edit the text'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the draft has no press to edit its text`);
         await page.locator(`${W} textarea[aria-label="The message"]`).waitFor({ timeout: DRAW_MS }).catch(() => {});
         await shoot(page, kind, 'messages-tab', 'draft-open');
         // A pane that narrows after it drew wraps its text again: every note field must still show all it holds, up to

@@ -338,6 +338,16 @@ export function withPhases(ctx, failures) {
   });
 }
 
+/** Marks one task alone urgent, so it is the first of those that wait: the Overview's top card is its ask. */
+export function withFirst(ctx, threadId, failures) {
+  return ctx.route(RPC(['ranks_all']), async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    json.result = json.result.map((each) => ({ ...each, level: each.threadId === threadId ? 'urgent' : 'normal' }));
+    return route.fulfill({ response: res, json });
+  });
+}
+
 /** Answers the pages' reads with the fixtures, an opened conversation's mark as seen and a message sent, which reaches no Slack: every review state, many conversations, a long people list, the workspace a search reads, every record kind and a busy day's faults and usage. */
 export function withFixtures(ctx, threads) {
   const ids = Object.values(threads);
