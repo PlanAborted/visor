@@ -5,13 +5,13 @@
 // what shows it second: beside it where the sheet is wide enough, under it where it is not.
 //
 // Every size, corner and colour is read from the mockup the user approved (tokens.ts: sheetType, sheetInk, frame, corner).
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
 import { COLUMNS, PROOF } from "./columns";
 import { OnSheet } from "./Field";
-import { Behind, FoldDepth, type FoldPart } from "./Fold";
+import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
 import { Touch, touch } from "./touch";
@@ -73,7 +73,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
       <OnSheet.Provider value={true}>
       {/* A sheet that stands in a fold is a card of its own: its rows are drawn as on the page. */}
       <FoldDepth.Provider value={0}>
-      <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
+      <ScrollBody>
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
             <p className="flex flex-wrap items-center gap-y-0.5 [&_button]:-my-1 max-md:[&_button]:-my-[13px]">
@@ -96,7 +96,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
         <div inert={did !== null} className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{choice}</div>
         <div className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{unchecked}{proof}</div>
         {behind.some((part) => part !== null) ? <div><Behind parts={behind} /></div> : null}
-      </div>
+      </ScrollBody>
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
       <div className={did ? "hidden" : "contents"}>{bar}</div>
       {did?.bar}
@@ -117,7 +117,7 @@ export function SheetPart({ label, seen = null, side = null, table = false, chil
   return (
     <section className={cn("flex flex-col", folded && "pt-2 first:pt-0")}>
       {seen ? (
-        <div className={cn(COLUMNS, "items-end pb-1.5", table ? "max-md:hidden" : "max-md:block")}>
+        <div className={cn(COLUMNS, "items-end pb-1.5", folded && "md:-ml-7", table ? "max-md:hidden" : "max-md:block")}>
           <h4 data-quiet-heading={table ? "" : undefined} className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : head)}>{label}</h4>
           <p className={cn("hidden pl-5 @xl:block", sheetType.small, sheetInk[2])}>{seen}</p>
         </div>
@@ -133,10 +133,35 @@ export function SheetPart({ label, seen = null, side = null, table = false, chil
 /** How a claim stands: seen to be so, known before, not checked by anyone, seen not to be so, or said with nothing to check. */
 const CLAIM = { seen: "ok", known: "past", unchecked: "gap", unmet: "bad", said: "none" } as const satisfies Record<string, MarkName>;
 
-/** A list of claims, each beside its proof: a line between two on a sheet, and in a fold a space alone, as a line there parts one fold from the next. */
+/**
+ * The box a sheet scrolls in. Where a fold shuts at its end, what is left is shorter than what stands in view, and the
+ * browser would pull the page down under the finger: `end`, a mark of one pixel, keeps the box as long as it was, and
+ * goes up with the user's own scroll until the content ends under it again.
+ */
+function ScrollBody({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLSpanElement>(null);
+  const inView = () => (box.current ? Math.min(box.current.scrollTop + box.current.clientHeight, box.current.scrollHeight) - 1 : 0);
+  const hold = useCallback(() => {
+    if (end.current) end.current.style.top = `${inView()}px`;
+  }, []);
+  const follow = () => {
+    if (end.current && inView() < end.current.offsetTop) hold();
+  };
+  return (
+    <HoldPlace.Provider value={hold}>
+      <div ref={box} onScroll={follow} data-sheet-body className="relative flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
+        {children}
+        <span ref={end} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 size-px" />
+      </div>
+    </HoldPlace.Provider>
+  );
+}
+
+/** A list of claims, each beside its proof: a line between two on a sheet, and in a fold a space alone, its marks in the chevron's column. */
 export function Claims({ children }: { children: ReactNode }) {
   const folded = useContext(FoldDepth) > 0;
-  return <ul className={folded ? "flex flex-col gap-3 max-md:gap-4" : cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
+  return <ul className={folded ? "-ml-7 flex flex-col gap-3" : cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
 }
 
 /** One claim and what shows it. `mark` stands in place of its state's own: a step's number, a lock. */

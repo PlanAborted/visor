@@ -1,98 +1,68 @@
-// The one fold of visor: a row of the page like its neighbours, on the columns of a claim (columns.ts). The whole row
-// presses. Its title says what is inside and `holds` how much, and the same chevron turns wherever something opens in
-// place. The lint rule design-system/one-fold refuses another one, and the gallery's fold check reads its size.
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// The one fold of visor: a row on the columns of its neighbours (columns.ts), one press across its width. The row is the
+// same open and closed: only its chevron turns. What it holds slides out under the title's words, set apart by its type
+// and by space alone, and nothing above the row ever moves. The lint rule design-system/one-fold refuses another one,
+// and the gallery measures this one closed, half open and open (measureFold in ui-gallery/checks.mjs).
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { behindSaid } from "./behind";
 import { COLUMNS, PROOF } from "./columns";
 import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 
-/** A row that opens something: the columns of its neighbours, a hairline over it, one press across its width. */
-export const FOLD_ROW = cn(
-  COLUMNS,
-  "relative -mx-2 min-h-11 w-[calc(100%+16px)] cursor-pointer px-2 py-3 text-left max-md:min-h-12",
-  "before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-border",
-  corner.row,
-  control.focus,
-  frame.hover,
-);
+/** How many folds stand around what is drawn: the content of one is quieter than a sheet's own rows (Sheet.tsx). */
+export const FoldDepth = createContext(0);
 
-/** The words of such a row, after its icon: its title, bold once it heads what it opened, and what it holds. */
-export function FoldWords({ title, holds = null, heads = false }: { title: ReactNode; holds?: ReactNode; heads?: boolean }) {
+/** Keeps the page where it stands while a fold shuts, given by the box that scrolls (Sheet.tsx); null outside one. */
+export const HoldPlace = createContext<(() => void) | null>(null);
+
+/** A row that opens something. */
+export const FOLD_ROW = cn(COLUMNS, "-mx-2 min-h-11 w-[calc(100%+16px)] cursor-pointer px-2 py-3 text-left max-md:py-[11px]", corner.row, control.focus, frame.hover);
+
+/** The words of such a row, after its icon: its title, a little stronger than any content, and what it holds, on the same line where the place is narrow. */
+export function FoldWords({ title, holds = null }: { title: ReactNode; holds?: ReactNode }) {
+  const inner = useContext(FoldDepth) > 0;
   return (
-    <>
-      <span data-fold-title className={cn("min-w-0 [overflow-wrap:anywhere]", heads && "font-semibold", !holds && "@xl:col-span-2", sheetType.body, sheetInk[1])}>{title}</span>
-      {holds ? <span className={cn(PROOF, "text-pretty", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
-    </>
+    <span className="min-w-0 [overflow-wrap:anywhere] @xl:contents">
+      <span data-fold-title className={cn("mr-2 min-w-0 @xl:mr-0", !holds && "@xl:col-span-2", inner ? cn("font-semibold", sheetType.aside) : cn("font-medium", sheetType.body), sheetInk[1])}>{title}</span>
+      {holds ? <span className={cn(PROOF, "text-pretty inline-block @xl:block", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
+    </span>
   );
 }
 
-/** How many open folds stand around what is drawn: the content of one is quieter than a sheet's own rows (Sheet.tsx). */
-export const FoldDepth = createContext(0);
-
-interface FoldProps {
+export function Fold({ title, holds = null, defaultOpen = false, ahead = false, children }: {
   title: ReactNode;
-  /** What is inside in a few words, or how much: beside the title, or under it where the place is narrow. */
+  /** What is inside in a few words, or how much. */
   holds?: ReactNode;
   defaultOpen?: boolean;
+  /** Its content is drawn before the first press: it reads something, and would grow after it opened. */
+  ahead?: boolean;
   children: ReactNode;
-}
-
-const Chevron = ({ open }: { open: boolean }) => (
-  <Icon name="ChevronRight" aria-hidden="true" className={cn("mt-0.5 size-4 transition-transform duration-[180ms] motion-reduce:transition-none", sheetInk[2], open && "rotate-90")} />
-);
-
-/**
- * Open, a fold is one box: its title, bold, over its content, which is quieter and has no line between its items. The
- * box ends where the content does. The title of a long one stays in sight at the top of the sheet, so the press that
- * shuts it is always there.
- */
-export function Fold({ title, holds = null, defaultOpen = false, children }: FoldProps) {
+}) {
   const [open, setOpen] = useState(defaultOpen);
-  const press = useRef<HTMLButtonElement>(null);
+  // Drawn at the first press, and kept from then on: it slides shut whole, and what was opened in it stays so.
+  const [drawn, setDrawn] = useState(defaultOpen || ahead);
   const depth = useContext(FoldDepth);
-  const shut = useRef(false);
-  // Shut from the middle of a long part, its row stands above the screen: it comes back in sight.
-  useLayoutEffect(() => {
-    if (shut.current) press.current?.scrollIntoView({ block: "nearest" });
-    shut.current = false;
-  }, [open]);
+  const holdPlace = useContext(HoldPlace);
   const turn = () => {
-    shut.current = open;
+    if (open) holdPlace?.();
+    setDrawn(true);
     setOpen(!open);
   };
   return (
-    <div
-      data-fold-open={open ? "" : undefined}
-      className={cn("min-w-0", open && cn("my-2 border max-md:my-2.5", depth === 0 && "-mx-2", corner.row, frame.edge, frame.open[depth % frame.open.length]))}
-    >
-      {/* The title's own ground: what scrolls under it does not show, under the pointer either. */}
-      <div className={cn("min-w-0", open && depth === 0 && cn("[[data-sheet-body]_&]:sticky [[data-sheet-body]_&]:-top-7 max-md:[[data-sheet-body]_&]:-top-4 [[data-sheet-body]_&]:z-10", corner.row, frame.open[0]))}>
-        <button ref={press} type="button" data-fold-row aria-expanded={open} onClick={turn} className={cn(FOLD_ROW, open ? "mx-0 w-full before:hidden" : "[[data-fold-open]+*>*>&]:before:hidden")}>
-          <Chevron open={open} />
-          <FoldWords title={title} holds={holds} heads={open} />
-        </button>
-      </div>
-      {open ? (
-        <FoldDepth.Provider value={depth + 1}>
-          <div data-fold-body className={cn("flex min-w-0 flex-col gap-3 px-2 pt-1 max-md:[&>p]:pl-7", depth === 0 ? "pb-4 md:pl-9" : "pb-2", sheetType.aside, sheetInk[1])}>{children}</div>
-        </FoldDepth.Provider>
-      ) : null}
-    </div>
-  );
-}
-
-/** The fold over a list of folds: open, it is the heading of that list, which stands on the sheet itself, so no box holds another. */
-function FoldList({ title, holds, defaultOpen = false, children }: FoldProps) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="min-w-0">
-      <button type="button" data-fold-row data-fold-list aria-expanded={open} onClick={() => setOpen(!open)} className={cn(FOLD_ROW, open && "before:hidden")}>
-        <Chevron open={open} />
-        <FoldWords title={title} holds={open ? null : holds} heads={open} />
+    <div data-fold-part className="min-w-0">
+      <button type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
+        <Icon name="ChevronRight" aria-hidden="true" className={cn("mt-0.5 size-4 transition-transform duration-[180ms] motion-reduce:transition-none", sheetInk[2], open && "rotate-90")} />
+        <FoldWords title={title} holds={holds} />
       </button>
-      {open ? <div>{children}</div> : null}
+      {/* The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
+      <div data-fold-body className={cn("-mx-2 grid transition-[grid-template-rows,opacity,visibility] duration-[180ms] ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
+        <div className="min-h-0 min-w-0 overflow-hidden px-2">
+          {drawn ? (
+            <FoldDepth.Provider value={depth + 1}>
+              <div className={cn("flex min-w-0 flex-col gap-3 pt-1 pb-6 pl-7", sheetType.aside, sheetInk[1])}>{children}</div>
+            </FoldDepth.Provider>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -102,21 +72,14 @@ export interface FoldPart {
   title: string;
   holds?: ReactNode;
   open?: boolean;
+  ahead?: boolean;
   body: ReactNode;
 }
 
-/** All that a sheet is not decided on, behind one fold: a lone part is that fold itself, and none draws nothing. */
+/** All that a sheet is not decided on, one row for each part, at its end. */
 export function Behind({ parts }: { parts: readonly (FoldPart | null)[] }) {
-  const kept = parts.filter((part) => part !== null);
   // A part that comes to hold the selected row mounts again, open, under a key of its own.
-  const folds = kept.map((part, index) => (
-    <Fold key={`${index} ${part.open ? "selected" : "shut"}`} title={part.title} holds={part.holds} defaultOpen={part.open}>{part.body}</Fold>
+  return parts.map((part, index) => part && (
+    <Fold key={`${index} ${part.open ? "selected" : "shut"}`} title={part.title} holds={part.holds} defaultOpen={part.open} ahead={part.ahead}>{part.body}</Fold>
   ));
-  if (folds.length <= 1) return <>{folds}</>;
-  const open = kept.some((part) => part.open);
-  return (
-    <FoldList key={open ? "selected" : "shut"} title="Everything behind this" holds={behindSaid(kept.map((part) => part.title))} defaultOpen={open}>
-      {folds}
-    </FoldList>
-  );
 }

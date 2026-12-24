@@ -194,7 +194,7 @@ function ranPart(rows: readonly ReportRow[]): FoldPart | null {
     holds: count(kept.length, "requirement"),
     body: kept.map(({ row, raw, ran }) => (
         <div key={row.answer.line} className={cn("flex flex-col", space.gap[2])}>
-          <p className="font-semibold">{row.text}</p>
+          <p className="font-medium">{row.text}</p>
           {raw ? <p>{raw}</p> : null}
           {ran.map((each, index) => <Printed key={index} command={each.command} output={each.output} />)}
         </div>
