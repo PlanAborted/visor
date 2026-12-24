@@ -10,6 +10,8 @@
 # --help, an unknown flag and a flag out of its place answer at once while another run holds the slot.
 # It runs a copy of bin/ui-gallery in a temp repo with a main branch, and a temp cache; the fast run's fast.mjs is a
 # stub that writes the report and exits as FAST_STATUS and FAST_FAILURE say. seed/age.py ages a small plugin_kv table.
+# A plain fast run names the worktree whose record keeps its passes, a run of --sharp or --seeds names none, and a
+# resumed run's stamp names the runs it rests on.
 # A full run's template follows the plugin code that stores the seeds, never a pane's.
 # Run: bin/ui-gallery.test.sh
 set -uo pipefail
@@ -33,6 +35,8 @@ const out = process.argv[3];
 if (process.env.FAST_ARGS && process.argv.slice(4).join(' ') !== process.env.FAST_ARGS) process.exit(3);
 const failure = process.env.FAST_FAILURE ? `- ${process.env.FAST_FAILURE}\n` : '';
 fs.writeFileSync(`${out}/report.md`, `# UI gallery\n\n${failure}`);
+fs.writeFileSync(`${out}/keeps`, process.env.UI_GALLERY_PASSES ? `passes in ${process.env.UI_GALLERY_PASSES}, from ${process.env.UI_GALLERY_SINCE.split('/').pop()}` : 'no pass');
+if (process.env.FAST_RESTS) fs.writeFileSync(`${out}/rests`, process.env.FAST_RESTS);
 process.exit(Number(process.env.FAST_STATUS ?? 0));
 STUB
 # A full run's setup: a practice bb that starts and stops, and a template whose seed pass fails as bb's
@@ -113,6 +117,24 @@ FAST_STATUS=1 FAST_FAILURE='overflow: div "Go" spills 3 px (desktop/go--task.png
 expect 1 "a failed fast run with no baseline of main stamps nothing"
 "$repo/bin/ui-gallery" --fast > /dev/null 2>&1
 expect 0 "a passing fast run stamps the change"
+FAST_RESTS="3 scenes passed on the same files in the runs of today" "$repo/bin/ui-gallery" --fast > /dev/null 2>&1
+if "$repo/bin/ui-gallery" --stamped | grep -q "surfaces: all; 3 scenes passed on the same files in the runs of today$"; then
+    echo "ok    the stamp of a resumed run names the runs its other scenes rest on"
+else
+    echo "FAIL  the stamp says $("$repo/bin/ui-gallery" --stamped)  the stamp of a resumed run names the runs its other scenes rest on"
+    failed=1
+fi
+# keeps <want> <name> [flag...]: whose record a fast run with these flags keeps its passes in.
+keeps() {
+    local want="$1" name="$2" got
+    shift 2
+    got="$(cat "$("$repo/bin/ui-gallery" --fast "$@" 2> /dev/null | sed -n 's/^Captures and report: //p')/keeps")"
+    if [[ "$got" == "$want" ]]; then echo "ok    $name"; else echo "FAIL  got $got  $name"; failed=1; fi
+}
+echo '{}' > "$tmp/seeds.json"
+keeps "passes in $(cd "$repo" && pwd), from pid" "a plain fast run keeps its passes in the worktree's record"
+keeps "no pass" "a run of pictures for a person keeps none" --sharp
+keeps "no pass" "a run on other seeds keeps none" --seeds "$tmp/seeds.json"
 echo 'export const b = 4' > "$repo/bb-plugin-visor/app/new.tsx"
 baseline="$XDG_CACHE_HOME/ui-gallery/baseline-$(git rev-parse main:bb-plugin-visor)-$(cd "$repo/ui-gallery" && find . -name node_modules -prune -o -type f -print | LC_ALL=C sort | xargs cat | shasum | cut -c1-12)"
 mkdir -p "$baseline" && printf '# UI gallery\n\n- overflow: div "Go" spills 9 px (phone/go--task.png)\n' > "$baseline/report.md"

@@ -38,6 +38,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
@@ -134,10 +135,14 @@ const server = http.createServer(async (req, res) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 
-const captures = [];
-const moves = [];
-const failures = [];
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const ofSeeds = (count) => Object.fromEntries(Object.entries(host.seeds).map(([name, seed]) => [name, count(seed.task)]));
+const seeded = {
+  steps: ofSeeds((task) => task.steps?.length ?? 0),
+  pictures: ofSeeds((task) => task.built?.body.media.length ?? 0),
+  intentPictures: Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures])),
+};
+const { captures, moves, failures, wants, scene, waves, rests } = openScenes({ mode: 'fast', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbCss}`, seeded, out: OUT });
 
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
@@ -262,16 +267,20 @@ async function visiblePanes() {
   return visible;
 }
 
+/** The surfaces a pane's scene draws from: the task's page joins the pane where the scene presses its row there. */
+const drawnFrom = (surface, name, kind) => (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind) ? [surface, 'task'] : [surface]);
+
 /** Each seed whose task shows the pane, as seen and in full, in LANES pages of each viewport; in light, the light seeds. */
 async function panes(surface, visible) {
   const seeds = Object.keys(host.seeds).filter((name) => visible[threadOf(name)].includes(PANES[surface]));
   await Promise.all(PANE_KINDS.map(async (kind) => {
+    const ofKind = (kind === 'light' ? seeds.filter((name) => LIGHT_SEEDS.includes(name)) : seeds).filter((name) => wants(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind)));
+    if (ofKind.length === 0) return;
     const ctx = await context(kind);
-    const ofKind = kind === 'light' ? seeds.filter((name) => LIGHT_SEEDS.includes(name)) : seeds;
     await Promise.all(Array.from({ length: LANES }, (_, lane) => ofKind.filter((_, i) => i % LANES === lane)).filter((l) => l.length).map(async (names) => {
       const page = await newPage(ctx);
       for (const name of names) {
-        await guarded(failures, `${kind}/${name}--${surface}`, async () => {
+        await scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), async () => {
           await show(page, 'tab', PANES[surface], threadOf(name));
           await shoot(page, kind, surface, name);
           await shootScrolled(page, kind, surface, name);
@@ -534,10 +543,12 @@ const toldAt = new Set();
 async function withPage(kind, route, draw) {
   const ctx = await context(kind);
   if (route) await route(ctx);
-  const page = await newPage(ctx);
-  await draw(page);
-  await ctx.unrouteAll({ behavior: 'ignoreErrors' });
-  await ctx.close();
+  try {
+    await draw(await newPage(ctx));
+  } finally {
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+    await ctx.close();
+  }
 }
 
 /** Shows a surface whose list read the stub holds: the capture waits until that read is asked. */
@@ -581,7 +592,7 @@ async function unreadLines(page, kind) {
 
 /** The chief pane: its queue, each Next, Decided for you; the states the seed does not hold; the read states. */
 async function chief() {
-  await Promise.all(['desktop', 'phone'].map((kind) => withPage(kind, null, async (page) => {
+  await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/on-you--chief`, ['chief'], () => withPage(kind, null, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
     await shoot(page, kind, 'chief', 'on-you-1');
     await shootScrolled(page, kind, 'chief', 'on-you-1');
@@ -599,17 +610,17 @@ async function chief() {
     await shoot(page, kind, 'chief', 'message');
     await unreadLines(page, kind);
     await shootFull(page, kind, 'chief', 'message');
-  })));
+  }))));
   // The chief's message in light mode, at both widths: its status lines sit on bb's light theme too.
-  await Promise.all(['light', 'light-phone'].map((kind) => withPage(kind, null, async (page) => {
+  await Promise.all(['light', 'light-phone'].map((kind) => scene(`${kind}/message--chief`, ['chief'], () => withPage(kind, null, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');
     await unreadLines(page, kind);
-  })));
+  }))));
   await Promise.all(['desktop', 'phone', 'light', 'light-phone'].map(async (kind) => {
     for (const state of chiefStateList(kind)) {
-      await guarded(failures, `${kind}/${state.name}--chief`, () => withPage(kind, (ctx) => (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, THREADS, failures)), async (page) => {
+      await scene(`${kind}/${state.name}--chief`, ['chief'], () => withPage(kind, (ctx) => (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, THREADS, failures)), async (page) => {
         const held = state.read === 'loading' ? 'tasks_all' : null;
         if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
         if (state.gos) return shootGos(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`));
@@ -627,11 +638,11 @@ async function chief() {
     }
   }));
   // The read states at desk width and on a phone; the light passes drew theirs above.
-  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty'].map((how) => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty'].map((how) => scene(`${kind}/state-${how}--chief`, ['chief'], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
     const held = how === 'loading' ? 'tasks_all' : null;
     if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
     await shoot(page, kind, 'chief', `state-${how}`, 'seen', held);
-  }))));
+  })))));
 }
 
 /** The room the plugin refuses a task's name by (nameRefusal): the gallery measures it, and fails when the file differs. */
@@ -663,6 +674,18 @@ const SIDEBAR_RAIL = 49;
 
 /** The sidebar's task list, as seen and in full, and its Done group, at 1440, 700 and 390 wide, and on a desk at bb's narrowest and widest sidebar; and its read states. */
 async function sidebar() {
+  // One scene for the three widths: the room of a name is held or refused on all of them together.
+  await scene('list--sidebar', ['sidebar'], sidebarList);
+  // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => scene(`${kind}/state-${how}--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+    const held = how === 'loading' ? 'tasks_all' : null;
+    if (held) await showHeld(page, 'list', 'tasks', null, held); else await show(page, 'list', 'tasks');
+    await shoot(page, kind, 'sidebar', `state-${how}`, 'seen', held);
+  })))));
+}
+
+/** The sidebar's list and its Done group at each width, and the room its rows give a name. */
+async function sidebarList() {
   const rooms = {};
   await Promise.all(['desktop', 'mid', 'phone'].map((kind) => withPage(kind, null, async (page) => {
     await show(page, 'list', 'tasks');
@@ -698,12 +721,6 @@ async function sidebar() {
       }
     } else failures.push(`no capture: ${kind}/done--sidebar.png: the sidebar draws no Done group, so nothing was captured`);
   })));
-  // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
-  await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
-    const held = how === 'loading' ? 'tasks_all' : null;
-    if (held) await showHeld(page, 'list', 'tasks', null, held); else await show(page, 'list', 'tasks');
-    await shoot(page, kind, 'sidebar', `state-${how}`, 'seen', held);
-  }))));
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
 }
 
@@ -715,13 +732,13 @@ async function navPage(p) {
   // The Messages page is also drawn mid, at 700 px, where its two panes give way to one.
   await Promise.all((p === 'messages' ? [...KINDS, 'mid'] : KINDS).map(async (kind) => {
     if (kind !== 'light') {
-      await withPage(kind, null, async (page) => {
+      await scene(`${kind}/page--${p}`, [p], () => withPage(kind, null, async (page) => {
         await show(page, 'page', p);
         await shoot(page, kind, p, 'page');
         await shootFull(page, kind, p, 'page');
-      });
+      }));
     }
-    await withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), p === 'overview' ? withPhases(ctx, failures) : null]), async (page) => {
+    await scene(`${kind}/many--${p}`, [p], () => withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), p === 'overview' ? withPhases(ctx, failures) : null]), async (page) => {
       await show(page, 'page', p);
       await shoot(page, kind, p, 'many');
       // Before the full capture, which opens every fold, the top card's press among them.
@@ -734,7 +751,7 @@ async function navPage(p) {
         }
       }
       await shootFull(page, kind, p, 'many');
-    });
+    }));
     // The people list's add: a search of the workspace typed, one colleague chosen, the field for their role shown.
     if (p === 'messages') {
       const W = '[data-bb-plugin="visor"]';
@@ -747,7 +764,7 @@ async function navPage(p) {
         return true;
       };
       // The people list, and a colleague found in the workspace to add, with the field for their role.
-      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+      await scene(`${kind}/people--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
         await show(page, 'page', p);
         if (!(await press(page, /^People/))) return failures.push(`no capture: ${kind}/people--messages.png: the page offers no People view`);
         await shoot(page, kind, p, 'people');
@@ -756,10 +773,10 @@ async function navPage(p) {
         await shoot(page, kind, p, 'add-search');
         if (!(await press(page, 'Marc-Antoine'))) return failures.push(`no capture: ${kind}/add--messages.png: the search shows no match`);
         await shoot(page, kind, p, 'add');
-      });
+      }));
       // Alex's DM opened from the list, whole, each routed post labelled: the move list of a label, a thread folded
       // open, Add pressed on its stranger, and a new message typed.
-      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+      await scene(`${kind}/opened--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
         await show(page, 'page', p);
         if (!(await press(page, 'Alex Tran'))) return failures.push(`no capture: ${kind}/opened--messages.png: the list shows no conversation to open`);
         await shoot(page, kind, p, 'opened');
@@ -784,16 +801,16 @@ async function navPage(p) {
         await page.waitForTimeout(300);
         if ((await typed.inputValue()) !== '') failures.push(`one press: ${kind}/reply-sent--messages.png keeps the message after one press of Send`);
         await shoot(page, kind, p, 'reply-sent');
-      });
+      }));
       // A channel opened: only the posts that reached the user, each with where it went.
-      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+      await scene(`${kind}/channel--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
         await show(page, 'page', p);
         if (!(await press(page, 'Hannah'))) return failures.push(`no capture: ${kind}/channel--messages.png: the list shows no channel to open`);
         await page.locator(`${W} button[aria-label^="Went to:"]`).first().waitFor({ timeout: DRAW_MS }).catch(() => {});
         await shoot(page, kind, p, 'channel');
-      });
+      }));
       // A new message: a colleague found for To, and a message typed, which says where Send posts it.
-      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+      await scene(`${kind}/new-message--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
         await show(page, 'page', p);
         const open = page.locator(`${W} button[aria-label="New message"]`);
         await open.waitFor({ timeout: DRAW_MS }).catch(() => {});
@@ -804,14 +821,14 @@ async function navPage(p) {
         await press(page, 'Marc-Antoine');
         await page.locator(`${W} textarea[aria-label="Your message"]`).fill('Lunch Thursday?');
         await shoot(page, kind, p, 'dm-typed');
-      });
+      }));
       // A task's Messages tab reads Slack through the plugin, which has no link here: its reads answer with fixtures.
       const tabReads = (ctx) => Promise.all([
         ctx.route(/rpc\/slack_thread/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: threadFixture() }) })),
         ctx.route(/rpc\/slack_task_conversation/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: taskTalkFixture() }) })),
       ]);
       // A task's Messages tab: a conversation opened, only the task's posts, each under the posts before it, greyed.
-      await withPage(kind, tabReads, async (page) => {
+      await scene(`${kind}/conversation--messages-tab`, ['messages-tab'], () => withPage(kind, tabReads, async (page) => {
         await show(page, 'tab', 'messages', threadOf('x-message-sent'));
         if (!(await press(page, 'Marie'))) return failures.push(`no capture: ${kind}/conversation--messages-tab.png: the tab lists no conversation`);
         const link = page.locator(`${W} button`).filter({ hasText: 'Open the whole conversation' }).first();
@@ -819,9 +836,9 @@ async function navPage(p) {
         if (!(await link.count())) failures.push(`whole conversation: ${kind}/conversation--messages-tab.png offers no press to the whole conversation`);
         if (!(await page.locator(`${W} ul[aria-label="The posts before it"]`).count())) failures.push(`context: ${kind}/conversation--messages-tab.png draws no posts before the task's post`);
         await shoot(page, kind, 'messages-tab', 'conversation');
-      });
+      }));
       // A task's Messages tab: the session's draft opened in the conversation it answers, read from Slack.
-      await withPage(kind, tabReads, async (page) => {
+      await scene(`${kind}/draft-open--messages-tab`, ['messages-tab'], () => withPage(kind, tabReads, async (page) => {
         await show(page, 'tab', 'messages', threadOf('message'));
         if (!(await press(page, 'Draft to'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the tab shows no draft`);
         await page.locator(`${W} textarea[aria-label="The message"]`).waitFor({ timeout: DRAW_MS }).catch(() => {});
@@ -843,24 +860,24 @@ async function navPage(p) {
           const cut = notes.filter((note) => note.cut).map((note) => note.label);
           if (cut.length > 0) failures.push(`note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
         }
-      });
+      }));
     }
   }));
   await Promise.all(['desktop', 'phone'].map(async (kind) => {
     for (const how of ['failed', 'empty']) {
-      await withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
+      await scene(`${kind}/state-${how}--${p}`, [p], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
         await show(page, 'page', p);
         await shoot(page, kind, p, `state-${how}`);
         if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) failures.push(`read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
-      });
+      }));
     }
     // The loading capture holds the page's own list read until the capture is taken, and answers every other read.
     let release; const shot = new Promise((r) => (release = r));
-    await withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${PAGE_READ[p]}`), async (route) => { await shot; return route.continue().catch(() => {}); }), async (page) => {
+    await scene(`${kind}/state-loading--${p}`, [p], () => withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${PAGE_READ[p]}`), async (route) => { await shot; return route.continue().catch(() => {}); }), async (page) => {
       await showHeld(page, 'page', p, null, PAGE_READ[p]);
       await shoot(page, kind, p, 'state-loading', 'seen', PAGE_READ[p]);
       release();
-    });
+    }));
   }));
 }
 
@@ -874,33 +891,33 @@ async function openStage(page, stage) {
 
 /** Presses each two-press act once, on its task's page as the user does, and measures every control in the plugin's regions before and after. */
 async function firstPresses(surfaces) {
-  await withPage('desktop', null, async (page) => {
-    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane))) {
+  // A run on a seeds file holds none of the gallery's seeds: it presses only the acts of seeds it drew.
+  const hasSeed = (act) => act.seed in host.seeds || !process.env.UI_GALLERY_SEEDS;
+  const named = (act) => `desktop/${act.seed}--${act.pane}--press-${act.file ?? 'first'}`;
+  const acts = TWO_PRESS.filter((a) => surfaces.includes(a.pane) && hasSeed(a) && wants(named(a), ['task', a.pane]));
+  if (acts.length > 0) await withPage('desktop', null, async (page) => {
+    for (const act of acts) await scene(named(act), ['task', act.pane], async () => {
       const at = `${act.seed} ${act.pane} ${act.label}`;
-      if (!(act.seed in host.seeds)) {
-        // A run on a seeds file holds none of the gallery's seeds: it presses only the acts of seeds it drew.
-        if (!process.env.UI_GALLERY_SEEDS) moves.push({ at, problem: 'no seed has this name' });
-        continue;
-      }
+      if (!(act.seed in host.seeds)) return moves.push({ at, problem: 'no seed has this name' });
       await show(page, 'page', 'task', threadOf(act.seed));
-      if (await drawn(page)) { moves.push({ at, problem: "the task's page did not draw" }); continue; }
-      if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
+      if (await drawn(page)) return moves.push({ at, problem: "the task's page did not draw" });
+      if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) return moves.push({ at, problem: `the ${act.pane} pane did not draw` });
       const { button, problem } = await findPress(page, act);
-      if (problem) { moves.push({ at, problem }); continue; }
+      if (problem) return moves.push({ at, problem });
       moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
-    }
+    });
   });
   if (!surfaces.includes('reviews')) return;
   for (const kind of ['desktop', 'phone']) {
     for (const act of PAGE_PRESS) {
-      await withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+      await scene(`${kind}/${act.file}--reviews`, ['reviews'], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
         const at = `reviews page ${kind} ${act.label}`;
         await show(page, 'page', 'reviews');
         if (await drawn(page)) return moves.push({ at, problem: 'the Reviews page did not draw' });
         const button = page.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
         if (!(await button.count())) return moves.push({ at, problem: 'the control is not on the page' });
         moves.push(await measurePress(page, button, at, OUT, `press-${act.file}-${kind}.png`));
-      });
+      }));
     }
   }
 }
@@ -911,8 +928,9 @@ async function pendingPresses(surfaces) {
     for (const act of PENDING.filter((a) => surfaces.includes(a.pane))) {
       // The decide read is held while the captures run, then refused: answered, it would decide the seed for every capture after.
       let release; const held = new Promise((r) => (release = r));
-      await withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${act.rpc}`), async (route) => { await held; return route.abort().catch(() => {}); }), async (page) => {
-        await guarded(failures, `${kind}/${act.seed}--${act.pane}--pending`, async () => {
+      await scene(`${kind}/${act.seed}--${act.pane}--pending`, [act.pane], () => withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}${act.rpc}`), async (route) => { await held; return route.abort().catch(() => {}); }), async (page) => {
+        // Released before the page closes: a held request whose route is dropped goes on to the server.
+        try {
           await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
           if (await drawn(page)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the pane did not draw`);
           const button = page.locator('[data-bb-plugin="visor"] button:visible').filter({ hasText: act.label }).first();
@@ -924,9 +942,10 @@ async function pendingPresses(surfaces) {
           await button.click();
           if (!(await asked)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the second press asked no ${act.rpc}`);
           await shoot(page, kind, act.pane, act.seed, 'pending', act.rpc);
-        });
-        release();
-      });
+        } finally {
+          release();
+        }
+      }));
     }
   }
 }
@@ -945,14 +964,15 @@ async function showingPresses(surfaces) {
         const at = `${kind}/${act.seed}--${act.pane}--${variant}`;
         const held = phase === 'recording' ? 'show_start' : act.send;
         let release; const holding = new Promise((r) => (release = r));
-        await withPage(kind, async (ctx) => {
+        await scene(at, [act.pane], () => withPage(kind, async (ctx) => {
           if (phase === 'sending') {
             await ctx.route(new RegExp(`${RPC}show_start`), answer({ showId: 'gallery' }));
             await ctx.route(new RegExp(`${RPC}show_wait`), answer({ result: { status: 'sent' } }));
           }
           await ctx.route(new RegExp(`${RPC}${held}`), async (route) => { await holding; return route.abort().catch(() => {}); });
         }, async (page) => {
-          await guarded(failures, at, async () => {
+          // Released before the page closes: a held request whose route is dropped goes on to the server.
+          try {
             await show(page, act.kind, PANES[act.pane], threadOf(act.seed));
             if (await drawn(page)) return failures.push(`no capture: ${at}: the ${act.pane} ${act.kind} did not draw`);
             const button = page.locator('[data-bb-plugin="visor"] button[title^="Show what to change"]:visible').first();
@@ -962,9 +982,10 @@ async function showingPresses(surfaces) {
             await button.click();
             if (!(await asked)) return failures.push(`no capture: ${at}: the press asked no ${held}`);
             await shoot(page, kind, act.pane, act.seed, variant, held);
-          });
-          release();
-        });
+          } finally {
+            release();
+          }
+        }));
       }
     }
   }
@@ -973,25 +994,25 @@ async function showingPresses(surfaces) {
 /** The popup Defer's Pick a date opens, over the app, at desk width and on a phone. */
 async function deferDialog() {
   for (const kind of ['desktop', 'phone']) {
-    await withPage(kind, null, async (page) => {
-      await guarded(failures, `${kind}/defer-date--sidebar`, async () => {
-        await show(page, 'overlay', 'defer-date');
-        await page.evaluate((threadId) => window.pickDate(threadId), threadOf('built'));
-        await shoot(page, kind, 'sidebar', 'defer-date');
-      });
-    });
+    await scene(`${kind}/defer-date--sidebar`, ['sidebar'], () => withPage(kind, null, async (page) => {
+      await show(page, 'overlay', 'defer-date');
+      await page.evaluate((threadId) => window.pickDate(threadId), threadOf('built'));
+      await shoot(page, kind, 'sidebar', 'defer-date');
+    }));
   }
 }
 
 /** Types a note in each decide bar: its primary press must turn off. */
 async function notesTyped(surfaces) {
-  await withPage('desktop', null, async (page) => {
-    for (const act of NOTE_TYPED.filter((a) => surfaces.includes(a.pane))) {
+  const named = (act) => `desktop/${act.seed}--${act.pane}--note`;
+  const acts = NOTE_TYPED.filter((a) => surfaces.includes(a.pane) && wants(named(a), [a.pane]));
+  if (acts.length > 0) await withPage('desktop', null, async (page) => {
+    for (const act of acts) await scene(named(act), [act.pane], async () => {
       await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
-      if (await drawn(page)) { failures.push(`note typed: ${act.seed} ${act.pane}: the pane did not draw`); continue; }
+      if (await drawn(page)) return failures.push(`note typed: ${act.seed} ${act.pane}: the pane did not draw`);
       const failure = await typeNote(page, act, () => page.locator('#frame').screenshot({ path: path.join(OUT, `note-${act.seed}.png`) }));
       if (failure) failures.push(failure);
-    }
+    });
   });
 }
 
@@ -1001,7 +1022,7 @@ async function notesTyped(surfaces) {
  */
 async function tabWhileReadLags() {
   let lag = false;
-  await withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
+  await scene('desktop/read-lags--land', ['land'], () => withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
     if (lag) await new Promise((r) => setTimeout(r, 6000));
     return route.continue().catch(() => {});
   }), async (page) => {
@@ -1013,12 +1034,19 @@ async function tabWhileReadLags() {
     await page.locator('#frame').screenshot({ path: path.join(OUT, file) });
     const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
     if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
-  });
+  }));
 }
 
+/** The time each surface took over the run's two waves. */
 const spent = {};
-// A surface that throws is named in the report as 'crashed', and the surfaces after it still run.
-const timed = async (surface, draw) => { const at = Date.now(); const count = await guarded(failures, surface, draw); spent[surface] = { ms: Date.now() - at, seeds: count ?? '' }; };
+/** The run's units, in order: waves() runs them all over the due scenes, then over the stale ones. */
+const units = [];
+// A unit that throws is named in the report as 'crashed', and the units after it still run.
+const timed = (surface, draw) => units.push(async () => {
+  const at = Date.now();
+  const count = await guarded(failures, surface, draw);
+  spent[surface] = { ms: (spent[surface]?.ms ?? 0) + Date.now() - at, seeds: count ?? '' };
+});
 if (!PRESSES_ONLY) {
   const visible = await visiblePanes();
   for (const surface of wanted) {
@@ -1035,18 +1063,19 @@ if (!PRESSES_ONLY) {
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
 }
+await waves(async () => { for (const unit of units) await unit(); });
 await closeBrowser(browser);
 server.close();
 await host.dispose();
 captures.sort((a, b) => a.file.localeCompare(b.file));
 
-const ofSeeds = (count) => Object.fromEntries(Object.entries(host.seeds).map(([name, seed]) => [name, count(seed.task)]));
-const intentPictures = Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures]));
-failures.push(...findings(captures, moves, { steps: ofSeeds((task) => task.steps?.length ?? 0), pictures: ofSeeds((task) => task.built?.body.media.length ?? 0), intentPictures }));
-if (captures.length === 0 && !PRESSES_ONLY) failures.push(`no capture: no surface matched ${only.join(', ')}`);
+failures.push(...findings(captures, moves, seeded));
+const notDrawn = rests();
+if (captures.length === 0 && !PRESSES_ONLY && notDrawn.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
 const seconds = (ms) => (ms / 1000).toFixed(1);
 const over = captures.filter((c) => c.read.words > BUDGET[c.surface]);
 writeReport(OUT, captures, moves, failures, [
+  ...notDrawn,
   ...(over.length ? ['## Over the word budget', '', ...over.map((c) => `- ${c.name} on ${c.surface}: ${c.read.words} words open, over ${BUDGET[c.surface]} (${c.file})`), ''] : []),
   '## Time per surface',
   '',
