@@ -20,7 +20,8 @@ import { cn } from "@/lib/utils";
 import type { Pull, Task } from "../model";
 import { ASKS, hasLanded, isWorking, progressOf, retold, stageInHand, whoseStage, type Ask, type Move } from "../read/move";
 import { stagesOf } from "../read/workflow";
-import { askOf, byTask, queueOf, shownMoveOf } from "../read/queue";
+import { askOf, byTask, queueOf, takenBy } from "../read/queue";
+import { rowSaid, type SaidRow, type TakenBy } from "../read/row";
 import { titleKeysOf } from "../read/tickets";
 import { pageThreadOf, TASK_PAGE_PATH, taskPageHref } from "../read/page";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, itemsThatFit, sidebarGroupsOf } from "../read/sidebar";
@@ -416,11 +417,12 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
     isAside(row.thread, aside) ? { ...row, move: { ...retold(row.move, untilText(asideUntil(row.thread, aside))), group: "resting" as const, ask: null, since: null } } : row,
   );
   // The sidebar lists each task once, with everything that waits on it, in the group of its first item.
-  const onYouRows = byTask(queue);
+  const inWords = <Each extends SaidRow>(row: Each, by: TakenBy | null = null) => ({ ...row, move: retold(row.move, rowSaid(row, by).say) });
+  const onYouRows = byTask(queue).map((row) => inWords(row));
   const queued = new Set(queue.map((each) => each.thread.id));
   // What leaves On you is not the user's: a move the plugin sends on itself, or under Automatic a decision the chief takes.
-  const sentOn = onYou.filter((row) => !queued.has(row.thread.id)).map((row) => ({ ...row, move: shownMoveOf(row, chief) }));
-  const working = [...elsewhere, ...sentOn];
+  const sentOn = onYou.filter((row) => !queued.has(row.thread.id)).map((row) => ({ ...inWords(row, takenBy(row, chief)), move: { ...inWords(row, takenBy(row, chief)).move, group: "working" as const, ask: null } }));
+  const working = [...elsewhere.map((row) => inWords(row)), ...sentOn];
   const byAsk = ASKS.map((ask) => ({ ask, rows: onYouRows.filter((row) => askOf(row) === ask) })).filter(
     (group) => group.rows.length > 0,
   );
@@ -487,7 +489,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
       ) : null}
       {others.length > 0 ? (
         <Section label="Waiting" count={others.length} storageKey="work:waiting-open" defaultOpen>
-          {draw(others)}
+          {draw(others.map((row) => inWords(row)))}
         </Section>
       ) : null}
       {asideRows.length > 0 ? (
@@ -497,7 +499,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
       ) : null}
       {resting.length > 0 ? (
         <Section label="Done" count={resting.length} storageKey="work:resting-open" defaultOpen={false}>
-          {draw(resting)}
+          {draw(resting.map((row) => inWords(row)))}
         </Section>
       ) : null}
       {unread.length > 0 ? (

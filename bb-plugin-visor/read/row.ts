@@ -1,0 +1,231 @@
+// What a task's row says: one plain sentence of where the task stands, the few words of it a one-line row has room
+// for, and its mark. Every surface that names a task's state in a line reads it here, so no two tell another story.
+// Whose move it is stays moveOf's (move.ts); this file says it.
+import { CheckingState, HoldHow, LandStage, type Task } from "../model/index.js";
+import { asksOf, commentsOnYou, draftsToOpen, livePulls, pullsToUpdate, type AskKind } from "./asks.js";
+import { waitingDecisions } from "./held.js";
+import { currentOf } from "./interview.js";
+import { textDiffers } from "./merge.js";
+import {
+  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, progressOf,
+  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
+} from "./move.js";
+import { doneAt } from "./sidebar.js";
+
+/** The marks of a row, by the name the design system draws each under (app/ui). */
+export const RowMark = { you: "you", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", none: "none" } as const;
+export type RowMark = (typeof RowMark)[keyof typeof RowMark];
+
+export interface RowSaid {
+  mark: RowMark;
+  /** The sentence: what waits on the user, what goes on, who has it, or how it ended. */
+  say: string;
+  /** The same in the few words a one-line row holds at its right. */
+  fact: string;
+  /** When it ended, in ms, for a task that is over: the surface writes the hour in its own clock. Null otherwise. */
+  at: number | null;
+}
+
+/** Who has a move the chief's queue takes from the user: the plugin sends Claude on, or the chief decides or steers. */
+export const TakenBy = { plugin: "plugin", decides: "decides", steers: "steers" } as const;
+export type TakenBy = (typeof TakenBy)[keyof typeof TakenBy];
+
+/** A row as this read takes it: a queued item names its kind and what waits, any other row is read on its move. */
+export interface SaidRow {
+  task: Task | undefined;
+  move: Move;
+  kind?: AskKind | null;
+  item?: WaitingItem;
+  thread?: { id: string; status?: string; archivedAt?: number | null };
+}
+
+const said = (mark: RowMark, say: string, fact: string = lowerFirst(say), at: number | null = null): RowSaid => ({ mark, say, fact, at });
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Where the steps stand, as a row says it: "Step 2 of 5". Null once every step is done. */
+function stepSaid(task: Task): string | null {
+  const { next, total } = progressOf(task.steps, hasLanded(task));
+  return next ? `Step ${next.number} of ${total}` : null;
+}
+
+/** What stopped a landing, by the stage it stopped in. */
+const STOPPED_IN: Record<string, string> = {
+  [LandStage.rebase]: "it conflicts with main",
+  [LandStage.check]: "the check fails",
+  [LandStage.land]: "the land command fails",
+  [LandStage.fastForward]: "main moved",
+};
+function notMerged(task: Task): string {
+  const stage = task.landTrail.filter((entry) => entry.stage !== LandStage.rest).at(-1)?.stage;
+  return `Not merged: ${(stage && STOPPED_IN[stage]) ?? "the landing stopped"}`;
+}
+
+/** What each ask says, in the words of what waits. */
+const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => string> = {
+  question: (task, item) => {
+    const open = waitingDecisions(task).filter((each) => each.command === null);
+    const asked = open.find((each) => item?.kind === "question" && each.id === item.id) ?? open[0];
+    return asked?.plain ?? asked?.question ?? "A question for you";
+  },
+  go: (task, item) => {
+    const open = waitingDecisions(task).filter((each) => each.command !== null);
+    const asked = open.find((each) => item?.kind === "question" && each.id === item.id) ?? open[0];
+    // A Go kept before its target was read says what it does, in the session's words.
+    return asked?.go ? `A command for ${asked.go.target.name}` : (asked?.question ?? "A command to run");
+  },
+  answer: (task) => {
+    const current = task.interview && currentOf(task.interview);
+    return current ? (current.plain ?? current.question) : "Is this what you want?";
+  },
+  plan: (task) => {
+    const choices = task.plan?.body.decisions?.length ?? 0;
+    return choices > 0 ? `Plan ready, ${plural(choices, "choice")}` : "Plan ready";
+  },
+  built: (task) => {
+    const body = task.built!.body;
+    const unmet = body.doneWhen.filter((line) => !line.met).length;
+    if (unmet > 0) return `Finished, ${plural(unmet, "requirement")} not met`;
+    const unchecked = body.unverified.length + body.notDone.length;
+    return unchecked > 0 ? `Finished, ${plural(unchecked, "thing")} not checked` : "Finished, all checked";
+  },
+  agree: () => "The answer is ready",
+  open: (task) => {
+    const opens = draftsToOpen(task).length;
+    const updates = pullsToUpdate(task).length;
+    if (opens > 0 && updates > 0) return `${plural(opens, "pull request")} to open, ${updates} to update`;
+    return updates > 0 ? `${plural(updates, "pull request")} to update` : `${plural(opens, "pull request")} to open`;
+  },
+  post: (task) => {
+    const replies = task.replies?.body.replies.length ?? 0;
+    return replies === 0 ? "A correction to post" : `${plural(replies, "reply", "replies")} to post`;
+  },
+  send: () => "A message to send",
+  merge: (task) => (livePulls(task).some(textDiffers) ? "Approved, its text differs" : "Approved, not merged"),
+};
+
+/** What broke on a task's pull requests, in the order moveOf takes it: as it reads with nobody on it, and once the plugin sent Claude on. */
+function pullBroken(task: Task): { stands: string; goesOn: string } | null {
+  const live = livePulls(task);
+  if (live.some((pull) => pull.checks === "failing" && !checksWaitOutside(pull))) return { stands: "Its checks fail on GitHub", goesOn: "Fixing its failed checks" };
+  const conflicting = live.find((pull) => pull.conflict);
+  if (conflicting) return { stands: `Conflicts with ${conflicting.base ?? "main"}`, goesOn: `Brings it up to date with ${conflicting.base ?? "main"}` };
+  const comments = live.map(commentsOnYou).find((n) => n > 0);
+  if (comments) return { stands: `${plural(comments, "comment")} to answer`, goesOn: `${plural(comments, "comment")}: writes ${comments === 1 ? "a reply" : "the replies"}` };
+  return live.some((pull) => pull.changesAsked) ? { stands: "Changes asked, not made yet", goesOn: "Changes asked: works on them" } : null;
+}
+
+/** A session that rests with work left, and that the plugin does not send on by itself. */
+function stoppedSay(task: Task, move: Move): string {
+  if (move.action!.next.includes(" step ")) return `Claude stopped ${move.action!.next.startsWith("start") ? "before" : "at"} ${lowerFirst(stepSaid(task) ?? "its step")}`;
+  if (task.checking?.state === CheckingState.refused) return "Claude stopped: its checks failed";
+  return pullBroken(task)?.stands ?? `Claude stopped. Next: ${move.action!.next}`;
+}
+
+/** The user's move. */
+function yours({ task, move, kind, item }: SaidRow): RowSaid {
+  if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
+  if (move.text === SETUP_FAILED) return said(RowMark.stop, "Did not start");
+  if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
+  const asked = kind ?? asksOf(task).find((each) => each.text === move.text)?.entry.kind;
+  if (asked) return said(RowMark.you, ASKED[asked](task, item));
+  if (move.action) return said(RowMark.you, stoppedSay(task, move));
+  if (move.text === LANDING_UNSET) return said(RowMark.you, "How does it reach main?");
+  if (stoppedShort(task)) return said(RowMark.you, `Left undone: ${task.finished!.left[0]}`);
+  if (task.land?.state === "stopped" && move.tab === "built") return said(RowMark.stop, notMerged(task));
+  const next = progressOf(task.steps, hasLanded(task)).next;
+  if (!next) return said(RowMark.you, move.text);
+  if (next.step.state !== "waiting") return said(RowMark.you, `Yours: ${next.step.title}`);
+  const word = whoOfNote(next.step.note);
+  return said(RowMark.you, word ? `Needs your word: ${word}` : `Needs your word for step ${next.number}`);
+}
+
+/** The lines of a working move whose own words would name the machine: every other one is said without its "Claude". */
+const WORKING: Record<string, string> = {
+  [STARTS_TASK]: "Reads what you asked",
+  [CHECK_RUNS]: "Checking the finished work",
+  [DEFERRED_ENDING]: "Put off by you, Claude is stopping",
+  "Claude is working": "Working",
+  "Claude writes the intent back": "Writes back what you want",
+  "Claude revises the plan": "Changes what you asked",
+  "Claude proposes the plan again": "Writes the plan again",
+  "Claude drafts the plan": "Plans the change",
+};
+
+/** What goes on without the user. */
+function atWork({ task, move, thread }: SaidRow): RowSaid {
+  const own = WORKING[move.text];
+  if (own) return said(RowMark.work, own);
+  if (!task) return said(RowMark.work, "Working");
+  if (task.land?.state === "blocked" && move.tab === "built") {
+    // Claude fixes it while its session works; once it rests the plugin tries the landing again.
+    const works = thread === undefined || thread.status === "active" || thread.status === "starting";
+    return said(RowMark.work, `Not on main yet: ${works ? "fixing it" : "tries again"}`, works ? "fixing it" : "tries again");
+  }
+  if (move.text.startsWith("Landing:")) return said(RowMark.work, "Last check before main", "goes to main");
+  if (move.text.startsWith("The plugin pushes")) return said(RowMark.work, "Pushes the fix");
+  const step = stepSaid(task);
+  if (step && / step \d+$/.test(move.text)) {
+    const runs = /^Claude runs (a check|a command)/.exec(move.text)?.[1];
+    return said(RowMark.work, `${hasLanded(task) ? "Merged. " : ""}${step}${runs ? `: ${runs} runs` : ""}`, lowerFirst(step));
+  }
+  return said(RowMark.work, upperFirst(move.text.replace(/^Claude /, "")));
+}
+
+/** What a pull request waits on, by who has it. */
+function pullSaid(task: Task): RowSaid | null {
+  const live = livePulls(task);
+  const waits = live.map((pull) => ({ pull, wait: pullWaitOf(pull) }));
+  const has = (kind: ReturnType<typeof pullWaitOf>) => waits.find(({ wait }) => wait === kind)?.pull;
+  const outside = has("outside")?.outside;
+  if (outside) return said(RowMark.wait, `${upperFirst(whoOfNote(outside.who))}: failed checks`, whoOf(outside.who));
+  if (has("blocked")) return said(RowMark.wait, "GitHub blocks the merge", "GitHub");
+  if (has("checks")) return said(RowMark.wait, "GitHub: the checks", "GitHub checks");
+  if (has("again")) return said(RowMark.wait, "The reviewer: a second look", "second look");
+  if (has("review")) return said(RowMark.wait, "The review", "the review");
+  if (live.length === 0) return null;
+  return live.some((pull) => pull.review === "approved") ? said(RowMark.wait, "Approved, not ready to merge", "approved") : said(RowMark.wait, "No review asked");
+}
+
+/** What someone or something else has. */
+function waiting({ task, move }: SaidRow): RowSaid {
+  if (!task) return said(RowMark.wait, move.text);
+  if (task.hold?.how === HoldHow.deferred) return said(RowMark.aside, "Put off by you", "by you");
+  if (task.hold) return said(RowMark.wait, `Paused by the chief: ${task.hold.why}`, "the chief");
+  if (move.text === TICKET_READS_WAIT) return said(RowMark.work, "Reads the tickets");
+  if (move.text.startsWith(SLOT_WAIT)) return said(RowMark.wait, `For ${move.text.slice(SLOT_WAIT.length + 1)} to end its test run`, "a test run");
+  const ahead = task.land?.ahead?.title;
+  if (ahead && move.text.startsWith(LANDS_AFTER)) return said(RowMark.wait, `Its turn, after ${ahead}`, `after ${whoOf(ahead)}`);
+  if (move.tab === "pulls") return pullSaid(task) ?? said(RowMark.wait, move.text);
+  const next = progressOf(task.steps, hasLanded(task)).next?.step;
+  const [tied] = task.waits;
+  const who = next?.state === "waiting" ? (next.waitsOnName ?? next.note) : tied ? (tied.onName ?? UNNAMED_WAIT) : null;
+  if (who === null) return said(RowMark.wait, "For someone else", "someone else");
+  const after = task.land?.state === "stopped" ? ", then it merges" : "";
+  return said(RowMark.wait, `For ${whoOfNote(who) || "someone else"}${after}`, whoOf(who));
+}
+
+/** How it ended. */
+function over({ task, move, thread }: SaidRow): RowSaid {
+  if (!task) return said(RowMark.none, "Done");
+  const at = doneAt(task, { id: "", parentThreadId: null, ...thread });
+  if (task.land?.state === "landed" || (task.opened.length > 0 && task.opened.every((pull) => pull.state === "merged"))) return said(RowMark.past, "Merged", undefined, at);
+  if (task.answer?.status === "approved") return said(RowMark.past, "Answered", undefined, at);
+  if (task.finished) return said(RowMark.past, "Done as you asked", "done", at);
+  if (hasLanded(task)) return said(RowMark.past, "Done, no code changed", "no code changed", at);
+  if (move.text === "Closed") return said(RowMark.past, "Ended by you", "ended", at);
+  if (task.opened.some((pull) => pull.state === "closed")) return said(RowMark.past, "Closed, not merged", undefined, at);
+  return said(RowMark.past, "Done", undefined, at);
+}
+
+/** What a move the chief's queue took from the user says: what Claude does with it, or who decides it. */
+function taken(row: SaidRow, by: TakenBy): RowSaid {
+  if (by === TakenBy.decides) return said(RowMark.work, "The chief decides it for you", "the chief decides");
+  if (by === TakenBy.steers) return said(RowMark.work, "The chief helps Claude go on", "the chief helps");
+  const refused = row.task?.checking?.state === CheckingState.refused ? "Fixing its failed checks" : null;
+  return said(RowMark.work, refused ?? (row.task && pullBroken(row.task)?.goesOn) ?? "Goes on by itself", refused ? "fixing its checks" : "goes on");
+}
+
+const BY_GROUP: Record<Move["group"], (row: SaidRow) => RowSaid> = { "needs-you": yours, working: atWork, waiting, resting: over };
+
+/** What a row says. `by` is who has the move when the chief's queue leaves it to someone else (takenBy, queue.ts). */
+export const rowSaid = (row: SaidRow, by: TakenBy | null = null): RowSaid => (by ? taken(row, by) : BY_GROUP[row.move.group](row));

@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
-import { CORRECT_MOVE } from "../read/asks.js";
-import { alreadySent, ASKS, HELD, homeOf, itemOf, LANDING_UNSET, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
+import { alreadySent, ASKS, HELD, homeOf, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { stageShownOf } from "../read/stage.js";
 import { draftsEffect, draftsPress } from "../read/asks.js";
-import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, sidebarLineOf, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
+import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
+import { rowSaid } from "../read/row.js";
 import { isAside, sidebarGroupsOf } from "../read/sidebar.js";
 import plugin from "../server.js";
 import { askNaming } from "./support/host.js";
@@ -185,7 +185,7 @@ test("an open, a post and a merge each wait in On you as their own item, and a q
   assert.deepEqual(queueOf([row("thr_push", pushed)], chief), []);
 });
 
-test("the sidebar lists a task once, naming everything that waits on it, in the group of its first item", () => {
+test("the sidebar lists a task once, on its first item, and the row says that item in a sentence", () => {
   const all = {
     ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions, go("g2", "Post the comment")] }),
     pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}, {}] } },
@@ -195,86 +195,14 @@ test("the sidebar lists a task once, naming everything that waits on it, in the 
   // The chief pane keeps a card per item.
   assert.equal(queue.length, 5);
   assert.deepEqual(
-    byTask(queue).map((each) => [each.thread.id, askOf(each), each.item.key, each.move.tab, each.move.text]),
+    byTask(queue).map((each) => [each.thread.id, askOf(each), each.item.key, each.move.tab, rowSaid(each).say]),
     [
-      ["thr_built", "decide", "built:1", "built", "Accept the work"],
-      ["thr_all", "decide", "question:q1", "task", "Decide 1 question +3"],
+      ["thr_built", "decide", "built:1", "built", "Finished, all checked"],
+      ["thr_all", "decide", "question:q1", "task", "Which copy?"],
     ],
   );
-  // A Go and a question: the question leads, and the Go is counted.
-  const goAndQuestion = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions] });
-  assert.deepEqual(byTask(queueOf([row("thr_two", goAndQuestion)], chief)).map((each) => each.move.text), ["Decide 1 question +1"]);
-  // An open leads with its own move, and the interview's question behind it is counted.
-  const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
-  const openAndAsk = { ...taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}] } } } as unknown as Task;
-  assert.deepEqual(byTask(queueOf([row("thr_open_ask", openAndAsk)], chief)).map((each) => each.move.text), ["Open the PR draft +1"]);
-});
-
-test("a row's head says its first item's act in a few words, and the tail counts only the rest", () => {
-  const text = (task: Task, on = chief) => byTask(queueOf([row("thr_t", task)], on)).map((each) => each.move.text);
-  const bring = (item: string) => ({ ...chief, brought: [{ threadId: "thr_t", item, guess: null, why: "Yours", at: 1 }] });
-  // An open names every draft it holds, and the post's replies are counted after it.
-  const acts = { ...taskSchema.parse({}), pulls: { status: "waiting", version: 3, left: [], body: { pulls: [{}, {}] } }, replies: { status: "waiting", version: 2, body: { replies: [{}, {}] } } } as unknown as Task;
-  assert.deepEqual(text(acts), ["Open 2 PR drafts +2"]);
-  const corrects = { ...acts, replies: { status: "waiting", version: 2, body: { replies: [] } } } as unknown as Task;
-  assert.deepEqual(text(corrects), ["Open 2 PR drafts +1"], "a post of a correction alone still counts");
-  // A brought question that leads counts every question the task holds, and the Go after it as one more.
-  const questions = taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked"), ...question(true).decisions, { ...question(true).decisions[0]!, id: "q2" }] });
-  const queue = queueOf([row("thr_t", questions)], chief);
-  const asked = queue.find((each) => each.kind === "question")!.item.key;
-  assert.deepEqual(text(questions, bring(asked)), ["Decide 2 questions +1"]);
-  // The interview's question counts as a question behind a Go.
-  const branch = { id: "who", question: "Who exports?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
-  const interviewAndGo = taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 }, decisions: [go("g1", "Move SHOP-1 to Blocked")] });
-  assert.deepEqual(text(interviewAndGo), ["Go or no on 1 command +1"]);
-  // The intent written back behind a Go is counted as one more.
-  const answered = { ...branch, state: "answered", answer: "Staff." };
-  const stated = taskSchema.parse({
-    interview: { ask: "Export", branches: [answered], understanding: { purpose: "Staff export.", done: ["A CSV downloads."] }, statedAt: 5, changedAt: 2 },
-    decisions: [go("g1", "Move SHOP-1 to Blocked")],
-  });
-  assert.deepEqual(text(stated), ["Go or no on 1 command +1"]);
-});
-
-test("the sidebar's line says a question's act in a few words, and the pane's item keeps the whole question", () => {
-  const one = (task: Task) => queueOf([row("thr_t", task)], chief);
-  const branch = { id: "who", question: "Who exports the price list for the lobby?", take: "Staff.", state: "open", answer: null, dependsOn: [], at: 1 };
-  const cases: [Task, string, string][] = [
-    [taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), "Answer 1 question", "Answer: Who exports the price list for the lobby?"],
-    [question(true), "Decide 1 question", "Decide: Which copy?"],
-    [taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked")] }), "Go or no on 1 command", "Go or no: Move SHOP-1 to Blocked"],
-  ];
-  for (const [task, line, whole] of cases) {
-    assert.deepEqual(byTask(one(task)).map((each) => [each.move.text, each.counted]), [[line, true]]);
-    // The item the chief's pane and the task's pane read still holds the question's whole text.
-    assert.deepEqual(one(task).map((each) => each.move.text), [whole]);
-  }
-  // The intent written back is the interview's too, and keeps its own words: it asks no question.
-  const stated = taskSchema.parse({
-    interview: { ask: "Export", branches: [{ ...branch, state: "answered", answer: "Staff." }], understanding: { purpose: "Staff export.", done: ["A CSV downloads."] }, statedAt: 5, changedAt: 2 },
-  });
-  assert.deepEqual(byTask(one(stated)).map((each) => [each.move.text, each.counted]), [["Agree the intent", false]]);
-});
-
-test("the sidebar says each long move of the user's as a verb and its object, and a short one as it is", () => {
-  const lines: [string, string][] = [
-    [LANDING_UNSET, "Set how it lands"],
-    [HELD, "Resume the task"],
-    ["Accept and merge, or send back what was built", "Accept and merge the work"],
-    ["Open or send back 3 PR drafts", "Open 3 PR drafts"],
-    ["Update the pull request, or send back the draft", "Update the PR"],
-    ["Update 2 pull requests, or send back the drafts", "Update 2 PRs"],
-    ["Open 1 and update 2 pull requests, or send back the drafts", "Open 1, update 2 PRs"],
-    ["Post or send back 2 replies", "Post 2 replies"],
-    [CORRECT_MOVE, "Correct the PR description"],
-    ["Fix the checks on staff-app", "Fix the checks"],
-    ["Rebase shop on main", "Rebase the branch"],
-    ["Answer 1 review comment on kit", "Answer 1 comment"],
-    ["Answer 3 review comments on kit", "Answer 3 comments"],
-    ["Tell the chief the word step 4 waits on", "Unblock step 4"],
-    ["Do your step 6", "Do your step 6"],
-  ];
-  assert.deepEqual(lines.map(([full]) => sidebarLineOf(full)), lines.map(([, line]) => line));
+  // The item the panes read keeps its own whole text beside the row's sentence.
+  assert.equal(queue.find((each) => each.item.key === "question:g2")?.move.text, "Go or no: Post the comment");
 });
 
 test("the drafts' ask and its press say what they do: open, update with a new draft, or both", () => {
@@ -282,17 +210,17 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
   const pull = (repo: string, state = "open") => ({ repo, url: `https://github.com/me/${repo}/pull/1`, number: 1, state, checks: "running", draftVersion: 1 });
   const task = (repos: string[], opened: object[]) => taskSchema.parse({ landing: "pull-request", opened, pulls: { kind: "pulls", version: 2, status: "waiting", body: { pulls: repos.map(draft) } } });
   const cases: [Task, string, string, string][] = [
-    [task(["api"], []), "Open the pull request", "Open or send back the PR draft", "Open the PR draft"],
-    [task(["api"], [pull("api")]), "Update the pull request", "Update the pull request, or send back the draft", "Update the PR"],
-    [task(["api", "web"], [pull("api"), pull("web")]), "Update 2 pull requests", "Update 2 pull requests, or send back the drafts", "Update 2 PRs"],
-    [task(["api", "web"], [pull("api")]), "Open 1 and update 1 pull request", "Open 1 and update 1 pull request, or send back the drafts", "Open 1, update 1 PR"],
+    [task(["api"], []), "Open the pull request", "Open or send back the PR draft", "1 pull request to open"],
+    [task(["api"], [pull("api")]), "Update the pull request", "Update the pull request, or send back the draft", "1 pull request to update"],
+    [task(["api", "web"], [pull("api"), pull("web")]), "Update 2 pull requests", "Update 2 pull requests, or send back the drafts", "2 pull requests to update"],
+    [task(["api", "web"], [pull("api")]), "Open 1 and update 1 pull request", "Open 1 and update 1 pull request, or send back the drafts", "1 pull request to open, 1 to update"],
   ];
   for (const [each, press, ask, line] of cases) {
     const [item] = queueOf([row("thr_t", each)], chief);
     // The words under what it opens on name each other write on GitHub, and only those.
     const effect = draftsEffect(each, " Moves it.");
-    assert.deepEqual([/Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [/pdate/.test(press), press.startsWith("Open")], effect);
-    assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, sidebarLineOf(item?.move.text ?? "")], [press, "open", ask, line]);
+    assert.deepEqual([/opens/.test(effect), /Writes the new .*what others added there/.test(effect), / Moves it\./.test(effect)], [press.startsWith("Open"), /pdate/.test(press), press.startsWith("Open")], effect);
+    assert.deepEqual([draftsPress(each), item?.kind, item?.move.text, rowSaid(item!).say], [press, "open", ask, line]);
   }
 });
 

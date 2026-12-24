@@ -239,7 +239,7 @@ export function stageOf(task: Task | null | undefined, archived = false): number
 }
 
 /** The move while a report's check runs: the plugin's, whether or not the session works beside it. */
-const CHECK_RUNS = "The plugin runs the check";
+export const CHECK_RUNS = "The plugin runs the check";
 const INTENT_STAGE = STAGES.indexOf("Intent");
 const sentBack = (artifact: { status: string } | null) => artifact?.status === "sent-back";
 const withdrawn = (artifact: { status: string } | null) => artifact?.status === "withdrawn";
@@ -379,7 +379,7 @@ export function holdPressOf(task: Pick<Task, "hold"> | null | undefined, closed:
   if (!task || closed || chief || isDeferredHold(task.hold)) return null;
   return task.hold ? HoldPress.resume : HoldPress.hold;
 }
-/** The moves of the user's whose words are fixed, which the sidebar says shorter (queue.ts, SIDEBAR_LINES). */
+/** The moves of the user's whose words are fixed, which a task's row says in a sentence of its own (row.ts). */
 export const CARD_IN_THREAD = "Answer the card in the thread";
 export const FIND_INTENT = "Send Claude on to find the intent";
 export const SIZE_TASK = "Send Claude on to size the task";
@@ -419,7 +419,7 @@ export const TICKET_READS_WAIT = `${STEP_WAIT} ticket reads`;
 /** How a landing's wait for the repo's turn behind another task's landing starts its line. */
 export const LANDS_AFTER = "Lands after";
 /** How a slot wait's line starts: who it names holds the heavy-suite slot the task's run waits for. */
-const SLOT_WAIT = "Slot held by";
+export const SLOT_WAIT = "Slot held by";
 /** The room SLOT_WAIT leaves its holder: WHO_MAX less the four characters it is longer than STEP_WAIT. */
 const SLOT_WHO_MAX = WHO_MAX - (SLOT_WAIT.length - STEP_WAIT.length);
 /** The room LANDS_AFTER leaves the task ahead: WHO_MAX less the characters it is longer than STEP_WAIT. */
@@ -549,7 +549,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     });
   }
   // A plan a step back withdrew is proposed again before any step goes on: its steps were written on the old state.
-  if (task.plan?.status === "withdrawn") {
+  if (task.plan?.status === "withdrawn" && !thread.working) {
     return move("needs-you", "Ask for the plan again", "task", {
       label: "Ask for the plan again",
       next: "draft the plan again",
@@ -858,7 +858,7 @@ export function threadTurnOf(thread: PullThread, repo: string, replies: RepliesA
 }
 
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const FIND_THE_RULE = "Its page on GitHub names the rule, often a conversation left unresolved.";
 

@@ -2,7 +2,8 @@
 // and On you as a deck, the next decision on top and the queue behind it, each with what it holds.
 import { count, type SlackTalkRow, type Task } from "../model/index.js";
 import type { AskKind } from "./asks.js";
-import { sidebarLineOf, type Queued, type QueueRow } from "./queue.js";
+import type { Queued, QueueRow } from "./queue.js";
+import { rowSaid } from "./row.js";
 import { agoAt } from "./time.js";
 
 /** How an item is taken: one press, or a read before the press (a plan, a Built report, an answer to agree). */
@@ -16,7 +17,7 @@ export interface DeckItem {
   /** The item's place-independent name: its task and what waits there. */
   key: string;
   threadId: string;
-  /** What it asks, in a few words (the sidebar's line). */
+  /** What it asks, in the sentence of its row. */
   ask: string;
   how: DeckHow;
   /** The task's steps not done yet: what waits behind this item. */
@@ -50,7 +51,7 @@ export function deckOf(queue: readonly Queued<QueueRow>[]): DeckItem[] {
   return queue.map((row) => ({
     key: `${row.thread.id}:${row.item.key}`,
     threadId: row.thread.id,
-    ask: sidebarLineOf(row.move.text),
+    ask: rowSaid(row).say,
     how: row.kind !== null && READS.has(row.kind) ? "read" : "press",
     holds: holdsOf(row.task),
     since: sinceOf(row),
