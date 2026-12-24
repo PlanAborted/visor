@@ -5,7 +5,7 @@ import type { GroupRecord, SplitPart } from "../model/index.js";
 const meets = (one: string, other: string) => one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
 
 /** Every part a part needs, through the parts it needs. */
-function neededBy(parts: readonly SplitPart[], name: string, seen = new Set<string>()): Set<string> {
+export function neededBy(parts: readonly SplitPart[], name: string, seen = new Set<string>()): Set<string> {
   for (const need of parts.find((part) => part.name === name)?.needs ?? []) {
     if (seen.has(need.part)) continue;
     seen.add(need.part);
@@ -87,11 +87,15 @@ export function partBrief(branch: string, name: string, { parts, threads }: Pick
   ].join("\n");
 }
 
-/** What a group's last task is told beside its ask; dropped names the parts closed without landing. */
+/** What a group's last task is told beside its ask; dropped names the parts closed without landing. A part with no thread never started. */
 export function lastBrief(branch: string, { parts, threads }: Pick<GroupRecord, "parts" | "threads">, dropped: readonly string[]): string {
+  const partLine = ({ name, builds }: SplitPart) => {
+    if (!threads[name]) return `- ${name}: ${builds} It never started, as a part it needs was dropped: the branch holds none of it.`;
+    return `- ${name} (${threads[name]}): ${builds}${dropped.includes(name) ? " It closed without landing: the branch holds none of it." : ""}`;
+  };
   return [
     `You are the last task of a group: its accepted parts landed on \`${branch}\`, the branch yours is cut from, and your accepted report brings them all to main.`,
-    ...parts.map((part) => `- ${part.name} (${threads[part.name]}): ${part.builds}${dropped.includes(part.name) ? " It closed without landing: the branch holds none of it." : ""}`),
+    ...parts.map(partLine),
     "Check that the parts work together, fix what does not, and report the whole of it: your landing runs the project's whole check.",
   ].join("\n");
 }

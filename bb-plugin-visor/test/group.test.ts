@@ -131,6 +131,18 @@ test("a part closed without landing holds the last task up no more, which is tol
   assert.match(await start({ part: "store" }), /start a new last task once it landed/);
 });
 
+test("a part that rests on a dropped one and never started holds the last task up no more, and a landed part never starts again", async (t) => {
+  const { spawned, archived, start, refused, landed } = await chiefOn(t);
+  await start({ part: "store", split: SPLIT });
+  await start({ part: "search" });
+  await landed("thr_new2");
+  assert.match(await refused({ part: null }), /page is not started/);
+  assert.match(await refused({ part: "search" }), /search landed on the group's branch already/);
+  archived.add("thr_new1");
+  await start({ part: null });
+  assert.match(spawned[2]!.prompt, /The page\. It never started, as a part it needs was dropped/);
+});
+
 test("a part started again takes over the waits on its first thread, and one that needs it cannot start in between", async (t) => {
   const { archived, start, refused, taskOf } = await chiefOn(t);
   await start({ part: "store", split: SPLIT });
@@ -161,7 +173,9 @@ test("a group refuses a branch that holds commits main lacks, and takes one main
   git(repo, "checkout", "-q", "main");
   assert.match(await refused({ part: "store", split: SPLIT }), /holds commits main lacks/);
   git(repo, "branch", "-f", BRANCH, "main");
+  commit(repo, "NEW.md", "new\n");
   assert.match(await start({ part: "store", split: SPLIT }), /It builds the part store/);
+  assert.equal(git(repo, "rev-parse", BRANCH), git(repo, "rev-parse", "main"), "a branch left behind main starts from main as it is now");
 });
 
 test("a part reports only once each part it needs landed", async (t) => {

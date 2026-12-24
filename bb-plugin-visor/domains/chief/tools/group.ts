@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { count, groupRecordSchema, line, splitPartSchema, waitUntilSchema, type Group, type GroupRecord, type SplitPart, type Wait } from "../../../model/index.js";
 import { hasLanded } from "../../../read/move.js";
-import { givesOf, lastBrief, NeedState, partBrief, splitProblem } from "../../../read/split.js";
+import { givesOf, lastBrief, neededBy, NeedState, partBrief, splitProblem } from "../../../read/split.js";
 import { readWaitEnd } from "../../../read/waits.js";
 import { worktreeFrom, type SpawnEnvironment } from "../../sessions/index.js";
 import type { ChiefDeps } from "../index.js";
@@ -45,6 +45,12 @@ export function createGroups(deps: ChiefDeps) {
     return Boolean(thread && thread.archivedAt == null && task && !hasLanded(task));
   }
 
+  /** Whether a started task's report was accepted and landed. */
+  async function landed(threadId: string): Promise<boolean> {
+    const { task } = await deps.waitTarget(threadId);
+    return Boolean(task && hasLanded(task));
+  }
+
   /** Why the project cannot run a group, or null. */
   async function placeRefusal(place: GroupPlace, last: boolean): Promise<string | null> {
     const project = await deps.projectAt(place.path);
@@ -53,9 +59,12 @@ export function createGroups(deps: ChiefDeps) {
     return `The project at ${place.path} names no quickCheck, so each part would run its whole check: set one in the projects setting first, the part of its check a change reaches, then start the group.`;
   }
 
-  /** Why the group's last task cannot start yet, or null: a part is not started, or still builds. */
-  async function lastRefusal({ parts, threads, last }: GroupRecord): Promise<string | null> {
-    const left = parts.filter((part) => !threads[part.name]).map((part) => part.name);
+  /** Why the group's last task cannot start yet, or null: a part that can still start is not started, or one still builds. */
+  async function lastRefusal(record: GroupRecord): Promise<string | null> {
+    const { parts, threads, last } = record;
+    const dropped = await droppedOf(record);
+    // A part that rests on a dropped one cannot start: it holds the last task up no more than the dropped one does.
+    const left = parts.filter((part) => !threads[part.name] && !dropped.some((name) => neededBy(parts, part.name).has(name))).map((part) => part.name);
     if (left.length > 0) return `The group's last task starts once every part landed, and ${left.join(", ")} ${left.length === 1 ? "is" : "are"} not started.`;
     const open: string[] = [];
     for (const part of parts) if (await builds(threads[part.name]!)) open.push(`${part.name} (${taskRef(threads[part.name]!)})`);
@@ -74,11 +83,12 @@ export function createGroups(deps: ChiefDeps) {
     return dropped;
   }
 
-  /** Why this part cannot start now, or null: no such part, it or the last task runs already, or a part it needs has no thread to wait on or was dropped. */
+  /** Why this part cannot start now, or null: no such part, it landed, it or the last task runs already, or a part it needs has no thread to wait on or was dropped. */
   async function partRefusal(record: GroupRecord, name: string): Promise<string | null> {
     const { parts, threads, last } = record;
     const part = parts.find((each) => each.name === name);
     if (!part) return `The group's split has no part ${name}. Its parts are: ${parts.map((each) => each.name).join(", ")}.`;
+    if (threads[name] && (await landed(threads[name]))) return `The part ${name} landed on the group's branch already (${taskRef(threads[name])}): a change to it is the last task's.`;
     if (threads[name] && (await builds(threads[name]))) return `The part ${name} runs already: ${taskRef(threads[name])}.`;
     if (last && (await builds(last))) return `The group's last task runs, and brings the branch to main without this part: ${taskRef(last)}. Start the part once that task landed, and a new last task after it.`;
     const dropped = await droppedOf(record);
@@ -94,8 +104,7 @@ export function createGroups(deps: ChiefDeps) {
     const states = new Map<SplitPart["needs"][number], NeedState>();
     for (const need of needs) {
       const target = await deps.waitTarget(record.threads[need.part]!);
-      const landed = target.task && hasLanded(target.task);
-      states.set(need, landed ? NeedState.landed : readWaitEnd({ until: waitUntilSchema.enum.step, step: need.step }, target) ? NeedState.done : NeedState.open);
+      states.set(need, target.task && hasLanded(target.task) ? NeedState.landed : readWaitEnd({ until: waitUntilSchema.enum.step, step: need.step }, target) ? NeedState.done : NeedState.open);
     }
     return states;
   }
