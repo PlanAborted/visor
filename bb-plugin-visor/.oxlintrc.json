@@ -6,6 +6,18 @@
   "rules": {
     "design-system/no-raw": "error",
     "design-system/no-side-accent": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@get-bb/plugin-sdk/app",
+            "importNames": ["useRealtime"],
+            "message": "Listen through useLive (app/live.ts): it also reads again when bb's connection returns."
+          }
+        ]
+      }
+    ],
     "react-hooks/exhaustive-deps": ["error", { "additionalHooks": "^useRead$" }],
     "no-magic-numbers": [
       "warn",
@@ -20,5 +32,8 @@
       }
     ]
   },
-  "overrides": [{ "files": ["test/**"], "rules": { "no-magic-numbers": "off" } }]
+  "overrides": [
+    { "files": ["test/**"], "rules": { "no-magic-numbers": "off" } },
+    { "files": ["**/app/live.ts"], "rules": { "no-restricted-imports": "off" } }
+  ]
 }

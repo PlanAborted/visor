@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
-  useRealtime,
   useRpc,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -14,6 +13,7 @@ import { shownMoveOf, type Queued } from "../read/queue";
 import { isAside } from "../read/sidebar";
 import { createChiefCache, type ChiefCache } from "./cache";
 import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useSlotWaits } from "./data";
+import { useLive } from "./live";
 
 let chiefCache: ChiefCache | null = null;
 
@@ -28,7 +28,7 @@ export function useChief(): ChiefState | null {
   const cache = chiefCacheOver(useRpc<typeof rpcContract>());
   const chief = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
-  useRealtime(CHIEF_CHANGED, cache.changed);
+  useLive([CHIEF_CHANGED], cache.changed);
   return chief;
 }
 

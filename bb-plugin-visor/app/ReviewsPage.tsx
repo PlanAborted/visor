@@ -3,7 +3,7 @@
 // approves or comments from here. Both acts write to GitHub in their name,
 // so each takes two presses and neither is the highlighted button.
 import { useCallback, useEffect, useState } from "react";
-import { useBbNavigate, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
@@ -11,6 +11,7 @@ import { draftsToSend, groupOf, isYourMove, type ReviewGroup } from "../read/rev
 import { REVIEW_STATE, REVIEWS_CHANGED, type ListedReview, type PeerComment, type PeerReview, type PeerTriage } from "../model";
 import { RepoChip } from "./glyphs";
 import { ago, ReadFailed } from "./frame";
+import { useLive } from "./live";
 import { Button, ButtonBar, Card, ChoiceRow, ConfirmHint, Disclosure, EmptyState, Failed, ink, KeepMark, Line, line, Lines, LINK, Markdown, NoteField, radius, reasonOf, Section, space, Tag, Text, TextLink, tone, type, useAct } from "./ui";
 import { Pane } from "./Pane";
 import { REVIEW_SECTIONS, sectionsOf } from "./sections";
@@ -41,7 +42,7 @@ function useReviews() {
     load(false);
     load(true);
   }, [load]);
-  useRealtime(REVIEWS_CHANGED, () => load(false));
+  useLive([REVIEWS_CHANGED], () => load(false));
   const refresh = () => {
     setReading(true);
     load(true);
@@ -356,6 +357,6 @@ export function useReviewsBadge() {
     );
   }, [rpc]);
   useEffect(load, [load]);
-  useRealtime(REVIEWS_CHANGED, load);
+  useLive([REVIEWS_CHANGED], load);
   return count > 0 ? { count, label: `${count} drafted ${count === 1 ? "review" : "reviews"} to send` } : null;
 }
