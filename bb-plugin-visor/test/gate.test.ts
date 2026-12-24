@@ -36,5 +36,5 @@ test("the gate's five samples load, and the command among them only prints", () 
   assert.equal(seeds.length, 5);
   const commands = seeds.flatMap(({ task }) => (task.decisions ?? []).flatMap(({ command }) => command ?? []));
   assert.equal(commands.length, 1);
-  assert.match(commands[0]!, /^echo '[^']*'$/);
+  assert.match(commands[0]!, /^cd '\/tmp' \|\| exit 1\necho '[^']*'$/);
 });

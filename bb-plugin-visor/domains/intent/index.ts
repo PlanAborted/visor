@@ -268,9 +268,11 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
   const handlers = {
     // The user's presses in the interview: recorded at once, so the pane moves on with no turn of the session,
     // and told to the session in its running turn, so it keeps the rest of the tree right behind them.
-    intent_answer: async ({ threadId, id, words }: RpcInput<"intent_answer">) => {
+    intent_answer: async ({ threadId, id, at, words }: RpcInput<"intent_answer">) => {
       const held = await readTask(threadId);
       const { branch, resting } = await updateInterview(threadId, (current) => {
+        const asked = current?.branches.find((each) => each.id === id);
+        if (at !== undefined && asked && asked.at !== at) throw new Error("Claude rewrote this question since you read it: read it again, then answer");
         const applied = answerInPane(current, id, words, Date.now(), deciderOf(said));
         if (applied.refusal !== null) throw new Error(applied.refusal);
         // The questions an answer bears on: a changed answer can leave theirs, given for the old one, out of date.

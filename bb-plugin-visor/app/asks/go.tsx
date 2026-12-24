@@ -54,6 +54,11 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   const target = go?.target.name ?? UNREAD;
   const runs = decision.options.findIndex((each) => each.label === GO_LABEL);
   const declines = decision.options.findIndex((each) => each.label !== GO_LABEL);
+  // A press spends the tick: a command that did not run is ticked again before another try.
+  const run = () => {
+    setTicked(false);
+    answer(runs, null);
+  };
   const answer = (choice: number, words: string | null) => press.run(() => rpc.call("decision_answer", answerInput(threadId, decision, choice, words)));
   return (
     <Sheet
@@ -116,8 +121,8 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
               </Button>
             }
           >
-            {ticked ? (
-              <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => answer(runs, null)}>
+            {ticked || press.pending ? (
+              <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={run}>
                 {go ? `Run it on ${target}` : "Run it"}
               </Button>
             ) : (

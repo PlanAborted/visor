@@ -223,7 +223,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
         ...opened.map((pull) => `- ${pull.repo}: ${pull.url}${found.includes(pull.repo) ? " (already open on the branch: I kept it and pushed the branch's commits to it, and changed nothing else on it)" : !onlyUpdates && updated.includes(pull.repo) ? " (already open: the new draft is written on it)" : ""}`),
         ...differing.map((pull) => `- ${pull.repo} differs from its draft on GitHub${pull.differs?.refused ? `; asking the reviewers failed: ${pull.differs.refused}` : ""}. The Land tab shows the difference, and the user updates it or keeps it.`),
         ...missed.map((pull) => `- ${pull.repo}: its pull request is merged or closed, so its draft was written nowhere.`),
-        ...leave.map((repo) => `- ${repo}: I left it out, so its pull request is not opened. Draft it again only when I ask for it.`),
+        ...leave.map((repo) => `- ${repo}: I left it out, so ${written.opened.some((pull) => pull.repo === repo) ? "its new draft is not written on its pull request" : "its pull request is not opened"}. Draft it again only when I ask for it.`),
         ...(failed ? [`- Not written yet: ${draftsLeft(written).map((draft) => draft.repo).join(", ")}. ${messageOf(failed.cause)}`] : []),
         next,
       ]);

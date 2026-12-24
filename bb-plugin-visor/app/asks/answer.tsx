@@ -173,7 +173,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   const [next] = interview.branches.filter((each) => each.whose === "user" && each.state === "open" && each.id !== branch.id);
   const last = next ? lowerFirst(next.plain ?? next.question) : null;
   const answer = (words: string | null, showId?: string) =>
-    rpc.call("intent_answer", { threadId, id: branch.id, words, ...(showId ? { showId } : {}) }).then(() => {
+    rpc.call("intent_answer", { threadId, id: branch.id, at: branch.at, words, ...(showId ? { showId } : {}) }).then(() => {
       forgetDraft();
       forgetPick();
       setAnsweredAt(branch.at);

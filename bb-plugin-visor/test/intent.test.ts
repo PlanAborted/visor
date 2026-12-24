@@ -371,6 +371,17 @@ test("the user answers in the pane with no turn of the session, and the session 
   assert.equal((await shown()).interview.branches[1]?.answer, "Only admins");
 });
 
+test("an answer to a question Claude rewrote since the user read it is refused, and the question still waits", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const { setUp, press, shown } = await host(t);
+  await setUp("visor_intent", { ask: "Add an export", branches: [branch("format")] });
+  const read = (await shown()).interview.branches[0]!.at;
+  await assert.rejects(press("intent_answer", { id: "format", at: read - 1, words: null }), /rewrote this question since you read it/);
+  assert.equal((await shown()).interview.branches[0]?.answer, null);
+  await press("intent_answer", { id: "format", at: read, words: null });
+  assert.equal((await shown()).interview.branches[0]?.answer, "Yes for format.");
+});
+
 test("a pane answer names the questions that rest on it, so the session keeps or rewrites them", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const later = () => t.mock.timers.tick(1000);
