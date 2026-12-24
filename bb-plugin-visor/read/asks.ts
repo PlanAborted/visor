@@ -43,7 +43,11 @@ const waitingQuestions = (task: Task, go: boolean) =>
 /** Whether a pull request is still open, as a draft or for review: not merged, not closed. */
 export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
 type Drafted = Pick<Task, "pulls" | "opened">;
-const draftsOf = (task: Drafted): KeptDraft[] => task.pulls?.body.pulls ?? [];
+/** The drafts but those the user left out. */
+const draftsOf = (task: Drafted): KeptDraft[] => (task.pulls ? task.pulls.body.pulls.filter((draft) => !task.pulls!.left.includes(draft.repo)) : []);
+/** The task as it stands once the drafts of these repos are left out too. */
+export const leavingOut = <T extends Drafted>(task: T, repos: readonly string[]): T =>
+  task.pulls && repos.length > 0 ? { ...task, pulls: { ...task.pulls, left: [...new Set([...task.pulls.left, ...repos])] } } : task;
 /** The approved draft of a repo's pull request, which its Update writes and GitHub is compared with: a newer one the user did not approve yet has its own press. */
 export const approvedDraft = (task: Pick<Task, "pulls">, repo: string): KeptDraft | null =>
   (task.pulls?.status === "approved" && task.pulls.body.pulls.find((draft) => draft.repo === repo)) || null;
@@ -75,8 +79,7 @@ export function draftsEffect(task: Drafted, ticketMove: string): string {
   const updates = pullsToUpdate(task).length;
   const write = `Writes the new ${updates === 1 ? "draft over the open pull request's" : "drafts over the open pull requests'"} title and body, what others added there included, and asks for review`;
   if (opens === 0) return `${write}, in your name.`;
-  const open = `Pushes ${opens === 1 ? "the branch" : "each branch"} to GitHub and opens ${opens === 1 ? "the pull request" : "the pull requests"} in your name.`;
-  return `${open}${updates > 0 ? ` ${write}.` : ""}${ticketMove}`;
+  return `${ticketMove || `${opens === 1 ? "The branch is" : "Each branch is"} pushed.`} You merge later.${updates > 0 ? ` ${write}.` : ""}`;
 }
 
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);

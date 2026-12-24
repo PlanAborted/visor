@@ -27,7 +27,7 @@ test("a report's rows come not met, then not checked, then checked, whatever ord
     "unchecked: Turn the flag on.",
     `seen: ${DONE[0]}`,
   ]);
-  assert.equal(reportQuestion(rows), "Accept this work with 1 of 4 requirements not met?");
+  assert.equal(reportQuestion(rows, "the clash fix"), "Accept the clash fix with 1 of 4 requirements not met?");
   assert.equal(reportCounts(rows), "4 requirements: 1 checked, 1 not met, 2 not checked. 1 more thing was not checked. 1 change to a real system was not made.");
 });
 
@@ -35,12 +35,12 @@ test("a check that failed stands with what is not met, one that ran nothing with
   const doneWhen = [line(1, true)];
   const failed = reportRows(reportOf({ doneWhen, checks: [{ command: "npm run lint", passed: false, saw: "2 errors." }] }, [ran("npm run check", 1)]), DONE);
   assert.deepEqual(said(failed), ["unmet: The project's check passes", "unmet: npm run lint", `seen: ${DONE[0]}`]);
-  assert.equal(reportQuestion(failed), "Accept this work with a failed check?");
+  assert.equal(reportQuestion(failed, "the clash fix"), "Accept the clash fix with a failed check?");
   assert.equal(reportCounts(failed), "1 requirement: 1 checked. 2 checks failed.");
   assert.deepEqual(said(reportRows(reportOf({ doneWhen }, [ran("none", 0)]), DONE)), ["unchecked: The project's check", `seen: ${DONE[0]}`]);
   const passed = reportRows(reportOf({ doneWhen }, [ran("npm run check", 0)]), DONE);
   assert.deepEqual(said(passed), [`seen: ${DONE[0]}`]);
-  assert.equal(reportQuestion(passed), "Accept this work?");
+  assert.equal(reportQuestion(passed, "the clash fix"), "Accept the clash fix?");
   // Of several repos, the row names the one whose check failed.
   assert.deepEqual(said(reportRows(reportOf({ doneWhen }, [ran("npm run check", 0), { ...ran("make", 2), repo: "shop" }]), DONE)), ["unmet: The project's check of shop passes", `seen: ${DONE[0]}`]);
   assert.equal(reportCounts(reportRows(reportOf({}), [])), "No requirement was agreed, so none was checked.");

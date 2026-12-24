@@ -6,13 +6,12 @@ import { useContext, type FunctionComponent } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { headOf } from "../read/asked";
 import { homeOf, isDeferredHold, panesOf } from "../read/move";
-import { partsOf } from "../read/parts";
 import { landingRows, type ListTab as ListTabId } from "../read/workflow";
 import { askSheet } from "./asks";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
-import { useTask, useTaskClosed, useThreadState } from "./data";
+import { useParts, useTask, useTaskClosed, useThreadState } from "./data";
 import { PaneFrame } from "./frame";
 import { IntentTab, useIntentTabVisible } from "./IntentTab";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
@@ -30,6 +29,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const closed = useTaskClosed(threadId);
   const openStage = useOpenStage(task?.kind ?? null);
   const selection = useContext(RowSelector);
+  const parts = useParts(threadId, task);
   if (!task) return null;
   const purpose = headOf(task);
   // A press on a stage shows its sheet; a small row's press shows its own part of it.
@@ -41,7 +41,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
     <ColumnBody>
       <TaskFacts threadId={threadId} task={task} closed={closed} />
       {purpose ? <Purpose>{purpose}</Purpose> : null}
-      <Stages parts={partsOf(task, thread)} chosen={selection?.selected ?? null} open={open} />
+      <Stages parts={parts} chosen={selection?.selected ?? null} open={open} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (
         <PartActs>

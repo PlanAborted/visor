@@ -150,6 +150,10 @@ export const draftSchema = z
     whyNot: whyNotSchema,
     /** What it adds to what the user already wrote there, when theirs is the last post. */
     adds: line.nullable().default(null),
+    /** What shows that the message is true, which the user reads beside it. */
+    shown: line.nullable().default(null).describe("What shows that the message is true: what you ran or read, and what it showed. The user reads it beside the text, under Is it true?"),
+    /** What the message says that nothing shows. */
+    unshown: line.nullable().default(null).describe("What the message says that nobody checked, such as a date nobody set. Null when all of it was seen to be so."),
     /** The user's own words that ask for a message again, after they dropped one for the same post. */
     quote: z.string().trim().min(1).nullable().default(null),
   })
@@ -181,6 +185,9 @@ export const outgoingArtifactSchema = z.object({
   seen: z.string().nullable().default(null),
   /** What it adds to what the user already wrote there, which the card shows; null when their post was not the last. */
   adds: line.nullable().default(null),
+  /** What shows that the message is true, and what in it nothing shows, both as the session said them; null when it said none. */
+  shown: line.nullable().default(null),
+  unshown: line.nullable().default(null),
 });
 export type OutgoingArtifact = z.infer<typeof outgoingArtifactSchema>;
 

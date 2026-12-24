@@ -11,7 +11,7 @@ export { PairTable, type PairRow } from "./Table";
 export { RowMark, StepList } from "./StepList";
 export { Letter, Letters } from "./Letter";
 export { Mark, type MarkName } from "./Mark";
-export { ClaimRow, Claims, FirstBecause, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetFoldLink, SheetFoot, SheetPart, TargetRow, TickFirst, type SheetSlots } from "./Sheet";
+export { ClaimRow, Claims, Blocks, FirstBecause, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetFoldLink, SheetFoot, SheetPart, TargetRow, TickFirst, WayPress, type SheetSlots } from "./Sheet";
 export { ColumnBody, FactLine, PageName, PageWord, PartActs, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, Stages, SwitchWord, TaskFrame, TellBox, TellPress } from "./Stages";
 export { Track, type TrackWho } from "./Track";
 export { Figure, LeadLine, Tile, type LeadPart } from "./Tile";

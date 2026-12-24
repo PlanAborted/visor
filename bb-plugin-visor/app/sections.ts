@@ -108,7 +108,7 @@ export const INTENT_SECTIONS: readonly SectionRow<IntentSection, Task>[] = [
 
 /** The Intent tab's sections while an ask of its own is on its sheet: what the sheet draws already is left out. */
 export function intentBesideSheet(task: Task): Shown<IntentSection> {
-  const drawn: readonly IntentSection[] = awaitsAgreement(task.interview) ? ["criteria", "questions"] : ["questions"];
+  const drawn: readonly IntentSection[] = awaitsAgreement(task.interview) ? ["brief", "grounding", "criteria", "questions"] : ["questions"];
   const { open, fold } = sectionsOf(INTENT_SECTIONS, task);
   const left = <Each extends { id: IntentSection }>(each: Each) => !drawn.includes(each.id);
   return { open: open.filter(left), fold: fold.filter(left) };
@@ -421,7 +421,8 @@ export const BUILT_FRAME: FrameMap = {
   // The outcome and the changes restate the goal and the diff in the session's words: the diagrams and the diff say
   // what changed. The plugin still reads the outcome (domains/build).
   // landTitle is the squash title the landing gives the land command, checked against the project's rule (read/title.ts).
-  dropped: ["kind", "body.visible", "ahead", "body.outcome", "body.changes", "body.landTitle"],
+  // names only completes the question of the report's sheet and of the merge's.
+  dropped: ["kind", "body.visible", "ahead", "body.outcome", "body.names", "body.changes", "body.landTitle"],
 };
 
 // ── The Answer tab: what an answer task found or drafted, agreed with or replied to ──
@@ -484,7 +485,7 @@ export const PULL_ROW: FrameMap = {
 
 /** The drafts as a whole: one decision, Open, over every draft. */
 export const DRAFTS_FRAME: FrameMap = {
-  slots: { band: ["status"], notice: ["note"], drafts: ["body"] },
+  slots: { band: ["status"], notice: ["note"], drafts: ["body", "left"] },
   dropped: ["kind", "version"],
 };
 
@@ -710,7 +711,7 @@ export const PLAN_SHEET: SheetMap = {
 export const BUILT_SHEET: SheetMap = {
   slots: {
     quiet: ["version"],
-    question: ["body.doneWhen:unmet"],
+    question: ["body.doneWhen:unmet", "body.names"],
     why: ["body.outcome"],
     unchecked: ["body.doneWhen:counts"],
     // Not met, then not checked, then checked, each beside what was seen; then where the work left the plan.
@@ -730,10 +731,10 @@ export const BUILT_SHEET: SheetMap = {
 /** An answer task's answer. Its question is the task's own ask. */
 export const AGREE_SHEET: SheetMap = {
   slots: {
-    why: ["body.answer"],
-    unchecked: ["body.doneWhen:unmet", "body.unknowns"],
-    choice: ["body.change"],
-    proof: ["body.findings", "body.mockups", "body.media", "body.doneWhen:met", "body.document", "body.read"],
+    question: ["body.answer"],
+    proof: ["body.doneWhen:unmet", "body.unknowns", "body.findings", "body.mockups", "body.media"],
+    decided: ["body.doneWhen:met", "body.document", "body.read"],
+    presses: ["body.change"],
   },
   dropped: [
     "kind",
@@ -750,8 +751,8 @@ export const AGREE_SHEET: SheetMap = {
 export const OPEN_SHEET: SheetMap = {
   slots: {
     proof: ["body"],
-    // The tick holds for the version it was given on.
-    presses: ["version"],
+    // What the user left out goes with the press that opens the rest. The tick holds for the version it was given on.
+    presses: ["version", "left"],
   },
   // The note is the words an earlier version went back with, and the sheet shows one that waits.
   dropped: ["kind", "status", "note"],
@@ -775,9 +776,9 @@ export const SEND_SHEET: SheetMap = {
   slots: {
     // Whom it reaches, read from the conversation it goes into.
     question: ["body.channel", "body.thread"],
-    why: ["adds"],
-    // The text, open to edit, beside the post it answers.
-    proof: ["body.text", "answers", "seen"],
+    why: ["adds", "answers", "seen"],
+    // What shows it is true, and what nothing shows, beside the text.
+    proof: ["body.text", "shown", "unshown"],
     follows: ["body.to"],
   },
   // A new DM's colleague is named in the place it goes to.

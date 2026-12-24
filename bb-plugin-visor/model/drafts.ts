@@ -67,6 +67,8 @@ export const pullsArtifactSchema = z.object({
   kind: z.literal("pulls"),
   ...frame,
   body: z.object({ pulls: z.array(keptDraftSchema).min(1).max(6) }),
+  /** The repos whose draft the user left out: their pull request is not opened, and no later version needs their draft. */
+  left: z.array(repoName).default([]),
 });
 export type PullsArtifact = z.infer<typeof pullsArtifactSchema>;
 

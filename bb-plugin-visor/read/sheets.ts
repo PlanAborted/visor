@@ -84,3 +84,6 @@ export function askedOf(task: Pick<Task, "interview" | "intent">): { question: s
   const question = asked ?? task.interview?.understanding?.purpose ?? task.intent ?? "What Claude found";
   return { question, whole: ask === "" ? null : ask };
 }
+
+/** A statement as the middle of a sentence: with no capital at its start, unless its first word is a name or an acronym, and no stop at its end. */
+export const sentence = (text: string): string => text.trim().replace(/\.$/, "").replace(/^(A|An|The|No|Each|Every|It|You|One|Staff|Nobody|Nothing|When|Two|Three)\b/, (word) => word.toLowerCase());

@@ -4,11 +4,11 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import type { DiffRepo, RepoChanges } from "../model";
+import { count, type DiffRepo, type RepoChanges } from "../model";
 import { countsOf, useRead, useThreadHost } from "./data";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { Diff, Disclosure, EmptyState, ExternalLink, ink, line, radius, space, TextLink, tone, type } from "./ui";
+import { Diff, Disclosure, EmptyState, ExternalLink, ink, line, radius, SheetFold, space, TextLink, tone, type } from "./ui";
 
 /** Past this many, a repo's other files wait behind one press: a 400-file diff stays a short list. */
 const FILES_IN_VIEW = 10;
@@ -150,6 +150,36 @@ function MissingDiff({ repo }: { repo: DiffRepo }) {
       <EmptyState>{repo.missing}</EmptyState>
     </Disclosure>
   );
+}
+
+/** How large a repo's change is: "3 files, +24 -9". */
+const sizeSaid = (files: readonly { patch: string }[]): string => {
+  const counts = files.map((file) => countsOf(file.patch));
+  const sum = (of: "added" | "removed") => counts.reduce((total, each) => total + each[of], 0);
+  return `${count(files.length, "file")}, +${sum("added")} -${sum("removed")}`;
+};
+
+/** How large the task's change is, by repo and in all, once it is read: a sheet says it before the diff opens. A repo that is not read has none. */
+export function useDiffSize(threadId: string): { whole: string | null; of: (repo: string) => string | null } {
+  const rpc = useRpc<typeof rpcContract>();
+  const read = useRead(async () => {
+    const repos = (await rpc.call("task_repos", { threadId })).filter((repo) => !repo.missing);
+    return Promise.all(repos.map(async (repo) => ({ repo: repo.name, files: (await rpc.call("repo_changes", { threadId, path: repo.path })).files })));
+  }, [rpc, threadId]);
+  const changed = read.at === "ready" ? read.data.filter((each) => each.files.length > 0) : [];
+  return {
+    whole: changed.length === 0 ? null : sizeSaid(changed.flatMap((each) => each.files)),
+    of: (name) => {
+      const found = changed.find((each) => each.repo === name);
+      return found ? sizeSaid(found.files) : null;
+    },
+  };
+}
+
+/** The task's diff as a line of a sheet that opens, with how large it is. */
+export function DiffFold({ threadId }: { threadId: string }) {
+  const { whole } = useDiffSize(threadId);
+  return <SheetFold label={whole ? `The diff: ${whole}` : "The diff"}><TaskDiff threadId={threadId} /></SheetFold>;
 }
 
 /**

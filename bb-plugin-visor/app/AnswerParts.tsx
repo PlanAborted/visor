@@ -12,7 +12,7 @@ import { Seen } from "./BuiltSections";
 /**
  * The mockups and pictures of what the answer found or proposes, drawn first. A mockup is an HTML page in the thread's
  * storage folder, drawn by bb's inline-vis directive as in the chat: bb renders a directive only for the message it
- * belongs to, so the answer stands in as that message. Several mockups take one numbered tab each, with the chosen one's caption under the tabs.
+ * belongs to, so the answer stands in as that message. Several mockups take one press each, by its caption.
  */
 export function Shown({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
   const { mockups, media } = artifact.body;
@@ -32,15 +32,16 @@ function Mockups({ threadId, artifact }: { threadId: string; artifact: AnswerArt
   return (
     <figure data-mockup className={cn("flex flex-col", ui.space.gap[2])}>
       {mockups.length > 1 ? (
-        <div role="radiogroup" aria-label="Mockups" className={cn("flex flex-wrap", ui.space.gap[1])}>
+        <div role="radiogroup" aria-label="Mockups" className={"flex flex-wrap gap-1.5"}>
           {mockups.map((each, index) => (
-            <ui.Toggle key={index} chosen={index === chosen} onClick={() => setChosen(index)}>
-              Mockup {index + 1}
-            </ui.Toggle>
+            <ui.WayPress key={index} chosen={index === chosen} onClick={() => setChosen(index)}>
+              {each.caption}
+            </ui.WayPress>
           ))}
         </div>
-      ) : null}
-      <figcaption className={cn(ui.type.body, ui.ink[1])}>{mockup.caption}</figcaption>
+      ) : (
+        <figcaption className={cn(ui.sheetType.aside, ui.sheetInk[2])}>{mockup.caption}</figcaption>
+      )}
       <ui.Markdown
         key={mockup.file}
         content={`::inline-vis{source="thread-storage" file="${mockup.file}"}`}

@@ -100,8 +100,8 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
                 name={target}
                 detail={
                   <>
-                    {go ? <span className={cn("block", sheetInk[1])}>{go.target.id}</span> : null}
-                    <span className="block">{goFollows(task, decision)}</span>
+                    {go ? <span className="block">{go.target.id}</span> : null}
+                    <span className={cn("block", sheetInk[2])}>{goFollows(task, decision)}</span>
                   </>
                 }
                 ticked={ticked}

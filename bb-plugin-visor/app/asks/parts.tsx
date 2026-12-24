@@ -1,12 +1,15 @@
 // What more than one kind of ask draws on its sheet: the field for the user's own words, the facts a question rests on,
 // and the question as Claude wrote it.
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
+import { experimental_useSidebarThreads as useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { count } from "../../model";
+import { count, type Task } from "../../model";
 import type { Rest } from "../../read/grounding";
 import { useMinute } from "../data";
 import { ago } from "../frame";
+import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
+import { RowSelector } from "../panel";
 import { ClaimRow, Claims, Mark, NoteField, SheetFold, sheetInk, space } from "../ui";
 
 /**
@@ -109,6 +112,30 @@ export function WordForWord({ label, children }: { label: string; children: stri
   return (
     <SheetFold label={label}>
       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</p>
+    </SheetFold>
+  );
+}
+
+/** The task's title without its keys; null while bb has not given it. */
+export function useTitle(threadId: string, task: Task): string | null {
+  const { threads } = useSidebarThreads({ experimental_lifecycles: ["active", "archived"] });
+  const title = threads.find((each) => each.id === threadId)?.displayTitle;
+  return title ? titleKeysOf(title, task.keys).rest : null;
+}
+
+/** The work by the words its report gives it, "the double booking fix", or by the task's own title. */
+export function useWorkName(threadId: string, task: Task): string {
+  const title = useTitle(threadId, task);
+  return task.built?.body.names?.replace(/[.?]$/, "") ?? (title ? `“${title}”` : "this work");
+}
+
+/** A fold of the sheet, open while the task list's row selected is one it holds: it mounts again, open, under a key of its own. */
+export function RowFold({ label, holds = [], children }: { label: string; holds?: readonly string[]; children: ReactNode }) {
+  const selected = useContext(RowSelector)?.selected ?? null;
+  const open = selected !== null && holds.includes(selected);
+  return (
+    <SheetFold key={open ? "selected" : "shut"} defaultOpen={open} label={label}>
+      {children}
     </SheetFold>
   );
 }

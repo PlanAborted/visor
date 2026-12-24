@@ -51,10 +51,10 @@ const TICKET = /^[A-Z][A-Z0-9]+-\d+$/;
 
 /**
  * Where something was read, whole, as a phone shows no hover title and a cut source would hide it: a web page as a link,
- * a ticket as its key, a path as a file link, anything else as text.
+ * a ticket as its key, a path as a file link, anything else as text. A plain one keeps the letters around it.
  */
-export function Source({ source, tickets, roots, dense = false }: { source: string; tickets: readonly Ticket[]; roots: PathRoots; dense?: boolean }) {
+export function Source({ source, tickets, roots, dense = false, plain = false }: { source: string; tickets: readonly Ticket[]; roots: PathRoots; dense?: boolean; plain?: boolean }) {
   if (WEB.test(source)) return <ExternalLink url={source} dense={dense}>{source}</ExternalLink>;
   if (TICKET.test(source)) return <TicketKey ticketKey={source} url={ticketUrlOf(tickets, source)} dense={dense} />;
-  return <CitedPath cited={source} roots={roots} dense={dense} font={type.code} ink={ink[3]} />;
+  return <CitedPath cited={source} roots={roots} dense={dense} font={plain ? "" : type.code} ink={plain ? "" : ink[3]} />;
 }

@@ -78,12 +78,12 @@ export function uncitedPictures(body: BuiltArtifact["body"]): Medium[] {
 
 const isRequirement = (row: ReportRow): row is RequirementRow => row.kind === "requirement";
 
-/** The question of the report's sheet: what is not met stands in it. */
-export function reportQuestion(rows: readonly ReportRow[]): string {
+/** The question of the report's sheet, on the work by its name: what is not met stands in it. */
+export function reportQuestion(rows: readonly ReportRow[], name: string): string {
   const requirements = rows.filter(isRequirement);
   const unmet = requirements.filter((row) => row.state === Standing.unmet).length;
-  if (unmet > 0) return `Accept this work with ${unmet} of ${count(requirements.length, "requirement")} not met?`;
-  return rows.some((row) => row.state === Standing.unmet) ? "Accept this work with a failed check?" : "Accept this work?";
+  if (unmet > 0) return `Accept ${name} with ${unmet} of ${count(requirements.length, "requirement")} not met?`;
+  return rows.some((row) => row.state === Standing.unmet) ? `Accept ${name} with a failed check?` : `Accept ${name}?`;
 }
 
 /** The counts under the question: "3 requirements: 1 not met, 2 checked. 1 more thing was not checked." */

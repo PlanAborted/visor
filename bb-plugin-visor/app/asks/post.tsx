@@ -7,31 +7,22 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
-import { postWords } from "../../read/going";
+import { placeSaid, postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
-import { useRead } from "../data";
-import { Avatar, Button, change, Failed, FilePath, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, TextLink, TickFirst, useAct } from "../ui";
+import { usePeople } from "../data";
+import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, QuietPress, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
-import { OthersSee, useQuietLine } from "./parts";
+import { OthersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 
-/** Who wrote the comment and where it stands. */
-function CommentHead({ reply, people }: { reply: Reply; people: readonly SlackColleague[] }) {
-  const who = reply.reviewer ? reviewerLabel(people, reply.reviewer) : null;
-  return (
-    <>
-      {who ? <Avatar name={who.name} src={reply.reviewer?.avatar} small /> : null}
-      {who ? <span>{[who.name, who.role, who.login ? `@${who.login}` : null].filter((each) => each !== null).join(" · ")}</span> : null}
-      <FilePath path={reply.where} />
-    </>
-  );
-}
+/** Who wrote the comment, and where it stands. */
+const headSaid = (reply: Reply, people: readonly SlackColleague[]): string =>
+  reply.reviewer ? `${reviewerLabel(people, reply.reviewer).name}, on ${placeSaid(reply.where)}` : placeSaid(reply.where);
 
 function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: RepliesArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
   // A reviewer is named from the people list once it is read; until then by GitHub, and a failed read says so.
-  const read = useRead(() => rpc.call("people_list", {}), [rpc]);
-  const people = read.at === "ready" ? read.data : [];
+  const { people, failed } = usePeople();
   const { replies, description } = artifact.body;
   const [kept, setKept] = useState(() => replies.map((_, index) => artifact.kept[index] !== false));
   // What the ticked row said: when it says something else, the tick no longer stands.
@@ -39,7 +30,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const [asking, setAsking] = useState(false);
   const press = useAct();
   const quiet = useQuietLine("Replies to a review", userPhaseSince(task), <OthersSee many />);
-  const words = postWords(artifact, kept, task.opened, people);
+  const words = postWords(artifact, kept, task.opened, people, useWorkName(threadId, task));
   const row = `${words.target}\n${words.follows}`;
   const ticked = tickedOn === row;
   const decide = (decision: "approve" | "send-back", note: string | null, showId?: string) =>
@@ -61,28 +52,23 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       choice={
         replies.length > 0 ? (
           <Letters>
-            {read.at === "failed" && replies.some((reply) => reply.reviewer) ? (
+            {failed && replies.some((reply) => reply.reviewer) ? (
               <li>
-                <Failed reason={`The people list did not load, so reviewers show by their GitHub name: ${read.why}`} />
+                <Failed reason={`The people list did not load, so reviewers show by their GitHub name: ${failed}`} />
               </li>
             ) : null}
             {replies.map((reply, index) => (
               <Letter
                 key={reply.thread}
-                head={<CommentHead reply={reply} people={people} />}
+                head={headSaid(reply, people)}
                 answers={reply.comment}
                 out={!kept[index]}
-                side={reply.change === null ? "Nothing changed" : "Changed in the code"}
-                shows={
-                  <>
-                    {reply.change}
-                    {reply.asks ? <span className="block">It asks back: the conversation stays open.</span> : null}
-                  </>
-                }
+                side={reply.change === null ? "Nothing changed" : "Fixed in the code"}
+                shows={[reply.change, reply.asks ? "It asks back." : null].filter((each) => each !== null).join(" ") || null}
                 action={
-                  <TextLink disabled={press.pending} aria-label={`${kept[index] ? "Leave out" : "Put back"} the reply on ${reply.where}`} onClick={() => keep(index, !kept[index])}>
+                  <QuietPress disabled={press.pending} aria-label={`${kept[index] ? "Leave out" : "Put back"} the reply on ${reply.where}`} onClick={() => keep(index, !kept[index])}>
                     {kept[index] ? "Leave this one out" : "Put it back"}
-                  </TextLink>
+                  </QuietPress>
                 }
               >
                 {/* As GitHub will draw it: it is posted as written. */}
@@ -110,8 +96,8 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />
         ) : (
           <SheetBar
-            target={<TargetRow label="Goes to" name={words.target} detail={words.follows} ticked={ticked} locked={press.pending || words.refusal !== null} onTick={(on) => setTickedOn(on ? row : null)} />}
-            lines={words.refusal ? [words.refusal] : []}
+            target={<TargetRow label="Goes to" name={words.target} detail="On GitHub, under your name." ticked={ticked} locked={press.pending || words.refusal !== null} onTick={(on) => setTickedOn(on ? row : null)} />}
+            lines={[words.refusal ?? words.follows]}
             error={press.error}
             quiet={
               <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), setTickedOn(null), setAsking(true))}>

@@ -11,19 +11,18 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { landingStopped } from "../read/move";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
-import { partsOf } from "../read/parts";
 import { queueOf } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { PRIORITY, RANK_RULE, type Task } from "../model";
-import { useChief, useTaskRows } from "./chief";
-import { useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { useBlocks, useChief, useTaskRows } from "./chief";
+import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
 import { RowSelector, StageOpener } from "./panel";
 import { StageSheet } from "./StageSheet";
-import { Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
+import { Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
 
 /** A second press's flash of the selected item's mark: it dims and comes back twice. */
 const FLASH: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }];
@@ -67,6 +66,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const compact = useIsCompactViewport();
   const terminalsFailed = useThreadTerminals(threadId, task);
   const because = useFirstBecause(threadId, task);
+  const blocks = useBlocks(threadId);
   const [kept, setKept] = useState(() => window.localStorage.getItem(viewKey(threadId)));
   const [selected, setSelected] = useState<string | null>(null);
   // Each press counts: a second press on the same row scrolls to its item again.
@@ -93,13 +93,13 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     setSelected(key);
     setPresses((count) => count + 1);
   };
-  const parts = task ? partsOf(task, thread) : [];
+  const parts = useParts(threadId, task);
   const inHand = parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
   const waitsMessage = !closed && task?.outgoing?.status === "waiting";
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : [])];
   const view = viewOf(kept, stages, inHand?.opens ?? "intent");
-  // The row the sheet belongs to: the small one pressed, else its stage's own.
-  const chosen = selected ?? parts.find((each) => each.opens === view)?.key ?? view;
+  // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it.
+  const chosen = selected ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;
   // On arrival the page takes the press of a new ask itself, once: when the read the arrival starts has landed, as
   // the window's copy may be old, and unless the user touched the page before. It never moves under a reader after that.
   const { status } = useSidebarThreads();
@@ -158,6 +158,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     <StageOpener.Provider value={show}>
       <RowSelector.Provider value={{ selected: chosen, select }}>
         <FirstBecause.Provider value={because}>
+          <Blocks.Provider value={blocks}>
           <div className={cn("flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
             {/* On a phone bb's own bar holds these two; a narrow page at a desk has them here. */}
             {compact ? null : (
@@ -191,6 +192,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
               </TaskFrame>
             </div>
           </div>
+          </Blocks.Provider>
         </FirstBecause.Provider>
       </RowSelector.Provider>
     </StageOpener.Provider>

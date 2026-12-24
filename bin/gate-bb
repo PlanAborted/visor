@@ -5,6 +5,8 @@
 #
 #   gate-bb start [<worktree>]     start it from nothing on that worktree (this checkout when none is given): the last one,
 #                                  with every press made on it, goes first
+#                                  GATE_SAMPLES=kinds adds the other kinds of ask and the calm tasks, to look at and
+#                                  never to press: a message pressed there would go to Slack
 #   gate-bb stop                   stop it; its data stays
 #   gate-bb remove                 stop it, and delete all it made
 #   gate-bb bb <args>              run bb <args> against it
@@ -34,7 +36,7 @@ wear_theme() {
 }
 
 start() {
-    local worktree="$1" data repos tools
+    local worktree="$1" data repos tools samples="${GATE_SAMPLES:-gate}"
     "$practice" remove
     data="$("$practice" data)"
     repos="$data-repos"
@@ -47,8 +49,8 @@ start() {
         "$practice" bb plugin config visor set reviewSources "[]" > /dev/null &&
         "$practice" bb plugin config visor set tools "$tools" > /dev/null || return 1
     wear_theme || return 1
-    VISOR_SEEDS=gate python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
-    VISOR_SEEDS=gate python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
+    VISOR_SEEDS="$samples" python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
+    VISOR_SEEDS="$samples" python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
     echo "The second visor is at http://127.0.0.1:$PRACTICE_PORT, with the plugin of $worktree"
 }
 
