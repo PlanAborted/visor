@@ -304,7 +304,6 @@ const taskPageUrl = (name) => `${BASE}/plugins/visor/task/${seeded.threads[name]
 /** The seed whose plan, in its Build tab, the phone presses a diagram row on. */
 const DIAGRAM_SEED = 'heavy-plan';
 /** The label of the plan's Diagrams section (PLAN_SECTIONS in the plugin's app/sections.ts). */
-const DIAGRAMS_FOLD = /^Diagrams/;
 /**
  * bb draws Markdown that holds HTML with a plain stand-in until its HTML renderer's chunk loads, then draws it again:
  * a view opened on the stand-in's drawing closes then. The press holds that chunk until the tap, so the race happens on
@@ -340,19 +339,17 @@ async function diagramPress() {
   const errors = [];
   let tapped;
   const held = new Promise((done) => { tapped = done; });
-  await ctx.route(HTML_RENDERER, async (route) => { await held; await route.continue(); });
+  await ctx.route(HTML_RENDERER, async (route) => { await held; await route.continue().catch(() => {}); });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('requestfailed', (request) => { if (request.resourceType() === 'script') errors.push(`${request.url()} failed to load: ${request.failure()?.errorText}`); });
-  await page.goto(taskPageUrl(DIAGRAM_SEED)); await settle(page);
-  const plan = ((await panes(page, 'phone')) ?? []).find((p) => p.surface === 'build');
+  await page.goto(taskPageUrl(DIAGRAM_SEED));
   const at = `phone/${DIAGRAM_SEED}--build`;
-  if (!plan || !(await plan.open())) failures.push(`no capture: ${at}: the page did not show the Build stage`);
+  // The page opens on the plan's sheet, which draws its diagram at once. The press comes as soon as the row shows: waiting
+  // for the page to settle would hold the renderer's read so long that Playwright drops it.
+  const row = page.locator('[data-bb-plugin="visor"] button[aria-haspopup="dialog"]').filter({ visible: true }).first();
+  if (!(await row.waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) failures.push(`no capture: ${at}: the plan's sheet shows no diagram row`);
   else {
-    // The Build stage shows the plan's Diagrams section as one line, folded: the user opens it before a row.
-    const fold = page.locator('[data-bb-plugin="visor"] button[aria-expanded="false"]').filter({ hasText: DIAGRAMS_FOLD }).filter({ visible: true });
-    if (await fold.count()) { await fold.first().tap(); await frames(page); }
-    const row = page.locator('[data-bb-plugin="visor"] button[aria-haspopup="dialog"]').filter({ visible: true }).first();
     const view = page.getByRole('dialog').filter({ hasText: MERMAID_VIEW });
     const landed = page.waitForResponse(HTML_RENDERER, { timeout: DRAW_MS }).then(() => true, () => false);
     await row.scrollIntoViewIfNeeded(); await row.tap(); tapped();

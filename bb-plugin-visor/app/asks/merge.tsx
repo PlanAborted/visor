@@ -81,7 +81,7 @@ function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; aft
   );
 }
 
-const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown content={body} />);
+const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown sheet content={body} />);
 
 /** How a pull request on GitHub differs from its approved draft, and the user's two answers: write the draft on it, or leave it. */
 export function DiffersSheet({ threadId, task, pull, differs }: { threadId: string; task: Task; pull: Pull; differs: Differs }) {

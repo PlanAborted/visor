@@ -10,20 +10,31 @@ import { ink, line, radius, space, surface, tone, type } from "./tokens";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
 
+const HEADINGS = "[&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
+
 // A Markdown file sits on the pane's type scale: its text and its headings at the body's size (type.body in
 // tokens.ts), the headings set apart by weight, so a document's ## never outranks the pane's own Sections. Tailwind reads
 // class names from the source text, so the values are written out whole here: a change to type.body changes them too.
 const SCALE = cn(
   "[&_:is(p,li,td,th,blockquote)]:text-xs! [&_:is(p,li,td,th,blockquote)]:leading-[18px]!",
   "max-md:[&_:is(p,li,td,th,blockquote)]:text-sm! max-md:[&_:is(p,li,td,th,blockquote)]:leading-5!",
-  "[&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold",
+  HEADINGS,
   "[&_:is(h1,h2,h3,h4,h5,h6)]:text-xs! [&_:is(h1,h2,h3,h4,h5,h6)]:leading-[18px]!",
   "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
 );
 
-export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
+/** The same on a sheet, whose body is a step larger (sheetType.body in tokens.ts). */
+const SHEET_SCALE = cn(
+  "[&_:is(p,li,td,th,blockquote)]:text-sm! [&_:is(p,li,td,th,blockquote)]:leading-5!",
+  "max-md:[&_:is(p,li,td,th,blockquote)]:text-[15px]! max-md:[&_:is(p,li,td,th,blockquote)]:leading-[22px]!",
+  HEADINGS,
+  "[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm! [&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
+  "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[15px]! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-[22px]!",
+);
+
+export function Markdown({ sheet = false, ...props }: ComponentProps<typeof BbMarkdown> & { sheet?: boolean }) {
   return (
-    <div data-host-component="" className={cn("min-w-0 overflow-x-auto", SCALE)}>
+    <div data-host-component="" className={cn("min-w-0 overflow-x-auto", sheet ? SHEET_SCALE : SCALE)}>
       <BbMarkdown {...props} />
     </div>
   );
@@ -58,7 +69,7 @@ export function Picture({ threadId, root, file, caption }: { threadId: string; r
     holder.addEventListener("error", fail, true);
     return () => holder.removeEventListener("error", fail, true);
   }, []);
-  if (failed) return <p className={cn("[overflow-wrap:anywhere]", type.label, tone.warn)}>The picture does not load: {file}</p>;
+  if (failed) return <p className={cn("[overflow-wrap:anywhere]", type.label, tone.bad)}>The picture does not load: {file}</p>;
   const path = file.split("/").map(encodeURIComponent).join("/");
   return (
     <div ref={box} className={cn("overflow-hidden [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>

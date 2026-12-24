@@ -86,7 +86,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
                 }
               >
                 {/* As GitHub will draw it: it is posted as written. */}
-                <Markdown content={reply.reply} />
+                <Markdown sheet content={reply.reply} />
               </Letter>
             ))}
           </Letters>
