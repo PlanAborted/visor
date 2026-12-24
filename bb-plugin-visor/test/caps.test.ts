@@ -67,6 +67,7 @@ const STORED_IDENTIFIERS = new Set([
   ...["answer", "replaced.answer"].flatMap((at) => ["document", "mockups[].file", "media[].file", "media[].before"].map((path) => `task.${at}.body.${path}`)),
   "task.pulls.body.pulls[].title",
   "task.pulls.body.pulls[].reviewers[]",
+  "task.pulls.left[]",
   "task.replies.body.replies[].reviewer.avatar",
   "task.repos[].name",
 ]);

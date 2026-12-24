@@ -78,16 +78,16 @@ test("visor_begin refuses a name wider than its sidebar row, measured in bb's fo
   const whole = await refusal(harness, "visor_begin", { keys: ["SHOP-1323"], title: "Tell the early shift which trays came back from the market unwashed" }, { threadId: TASK });
   assert.match(whole, /does not fit on one line of the sidebar: it is \d+ px too wide at \d+ px/);
   // Narrow letters fit where as many wide ones do not.
-  assert.equal(typeof (await call(harness, "visor_begin", { title: "illi ".repeat(8).trim() }, { threadId: OTHER })), "string");
-  await refusal(harness, "visor_begin", { title: "WWWW ".repeat(8).trim() }, { threadId: OTHER });
+  assert.equal(typeof (await call(harness, "visor_begin", { title: "illi ".repeat(7).trim() }, { threadId: OTHER })), "string");
+  await refusal(harness, "visor_begin", { title: "WWWW ".repeat(7).trim() }, { threadId: OTHER });
   // A character bb's font lacks is drawn in another font, whose width cannot be read.
   // Each refusal names the characters its own name holds; letters of Inter's other subsets are drawn and measured.
   assert.match(await refusal(harness, "visor_begin", { title: "修复" }, { threadId: OTHER }), /holds "修", "复", which bb's font does not draw/);
   assert.match(await refusal(harness, "visor_begin", { title: "Ship it 🚀" }, { threadId: OTHER }), /holds "🚀", which/);
   await call(harness, "visor_begin", { title: "Popravi čitanje" }, { threadId: OTHER });
-  assert.deepEqual(titled, ["illi illi illi illi illi illi illi illi", "Popravi čitanje"]);
-  await call(harness, "visor_begin", { keys: ["SHOP-1323"], title: "Trays by the door" }, { threadId: TASK });
-  assert.equal(titled.at(-1), "SHOP-1323 Trays by the door");
+  assert.deepEqual(titled, ["illi illi illi illi illi illi illi", "Popravi čitanje"]);
+  await call(harness, "visor_begin", { keys: ["SHOP-1323"], title: "Unwashed trays" }, { threadId: TASK });
+  assert.equal(titled.at(-1), "SHOP-1323 Unwashed trays");
 });
 
 test("visor_begin takes the title a routine's script opens its card with", async (t) => {

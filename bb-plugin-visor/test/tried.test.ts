@@ -46,7 +46,7 @@ async function host(t: TestContext) {
   });
   await bb.storage.kv.set("chief", { threadId: "thr_chief" });
   await plugin(bb);
-  await call(harness, "visor_begin", { title: "Bill renewals by store" }, on);
+  await call(harness, "visor_begin", { title: "Bill by store" }, on);
   await call(harness, "visor_ground", GROUNDING, on);
   await call(harness, "visor_brief", BRIEF, on);
   return harness;

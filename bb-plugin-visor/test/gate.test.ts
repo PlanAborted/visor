@@ -25,7 +25,7 @@ test("a merge press on the sample pull request reads it, merges it at the commit
   const gh = join(SEED, "stub-gh.mjs");
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<Read>>;
   const before = await handlers.pullStatus!({ path, gh });
-  assert.deepEqual([before.state, before.approvedBy, before.comments], ["open", ["marie-dev"], []]);
+  assert.deepEqual([before.state, before.approvedBy, before.comments], ["open", ["Marie"], []]);
   await handlers.mergePull!({ path, gh, url: before.url, head: before.head, login: "" });
   assert.equal((await handlers.pullStatus!({ path, gh })).state, "merged");
 });
