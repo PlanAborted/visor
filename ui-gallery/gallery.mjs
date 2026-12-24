@@ -28,7 +28,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, SHOWN_VIEW, TWO_PRESS, findPress, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
 
 const [BASE, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -578,8 +578,6 @@ async function tabWhileReadLags() {
   await ctx.close();
 }
 
-/** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */
-const SHOWN_VIEW = '[data-bb-plugin="visor"] [data-task-page-shows]';
 /** Presses each two-press act once and measures every control in the plugin's regions before and after. */
 async function firstPresses() {
   const ctx = await context('desktop'); const page = await newPage(ctx);
@@ -589,13 +587,8 @@ async function firstPresses() {
     const pane = ((await panes(page, 'desktop')) ?? []).find((p) => p.surface === act.pane);
     if (!pane) { moves.push({ at, problem: `the ${act.pane} pane is not shown` }); continue; }
     if (!(await pane.open()) || !(await drawn(page))) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
-    if (act.pick) {
-      const option = page.locator(SHOWN_VIEW).locator('button').filter({ hasText: act.pick }).first();
-      if (!(await option.count())) { moves.push({ at, problem: 'the option to pick is not on the pane' }); continue; }
-      await option.click(); await page.waitForTimeout(300);
-    }
-    const button = page.locator(SHOWN_VIEW).locator('button').filter({ hasText: act.label }).first();
-    if (!(await button.count())) { moves.push({ at, problem: 'the control is not on the pane' }); continue; }
+    const { button, problem } = await findPress(page, act);
+    if (problem) { moves.push({ at, problem }); continue; }
     moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
   }
   await ctx.close();

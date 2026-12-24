@@ -14,7 +14,9 @@
 // capture is read again 844 wide for the zoom check alone: the plugin's frame keeps its phone layout, and the window's
 // width and pointer decide a field's text size.
 //
-//   node --import <plugin>/test/support/ts-resolve.mjs fast.mjs <plugin dir> <out dir> [surface ...]
+//   node --import <plugin>/test/support/ts-resolve.mjs fast.mjs <plugin dir> <out dir> [--presses] [surface ...]
+//
+// --presses runs the first presses of the two-press acts alone, with no capture of a pane (bin/ui-gallery --presses).
 //
 // What the page cannot be: bb's own frame around a pane (its tab bar) is not drawn, so the full gallery's check on
 // that bar (lines) runs there alone; bb's icons are the test
@@ -39,10 +41,13 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHOWING, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
-const [pluginDir, OUT, ...only] = process.argv.slice(2);
+const [pluginDir, OUT, ...asked] = process.argv.slice(2);
+/** The first presses alone, of every surface, with no capture: what bin/check runs at a landing. */
+const PRESSES_ONLY = asked[0] === '--presses';
+const only = PRESSES_ONLY ? asked.slice(1) : asked;
 /** The thread panes by the gallery's surface name and the plugin's pane id. */
 const PANES = { intent: 'intent', task: 'task', build: 'build', built: 'built', answer: 'answer', land: 'land', 'messages-tab': 'messages' };
 const SURFACES = [...Object.keys(PANES), 'chief', 'sidebar', ...PAGES];
@@ -859,21 +864,29 @@ async function navPage(p) {
   }));
 }
 
-/** Presses each two-press act once and measures every control in the plugin's regions before and after. */
+/** Shows a stage beside the list of the task's page on the page, by a press of its row, as the user does; false when it never shows. */
+async function openStage(page, stage) {
+  const row = page.locator(`[data-bb-plugin="visor"] button[data-opens="${stage}"]`).first();
+  if (!(await row.count())) return false;
+  await row.click();
+  return page.locator(`${SHOWN_VIEW}[data-task-page-shows="${stage}"]`).waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
+}
+
+/** Presses each two-press act once, on its task's page as the user does, and measures every control in the plugin's regions before and after. */
 async function firstPresses(surfaces) {
   await withPage('desktop', null, async (page) => {
-    // A run on a seeds file holds none of the gallery's seeds: it presses only the acts of seeds it drew.
-    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane) && a.seed in host.seeds)) {
+    for (const act of TWO_PRESS.filter((a) => surfaces.includes(a.pane))) {
       const at = `${act.seed} ${act.pane} ${act.label}`;
-      await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
-      if (await drawn(page)) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
-      if (act.pick) {
-        const option = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: act.pick }).first();
-        if (!(await option.count())) { moves.push({ at, problem: 'the option to pick is not on the pane' }); continue; }
-        await option.click(); await page.waitForTimeout(300);
+      if (!(act.seed in host.seeds)) {
+        // A run on a seeds file holds none of the gallery's seeds: it presses only the acts of seeds it drew.
+        if (!process.env.UI_GALLERY_SEEDS) moves.push({ at, problem: 'no seed has this name' });
+        continue;
       }
-      const button = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: act.label }).first();
-      if (!(await button.count())) { moves.push({ at, problem: 'the control is not on the pane' }); continue; }
+      await show(page, 'page', 'task', threadOf(act.seed));
+      if (await drawn(page)) { moves.push({ at, problem: "the task's page did not draw" }); continue; }
+      if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) { moves.push({ at, problem: `the ${act.pane} pane did not draw` }); continue; }
+      const { button, problem } = await findPress(page, act);
+      if (problem) { moves.push({ at, problem }); continue; }
       moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
     }
   });
@@ -1006,18 +1019,22 @@ async function tabWhileReadLags() {
 const spent = {};
 // A surface that throws is named in the report as 'crashed', and the surfaces after it still run.
 const timed = async (surface, draw) => { const at = Date.now(); const count = await guarded(failures, surface, draw); spent[surface] = { ms: Date.now() - at, seeds: count ?? '' }; };
-const visible = await visiblePanes();
-for (const surface of wanted) {
-  if (surface in PANES) await timed(surface, () => panes(surface, visible));
-  else if (surface === 'chief') await timed(surface, chief);
-  else if (surface === 'sidebar') { await timed(surface, sidebar); await timed('defer dialog', deferDialog); }
-  else await timed(surface, () => navPage(surface));
+if (!PRESSES_ONLY) {
+  const visible = await visiblePanes();
+  for (const surface of wanted) {
+    if (surface in PANES) await timed(surface, () => panes(surface, visible));
+    else if (surface === 'chief') await timed(surface, chief);
+    else if (surface === 'sidebar') { await timed(surface, sidebar); await timed('defer dialog', deferDialog); }
+    else await timed(surface, () => navPage(surface));
+  }
 }
 await timed('first presses', () => firstPresses(wanted));
-await timed('notes typed', () => notesTyped(wanted));
-await timed('pending presses', () => pendingPresses(wanted));
-await timed('show presses', () => showingPresses(wanted));
-if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
+if (!PRESSES_ONLY) {
+  await timed('notes typed', () => notesTyped(wanted));
+  await timed('pending presses', () => pendingPresses(wanted));
+  await timed('show presses', () => showingPresses(wanted));
+  if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
+}
 await closeBrowser(browser);
 server.close();
 await host.dispose();
@@ -1026,7 +1043,7 @@ captures.sort((a, b) => a.file.localeCompare(b.file));
 const ofSeeds = (count) => Object.fromEntries(Object.entries(host.seeds).map(([name, seed]) => [name, count(seed.task)]));
 const intentPictures = Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures]));
 failures.push(...findings(captures, moves, { steps: ofSeeds((task) => task.steps?.length ?? 0), pictures: ofSeeds((task) => task.built?.body.media.length ?? 0), intentPictures }));
-if (captures.length === 0) failures.push(`no capture: no surface matched ${only.join(', ')}`);
+if (captures.length === 0 && !PRESSES_ONLY) failures.push(`no capture: no surface matched ${only.join(', ')}`);
 const seconds = (ms) => (ms / 1000).toFixed(1);
 const over = captures.filter((c) => c.read.words > BUDGET[c.surface]);
 writeReport(OUT, captures, moves, failures, [
