@@ -10,10 +10,11 @@ import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
 import { placeSaid, postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
 import { usePeople } from "../data";
-import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, QuietPress, TickFirst, useAct } from "../ui";
+import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, QuietPress, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import { OthersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
+import { useTick } from "./ticked";
 
 /** Who wrote the comment, and where it stands. */
 const headSaid = (reply: Reply, people: readonly SlackColleague[]): string =>
@@ -25,23 +26,20 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const { people, failed } = usePeople();
   const { replies, description } = artifact.body;
   const [kept, setKept] = useState(() => replies.map((_, index) => artifact.kept[index] !== false));
-  // What the ticked row said: when it says something else, the tick no longer stands.
-  const [tickedOn, setTickedOn] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const press = useAct();
   const quiet = useQuietLine("Replies to a review", userPhaseSince(task), <OthersSee many />);
   const words = postWords(artifact, kept, task.opened, people, useWorkName(threadId, task));
-  const row = `${words.target}\n${words.follows}`;
-  const ticked = tickedOn === row;
+  const tick = useTick({ label: "Goes to", name: words.target, detail: "On GitHub, under your name.", key: `${words.target}\n${words.follows}` });
   const decide = (decision: "approve" | "send-back", note: string | null, showId?: string) =>
     rpc.call("replies_decide", { threadId, version: artifact.version, decision, kept, note, ...(showId ? { showId } : {}) });
   const keep = (index: number, value: boolean) => {
     setKept((now) => now.map((each, at) => (at === index ? value : each)));
-    setTickedOn(null);
+    tick.spend();
   };
   // The tick is spent by its press: a post that failed is ticked again before another try.
   const post = () => {
-    setTickedOn(null);
+    tick.spend();
     press.run(() => decide("approve", null));
   };
   return (
@@ -96,16 +94,16 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />
         ) : (
           <SheetBar
-            target={<TargetRow label="Goes to" name={words.target} detail="On GitHub, under your name." ticked={ticked} locked={press.pending || words.refusal !== null} onTick={(on) => setTickedOn(on ? row : null)} />}
+            target={tick.row(press.pending || words.refusal !== null)}
             lines={[words.refusal ?? words.follows]}
             error={press.error}
             quiet={
-              <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), setTickedOn(null), setAsking(true))}>
+              <Button kind="quiet" disabled={press.pending} onClick={() => (press.reset(), tick.spend(), setAsking(true))}>
                 Ask for changes
               </Button>
             }
           >
-            {ticked || press.pending ? (
+            {tick.ticked || press.pending ? (
               <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={post}>
                 {words.press}
               </Button>
