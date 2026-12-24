@@ -168,9 +168,10 @@ export const frame = {
   phone: "max-md:bg-background",
   /**
    * A pane that scrolls around a sheet: the sheet is never taller than the pane, so its presses stand in view and its
-   * own body scrolls (2rem is space.pane, above and below), and on a phone it runs from edge to edge over the pane's sides.
+   * own body scrolls (2rem is space.pane, above and below). On a phone it is the screen: from edge to edge, with none of
+   * the pane's padding, and an ask's fills the pane, so its presses stand at the foot. A sheet inside a fold stays as tall as its text.
    */
-  around: "[container-type:size] [&_[data-sheet]]:max-h-[calc(100cqh-2rem)] max-md:bg-background max-md:[&_[data-sheet]]:-mx-3",
+  around: "[container-type:size] [&_[data-sheet]]:max-h-[calc(100cqh-2rem)] max-md:bg-background max-md:[&_[data-sheet]]:-mx-3 max-md:[&_[data-sheet]]:max-h-[100cqh] max-md:has-[[data-sheet]]:py-0 max-md:[&_[data-sheet=asks]:not([data-fold-body]_*)]:h-[100cqh]",
   hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
   chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
   /** How the redesigned screens draw their letters: thin, as the mockup does. */

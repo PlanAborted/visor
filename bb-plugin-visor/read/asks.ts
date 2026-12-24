@@ -73,13 +73,22 @@ export function draftsPress(task: Drafted): string {
   return `${updates > 0 ? "Update" : "Open"} ${n === 1 ? "the pull request" : `${n} pull requests`}`;
 }
 
+/** What an update does to the pull requests that are open, which others may have added to; null when the drafts only open new ones. */
+export function writesOver(task: Drafted): string | null {
+  const updates = pullsToUpdate(task).length;
+  if (updates === 0) return null;
+  return `Writes the new ${updates === 1 ? "draft over the open pull request's" : "drafts over the open pull requests'"} title and body, what others added there included, and asks for review`;
+}
+/** What follows a press that opens a pull request: its ticket moves, or its branch is pushed; null when the drafts only update. */
+export function opensNew(task: Drafted, ticketMove: string): string | null {
+  const opens = draftsToOpen(task).length;
+  return opens === 0 ? null : `${ticketMove || `${opens === 1 ? "The branch is" : "Each branch is"} pushed.`} You merge later.`;
+}
 /** What the press on the drafts does on GitHub. */
 export function draftsEffect(task: Drafted, ticketMove: string): string {
-  const opens = draftsToOpen(task).length;
-  const updates = pullsToUpdate(task).length;
-  const write = `Writes the new ${updates === 1 ? "draft over the open pull request's" : "drafts over the open pull requests'"} title and body, what others added there included, and asks for review`;
-  if (opens === 0) return `${write}, in your name.`;
-  return `${ticketMove || `${opens === 1 ? "The branch is" : "Each branch is"} pushed.`} You merge later.${updates > 0 ? ` ${write}.` : ""}`;
+  const [opens, write] = [opensNew(task, ticketMove), writesOver(task)];
+  if (opens === null) return `${write}, in your name.`;
+  return write === null ? opens : `${opens} ${write}.`;
 }
 
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
