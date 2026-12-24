@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# worktree-files - print each file of a checkout as it stands on disk, with the hash of its content.
+#
+#   worktree-files <folder in the checkout>
+#
+# One line per file, as `git ls-files -s` prints it: <mode> <blob> 0<tab><path from the checkout's root>. A file reads
+# the same untracked, staged or committed, a deleted one is left out, and an ignored one is never listed. The hashes
+# are made on a copy of the index, so what is staged stays as it is. It exits 1 outside a git checkout.
+set -uo pipefail
+top="$(git -C "$1" rev-parse --show-toplevel 2> /dev/null)" || exit 1
+index="$(mktemp "${TMPDIR:-/tmp}/worktree-files.XXXXXX")" || exit 1
+trap 'rm -f "$index" "$index.lock"' EXIT
+# The copy keeps the index's file times, so git hashes only the files that changed since. A checkout with no index
+# yet starts from none: git refuses an empty file as an index.
+cp -p "$(git -C "$top" rev-parse --path-format=absolute --git-path index)" "$index" 2> /dev/null || rm -f "$index"
+export GIT_INDEX_FILE="$index"
+git -C "$top" add -A . && git -C "$top" -c core.quotePath=false ls-files -s

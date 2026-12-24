@@ -6,12 +6,10 @@
 // literal that bb's SDK types. An object built untyped and handed to bb later is out of its reach: type it where it is
 // built (as `PluginMentionItem` in domains/slack/mention.ts), so the check reads it there.
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import ts from "typescript";
+import { BB_APPS } from "./bb-app.js";
 
-/** The bb this laptop runs, as bin/practice-bb picks it: the pinned install, else the desktop app. */
-const BB_APPS = [join(homedir(), ".local/share/bb-app/node_modules/bb-app"), "/Applications/bb.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app"];
 /** The export of bb's icon module that lists every built-in name. */
 const EXPORT = "ICON_NAMES";
 /** The props of `<Icon>` and the property of a registration that each carry an icon name. */
