@@ -13,6 +13,7 @@ export { Letter, Letters } from "./Letter";
 export { Mark, type MarkName } from "./Mark";
 export { ClaimRow, Claims, Blocks, FirstBecause, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetBar, SheetChoice, SheetCode, SheetFold, SheetFoldLink, SheetFoot, SheetPart, TargetRow, TickFirst, WayPress, type SheetSlots } from "./Sheet";
 export { ColumnBody, FactLine, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
+export { ChiefLine, GroupHead, TaskRow, type RowShape } from "./TaskRow";
 export { Track, type TrackWho } from "./Track";
 export { Figure, LeadLine, Tile, type LeadPart } from "./Tile";
 export { LedgerAxis, LedgerHead, LedgerLine, type LedgerItem } from "./Ledger";
