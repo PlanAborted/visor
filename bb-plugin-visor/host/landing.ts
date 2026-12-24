@@ -1,7 +1,7 @@
 // Landing an accepted task: each repo's branch onto its main checkout, by fast-forward or by its own land command.
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { CRUNCH_ENV, LAND_LINES_KEPT, LAND_LINES_LIVE, LandMark, LandStage, shortCommit, type HostHandlers, type LandedCommit, type LandProgress, type LandResult, type LandWait } from "../model/index.js";
+import { CHECKED_HEAD_ENV, CRUNCH_ENV, LAND_LINES_KEPT, LAND_LINES_LIVE, LandMark, LandStage, shortCommit, type HostHandlers, type LandedCommit, type LandProgress, type LandResult, type LandWait } from "../model/index.js";
 import { spawn } from "node:child_process";
 import { asShown, lastLines, lastLinesOf, TERMINAL_CODES } from "./lastline.js";
 import { git, processAlive, run, signalGroup, stopGroup } from "./run.js";
@@ -125,7 +125,7 @@ async function landRepos(
   // command, so zsh does not exec it), which is what leftCommand looks for. It writes its exit status to a file, which
   // this worker removes, so only a command whose worker a reload ended leaves one, for readLost.
   // A signal ends zsh first: the command ends once its whole group did, so the next turn never runs beside its cleanup.
-  const shell = async (command: string, cwd: string, timeoutMs: number, also: string[] = [], crunch = false): Promise<Ran> => {
+  const shell = async (command: string, cwd: string, timeoutMs: number, also: string[] = [], { crunch = false, checked = null }: { crunch?: boolean; checked?: string | null } = {}): Promise<Ran> => {
     const pidFiles = await Promise.all([cwd, ...also].map(pidFileOf));
     const outFile = outFileOf(pidFiles[0]!);
     const exitFile = exitFileOf(pidFiles[0]!);
@@ -139,6 +139,8 @@ async function landRepos(
     // the land command of a project out of crunch never inherits.
     if (crunch) env[CRUNCH_ENV] = "1";
     else delete env[CRUNCH_ENV];
+    if (checked) env[CHECKED_HEAD_ENV] = checked;
+    else delete env[CHECKED_HEAD_ENV];
     const out = await open(outFile, "w");
     // The EXIT trap writes the status even when the command itself runs `exit`; a signal that ends zsh writes none.
     const script = `trap 'print $? > "$BB_LAND_EXIT"' EXIT\n${command}\nexit $?`;
@@ -219,7 +221,9 @@ async function landRepos(
   for (const repo of repos) {
     if (!repo.land) continue;
     enter(LandStage.land, repo.land);
-    const result = await shell(repo.land, repo.worktree, batchTimeoutMs(repo.timeoutMs, 1 + riders.length), riders, repo.crunch);
+    // A pass stands for the land command's own check only when that is the same command.
+    const checked = repo.check && repo.land.includes(repo.check) ? repo.checked : null;
+    const result = await shell(repo.land, repo.worktree, batchTimeoutMs(repo.timeoutMs, 1 + riders.length), riders, { crunch: repo.crunch, checked });
     ran(result);
     const { failed, log, slept } = result;
     const head = (await git(repo.worktree, "rev-parse", "HEAD")).trim();

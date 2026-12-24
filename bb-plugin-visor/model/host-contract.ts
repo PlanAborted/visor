@@ -51,6 +51,8 @@ const checkJobSchema = z.object({
 export const CRUNCH_ENV = "BB_CRUNCH";
 /** The branch a swarm's part counts its change from, given to its check: a check with none counts from main. */
 export const CHECK_BASE_ENV = "BB_CHECK_BASE";
+/** The full id of the commit the whole check passed on, given to a land command that runs that same check: it skips it while the head is still that commit. */
+export const CHECKED_HEAD_ENV = "BB_CHECKED_HEAD";
 
 /** One repo of a task's landing: its worktree, its main checkout, and how it lands. */
 const landRepoSchema = z.object({

@@ -292,7 +292,9 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`domains/swarm/index.ts#hearWords`). A hold or a deferral of the lead holds its parts, and its end brings back those alone
      (`domains/swarm/holds.ts#createSwarmHolds`). A changed split reaches each open part (`domains/swarm/index.ts#writeThrough`).
      Closing the lead closes its parts, and what their worktrees hold keeps it open, as its own does (`domains/tasks/index.ts#closeTask`).
-     Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. The reasons are in
+     Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. Its report runs the
+     whole check (`domains/build/index.ts#startChecks`), and the landing runs it again only when main moved since: a land command that runs
+     the same check is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
    - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
      at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
