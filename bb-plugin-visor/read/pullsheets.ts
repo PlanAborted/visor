@@ -4,7 +4,7 @@
 import { runsNoCheck, shortCommit } from "../model/built.js";
 import { count, type Differs, type KeptDraft, type Pull, type Reply, type SlackColleague, type Task } from "../model/index.js";
 import { nameOf } from "./people.js";
-import { draftsEffect, draftsLeft, draftsPress, draftsToOpen, mergeable, pullsToUpdate } from "./asks.js";
+import { draftsLeft, draftsPress, opensNew, writesOver, draftsToOpen, mergeable, pullsToUpdate } from "./asks.js";
 import { isDeferredHold, pullName } from "./move.js";
 import { whenSaid } from "./time.js";
 
@@ -46,7 +46,8 @@ export function openWhy(task: Task, acceptedAt: number | null, now: number): str
   const passed = draftsLeft(task).every((draft) => draftChecked(task, draft).shown !== null) && (built?.body?.checks ?? []).every((check) => check.passed);
   const who = built?.status !== "approved" ? null : built.by === "chief" ? "The chief accepted the work for you" : built.by === "plugin" ? null : `You accepted the work${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}`;
   const accepted = who === null ? (passed ? "Every check passed." : null) : passed ? `${who}, and every check passed.` : `${who}.`;
-  return [accepted, task.opened.length === 0 ? "Nothing is on GitHub yet." : null].filter((each) => each !== null).join(" ");
+  const over = writesOver(task);
+  return [accepted, task.opened.length === 0 ? "Nothing is on GitHub yet." : null, over === null ? null : `${over}.`].filter((each) => each !== null).join(" ");
 }
 
 /** Who is asked to review each draft: in one sentence when it is the same people for all, else repo by repo. */
@@ -73,7 +74,8 @@ export function openWords(task: Task, openedStatus: string, name: string, people
       name: listed([...opens, ...updates.map(pullName)]),
       detail: `On GitHub, under your name. ${reviewSaid(draftsLeft(task), people)}`,
     },
-    follows: draftsEffect(task, ticketMove),
+    // What it writes over stands under the question (openWhy): the bar keeps its room for the decision on a phone.
+    follows: opensNew(task, ticketMove) ?? "It changes at once, in your name.",
   };
 }
 

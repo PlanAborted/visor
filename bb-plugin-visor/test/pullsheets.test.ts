@@ -33,9 +33,11 @@ test("the open sheet asks nobody and moves no ticket when the drafts and the pro
 });
 
 test("a draft for an open pull request updates it by its number, and says it overwrites what others added", () => {
-  const alone = openWords(drafted(2, [draft("shop")], { opened: [pull("shop", { draftVersion: 1 })] }), "In review", "the price list", []);
+  const update = drafted(2, [draft("shop")], { opened: [pull("shop", { draftVersion: 1 })] });
+  const alone = openWords(update, "In review", "the price list", []);
   assert.equal(`${alone.target!.label} ${alone.target!.name}`, "Updates shop #7");
-  assert.match(alone.follows, /what others added there included/);
+  assert.match(openWhy(update, null, 0), /what others added there included/);
+  assert.equal(alone.follows, "It changes at once, in your name.");
   const both = openWords(drafted(2, [draft("shop"), draft("web")], { opened: [pull("shop", { draftVersion: 1 })] }), "", "the price list", []);
   assert.equal(`${both.target!.label} ${both.target!.name}`, "Opens or updates on web and shop #7");
 });
