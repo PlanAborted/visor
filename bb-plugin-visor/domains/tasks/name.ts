@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import * as fontkit from "fontkit";
 import rooms from "./name-room.json" with { type: "json" };
 
-/** The room a row gives its name at one window width: the narrowest row's (an indented one), in px, and the text's size. */
+/** The room a row that asks gives its name at one window width, beside the widest age, in px, and the text's size. */
 export interface NameRoom {
   width: number;
   px: number;

@@ -604,10 +604,12 @@ async function chief() {
 const NAME_ROOM_FILE = path.join(pluginDir, 'domains/tasks/name-room.json');
 /** Room is kept to 1/100 px, rounded down, so a name the file lets through always fits the measured room. */
 const ROOM_STEP = 100;
+/** The widest age a row that asks can hold (read/time.ts agoAt): two digits, all of one width, and the longest unit. */
+const WIDEST_AGE = '59 min';
 
 /**
- * The room a task row gives its name at each width the sidebar is drawn at: the narrowest on the list, an indented
- * row's, and the text's size there. A room that differs from name-room.json is written to it, and the run
+ * The room a row that asks gives its name at each width the sidebar is drawn at, beside the widest age it can hold:
+ * the narrowest on the list, and the text's size there. A room that differs from name-room.json is written to it, and the run
  * fails until the file is committed: the refusal and the rows it guards then hold the same room.
  */
 function checkNameRoom(measured) {
@@ -646,15 +648,18 @@ async function sidebarList() {
     await show(page, 'list', 'tasks');
     // Measured once the list is drawn, which the capture waits for.
     await shoot(page, kind, 'sidebar', 'list');
-    // A name's room runs from its start to its line's end, less the stage bar at its narrowest and the gap before it:
-    // the bar narrows before the name is cut.
-    const names = await page.$$eval('[data-row-name]', (els) => els.map((el) => {
-      const line = el.parentElement;
-      const bar = line.querySelector('[data-row-track]');
-      const taken = bar ? parseFloat(getComputedStyle(line).columnGap) + parseFloat(getComputedStyle(bar).minWidth) : 0;
-      return { room: line.getBoundingClientRect().right - el.getBoundingClientRect().left - taken, px: parseFloat(getComputedStyle(el).fontSize) };
-    }));
-    if (names.length === 0) failures.push(`name room: the sidebar draws no task row at ${kind}, so the room of a name was not measured`);
+    const names = await page.$$eval('[data-task-row=asks]', (rows, widest) => rows.map((row) => {
+      const name = row.querySelector('[data-row-name]');
+      // The age's own text node is written and put back, as React goes on writing to that node.
+      const age = row.querySelector('[data-row-fact]').firstChild;
+      const drawn = age?.data;
+      if (age) age.data = widest;
+      // The name fills its column, so its box is the room the age and the gap leave it.
+      const room = name.getBoundingClientRect().width;
+      if (age) age.data = drawn;
+      return { room, px: parseFloat(getComputedStyle(name).fontSize) };
+    }), WIDEST_AGE);
+    if (names.length === 0) failures.push(`name room: the sidebar draws no row that asks at ${kind}, so the room of a name was not measured`);
     else {
       const least = names.reduce((a, b) => (b.room < a.room ? b : a));
       rooms[kind] = { width: VIEWPORTS[kind].viewport.width, px: least.px, room: Math.floor(least.room * ROOM_STEP) / ROOM_STEP };
