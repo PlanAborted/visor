@@ -46,6 +46,8 @@
 // - fold: a press that opens something in place (aria-expanded) is not the design system's one fold (app/ui/Fold.tsx,
 //   data-fold-row), or that fold is under 44 px tall or narrower than the place it stands in. A press that names what it
 //   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup) is no fold.
+// - open fold: an open fold has no box of its own (a ground and an edge on its four sides), or a text of its content is
+//   drawn as large and as bold as its title: its reader cannot tell a title from a line inside it.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 64 percent of the screen, bb's bar
 //   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
@@ -299,7 +301,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], folds: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], scrolled: [], lines: [], wrapped: [], offCentre: [], unpictured: [], unpressed: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
     // bb names each tab of its bar "Show <pane> panel", and a Pane switch names each option by the pane alone.
     const inBar = new Set([...document.querySelectorAll('[role="toolbar"][aria-label="Right panel views"] [data-tab-pill] > button')].filter(visible)
       .map((b) => /^Show (.+) panel$/.exec(b.getAttribute('aria-label') || '')?.[1]).filter(Boolean));
@@ -327,6 +329,19 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       for (const el of root.querySelectorAll('[data-shows-picture]')) {
         if (visible(el) && ![...el.querySelectorAll('[data-picture]')].some(visible)) out.unpictured.push({ label: label(el) });
       }
+      // The heading of a list of folds (data-fold-list) has no content of its own.
+      for (const row of root.querySelectorAll('button[data-fold-row][aria-expanded="true"]:not([data-fold-list])')) {
+        if (!visible(row)) continue;
+        const fold = row.closest('[data-fold-open]');
+        if (!fold) { out.opened.push({ title: label(row), boxed: false, like: null }); continue; }
+        const title = row.querySelector('[data-fold-title]');
+        const weight = (el) => { const cs = getComputedStyle(el); return parseFloat(cs.fontSize) * 1000 + Number(cs.fontWeight); };
+        // Its own content alone: a press in it, a fold among them, is a title or an act of its own, and a sheet in it a card of its own.
+        const like = [...fold.querySelectorAll('[data-fold-body] *')].find((el) => !el.closest('button, a, [data-host-component], svg, pre') && el.closest('[data-sheet]') === fold.closest('[data-sheet]') && visible(el)
+          && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && weight(el) >= weight(title));
+        const cs = getComputedStyle(fold);
+        out.opened.push({ title: label(title), boxed: ['Top', 'Right', 'Bottom', 'Left'].every((side) => parseFloat(cs[`border${side}Width`]) > 0) && cs.backgroundColor !== 'rgba(0, 0, 0, 0)', like: like ? label(like) : null });
+      }
       for (const li of root.querySelectorAll('li')) {
         if (visible(li) && pictured(li) && ![...li.querySelectorAll('[data-picture], [data-picture-elsewhere]')].some(visible)) out.unpictured.push({ label: label(li) });
       }
@@ -345,8 +360,8 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         if (inside.length === 0) continue;
         const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
         const body = texts.slice(texts.indexOf(inside[inside.length - 1]) + 1).find((e) => !e.closest(HEADS) && !e.closest(CONTROLS) && Number(getComputedStyle(e).fontWeight) < BOLD);
-        // What stands after a sheet has no heading in it.
-        if (!body || body.closest('[data-sheet]') !== h.closest('[data-sheet]')) continue;
+        // What stands after a sheet, or in the box of an open fold beside the heading, has no heading in it.
+        if (!body || ['[data-sheet]', '[data-fold-open]'].some((box) => body.closest(box) !== h.closest(box))) continue;
         const [hs, bs] = [getComputedStyle(own), getComputedStyle(body)];
         const read = { label: label(h), size: parseFloat(hs.fontSize), weight: Number(hs.fontWeight), contrast: contrast(own), body: label(body).slice(0, 40), bodySize: parseFloat(bs.fontSize), bodyWeight: Number(bs.fontWeight), bodyContrast: contrast(body) };
         if (read.size < read.bodySize - SAME_SIZE || read.weight < read.bodyWeight || read.contrast < read.bodyContrast - SAME_CONTRAST) out.order.push(read);
@@ -461,6 +476,11 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const f of c.read.faint ?? []) lines.push(`faint: ${f.what} "${f.label}" reads at ${f.contrast}:1 on its sheet, under ${MIN_SHEET_CONTRAST}:1 (${at})`);
     for (const e of c.read.emptyContrast) if (e.emptyContrast > e.headingContrast) lines.push(`contrast order: "${e.empty}" (${e.emptyContrast}:1) is brighter than its heading "${e.heading}" (${e.headingContrast}:1) (${at})`);
     for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
+    // The Reviews page shows its draft with no fold in the step that draws it from the mockup.
+    for (const o of c.surface === 'reviews' ? [] : (c.read.opened ?? [])) {
+      if (!o.boxed) lines.push(`open fold: nothing shows where "${o.title}" ends (${at})`);
+      if (o.like) lines.push(`open fold: "${o.like}" inside "${o.title}" is drawn as large and as bold as its title (${at})`);
+    }
     for (const f of OWN_FOLDS.has(c.surface) ? [] : (c.read.folds ?? [])) {
       if (f.own) lines.push(`fold: "${f.label}" opens in place and is not the one fold of the design system (${at})`);
       else if (f.height < MIN_TARGET) lines.push(`fold: "${f.label}" is ${f.height} px tall, under ${MIN_TARGET} (${at})`);

@@ -437,6 +437,14 @@ async function taskPage(page, kind, name) {
       if (wrong) failures.push(`${at}: the row ${key} shows nothing of its own: ${wrong}`);
     }
   }
+  if (PART_SEEDS.includes(name)) {
+    if (name === 'built') await withDiff(page);
+    await show(page, 'page', 'task', id);
+    await drawn(page);
+    if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
+    await shootParts(page, kind, name);
+    await page.unroute(/\/rpc\/(task_repos|repo_changes)$/);
+  }
   if (name === CHAT_SEED) await sendBack(page, kind, name);
   if (name === CHAT_SEED) {
     // What the user can do with the task, behind the three dots: at a phone's title bar, at a desk by the facts.
@@ -513,6 +521,56 @@ async function sendBack(page, kind, name) {
   } finally {
     await page.unroute(url);
   }
+}
+
+/** The seeds whose sheet's parts are opened on the task's page, each alone: between them, every kind of content a fold holds. */
+const PART_SEEDS = ['heavy-plan', 'built', 'merged', 'answer', 'question', 'x-long'];
+/** The report's change, in two repos: the seeds' repos hold none, and a diff no one sees open is one no one judges. */
+const patchOf = (path, lines) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, '@@ -8,4 +8,5 @@', ...lines, ''].join('\n');
+const CHANGED = {
+  kit: [
+    { path: 'src/bookings/slots.ts', patch: patchOf('src/bookings/slots.ts', ['   const day = startOfDay(start);', '-  return bookings.filter((b) => b.day === day && overlaps(b, start, end));', '+  const days = crossesMidnight(start, end) ? [day, nextDay(day)] : [day];', '+  return bookings.filter((b) => days.includes(b.day) && overlaps(b, start, end));', ' }']) },
+    { path: 'src/bookings/form.tsx', patch: patchOf('src/bookings/form.tsx', [' export function Notice({ next }) {', '-  return <p>Taken</p>;', '+  return <p>Taken. The next free slot is {next}.</p>;', ' }']) },
+  ],
+  shop: [{ path: 'src/calendar.ts', patch: patchOf('src/calendar.ts', [' export const days = (b) =>', '-  [b.day];', '+  b.night ? [b.day, nextDay(b.day)] : [b.day];']) }],
+};
+const withDiff = (page) => page.route(/\/rpc\/(task_repos|repo_changes)$/, (route) => {
+  const { path: repo } = route.request().postDataJSON();
+  const result = route.request().url().endsWith('task_repos') ? Object.keys(CHANGED).map((name) => ({ name, path: `/code/${name}`, base: 'main', missing: null })) : { branch: 'fix/SHOP-52-double-bookings', link: null, files: CHANGED[repo.split('/').at(-1)] };
+  return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
+});
+/** Pictures each part behind a task's sheet open, alone, its title at the top of the sheet: closed, no one sees how it opens. */
+async function shootParts(page, kind, name) {
+  const at = `${kind}/${name}--page-part`;
+  const sheet = page.locator(`${SHOWN_VIEW} [data-sheet]`).first();
+  const row = (text) => sheet.locator('button[data-fold-row]').filter({ hasText: text });
+  if (await row('Everything behind this').count()) await row('Everything behind this').first().click();
+  const parts = sheet.locator('button[data-fold-row]:not([data-fold-body] *)');
+  const many = await parts.count();
+  let shot = 0;
+  for (let i = 0; i < many; i++) {
+    const part = parts.nth(i);
+    if ((await part.getAttribute('aria-expanded')) === 'true') continue;
+    await part.click();
+    await drawn(page);
+    await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 60; });
+    await shoot(page, kind, 'task', name, `page-part-${++shot}`);
+    // The first thing that folds inside it, open too: a file of the diff, what a command printed, a table. None folds in that.
+    const box = part.locator('xpath=ancestor::*[@data-fold-open][1]');
+    const inside = box.locator('[data-fold-body] button[data-fold-row]');
+    if (await inside.count()) {
+      await inside.first().click();
+      await drawn(page);
+      await shoot(page, kind, 'task', name, `page-part-${shot}-in`);
+      if (await box.locator('[data-fold-body] [data-fold-body] button[data-fold-row]').count()) failures.push(`${at}-${shot}: a fold stands in a fold of a fold`);
+    }
+    // Shut from its middle, its row is back in sight.
+    await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'); body.scrollTop += el.closest('[data-fold-open]').getBoundingClientRect().bottom - body.getBoundingClientRect().top - 80; });
+    await part.click();
+    const lost = await part.evaluate((el) => { const box = el.getBoundingClientRect(), body = el.closest('[data-sheet-body]').getBoundingClientRect(); return box.top < body.top - 1 || box.top > body.bottom; });
+    if (lost) failures.push(`${at}-${shot}: shut from its end, its row is out of sight`);
+  }
+  if (shot === 0) failures.push(`no capture: ${at}: no part to open`);
 }
 
 /** The small rows pressed on the task's page for a capture: the seed, the row's words, the capture's tag, and what the sheet must then say. */
