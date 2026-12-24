@@ -47,6 +47,8 @@ export const TWO_PRESS = [
   // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
   { seed: 'message', pane: 'task', label: /^SendConfirm/ },
   { seed: 'x-message-intent', pane: 'task', label: /^SendConfirm/, file: 'message-intent' },
+  { seed: 'x-message-plan', pane: 'task', label: /^SendConfirm/, file: 'message-plan' },
+  { seed: 'x-message-built', pane: 'task', label: /^SendConfirm/, file: 'message-built' },
   { seed: 'x-message-answer', pane: 'task', label: /^SendConfirm/, file: 'message-answer' },
   { seed: 'x-message-mechanic', pane: 'task', label: /^SendConfirm/, file: 'message-mechanic' },
   { seed: 'pulls', pane: 'land', label: /^Open (\d+ )?pull request/ },
@@ -60,6 +62,26 @@ export const TWO_PRESS = [
   { seed: 'built', pane: 'built', label: /^Accept/ },
   { seed: 'land-stopped', pane: 'built', label: /^Land againConfirm/ },
 ];
+
+/** The view a task's page shows beside its list: the box under the list that tells the session has a Send of its own. */
+export const SHOWN_VIEW = '[data-bb-plugin="visor"] [data-task-page-shows]';
+/** The buttons of a task page's pane: the list's lie outside the view beside it, and a stage's inside that view. */
+const pressesOf = (pane) => (pane === 'task' ? '[data-bb-plugin="visor"] button:not([data-task-page-shows] *)' : `${SHOWN_VIEW} button`);
+
+/**
+ * The control of a TWO_PRESS act on its task's page, whose pane is open: { button }, its option picked first, or
+ * { problem } when the pane does not draw it.
+ */
+export async function findPress(page, act) {
+  const presses = page.locator(pressesOf(act.pane));
+  if (act.pick) {
+    const option = presses.filter({ hasText: act.pick }).first();
+    if (!(await option.count())) return { problem: 'the option to pick is not on the pane' };
+    await option.click(); await page.waitForTimeout(300);
+  }
+  const button = presses.filter({ hasText: act.label }).first();
+  return (await button.count()) ? { button } : { problem: 'the control is not on the pane' };
+}
 
 // The decide bars a capture holds armed, then at work on their second press: the decide read (rpc) never answers.
 export const PENDING = [{ seed: 'built', pane: 'built', label: /^Accept and land/, rpc: 'built_decide' }];

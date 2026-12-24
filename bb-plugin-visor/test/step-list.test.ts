@@ -2,7 +2,7 @@
 // what is yellow, where each press goes, and how long it grows. Each seed is a task as bb's `work set` takes it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { taskSchema, type Task } from "../model/index.js";
+import { outgoingArtifactSchema, taskSchema, type Task } from "../model/index.js";
 import { isDeferredHold, moveOf, stageInHand, STAGES, type TaskTabId, type ThreadState } from "../read/move.js";
 import { stageShownOf } from "../read/stage.js";
 import { BRIEF_KEY, checkKey, decidedTabs, doneWhenKey, DRIFTS_KEY, MESSAGE_KEY, messageStage, staysOnTab, STEPS_SHOWN, tabOfPane, waitsIn, workflowOf, type StepRow } from "../read/workflow.js";
@@ -331,13 +331,21 @@ test("a drafted message waits under the stage in hand on every kind of task, wit
   assert.ok(at >= 0 && mechanic[at]!.sends && mechanic[at + 1]!.title === "Report");
 });
 
-test("a sent or deferred message has no row, and a task without one lists none", () => {
+test("a message that no longer waits (sent, sent back, withdrawn, dropped) or is deferred has no row, one on a paused or stopped task keeps it, and a task without one lists none", () => {
   for (const name of Object.keys(SEEDS)) {
     const { task } = seeded(name);
     if (task.outgoing?.status !== "waiting") assert.ok(!flat(rowsOf(name)).some((row) => row.sends), name);
   }
   const { task, thread } = seeded("message");
-  const deferred = { ...task, hold: { by: "user" as const, how: "deferred" as const, why: "Later.", at: NOW, resumes: "user" as const, quote: null } };
+  const over = outgoingArtifactSchema.shape.status.options.filter((status) => status !== "waiting");
+  assert.ok(over.length > 0);
+  for (const status of over) {
+    const settled = taskSchema.parse({ ...task, outgoing: { ...task.outgoing!, status } });
+    assert.ok(!flat(workflowOf(settled, thread, NOW)).some((row) => row.sends), status);
+  }
+  const hold = { by: "user" as const, why: "Later.", at: NOW, resumes: "user" as const, quote: null };
+  for (const how of ["paused", "stopped"] as const) assert.equal(flat(workflowOf(taskSchema.parse({ ...task, hold: { ...hold, how } }), thread, NOW)).filter((row) => row.sends).length, 1, how);
+  const deferred = { ...task, hold: { ...hold, how: "deferred" as const } };
   assert.ok(!flat(workflowOf(taskSchema.parse(deferred), thread, NOW)).some((row) => row.sends));
 });
 
