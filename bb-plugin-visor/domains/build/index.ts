@@ -142,7 +142,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
 
   /**
    * Start the quick check each repo of the task names, on its last commit, as a host job that outlives this call:
-   * the landing runs the whole check.
+   * the landing runs the whole check. A swarm's lead runs the whole one here, once its parts are in: the landing then
+   * skips it while main did not move.
    * Files not committed refuse the report at once: the check would judge files the commit does not hold.
    */
   async function startChecks(threadId: string, task: Task): Promise<{ hostId: string; commits: CheckedRepo[]; refusal: string | null }> {
@@ -150,12 +151,13 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     if (refusal) return { hostId, commits: [], refusal };
     const commits: CheckedRepo[] = [];
     for (const repo of repos) {
-      const entry = { repo: repo.name, path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: task.part?.branch ?? null };
-      if (runsNoCheck(repo.quick)) {
+      const command = task.swarm ? repo.check : repo.quick;
+      const entry = { repo: repo.name, path: repo.path, command, timeoutMs: repo.timeoutMs, base: task.part?.branch ?? null };
+      if (runsNoCheck(command)) {
         commits.push({ ...entry, commit: "" });
         continue;
       }
-      const started = await host.call("checkStart", { path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: entry.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
+      const started = await host.call("checkStart", { path: repo.path, command, timeoutMs: repo.timeoutMs, base: entry.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
       if (started.files > 0) {
         return { hostId, commits, refusal: `${started.files} files in ${repo.name} are not committed, so its check would judge files the commit does not hold. Commit them, then report again.` };
       }

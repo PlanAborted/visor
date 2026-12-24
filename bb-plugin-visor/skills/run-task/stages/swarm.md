@@ -32,5 +32,7 @@ ask, and hand over the whole. The user sees one task: yours.
   only when the fix changed a file it reaches, and no last run of everything confirms the end. When two fixes on one idea fail the same check,
   test that idea before a third.
 - Once all pass, one review reads the whole diff with the fixes (`stages/handover.md`). Only a finding that changes behaviour or security comes back to you.
+- Your Built report runs the project's whole check, once for the swarm. When it fails, fix, commit and report again: visor's own check goes on from the
+  suite that failed. The landing runs it again only when main moved since.
 - Write one Built report on the whole, with each difference from the split that matters. On a project with pull requests, its Accept
   leads to one draft for each repo.

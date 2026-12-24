@@ -759,3 +759,41 @@ test("a part whose landing conflicts is told to rebase on its swarm's branch, no
   assert.match(told, /rebase on swarm\/prices yourself/, sent.join("\n---\n"));
   assert.doesNotMatch(told, /main/);
 });
+
+for (const moved of [false, true]) test(`a swarm's whole check runs with its lead's report, and at the landing ${moved ? "again, as main moved since" : "no second time"}`, async (t) => {
+  const marks = tempDir(t, "marks-");
+  const whole = `echo whole >> ${join(marks, "ran")}`;
+  const project = {
+    check: whole,
+    quickCheck: `echo quick >> ${join(marks, "ran")}`,
+    // As visor's own land command: it rebases, and runs the check unless the head is the commit it already passed on.
+    land: `git rebase -q main; [ "$(git rev-parse HEAD)" = "$BB_CHECKED_HEAD" ] || { ${whole}; }; git -C "$(git rev-parse --git-common-dir)/.." merge -q --ff-only "$(git rev-parse HEAD)"`,
+  };
+  const ran = () => readFileSync(join(marks, "ran"), "utf8").trim().split("\n");
+  const lead = async (on: Awaited<ReturnType<typeof taskOnMain>>) => {
+    const stored = (await on.bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
+    await on.bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: { branch: "swarm/prices", split: [], threads: {}, landed: [] } });
+    commit(on.worktree, "PRICES.md", "a price\n");
+    return on.report();
+  };
+  const still = await taskOnMain(t, undefined, undefined, project);
+  const version = await lead(still);
+  assert.deepEqual(ran(), ["whole"], "the report runs the whole check, never the quick one");
+  if (moved) commit(still.checkout, "MOVED.md", "another task landed\n");
+  assert.equal(await still.accept(version), "landed", (await still.taskNow()).land?.detail ?? "");
+  assert.deepEqual(ran(), moved ? ["whole", "whole"] : ["whole"]);
+  assert.equal(git(still.checkout, "rev-parse", "main"), git(still.worktree, "rev-parse", "HEAD"));
+});
+
+test("a land command that runs another check than the one that passed is given no checked commit", async (t) => {
+  const marks = tempDir(t, "marks-");
+  const { bb, worktree, report, accept, taskNow } = await taskOnMain(t, undefined, undefined, {
+    check: "true",
+    land: `echo "[$BB_CHECKED_HEAD]" > ${join(marks, "head")}; git -C "$(git rev-parse --git-common-dir)/.." merge -q --ff-only "$(git rev-parse HEAD)"`,
+  });
+  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: { branch: "swarm/prices", split: [], threads: {}, landed: [] } });
+  commit(worktree, "PRICES.md", "a price\n");
+  assert.equal(await accept(await report()), "landed", (await taskNow()).land?.detail ?? "");
+  assert.equal(readFileSync(join(marks, "head"), "utf8").trim(), "[]");
+});
