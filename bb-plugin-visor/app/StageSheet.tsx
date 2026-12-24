@@ -354,7 +354,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
     <Sheet
       quiet={part.say === move.text ? [kind] : [kind, part.say]}
       question={yours ? yours.title : move.text}
-      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check : headOf(task)}
+      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
       folds={<WholeRecord threadId={threadId} stage={stage} />}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
