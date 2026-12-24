@@ -13,7 +13,7 @@ import { Document, Shown } from "../AnswerParts";
 import { Source, usePathRoots } from "../CitedPath";
 import { useDraft } from "../draft";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { Button, ClaimRow, Claims, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
 import { OwnWords, useQuietLine, WordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -25,18 +25,16 @@ function missingPart(body: AnswerArtifact["body"], done: readonly string[]): Rea
   const unmet = body.doneWhen.filter((each) => !each.met);
   if (unmet.length + body.unknowns.length === 0) return null;
   return (
-    <div className={space.pt[3]}>
       <SheetPart label="What is missing">
         <Claims>
           {unmet.map((each) => <ClaimRow key={each.line} state="unmet" claim={lineOf(done, each.line)} proof={each.proof} />)}
           {body.unknowns.map((each, index) => <ClaimRow key={`unknown-${index}`} state="unchecked" claim={each} proof="Claude could not find it out." />)}
         </Claims>
       </SheetPart>
-    </div>
   );
 }
 
-function AnswerProof({ threadId, task, artifact, done, whole }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[]; whole: string | null }) {
+function AnswerProof({ threadId, task, artifact, done }: { threadId: string; task: Task; artifact: AnswerArtifact; done: readonly string[] }) {
   const roots = usePathRoots(threadId);
   const { body, version } = artifact;
   const met = body.doneWhen.filter((each) => each.met);
@@ -69,16 +67,6 @@ function AnswerProof({ threadId, task, artifact, done, whole }: { threadId: stri
           <Document key={version} threadId={threadId} />
         </SheetPart>
       ) : null}
-      <div className="flex flex-col">
-        <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>What Claude read</span>}>
-          <Claims>
-            {body.read.map((each, index) => <ClaimRow key={index} claim={each} />)}
-          </Claims>
-        </Disclosure>
-        {whole ? (
-          <WordForWord label="Your ask, word for word">{whole}</WordForWord>
-        ) : null}
-      </div>
     </>
   );
 }
@@ -121,7 +109,17 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
       question={question}
       why={<span className={sheetInk[1]}>{body.answer}</span>}
       unchecked={missingPart(body, done)}
-      proof={<AnswerProof threadId={threadId} task={task} artifact={artifact} done={done} whole={whole} />}
+      proof={<AnswerProof threadId={threadId} task={task} artifact={artifact} done={done} />}
+      folds={
+        <>
+          <SheetFold label="What Claude read">
+            <Claims>
+              {body.read.map((each, index) => <ClaimRow key={index} state="known" claim={each} />)}
+            </Claims>
+          </SheetFold>
+          {whole ? <WordForWord label="Your ask, word for word">{whole}</WordForWord> : null}
+        </>
+      }
       choice={
         <div className={cn("flex flex-col", space.gap[3])}>
           {body.change ? (
@@ -129,7 +127,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
               <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{body.change}</p>
             </SheetPart>
           ) : null}
-          <Disclosure defaultOpen={typed !== ""} label={<span className={cn(sheetType.aside, sheetInk[2])}>Ask something else about it</span>}>
+          <SheetFold defaultOpen={typed !== ""} label="Ask something else about it">
             <OwnWords
               value={note}
               onChange={setNote}
@@ -139,7 +137,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
               disabled={taken}
               beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setNote("")} sendBack={(words, showId) => decide("send-back", words, showId)} disabled={taken} />}
             />
-          </Disclosure>
+          </SheetFold>
         </div>
       }
       bar={

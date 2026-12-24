@@ -1,13 +1,13 @@
 // What more than one kind of ask draws on its sheet: the field for the user's own words, the facts a question rests on,
 // and the question as Claude wrote it.
 import { useId, useState, type ReactNode } from "react";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { count } from "../../model";
 import type { Rest } from "../../read/grounding";
 import { useMinute } from "../data";
 import { ago } from "../frame";
 import { SourceProof } from "../Grounding";
-import { ClaimRow, Claims, Disclosure, NoteField, SheetPart, sheetInk, sheetType, space, tone } from "../ui";
+import { ClaimRow, Claims, Mark, NoteField, SheetFold, sheetInk, space } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -16,14 +16,14 @@ import { ClaimRow, Claims, Disclosure, NoteField, SheetPart, sheetInk, sheetType
  */
 export function useQuietLine(kind: string, since: number | null, ...rest: ReactNode[]): ReactNode[] {
   useMinute();
-  return [kind, since === null ? null : `${ago(since)} ago`, ...rest].filter((part) => part !== null);
+  return [kind, since === null ? null : ago(since), ...rest].filter((part) => part !== null);
 }
 
 /** What a revert does not undo, with its warning mark, as bright as the question. */
 export function Warned({ children = "Cannot be undone" }: { children?: ReactNode }) {
   return (
     <>
-      <Icon name="AlertTriangle" aria-hidden="true" className={cn("size-3.5 shrink-0", tone.warn)} />
+      <Mark name="lock" small />
       <span className={sheetInk[1]}>{children}</span>
     </>
   );
@@ -33,7 +33,7 @@ export function Warned({ children = "Cannot be undone" }: { children?: ReactNode
 export function OthersSee({ many = false }: { many?: boolean }) {
   return (
     <>
-      <Icon name="Eye" aria-hidden="true" className="size-3.5" />
+      <Mark name="seen" small />
       <span className={sheetInk[1]}>Others see {many ? "them" : "it"} at once</span>
     </>
   );
@@ -85,25 +85,25 @@ export function OwnWords({ field, value, onChange, onSend, placeholder, label, d
   );
 }
 
-/** The facts a question rests on, each beside where it was read; null when it names none. */
-export function restsPart(threadId: string, rests: readonly Rest[]): ReactNode {
+/** The facts a question rests on, each beside where it was read, as a line that opens; null when it names none. */
+export function restsFold(threadId: string, rests: readonly Rest[]): ReactNode {
   if (rests.length === 0) return null;
   return (
-    <SheetPart label="What it rests on">
+    <SheetFold label={`What Claude read: ${count(rests.length, "fact")}`}>
       <Claims>
         {rests.map((each) => (
-          <ClaimRow key={each.id} claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
+          <ClaimRow key={each.id} state="known" claim={each.claim} proof={<SourceProof threadId={threadId} claim={each.claim} sources={each.sources} />} />
         ))}
       </Claims>
-    </SheetPart>
+    </SheetFold>
   );
 }
 
 /** A text word for word, one press away. */
 export function WordForWord({ label, children }: { label: string; children: string }) {
   return (
-    <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>{label}</span>}>
-      <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{children}</p>
-    </Disclosure>
+    <SheetFold label={label}>
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</p>
+    </SheetFold>
   );
 }

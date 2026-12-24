@@ -9,7 +9,7 @@ import { goFollows } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, TargetRow, TickFirst, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
 import { useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -21,11 +21,11 @@ function WhatItDoes({ go }: { go: GoFacts }) {
   const lines = [go.changes, `It takes ${go.takes}.`, go.wayBack ? `The way back: ${go.wayBack}` : "Nothing takes it back."];
   return (
     <SheetPart label="What it does">
-      <ul className={cn("flex flex-col [overflow-wrap:anywhere]", space.gap[1], sheetType.body, sheetInk[1])}>
+      <Claims>
         {lines.map((each) => (
-          <li key={each}>{each}</li>
+          <ClaimRow key={each} state="said" claim={each} />
         ))}
-      </ul>
+      </Claims>
     </SheetPart>
   );
 }
@@ -50,7 +50,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   const [note, setNote] = useState("");
   const press = useAct();
   const { go } = decision;
-  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? "Can be undone" : <Warned />);
+  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? "A second command undoes it" : <Warned />);
   const target = go?.target.name ?? UNREAD;
   const runs = decision.options.findIndex((each) => each.label === GO_LABEL);
   const declines = decision.options.findIndex((each) => each.label !== GO_LABEL);
@@ -60,7 +60,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
       quiet={quiet}
       question={decision.question}
       why={decision.whyNow}
-      unchecked={go ? null : "Not checked: nothing read where this command runs. Read the command itself before you tick."}
+      unchecked={go ? null : <Claims><ClaimRow state="unchecked" claim="Where this command runs" proof="Not checked. Read the command itself before you tick." /></Claims>}
       proof={
         <>
           {decision.text ? (
@@ -100,7 +100,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
                 name={target}
                 detail={
                   <>
-                    {go ? <span className="block">{go.target.id}</span> : null}
+                    {go ? <span className={cn("block", sheetInk[1])}>{go.target.id}</span> : null}
                     <span className="block">{goFollows(task, decision)}</span>
                   </>
                 }

@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -905,7 +905,7 @@ const sheetState = (page) => page.evaluate(() => {
   return { sheets: document.querySelectorAll('[data-bb-plugin="visor"] [data-sheet]').length, picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]:not([data-mockup] *), [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
-/** Whether the row to tick stands whole in view, above the bar: what goes out ends before it, so all of it could be read. */
+/** Whether the row to tick stands whole in view, in the bar, which covers nothing of what goes out: the sheet's body ends above it. */
 const rowClear = (page) => page.evaluate(() => {
   const box = (selector) => document.querySelector(`[data-sheet] ${selector}`)?.getBoundingClientRect();
   const row = box('[data-target]');
@@ -913,7 +913,8 @@ const rowClear = (page) => page.evaluate(() => {
   // A text or a command that scrolls inside its own box would hide a part of itself.
   const scrolls = (el) => /auto|scroll|hidden/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2;
   if ([...document.querySelectorAll('[data-sheet] :is(textarea, pre)')].some(scrolls)) return false;
-  return Boolean(row && bar) && row.top >= document.getElementById('frame').getBoundingClientRect().top && row.bottom <= bar.top + 1;
+  const body = box('[data-sheet-body]');
+  return Boolean(row && bar && body) && row.top >= bar.top && row.bottom <= bar.bottom + 1 && body.bottom <= bar.top + 1;
 });
 
 /** The read an ask's press on the sheet sends. */
@@ -922,6 +923,7 @@ const SHEET_ANSWER = 'decision_answer';
 /** Picks an ask's option, or each of them where it holds several choices, with the words of an answer in the user's own, or ticks a command's target; a target ticked already stays so. */
 async function choose(page, act, beforePick = async () => {}) {
   const target = page.locator('[data-sheet] [data-target]');
+  if (act.own) await page.locator('[data-sheet] button').filter({ hasText: act.own }).first().click();
   if (!act.tick) {
     for (const pick of [act.pick ?? []].flat()) {
       await beforePick();
@@ -937,11 +939,15 @@ async function choose(page, act, beforePick = async () => {}) {
 async function sheets(surfaces) {
   const acts = SHEETS.filter((act) => surfaces.includes(act.pane) && act.seed in host.seeds);
   const holdAnswer = (ctx) => ctx.route(new RegExp(`${RPC}${SHEET_ANSWER}`), (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: null }) }));
-  await Promise.all(Object.keys(VIEWPORTS).map((kind) => withPage(kind, holdAnswer, async (page) => {
-    for (const act of acts) {
-      const at = `${kind}/${act.seed}--${act.pane}--sheet`;
-      const state = act.words ? 'sheet-words' : 'sheet';
-      await guarded(failures, at, async () => {
+  const stateOf = (act) => (act.words ? 'sheet-words' : 'sheet');
+  await Promise.all(Object.keys(VIEWPORTS).map(async (kind) => {
+    const named = (act) => `${kind}/${act.seed}--${act.pane}--${stateOf(act)}`;
+    const due = acts.filter((act) => wants(named(act), [act.pane]));
+    if (due.length > 0) await withPage(kind, holdAnswer, async (page) => {
+    for (const act of due) {
+      const at = named(act);
+      const state = stateOf(act);
+      await scene(at, [act.pane], async () => {
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
         // The pointer stands where the last press left it: a row under it would read as picked.
         await page.mouse.move(0, 0);
@@ -960,7 +966,7 @@ async function sheets(surfaces) {
         }
         const bar = page.locator('[data-sheet-bar]');
         const button = bar.locator('button').filter({ hasText: act.label }).first();
-        if ((act.pick || act.tick) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
+        if ((act.pick || act.tick || act.own) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
         if (act.tick) {
           await bar.locator('[data-tick-first]').click();
@@ -1042,7 +1048,8 @@ async function sheets(surfaces) {
         if (!answer || answer.choice !== picked || (answer.note ?? null) !== (act.words ?? null)) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not what was picked (${picked})`);
       });
     }
-  })));
+    });
+  }));
 }
 
 /** One press makes the ask's one call, with the fields it must hold: each a value, or a check on it. `arm` makes the first of two presses, which sends nothing. The call is held back, so the seed keeps its state. */

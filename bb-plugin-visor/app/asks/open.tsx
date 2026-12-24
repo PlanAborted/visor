@@ -14,7 +14,7 @@ import { useConfig } from "../data";
 import { Danger } from "../frame";
 import { DRAFT_SECTIONS, sectionsOf, type DraftSection } from "../sections";
 import { TaskDiff } from "../TaskDiff";
-import { Button, Disclosure, line, Lines, Markdown, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { Button, ClaimRow, Claims, line, Lines, Markdown, Sheet, SheetBar, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -59,9 +59,7 @@ function DraftText({ draft }: { draft: KeptDraft }) {
         <div key={section.id} className="min-w-0">{draw[section.id]()}</div>
       ))}
       {shown.fold.map((section) => (
-        <Disclosure key={section.id} label={<span className={cn(sheetType.aside, sheetInk[2])}>{section.label}</span>}>
-          {draw[section.id]()}
-        </Disclosure>
+        <SheetFold key={section.id} label={section.label}>{draw[section.id]()}</SheetFold>
       ))}
     </li>
   );
@@ -89,6 +87,7 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const drafts = draftsLeft(task);
   const ran = task.built?.ran ?? [];
   const many = drafts.length > 1;
+  const unchecked = draftsUnchecked(task);
   const kind = draftsToOpen(task).length === 0 ? "update" : pullsToUpdate(task).length === 0 ? "open" : "open or update";
   const quiet = useQuietLine(`Pull request${many ? "s" : ""} to ${kind}`, userPhaseSince(task), <OthersSee many={many} />);
   const decide = (decision: "approve" | "send-back", typed: string | null, showId?: string) =>
@@ -97,7 +96,7 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
     <Sheet
       quiet={quiet}
       question={words.question}
-      unchecked={draftsUnchecked(task)}
+      unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
       proof={
         <>
           <DraftTexts drafts={drafts} />
@@ -110,11 +109,9 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               </ul>
             </SheetPart>
           ) : null}
-          <Disclosure label={<span className={cn(sheetType.aside, sheetInk[2])}>What it changes</span>}>
-            <TaskDiff threadId={threadId} />
-          </Disclosure>
         </>
       }
+      folds={<SheetFold label="The diff"><TaskDiff threadId={threadId} /></SheetFold>}
       bar={
         asking ? (
           <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />

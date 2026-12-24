@@ -29,7 +29,7 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, SHOWN_VIEW, TWO_PRESS, findPress, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));

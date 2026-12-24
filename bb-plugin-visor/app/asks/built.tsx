@@ -22,7 +22,7 @@ import { useMinute, useRead, useRecords } from "../data";
 import { ago, Reading } from "../frame";
 import { RowSelector } from "../panel";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Disclosure, NoteField, Output, Sheet, SheetBar, SheetChoice, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Output, PressOver, Sheet, SheetBar, SheetChoice, SheetFold, SheetPart, sheetInk, sheetType, space, useAct } from "../ui";
 import { useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -33,22 +33,20 @@ const SEND_BACK = "send-back";
 function undoOf(task: Task): ReactNode {
   const risk = task.plan?.body.risk;
   if (!risk) return null;
-  if (risk.reversible) return task.landing === "main" ? null : "Can be undone";
+  if (risk.reversible) return task.landing === "main" ? null : "A revert undoes it";
   return (
     <Warned />
   );
 }
-
-const foldLabel = (label: string) => <span className={cn(sheetType.aside, sheetInk[2])}>{label}</span>;
 
 /** A fold of the sheet, open while the task list's row selected is one it holds: it mounts again, open, under a key of its own. */
 function Fold({ label, holds = [], children }: { label: string; holds?: readonly string[]; children: ReactNode }) {
   const selected = useContext(RowSelector)?.selected ?? null;
   const open = selected !== null && holds.includes(selected);
   return (
-    <Disclosure key={open ? "selected" : "shut"} defaultOpen={open} label={foldLabel(label)}>
+    <SheetFold key={open ? "selected" : "shut"} defaultOpen={open} label={label}>
       {children}
-    </Disclosure>
+    </SheetFold>
   );
 }
 
@@ -62,23 +60,15 @@ function uncheckedWhy({ claim, state }: RequirementRow): string[] {
 
 /** What shows a requirement: the plain line, its pictures, and what the session ran in a fold. */
 function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures: RequirementRow["pictures"]) => ReactNode }) {
-  const { answer, claim, pictures, state } = row;
+  const { claim, pictures, state } = row;
   // An old record's log sentence folds away, but never why a requirement is not met.
   const said = claim.shown ?? (state === Standing.unmet ? claim.raw : null);
-  const raw = said === claim.raw ? null : claim.raw;
-  const ran = answer.evidence.flatMap((each) => (each.kind === "run" || each.kind === "test" ? [each] : []));
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
       {said ? <p className={state === Standing.unmet ? sheetInk[1] : undefined}>{said}</p> : null}
       {uncheckedWhy(row).map((why, index) => <p key={index} className={sheetInk[1]}>{why}</p>)}
       {pictures.length > 0 ? draw(pictures) : null}
       {claim.strongest?.kind === "picture" && pictures.length === 0 ? <p data-picture-elsewhere>Its picture shows under a line above.</p> : null}
-      {raw || ran.length > 0 ? (
-        <Fold label={raw ? "What Claude wrote down" : "What it printed"} holds={[doneWhenKey(answer.line)]}>
-          {raw ? <p>{raw}</p> : null}
-          {ran.map((each, index) => <Printed key={index} command={each.command} output={each.output} />)}
-        </Fold>
-      ) : null}
     </div>
   );
 }
@@ -94,7 +84,7 @@ function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: 
   return (
     <>
       {rows.length > 0 ? (
-        <SheetPart label="What you asked for, and what was seen">
+        <SheetPart label="What you asked for" seen="What was seen">
           <Claims>
             {rows.map((row, index) =>
               row.kind === "requirement" ? (
@@ -140,13 +130,25 @@ function checksLabel({ body, ran }: BuiltArtifact): string {
   return `Every check that ran${failed > 0 ? `: ${failed} failed` : ""}${reviewers}`;
 }
 
-/** A label over one small line that says what the press leads to. */
-function PressLabel({ label, follows }: { label: string; follows: string }) {
+/** What the session ran for each requirement and what it printed, with its own long words where the row holds a plain line. */
+function Ran({ rows }: { rows: readonly ReportRow[] }) {
+  const requirements = rows.filter((row): row is RequirementRow => row.kind === "requirement");
+  const kept = requirements.flatMap((row) => {
+    const raw = row.claim.shown === null && row.state === Standing.unmet ? null : row.claim.raw;
+    const ran = row.answer.evidence.flatMap((each) => (each.kind === "run" || each.kind === "test" ? [each] : []));
+    return raw || ran.length > 0 ? [{ row, raw, ran }] : [];
+  });
+  if (kept.length === 0) return null;
   return (
-    <span className="flex flex-col">
-      <span>{label}</span>
-      <span className={cn("font-normal", sheetType.aside, sheetInk[2])}>{follows}</span>
-    </span>
+    <SheetFold label="What ran, and what it printed">
+      {kept.map(({ row, raw, ran }) => (
+        <div key={row.answer.line} className={cn("flex flex-col", space.gap[2])}>
+          <p className="font-semibold">{row.text}</p>
+          {raw ? <p>{raw}</p> : null}
+          {ran.map((each, index) => <Printed key={index} command={each.command} output={each.output} />)}
+        </div>
+      ))}
+    </SheetFold>
   );
 }
 
@@ -182,15 +184,17 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
     );
   }
   return (
-    <SheetBar lines={["Nothing goes on until you press.", ...(confirm ? [confirm] : [])]} shown={armed ? 1 : 0} error={press.error}>
-      <div className={cn("grid grid-cols-2", space.gap[2])}>
-        <Button disabled={press.pending} onClick={() => { setAsking(true); press.reset(); }}>
-          <PressLabel label="Ask for changes" follows="Claude fixes it, then asks you again" />
-        </Button>
-        <Button armed={armed} pending={press.pendingOn(ACCEPT)} disabled={press.pending} onClick={accept}>
-          <PressLabel label={acceptLabel(task.landing, unmet)} follows={acceptFollows(task.landing)} />
-        </Button>
-      </div>
+    <SheetBar both error={press.error}>
+      <Button disabled={press.pending} onClick={() => { setAsking(true); press.reset(); }}>
+        <PressOver labels={["Ask for changes"]} follows={["Claude fixes it, then asks you again"]} />
+      </Button>
+      <Button disabled={press.pending} onClick={accept}>
+        <PressOver
+          labels={[acceptLabel(task.landing, unmet), "Confirm", "Working…"]}
+          follows={[acceptFollows(task.landing), ...(confirm ? [confirm] : [])]}
+          shown={press.pendingOn(ACCEPT) ? 2 : armed ? 1 : 0}
+        />
+      </Button>
     </SheetBar>
   );
 }
@@ -207,27 +211,25 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
     <Sheet
       quiet={quiet}
       question={reportQuestion(rows)}
-      why={body.outcome}
-      unchecked={counts || null}
+      why={counts}
       proof={
         <>
           <ReportRows threadId={threadId} artifact={artifact} rows={rows} />
           <Told label="Differs from the plan" items={body.drifts} item={DRIFTS_KEY} />
-        </>
-      }
-      decided={
-        <>
           <DecidedForYou threadId={threadId} version={version} />
-          {body.approach.length > 0 || drawsAny(body) ? (
-            <SheetPart label="What changed">
-              {body.approach.map((text, index) => <p key={index} className={cn(sheetType.body, sheetInk[1])}>{text}</p>)}
-              {drawsAny(body) ? draw.diagrams() : null}
-            </SheetPart>
-          ) : null}
           <Told label="Left for after the merge" items={after.map((text) => ({ text }))} />
           <Told label="Could come later" items={body.followUps.map((text) => ({ text }))} />
-          <div className="flex flex-col">
+        </>
+      }
+      folds={
+        <>
             <Fold label="The diff">{draw.diff()}</Fold>
+            <Fold label="What changed">
+              <p>{body.outcome}</p>
+              {body.approach.map((text, index) => <p key={index}>{text}</p>)}
+              {drawsAny(body) ? draw.diagrams() : null}
+            </Fold>
+            <Ran rows={rows} />
             {body.tryIt.length > 0 ? <Fold label={`How to try it, in ${count(body.tryIt.length, "step")}`}>{draw.tryIt()}</Fold> : null}
             {checked ? (
               <Fold label={checksLabel(artifact)} holds={builtItems(artifact).checks}>
@@ -236,7 +238,6 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
               </Fold>
             ) : null}
             {body.internals.length > 0 ? <Fold label={`${count(body.internals.length, "small choice")}, with the reasons`}>{draw.internals()}</Fold> : null}
-          </div>
         </>
       }
       bar={<ReportBar key={version} threadId={threadId} task={task} artifact={artifact} />}
@@ -287,7 +288,7 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
   const sent = press.pending || press.doneOn();
   return (
     <Sheet
-      quiet={[fix ? "Stopped, waits on a fix" : "Stopped", `${ago(land.at)} ago`]}
+      quiet={[fix ? "Stopped, waits on a fix" : "Stopped", ago(land.at)]}
       question={cause ? `Not merged: ${plainCause(cause, task.built?.ran.map((check) => check.repo) ?? [])}` : "Not merged: the landing stopped"}
       why={`${task.built?.by === "chief" ? "The chief accepted this work for you" : "You accepted this work"}. It stopped on its way to main, after ${land.tries === 1 ? "1 try" : `${land.tries} tries`}.`}
       choice={
