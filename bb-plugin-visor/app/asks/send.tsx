@@ -6,9 +6,10 @@ import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient, recipientInFull } from "../../read/going";
-import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, TargetRow, TickFirst, useAct } from "../ui";
+import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, TickFirst, useAct } from "../ui";
 import { OthersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
+import { useTick } from "./ticked";
 
 /** The key of the press that ends the draft, beside Send's own. */
 const DROP = "drop";
@@ -16,18 +17,19 @@ const DROP = "drop";
 function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task; artifact: OutgoingArtifact }) {
   const rpc = useRpc<typeof rpcContract>();
   const [text, setText] = useState(artifact.body.text);
-  const [ticked, setTicked] = useState(false);
   const [editing, setEditing] = useState(false);
   const press = useAct();
   const quiet = useQuietLine("Message to send", userPhaseSince(task), <OthersSee />);
   const who = recipient(task, artifact.body);
   const answered = answeredPost(task, artifact);
   const empty = text.trim() === "";
+  // The tick stands for the text and the post it answers: a new post there, or an edit, takes it away.
+  const tick = useTick({ label: "Goes to", name: recipientInFull(task, artifact.body), detail: `${artifact.body.to}, on Slack.`, key: JSON.stringify([artifact.body.channel, artifact.body.thread, text, answered]) });
   const decide = (decision: "approve" | "drop") => rpc.call("outgoing_decide", { threadId, version: artifact.version, decision, text, note: null });
   // The tick is spent by its press: a send that failed is ticked again before another try. The draft leaves the task as
   // the send starts, and this sheet with it, so a toast says why it failed.
   const send = () => {
-    setTicked(false);
+    tick.spend();
     press.run(() =>
       decide("approve").catch((error: unknown) => {
         experimental_showErrorToast({ error, fallbackMessage: "The message was not sent." });
@@ -54,10 +56,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
                 whole
                 value={text}
                 disabled={press.pending}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  setTicked(false);
-                }}
+                onChange={(event) => setText(event.target.value)}
                 aria-label="The message"
               />
             ) : (
@@ -69,16 +68,16 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       }
       bar={
         <SheetBar
-          target={<TargetRow label="Goes to" name={recipientInFull(task, artifact.body)} detail={`${artifact.body.to}, on Slack.`} ticked={ticked} locked={press.pending || empty} onTick={setTicked} />}
+          target={tick.row(press.pending || empty)}
           lines={[empty ? "The message is empty." : `What ${who} answers comes back to this task.`]}
           error={press.error}
           quiet={
-            <Button kind="quiet" pending={press.pendingOn(DROP)} disabled={press.pending} onClick={() => press.run(() => decide("drop"), { key: DROP })}>
+            <Button kind="quiet" title="Claude writes no other message for this post." pending={press.pendingOn(DROP)} disabled={press.pending} onClick={() => press.run(() => decide("drop"), { key: DROP })}>
               Do not send it
             </Button>
           }
         >
-          {ticked || sending ? (
+          {tick.ticked || sending ? (
             <Button kind="primary" pending={sending} disabled={press.pending} onClick={send}>
               Send it to {who}
             </Button>

@@ -339,6 +339,6 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
 
 /** A report that waits on the user, or its landing on main that stopped. */
 export const built: AskSheet = ({ threadId, task }) => {
-  if (task.land?.state === "stopped") return <StoppedSheet threadId={threadId} task={task} land={task.land} />;
+  if (task.land?.state === "stopped") return <StoppedSheet key={task.land.at} threadId={threadId} task={task} land={task.land} />;
   return task.built ? <ReportSheet threadId={threadId} task={task} artifact={task.built} /> : null;
 };

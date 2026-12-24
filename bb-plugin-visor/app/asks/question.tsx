@@ -78,7 +78,11 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
       }
       bar={
         <SheetBar
-          field={writing ? <NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => setNote(event.target.value)} placeholder={chosen ? "What goes with your pick" : "Your answer"} aria-label="Your answer" /> : null}
+          field={writing ? <NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => {
+            setNote(event.target.value);
+            // The words changed after the first press: the second one would send others than it armed on.
+            if (armed) press.reset();
+          }} placeholder={chosen ? "What goes with your pick" : "Your answer"} aria-label="Your answer" /> : null}
           lines={[oneWay ? `You cannot undo this answer. ${follows}` : follows, ...(oneWay ? [answerConfirm(chosen?.label ?? "your words")] : [])]}
           shown={armed ? 1 : 0}
           error={press.error}
