@@ -388,6 +388,17 @@ test("a press whose message fails after the command started is not run again by 
   assert.equal(created.length, 1);
 });
 
+test("a command whose press failed to tell its session is still followed to its end", async (t) => {
+  const { harness, taskNow, card } = await hostWith(t, async () => ({ id: "term_go00000003" }), true, () => ({
+    chunks: [{ dataBase64: Buffer.from("[Go finished: exit 0]\n").toString("base64") }], nextSeq: 1, status: "running",
+  }));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null }));
+  t.mock.timers.tick(GO_READ_MS);
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await taskNow()).decisions[0]?.goEnd, 0);
+});
+
 test("a command that started keeps its answer when the act log fails, so a second press runs nothing", async (t) => {
   const created: Created[] = [];
   const { bb, harness } = await goHost(t, {

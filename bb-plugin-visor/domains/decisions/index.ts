@@ -746,6 +746,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const switchSays = decision.toChange !== null && choice !== null ? await switchOnPress(threadId, decision.toChange, choice) : null;
       // One notice carries the answer and a Go's terminal, so the terminal reaches the turn the answer starts.
       const terminal = written.decisions.find((each) => each.id === id)?.terminal ?? null;
+      // Followed before the notice, which can fail: the command runs, and its end is recorded all the same.
+      if (terminal) outsidePress(() => watchGo(threadId, id, terminal));
       await notice(
         threadId,
         {
@@ -766,7 +768,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       );
       // The session may have rested between the answer's write and its notice: it works on the answer only from here.
       if (decision.command === null && decision.toChange === null) written = await updateTask(threadId, (latest) => heldFrom(latest, Date.now()));
-      if (terminal) outsidePress(() => watchGo(threadId, id, terminal));
       await remember(threadId, task, [
         {
           item: itemKey("question", id),
