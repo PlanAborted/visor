@@ -85,8 +85,8 @@ const REVIEW_ORDER = /^\W*(?:[a-z][a-z0-9]*-\d+\W+)*(?:please\s+)?(?:(?:do|run|m
 const PULL_NAMED = /https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+|(?:\bPR\s*#?|\bpull request\s*#?|(?<![\w/])#)(\d+)\b/gi;
 /** What names a pull request without its number: the ask then holds the number or the link further down. */
 const PULL_WORDS = /\bPRs?\b|\bpull requests?\b/i;
-/** What the order may say of the pull request before it names it: the review is of it, or of its code. */
-const OF_IT = /^\s*(?:again\s+)?(?:of\s+)?(?:the\s+(?:code|changes?|diff)\s+(?:of|in|on|from)\s+)?/i;
+/** What the order may say before it names the pull request: for whom, how many, or that the review is of its code. */
+const OF_IT = /^\s*(?:again\s+)?(?:for\s+(?:the\s+user|me)\s+)?(?:(?:all|both|each)\s+(?:(?:\d+|two|three|four|five)\s+)?)?(?:of\s+)?(?:the\s+(?:(?:full|whole|latest|new)\s+)?(?:code|changes?|diff|commits?)\s+(?:of|in|on|from)\s+)?/i;
 /** A word that makes the review one of something else: the QA of a pull request, the comments on it, whether it can ship. */
 const OF_ANOTHER = /\b(?:whether|if|how|why|what|of|on|in|for|from|against|with|and|to|at)\b/i;
 
