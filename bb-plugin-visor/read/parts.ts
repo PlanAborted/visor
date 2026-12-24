@@ -5,8 +5,9 @@ import { count, type Pull, type SlackColleague, type Task } from "../model/index
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
+import { differsToSettle, textDiffers } from "./merge.js";
 import { questionPosition } from "./sheets.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
@@ -111,6 +112,9 @@ export function landedHow(task: Task): "Merged" | "On main" | "Nothing to land" 
   return hasLanded(task) ? "Nothing to land" : null;
 }
 
+/** The pull request whose difference from its draft the Land stage's sheet asks to settle, once no other ask waits there. */
+const differing = (task: Task): Pull | undefined => (isDeferredHold(task.hold) ? undefined : task.opened.find((pull) => differsToSettle(pull)));
+
 function landSays(task: Task, state: RowState, now: number, wait: { since: number | null; people: readonly SlackColleague[] }): string | null {
   if (state === "todo") return task.landing === "main" ? "Straight to main" : task.landing === "pull-request" ? "By pull request, you merge" : null;
   if (state === "done") {
@@ -130,6 +134,8 @@ function landSays(task: Task, state: RowState, now: number, wait: { since: numbe
     return `${replies} ${replies === 1 ? "reply" : "replies"} to post`;
   }
   if (kinds.has("merge")) return "Approved, not merged";
+  const differs = differing(task);
+  if (differs) return textDiffers(differs) ? "New words to approve" : "A reviewer was not asked";
   const waits = state === "other" ? landWaitOf(task, wait.people) : null;
   if (!waits) return null;
   if (waits.who === "GitHub") return "GitHub: the checks";
@@ -173,10 +179,11 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     // A stage a closed task never passed says so, with no tick, and asks nothing more.
     const unread = row.key === "answer" && thread.archived === true && task.answer?.status !== "approved";
     const closedShort = unread || (row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null)));
+    const settles = row.key === "land" && inHand && !thread.archived && differing(task) !== undefined;
     return {
       key: row.key,
       name: row.title,
-      mark: stopped && row.key === "land" ? "stop" : closedShort ? "aside" : sends ? "you" : MARKS[row.state],
+      mark: stopped && row.key === "land" ? "stop" : closedShort ? "aside" : sends || settles ? "you" : MARKS[row.state],
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
       opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),

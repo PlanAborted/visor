@@ -15,7 +15,7 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, type, useAct } from "../ui";
 import { DiffFold } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
@@ -116,6 +116,7 @@ function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; aft
   );
 }
 
+const titleOf = (title: string): ReactNode => <span className={type.mono}>{title}</span>;
 const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown sheet content={body} />);
 
 /** How a pull request on GitHub differs from its approved draft, and the user's two answers: write the draft on it, or leave it. */
@@ -140,7 +141,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
       why={draft ? null : "It differs from its draft, and no approved draft is left to write on it."}
       proof={
         <>
-          {differs.title !== null ? <BeforeAfter label="The title" now={differs.title} after={draft?.title ?? null} /> : null}
+          {differs.title !== null ? <BeforeAfter label="The title" now={titleOf(differs.title)} after={draft ? titleOf(draft.title) : null} /> : null}
           {differs.body !== null ? <BeforeAfter label="The text" now={textOf(differs.body)} after={draft ? textOf(draft.body) : null} /> : null}
           {differs.reviewers.length > 0 ? (
             <SheetPart label="The reviewers">
