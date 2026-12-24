@@ -2,8 +2,9 @@
 // carry a reference to a task, and bb draws this line in its place, so no message holds a copy of the state that ages.
 // The task's move, which leads the line, is the sidebar's (shownMoveOf); this file reads what the line says under it.
 import type { Decision, Hold, Step, Task } from "../model/index.js";
+import { DECIDER } from "./decider.js";
 import { landNowOf, PULL_STAGES, pullStageOf, PullStage } from "./landing.js";
-import { hasLanded, progressOf, whoOfNote } from "./move.js";
+import { hasLanded, lowerFirst, progressOf, whoOfNote } from "./move.js";
 
 /** One question of the task as the line names it: asked, answered (by whom, with which option) or withdrawn. */
 export interface DecisionStatus {
@@ -77,7 +78,7 @@ export function statusLine(task: Task, decisionId: string | null = null, asideUn
 /** A hold's kind in the line's words. */
 const HOLD_WORDS: Record<Hold["how"], string> = { stopped: "Stopped", paused: "Paused", deferred: "Deferred" };
 /** Who took an act, as the user reads it. */
-const WHO_WORDS: Record<Hold["by"], string> = { user: "you", chief: "the chief" };
+const whoWords = (by: Hold["by"]) => lowerFirst(DECIDER[by]);
 
 /**
  * The step the task stands on. Only a wait is said: the move line above says whether Claude works on it, which a todo
@@ -93,7 +94,7 @@ function decisionWords(decision: DecisionStatus | UnknownDecision): string {
   if (decision.status === "unknown") return `Question ${decision.id}: not in this task's record`;
   if (decision.status === "waiting") return `Waits on your answer: ${decision.question}`;
   if (decision.status === "withdrawn") return `Withdrawn: ${decision.question}`;
-  const by = decision.answeredBy ? ` by ${WHO_WORDS[decision.answeredBy]}` : "";
+  const by = decision.answeredBy ? ` by ${whoWords(decision.answeredBy)}` : "";
   return `Answered${by}${decision.choice ? `, ${decision.choice}` : ""}: ${decision.question}`;
 }
 
@@ -106,7 +107,7 @@ export function statusWords(status: TaskStatus, until: (at: number) => string): 
   return [
     step ? stepWords(step) : null,
     landing,
-    hold ? `${HOLD_WORDS[hold.how]} by ${WHO_WORDS[hold.by]}` : null,
+    hold ? `${HOLD_WORDS[hold.how]} by ${whoWords(hold.by)}` : null,
     asideUntil === null ? null : `Set aside: ${until(asideUntil)}`,
     decision ? decisionWords(decision) : null,
   ].filter((each): each is string => each !== null);

@@ -9,7 +9,7 @@ import { queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
 import type { ChiefToolKit } from "./kit.js";
-import type { Task } from "../../../model/index.js";
+import type { Swarm, Task } from "../../../model/index.js";
 import { stepWaits, targetStateOf, ticketUntilText, ticketWaits, unlinkedWaits, untilText, waitOfStep } from "../../../read/waits.js";
 
 /** How visor_chief_tasks names a wait on the plugin's background ticket reads, which no thread ends. */
@@ -44,8 +44,6 @@ function summaryOf(task: Task) {
   return {
     kind: task.kind,
     keys: task.keys,
-    // A part of a swarm lands on the swarm's branch, never on main: its lead takes it, not the chief.
-    part: task.part && { lead: task.part.lead, name: task.part.name },
     // Comments and attachments are counted here and given whole on full true, as the summary stays small.
     tickets: task.tickets.map((ticket) => ({
       key: ticket.key,
@@ -144,6 +142,19 @@ export function registerTasks(kit: ChiefToolKit): void {
   const { deps, store, notChief } = kit;
   const { bb } = deps;
   const { brought, standingOrGone, mayOf } = store;
+
+  /** A line for each part of a swarm's split: where it stands, which its lead acts on. */
+  async function partsOf({ split, threads, landed }: Swarm) {
+    const line = async (name: string) => {
+      const thread = threads[name];
+      if (landed.includes(name)) return "in";
+      if (!thread) return "not started";
+      const each = await standingOrGone(thread);
+      return !each || each.thread.archivedAt ? "closed, not in" : each.move.text;
+    };
+    return Promise.all(split.map(async ({ name }) => ({ part: name, thread: threads[name] ?? null, stands: await line(name) })));
+  }
+
   bb.agents.registerTool({
     name: "visor_chief_tasks",
     description:
@@ -184,6 +195,8 @@ export function registerTasks(kit: ChiefToolKit): void {
           const each = await standingOrGone(id);
           // A thread that is gone is no task.
           if (!each || each.thread.archivedAt || id === store.id()) continue;
+          // A swarm is one task to the chief: its lead's row names each part.
+          if (each.task?.part) continue;
           const place = ranked.get(id);
           const taskName = each.thread.title ?? each.task?.keys.join(" ") ?? "(unnamed)";
           // A card the session holds in its thread is On you's item, as the sidebar reads it (domains/tasks/notify).
@@ -221,6 +234,7 @@ export function registerTasks(kit: ChiefToolKit): void {
             deferred: isDeferredHold(each.task?.hold) ? { at: new Date(each.task.hold.at).toISOString(), quote: each.task.hold.quote, by: each.task.hold.by } : null,
             brought: already.some((one) => one.threadId === id && one.item === each.item?.key),
             cardsBehind: await deps.cardsBehind(id),
+            ...(each.task?.swarm ? { parts: await partsOf(each.task.swarm) } : {}),
           });
           for (const { number, step } of each.task ? unlinkedWaits(each.task) : []) {
             staleWaits.push({ task: id, name: each.thread.title ?? null, step: number, note: step.note, since: step.since ? new Date(step.since).toISOString() : null });
@@ -321,12 +335,7 @@ export function registerTasks(kit: ChiefToolKit): void {
         ref: ON_YOU_REF,
       };
       // What happened to the tasks since the last read, given once: none of it started a turn of the chief.
-      const heard = await Promise.all(
-        (await store.takeHeard()).map(async (each) => {
-          const part = (await deps.readTask(each.threadId))?.part;
-          return { task: each.threadId, ref: taskRef(each.threadId), event: each.event, ...(part ? { swarm: part.lead } : {}), at: new Date(each.at).toISOString() };
-        }),
-      );
+      const heard = (await store.takeHeard()).map((each) => ({ task: each.threadId, ref: taskRef(each.threadId), event: each.event, at: new Date(each.at).toISOString() }));
       const carry = store.carry();
       const leftOut = numbered(carry).slice(0, notesLeftOut(carry, store.talk(), deps.always()));
       return JSON.stringify({ notesLeftOut: leftOut, automatic: await automaticOf(bb), crunch: await deps.crunchFolders().catch((cause) => `not read: ${messageOf(cause)}`), goals, flow: flows, staleWaits, openWaits, mains, slots, heard, onYou, tasks: rows }, null, 1);

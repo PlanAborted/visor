@@ -2,6 +2,7 @@ import { z } from "zod";
 import { frame } from "./artifact.js";
 import { optionSchema } from "./decisions.js";
 import { line, repoName } from "./line.js";
+import { approverSchema } from "./records.js";
 import { splitPartSchema } from "./split.js";
 import { plannedStepSchema } from "./steps.js";
 import { rulesSchema } from "./rules.js";
@@ -114,8 +115,8 @@ export type Plan = z.infer<typeof planSchema>;
 export const planArtifactSchema = z.object({
   kind: z.literal("plan"),
   ...frame,
-  /** Who let it proceed: the user's press, the chief under their Automatic switch, or the plugin, when nothing in it was the user's. */
-  by: z.enum(["user", "chief", "plugin"]).default("user"),
+  /** Who let it proceed: the user's press, the chief under their Automatic switch, a part's lead, or the plugin, when nothing in it was the user's. */
+  by: approverSchema.default("user"),
   body: planSchema,
   /** The tier the plan was proposed at: a task that rises above it needs the plan again. Null on a plan from before the rule. */
   tier: tierLevelSchema.nullable().default(null),

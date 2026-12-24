@@ -32,14 +32,21 @@ export const RETRY_MS = [5_000, 30_000, 120_000];
  */
 export const SLOW_READ_CRON = "*/30 * * * *";
 
+/** Who decides in the user's place, and why in one line: the chief under the user's Automatic switch, or a swarm's lead on a part. */
+export type StandIn = { by: "chief" | "lead"; reason: string };
 /**
  * Who takes a pane's decision when it is not the user's own press: the user's words said to the chief (quote),
- * or the chief itself under the user's Automatic switch (chief, its one line of why). Set while that decision runs.
+ * or who stands in for them (standIn). Set while that decision runs.
  */
-export type Said = AsyncLocalStorage<{ quote: string; chief?: undefined } | { chief: string; quote?: undefined }>;
+export type Said = AsyncLocalStorage<{ quote: string; standIn?: undefined } | { standIn: StandIn; quote?: undefined }>;
 
-/** Who takes the decision running now: the chief under the user's Automatic switch, or the user. */
-export const deciderOf = (said: Said): "user" | "chief" => (said.getStore()?.chief !== undefined ? "chief" : "user");
+/** Who takes the decision running now: who stands in for the user, or the user. */
+export const deciderOf = (said: Said): "user" | StandIn["by"] => said.getStore()?.standIn?.by ?? "user";
+/** What a session reads before a decision that someone took in the user's place. */
+const DECIDED_BY: Record<StandIn["by"], string> = {
+  chief: "The chief decides this in the user's place, under their Automatic switch",
+  lead: "The lead of your swarm decides this",
+};
 
 /** One step of an outward act: its start, its end, or its failure. */
 export type Act = { at: number; act: string; target: string; phase: string };
@@ -82,6 +89,14 @@ export const waiting = (what: string, tab: string, version: number, decider = "t
 /** waiting, for what waits elsewhere than a tab: `where` names the place, as "the task's list". */
 export const waitingIn = (what: string, where: string, version: number, decider = "the user's decision") =>
   `${what} v${version} is in ${where}, waiting for ${decider}. End your turn now with one line saying so. Change nothing until the decision arrives as your next message.`;
+
+/** bb's queuedWork for a message queued behind a running turn. */
+const QUEUED_WAITING = "waiting";
+/** Whether a message waits queued behind the thread's turn: bb starts it as the next turn, and reads the thread as idle in between. */
+export async function queuedBehind(bb: BbPluginApi, threadId: string): Promise<boolean> {
+  const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
+  return thread?.queuedWork === QUEUED_WAITING;
+}
 
 const ACTS_KEY = "acts";
 /** The mode a message keeps its thread on, as bb takes it. */
@@ -147,9 +162,9 @@ export function createKernel(bb: BbPluginApi) {
    */
   async function tell(threadId: string, lines: readonly string[], mode: "queue-if-active" | "steer-if-active" = "queue-if-active"): Promise<void> {
     const quote = said.getStore()?.quote;
-    const byChief = said.getStore()?.chief;
+    const standIn = said.getStore()?.standIn;
     const text = [
-      ...(byChief !== undefined ? [`The chief decides this in the user's place, under their Automatic switch: ${byChief}`] : []),
+      ...(standIn ? [`${DECIDED_BY[standIn.by]}: ${standIn.reason}`] : []),
       ...lines,
       ...(quote ? [`(I said this to the chief: "${quote}")`] : []),
     ].join("\n");

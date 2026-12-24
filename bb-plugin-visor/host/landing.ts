@@ -647,13 +647,16 @@ async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWai
   return { ...read, commits };
 }
 
-export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch"> = {
+export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch" | "changedSince"> = {
   swarmBranch: async ({ worktree, branch }) => {
     // A branch that exists holds the parts that landed on it: a later start never moves it.
     if (await git(worktree, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false)) return { created: false };
     await git(worktree, "branch", "--no-track", branch, "HEAD");
     return { created: true };
   },
+  changedSince: async ({ worktree, branch }) => ({
+    files: (await git(worktree, "diff", "--name-only", "--no-renames", "-z", `refs/heads/${branch}...HEAD`)).split("\0").filter(Boolean),
+  }),
   landedBase: async ({ path, head, branch }) => {
     const { base } = await baseOf({ checkout: path, base: branch });
     return { base: await landedBase(path, base, head) };

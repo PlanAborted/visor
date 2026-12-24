@@ -9,6 +9,7 @@
 // is refused, unless it says what it adds, and one that waits when they answer is withdrawn (read/withdraw.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { DraftTool, messageOf, quoted, refuse, typedSince, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
+import { PART_ACTS_NONE } from "../../read/split.js";
 import { decidable } from "../../read/asks.js";
 import { messageStage } from "../../read/workflow.js";
 import { lastLine, markAnswered, markDropped, NEW_DM, noteAnswered, noteRepeated, placeLabel, placeRefusal, placeWords, slackTime, YOU, type OwnPost } from "../../read/slack.js";
@@ -137,6 +138,7 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
     async execute(draft, { threadId }) {
       const task = await deps.readTask(threadId);
       if (!task) return refuse("This thread carries no task.");
+      if (task.part) return refuse(PART_ACTS_NONE);
       if (!(await deps.setting()).enabled) return refuse(SLACK_OFF);
       const unwritten = await unvoiced(bb, threadId, DraftTool.Message);
       if (unwritten) return refuse(unwritten);

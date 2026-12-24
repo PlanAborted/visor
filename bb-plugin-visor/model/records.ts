@@ -20,9 +20,11 @@ export function parseItem(item: string): { kind: string; id: string } {
   return at < 0 ? { kind: item, id: "" } : { kind: item.slice(0, at), id: item.slice(at + 1) };
 }
 
-/** Who acts on a decision or a message: the user, or the chief in their place. */
-export const actorSchema = z.enum(["user", "chief"]);
+/** Who acts on a decision or a message: the user, the chief in their place, or a swarm's lead on one of its parts. */
+export const actorSchema = z.enum(["user", "chief", "lead"]);
 export type Actor = z.infer<typeof actorSchema>;
+/** Who let a plan or a Built report proceed: an actor, or the plugin, when nothing in it was anyone's to decide. */
+export const approverSchema = z.enum([...actorSchema.options, "plugin"]);
 
 export const recordKindSchema = z.enum([
   "question",

@@ -151,7 +151,7 @@ export interface ChiefDeps {
   /** Mute bb's own notices of these threads: the plugin notifies the user of them itself. */
   mute(threadIds: readonly string[]): Promise<void>;
   /** What a task's session gets: the names of its tools, and what it is told. */
-  session: { tools: readonly string[]; instructions: string };
+  session: { tools: readonly string[]; instructions: string; /** The tools a thread gets for the swarm it leads (the swarm domain). */ leadTools(threadId: string): readonly string[] };
   /** What the session of a routine's run gets beside them (the routines domain). */
   runSession: { tools: readonly string[]; instructions: string };
   /** The user's standing principles, for every session and the chief; empty when none. */
@@ -286,7 +286,7 @@ export async function createChief(deps: ChiefDeps) {
           instructions: chiefContext(store.carry(), store.talk(), deps.always()),
         }
       : {
-          tools: [...deps.session.tools, ...(isAutomationRun({ originPluginId: origin.pluginId }) ? deps.runSession.tools : [])],
+          tools: [...deps.session.tools, ...deps.session.leadTools(thread.id), ...(isAutomationRun({ originPluginId: origin.pluginId }) ? deps.runSession.tools : [])],
           skills: sessionSkills.selected(),
           instructions: [
             deps.session.instructions,

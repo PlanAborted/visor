@@ -4,7 +4,7 @@ import { CHIEF_CHANGED, line } from "../../../model/index.js";
 import { refuse } from "../../../kernel/index.js";
 import { claimsIn, type StateKind } from "../../../read/claims.js";
 import { automaticOf } from "../state.js";
-import type { ChiefToolKit } from "./kit.js";
+import { partRefusal, type ChiefToolKit } from "./kit.js";
 
 /**
  * The kinds of state a why may not state: the step, a decision and a hold, which bb draws beside it. A why says why the
@@ -29,6 +29,8 @@ export function registerBring(kit: ChiefToolKit): void {
       const stated = claimsIn(why, [], WHY_STATES).stated;
       if (stated.length > 0) return refuse(`why states the task's state by hand (${stated.map((each) => `"${each.words}"`).join(", ")}): say only why it is the user's or what to look at.`);
       const each = await standingOrGone(id);
+      const leads = partRefusal(each?.task);
+      if (leads) return refuse(leads);
       if (!each?.item) return refuse("Nothing on that task waits on the user.");
       if (each.move.ask === "answer" && !(await automaticOf(bb))) {
         return refuse("The session asks the user itself, and the question is in their queue already. Give the user the task's ::task line: there is nothing to bring or guess.");

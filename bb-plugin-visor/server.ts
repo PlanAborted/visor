@@ -79,11 +79,15 @@ export default async function plugin(bb: BbPluginApi) {
   const { handContext, missingContext, brokenNow } = context;
 
   let chief: Chief | null = null;
-  /** Tell the chief about a task; throws when no chief is there to tell. */
+  /** Tell the chief about a task, or a swarm's lead about its part; throws when no chief is there to tell. */
   const notifyChief = async (threadId: string, content: Notice): Promise<void> => {
+    // The swarm domain is made below: a fault comes only once the plugin runs.
+    if (await swarm.takeFault(threadId, content)) return;
     if (!chief?.id()) throw new Error("There is no chief yet to tell.");
     await chief.notify(threadId, content);
   };
+  /** Wake who takes a resting task's move: a part's lead, a lead for its own parts, or the chief. True when one was told. */
+  const wakeSupervisor = async (threadId: string): Promise<boolean> => (await swarm.rested(threadId)) || (chief ? chief.wakeFor(threadId) : false);
   // Each thread's task, the index, the tools a session moves its task with, and what notifies the user (domains/tasks/).
   const tasks = createTasks(bb, {
     projectOf,
@@ -173,6 +177,8 @@ export default async function plugin(bb: BbPluginApi) {
   // What a change task hands over, what an answer task answers, and each project's check (domains/build/).
   const build = createBuild(bb, {
     host,
+    // The swarm domain is made below: a part's report is decided only once the plugin runs.
+    outsideOf: (threadId, task) => swarm.outsideOf(threadId, task),
     said,
     tell,
     notice,
@@ -198,6 +204,7 @@ export default async function plugin(bb: BbPluginApi) {
   const landing = createLanding(bb, {
     runningGoes: decisions.runningGoes,
     host,
+    outsideOf: (threadId, task) => swarm.outsideOf(threadId, task),
     said,
     outward,
     notice,
@@ -232,7 +239,7 @@ export default async function plugin(bb: BbPluginApi) {
     chiefNotes: () => chief?.notes() ?? [],
     waitTarget: tasks.waitTargetOf,
     wakeChiefFresh: async () => chief?.wake(),
-    wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
+    wakeChief: wakeSupervisor,
     notifyChief,
     gateSends: kernel.gateSends,
     landAfterFix: (threadId) => landing.landAfterFix(threadId),
@@ -250,7 +257,15 @@ export default async function plugin(bb: BbPluginApi) {
     cutBranch: ({ hostId, worktree, branch }) => host.call("swarmBranch", { worktree, branch }, { hostId }),
     startTask: sessions.startTask,
     notice,
+    changedSince: async ({ hostId, worktree, branch }) => (await host.call("changedSince", { worktree, branch }, { hostId })).files,
+    asLead: (reason, work) => said.run({ standIn: { by: "lead", reason } }, work),
+    handlers: { ...decisions.handlers, ...plan.handlers, ...build.handlers, ...landing.handlers },
+    waitsOnBackground: sessions.waitsOnBackground,
+    resetAsked: sessions.resetAsked,
+    moved: sessions.moved,
+    notifyChief,
   });
+  await swarm.load(await openThreads());
 
   // A task's pull requests, the replies to their reviews, and the schedule that reads them (domains/pulls/).
   const pulls = createPulls(bb, {
@@ -292,7 +307,7 @@ export default async function plugin(bb: BbPluginApi) {
   const deferrals = createDeferrals(bb, {
     readTask,
     notify: (threadId) => notifier.schedule(threadId),
-    wakeChief: async (threadId) => (chief ? chief.wakeFor(threadId) : false),
+    wakeChief: wakeSupervisor,
     forgetWake: async (threadId) => chief?.forgetWake(threadId),
     chiefId: () => chief?.id() ?? null,
   });
@@ -400,7 +415,7 @@ export default async function plugin(bb: BbPluginApi) {
     waitTarget: tasks.waitTargetOf,
     remember,
     asSaid: (quote, work) => said.run({ quote }, work),
-    asChief: (reason, work) => said.run({ chief: reason }, work),
+    asChief: (reason, work) => said.run({ standIn: { by: "chief", reason } }, work),
     runAsked: acts.runAsked,
     startReview: reviews.start,
     takesReview: reviews.takes,
@@ -471,6 +486,7 @@ export default async function plugin(bb: BbPluginApi) {
         ...REVIEW_TOOLS,
       ],
       instructions: SESSION_INSTRUCTIONS,
+      leadTools: swarm.toolsOf,
     },
     runSession: routines.runSession,
     always: () => context.always(),

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { frame } from "./artifact.js";
 import { line, repoName } from "./line.js";
 import { MAX_REAL_SYSTEMS } from "./plan.js";
+import { actorSchema, approverSchema } from "./records.js";
 import { rulesSchema } from "./rules.js";
 import { erSchema, flowSchema, outlineSchema, statesSchema, structureSchema } from "./structure.js";
 
@@ -280,7 +281,7 @@ export const landSchema = z.object({
   detail: z.string().nullable(),
   commits: z.array(landedCommitSchema).default([]),
   /** Who asked for this run after a stop, or null for the run an Accept started: a stop on the chief's run is the user's. */
-  ranBy: z.enum(["user", "chief"]).nullable().default(null),
+  ranBy: actorSchema.nullable().default(null),
   /** Whose the last stop is to fix, as the host read it: the session's (its work), or the user's (their main checkout, a setting). Null when it never stopped, or on a stop stored before this was kept. */
   whose: z.enum(["session", "user"]).nullable().default(null),
   /** The stages the host's job of this try plans, from its turn on; empty until the host answered. */
@@ -298,8 +299,8 @@ export type Land = z.infer<typeof landSchema>;
 export const builtArtifactSchema = z.object({
   kind: z.literal("built"),
   ...frame,
-  /** Who let it proceed: the user's press, the chief under their Automatic switch, or the plugin, when nothing in it was the user's. */
-  by: z.enum(["user", "chief", "plugin"]).default("user"),
+  /** Who let it proceed: the user's press, the chief under their Automatic switch, a part's lead, or the plugin, when nothing in it was the user's. */
+  by: approverSchema.default("user"),
   body: builtSchema,
   /** The checks the plugin ran before the report reached anyone. */
   ran: z.array(ranSchema).default([]),

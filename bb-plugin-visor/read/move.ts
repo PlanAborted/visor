@@ -11,6 +11,7 @@ import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "
 import { planCovers } from "./tier.js";
 import { runningGo } from "./goes.js";
 import { endsAlone, TurnHold, turnOf, type TurnFacts, type TurnThread } from "./turn.js";
+import { partsLeft, partsWait, takeBranch } from "./split.js";
 import { undoneRefusal } from "./withdraw.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
@@ -611,7 +612,7 @@ function backgroundText(helpers: number, step: number | undefined): string {
 }
 
 function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
-  const next = moveAtRest(task, thread);
+  let next = moveAtRest(task, thread);
   if (thread.archived || isDeferredHold(task?.hold)) return next;
   // A thread with no task asks nothing of anyone here: it says that it failed, and stays where it is.
   if (!task) return thread.turn && !thread.working && !thread.pending && !thread.starting && !endsAlone(thread.turn.hold) ? { ...next, text: TURN_TEXT[thread.turn.hold], fact: thread.turn.hold } : next;
@@ -639,6 +640,12 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   // A session told to wait on the plugin's background ticket reads is not sent on: the reads-ended notice wakes it.
   if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", TICKET_READS_WAIT), since: task.reads.since };
+  }
+  // A swarm's lead builds nothing while a part is out: the plugin wakes it for what the parts bring (domains/swarm).
+  if (task.swarm && !thread.working && next.group === "needs-you" && next.action) {
+    const left = partsLeft(task).length;
+    if (left > 0) return move("waiting", partsWait(left));
+    if (task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm.branch)} ${next.action.message}` } };
   }
   if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {
     const stopped = onceSent(thread.sent, next);
@@ -1128,6 +1135,8 @@ const intentAsk = (task: Task | null | undefined): string | null => (task ? ANSW
  */
 export function waitingPanes(task: Task | null | undefined, thread: ThreadState): TaskTabId[] {
   if (!task || isDeferredHold(task.hold)) return [];
+  // What waits on a swarm's part is its lead's to take, but for a card of bb's, which only the user answers.
+  if (task.part && !thread.pending) return [];
   const asked = asksOf(task, thread.working).map((ask) => shownPane(task, ask.entry.pane));
   const next = moveOf(task, thread);
   return [...new Set(next.group === "needs-you" ? [...asked, next.tab] : asked)];

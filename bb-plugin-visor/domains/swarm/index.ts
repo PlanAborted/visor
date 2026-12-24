@@ -1,14 +1,17 @@
 // The swarm domain: one task that several sessions build at once (model/split.ts). Its lead's plan holds the split. Once
 // that plan is in force, the plugin cuts the swarm's branch from the lead's own commit and starts each part under the
 // lead, on a worktree of that branch: at most SWARM_PARTS_MAX open at once, in the split's order, and a part that needs
-// another's step only once that step is done. No turn of the lead starts a part.
+// another's step only once that step is done. No turn of the lead starts a part. What a part asks, reports or stops on
+// goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
-import { messageOf, type Kernel } from "../../kernel/index.js";
+import { messageOf, type Kernel, type Notice } from "../../kernel/index.js";
 import { hasLanded } from "../../read/move.js";
-import { givesOf, NeedState, partBrief } from "../../read/split.js";
+import { givesOf, NeedState, outsideRefusal, partBrief, partsLeft } from "../../read/split.js";
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
+import { LEAD_TOOLS, registerLeadTools, type LeadHandlers } from "./tools.js";
+import { createLeadWake } from "./wake.js";
 
 /** The tier a part starts at: its split was approved, so its own plan is a light one. */
 const PART_TIER: Tier = { level: "light", why: "one part of a swarm, whose approved split says what it builds" };
@@ -25,11 +28,30 @@ export interface SwarmDeps {
   /** Start a task, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
   notice: Kernel["notice"];
+  /** Each file a worktree's commits change since they left a branch (the host's changedSince). */
+  changedSince(at: { hostId: string; worktree: string; branch: string }): Promise<string[]>;
+  /** Run a pane's decision as the lead's, with its reason. */
+  asLead<T>(reason: string, work: () => Promise<T>): Promise<T>;
+  /** What a lead decides on a part, as the panes decide it. */
+  handlers: LeadHandlers;
+  /** Whether a session rests on background work of its own (the sessions domain). */
+  waitsOnBackground(threadId: string): Promise<boolean>;
+  /** Whether a thread's context is about to be cleared: a notice sent now would go with it (the sessions domain). */
+  resetAsked(threadId: string): Promise<boolean>;
+  /** A task's move changed while its session rests: send it on, or wake who takes the move (the sessions domain). */
+  moved(threadId: string): Promise<void>;
+  /** Tell the chief about a task of its own. */
+  notifyChief(threadId: string, content: Notice): Promise<void>;
 }
 
 type Need = SplitPart["needs"][number];
 
 export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
+  const wake = createLeadWake(bb, deps);
+  registerLeadTools(bb, deps, wake);
+  /** The threads that lead a swarm: bb asks for a session's tools with no wait, so they are kept here (load, changed). */
+  const leads = new Set<string>();
+
   /** Whether a started part still builds: open, and not in the swarm's branch yet. */
   async function builds(threadId: string): Promise<boolean> {
     const { thread, task } = await deps.waitTarget(threadId);
@@ -122,18 +144,37 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
+  /** Keep on the lead's record each part whose work the swarm's branch now holds. The last one ends the lead's wait: it is sent on. */
+  async function keepLanded(leadId: string): Promise<void> {
+    const swarm = (await deps.readTask(leadId))?.swarm;
+    if (!swarm) return;
+    const landed: string[] = [];
+    for (const [name, threadId] of Object.entries(swarm.threads)) {
+      if (swarm.landed.includes(name)) continue;
+      const { task } = await deps.waitTarget(threadId);
+      if (task && hasLanded(task)) landed.push(name);
+    }
+    if (landed.length === 0) return;
+    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, landed: [...new Set([...latest.swarm.landed, ...landed])] } }));
+    if (partsLeft(written).length === 0) await deps.moved(leadId);
+  }
+
   let turn: Promise<void> = Promise.resolve();
   /** One start at a time: each reads the threads the one before it kept, so no part starts twice. */
   function startReady(leadId: string): Promise<void> {
-    turn = turn.then(() => start(leadId)).catch((cause: unknown) => bb.log.error(`the parts of ${leadId} not started: ${messageOf(cause)}`));
+    turn = turn.then(() => keepLanded(leadId)).then(() => start(leadId)).catch((cause: unknown) => bb.log.error(`the parts of ${leadId} not started: ${messageOf(cause)}`));
     return turn;
   }
 
   /** A task changed (its plan, a step, its landing, its hold, its thread): start what that lets start in its swarm. */
   async function changed(threadId: string): Promise<void> {
     const task = await deps.readTask(threadId);
+    if (task?.swarm) leads.add(threadId);
     const leadId = task?.swarm ? threadId : task?.part?.lead;
-    if (leadId) await startReady(leadId);
+    if (!task || !leadId) return;
+    await startReady(leadId);
+    // A lead whose hold ended is told what waited on it meanwhile.
+    if (task.swarm) await wake.wake(leadId);
   }
   // A part that closes frees its place.
   for (const event of ["thread.archived", "thread.deleted"] as const) {
@@ -150,5 +191,46 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
-  return { startReady, changed, startAll };
+  /** Read which open tasks lead a swarm, before a session asks for its tools. */
+  async function load(threadIds: readonly string[]): Promise<void> {
+    for (const threadId of threadIds) {
+      const task = await deps.readTask(threadId).catch((cause: unknown) => (bb.log.warn(`${threadId} not read for the swarm it may lead: ${messageOf(cause)}`), null));
+      if (task?.swarm) leads.add(threadId);
+    }
+  }
+
+  /**
+   * A session rests, and the plugin did not send it on: a part's rest wakes its lead, and a lead's own rest tells it
+   * what waits on it. True when that is all there is to do, so the chief is not woken for it.
+   */
+  async function rested(threadId: string): Promise<boolean> {
+    const task = await deps.readTask(threadId);
+    if (task?.part) {
+      await wake.wake(task.part.lead);
+      return true;
+    }
+    return task?.swarm ? wake.wake(threadId, true) : false;
+  }
+
+  /** Bring a part's fault to its lead: true when the thread is a part, whose faults the chief never hears. */
+  async function takeFault(threadId: string, content: Notice): Promise<boolean> {
+    const part = (await deps.readTask(threadId))?.part;
+    if (!part) return false;
+    await wake.fault(part.lead, { part: part.name, thread: threadId, title: content.title, lines: [...(content.lines ?? [])], data: [...(content.data?.lines ?? [])] });
+    return true;
+  }
+
+  /** Why a part's work is not merged as it stands, or null: a file it changed that the split in force does not give it. */
+  async function outsideOf(threadId: string, task: Task): Promise<string | null> {
+    if (!task.part) return null;
+    const { lead, name, branch } = task.part;
+    const { hostId, path } = await deps.placeOf(threadId);
+    const changed = await deps.changedSince({ hostId, worktree: path, branch });
+    return outsideRefusal((await deps.readTask(lead))?.swarm, name, changed);
+  }
+
+  /** The tools a thread gets for the swarm it leads; none for any other thread. */
+  const toolsOf = (threadId: string): readonly string[] => (leads.has(threadId) ? LEAD_TOOLS : []);
+
+  return { startReady, changed, startAll, load, rested, takeFault, outsideOf, toolsOf };
 }

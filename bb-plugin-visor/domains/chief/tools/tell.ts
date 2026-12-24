@@ -4,7 +4,7 @@ import { code, messageOf, reachedWith, refuse, RETRY_MS, type Notice } from "../
 import type { Task } from "../../../model/index.js";
 import { automaticOf } from "../state.js";
 import { isDeferredHold } from "../../../read/move.js";
-import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, NOT_SAID, quoteSchema, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, NOT_SAID, partRefusal, quoteSchema, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
 
 /** A steer that promises the session a word later: nothing keeps such a promise, so the session stalls. */
 const PROMISE_TO_TELL = /\b(you('ll| will)? be (told|notified)|you are told|you('ll| will) hear|I('ll| will) (tell you|let you know|ping you|get back to you))\b/i;
@@ -108,6 +108,8 @@ export function registerTell(kit: ChiefToolKit): void {
         const thread = await bb.sdk.threads.get({ threadId: id }).catch(() => null);
         const task = await deps.readTask(id);
         if (!thread || !task) return `No task on thread ${id}.`;
+        const leads = partRefusal(task);
+        if (leads) return leads;
         if (thread.parentThreadId !== store.id()) return "That thread is not your child. Tell the user it is theirs to tell from its own thread.";
         if (thread.archivedAt) return "That task is closed. Nothing reaches its session.";
         // A message sends a session on: the chief's own words alone send on only a hold the chief took under Automatic, and the user's word resumes any.

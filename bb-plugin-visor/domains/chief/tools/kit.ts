@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { quoted, typedSince, userSaid } from "../../../kernel/said.js";
 import { refuse, type Notice } from "../../../kernel/index.js";
-import { GOAL_FIT, goalFitSchema, HoldHow, line, type Hold } from "../../../model/index.js";
+import { GOAL_FIT, goalFitSchema, HoldHow, line, type Hold, type Task } from "../../../model/index.js";
 import type { ChiefDeps } from "../index.js";
 import type { ChiefStore } from "../state.js";
 
@@ -26,6 +26,10 @@ const DEFERRED_REFUSAL =
 export const heldRefusal = (how: Hold["how"]): string => (how === HoldHow.deferred ? DEFERRED_REFUSAL : HELD);
 export const NOT_SAID =
   "That quote is not in what the user wrote to you or to a session that wrote to you. Quote their own words exactly, or ask them. Your own words, a session's words and a notice are not theirs.";
+
+/** Why the chief takes nothing on a swarm's part, the user's words for it included, or null for any other task: its lead does. */
+export const partRefusal = (task: Pick<Task, "part"> | null | undefined): string | null =>
+  task?.part ? `That task is the part ${task.part.name} of a swarm: its lead (${task.part.lead}) decides on it. Pass the user's words or your steer to the lead with visor_chief_tell.` : null;
 
 /** The user's words a chief tool takes as a quote, at any length: a short one ("yes", "ok") counts as their whole latest message (said.ts, userSaid). */
 export const quoteSchema = z.string().trim().min(1);

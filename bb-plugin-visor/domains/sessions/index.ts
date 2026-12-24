@@ -18,6 +18,7 @@ import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, move
 import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { readSetting } from "../../read/setting.js";
 import { swarmBranch } from "../../read/split.js";
+import { supervisorOf } from "../../read/supervisor.js";
 import { sessionKindOf } from "../../read/tier.js";
 import { createBackgroundWatch } from "./background.js";
 export { BACKGROUND_WAIT_MS } from "./background.js";
@@ -119,7 +120,7 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
     ...named,
     projectId,
     permissionMode: await deps.modeOf(projectId),
-    parentThreadId: part?.lead ?? deps.chiefId() ?? undefined,
+    parentThreadId: supervisorOf({ part }, deps.chiefId()) ?? undefined,
     // bb wakes the parent only when the child fails, is interrupted or blocks on a card; the plugin wakes it when it can act (wakeFor).
     parentNotifications: "stuck",
     environment,
@@ -132,7 +133,7 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   else await recordRun(bb, child.id, run);
   // The kind, the tier, the swarm and the part are the task's from its first moment, so they come next: a part that
   // names no lead would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {} } : null, part }));
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {}, landed: [] } : null, part }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;

@@ -14,6 +14,7 @@
 import { count, landsOn, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
 import { textDiffers } from "./merge.js";
+import { DECIDER } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
@@ -348,7 +349,7 @@ function builtRow(on: On): StepRow {
     return { ...base, state: "todo", about: back };
   }
   if (on.at > BUILT && built) {
-    const who = built.by === "chief" ? "Accepted by the chief" : built.by === "plugin" ? "Report done, with nothing in it for you to decide" : "Accepted by you";
+    const who = built.by === "plugin" ? "Report done, with nothing in it for you to decide" : `Accepted by ${lowerFirst(DECIDER[built.by])}`;
     return { ...base, state: "done", about: `${who}${built.body.drifts.length > 0 ? `, with ${departures} from the plan` : ""}.` };
   }
   if (on.at > BUILT) return { ...base, state: "done" };
@@ -581,7 +582,7 @@ function setAside({ task, thread, move, now }: On): Said | null {
   if (thread.pending) return { state: "you", lead: "A card waits in the thread.", about: "Answer it in the chat." };
   if (hold && !thread.working) {
     const resumes = hold.resumes !== "chief";
-    return { state: "held", lead: `${hold.by === "chief" ? "The chief" : "You"} ${hold.how} it ${agoAt(hold.at, now)} ago.`, about: sentence(hold.why), cta: resumes ? "Resume" : undefined, acts: resumes ? "resume" : undefined };
+    return { state: "held", lead: `${DECIDER[hold.by]} ${hold.how} it ${agoAt(hold.at, now)} ago.`, about: sentence(hold.why), cta: resumes ? "Resume" : undefined, acts: resumes ? "resume" : undefined };
   }
   return null;
 }

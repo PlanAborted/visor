@@ -503,7 +503,8 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     const project = await projectOf(threadId);
     if (!project?.tracker) return null;
     const change = read.kind === "change";
-    const creates = change && read.keys.length === 0 && project.createTicket === true && project.tracker.kind === "trello";
+    // A swarm's part is no work of its own on the board: its lead's card is.
+    const creates = change && !read.part && read.keys.length === 0 && project.createTicket === true && project.tracker.kind === "trello";
     const takes = change && project.takeTicket === true;
     const unread = unreadOf(read);
     const said = [
@@ -527,7 +528,7 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     const task = await requireTask(threadId);
     const project = await projectOf(threadId);
     const lines: string[] = [];
-    if (task.kind === "change" && task.keys.length === 0 && project?.createTicket && project.tracker?.kind === "trello") {
+    if (task.kind === "change" && !task.part && task.keys.length === 0 && project?.createTicket && project.tracker?.kind === "trello") {
       try {
         await createCard(threadId);
       } catch (cause) {

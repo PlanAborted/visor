@@ -70,11 +70,21 @@ export function chiefSteers(row: QueueRow, chief: ChiefState | null): boolean {
 export const SENT_ON = "The plugin sends Claude on";
 export const CHIEF_DECIDES = "The chief decides it for you";
 export const CHIEF_STEERS = "The chief steers Claude";
+/** What a swarm's part reads while its lead has something of it to take, and while the user holds it. */
+export const LEAD_DECIDES = "The lead decides it";
+export const HELD_PART = "Held";
 
-const TAKEN_TEXT: Record<TakenBy, string> = { [TakenBy.plugin]: SENT_ON, [TakenBy.decides]: CHIEF_DECIDES, [TakenBy.steers]: CHIEF_STEERS };
+/** A swarm's part whose move its lead takes: every one but a card of bb's in its thread, which only the user answers. */
+const isLeads = (row: QueueRow): boolean => Boolean(row.task?.part) && !row.thread.hasPendingInteraction;
 
-/** Who has a move of the user's that the chief's queue takes from them, or null when it stays theirs. */
+const TAKEN_TEXT: Record<TakenBy, string> = { [TakenBy.plugin]: SENT_ON, [TakenBy.decides]: CHIEF_DECIDES, [TakenBy.steers]: CHIEF_STEERS, [TakenBy.lead]: LEAD_DECIDES };
+
+/** Who has a move of the user's that the chief's queue or a swarm's lead takes from them, or null when it stays theirs. */
 export function takenBy(row: QueueRow, chief: ChiefState | null): TakenBy | null {
+  if (isLeads(row)) {
+    if (row.move.group !== "needs-you" || row.task!.hold) return null;
+    return row.move.action && !alreadySent(chief?.sent[row.thread.id], row.move) ? TakenBy.plugin : TakenBy.lead;
+  }
   if (chiefSendsOn(row, chief)) return TakenBy.plugin;
   if (chiefTakes(row, chief)) return TakenBy.decides;
   return chiefSteers(row, chief) ? TakenBy.steers : null;
@@ -82,6 +92,7 @@ export function takenBy(row: QueueRow, chief: ChiefState | null): TakenBy | null
 
 /** A task's move as every surface shows it: one the chief's queue leaves to Claude reads as Claude's, never as the user's. */
 export function shownMoveOf(row: QueueRow, chief: ChiefState | null): Move {
+  if (isLeads(row) && row.move.group === "needs-you" && row.task!.hold) return { ...retold(row.move, HELD_PART), group: "waiting", ask: null };
   const by = takenBy(row, chief);
   return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: "working", ask: null } : onceSent(chief?.sent[row.thread.id], row.move);
 }
@@ -176,6 +187,7 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
       if (whole.thread.hasPendingInteraction && whole.move.group === "needs-you") items.push(cardItem(whole));
       continue;
     }
+    if (isLeads(whole)) continue;
     // A deferred task asks nothing until the user's word brings it back, a card in its thread included.
     if (isDeferredHold(whole.task.hold)) continue;
     // Nor does a paused one with nothing else on it: it stands in For later, where the user resumes it.

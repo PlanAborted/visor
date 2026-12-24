@@ -6,7 +6,7 @@ import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Task } from "../model/index.js";
+import { taskSchema, type Task } from "../model/index.js";
 import { landText } from "../read/landing.js";
 import { moveOf } from "../read/move.js";
 import plugin from "../server.js";
@@ -713,6 +713,15 @@ test("a landing moves the task's own card to done, with no close", async (t) => 
   assert.equal((await taskNow()).tickets[0]?.status, "Done");
 });
 
+/** Make the task the part "prices" of a swarm, whose split in force gives it one file. */
+async function asPart(bb: Awaited<ReturnType<typeof taskOnMain>>["bb"], own: string) {
+  const part = { name: "prices", repo: null, owns: [own], needs: [] };
+  const swarm = { branch: "swarm/prices", split: [{ ...part, builds: "The price list." }], threads: { prices: TASK } };
+  await bb.storage.kv.set("task:thr_lead", taskSchema.parse({ swarm }));
+  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, part: { ...part, lead: "thr_lead", branch: "swarm/prices", gives: [] } });
+}
+
 test("an accepted part of a swarm lands on the swarm's branch, with neither the whole check nor the land command, and main stays", async (t) => {
   const marks = tempDir(t, "marks-");
   const { checkout, worktree, harness, taskNow, report, accept, sent, bb } = await taskOnMain(t, undefined, undefined, {
@@ -724,8 +733,7 @@ test("an accepted part of a swarm lands on the swarm's branch, with neither the 
   });
   git(checkout, "branch", "swarm/prices");
   const main = git(checkout, "rev-parse", "main");
-  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, part: { lead: "thr_lead", repo: null, branch: "swarm/prices", name: "prices", owns: ["PRICES.md"], gives: [], needs: [] } });
+  await asPart(bb, "PRICES.md");
   commit(worktree, "PRICES.md", "a price\n");
   assert.deepEqual(((await harness.callRpc("task_repos", { threadId: TASK })) as { base: string }[]).map((repo) => repo.base), ["swarm/prices"]);
 
@@ -742,8 +750,7 @@ test("an accepted part of a swarm lands on the swarm's branch, with neither the 
 
 test("a part whose landing conflicts is told to rebase on its swarm's branch, not on main", async (t) => {
   const { checkout, worktree, report, accept, sent, bb } = await taskOnMain(t);
-  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, part: { lead: "thr_lead", repo: null, branch: "swarm/prices", name: "prices", owns: ["README.md"], gives: [], needs: [] } });
+  await asPart(bb, "README.md");
   commit(worktree, "README.md", "one\nTWO\nthree\n");
   commit(checkout, "README.md", "one\ndeux\nthree\n");
   git(checkout, "branch", "swarm/prices");

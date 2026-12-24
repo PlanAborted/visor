@@ -5,7 +5,7 @@ import { CHIEF_APPROVE_TAKES_NO_NOTE, draftsLeft, draftsPress, draftsToOpen, pul
 import { heldBy, HeldBy, questionHoldRefusal } from "../../../read/held.js";
 import { landingStopped } from "../../../read/move.js";
 import type { Task } from "../../../model/index.js";
-import { NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
+import { NOT_SAID, partRefusal, quoteSchema, type ChiefToolKit } from "./kit.js";
 
 /** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
@@ -51,6 +51,8 @@ export function registerRelay(kit: ChiefToolKit): void {
       if (decision === "approve" && note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       if (!(await saidByUser(quote))) return refuse(NOT_SAID);
       const each = await standingOrGone(id);
+      const leads = partRefusal(each?.task);
+      if (leads) return refuse(leads);
       // A drop names the drafted message itself, whatever else waits on the task before it.
       if (decision === "drop") {
         if (note) return refuse("A drop takes no note, as no new version is written: send the message back with the note, or drop it with none.");

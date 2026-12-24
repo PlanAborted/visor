@@ -4,7 +4,7 @@ import { taskRef } from "./tasks.js";
 import { HoldHow, line } from "../../../model/index.js";
 import { refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
-import { heldRefusal, NOT_SAID, quoteSchema, SETTING_UP, type ChiefToolKit } from "./kit.js";
+import { heldRefusal, NOT_SAID, partRefusal, quoteSchema, SETTING_UP, type ChiefToolKit } from "./kit.js";
 import { hasLanded, isDeferredHold } from "../../../read/move.js";
 
 /** When the chief holds, stops, archives and resumes: its instructions name the moment, and this holds the rules for it. */
@@ -59,6 +59,8 @@ export function registerHold(kit: ChiefToolKit): void {
       if (denied) return denied;
       const thread = await bb.sdk.threads.get({ threadId: id }).catch(() => null);
       if (!thread) return refuse(`No thread ${id}.`);
+      const leads = partRefusal(await deps.readTask(id));
+      if (leads) return refuse(leads);
       if (thread.parentThreadId !== store.id()) {
         return refuse("That thread is not your child. Tell the user it is theirs to hold from its own thread.");
       }

@@ -7,11 +7,13 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
+import { taskSchema } from "../model/index.js";
 import plugin from "../server.js";
 import { workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 const CHIEF = "thr_chief";
+const LEAD = "thr_lead";
 const HOOK = fileURLToPath(new URL("../../claude/guards/hooks/gate-real-systems.sh", import.meta.url));
 
 async function host(t: TestContext) {
@@ -19,7 +21,7 @@ async function host(t: TestContext) {
     agentSkillIds: ["run-task", "grilling"],
     sdk: {
       threads: {
-        list: async () => [],
+        list: async ({ threadIds = [] }: { threadIds?: string[] }) => threadIds.map((id) => ({ id, status: "idle", archivedAt: null })),
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", parentThreadId: null, status: "idle", archivedAt: null }),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
       },
@@ -27,6 +29,8 @@ async function host(t: TestContext) {
     } as never,
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
+  await bb.storage.kv.set("index", [LEAD]);
+  await bb.storage.kv.set(`task:${LEAD}`, taskSchema.parse({ swarm: { branch: "swarm/thr_lead", split: [], threads: {} } }));
   await plugin(bb);
   return harness;
 }
@@ -66,12 +70,14 @@ function commandsOf(usage: string) {
     .filter((each, index, all) => all.findIndex((other) => other.form === each.form) === index);
 }
 
-test("the tools a thread can get are the tools the plugin registers, each in the session's list, a routine run's or the chief's", async (t) => {
+test("the tools a thread can get are the tools the plugin registers, each in the session's list, a swarm's lead's, a routine run's or the chief's", async (t) => {
   const harness = await host(t);
   const session = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: TASK } }));
   const chief = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: CHIEF } }));
   const routine = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: "thr_run" }, origin: { kind: null, pluginId: "automations" } }));
-  const given = new Set([...session.tools, ...routine.tools, ...chief.tools].map((tool) => tool.name));
+  const lead = await harness.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: LEAD } }));
+  assert.deepEqual(session.tools.filter((tool) => tool.name.startsWith("visor_swarm_")), [], "a session that leads no swarm gets none of the lead's tools");
+  const given = new Set([...session.tools, ...lead.tools, ...routine.tools, ...chief.tools].map((tool) => tool.name));
   assert.deepEqual([...given].sort(), harness.registrations.agentTools.map((tool) => tool.name).sort());
 });
 
