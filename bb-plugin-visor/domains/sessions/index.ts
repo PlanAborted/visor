@@ -109,7 +109,7 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
 /** What startTask reads and writes beside bb. */
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
-/** Start a task under the chief, on its kind's model and effort, and answer its thread. */
+/** Start a task under the chief, or a swarm's part under its lead, on its kind's model and effort, and answer its thread. */
 export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, lead = false, part = null, named }: TaskStart): Promise<string> {
   const prompt = `${TASK_COMMAND} ${ask}`;
   const run = (await deps.sessions())[sessionKindOf({ kind, tier, swarm: lead })];
@@ -119,8 +119,8 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
     ...named,
     projectId,
     permissionMode: await deps.modeOf(projectId),
-    parentThreadId: deps.chiefId() ?? undefined,
-    // bb wakes the chief only when the child fails, is interrupted or blocks on a card; the plugin wakes it when it can act (wakeFor).
+    parentThreadId: part?.lead ?? deps.chiefId() ?? undefined,
+    // bb wakes the parent only when the child fails, is interrupted or blocks on a card; the plugin wakes it when it can act (wakeFor).
     parentNotifications: "stuck",
     environment,
     // bb shows a thread with no title by its first message: the raw /run-task ask.

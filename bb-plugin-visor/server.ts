@@ -25,6 +25,7 @@ import { createRanks } from "./domains/ranks/index.js";
 import { createPulls } from "./domains/pulls/index.js";
 import { createReviews, REVIEW_TOOLS } from "./domains/reviews/index.js";
 import { createNow, createSessions, folderGitOf, whereTaskRuns, type WhereTaskRuns } from "./domains/sessions/index.js";
+import { createSwarm } from "./domains/swarm/index.js";
 import { createShow } from "./domains/show/index.js";
 import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
@@ -114,8 +115,8 @@ export default async function plugin(bb: BbPluginApi) {
     turnOf: (threadId) => sessions.turnOf(threadId),
     // The deferrals domain is made below: the notifier reads it only once a task's On you is looked at.
     isDeferred: (threadId) => deferrals.isDeferred(threadId),
-    // The sessions domain is made below: a task's first write that can end a wait comes once the plugin runs.
-    waitFactsChanged: (threadId) => sessions.taskChanged(threadId),
+    // The sessions and swarm domains are made below: a task's first write that can end a wait comes once the plugin runs.
+    waitFactsChanged: async (threadId) => void (await Promise.all([sessions.taskChanged(threadId), swarm.changed(threadId)])),
     // The ranks and deferrals domains are made below: a task's write reaches them only after the plugin loaded.
     changed: (threadId) => {
       void ranks.republish();
@@ -166,6 +167,8 @@ export default async function plugin(bb: BbPluginApi) {
     namesIn: (threadId, names) => repos.namesIn(threadId, names),
     describeCard: tickets.describeCard,
     mirrorSteps: tickets.mirrorSteps,
+    // The swarm domain is made below: a split comes into force only once the plugin runs.
+    startParts: (leadId) => swarm.startReady(leadId),
   });
   // What a change task hands over, what an answer task answers, and each project's check (domains/build/).
   const build = createBuild(bb, {
@@ -238,6 +241,16 @@ export default async function plugin(bb: BbPluginApi) {
     keepWords: kernel.keepWords,
   });
   const { runAs, startedAs, sentMoves } = sessions;
+  // The parts of each swarm, started under its lead (domains/swarm/).
+  const swarm = createSwarm(bb, {
+    readTask,
+    updateTask,
+    waitTarget: tasks.waitTargetOf,
+    placeOf,
+    cutBranch: ({ hostId, worktree, branch }) => host.call("swarmBranch", { worktree, branch }, { hostId }),
+    startTask: sessions.startTask,
+    notice,
+  });
 
   // A task's pull requests, the replies to their reviews, and the schedule that reads them (domains/pulls/).
   const pulls = createPulls(bb, {
@@ -511,6 +524,7 @@ export default async function plugin(bb: BbPluginApi) {
       await sessions.sendMissed(threadIds);
       // A wait whose target changed while the plugin was not loaded got no event: it is read once now.
       await sessions.settleAll(threadIds);
+      await swarm.startAll(threadIds);
     })
     .then(() => theChief.turnEnded("the plugin's start"));
 }

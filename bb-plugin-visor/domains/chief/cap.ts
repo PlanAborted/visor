@@ -1,7 +1,8 @@
-// The session cap: under Automatic, at most the cap of the chief's children work at once, in the order of open tasks
+// The session cap: under Automatic, at most the cap of the chief's tasks and their swarms' parts work at once, in the order of open tasks
 // (priority, then nearness to done, then age). A working child past the cap pauses at a safe point, last in the order first, through the chief's own hold; when a place frees,
 // the highest-ranked child the cap paused resumes. Holds the chief or the user took for another reason stay as they are.
 import { isWorking } from "../../read/move.js";
+import { countsUnderCap } from "../../read/supervisor.js";
 import type { ChiefDeps } from "./index.js";
 import { automaticOf, type ChiefStore } from "./state.js";
 
@@ -27,7 +28,7 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
     const capped: string[] = [];
     for (const id of await deps.openThreads()) {
       const each = await store.standingOrGone(id);
-      if (!each || each.thread.parentThreadId !== chiefId || each.thread.archivedAt) continue;
+      if (!each || !countsUnderCap(each.task, each.thread, chiefId) || each.thread.archivedAt) continue;
       const hold = each.task?.hold ?? null;
       if (hold?.by === "chief" && hold.why === CAP_WHY) capped.push(id);
       // A session holds its place while it works, and while its next move is the plugin's send-on or the chief's

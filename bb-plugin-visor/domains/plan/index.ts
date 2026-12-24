@@ -50,6 +50,8 @@ export interface PlanDeps {
   namesIn(threadId: string, names: readonly string[]): Promise<Hits[]>;
   /** Write the task's own card description again, as the plan sets the task's intent (the tickets domain). */
   describeCard: Tickets["describeCard"];
+  /** A swarm's split came into force: start the parts that can run (the swarm domain). */
+  startParts(leadId: string): Promise<void>;
   /** Write the task's steps as the Steps checklist on its own card, as the plan sets the steps (the tickets domain). */
   mirrorSteps: Tickets["mirrorSteps"];
 }
@@ -220,6 +222,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
             revisions: [...(current?.revisions ?? []), ...(approved && revision ? [{ version, why: revision, at: Date.now() }] : [])],
           },
         }));
+        if (held?.swarm) void deps.startParts(threadId);
         // A step the revision adds withdraws a report or drafts that waited: the session writes them again once it is done.
         const again = held && writeAgain((await readTask(threadId)) ?? held, held);
         if (approved) return withCard(threadId, [`Plan v${version} applies now: ${revision} The Build tab shows it, and the steps keep their state. Go on.`, again].filter(Boolean).join(" "));
@@ -290,6 +293,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
             }))
           : []),
       ]);
+      if (decision === "approve" && written.swarm) void deps.startParts(threadId);
       const unmirrored = decision === "approve" ? await mirrorSteps(threadId) : null;
       await tell(
         threadId,

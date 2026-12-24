@@ -271,7 +271,12 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      sessions setting (`read/tier.ts#sessionKindOf`). The lead's plan holds the split: each part, what it builds, its repo, the files
      it owns, and the steps of other parts it needs (`model/split.ts#splitPartSchema`). The plugin refuses a split where two parts
      claim one file and neither needs the other (`read/split.ts#splitProblem`). The first split waits for approval at every tier,
-     and a later one applies at once, unless it changes the intent or a revert no longer undoes it (`read/asks.ts#planWaits`). A
+     and a later one applies at once, unless it changes the intent or a revert no longer undoes it (`read/asks.ts#planWaits`).
+     Once it is in force, the plugin cuts the swarm's branch from the lead's own commit (`host/landing.ts#swarmBranch`) and starts
+     each part under the lead, on a worktree of that branch, with no turn of the lead (`domains/swarm/index.ts#createSwarm`): at
+     most five open at once (`model/split.ts#SWARM_PARTS_MAX`), and a part that needs another's step once that step is done. Each
+     part takes its lead's place in the order (`read/rank.ts#rankTasks`) and a place of its own under the session cap
+     (`read/supervisor.ts#countsUnderCap`). A
      part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`), and its report until each part it needs landed,
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings

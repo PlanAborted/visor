@@ -647,17 +647,12 @@ async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWai
   return { ...read, commits };
 }
 
-export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "groupBranch"> = {
-  groupBranch: async ({ checkout, branch }) => {
-    const { base } = await baseOf({ checkout, base: null });
-    if (branch === base) throw new Error(`A group builds on a branch of its own, never on ${base}.`);
-    const held = await git(checkout, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false);
-    const spent = held && (await git(checkout, "merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`).then(() => true, () => false));
-    if (held && !spent) throw new Error(`The branch ${branch} exists and holds commits ${base} lacks, which the group would bring to ${base}: name another branch.`);
-    // A branch the base holds whole starts from the base as it is now, never from the older commit it was left on.
-    // git refuses a name that is no branch name.
-    await git(checkout, "branch", "--no-track", "--force", branch, `refs/heads/${base}`);
-    return { created: !held };
+export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch"> = {
+  swarmBranch: async ({ worktree, branch }) => {
+    // A branch that exists holds the parts that landed on it: a later start never moves it.
+    if (await git(worktree, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false)) return { created: false };
+    await git(worktree, "branch", "--no-track", branch, "HEAD");
+    return { created: true };
   },
   landedBase: async ({ path, head, branch }) => {
     const { base } = await baseOf({ checkout: path, base: branch });

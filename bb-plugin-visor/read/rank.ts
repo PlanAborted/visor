@@ -13,6 +13,8 @@ export interface RankRow {
   createdAt: number;
   /** The threads it waits on: each of them rises to just above it. */
   waitsOn: readonly string[];
+  /** The lead of the swarm it builds a part of, whose place it takes; null for any other task. */
+  lead: string | null;
 }
 
 /** A place in the order: compared element by element, a missing element reads as 0, so [3, -1] sits just above [3]. */
@@ -43,21 +45,33 @@ function ownLevels(ids: ReadonlySet<string>, priorities: Priorities): Map<string
  * Rank every open task, 1 first. Each task holds a level, and the base order is level, then goal fit (a task with no
  * fit read has none), then nearness to done, then age. A task another open task waits on is urgent while the wait
  * holds, whatever its waiters' levels, unless the user chose its level. Within a level a blocker goes before the
- * tasks that wait on it, through any chain of waits, a cycle included, deeper in the chain first.
+ * tasks that wait on it, through any chain of waits, a cycle included, deeper in the chain first. A swarm's part takes
+ * its lead's place and stands just behind it, unless the user chose the part's own level: a wait inside a swarm raises
+ * none of it.
  */
 export function rankTasks(rows: readonly RankRow[], priorities: Priorities): Ranked[] {
   const ids = new Set(rows.map((row) => row.threadId));
   const own = ownLevels(ids, priorities);
-  const waitsOn = new Map(rows.map((row) => [row.threadId, row.waitsOn.filter((id) => ids.has(id) && id !== row.threadId)] as const));
+  const byId = new Map(rows.map((row) => [row.threadId, row] as const));
+  /** The task whose place a row takes: its swarm's lead, or itself. */
+  const headOf = (id: string) => byId.get(byId.get(id)?.lead ?? id)?.threadId ?? id;
+  const waitsOn = new Map(rows.map((row) => [row.threadId, row.waitsOn.filter((id) => ids.has(id) && headOf(id) !== headOf(row.threadId))] as const));
   const awaited = new Set([...waitsOn.values()].flat());
+  const chosenOf = (id: string) => (own.get(id)?.rule === RANK_RULE.user ? own.get(id) : own.get(headOf(id)));
+  /** The task whose waiters raise this one: itself, or its lead. */
+  const awaitedOf = (id: string) => [id, headOf(id)].find((each) => awaited.has(each)) ?? null;
   const levelOf = (id: string): Priority => {
-    const chosen = own.get(id);
+    const chosen = chosenOf(id);
     if (chosen?.rule === RANK_RULE.user) return chosen.level;
-    return awaited.has(id) ? PRIORITY.urgent : (chosen?.level ?? PRIORITY.normal);
+    return awaitedOf(id) ? PRIORITY.urgent : (chosen?.level ?? PRIORITY.normal);
   };
   const at = (level: Priority) => PRIORITIES.indexOf(level);
   const fitBand = (id: string) => FIT_BAND[priorities.fits[id]?.fit ?? GOAL_FIT.none];
-  const place = (row: RankRow) => [at(levelOf(row.threadId)), fitBand(row.threadId), -row.stage, row.createdAt];
+  const place = (row: RankRow) => {
+    const head = byId.get(headOf(row.threadId))!;
+    const behind = head === row ? [0] : [1, -row.stage, row.createdAt];
+    return [at(levelOf(row.threadId)), fitBand(head.threadId), -head.stage, head.createdAt, ...behind];
+  };
   const base = [...rows].sort(
     (a, b) => comparePlaces(place(a), place(b)) || a.threadId.localeCompare(b.threadId),
   );
@@ -80,16 +94,17 @@ export function rankTasks(rows: readonly RankRow[], priorities: Priorities): Ran
     }
   }
   const firstWaiter = (id: string) => reachedBy.get(id)!.waiter ?? base.find((row) => waitsOn.get(row.threadId)!.includes(id))!.threadId;
-  const final = base.map((row) => ({ row, level: levelOf(row.threadId), depth: reachedBy.get(row.threadId)!.depth }));
+  const final = base.map((row) => ({ row, level: levelOf(row.threadId), depth: Math.max(reachedBy.get(row.threadId)!.depth, reachedBy.get(headOf(row.threadId))!.depth) }));
   final.sort((a, b) => at(a.level) - at(b.level) || b.depth - a.depth || position.get(a.row.threadId)! - position.get(b.row.threadId)!);
   return final.map(({ row, level }, index) => {
-    const blocks = own.get(row.threadId)?.rule !== RANK_RULE.user && awaited.has(row.threadId);
+    const chosen = chosenOf(row.threadId);
+    const blocks = chosen?.rule === RANK_RULE.user ? null : awaitedOf(row.threadId);
     return {
       threadId: row.threadId,
       rank: index + 1,
       level,
-      rule: blocks ? RANK_RULE.blocks : (own.get(row.threadId)?.rule ?? RANK_RULE.default),
-      blocks: blocks ? firstWaiter(row.threadId) : null,
+      rule: blocks ? RANK_RULE.blocks : (chosen?.rule ?? RANK_RULE.default),
+      blocks: blocks ? firstWaiter(blocks) : null,
     };
   });
 }
