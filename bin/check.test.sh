@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # check --quick runs each suite only when the change reaches its files; check alone runs every suite. Each suite
-# prints its seconds, and the first that fails ends check with its output.
+# prints its seconds, and the first that fails ends check with its output. The next run starts at the suite that failed
+# and leaves out what passed, unless a file it reaches changed.
 # It runs a copy of bin/check in a temp repo with a main branch, whose suites are stubs that pass.
 # Run: bin/check.test.sh
 set -uo pipefail
@@ -14,7 +15,7 @@ repo="$tmp/repo"
 FAILED=0
 
 mkdir -p "$repo/bin" "$repo/.githooks" "$repo/claude/guards/hooks/test" "$repo/bb-app" "$repo/ui-gallery" "$repo/bb-plugin-visor"
-cp "$src" "$repo/bin/check"
+cp "$src" "$(dirname "$src")/passes.mjs" "$(dirname "$src")/worktree-files" "$repo/bin/"
 for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/plugins-check.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
     printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/$stub"
 done
@@ -30,7 +31,13 @@ echo "0000000000000000000000000000000000000000" > "$repo/show-tell.pin"
 echo 'import "node:test";' > "$repo/bb-app/patch-page.test.mjs"
 echo 'import "node:test";' > "$repo/ui-gallery/states.test.mjs"
 echo "readme" > "$repo/bb-plugin-visor/README.md"
-mkdir -p "$repo/bb-plugin-visor/read"
+mkdir -p "$repo/bb-plugin-visor/read" "$repo/bb-plugin-visor/test/support"
+# The plugin's test run logs its wave, and names a stale test when STALE is set.
+cat > "$repo/bb-plugin-visor/test/support/select.mjs" <<EOF
+import { appendFileSync } from "node:fs";
+appendFileSync("$tmp/ran", "tests " + process.env.CHECK_WAVE + "\n");
+if (process.env.CHECK_WAVE === "due" && process.env.STALE) console.log("wait for the rest: brief");
+EOF
 echo "// rows" > "$repo/bb-plugin-visor/read/workflow.ts"
 echo "readme" > "$repo/bb-app/README.md"
 echo "readme" > "$repo/ui-gallery/README.md"
@@ -38,15 +45,18 @@ git -C "$repo" init -q -b main
 git -C "$repo" add -A
 git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m base
 
-# Edit one file, run check with the given flag outside a session, and print the suites it ran, then undo the edit.
+# Edit one file, run check with the given flag outside a session and with no record of passes, and print the suites it
+# ran, then undo the edit.
 ran() {
     echo "# edit" >> "$repo/$1"
+    rm -f "$repo/.git/passes"
     (cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check ${2:-}) | grep -E '^  ✓' | grep -v syntax | sed -E 's/^  ✓ //; s/ \([0-9]+ s\)$//'
     git -C "$repo" checkout -q -- "$1"
 }
 # The same, in a Claude Code session.
 ran_in_session() {
     echo "# edit" >> "$repo/$1"
+    rm -f "$repo/.git/passes"
     (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check ${2:-}) | grep -E '^  ✓' | grep -v syntax | sed -E 's/^  ✓ //; s/ \([0-9]+ s\)$//'
     git -C "$repo" checkout -q -- "$1"
 }
@@ -61,7 +71,7 @@ expect "--quick on heavy-suite runs its tests and the ui-gallery tests, which us
     "heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/heavy-suite --quick | paste -sd, -)"
 expect "--quick on a gallery change runs its tests" "the plugin's name,ui-gallery tests,gallery node tests,the two-press controls" "$(ran ui-gallery/README.md --quick | paste -sd, -)"
 expect "--quick on a change of the plugin outside its UI presses the two-press controls" \
-    "the plugin's name,visor plugin,this laptop's settings profile,the two-press controls" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
+    "the plugin's name,visor plugin types,visor plugin lint,visor plugin tests,this laptop's settings profile,the two-press controls" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
 expect "check alone on an app change runs every suite" \
     "hook tests gate,setup-bb tests,install tests,plugins-check tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
     "$(ran bb-app/README.md | paste -sd, -)"
@@ -81,6 +91,7 @@ expect "a part's quick check from its group's branch runs its own suites alone" 
 git -C "$repo" checkout -q main
 
 # Each suite prints its seconds.
+rm -f "$repo/.git/passes"
 echo "# edit" >> "$repo/bb-app/README.md"
 timed=$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick | grep -cE '^  ✓ bb-app tests \([0-9]+ s\)$')
 git -C "$repo" checkout -q -- bb-app/README.md
@@ -111,4 +122,58 @@ out=$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick)
 git -C "$repo" checkout -q -- bin/heavy-suite bin/heavy-suite.test.sh
 expect "a passing suite shows its slowest tests" "1" "$(grep -c '^    slowest: 9.1 s  a slow test$' <<< "$out")"
 expect "a passing suite hides its other output" "0" "$(grep -c '^noise$' <<< "$out")"
+
+# A run after a failure starts at the suite that failed. Each suite's test logs its name to $tmp/ran.
+log_run() { printf '#!/usr/bin/env bash\necho %s >> "%s"\n%s\n' "$1" "$tmp/ran" "${2:-}" > "$repo/bin/$1.test.sh"; }
+# Run the whole check and print the logged suites it ran, in order; its output is in $tmp/out.
+order() {
+    : > "$tmp/ran"
+    (cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check "$@") > "$tmp/out" 2>&1
+    paste -sd, - < "$tmp/ran"
+}
+commit() { git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
+
+log_run check
+commit "the stub of check's own tests"
+rm -f "$repo/.git/passes"
+for name in setup-bb install plugins-check heavy-suite npm-ready papercut; do log_run "$name"; done
+log_run plugins-check "exit 1"
+expect "a run stops at the suite that fails" "setup-bb,install,plugins-check" "$(order)"
+log_run plugins-check
+echo "# the fix" >> "$repo/bin/setup-bb"
+expect "the next run starts there, and runs the pass the fix reaches once, last" "plugins-check,heavy-suite,npm-ready,papercut,setup-bb" "$(order)"
+expect "a pass that holds is named with the run it comes from" "1" \
+    "$(grep -cE '^  ✓ npm-ready tests \(passed in the run of [0-9]{4}-[0-9-]{5} [0-9:]{5} [0-9a-f]+, on the same files\)$' <(order > /dev/null; cat "$tmp/out"))"
+expect "a run with nothing changed runs no suite again" "" "$(order)"
+commit "the fix"
+expect "a commit of the same files keeps the passes" "" "$(order)"
+
+git -C "$repo" checkout -q -b task
+echo "# the task" >> "$repo/bin/npm-ready" && commit "the task"
+order > /dev/null
+git -C "$repo" checkout -q main && log_run install "# main moved" && commit "main moved"
+git -C "$repo" checkout -q task && git -C "$repo" -c user.name=t -c user.email=t@t rebase -q main
+expect "a rebase runs again the suites whose files main changed" "install" "$(order)"
+expect "--all runs every suite, whatever passed" "check,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,tests due" "$(order --all)"
+
+log_run heavy-suite "exit 1"
+echo "# stale" >> "$repo/bin/setup-bb"
+order > /dev/null
+expect "the stale passes wait while a due suite fails" "heavy-suite" "$(order)"
+
+log_run heavy-suite "echo '# moved' >> bin/heavy-suite"
+order > /dev/null
+git -C "$repo" checkout -q -- bin/heavy-suite
+expect "a pass on files that changed while it ran is not kept" "heavy-suite" "$(order)"
+git -C "$repo" checkout -q -- bin/heavy-suite
+
+printf 'no line of the record' >> "$repo/.git/passes"
+expect "a damaged record runs every suite" "setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut" "$(order)"
+
+# The plugin's tests keep their own passes: check runs the stale ones after every due suite, when select.mjs names some.
+log_run heavy-suite
+echo "# a change of the plugin" >> "$repo/bb-plugin-visor/README.md"
+log_run papercut "# moved"
+expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" "$(STALE=1 order)"
+expect "with no stale test, the plugin's tests run once" "tests due" "$(order)"
 exit "$FAILED"
