@@ -1,7 +1,7 @@
 // How the chief's thread is made and reached: made once, tasks put under it, and woken only when it
 // can act on a task (wakeFor), when the user turns Automatic On (wakeAll), at its turn's end for what
 // still waits (turnEnded), or for a fault the setup reports in itself.
-import { CHIEF_CHANGED, isHeldByWait, type PermissionMode } from "../../model/index.js";
+import { CHIEF_CHANGED, isHeldByWait, TAKEN_BACK, type PermissionMode } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { messageOf } from "../../kernel/cli.js";
@@ -10,7 +10,7 @@ import type { ChiefDeps } from "./index.js";
 import { isWorking, itemOf, landingStopped, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
 import { chiefMay } from "../../read/chief.js";
 import { livePulls } from "../../read/asks.js";
-import { automaticOf, TAKEN_BACK, type ChiefStore } from "./state.js";
+import { automaticOf, type ChiefStore } from "./state.js";
 
 /** What a fault the setup reports asks of the chief: its instructions on a fault in the setup say how. */
 export const FAULT_ASK = "Handle it as your instructions on a fault in the setup say.";

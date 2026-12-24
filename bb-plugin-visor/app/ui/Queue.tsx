@@ -1,0 +1,56 @@
+// What the chief's page draws around the ask in view: where it stands among those that wait, and the way to a page of
+// what the chief decided. All of it scrolls with the ask, so the ask has the whole page.
+import type { ReactNode } from "react";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
+import { FOLD_ROW, FoldWords } from "./Fold";
+import { control, corner, frame, sheetInk, sheetType } from "./tokens";
+
+/** The room a page gives one sheet: on a phone the whole screen, from edge to edge. */
+export function SheetRoom({ children }: { children: ReactNode }) {
+  return <div className={cn("h-full min-h-0 md:p-4 md:pt-1", frame.letters, frame.phone, frame.phoneTop)}>{children}</div>;
+}
+
+/** The place in the queue, the task by its name, which opens its page, and the two ways to step: one line. `why` is what the chief says of it. */
+export function Pager({ place, name, onName, onStep, why = null }: { place: string; name: string; onName: () => void; onStep: ((by: 1 | -1) => void) | null; why?: ReactNode }) {
+  return (
+    <div data-pager className={cn("mb-3 max-md:mb-2", sheetType.aside, sheetInk[2])}>
+      <div className="flex h-5 items-center gap-1.5">
+        <span className="shrink-0 tabular-nums">{place}</span>
+        <span aria-hidden="true" className={sheetInk[3]}>·</span>
+        <button type="button" onClick={onName} className={cn("min-w-0 cursor-pointer truncate font-semibold hover:underline max-md:h-11", control.focus, sheetInk[1])}>{name}</button>
+        {onStep ? (
+          <span className="-mr-1.5 ml-auto flex shrink-0 max-md:-mr-3">
+            {([-1, 1] as const).map((by) => (
+              <button key={by} type="button" aria-label={by < 0 ? "Previous" : "Next"} onClick={() => onStep(by)} className={cn("grid size-7 cursor-pointer place-items-center hover:text-foreground max-md:size-11", corner.row, control.focus, frame.hover)}>
+                <Icon name={by < 0 ? "ChevronLeft" : "ChevronRight"} aria-hidden="true" className="size-4" />
+              </button>
+            ))}
+          </span>
+        ) : null}
+      </div>
+      {why ? <p className="mt-1 text-pretty">{why}</p> : null}
+    </div>
+  );
+}
+
+/** A row on the columns of the folds that goes to another page: its sign stands on the right, as a fold's stands on the left. */
+export function GoRow({ title, holds = null, onClick }: { title: string; holds?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
+      <span aria-hidden="true" />
+      <FoldWords title={title} holds={holds} />
+      <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3.5 right-2 size-4", sheetInk[2])} />
+    </button>
+  );
+}
+
+/** The way back from a page inside a pane, over it. */
+export function BackRow({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("-ml-1 inline-flex min-h-7 cursor-pointer items-center gap-1 self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.fold, sheetInk[2])}>
+      <Icon name="ChevronLeft" aria-hidden="true" className="size-4" />
+      {children}
+    </button>
+  );
+}

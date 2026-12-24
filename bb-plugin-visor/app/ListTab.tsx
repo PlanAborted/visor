@@ -87,7 +87,7 @@ export function useListTabVisible({ threadId }: ExperimentalThreadTabProps): boo
 }
 
 /** The Build tab: the plan while it is the build's draft, the steps with their checks once they run. */
-export function BuildView(props: ExperimentalThreadTabProps) {
+function BuildView(props: ExperimentalThreadTabProps) {
   const task = useTask(props.threadId);
   if (!task) return null;
   return homeOf(task) === "plan" ? <PlanTab {...props} /> : <TaskTab {...props} />;

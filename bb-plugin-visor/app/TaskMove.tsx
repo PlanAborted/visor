@@ -28,8 +28,12 @@ function MoveGlyph({ move }: { move: Pick<Move, "group"> }) {
   return <Icon name="CircleCheck" aria-label="Resting" className={cn("size-4 shrink-0", ink[3])} />;
 }
 
-/** The one act a move of the user's takes: a press that tells the thread, or the pane it is taken in. */
-export function MoveAction({ threadId, task, move, pane }: { threadId: string; task: Task; move: Move; pane: TaskTabId }) {
+/** Who paused a task and when, and the chief's reason. */
+export const pausedSaid = (hold: NonNullable<Task["hold"]>): { by: string; why: string | null } =>
+  hold.by === "chief" ? { by: `The chief ${hold.how} it ${ago(hold.at)} ago.`, why: hold.why } : { by: `You ${hold.how} it ${ago(hold.at)} ago.`, why: null };
+
+/** The one act a move of the user's takes: a press that tells the thread, or the pane it is taken in. `bare`: what holds the task is said beside it. */
+export function MoveAction({ threadId, task, move, pane, bare = false }: { threadId: string; task: Task; move: Move; pane: TaskTabId; bare?: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
   const say = useSay(threadId);
   const openPane = useOpenPane();
@@ -46,11 +50,10 @@ export function MoveAction({ threadId, task, move, pane }: { threadId: string; t
   const { next } = progressOf(task.steps, hasLanded(task));
   // A held task resumes on the user's own word in its thread: Resume sends it.
   if (task.hold && move.text === HELD) {
-    const { hold } = task;
+    const { by, why } = pausedSaid(task.hold);
     return (
       <HoldPress threadId={threadId} label="Resume">
-        {hold.by === "chief" ? "The chief" : "You"} {hold.how} it {ago(hold.at)} ago.
-        {hold.by === "chief" ? <Text role="label" ink={2} className="block">{hold.why}</Text> : null}
+        {bare ? null : <Text as="p">{by}{why ? <Text role="label" ink={2} className="block">{why}</Text> : null}</Text>}
       </HoldPress>
     );
   }
@@ -111,7 +114,7 @@ function HoldPress({ threadId, label, children }: { threadId: string; label: str
   const sent = press.pendingOn() || press.doneOn();
   return (
     <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
-      <Text as="p">{children}</Text>
+      {children}
       <div className="flex">
         <Button kind="primary" disabled={sent} onClick={() => press.run(() => say(GO_ON), { keep: true })}>
           {sent ? "Sent" : label}

@@ -1,7 +1,6 @@
 // What the Task and Evaluate tabs fold, as pure rules over the task: the sub-checks a check names in its output, the one
-// line posted replies fold into, and the decision the chief pane's one line says the user just took; and whether a
-// step's owner is worth naming.
-import { CHECK_OUTPUT_KEPT, type DecisionRecord, type Step } from "../model/index.js";
+// line posted replies fold into, and whether a step's owner is worth naming.
+import { CHECK_OUTPUT_KEPT, type Step } from "../model/index.js";
 
 /** Whether a step's owner is worth naming on its row: only when the steps are not all one owner's. */
 export const ownersMix = (steps: readonly Step[]) => new Set(steps.map((step) => step.owner)).size > 1;
@@ -34,12 +33,4 @@ export function postedLine(posted: number, dropped: number, resolved: number, co
   ];
   const line = [...(posted + dropped > 0 ? replied : []), ...(corrected ? ["description corrected"] : [])].join(", ");
   return line.charAt(0).toUpperCase() + line.slice(1);
-}
-
-/** Records that go with another record of the same decision: a plan's choices, a report's departures, one reply of many. */
-const PART_OF_A_DECISION: readonly DecisionRecord["kind"][] = ["plan-choice", "drift", "reply"];
-
-/** The newest decision the user took that names what was chosen, from records newest first; null when there is none. */
-export function lastDecisionOf(records: readonly DecisionRecord[]): DecisionRecord | null {
-  return records.find((record) => record.by === "user" && !PART_OF_A_DECISION.includes(record.kind) && record.choice.trim() !== "") ?? null;
 }

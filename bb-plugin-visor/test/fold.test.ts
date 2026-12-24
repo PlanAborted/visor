@@ -2,8 +2,8 @@
 // step's owner is worth naming.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastDecisionOf, ownersMix, postedLine, subChecks } from "../app/fold.js";
-import { CHECK_OUTPUT_KEPT, recordSchema, stepSchema, type Step } from "../model/index.js";
+import { ownersMix, postedLine, subChecks } from "../app/fold.js";
+import { CHECK_OUTPUT_KEPT, stepSchema, type Step } from "../model/index.js";
 
 const step = (state: Step["state"], owner: Step["owner"] = "claude"): Step => stepSchema.parse({ title: "A step", owner, state });
 
@@ -42,19 +42,4 @@ test("posted replies fold into one line that names what went out, and a drop onl
   assert.equal(postedLine(3, 0, 1, false), "3 replies posted, 1 conversation resolved");
   assert.equal(postedLine(1, 0, 1, true), "1 reply posted, 1 conversation resolved, description corrected");
   assert.equal(postedLine(0, 0, 0, true), "Description corrected");
-});
-
-test("the decision the chief pane names is the user's newest whole one, never the chief's, a part of one, or one with no choice", () => {
-  const record = (id: string, extra: Record<string, unknown>) => recordSchema.parse({ id, at: 1, kind: "built", question: "Accept the work?", choice: "Accepted", ...extra });
-  const newestFirst = [
-    record("chief", { by: "chief" }),
-    record("choice", { kind: "plan-choice", choice: "Keep it" }),
-    record("drift", { kind: "drift", choice: "Keep it" }),
-    record("reply", { kind: "reply", choice: "Post" }),
-    record("blank", { choice: " " }),
-    record("mine", { kind: "plan", choice: "Approved" }),
-    record("older", {}),
-  ];
-  assert.equal(lastDecisionOf(newestFirst)?.id, "mine");
-  assert.equal(lastDecisionOf(newestFirst.slice(0, 5)), null);
 });

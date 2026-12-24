@@ -10,6 +10,7 @@ import {
   type ChiefState,
   type DecisionRecord,
   HoldHow,
+  TAKEN_BACK,
   type Hold,
 } from "../../model/index.js";
 import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
@@ -70,8 +71,6 @@ export async function automaticOf(bb: BbPluginApi): Promise<boolean> {
   return (await bb.storage.kv.get<boolean>(AUTOMATIC_KEY)) === true;
 }
 
-/** Why an item the user took back waits on them, and is no longer the chief's to take. */
-export const TAKEN_BACK = "You took it back";
 export async function createState(deps: ChiefDeps) {
   const { bb, records } = deps;
   // The chief's thread is read when the plugin loads: tool selection is synchronous.

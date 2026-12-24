@@ -3,13 +3,13 @@
 // intent interview, or a question.
 import { z } from "zod";
 import { taskRef } from "./tasks.js";
-import { CHIEF_CHANGED, itemKey, line, type Task } from "../../../model/index.js";
+import { CHIEF_CHANGED, itemKey, line, TAKEN_BACK, type Task } from "../../../model/index.js";
 import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, planIsUsers, workIsUsers } from "../../../read/asks.js";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { chiefRunStopped, landingStopped, SETUP_REFUSAL } from "../../../read/move.js";
 import { chiefMayNot } from "../../../read/chief.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
-import { automaticOf, TAKEN_BACK, type ChiefStore } from "../state.js";
+import { automaticOf, type ChiefStore } from "../state.js";
 import type { ChiefDeps } from "../index.js";
 import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
 

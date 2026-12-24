@@ -16,6 +16,8 @@ export const broughtSchema = z.object({
   automatic: z.boolean().optional(),
 });
 export type Brought = z.infer<typeof broughtSchema>;
+/** Why an item the user took back waits on them, and is no longer the chief's to take. */
+export const TAKEN_BACK = "You took it back";
 
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);
