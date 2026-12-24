@@ -23,7 +23,7 @@ import { StageOpener } from "./panel";
 import { StageSheet } from "./StageSheet";
 import { useDiffPart } from "./TaskDiff";
 import { openOnStage } from "./TaskPage";
-import { BackRow, Blocks, Button, ClaimRow, Claims, Failed, Fold, GoRow, ink, line, NextPress, Pager, SheetAround, SheetRoom, space, Text, type, useAct, type Around, type FoldPart } from "./ui";
+import { BackRow, Blocks, Button, ClaimRow, Claims, Failed, Fold, GoRow, Hung, ink, line, NextPress, Pager, SheetAround, SheetRoom, space, Text, type, useAct, type Around, type FoldPart } from "./ui";
 
 /** An item's place-independent name: its task and what waits there. */
 const keyOf = (entry: QueueItem): string => `${entry.thread.id}:${entry.item.key}`;
@@ -64,8 +64,9 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
   });
   if (gone) return null;
   const sheet = asked ? <AskedSheet threadId={thread.id} task={task} {...asked} /> : <StageSheet threadId={thread.id} task={task} stage={tabOfPane(homePane(entry))} moves={0} />;
-  // The intent written back holds the brief itself.
-  const brief = kind === "answer" && awaitsAgreement(task.interview) ? null : briefPart(task);
+  // The intent written back holds the brief itself, and so does a sheet of the Intent that asks nothing.
+  const holdsBrief = kind === "answer" ? awaitsAgreement(task.interview) : kind === null && tabOfPane(homePane(entry)) === "intent";
+  const brief = holdsBrief ? null : briefPart(task);
   const whole: Around = { ...around, behind: [kind !== null && ACTS.has(kind) ? linesPart(task) : null, brief] };
   return (
     <StageOpener.Provider value={(stage) => { openOnStage(thread.id, stage); navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(thread.id) }); }}>
@@ -101,7 +102,7 @@ function OnYou({ items: all, after }: { items: QueueItem[]; after: ReactNode }) 
     return (
       <SheetRoom>
         <EmptyPane>Nothing waits on you. The chief brings each decision here when a task needs one.</EmptyPane>
-        <div className={space.px[4]}>{after}</div>
+        <div className={space.px[4]}><Hung>{after}</Hung></div>
       </SheetRoom>
     );
   }
@@ -201,7 +202,7 @@ function DecidedForYou({ live, read, onBack }: { live: ReadonlySet<string>; read
             from a decision you took before.
           </EmptyPane>
         ) : (
-          <ul className="flex flex-col">
+          <Hung><ul className="flex flex-col">
             {chiefs.map((record) => (
               <ChiefRecord
                 key={record.id}
@@ -211,7 +212,7 @@ function DecidedForYou({ live, read, onBack }: { live: ReadonlySet<string>; read
                 onTakeBack={() => rpc.call("chief_overrule", { recordId: record.id })}
               />
             ))}
-          </ul>
+          </ul></Hung>
         )}
       </div>
     </SheetRoom>

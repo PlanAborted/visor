@@ -1,17 +1,17 @@
-// A task's diff, one row per repo, each opening on its changed files. The Task and Evaluate tabs show it.
+// A task's diff, each changed file one row that opens on its own changes. A sheet holds it as its last part, and bb's
+// Diff tab on the task's page whole.
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type DiffRepo, type RepoChanges } from "../model";
 import { countsOf, useRead, useThreadHost } from "./data";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { Diff, EmptyState, ExternalLink, Fold, ink, line, radius, space, TextLink, tone, type, type FoldPart } from "./ui";
+import { Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
 
-/** Past this many, a repo's other files wait behind one press: a 400-file diff stays a short list. */
-const FILES_IN_VIEW = 10;
+/** Past this many, a repo's other files wait behind one press: the diff ends a sheet, and 400 files stay a short list. */
+const FILES_IN_VIEW = 5;
 
 function Counts({ added, removed }: { added: number; removed: number }) {
   return (
@@ -29,9 +29,9 @@ const REMOVED = /^\+\+\+ \/dev\/null$/m;
 function FileName({ path }: { path: string }) {
   const slash = path.lastIndexOf("/");
   return (
-    <span className={cn("min-w-0 [overflow-wrap:anywhere]", type.code)}>
-      <span className={ink[1]}>{path.slice(slash + 1)}</span>
-      {slash > 0 ? <span className={cn(type.label, ink[3])}> {path.slice(0, slash)}</span> : null}
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      {path.slice(slash + 1)}
+      {slash > 0 ? <span className={cn("font-normal", sheetInk[2])}> {path.slice(0, slash)}</span> : null}
     </span>
   );
 }
@@ -43,12 +43,12 @@ function FileRow({ path, patch, roots }: { path: string; patch: string; roots: P
     <Fold
       title={<FileName path={path} />}
       holds={
-        <span className={cn("inline-flex items-center", space.gap[2], type.label, type.mono)}>
+        <span className={cn("inline-flex items-center", space.gap[2], type.mono)}>
           <Counts added={added} removed={removed} />
         </span>
       }
     >
-      {REMOVED.test(patch) ? null : <p><CitedPath cited={path} roots={roots} font={type.label} ink={ink[2]}>Open the file</CitedPath></p>}
+      {REMOVED.test(patch) ? null : <p><CitedPath cited={path} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath></p>}
       <div className={cn("overflow-hidden", radius.box, line.all)}>
         <Diff patch={patch} path={path} />
       </div>
@@ -63,22 +63,17 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
   const more = changes.files.length - shown.length;
   return (
     <div className="flex min-w-0 flex-col">
-      <p className={cn("flex min-w-0 items-center", space.gap[2], space.mb[2], type.label, ink[2])}>
-        <Icon name="GitBranch" aria-hidden="true" className="size-3.5 shrink-0" />
+      <p className={cn("flex min-w-0 flex-wrap items-center", space.gapX[2], sheetInk[2])}>
         <span className="min-w-0 truncate font-mono">{changes.branch}</span>
+        {changes.link ? <ExternalLink url={changes.link}>On GitHub</ExternalLink> : null}
       </p>
-      {changes.link ? (
-        <p className={type.label}>
-          <ExternalLink url={changes.link}>On GitHub</ExternalLink>
-        </p>
-      ) : null}
       {changes.files.length === 0 ? <EmptyState>No changes against {base}.</EmptyState> : null}
       {shown.map((file) => (
         <FileRow key={file.path} path={file.path} patch={file.patch} roots={roots} />
       ))}
       {more > 0 ? (
         <div>
-          <TextLink className={type.label} onClick={() => setAll(true)}>
+          <TextLink onClick={() => setAll(true)}>
             Show {more} more {more === 1 ? "file" : "files"}
           </TextLink>
         </div>
@@ -135,8 +130,8 @@ function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; c
   return (
     <section className={cn("flex min-w-0 flex-col", space.gap[1], space.pb[3])}>
       <div className={cn("flex flex-wrap items-center", space.gapX[2])}>
-        <h4 className={cn(type.section, ink[1])}>{name}</h4>
-        <span className={cn("flex items-center", space.gap[2], type.label, type.mono, ink[2])}>{holds}</span>
+        <h4 className={cn("font-semibold", sheetInk[1])}>{name}</h4>
+        <span className={cn("flex items-center", space.gap[2], type.mono, sheetInk[2])}>{holds}</span>
       </div>
       {children}
     </section>
@@ -147,7 +142,7 @@ function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; c
 function MissingDiff({ repo }: { repo: DiffRepo }) {
   return (
     <RepoPart name={repo.name} holds={<span className={tone.bad}>not read</span>}>
-      <p className={cn(type.body, ink[2])}>{repo.missing}</p>
+      <p className={sheetInk[2]}>{repo.missing}</p>
     </RepoPart>
   );
 }
@@ -159,27 +154,30 @@ const sizeSaid = (files: readonly { patch: string }[]): string => {
   return `${count(files.length, "file")}, +${sum("added")} -${sum("removed")}`;
 };
 
-/** How large the task's change is, by repo and in all, once it is read: a sheet says it before the diff opens. A repo that is not read has none. */
-export function useDiffSize(threadId: string): { whole: string | null; of: (repo: string) => string | null } {
+/** How large the task's change is, by repo and in all, once it is read: a sheet says it over the diff. `none`: every repo was read, and nothing changed. */
+export function useDiffSize(threadId: string, wanted = true): { whole: string | null; of: (repo: string) => string | null; none: boolean } {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(async () => {
-    const repos = (await rpc.call("task_repos", { threadId })).filter((repo) => !repo.missing);
-    return Promise.all(repos.map(async (repo) => ({ repo: repo.name, files: (await rpc.call("repo_changes", { threadId, path: repo.path })).files })));
-  }, [rpc, threadId]);
-  const changed = read.at === "ready" ? read.data.filter((each) => each.files.length > 0) : [];
+    const all = wanted ? await rpc.call("task_repos", { threadId }) : [];
+    const repos = all.filter((repo) => !repo.missing);
+    const files = await Promise.all(repos.map(async (repo) => ({ repo: repo.name, files: (await rpc.call("repo_changes", { threadId, path: repo.path })).files })));
+    return { files, missing: all.length > repos.length };
+  }, [rpc, threadId, wanted]);
+  const changed = read.at === "ready" ? read.data.files.filter((each) => each.files.length > 0) : [];
   return {
     whole: changed.length === 0 ? null : sizeSaid(changed.flatMap((each) => each.files)),
     of: (name) => {
       const found = changed.find((each) => each.repo === name);
       return found ? sizeSaid(found.files) : null;
     },
+    none: read.at === "loading" || (read.at === "ready" && changed.length === 0 && !read.data.missing),
   };
 }
 
-/** The task's diff behind a sheet, with how large it is. */
-export function useDiffPart(threadId: string): FoldPart {
-  const { whole } = useDiffSize(threadId);
-  return { title: "The diff", holds: whole, ahead: true, body: <TaskDiff threadId={threadId} /> };
+/** The task's diff, the last part of a sheet, with how large it is; null while nothing says that anything changed. A failed read shows, with its reason. */
+export function useDiffPart(threadId: string, wanted = true): FoldPart | null {
+  const { whole, none } = useDiffSize(threadId, wanted);
+  return none ? null : { title: "The diff", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
 }
 
 /**
@@ -192,7 +190,7 @@ export function TaskDiff({ threadId, only = null }: { threadId: string; only?: r
   return (
     <Reading read={read} what="The task's repos">
       {(repos) => (
-        <div className="flex min-w-0 flex-col">
+        <div className={cn("flex min-w-0 flex-col", sheetType.aside, sheetInk[1])}>
           {repos.map((repo, index) =>
             repo.missing ? (
               <MissingDiff key={repo.name} repo={repo} />

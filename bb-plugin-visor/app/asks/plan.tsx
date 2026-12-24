@@ -13,12 +13,12 @@ import { buildSteps, upperFirst } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
-import { RepoChip, spansRepos } from "../glyphs";
+import { spansRepos } from "../glyphs";
 import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../sections";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
-import { Behind, Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
-import { Undone, useHoldsRow, useQuietLine, Warned, wordForWord } from "./parts";
+import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
+import { undone, useHoldsRow, useQuietLine, warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
@@ -26,10 +26,9 @@ const PLAIN = <Mark name="none" />;
 const LOCK = <Mark name="lock" />;
 
 /** A plan's steps in order, or those at `places` alone, each beside its check. A step that a revert does not undo says so there. */
-function Steps({ plan, task, label = count(plan.steps.length, "step"), places = null, gone = [] }: { plan: Plan; task: Task; label?: string; places?: readonly number[] | null; gone?: readonly string[] }) {
+function StepRows({ plan, task, places = null, gone = [] }: { plan: Plan; task: Task; places?: readonly number[] | null; gone?: readonly string[] }) {
   const held = buildSteps(task);
   return (
-    <SheetPart label={label}>
       <Claims>
         {plan.steps.map((step, index) => (places && !places.includes(index) ? null : (
           <ClaimRow
@@ -39,8 +38,8 @@ function Steps({ plan, task, label = count(plan.steps.length, "step"), places = 
             claim={
               <div>
                 {step.title}
-                {step.owner === "you" ? <span className={cn("font-semibold", space.ml[2], type.label)}>You</span> : null}
-                {step.afterLanding ? <span className={cn(space.ml[2], type.label, sheetInk[2])}>After it lands</span> : null}
+                {step.owner === "you" ? <span className={cn(space.ml[2], sheetInk[2])}>You do it</span> : null}
+                {step.afterLanding ? <span className={cn(space.ml[2], sheetInk[2])}>After it lands</span> : null}
               </div>
             }
             proof={
@@ -60,8 +59,12 @@ function Steps({ plan, task, label = count(plan.steps.length, "step"), places = 
         )))}
         {gone.map((title) => <ClaimRow key={title} mark={PLAIN} claim={<s>{title}</s>} proof="No longer in the plan." />)}
       </Claims>
-    </SheetPart>
   );
+}
+
+/** The same under their own heading. */
+function Steps({ label, ...rows }: { label?: string } & Parameters<typeof StepRows>[0]) {
+  return <SheetPart label={label ?? count(rows.plan.steps.length, "step")}><StepRows {...rows} /></SheetPart>;
 }
 
 /**
@@ -73,8 +76,8 @@ function ChangedPlan({ plan, task, roots, change }: { plan: Plan; task: Task; ro
   const holdsRow = useHoldsRow();
   const lasting = change.steps.same.filter((index) => plan.steps[index]!.oneWay);
   const known = change.steps.same.filter((index) => !plan.steps[index]!.oneWay);
-  const touches = <Touches plan={plan} task={task} />;
-  const leftOut = <LeftOut plan={plan} roots={roots} />;
+  const touches = <SheetPart label="What it touches"><Touches plan={plan} task={task} /></SheetPart>;
+  const leftOut = leavesOut(plan) ? <SheetPart label="Not in this plan"><LeftOut plan={plan} roots={roots} /></SheetPart> : null;
   const folds = known.length > 0 || change.sameReach;
   return (
     <>
@@ -111,9 +114,9 @@ const saidByStep = (plan: Plan, step: number | null): boolean => step !== null &
 function Touches({ plan, task }: { plan: Plan; task: Task }) {
   const parts = plan.structure.at(-1)?.elements ?? [];
   const systems = plan.realSystems.filter((real) => !saidByStep(plan, real.step));
-  if (parts.length > 0 && systems.length === 0 && !plan.risk.reversible) return <SheetPart label="What it touches"><PartsLine parts={parts} /></SheetPart>;
+  if (parts.length > 0 && systems.length === 0 && !plan.risk.reversible) return <PartsLine parts={parts} />;
   return (
-    <SheetPart label="What it touches">
+    <>
       {parts.length > 0 ? <PartsLine parts={parts} /> : null}
       <Claims>
         {parts.length > 0 ? null : <ClaimRow mark={PLAIN} claim={plan.risk.reach} />}
@@ -127,54 +130,55 @@ function Touches({ plan, task }: { plan: Plan; task: Task }) {
         ))}
         {plan.risk.reversible ? <ClaimRow mark={PLAIN} claim="It can be undone" proof={plan.risk.undo} /> : null}
       </Claims>
-    </SheetPart>
+    </>
   );
 }
 
+const keptNames = (plan: Plan) => plan.renames.flatMap((rename) => rename.left.map((file) => ({ ...file, name: rename.name })));
+const leavesOut = (plan: Plan): boolean => plan.notDoing.length + keptNames(plan).length > 0;
+
 /** What a reader could expect and will not get, and each file that keeps a name the plan changes. */
 function LeftOut({ plan, roots }: { plan: Plan; roots: PathRoots }) {
-  const kept = plan.renames.flatMap((rename) => rename.left.map((file) => ({ ...file, name: rename.name })));
-  if (plan.notDoing.length + kept.length === 0) return null;
   return (
-    <SheetPart label="Not in this plan">
       <Claims>
         {plan.notDoing.map((item, index) => (
           <ClaimRow key={index} mark={PLAIN} claim={item} />
         ))}
-        {kept.map((file, index) => (
+        {keptNames(plan).map((file, index) => (
           <ClaimRow
             key={`kept-${index}`}
             mark={PLAIN}
-            claim={<><CitedPath cited={file.path} roots={roots} font={type.code} ink={ink[1]} dense /> keeps the name “{file.name}”</>}
+            claim={<><CitedPath cited={file.path} roots={roots} font={type.mono} ink={sheetInk[1]} dense /> keeps the name “{file.name}”</>}
             proof={file.why}
           />
         ))}
       </Claims>
-    </SheetPart>
   );
 }
 
 /** What the plan rests on and how it came to be, behind the sheet: read by the user who wants to know more. */
-function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots, repos: boolean): readonly (FoldPart | null)[] {
+function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): readonly (FoldPart | null)[] {
   const plan = artifact.body;
   const held = heldDoubts(artifact);
   const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   const earlier = earlierRevisions(artifact).reverse();
-  const filed = plan.steps.filter((step) => step.files.length > 0).length;
+  const filed = new Set(plan.steps.flatMap((step) => step.files)).size;
+  // A repo's name says something only when the plan spans more than one.
+  const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
   const claims = (rows: ReactNode) => <Claims>{rows}</Claims>;
   return [
     plan.context.length > 0
       ? {
           title: "What the plan rests on",
           holds: count(plan.context.length, "fact"),
-          body: claims(plan.context.map((fact, index) => <ClaimRow key={index} mark={PLAIN} claim={fact.text} proof={fact.source ? <Source source={fact.source} tickets={task.tickets} roots={roots} /> : null} />)),
+          body: claims(plan.context.map((fact, index) => <ClaimRow key={index} mark={PLAIN} claim={fact.text} proof={fact.source ? <Source source={fact.source} tickets={task.tickets} roots={roots} dense plain /> : null} />)),
         }
       : null,
     plan.approach.length > 0
       ? {
           title: "How it goes about it",
           holds: count(plan.approach.length, "change"),
-          body: claims(plan.approach.map((change, index) => <ClaimRow key={index} mark={PLAIN} claim={change.text} proof={repos && change.repo ? <RepoChip name={change.repo} /> : null} />)),
+          body: claims(plan.approach.map((change, index) => <ClaimRow key={index} mark={PLAIN} claim={change.text} proof={repos && change.repo ? `In ${change.repo}` : null} />)),
         }
       : null,
     drawsAny(plan) ? { title: "Drawn", holds: upperFirst(drawnOf(plan)), body: <Diagrams body={plan} /> } : null,
@@ -205,42 +209,66 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots, repo
       : null,
     filed > 0
       ? {
-          title: "The files each step changes",
-          holds: count(filed, "step"),
-          body: plan.steps.map((step, index) =>
-            step.files.length > 0 ? (
-              <div key={index}>
-                <p className="font-semibold">{index + 1}. {step.title}{repos && step.repo ? `, in ${step.repo}` : ""}</p>
-                <ul>
-                  {step.files.map((file, at) => (
-                    <li key={at}><CitedPath cited={file} roots={roots} font={type.code} ink={ink[2]} /></li>
-                  ))}
-                </ul>
-              </div>
-            ) : null,
+          title: "The files it changes",
+          holds: count(filed, "file"),
+          // A file that several steps change stands once, beside all of them.
+          body: claims([...new Set(plan.steps.flatMap((step) => step.files))].map((file) => {
+            const steps = plan.steps.flatMap((step, index) => (step.files.includes(file) ? [index + 1] : []));
+            return <ClaimRow key={file} mark={PLAIN} claim={<CitedPath cited={file} roots={roots} font={type.mono} ink={sheetInk[1]} dense />} proof={plan.steps.length > 1 ? `Step${steps.length > 1 ? "s" : ""} ${steps.join(", ")}` : null} />;
+          })),
+        }
+      : null,
+    ...plan.decisions.map((decision, index) => (decision.plain ? { ...wordForWord("In Claude's exact words", decision.question), holds: plan.decisions.length > 1 ? `Choice ${index + 1}` : "The choice" } : null)),
+  ];
+}
+
+/** What stands behind the Build of a plan that was decided: what the user chose, what it reaches, what nobody checked, and what it rests on. */
+export function usePlanParts(threadId: string, task: Task): readonly (FoldPart | null)[] {
+  const roots = usePathRoots(threadId);
+  const artifact = task.plan;
+  if (!artifact) return [];
+  const plan = artifact.body;
+  const { decisions } = plan;
+  // Before its yes, the plan's own steps are the only ones; once agreed, the sheet lists them as the task's.
+  const chose = artifact.status === "approved" && decisions.length > 0;
+  return [
+    task.steps.length === 0 ? { title: "The steps it had", holds: count(plan.steps.length, "step"), body: <StepRows plan={plan} task={task} /> } : null,
+    chose
+      ? {
+          title: artifact.by === "chief" ? "What the chief chose" : "What you chose",
+          holds: count(decisions.length, "choice"),
+          body: (
+            <Claims>
+              {decisions.map((decision, index) => {
+                const taken = decision.options[artifact.choices[index] ?? 0];
+                return <ClaimRow key={index} state="known" claim={decision.plain ?? decision.question} proof={taken ? `${taken.label}${taken.effect ? `: ${taken.effect}` : ""}` : null} />;
+              })}
+            </Claims>
           ),
         }
       : null,
-    ...plan.decisions.map((decision) => (decision.plain ? { ...wordForWord("In Claude's exact words", decision.question), holds: decision.plain } : null)),
+    { title: "What it touches", body: <Touches plan={plan} task={task} /> },
+    leavesOut(plan) ? { title: "Not in this plan", body: <LeftOut plan={plan} roots={roots} /> } : null,
+    uncheckedLabel(artifact) ? { title: uncheckedLabel(artifact)!, body: <Unchecked artifact={artifact} /> } : null,
+    ...backgroundOf(artifact, task, roots),
   ];
+}
+
+/** What heads what nobody checked and what does not hold; null when the plan names neither. */
+function uncheckedLabel(artifact: PlanArtifact): string | null {
+  const gaps = artifact.body.risk.unverified.length;
+  const failing = failingDoubts(artifact).length;
+  if (gaps + failing === 0) return null;
+  return failing === 0 ? "Not checked" : gaps === 0 ? "Does not hold" : "Not checked, or does not hold";
 }
 
 /** What nobody checked, and what was checked and does not hold: read before any choice. */
 function Unchecked({ artifact }: { artifact: PlanArtifact }) {
-  const { unverified } = artifact.body.risk;
-  const failing = failingDoubts(artifact);
-  if (unverified.length + failing.length === 0) return null;
   return (
-      <SheetPart label={failing.length === 0 ? "Not checked" : unverified.length === 0 ? "Does not hold" : "Not checked, or does not hold"}>
-        <Claims>
-          {failing.map((doubt, index) => (
-            <ClaimRow key={`failing-${index}`} state="unmet" claim={doubt.claim} proof={doubt.reason} />
-          ))}
-          {unverified.map((gap, index) => (
-            <ClaimRow key={index} state="unchecked" claim={gap} />
-          ))}
-        </Claims>
-      </SheetPart>
+    <Claims>
+      {failingDoubts(artifact).map((doubt, index) => <ClaimRow key={`failing-${index}`} state="unmet" claim={doubt.claim} proof={doubt.reason} />)}
+      {artifact.body.risk.unverified.map((gap, index) => <ClaimRow key={index} state="unchecked" claim={gap} />)}
+    </Claims>
   );
 }
 
@@ -256,9 +284,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const typed = note.trim();
   const undo = planUndo(plan);
   const change = planChange(artifact);
-  // A repo's name says something only when the plan spans more than one.
-  const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
-  const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? <Warned>{undo}</Warned> : <Undone>A revert undoes it</Undone>);
+  const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? warned(undo) : undone("A revert undoes it"));
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("plan_decide", { threadId, version: artifact.version, decision, choices: picks.map((pick) => pick ?? 0), note: words, ...(showId ? { showId } : {}) });
   return (
@@ -272,7 +298,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           {planStateLines(artifact).map((line) => <p key={line}>{line}</p>)}
         </div>
       }
-      unchecked={<Unchecked artifact={artifact} />}
+      unchecked={uncheckedLabel(artifact) ? <SheetPart label={uncheckedLabel(artifact)!}><Unchecked artifact={artifact} /></SheetPart> : null}
       choice={plan.decisions.length > 0 ? plan.decisions.map((decision, index) => (
         <SheetPart key={index} label={decision.plain ?? decision.question}>
           <SheetChoice
@@ -292,12 +318,12 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         ) : (
           <>
             <Steps plan={plan} task={task} />
-            <Touches plan={plan} task={task} />
-            <LeftOut plan={plan} roots={roots} />
+            <SheetPart label="What it touches"><Touches plan={plan} task={task} /></SheetPart>
+            {leavesOut(plan) ? <SheetPart label="Not in this plan"><LeftOut plan={plan} roots={roots} /></SheetPart> : null}
           </>
         )
       }
-      behind={backgroundOf(artifact, task, roots, repos)}
+      behind={backgroundOf(artifact, task, roots)}
       bar={
         writing ? (
           <SheetBar

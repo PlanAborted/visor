@@ -133,20 +133,24 @@ export const type = {
 } as const;
 
 /**
- * The scale of the redesigned screens (the task list, the task page and every sheet), read from the mockup the user
- * approved: the quiet line, the question, a part's heading, the body, what stands beside it, and the small line of a row.
+ * The scale of the redesigned screens. A sheet has four styles and no other: its question, a part's title, the words,
+ * and a quiet detail (with sheetInk[2]), which is also the size of all that a fold holds. `small` is the task list's and
+ * the column's beside a sheet: the short line under a row's name.
  */
 export const sheetType = {
-  quiet: "text-[12px] leading-[16px] max-md:text-[13px] max-md:leading-[18px]",
   question: "text-[20px] leading-[28px] font-semibold tracking-[-0.012em] max-md:text-[22px]",
   part: "text-[14px] leading-[20px] font-semibold max-md:text-[16px] max-md:leading-[22px]",
   body: "text-[14px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]",
-  why: "text-[14px] leading-[20px] max-md:text-[15px] max-md:leading-[21px]",
-  /** A quiet line that is a press: a fold, a link among them, one of several views. */
-  fold: "text-[13px] leading-[18px] max-md:text-[15px] max-md:leading-[21px]",
   aside: "text-[13px] leading-[18px] max-md:text-[14px] max-md:leading-[20px]",
   small: "text-[12px] leading-[16px] max-md:text-[14px] max-md:leading-[19px]",
 } as const;
+
+/**
+ * The spaces of a sheet, each with one meaning, so the space inside a group is always smaller than the space around it:
+ * 4 px between a line and its detail, 8 between a title and what it heads, 12 between two items, 24 between two parts
+ * inside a fold and 32 between two parts of the sheet. A press adds the padding that makes it 44 px tall.
+ */
+export const rhythm = { detail: "gap-1", title: "gap-2", item: "gap-3", inner: "gap-6", part: "gap-8" } as const;
 
 /**
  * The three inks of the redesigned screens, from bb's foreground: full, quiet and faint. The first two are held far
@@ -168,12 +172,6 @@ export const frame = {
   menu: "border-t border-border bg-background bg-[linear-gradient(var(--surface-raised),var(--surface-raised))]",
   /** The sheet's ground on a phone, for what stands around it there. */
   phone: "max-md:bg-background",
-  /**
-   * A pane that scrolls around a sheet: the sheet is never taller than the pane, so its presses stand in view and its
-   * own body scrolls (2rem is space.pane, above and below). On a phone it is the screen: from edge to edge, with none of
-   * the pane's padding, and an ask's fills the pane, so its presses stand at the foot. A sheet inside a fold stays as tall as its text.
-   */
-  around: "[container-type:size] [&_[data-sheet]]:max-h-[calc(100cqh-2rem)] max-md:bg-background max-md:[&_[data-sheet]]:-mx-3 max-md:[&_[data-sheet]]:max-h-[100cqh] max-md:has-[[data-sheet]]:py-0 max-md:[&_[data-sheet=asks]:not([data-fold-body]_*)]:h-[100cqh]",
   hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
   chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
   /** How the redesigned screens draw their letters: thin, as the mockup does. */

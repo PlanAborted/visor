@@ -2,11 +2,12 @@
 // controls, so the gallery's checks skip what lies inside data-host-component, but for an element that spills past it.
 // bb widens a table up to the nearest ancestor that clips sideways, centred by negative margins: the Markdown wrapper
 // clips sideways, so a table stays inside its box and scrolls there.
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { FOLD_ROW, FoldWords } from "./Fold";
-import { line, radius, sheetInk, space, surface, tone, type } from "./tokens";
+import { OnSheet } from "./Field";
+import { FOLD_ROW, FOLD_SIGN, FoldDepth, FoldWords } from "./Fold";
+import { line, radius, sheetType, space, surface, tone, type } from "./tokens";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
 
@@ -23,7 +24,7 @@ const SCALE = cn(
   "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
 );
 
-/** The same on a sheet, whose body is a step larger (sheetType.body in tokens.ts). */
+/** The same on a sheet: its words (sheetType.body in tokens.ts). */
 const SHEET_SCALE = cn(
   "[&_:is(p,li,td,th,blockquote)]:text-[14px]! [&_:is(p,li,td,th,blockquote)]:leading-5!",
   "max-md:[&_:is(p,li,td,th,blockquote)]:text-[16px]! max-md:[&_:is(p,li,td,th,blockquote)]:leading-[22px]!",
@@ -32,9 +33,20 @@ const SHEET_SCALE = cn(
   "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[16px]! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-[22px]!",
 );
 
-export function Markdown({ sheet = false, ...props }: ComponentProps<typeof BbMarkdown> & { sheet?: boolean }) {
+/** The same in a fold on a sheet: a quiet detail's size (sheetType.aside in tokens.ts). */
+const FOLD_SCALE = cn(
+  "[&_:is(p,li,td,th,blockquote)]:text-[13px]! [&_:is(p,li,td,th,blockquote)]:leading-[18px]!",
+  "max-md:[&_:is(p,li,td,th,blockquote)]:text-[14px]! max-md:[&_:is(p,li,td,th,blockquote)]:leading-5!",
+  HEADINGS,
+  "[&_:is(h1,h2,h3,h4,h5,h6)]:text-[13px]! [&_:is(h1,h2,h3,h4,h5,h6)]:leading-[18px]!",
+  "max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[14px]! max-md:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-5!",
+);
+
+export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
+  const onSheet = useContext(OnSheet);
+  const folded = useContext(FoldDepth) > 0;
   return (
-    <div data-host-component="" className={cn("min-w-0 overflow-x-auto", sheet ? SHEET_SCALE : SCALE)}>
+    <div data-host-component="" className={cn("min-w-0 overflow-x-auto", !onSheet ? SCALE : folded ? FOLD_SCALE : SHEET_SCALE)}>
       <BbMarkdown {...props} />
     </div>
   );
@@ -58,6 +70,7 @@ const RECORDING = /\.(mp4|mov|webm)$/i;
  */
 export function Picture({ threadId, root, file, caption }: { threadId: string; root: string; file: string; caption: string }) {
   const [failed, setFailed] = useState(false);
+  const onSheet = useContext(OnSheet);
   // An image's error event does not bubble: the box hears it in the capture phase, from inside bb's renderer.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -69,7 +82,7 @@ export function Picture({ threadId, root, file, caption }: { threadId: string; r
     holder.addEventListener("error", fail, true);
     return () => holder.removeEventListener("error", fail, true);
   }, []);
-  if (failed) return <p className={cn("[overflow-wrap:anywhere]", type.label, tone.bad)}>The picture does not load: {file}</p>;
+  if (failed) return <p className={cn("[overflow-wrap:anywhere]", onSheet ? sheetType.aside : type.label, tone.bad)}>The picture does not load: {file}</p>;
   const path = file.split("/").map(encodeURIComponent).join("/");
   return (
     <div ref={box} className={cn("overflow-hidden [&_img]:my-0! [&_img]:block [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>
@@ -144,7 +157,7 @@ export function MermaidOpener({ source, label, summary }: { source: string; labe
   return (
     <div className="relative flex flex-col">
       <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={FOLD_ROW}>
-        <Icon name="Maximize2" aria-hidden="true" className={cn("mt-0.5 size-4", sheetInk[2])} />
+        <Icon name="Maximize2" aria-hidden="true" className={FOLD_SIGN} />
         <FoldWords title={label} holds={summary} />
       </button>
       {/* bb's view hands focus back to its own button on close: it goes on to the press the user saw. */}

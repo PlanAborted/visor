@@ -16,18 +16,20 @@ import { importsOf } from '../bin/imports.mjs';
 import { Case, openPasses } from '../bin/passes.mjs';
 import { failureKey, findings, guarded } from './checks.mjs';
 
+/** Every stage of a task draws the one sheet, as a tab of the thread view. */
+const STAGE = { from: ['StageSheet'], alone: ['ListTab'] };
 /**
  * The files each surface is drawn from, by the surface's name: `from` with all they import, `alone` without, as
- * app/ListTab.tsx holds the Build and the Land tab's views and imports every other pane too.
+ * app/ListTab.tsx registers the stages' tabs and draws what stands around them too.
  */
 export const SURFACE_ROOTS = {
-  intent: { from: ['IntentTab'], alone: ['ListTab'] },
+  intent: STAGE,
   task: { from: ['ListTab', 'TaskPage'] },
-  build: { from: ['PlanTab', 'TaskTab'], alone: ['ListTab'] },
-  built: { from: ['BuiltTab'], alone: ['ListTab'] },
-  answer: { from: ['AnswerTab'], alone: ['ListTab'] },
-  land: { from: ['PullsTab', 'BuiltTab'], alone: ['ListTab'] },
-  message: { from: ['ListTab'] },
+  build: STAGE,
+  built: STAGE,
+  answer: STAGE,
+  land: STAGE,
+  message: STAGE,
   'messages-tab': { from: ['MessagesTab'] },
   chief: { from: ['ChiefTab', 'StatusLine'] },
   sidebar: { from: ['TaskList', 'DeferDialog'] },

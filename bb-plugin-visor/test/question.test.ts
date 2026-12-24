@@ -6,7 +6,6 @@ import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
 import { asksOf } from "../read/asks.js";
 import { moveOf } from "../read/move.js";
 import { queueOf } from "../read/queue.js";
-import { sectionsOf, TASK_SECTIONS } from "../app/sections.js";
 import plugin from "../server.js";
 import { GO, REASONS, briefed, call as callTool, workHost } from "./support/host.js";
 
@@ -164,8 +163,6 @@ test("a question that no longer applies is withdrawn with a reason the Build tab
   assert.deepEqual(await queued(), []);
   // The user decided nothing: the record keeps no answer of theirs.
   assert.deepEqual(await recordsNow(), []);
-  const steps = taskSchema.parse({ ...task, steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }] });
-  assert.ok(sectionsOf(TASK_SECTIONS, steps).fold.some((each) => each.id === "withdrawn" && each.label === "Withdrawn questions, 1"));
   // A pane still showing the card, and the session again, find it withdrawn.
   await assert.rejects(harness.callRpc("decision_answer", { threadId: TASK, id, choice: 0, note: null }), /withdrew that question/);
   assert.match((await call("visor_question", { id, withdraw: "Again." })).text, /withdrawn already/);

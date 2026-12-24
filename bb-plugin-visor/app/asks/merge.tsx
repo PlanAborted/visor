@@ -15,11 +15,11 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
 import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
-import { OthersSee, Undone, useQuietLine, useWorkName } from "./parts";
+import { othersSee, undone, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
 
@@ -54,7 +54,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const tick = useTick(words.target);
   return (
     <Sheet
-      quiet={useQuietLine("Pull request to merge", userPhaseSince(task), <Undone>A revert undoes it</Undone>)}
+      quiet={useQuietLine("Pull request to merge", userPhaseSince(task), undone("A revert undoes it"))}
       question={words.question}
       why={mergeWhy(task, pull, people)}
       proof={
@@ -82,7 +82,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
           holds: remarks.length > 0 ? count(remarks.length, "remark") : "No remark",
           body: (
             <>
-              <p><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></p>
+              <Words><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></Words>
               {remarks.length > 0 ? (
                 <Claims>
                   {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
@@ -107,7 +107,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
 function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; after: ReactNode | null }) {
   const side = (title: string, text: ReactNode) => (
     <div className={cn("flex min-w-0 flex-col", space.gap[1])}>
-      <p className={cn(sheetType.quiet, sheetInk[2])}>{title}</p>
+      <p className={cn(sheetType.aside, sheetInk[2])}>{title}</p>
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", space.px[3], space.py[2], radius.box, line.all, surface.pane, sheetType.body, sheetInk[1])}>{text}</div>
     </div>
   );
@@ -122,7 +122,7 @@ function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; aft
 }
 
 const titleOf = (title: string): ReactNode => <span className={type.mono}>{title}</span>;
-const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown sheet content={body} />);
+const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown content={body} />);
 
 /** How a pull request on GitHub differs from its approved draft, and the user's two answers: write the draft on it, or leave it. */
 export function DiffersSheet({ threadId, task, pull, differs }: { threadId: string; task: Task; pull: Pull; differs: Differs }) {
@@ -141,7 +141,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
   const missing = differs.reviewers.join(", ");
   return (
     <Sheet
-      quiet={[draft ? "Pull request to update" : "Pull request that differs", ...readLine(pull), ...(draft ? [<OthersSee key="others" />] : [])]}
+      quiet={[draft ? "Pull request to update" : "Pull request that differs", ...readLine(pull), ...(draft ? [othersSee()] : [])]}
       question={words.question}
       why={draft ? null : "It differs from its draft, and no approved draft is left to write on it."}
       proof={
@@ -154,7 +154,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
                 <ClaimRow state="unmet" claim={`Not asked to review: ${missing}`} proof={differs.refused === null ? null : "Asking them failed."} />
               </Claims>
               {differs.refused === null ? null : (
-                <Fold title="What gh said"><p className="[overflow-wrap:anywhere]">{differs.refused}</p></Fold>
+                <Fold title="What gh said"><Words>{differs.refused}</Words></Fold>
               )}
             </SheetPart>
           ) : null}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { taskSchema, type Pull, type Task } from "../model/index.js";
 import { approvedDraft, leavingOut } from "../read/asks.js";
-import { differsWords, draftChecked, isTicked, mergeAsked, mergeClaims, mergeWords, openWhy, openWords, remarksOf } from "../read/pullsheets.js";
+import { differsWords, draftChecked, isTicked, mergeClaims, mergeWords, openWhy, openWords, remarksOf } from "../read/pullsheets.js";
 
 const draft = (repo: string, more: object = {}) => ({
   repo, title: `feat: print the price list in ${repo}`, why: "Staff copy it by hand.", changes: ["A page prints."],
@@ -118,15 +118,6 @@ test("a merge whose branch or commit the record lacks names no target", () => {
   }
   const { task, pull: each } = opened({ number: null });
   assert.equal(mergeWords(task, each, "", "the price list").target?.detail, "Pull request, at commit 7d3a9c1.");
-});
-
-test("a merge asks nothing while the session works, nor on a closed or deferred task", () => {
-  const { task } = opened({ review: "approved" });
-  const rest = { working: false, archived: false };
-  assert.equal(mergeAsked(task, rest)?.repo, "shop");
-  assert.equal(mergeAsked(task, { ...rest, working: true }), null);
-  assert.equal(mergeAsked(task, { ...rest, archived: true }), null);
-  assert.equal(mergeAsked({ ...task, hold: { how: "deferred", by: "user", at: 1 } as Task["hold"] }, rest), null);
 });
 
 test("beside each draft stands what its project's check said, that nobody ran it, and what a revert does not undo", () => {

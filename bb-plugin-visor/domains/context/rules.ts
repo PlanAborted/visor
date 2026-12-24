@@ -5,8 +5,7 @@
 // anything. Every other file is a pointer: its path, and when to read it. A
 // session pays for a file's text only when its work calls for it.
 import { z } from "zod";
-import type { Source, Sources, TaskKind, TierLevel } from "../../model/index.js";
-import { reviewAgents } from "../../read/tier.js";
+import type { TaskKind } from "../../model/index.js";
 
 /** A standing file: its path, handed whole, or a pointer with when to read it. */
 export const contextEntrySchema = z.union([
@@ -65,79 +64,6 @@ export function contextEntries(
     ...(thread.kind === "change" ? config.change : []),
     ...(thread.reviewing ? config.review : []),
   ];
-}
-
-/** The run-task skill's stage files a task reads, by its kind and tier, each when its stage starts (skills/run-task/SKILL.md). */
-export function stageFiles(kind: TaskKind, level: TierLevel | null): { file: string; when: string }[] {
-  // A mechanic task runs its ask at once: no intent, plan or hand-over.
-  if (kind === "mechanic") return [{ file: "SKILL.md", when: "at its first turn" }, { file: "stages/mechanic.md", when: "at its first turn" }];
-  // A quick change builds at once from its named edit: no plan stage or hand-over beyond its own.
-  if (level === "quick") return [{ file: "SKILL.md", when: "at its first turn" }, { file: "stages/quick.md", when: "at its first turn" }];
-  const plan =
-    level === "light" ? [] : [{ file: "stages/plan.md", when: level === null ? "when it plans, on a medium or heavy task" : "when it plans" }];
-  return [
-    { file: "SKILL.md", when: "at its first turn" },
-    { file: "stages/ground.md", when: "before it writes the brief" },
-    { file: "stages/intent.md", when: "when it finds the intent" },
-    ...plan,
-    ...(kind === "answer"
-      ? [{ file: "stages/answer.md", when: "when it works out its answer" }]
-      : [
-          { file: "stages/build.md", when: "when it builds" },
-          { file: "stages/handover.md", when: "when it reviews and hands over" },
-          { file: "stages/land.md", when: "when it lands" },
-        ]),
-  ];
-}
-
-/**
- * What a task's session receives, and each of the user's helper agents
- * (~/.claude/agents) its tier spawns, from the rules that hand each source: what Claude Code loads (found on the
- * machine), what the plugin hands, the run-task skill's stage files, and the
- * agents with what their brief points them at. A light task in the
- * user's own projects runs correctness-critic only when its change shows on a
- * screen, which its report says; before it, the agent shows with that condition.
- */
-export function taskSources(on: {
-  hostId: string;
-  kind: TaskKind;
-  level: TierLevel | null;
-  visible: boolean | null;
-  /** Whether the task's project is a work folder; null when the projects setting could not be read. */
-  work: boolean | null;
-  found: { start: readonly string[]; later: readonly { path: string; when: string }[]; skills: string; agents: string; home: string };
-  handed: readonly ContextEntry[];
-  records: readonly ContextEntry[];
-}): Sources {
-  const { found } = on;
-  const pointer = (entry: ContextEntry): Source =>
-    typeof entry === "string" ? { path: entry, how: "handed", when: null } : { path: entry.path, how: "pointer", when: entry.when };
-  const session: Source[] = [
-    ...found.start.map((path): Source => ({ path, how: "start", when: null })),
-    ...found.later.map((each): Source => ({ path: each.path, how: "later", when: each.when })),
-    ...on.handed.map(pointer),
-    ...on.records.map(pointer),
-    ...stageFiles(on.kind, on.level).map((stage): Source => ({ path: `${found.skills}/${stage.file}`, how: "skill", when: stage.when })),
-  ];
-  const level = on.level ?? "light";
-  // Before the report says whether the change shows on a screen, the agents that would then join show with that condition.
-  const always: string[] = on.kind !== "change" ? [] : reviewAgents(level, { visible: on.visible ?? false, work: on.work });
-  const onScreen: string[] = on.kind !== "change" || on.visible !== null ? [] : reviewAgents(level, { visible: true, work: on.work }).filter((name) => !always.includes(name));
-  const named = [...always, ...onScreen, ...(on.level === "heavy" ? ["doubt-pass"] : [])];
-  const records = on.records.map((entry): Source => ({ path: entryPath(entry), how: "pointer", when: "when the brief carries the records line" }));
-  return {
-    hostId: on.hostId,
-    session,
-    agents: named.map((name) => ({
-      name,
-      when: name === "doubt-pass" ? "when it doubts the plan" : onScreen.includes(name) ? "when the change shows on a screen" : "when it reviews its diff",
-      reads: [
-        { path: `${found.agents}/${name}.md`, how: "agent", when: null },
-        ...(name === "correctness-critic" ? [{ path: `${found.home}/.claude/STANDARDS.md`, how: "pointer" as const, when: "by its path, as its instructions say" }] : []),
-        ...(name === "correctness-critic" || name === "doubt-pass" ? records : []),
-      ],
-    })),
-  };
 }
 
 /** The standing context a session is handed: each inline file whole, then each pointer on one line. */

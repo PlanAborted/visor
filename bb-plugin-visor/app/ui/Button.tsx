@@ -2,9 +2,10 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+import { OnSheet } from "./Field";
 import { reasonOf } from "./reason";
 import { Touch, touch } from "./touch";
-import { control, corner, frame, ink, line, radius, sheetInk, space, surface, tone, type } from "./tokens";
+import { control, corner, frame, ink, line, radius, sheetInk, sheetType, space, surface, tone, type } from "./tokens";
 
 // The kinds of press. Nothing else on a pane looks pressable.
 // primary: the one act a pane or card exists for, at most one per card.
@@ -37,7 +38,7 @@ const BAR_PRESS = cn("min-h-11 min-w-0 shrink-0 border px-5 py-1 text-[14px] lea
 const BAR_KIND = {
   primary: cn(BAR_PRESS, "border-[oklch(from_var(--attention)_0.66_0.13_h)] bg-[oklch(from_var(--attention)_0.79_0.13_h)] text-[oklch(from_var(--foreground)_0.27_min(c,0.05)_h)] hover:brightness-105 dark:border-attention dark:bg-attention dark:text-background"),
   secondary: cn(BAR_PRESS, "bg-transparent", frame.edge, frame.hover, sheetInk[1], "aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-[oklch(from_var(--foreground)_0.43_min(c,0.05)_h)] dark:aria-disabled:text-[oklch(from_var(--foreground)_0.685_min(c,0.052)_h)]"),
-  quiet: cn("min-h-11 shrink-0 px-2 text-[13px] leading-[18px] font-normal hover:text-foreground hover:underline hover:underline-offset-[3px] max-md:min-h-14 max-md:px-1.5 max-md:text-[15px]", corner.row, sheetInk[2]),
+  quiet: cn("min-h-11 shrink-0 px-2 text-[13px] leading-[18px] font-normal hover:text-foreground hover:underline hover:underline-offset-[3px] max-md:min-h-14 max-md:px-1.5 max-md:text-[14px] max-md:leading-5", corner.row, sheetInk[2]),
 } as const;
 
 export interface ButtonProps extends ComponentProps<"button"> {
@@ -57,10 +58,11 @@ export interface ButtonProps extends ComponentProps<"button"> {
 export function Button({ kind = "secondary", iconOnly = false, armed, pending, className, children, ...props }: ButtonProps) {
   const states = armed !== undefined || pending !== undefined;
   const inBar = useContext(InBar);
+  const onSheet = useContext(OnSheet);
   return (
     <button
       data-icon-only={iconOnly || undefined}
-      className={inBar && !iconOnly ? cn(SHAPE, control.focus, BAR_KIND[kind], className) : cn(SHAPE, iconOnly ? ICON_ONLY : LABELLED, control.focus, radius.box, type.ask, KIND[kind], className)}
+      className={inBar && !iconOnly ? cn(SHAPE, control.focus, BAR_KIND[kind], className) : cn(SHAPE, iconOnly ? ICON_ONLY : LABELLED, control.focus, radius.box, onSheet ? sheetType.part : type.ask, KIND[kind], className)}
       {...props}
     >
       {states ? (
@@ -131,9 +133,10 @@ export function ConfirmHint({ armed, text, error = null }: { armed: boolean; tex
 
 /** Why a one-press act failed, under its press. A two-press act says it in its ConfirmHint, in the hint's place. */
 export function Failed({ reason, className }: { reason: string | null; className?: string }) {
+  const onSheet = useContext(OnSheet);
   if (!reason) return null;
   return (
-    <p role="alert" className={cn(type.label, tone.bad, className)}>
+    <p role="alert" className={cn(onSheet ? sheetType.aside : type.label, tone.bad, className)}>
       {reason}
     </p>
   );

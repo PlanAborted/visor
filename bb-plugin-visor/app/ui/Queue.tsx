@@ -40,7 +40,7 @@ export function GoRow({ title, holds = null, onClick }: { title: string; holds?:
     <button type="button" onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
       <span aria-hidden="true" />
       <FoldWords title={title} holds={holds} />
-      <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3.5 right-2 size-4", sheetInk[2])} />
+      <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3 right-2 h-[1lh] w-4", sheetInk[2])} />
     </button>
   );
 }
@@ -48,7 +48,7 @@ export function GoRow({ title, holds = null, onClick }: { title: string; holds?:
 /** The way back from a page inside a pane, over it. */
 export function BackRow({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("-ml-1 inline-flex min-h-7 cursor-pointer items-center gap-1 self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.fold, sheetInk[2])}>
+    <button type="button" onClick={onClick} className={cn("-ml-1 inline-flex min-h-7 cursor-pointer items-center gap-1 self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>
       <Icon name="ChevronLeft" aria-hidden="true" className="size-4" />
       {children}
     </button>

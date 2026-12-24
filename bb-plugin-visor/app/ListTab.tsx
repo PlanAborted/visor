@@ -6,25 +6,18 @@ import { useContext, type FunctionComponent } from "react";
 import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
 import { headOf } from "../read/asked";
-import { homeOf, isDeferredHold, panesOf } from "../read/move";
+import { isDeferredHold, panesOf, type TaskTabId } from "../read/move";
 import { readsReplaced } from "../read/page";
 import { talksOf } from "../read/slack";
 import { landingRows, type ListTab as ListTabId } from "../read/workflow";
-import { askSheet } from "./asks";
-import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
-import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
 import { useParts, useTask, useTaskClosed, useThreadState } from "./data";
-import { PaneFrame } from "./frame";
-import { IntentTab, useIntentTabVisible } from "./IntentTab";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
-import { PlanTab } from "./PlanTab";
 import { useOpenOnPage } from "./route";
-import { PullsTab } from "./PullsTab";
+import { StageSheet } from "./StageSheet";
 import { TaskEnds } from "./TaskEnds";
 import { TaskFacts } from "./TaskFacts";
-import { TaskTab } from "./TaskTab";
-import { ColumnBody, PartActs, PartLine, Purpose, QuietPress, Stages } from "./ui";
+import { ColumnBody, PartActs, PartLine, Purpose, QuietPress, SheetRoom, Stages } from "./ui";
 
 export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const task = useTask(threadId);
@@ -86,39 +79,25 @@ export function useListTabVisible({ threadId }: ExperimentalThreadTabProps): boo
   return !isChief && Boolean(task);
 }
 
-/** The Build tab: the plan while it is the build's draft, the steps with their checks once they run. */
-function BuildView(props: ExperimentalThreadTabProps) {
-  const task = useTask(props.threadId);
-  if (!task) return null;
-  return homeOf(task) === "plan" ? <PlanTab {...props} /> : <TaskTab {...props} />;
+/** A closable tab of the thread view draws the stage's own sheet, as the task's page does. */
+function stageTab(stage: ListTabId) {
+  return function StageTab({ threadId }: ExperimentalThreadTabProps) {
+    const task = useTask(threadId);
+    return task ? <SheetRoom><StageSheet threadId={threadId} task={task} stage={stage} moves={0} /></SheetRoom> : null;
+  };
 }
 
-function useBuildVisible({ threadId }: ExperimentalThreadTabProps): boolean {
+const PANES_OF = { intent: ["intent"], build: ["plan", "task"], built: ["built"], answer: ["answer"] } as const satisfies Partial<Record<ListTabId, readonly TaskTabId[]>>;
+const usePanes = ({ threadId }: ExperimentalThreadTabProps, of: readonly TaskTabId[]): boolean => {
   const isChief = useIsChief(threadId);
   const panes = panesOf(useTask(threadId));
-  return !isChief && (panes.includes("plan") || panes.includes("task"));
-}
-
-/** The Land tab: the pull requests, or, for a landing on main, where that landing stands. */
-function LandView(props: ExperimentalThreadTabProps) {
-  const task = useTask(props.threadId);
-  const onPage = useContext(RowSelector) !== null;
-  if (!task) return null;
-  if (panesOf(task).includes("pulls")) return <PullsTab {...props} />;
-  // On the task page a landing on main shows where it is and what is left: the Evaluate view holds the report.
-  return onPage ? <LandOnMain threadId={props.threadId} task={task} /> : <BuiltTab {...props} />;
-}
+  return !isChief && of.some((pane) => panes.includes(pane));
+};
 
 function useLandVisible({ threadId }: ExperimentalThreadTabProps): boolean {
   const isChief = useIsChief(threadId);
   const task = useTask(threadId);
   return !isChief && (panesOf(task).includes("pulls") || Boolean(task?.built && (task.land || landingRows(task).length > 0)));
-}
-
-/** The message the session drafted for Slack, on its sheet. */
-function MessageView({ threadId }: ExperimentalThreadTabProps) {
-  const task = useTask(threadId);
-  return task ? <PaneFrame>{askSheet("send", threadId, task)}</PaneFrame> : null;
 }
 
 /** The message shows while it waits on the user: a deferred task and a closed one ask nothing. */
@@ -130,10 +109,10 @@ function useMessageVisible({ threadId }: ExperimentalThreadTabProps): boolean {
 
 /** Each closable tab's view, and whether the thread has anything for it to show. */
 export const LIST_TAB_VIEWS: Record<ListTabId, { component: FunctionComponent<ExperimentalThreadTabProps>; useVisible: (props: ExperimentalThreadTabProps) => boolean }> = {
-  intent: { component: IntentTab, useVisible: useIntentTabVisible },
-  build: { component: BuildView, useVisible: useBuildVisible },
-  built: { component: BuiltTab, useVisible: useBuiltTabVisible },
-  land: { component: LandView, useVisible: useLandVisible },
-  answer: { component: AnswerTab, useVisible: useAnswerTabVisible },
-  message: { component: MessageView, useVisible: useMessageVisible },
+  intent: { component: stageTab("intent"), useVisible: (props) => usePanes(props, PANES_OF.intent) },
+  build: { component: stageTab("build"), useVisible: (props) => usePanes(props, PANES_OF.build) },
+  built: { component: stageTab("built"), useVisible: (props) => usePanes(props, PANES_OF.built) },
+  land: { component: stageTab("land"), useVisible: useLandVisible },
+  answer: { component: stageTab("answer"), useVisible: (props) => usePanes(props, PANES_OF.answer) },
+  message: { component: stageTab("message"), useVisible: useMessageVisible },
 };

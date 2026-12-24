@@ -1,9 +1,5 @@
-// What the Task and Evaluate tabs fold, as pure rules over the task: the sub-checks a check names in its output, the one
-// line posted replies fold into, and whether a step's owner is worth naming.
-import { CHECK_OUTPUT_KEPT, type Step } from "../model/index.js";
-
-/** Whether a step's owner is worth naming on its row: only when the steps are not all one owner's. */
-export const ownersMix = (steps: readonly Step[]) => new Set(steps.map((step) => step.owner)).size > 1;
+// The sub-checks a check names in its output, and the one line posted replies fold into, as pure rules.
+import { CHECK_OUTPUT_KEPT } from "../model/index.js";
 
 export interface SubChecks {
   checks: { name: string; passed: boolean }[];

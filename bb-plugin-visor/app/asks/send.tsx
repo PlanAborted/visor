@@ -7,7 +7,7 @@ import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient, recipientInFull, UNNAMED } from "../../read/going";
 import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, TickFirst, useAct } from "../ui";
-import { OthersSee, useQuietLine } from "./parts";
+import { othersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 import { useTick } from "./ticked";
 
@@ -19,7 +19,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const [text, setText] = useState(artifact.body.text);
   const [editing, setEditing] = useState(false);
   const press = useAct();
-  const quiet = useQuietLine("Message to send", userPhaseSince(task), <OthersSee />);
+  const quiet = useQuietLine("Message to send", userPhaseSince(task), othersSee());
   const who = recipient(task, artifact.body);
   const answered = answeredPost(task, artifact);
   const empty = text.trim() === "";

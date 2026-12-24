@@ -7,14 +7,14 @@
 // require: a file a session needs at once whole, the rest as a pointer
 // (rules.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { installedFolder, messageOf, type Command } from "../../kernel/index.js";
+import { messageOf, type Command } from "../../kernel/index.js";
 import { z } from "zod";
 import { warnAwake, type HostClient, type Task } from "../../model/index.js";
 import { parseGlossary, wordsRefusal, type Glossary } from "../../read/glossary.js";
 import { readSetting } from "../../read/setting.js";
-import { contextEntries, contextSchema, entryPath, inlinePaths, recordEntries, renderHanded, taskSources, type ContextEntry } from "./rules.js";
+import { contextEntries, contextSchema, entryPath, inlinePaths, recordEntries, renderHanded, type ContextEntry } from "./rules.js";
 
-export { contextEntries, contextSchema, entryPath, inlinePaths, recordEntries, renderHanded, stageFiles, taskSources, type ContextEntry } from "./rules.js";
+export { contextEntries, contextSchema, entryPath, inlinePaths, recordEntries, renderHanded, type ContextEntry } from "./rules.js";
 
 export interface ContextDeps {
   host: HostClient;
@@ -228,26 +228,6 @@ export function createContext(bb: BbPluginApi, deps: ContextDeps) {
     };
   }
 
-  /** The files and folders a task's session reads, for the Build tab's sources. */
-  async function task_sources({ threadId }: { threadId: string }) {
-    const task = await deps.readTask(threadId);
-    if (!task) throw new Error("This thread carries no task");
-    const place = await deps.placeOf(threadId);
-    // The host runs a copy of the plugin's code: only bb names the folder the plugin, and its run-task skill, is installed from.
-    const folder = await installedFolder(bb);
-    if (!folder) throw new Error("bb holds its own copy of the visor plugin, not a folder: its run-task skill's files cannot be opened");
-    return taskSources({
-      hostId: place.hostId,
-      kind: task.kind,
-      level: task.tier?.level ?? null,
-      visible: task.built?.body.visible ?? null,
-      work: task.work,
-      found: { ...(await host.call("sources", { folder: place.path }, { hostId: place.hostId })), skills: `${folder}/skills/run-task` },
-      handed: await contextFor(threadId),
-      records: await recordsOf(threadId),
-    });
-  }
-
   bb.agents.registerTool({
     name: "visor_context",
     description:
@@ -290,7 +270,6 @@ export function createContext(bb: BbPluginApi, deps: ContextDeps) {
     forget,
     brokenNow,
     describe,
-    handlers: { task_sources },
     commands,
   };
 }

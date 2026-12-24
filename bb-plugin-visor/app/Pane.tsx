@@ -1,168 +1,47 @@
-// The one frame every pane is drawn in, read top to bottom in the same order:
-// the goal (the agreed intent), then what the user decides, numbered, each
-// with the facts that decide it, and last one "For reference" fold, which
-// holds the notices and the brief before the folded sections. What goes
-// where is data (sections.ts): an open section is evidence for the pane's own
-// decision, a folded one is reference. Inside the fold, a repo's diff (each repo
-// and each file one row), the evidence and a change to an answer open on one more press.
-import { useContext, type ReactNode } from "react";
+// The frame a drafted review is read and decided in, on the Reviews page: what the pull request does, then the user's
+// send with the evidence that decides it, and last one "For reference" fold. What goes where is data (REVIEW_SECTIONS in
+// sections.ts). A task draws on sheets (app/asks, record.tsx), and this goes with the step that takes the Reviews page
+// from the mockup.
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Card, Fold, ink, Section, space, tone, type, Written } from "./ui";
+import { Card, Fold, Hung, ink, Section, space, tone, type } from "./ui";
 import type { Shown } from "./sections";
-import { RowSelector } from "./panel";
 
-/** One thing on a pane that the user decides, on its sheet (app/asks), which draws all of it; or a choice already made, as a numbered card. */
-export type Ask = {
-  key: string;
-  /** The key of the task list's row it is the item of, which the row's press marks and scrolls to. */
-  item?: string;
-} & (
-  | { sheet: ReactNode }
-  | {
-      question: string;
-      /** The question in plain words, drawn above it; null when the session gave none. */
-      plain?: string | null;
-      children: ReactNode;
-    }
-);
-
-/** The band's state: something waits on the user, it was decided (one quiet line says how), or nothing is theirs. */
-export type Band = { tone: "attention" | "muted" } | { tone: "success"; label: string };
-
-/** One numbered card: a choice already made, or the pane's own decision, its question over what answers it. The number is yellow while it waits. */
-function Numbered({ number, question, plain = null, waits, children }: { number: number; question: string; plain?: string | null; waits: boolean; children?: ReactNode }) {
-  return (
-    <Card
-      as="li"
-      title={
-        <>
-          <span className={cn("tabular-nums", space.mr[2], waits ? tone.you : ink[3])}>{number}</span>
-          {plain ?? question}
-        </>
-      }
-    >
-      {/* The plain line heads the card; the question as Claude wrote it follows, for the user who wants its exact terms. */}
-      {plain ? <Written>{question}</Written> : null}
-      {children}
-    </Card>
-  );
-}
-
-export function Pane<Id extends string>({
-  goal = null,
-  goalLabel = "Goal",
-  notice = null,
-  brief = null,
-  lead = null,
-  band,
-  asks = [],
-  final = null,
-  status = null,
-  shown,
-  draw,
-  items,
-  lines = false,
-}: {
-  /** The pane's first line: what a colleague's pull request does, on a review. A task's tab has none: its list says the goal. */
-  goal?: ReactNode;
-  /** What the goal line is: the agreed intent on a task's panes, what a colleague's pull request does on a review. */
-  goalLabel?: string;
-  /** A line that tells how the pane came to be: a send-back note, a landing, a ticket. First under For reference; null when there is none. */
-  notice?: ReactNode;
-  /** What the task is about (Brief.tsx), under For reference; null on a pane with none. */
-  brief?: ReactNode;
-  /** What the evidence answers, drawn before it: the answer sentence on the Answer tab. */
-  lead?: ReactNode;
-  band: Band;
-  /** What the user decides or decided, before the pane's own decision. */
-  asks?: Ask[];
-  /** The pane's own decision (Approve, Accept, Open): its open sections are drawn under it as evidence. */
+export function Pane<Id extends string>({ does, submitted = null, final = null, shown, draw }: {
+  /** What the pull request does, in a line. */
+  does: ReactNode;
+  /** How the review went out, once it did. */
+  submitted?: ReactNode;
+  /** The send, with the question it answers; null once it went out. */
   final?: { question: string; action: ReactNode } | null;
-  /** Where things stand, in open lines under the band: whose move it is, how far the steps are, or how the pane's artifact came to be. */
-  status?: ReactNode;
-  /** The sections this pane shows now, from its table. */
+  /** The sections shown now, from their table. */
   shown: Shown<Id>;
   /** How each section is drawn. */
   draw: Record<Id, () => ReactNode>;
-  /** The keys of the task list's rows whose items each section draws: a section folded to a line opens while one of them is selected. */
-  items?: Partial<Record<Id, readonly string[]>>;
-  /** A task's tab: each section but the decision's first is one line, as the task's list holds the rest of the story. */
-  lines?: boolean;
 }) {
-  // A task's tab keeps the decision's first piece of evidence open and shows each other section as one line that
-  // opens on a press; with no decision of its own, every section is such a line. Its own matter stays whole.
-  const asLine = (index: number, whole: boolean) => lines && !whole && (final === null || index > 0);
-  const selected = useContext(RowSelector)?.selected ?? null;
-  const holdsSelected = (id: Id) => selected !== null && (items?.[id]?.includes(selected) ?? false);
-  // A fold that holds the selected row's item opens, so the view can show it: it mounts again, open, under a key of its own.
-  const foldKey = (id: string, open: boolean) => (open ? `${id}-selected` : id);
-  const sections = shown.open.map((section, index) =>
-    asLine(index, section.whole === true) ? (
-      <Fold key={foldKey(section.id, holdsSelected(section.id))} defaultOpen={holdsSelected(section.id)} title={section.label}>
-        {draw[section.id]()}
-      </Fold>
-    ) : (
-      <Section key={section.id} label={section.bare ? null : section.label}>
-        {draw[section.id]()}
-      </Section>
-    ),
-  );
-  const evidence = lead ? [<div key="lead">{lead}</div>, ...sections] : sections;
-  const referenceHolds = shown.fold.some((section) => holdsSelected(section.id));
-  const reference = notice !== null || brief !== null || shown.fold.length > 0;
-  const count = asks.length + (final ? 1 : 0);
-  // A sheet carries no number, so the cards around it count without it.
-  const cards = asks.filter((ask) => !("sheet" in ask));
-  const waits = band.tone === "attention";
+  const sections = (of: Shown<Id>["open"]) => of.map((section) => (
+    <Section key={section.id} label={section.bare ? null : section.label}>{draw[section.id]()}</Section>
+  ));
+  const evidence = shown.open.length > 0 ? <div className={cn("flex flex-col", space.gap[4])}>{sections(shown.open)}</div> : null;
   return (
     <div className={cn("flex flex-col", space.gap[8])}>
-      {/* The goal is the pane's title: it needs no label. Another first line (what a pull request does) says what it is. */}
-      {goal ? (
-        <section className={cn("flex flex-col", space.gap[2])}>
-          {goalLabel !== "Goal" ? <h2 className={cn(type.section, ink[1])}>{goalLabel}</h2> : null}
-          {goal}
-        </section>
-      ) : null}
-      {count > 0 || evidence.length > 0 || status || band.tone === "success" ? (
-        <section className={cn("flex flex-col", space.gap[6])}>
-          {/* What waits on the user is marked by its yellow number, not by one more heading. A decided pane says so in one quiet line. */}
-          {band.tone === "success" ? <p className={cn(type.label, tone.ok)}>{band.label}</p> : null}
-          {status}
-          {count > 0 ? (
-            <ol className={cn("flex flex-col", space.gap[6])}>
-              {asks.map((ask) =>
-                "sheet" in ask ? (
-                  <li key={ask.key} data-item={ask.item}>{ask.sheet}</li>
-                ) : (
-                  <Numbered key={ask.key} number={cards.indexOf(ask) + 1} question={ask.question} plain={ask.plain} waits={false}>
-                    {ask.children}
-                  </Numbered>
-                ),
-              )}
-              {final ? (
-                <Numbered number={cards.length + 1} question={final.question} waits={waits}>
-                  {evidence.length > 0 ? <div className={cn("flex flex-col", space.gap[4])}>{evidence}</div> : null}
-                  {final.action}
-                </Numbered>
-              ) : null}
-            </ol>
-          ) : null}
-          {!final && evidence.length > 0 ? <div className={cn("flex flex-col", space.gap[4])}>{evidence}</div> : null}
-        </section>
-      ) : null}
-      {reference ? (
-        <Fold key={foldKey("reference", referenceHolds)} defaultOpen={referenceHolds} title="For reference">
-          <div className={cn("flex flex-col", space.gap[6], space.pt[2])}>
-            {notice}
-            {brief}
-            {shown.fold.map((section) => (
-              <Section key={section.id} label={section.bare ? null : section.label}>
-                {draw[section.id]()}
-              </Section>
-            ))}
-          </div>
-        </Fold>
-      ) : null}
+      <section className={cn("flex flex-col", space.gap[2])}>
+        <h2 className={cn(type.section, ink[1])}>What it does</h2>
+        {does}
+      </section>
+      <section className={cn("flex flex-col", space.gap[6])}>
+        {submitted ? <p className={cn(type.label, tone.ok)}>Submitted</p> : null}
+        {submitted}
+        {final ? (
+          <ol>
+            <Card as="li" title={<><span className={cn("tabular-nums", space.mr[2], tone.you)}>1</span>{final.question}</>}>
+              {evidence}
+              {final.action}
+            </Card>
+          </ol>
+        ) : evidence}
+      </section>
+      {shown.fold.length > 0 ? <Hung><Fold title="For reference">{sections(shown.fold)}</Fold></Hung> : null}
     </div>
   );
 }

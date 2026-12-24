@@ -12,16 +12,14 @@ import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
 import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, useAct } from "../ui";
-import { restsPart, Undone, useQuietLine, Warned, wordForWord } from "./parts";
+import { restsPart, undone, useQuietLine, warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** Whether a revert undoes the choice, as the quiet line says it; null when the choice changes no code. */
 function undoOf(decision: Decision) {
   if (decision.reversible === null) return null;
-  if (decision.reversible) return <Undone>You can change it later</Undone>;
-  return (
-    <Warned />
-  );
+  if (decision.reversible) return undone("You can change it later");
+  return warned();
 }
 
 function QuestionSheet({ threadId, task, decision }: { threadId: string; task: Task; decision: Decision }) {

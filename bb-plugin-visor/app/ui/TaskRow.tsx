@@ -69,9 +69,9 @@ export function GroupHead({ label, count, open, onToggle }: { label: string; cou
 /** The chief's own row: its name, when it last acted, and what that was. */
 export function ChiefLine({ when, say, asks, chosen, link, children }: { when: string; say: string; asks: boolean; chosen: boolean; link: ReactNode; children?: ReactNode }) {
   return (
-    <div className={cn("relative mb-1 grid grid-cols-[16px_minmax(0,1fr)_auto] gap-x-2.5 p-2", corner.row, frame.letters, chosen ? frame.chosen : frame.hover)}>
+    <div className={cn("relative mb-1 grid grid-cols-[16px_minmax(0,1fr)_auto] gap-x-2.5 p-2", sheetType.body, corner.row, frame.letters, chosen ? frame.chosen : frame.hover)}>
       {link}
-      {asks ? <Mark name="you" className="pointer-events-none relative mt-0.5" /> : <Icon name="Star" aria-hidden="true" className={cn("pointer-events-none relative mt-0.5 size-4", sheetInk[2])} />}
+      {asks ? <Mark name="you" className="pointer-events-none relative" /> : <Icon name="Star" aria-hidden="true" className={cn("pointer-events-none relative h-[1lh] w-4", sheetInk[2])} />}
       <span className={cn("pointer-events-none relative", sheetType.part, sheetInk[1])}>Chief</span>
       <span className={cn("pointer-events-none relative tabular-nums", sheetType.small, sheetInk[2])}>{when}</span>
       <span className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", sheetType.small, asks ? sheetInk[1] : sheetInk[2])}>{say}</span>

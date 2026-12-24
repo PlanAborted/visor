@@ -46,6 +46,13 @@
 //   title from a line inside it. measureFold holds how it opens: the row and all above it stay, and nothing is drawn around it.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 75 percent of the screen (64 for a one-way act, whose bar holds the row to tick), bb's bar
 //   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
+// - nested: on a sheet, a fold stands in a fold: every part opens one level deep.
+// - twice: a sheet says the same words, 15 letters or more, in two places.
+// - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. A box, a
+//   drawing, a table and bb's own renderers have edges of their own.
+// - sign: a sign on a sheet (a check mark, a bullet, an arrow, a radio) stands off the middle of the first line of its words.
+// - space: on a sheet, a title and what it heads are not 8 px apart, two items not 12, or two parts not 32 (24 in a fold).
+// - style: a text on a sheet has a size that is none of its four styles.
 // bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
 // by every check but heading, which reads the type scale the plugin sets on a Markdown document, host, which reads
 // the box the plugin gives the renderer, and diagram text, which reads the size the plugin's box draws a diagram at.
@@ -164,6 +171,106 @@ export function diagramText(page) {
     }
     return small;
   }, { least: MIN_DIAGRAM_TEXT, rounding: DIAGRAM_TEXT_ROUNDING });
+}
+
+/**
+ * The craft rules of a sheet, read from what the browser drew (docs/research/ui-redesign/craft.md): its two edges, its
+ * signs against the first line of their words, its spaces and its styles of text. `phone`: the edges are read there
+ * alone, as a wide sheet has a third column. What stands in a box, in bb's own renderer, in a table or in a drawing has
+ * an edge of its own, and a press has the padding that makes it tall.
+ */
+export function craftOf(page, phone) {
+  return page.evaluate(({ phone, type }) => {
+    // bb draws a window narrower than 768 px in the phone's type.
+    const sizes = innerWidth < 768 ? type.phone : type.desk;
+    const out = [];
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const said = (el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
+    const near = (one, other, by = 1) => Math.abs(one - other) <= by;
+    for (const body of document.querySelectorAll('[data-bb-plugin="visor"] [data-sheet-body]')) {
+      if (!shown(body)) continue;
+      const sheet = body.closest('[data-sheet]');
+      const own = (el) => el.closest('[data-sheet-body]') === body;
+      const add = (rule, says, label) => out.push({ rule, says, label });
+      const nestedIn = [...body.querySelectorAll('[data-fold-body] [data-fold-row]')].filter(shown);
+      for (const row of nestedIn) add('nested', `a fold stands in a fold`, said(row));
+      const boxed = (el) => { for (let e = el; e && e !== body; e = e.parentElement) { const cs = getComputedStyle(e); if (parseFloat(cs.borderLeftWidth) > 0 || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.matches('[data-selected]'))) return true; } return false; };
+      const apart = (el) => el.closest('[data-host-component], svg, pre, table, figure, textarea') !== null || boxed(el);
+      const texts = [];
+      const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const node = walk.currentNode, el = node.parentElement;
+        if (!node.textContent.trim() || !shown(el) || el.closest('.sr-only, [aria-hidden=true]')) continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (rects.length === 0) continue;
+        if (!el.closest('[data-host-component], svg, pre')) {
+          const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
+          if (!sizes.includes(size)) add('style', `${size} px text, not one of ${sizes.join(', ')}`, said(el));
+        }
+        if (own(el)) texts.push({ el, rects, first: rects[0], last: rects.at(-1) });
+      }
+      // The same words in two places of one sheet. A press can name what it opens.
+      const blocks = new Map();
+      for (const { el } of texts) {
+        if (el.closest('[data-host-component], svg, pre, figure, button, a, h3, h4')) continue;
+        let block = el; while (getComputedStyle(block).display.startsWith('inline') && block.parentElement !== body) block = block.parentElement;
+        blocks.set(block, block.textContent.trim().replace(/\s+/g, ' ').replace(/[.?!]$/, ''));
+      }
+      const seen = new Map();
+      for (const [block, words] of blocks) {
+        if (words.length < 15) continue;
+        const before = seen.get(words), list = block.closest('[data-proof], [data-letters]') && block.closest('ul');
+        // Two rows of one list can stand the same way: that is their state, and no line of its own.
+        if (before && !(list && before.closest('[data-proof], [data-letters]') && before.closest('ul') === list)) add('twice', 'says the same twice', words.slice(0, 60));
+        seen.set(words, block);
+      }
+      const overlaps = (a, b) => a.top < b.bottom - 2 && a.bottom > b.top + 2;
+      const cs = getComputedStyle(body);
+      const words = body.getBoundingClientRect().left + parseFloat(cs.paddingLeft);
+      const starts = texts.filter(({ el, first }) => !el.closest('[data-sign]') && !texts.some((other) => other.first !== first && !other.el.closest('[data-sign]') && other.rects.some((rect) => overlaps(rect, first) && rect.right <= first.left + 1)));
+      if (phone) for (const { el, first } of starts) if (!apart(el) && !near(first.left, words, 1.5)) add('edge', `words start ${Math.round(first.left - words)} px off the words' edge`, said(el));
+      // A sign is a small drawing with words after it on its line, and none before it.
+      const signs = [...body.querySelectorAll('svg, span:empty')].filter((el) => shown(el) && !el.parentElement.closest('svg, [data-host-component], pre') && !apart(el) && el.getBoundingClientRect().width <= 24);
+      for (const sign of signs) {
+        const box = sign.getBoundingClientRect();
+        const middle = (box.top + box.bottom) / 2;
+        const after = texts.filter(({ el, first }) => first.left >= box.right - 1 && first.left - box.right < 40 && first.top < box.bottom && first.bottom > box.top && !el.closest('[data-sign]')).sort((a, b) => a.first.left - b.first.left)[0];
+        if (!after || texts.some(({ el, first }) => overlaps(first, box) && first.right <= box.left + 1 && !el.closest('[data-sign]'))) continue;
+        const off = middle - (after.first.top + after.first.bottom) / 2;
+        if (Math.abs(off) > 1.25) add('sign', `a sign stands ${Math.abs(off).toFixed(1)} px ${off < 0 ? 'over' : 'under'} the middle of its first line`, said(after.el));
+        // Its middle, as a drawing that turns has another box: 19 px before the words.
+        const before = words - (box.left + box.right) / 2;
+        if (phone && !near(before, 19, 2)) add('edge', `a sign's middle is ${Math.round(before)} px before the words, not 19`, said(after.el));
+      }
+      // Spaces: a title and what it heads, two items, two parts.
+      const inner = (el) => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { top: r.top + parseFloat(c.paddingTop) + parseFloat(c.borderTopWidth), bottom: r.bottom - parseFloat(c.paddingBottom) - parseFloat(c.borderBottomWidth) }; };
+      const press = (el) => el.closest('button, a, [role=radio]') !== null;
+      const lines = texts.filter(({ el }) => !apart(el));
+      const lineHeight = (el) => parseFloat(getComputedStyle(el).lineHeight);
+      const top = ({ el, first }) => (first.top + first.bottom) / 2 - lineHeight(el) / 2;
+      const bottom = ({ el, last }) => (last.top + last.bottom) / 2 + lineHeight(el) / 2;
+      for (const head of body.querySelectorAll('h4')) {
+        if (!shown(head) || apart(head)) continue;
+        const part = head.closest('section'); if (!part) continue;
+        const mine = lines.filter(({ el }) => head.contains(el)); if (mine.length === 0) continue;
+        const next = lines.filter((each) => part.contains(each.el) && !head.contains(each.el) && top(each) >= bottom(mine[0]) - 1).sort((a, b) => top(a) - top(b))[0];
+        const boxedFirst = texts.some((each) => part.contains(each.el) && !head.contains(each.el) && apart(each.el) && next && each.first.top < next.first.top);
+        // A picture, a box or a drawing between them has an edge of its own.
+        const first = head.nextElementSibling ?? head.parentElement.nextElementSibling;
+        if (next && !boxedFirst && !press(next.el) && first && !apart(first.querySelector('*') ?? first)) { const gap = top(next) - Math.max(...mine.map(bottom)); if (!near(gap, 8, 1.5) && !near(gap, 4, 1.5)) add('space', `${Math.round(gap)} px between a title and what it heads, not 8`, said(head)); }
+        const above = lines.filter((each) => !part.contains(each.el) && bottom(each) <= top(mine[0]) + 1).sort((a, b) => bottom(b) - bottom(a))[0];
+        if (above && !press(above.el) && part.previousElementSibling && !apart(part.previousElementSibling)) { const gap = top(mine[0]) - bottom(above); if (!near(gap, 32, 1.5) && !near(gap, 24, 1.5) && gap < 60) add('space', `${Math.round(gap)} px between two parts, not 32 or 24`, said(head)); }
+      }
+      for (const item of body.querySelectorAll('ul > li + li')) {
+        const before = item.previousElementSibling;
+        if (!shown(item) || !shown(before) || apart(item) || item.closest('[data-letters]')) continue;
+        const gap = inner(item).top - inner(before).bottom;
+        if (!near(gap, 12, 1)) add('space', `${Math.round(gap)} px between two items, not 12`, said(item));
+      }
+    }
+    return out;
+  }, { phone, type: { phone: [22, 16, 14], desk: [20, 16, 14, 13] } });
 }
 
 /** What the checks read from the page, in the plugin's own regions; touch says the page is a phone's. */
@@ -304,7 +411,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       }
       for (const th of root.querySelectorAll('th')) if (visible(th) && th.textContent.trim() === ANSWERS_HEAD) out.unpressed.push({ label: label(th.closest('table')) });
       const texts = [];
-      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre, .sr-only') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
       while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
       // A dot between two words is a mark and says nothing.
       const WORDS = /[\p{L}\p{N}]/u;
@@ -383,7 +490,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
     }
     return out;
   }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST });
-  return { ...read, diagramText: small };
+  return { ...read, diagramText: small, craft: await craftOf(page, minTarget > 0) };
 }
 
 /**
@@ -519,6 +626,7 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
     for (const w of c.read.wrapped ?? []) lines.push(`wrapped: ${w.where} "${w.label}" ${w.says ?? 'takes more than one line'} ${w.at} (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);
+    for (const { rule, says, label } of c.read.craft ?? []) lines.push(`${rule}: ${says}: "${label}" (${at})`);
     for (const h of c.read.order) lines.push(`order: the heading "${h.label}" at ${h.size} px, weight ${h.weight} (${h.contrast}:1) reads quieter than "${h.body}" under it at ${h.bodySize} px, weight ${h.bodyWeight} (${h.bodyContrast}:1) (${at})`);
     for (const d of c.read.diagramText ?? []) lines.push(`diagram text: "${d.label}" draws at ${d.px} px, under ${MIN_DIAGRAM_TEXT} px (${at})`);
     for (const h of c.read.heading) lines.push(`heading: "${h.label}" is ${h.size}, larger than its document's body at ${h.body} (${at})`);

@@ -1,4 +1,4 @@
-// The parts of an answer that its pane and its sheet both draw: its mockups and pictures, and its draft or report whole.
+// The parts of an answer that its sheet draws while it waits and once it is over: its mockups and pictures, and its draft or report whole.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
@@ -60,7 +60,7 @@ export function Document({ threadId }: { threadId: string }) {
 
 function DocumentText({ threadId, read }: { threadId: string; read: { root: string; file: string; text: string } }) {
   return (
-    <div className={cn("[&_img]:max-w-full", ui.space.px[3], ui.space.py[2], ui.radius.box, ui.line.all, ui.surface.box)}>
+    <div className="[&_img]:max-w-full">
       <ui.Markdown
         content={read.text}
         experimental_document={{ threadId, rootPath: read.root, target: { kind: "thread-storage", threadId, path: read.file } }}

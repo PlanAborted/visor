@@ -2,8 +2,8 @@
 // survive as text colours and classes, and a label's quotes cannot break the source.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { c4Schema, erSchema, flowSchema, outlineSchema, rulesSchema, statesSchema, taskSchema } from "../model/index.js";
-import { c4Mermaid, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid, stepsMermaid } from "../read/mermaid.js";
+import { c4Schema, erSchema, flowSchema, outlineSchema, rulesSchema, statesSchema } from "../model/index.js";
+import { c4Mermaid, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid } from "../read/mermaid.js";
 
 test("a C4 diagram marks each element's change by colour and class, and a one-way element as one-way", () => {
   const source = c4Mermaid(
@@ -190,7 +190,6 @@ test("no diagram kind fades with opacity, which WebKit draws outside the drawing
       }),
     ),
     states: statesMermaid(statesSchema.parse([{ field: "t.s", states: [{ name: "on" }, { name: "off", change: "removed" }], transitions: [{ from: "on", to: "off", event: "stop" }] }])[0]!),
-    steps: stepsMermaid(taskSchema.parse({ steps: [{ title: "Later", owner: "claude" }] }).steps),
     flow: flowMermaid(flowSchema.parse({ participants: ["a", "b"], messages: [{ from: "a", to: "b", label: "go" }] }), new Map()),
   };
   for (const [kind, source] of Object.entries(sources)) assert.doesNotMatch(source, /(?<![-\w])opacity:/, kind);
@@ -216,6 +215,4 @@ test("no diagram kind fades with opacity, which WebKit draws outside the drawing
   assert.match(line(sources.rules, "o_0"), fadedLabel(55));
   assert.match(line(sources.rules, "o_1"), fadedLabel(45));
   assert.match(sources.states, /state "<span style='--keep:45%;color:color-mix\(in srgb, currentColor 45%, transparent\) '>off<\/span>" as s_2/);
-  assert.match(sources.steps, /classDef todo stroke-opacity:0\.55,fill-opacity:0\.55/);
-  assert.match(line(sources.steps, "s_1"), fadedLabel(55));
 });

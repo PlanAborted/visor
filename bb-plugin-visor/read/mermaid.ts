@@ -6,7 +6,7 @@
 // Colors follow one rule: a box's edge is cyan where the work touches it,
 // magenta where a revert does not undo it, faded where it leaves it alone; its
 // text is green where added, orange where changed, red and struck where removed.
-import type { C4, Change, Er, Flow, Outline, Rules, StateMachine, Step, StepState } from "../model/index.js";
+import type { C4, Change, Er, Flow, Outline, Rules, StateMachine } from "../model/index.js";
 
 const CYAN = "#4fa6a0";
 const MAGENTA = "#c46fa5";
@@ -35,14 +35,14 @@ const node = (id: string) => `n_${word(id)}`;
  * HTML, and WebKit (the bb phone app) paints HTML with opacity inside an SVG on a layer of its own, outside the
  * drawing's scale and place. So a box fades its edge and fill, and its text fades its colour.
  */
-const KEEPS = { muted: 0.65, params: 0.6, removed: 0.45, untouched: 0.55, todo: 0.55 } as const;
+const KEEPS = { muted: 0.65, params: 0.6, removed: 0.45, untouched: 0.55 } as const;
 const PERCENT = 100;
 /** A label style that fades the text's colour toward transparent, keeping `keeps` of it. */
 const fade = (keeps: number) => `color:color-mix(in srgb, currentColor ${Math.round(keeps * PERCENT)}%, transparent)`;
 /** A box style that fades its edge and fill; Mermaid's classDef refuses the parentheses of a colour function. */
 const fadeBox = (keeps: number) => `stroke-opacity:${keeps},fill-opacity:${keeps}`;
 /** The classes whose box fades, by name: their label fades with them, as `faded` wraps it. */
-const FADED_CLASSES: Readonly<Record<string, number>> = { removed: KEEPS.removed, untouched: KEEPS.untouched, todo: KEEPS.todo };
+const FADED_CLASSES: Readonly<Record<string, number>> = { removed: KEEPS.removed, untouched: KEEPS.untouched };
 /** The share of a change's colour a label keeps, inherited from a faded box's label: all of it outside one. */
 const KEEP = "--keep";
 /** A box's label in the fade its class gives the box, a change's colour in it included, or as it is when the class does not fade. */
@@ -263,40 +263,6 @@ export function statesMermaid(machine: StateMachine): string {
   const classes = machine.states.map((state) => `  class ${id(state.name)} ${state.change}`);
   return ["stateDiagram-v2", ...states, ...transitions, ...CLASSES.map((line) => `  ${line}`), ...classes].join("\n");
 }
-
-/** A step's box by its state: done in cyan, in hand bold, waiting dashed, to do faded. */
-const STEP_CLASSES: Record<StepState, string> = {
-  done: `classDef done stroke:${CYAN},stroke-width:2px`,
-  doing: "classDef doing stroke-width:3px",
-  waiting: "classDef waiting stroke-dasharray:6 3",
-  todo: `classDef todo ${fadeBox(KEEPS.todo)}`,
-};
-
-/**
- * The steps as a graph: one box per repo holding its steps in order, an arrow from each step to the next, and a
- * dashed arrow into a step from the task it waits on, named by the step's waitsOnName.
- */
-export function stepsMermaid(steps: readonly Step[]): string {
-  const box = (index: number) => `s_${index + 1}`;
-  const label = (step: Step, index: number) =>
-    `${box(index)}["${faded(step.state, `${index + 1}. ${quoted(step.title)}${step.afterLanding ? `<br/>${styled(KIND_STYLE, "after it lands")}` : ""}`)}"]`;
-  const repos = [...new Set(steps.map((step) => step.repo))];
-  const groups = repos.flatMap((repo, at) => {
-    const indent = repo === null ? "  " : "    ";
-    const inside = steps.flatMap((step, index) => (step.repo === repo ? [`${indent}${label(step, index)}`] : []));
-    return repo === null ? inside : [`  subgraph r_${at}["${quoted(repo)}"]`, ...inside, "  end"];
-  });
-  const order = steps.slice(1).map((_, index) => `  ${box(index)} --> ${box(index + 1)}`);
-  const waits = steps.flatMap((step, index) =>
-    step.waitsOn ? [`  w_${index + 1}(["${styled(KIND_STYLE, "waits on")}<br/>${quoted(step.waitsOnName ?? "another task")}"])`, `  w_${index + 1} -.-> ${box(index)}`] : [],
-  );
-  const classes = steps.map((step, index) => `  class ${box(index)} ${step.state}`);
-  return ["flowchart TD", ...groups, ...order, ...waits, ...Object.values(STEP_CLASSES).map((line) => `  ${line}`), ...classes].join("\n");
-}
-
-/** Whether the steps say more as a graph: one waits on another task, or they span two repos or more. */
-export const drawsSteps = (steps: readonly Step[]): boolean =>
-  steps.some((step) => step.waitsOn !== null) || new Set(steps.flatMap((step) => (step.repo ? [step.repo] : []))).size > 1;
 
 /** What a plan or a report can draw. A plan draws its tables only when it changes data; a report carries them only then. */
 export interface Drawn {

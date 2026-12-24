@@ -96,13 +96,12 @@ export interface StageRow {
   lines: string[];
 }
 
-/** What a landing stage says of what it did, or of where it stands when it kept no result. */
-export function stageSaid(row: StageRow): string {
+/** What a landing stage says of what it did, or of where it stands when it kept no result; null where its mark says it all. */
+export function stageSaid(row: StageRow): string | null {
   if (row.result) return `${row.result}.`;
   if (row.state === StageState.stopped) return "The landing stopped here.";
-  if (row.state === StageState.skipped) return row.stage === LandStage.check ? "Skipped: this commit passed the check already." : "Skipped: the landing did not need it.";
-  if (row.state === StageState.toCome) return "To come.";
-  return "Done.";
+  if (row.state === StageState.skipped) return row.stage === LandStage.check ? "Not run: this commit passed the check already." : "Not needed.";
+  return row.state === StageState.now ? "Now." : null;
 }
 
 /** Which try a blocked landing is on; nothing when the user sent the stop to Claude, as the count then starts again. */

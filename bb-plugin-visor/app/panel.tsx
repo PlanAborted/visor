@@ -7,7 +7,7 @@ import { experimental_useAppPanel as useAppPanel, experimental_usePanelTabs as u
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { Task } from "../model";
 import { runningGoTerminal, waitingKey, waitingPanes, type TaskTabId, type ThreadState } from "../read/move";
-import { decidedTabs, LIST_TAB_IDS, staysOnTab, tabOfPane, workflowOf, type ListTab } from "../read/workflow";
+import { decidedTabs, LIST_TAB_IDS, staysOnTab, workflowOf, type ListTab } from "../read/workflow";
 import { waitingTabCss } from "./strip";
 
 /** The thread's fixed tabs: the task's list (its id is "task") and the chief's pane. */
@@ -34,11 +34,6 @@ export function listTabReference(id: ListTab) {
 /** Opens a closable tab of the task, or brings it forward when it is open: one instance per tab and thread. An answer task's Build is its Research, as its list names it. */
 export function openListTab(panel: ReturnType<typeof useAppPanel>, id: ListTab, kind: Task["kind"] | null = null): boolean {
   return panel.openTab({ tab: listTabReference(id), title: id === "build" && kind === "answer" ? "Research" : LIST_TABS[id].title });
-}
-
-/** Opens what holds a pane of the task: the closable tab its content lives in, or a fixed tab. */
-function openPane(panel: ReturnType<typeof useAppPanel>, id: TaskTabId | FixedTab): boolean {
-  return id === "chief" ? panel.openTab({ tab: tabReference(id) }) : openListTab(panel, tabOfPane(id));
 }
 
 /** Opens a fixed tab of the thread: the task's list, or the chief's pane. */
@@ -180,28 +175,10 @@ export const StageOpener = createContext<((id: ListTab) => void) | null>(null);
 /** The row of the list the user selected on the task page, which its stage's view scrolls to and marks (TaskPage.tsx). */
 export const RowSelector = createContext<{ selected: string | null; select: (key: string, focus?: boolean) => void } | null>(null);
 
-/**
- * Whether a stage's view draws its short form, on the task page only: with no row selected, its stage's own row, or a
- * row whose item the short form `holds`. Any other row opens the stage's whole pane, where its item lives.
- */
-export function useShortView(holds: (key: string) => boolean): boolean {
-  const selection = useContext(RowSelector);
-  if (!selection) return false;
-  const key = selection.selected;
-  return key === null || (LIST_TAB_IDS as readonly string[]).includes(key) || holds(key);
-}
-
 export function useOpenStage(kind: Task["kind"] | null = null): (id: ListTab) => void {
   const panel = useAppPanel();
   const provided = useContext(StageOpener);
   return provided ?? ((id) => void openListTab(panel, id, kind));
-}
-
-/** How a pane opens another pane of the same task: the stage that holds it, on the task page or in the side panel. */
-export function useOpenPane(): (id: TaskTabId) => void {
-  const panel = useAppPanel();
-  const stage = useContext(StageOpener);
-  return (id) => (stage ? stage(tabOfPane(id)) : void openPane(panel, id));
 }
 
 /** Each pane's icon: bb's strip draws it from the pane's registration. */

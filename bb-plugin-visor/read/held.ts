@@ -40,14 +40,6 @@ export function heldBy(task: Task): HeldBy | null {
 /** Whether a question or its answer holds an artifact of this kind. */
 export const isHeld = (task: Task, kind: string): boolean => (HELD_KINDS as readonly string[]).includes(kind) && heldBy(task) !== null;
 
-/** Why a held artifact takes no approval, as its pane says it. A task set aside works on no answer until it resumes. */
-export function heldLine(task: Pick<Task, "hold">, by: HeldBy): string {
-  if (by === HeldBy.question) return "Waits on your answer to a question, which may change it.";
-  return task.hold
-    ? "Waits for Claude to work on your answer, which may change it. The task is on hold: resume it first."
-    : "Waits while Claude works on your answer, which may change it.";
-}
-
 /** Why a press or a relay that decides what a question holds is refused, or null when nothing holds it. */
 export function questionHoldRefusal(task: Task): string | null {
   const by = heldBy(task);

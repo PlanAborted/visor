@@ -114,11 +114,6 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   }
 }
 
-/** Whether the view shows a row that runs, whose time counts in seconds. */
-export function showsRunning(now: Now): boolean {
-  return now.doing !== null || now.jobs.length > 0;
-}
-
 /** What works on the thread, from what the fold holds. */
 export function nowOf(fold: Fold): Now {
   const inTurn = [...fold.inTurn.values()];
