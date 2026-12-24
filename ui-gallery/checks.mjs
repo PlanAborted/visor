@@ -70,7 +70,7 @@ export const MIN_ASK_ROOM = 0.64;
 /** The most empty px under the lowest press of an ask, on a screen with no home line. */
 export const MAX_ASK_FOOT = 12;
 /** The surfaces whose folds move to the one fold in a later step of the redesign. */
-const OWN_FOLDS = new Set(['sidebar', 'overview', 'messages']);
+const OWN_FOLDS = new Set(['sidebar', 'overview', 'messages', 'messages-tab']);
 /** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
 const DIAGRAM_TEXT_ROUNDING = 0.05;
 
