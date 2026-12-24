@@ -4,9 +4,9 @@ Written on 24 December 2026. The work goes on from another laptop, whose bb hold
 
 **The aim.** The sidebar's list and the Overview look like the mockup. Each row says in one plain sentence what a task needs, and the user answers the first ask on the Overview itself.
 
-**The branch.** `sidebar-and-overview-thr_9ws5siamvz`, stacked on `sheet-chief-pane-thr_pihk9xgvvj` at 9af70b3 (the sheet, its marks and its sizes, with main merged in). Nothing of it is on `ui-redesign` or main.
+**The branch.** Everything is on `ui-redesign`, by the user's word: "I want everything contained in the ui-redesign feature branch". The sheet's work was merged first, then this one. The mockup is `docs/research/ui-redesign/mockup/index.html`. Beside it are the table of 76 states (`state-machine.md`), the slices (`build-order.md`) and what bb allows (`what-bb-must-allow.md`).
 
-**The branches the next session needs.** This one, the sheet's, `ui-redesign`, and `docs/ui-research`. The last holds the mockup (`docs/research/ui-redesign/mockup/index.html`), the table of 76 states (`state-machine.md`), the slices (`build-order.md`) and what bb allows (`what-bb-must-allow.md`).
+**Half built.** The sidebar draws the new rows and groups, and the chief's row has no star, no age and no last act. The box that writes to the chief is not there. The Overview still has its old layout, with the new sentences and the new order in it.
 
 ## Done
 
@@ -29,10 +29,10 @@ Written on 24 December 2026. The work goes on from another laptop, whose bb hold
 2. **Finish the chief's row and add its box.** The row needs the chief's last act and its age: the newest of the tasks it started (`task.phases[0].at` of its children) and the decisions it took (`useRecords`, `by` is `chief`). `ChiefLine` takes both already, and `ChiefRow` passes an empty age. The box "Start or ask anything..." writes to the chief's thread with `useSay(chiefId, "steer-if-active")`. Build it from `useTell` in `app/ui/Stages.tsx`, at the mockup's small size (`.tl1`). It hides while the chief's own page shows. Prove it on the second visor: a typed line reaches the chief's thread.
 3. **Remove what the new rows left unused**: `itemsThatFit` in `read/sidebar.ts` with `test/rowfit.test.ts`, `FoldHeading` in `app/ui/Choice.tsx`, the checks in `ui-gallery/checks.mjs` of `data-move-line`, `data-row-count`, `data-row-track`, `data-pulls` and `data-pull`, and the key `work:on-you-open` and its like in `ui-gallery/states.mjs`.
 4. **One reason on the sheet too.** `useFirstBecause` in `app/TaskPage.tsx` calls `queueOf` without the levels and keeps its own rules. Pass `useRanks().ranks`, and use `whyFirst` and `whyFirstText`. `useBlocks` in `app/chief.ts` can read `waitersOf`.
-5. **Compare the whole sidebar with the mockup**, at 1440 and 390 px, in the user's own theme, and send the pictures with the list of differences. Then merge it into `ui-redesign`, by fast-forward only.
+5. **Compare the whole sidebar with the mockup**, at 1440 and 390 px, in the user's own theme, and send the pictures with the list of differences.
 6. **Open the Overview on the first ask**: the line of the day, then the first ask on its whole sheet, answered in place. On a phone: the line of the day, the first question, then the list. With one ask only, its whole sheet.
 7. **Say when nothing waits or nothing is read, and keep the usage.** The last good read of each source must be kept. No screen says that nothing needs the user while the server is down.
-8. **Compare the whole Overview with the mockup**, then merge it the same way.
+8. **Compare the whole Overview with the mockup**, the same way.
 9. **Last: the page "Since you left".** The end of the last visit is kept on the server, so the laptop and the phone agree. The gap that starts a new visit is a named constant with its basis beside it: the research gives no number.
 
 ## What the user decided
@@ -47,7 +47,7 @@ Written on 24 December 2026. The work goes on from another laptop, whose bb hold
 - `app/ui` belongs to the sheet's work: a new file there is fine, a change to its lines is agreed first.
 - Another piece of work, "Nobody on it", holds the rules of slices 2.4 to 2.6. It shares `read/move.ts`, `read/queue.ts` and `read/sidebar.ts`: small changes only. `LATER_RULE` in `test/row.test.ts` names the 7 states whose group those rules change.
 - Until slice 2.6, the Overview never says "Nothing needs you" while a Slack conversation waits. A quiet line says how many wait and opens Messages.
-- Never replay main's commits onto `ui-redesign`: they conflict. The sheet's branch holds main through a merge commit. Rebase only this branch's own commits: `git rebase --onto <sheet's branch> 9af70b3`.
+- Bring main in with a merge commit. Never rebase `ui-redesign` on main, nor main's commits onto it: they conflict.
 
 ## The differences, one by one
 
@@ -116,7 +116,7 @@ State: **done** is built and seen in a capture, **built** is in the code and see
 - The one-line rows, a task under its blocker, For later and Other threads: the run drew them, and nobody opened those captures.
 - The new rows beside the mockup with the same tasks, any size read by a script, the user's own theme and the light theme.
 - The rows on the second visor or in a real bb: a press on a row, its menu, the jump keys, the tooltip.
-- The whole check (`bin/check`), the full test suite, and the reviews. None ran on this branch.
+- The whole check (`bin/check`), the full test suite, and the reviews. None ran on this part.
 
 ## How to run it
 
@@ -126,7 +126,7 @@ From the repo's root, after `npm ci` in `bb-plugin-visor`:
 - The sidebar's captures: `bin/ui-gallery --fast sidebar`. The run prints the folder of its pictures.
 - The second visor: `bin/gate-bb start`, then `bin/gate-bb stop`. The head of that file says what it holds. Never press a sample message there.
 - The mockup's pictures, every scene at both widths:
-  1. `mkdir -p /tmp/mock && git show docs/ui-research:docs/research/ui-redesign/mockup/index.html > /tmp/mock/mockup.html`
+  1. `mkdir -p /tmp/mock && cp docs/research/ui-redesign/mockup/index.html /tmp/mock/mockup.html`
   2. `node docs/handover/sidebar-overview/mock.mjs /tmp/mock`
 - The same tasks in visor's rows:
   1. `node --import ./bb-plugin-visor/test/support/ts-resolve.mjs docs/handover/sidebar-overview/day-seeds.mjs > /tmp/mock/day.json`

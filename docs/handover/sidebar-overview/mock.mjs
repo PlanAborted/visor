@@ -1,5 +1,5 @@
 // Draws the mockup's Overview, with its sidebar, in each of its scenes, dark, at 1440 and 390 px. From the repo's root:
-//   git show docs/ui-research:docs/research/ui-redesign/mockup/index.html > <folder>/mockup.html
+//   cp docs/research/ui-redesign/mockup/index.html <folder>/mockup.html
 //   node docs/handover/sidebar-overview/mock.mjs <folder>      the pictures go beside mockup.html, <scene>-<width>.png
 // It needs ui-gallery's packages (bin/ui-gallery installs them on its first run) and Google Chrome.
 import path from 'node:path';
