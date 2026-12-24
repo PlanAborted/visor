@@ -213,4 +213,7 @@ def kinds(seeds):
                               "steps": steps(task, ("Send the receipt as a text", "done", "It reached a test phone in 9 seconds."), ("Add the switch to the account", "done", "With the switch off, nothing was sent.")),
                               "phases": [{"phase": "building", "at": NOW - 40 * H}, {"phase": "landed", "at": NOW - 44 * M}]}
     more["merged"]["records"] = [accepted(monday())]
+    more.update({name: taken(seeds, name) for name in ("your-step", "land-stopped", "x-pulls-differs", "x-pulls-opened", "x-answer-replaced")})
+    # A report that asks for no approval until the question Claude asked since is answered.
+    more["held-report"] = {**samples["built"], "title": "Late bay question", "task": {**samples["built"]["task"], "decisions": samples["question"]["task"]["decisions"]}}
     return {**samples, **more}
