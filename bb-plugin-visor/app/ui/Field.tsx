@@ -13,10 +13,10 @@ export function Field({ className, ...props }: ComponentProps<typeof Input>) {
 }
 
 /**
- * A note, an answer or a review, as tall as what is typed in it up to about twelve lines: it says what it takes,
- * and the user sees all of it.
+ * A note, an answer or a review, as tall as what is typed in it up to about twelve lines, past which it scrolls.
+ * `whole`: a text that goes out as it stands has no such limit, so nobody sends a part they did not see.
  */
-export function NoteField({ className, value, ...props }: ComponentProps<"textarea"> & { value: string }) {
+export function NoteField({ className, value, whole = false, ...props }: ComponentProps<"textarea"> & { value: string; whole?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fit = (field: HTMLTextAreaElement) => {
     field.style.height = "auto";
@@ -45,7 +45,7 @@ export function NoteField({ className, value, ...props }: ComponentProps<"textar
       rows={2}
       value={value}
       {...props}
-      className={cn(FIELD, control.minHeight, "max-h-[280px] resize-none overflow-y-auto py-1", className)}
+      className={cn(FIELD, control.minHeight, whole ? "overflow-hidden" : "max-h-[280px] overflow-y-auto", "resize-none py-1", className)}
     />
   );
 }

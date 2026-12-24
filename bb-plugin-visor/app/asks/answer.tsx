@@ -65,8 +65,9 @@ function DecidedRow({ threadId, row, bears }: { threadId: string; row: Decided; 
   return (
     <ClaimRow
       state="said"
+      item={questionKey(row.id)}
       claim={
-        <div data-item={questionKey(row.id)} className={cn("flex flex-col", space.gap[1])}>
+        <div className={cn("flex flex-col", space.gap[1])}>
           <span className={cn(sheetType.aside, sheetInk[2])}>{row.title}</span>
           <span>{row.answer}</span>
           {changing && isAnswer ? <NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /> : null}

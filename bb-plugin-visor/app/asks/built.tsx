@@ -100,7 +100,7 @@ function ReportRows({ threadId, artifact, rows }: { threadId: string; artifact: 
           <Claims>
             {rows.map((row, index) =>
               row.kind === "requirement" ? (
-                <ClaimRow key={`line-${row.answer.line}`} state={row.state} claim={<div data-item={doneWhenKey(row.answer.line)}>{row.text}</div>} proof={<RequirementProof row={row} draw={draw} />} />
+                <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={<RequirementProof row={row} draw={draw} />} />
               ) : (
                 <ClaimRow key={`note-${index}`} state={row.state} claim={row.text} proof={<p className={sheetInk[1]}>{row.said}</p>} />
               ),
@@ -167,7 +167,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
   if (asking) {
     return (
       <SheetBar
-        target={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What to change" aria-label="Note" />}
+        field={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What to change" aria-label="Note" />}
         lines={["Claude fixes it, then asks you again."]}
         error={press.error}
         quiet={
@@ -261,7 +261,8 @@ function StageRowOf({ row }: { row: StageRow }) {
   return (
     <ClaimRow
       state={STAGE[row.state]}
-      claim={<div data-item={landingKey(row.stage)}>{row.label}</div>}
+      item={landingKey(row.stage)}
+      claim={row.label}
       proof={
         <div className={cn("flex flex-col", space.gap[1])}>
           <p>{stageSaid(row)}{row.ms === null ? null : ` It took ${lastedFor(row.ms)}.`}</p>

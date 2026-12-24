@@ -1,4 +1,4 @@
-// A command on a real system, on the new sheet. Its bar names where the command runs, as the plugin read it from the
+// A command on a real system, on the new sheet. Its last row names where the command runs, as the plugin read it from the
 // running setup: the user ticks that row first, and only then does the press that runs the command open.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
@@ -11,7 +11,7 @@ import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { useMinute } from "../data";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, TargetRow, tone, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, TargetRow, TickFirst, tone, useAct } from "../ui";
 import type { AskSheet } from "./sheet";
 
 /** The target as the bar and the first check name it; a Go asked before targets were read names none. */
@@ -90,12 +90,12 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
       bar={
         declining ? (
           <SheetBar
-            target={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What should Claude do instead?" aria-label="What should Claude do instead?" />}
+            field={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What should Claude do instead?" aria-label="What should Claude do instead?" />}
             lines={DECLINED}
             shown={note.trim() ? 1 : 0}
             error={press.error}
             quiet={
-              <Button disabled={press.pending} onClick={() => setDeclining(false)}>
+              <Button kind="quiet" disabled={press.pending} onClick={() => setDeclining(false)}>
                 Never mind
               </Button>
             }
@@ -123,7 +123,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
             }
             error={press.error}
             quiet={
-              <Button disabled={press.pending} onClick={() => setDeclining(true)}>
+              <Button kind="quiet" disabled={press.pending} onClick={() => setDeclining(true)}>
                 Do not run it
               </Button>
             }
@@ -133,8 +133,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
                 {go ? `Run it on ${target}` : "Run it"}
               </Button>
             ) : (
-              // Not faded: it says what the press waits for, so it must read.
-              <Button aria-disabled="true">Tick it first</Button>
+              <TickFirst />
             )}
           </SheetBar>
         )
@@ -143,8 +142,8 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   );
 }
 
-/** The first command that waits: one at a time, each mounted anew, so no tick carries to the next. */
-export const go: AskSheet = ({ threadId, task }) => {
-  const first = waitingDecisions(task).find((each) => each.command !== null);
-  return first ? <GoSheet key={first.id} threadId={threadId} task={task} decision={first} /> : null;
+/** The command its caller names, or the first that waits: one at a time, each mounted anew, so no tick carries to the next. */
+export const go: AskSheet = ({ threadId, task, decision }) => {
+  const shown = waitingDecisions(task).find((each) => each.command !== null && (decision === undefined || each.id === decision));
+  return shown ? <GoSheet key={shown.id} threadId={threadId} task={task} decision={shown} /> : null;
 };

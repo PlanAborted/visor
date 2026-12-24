@@ -10,8 +10,8 @@
 # ui-gallery/checks.mjs and gallery.mjs: overflow, a control that moves on a first press, empty text brighter than its
 # heading, a touch target under 44 px at 390 wide, a phone field with text under 16 px (390 wide, or 844 held sideways), a failed read that a page does not say, text a draft cuts or a
 # draft's heading larger than its body, an element that spills past bb's renderer, two lines of tabs for the same panes on a
-# phone, a pane heading that reads quieter than the body under it, diagram text drawn under 11 px at 390 wide, a decide
-# bar whose primary press stays on with a note typed, an Evaluate tab that loses a report's picture with its folds open or
+# phone, a pane heading that reads quieter than the body under it, diagram text drawn under 11 px at 390 wide, a sheet
+# of the chief's pane or of a task (fast path) whose act is open before its row is ticked or whose row to tick stands under its bar, an Evaluate tab that loses a report's picture with its folds open or
 # draws it twice, a picture source shown with no picture, a question whose answers have no press each, a closed task
 # (fast path) whose pane or page draws a text box or a press that sends to its session, and a read that never lands
 # (a capture waits for the plugin's reads to land and for bb to mark the asked pane as shown, and takes no picture when

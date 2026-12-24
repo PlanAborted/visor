@@ -1,5 +1,5 @@
 // The Answer tab. An answer that waits is on its sheet (asks/agree.tsx). Every other one is the goal and the answer in
-// one sentence, then one decision, Agree or reply, with the mockups and pictures first, then the done-when lines, the findings, the draft drawn whole
+// one sentence, with the mockups and pictures first, then the done-when lines, the findings, the draft drawn whole
 // and what stays unknown under it. What Claude read is under For reference
 // (ANSWER_SECTIONS). Agree closes the task; a reply sends it back. An agreed answer that names a change keeps Build this,
 // which starts a change task that carries the answer, and then links to that task. Once the task became a change task,
@@ -14,7 +14,7 @@ import { heldBy } from "../read/held";
 import { answerShown, panesOf } from "../read/move";
 import { useIsChief } from "./chief";
 import { useTask, useTaskClosed } from "./data";
-import { ClosedLine, PaneFrame, DecideBar, EmptyPane } from "./frame";
+import { ClosedLine, PaneFrame, EmptyPane } from "./frame";
 import * as ui from "./ui";
 import { Pane } from "./Pane";
 import { briefOf } from "./Brief";
@@ -91,7 +91,6 @@ function AgreedBuild({ threadId, artifact, change }: { threadId: string; artifac
 
 /** sheet: the answer on its sheet, drawn while it waits. held: the line that says a question holds the answer; null when nothing does. */
 function AnswerPane({ sheet, held, brief, threadId, artifact, replaced, done, tickets }: { sheet: ReactNode; held: ReactNode; brief: ReactNode; threadId: string; artifact: AnswerArtifact; replaced: boolean; done: readonly string[]; tickets: readonly Ticket[] }) {
-  const rpc = useRpc<typeof rpcContract>();
   const roots = usePathRoots(threadId);
   const answer = artifact.body;
   // A closed task's session takes no decision: the answer stays to read, and one line says why nothing is asked.
@@ -100,10 +99,10 @@ function AnswerPane({ sheet, held, brief, threadId, artifact, replaced, done, ti
   const waiting = !replaced && artifact.status === "waiting" && !closed && !held;
   const withdrawn = withdrawnLine(artifact);
   // An answer that waits draws all of itself on its sheet: the pane adds only what the task is about.
-  if (waiting && sheet) {
+  if (waiting) {
     return (
       <PaneFrame>
-        <Pane lines brief={brief} band={{ tone: "attention" }} asks={[{ key: `answer-${artifact.version}`, question: answer.answer, sheet }]} shown={{ open: [], fold: [] }} draw={{}} />
+        <Pane lines brief={brief} band={{ tone: "attention" }} asks={[{ key: `answer-${artifact.version}`, sheet }]} shown={{ open: [], fold: [] }} draw={{}} />
       </PaneFrame>
     );
   }
@@ -137,33 +136,7 @@ function AnswerPane({ sheet, held, brief, threadId, artifact, replaced, done, ti
           ) : null
         }
         band={
-          waiting
-            ? { tone: "attention" }
-            : artifact.status === "approved"
-              ? { label: "You agreed", tone: "success" }
-              : { tone: "muted" }
-        }
-        final={
-          waiting
-            ? {
-                question: answer.change ? "Agree, build it, or reply?" : "Agree, or reply?",
-                action: (
-                  <DecideBar
-                    key={artifact.version}
-                    approveLabel="Agree"
-                    backLabel="Reply"
-                    placeholder="Your reply: what to change or answer next"
-                    also={
-                      answer.change
-                        ? { label: BUILD_THIS, line: `${BUILD_THIS} makes it a change task that builds: ${answer.change}`, onPress: () => rpc.call("answer_build", { threadId, version: artifact.version }) }
-                        : null
-                    }
-                    showIn={threadId}
-                    onDecide={(decision, note, showId) => rpc.call("answer_decide", { threadId, version: artifact.version, decision, note, ...(showId ? { showId } : {}) })}
-                  />
-                ),
-              }
-            : null
+          artifact.status === "approved" ? { label: "You agreed", tone: "success" } : { tone: "muted" }
         }
         shown={sectionsOf(ANSWER_SECTIONS, artifact)}
         draw={{

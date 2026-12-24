@@ -1,12 +1,13 @@
 // The sheet: the one shape every ask takes. Nine slots, always in this order: the quiet line, the question, why it is
 // asked, what nobody checked, the choice, the proof, what was decided for the user, what follows the press, and the
-// presses. The last two are the bar, which stays in view at the sheet's foot while the rest scrolls. An empty slot
-// draws nothing. On a row, what is claimed stands first and what shows it second: beside it where the sheet is wide
+// presses. The last two are the bar, which stays in view at the sheet's foot while the rest scrolls. The row a one-way
+// act has ticked first stands above the bar and scrolls with the rest, so whoever reaches it passed all that goes out.
+// An empty slot draws nothing. On a row, what is claimed stands first and what shows it second: beside it where the sheet is wide
 // enough, under it where it is not.
 import { Fragment, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { Labels } from "./Button";
+import { Button, Labels } from "./Button";
 import { KeepMark, RadioMark } from "./Choice";
 import { control, edge, line, radius, sheetInk, sheetType, surface, tone } from "./tokens";
 
@@ -14,6 +15,9 @@ import { control, edge, line, radius, sheetInk, sheetType, surface, tone } from 
 const COLUMNS = "grid w-full grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @md:grid-cols-[16px_minmax(0,1fr)_minmax(0,38%)]";
 /** The second column of a row, which goes under the first where the sheet is narrow. Its links keep its ink, as a theme's link colour may not read at this size. */
 const PROOF = cn("col-start-2 min-w-0 [overflow-wrap:anywhere] @md:col-start-3 [&_a]:text-inherit [&_button]:text-inherit", sheetType.aside, sheetInk[2]);
+
+/** An item scrolled to stops above the bar, whose tallest is the two presses of a report on a phone, 200 px with its line. */
+const CLEAR_OF_BAR = "[&_[data-item]]:scroll-mb-[200px]";
 
 export interface SheetSlots {
   /** The kind, how long it has waited, whether it can be undone: short parts on one line. */
@@ -31,7 +35,7 @@ export interface SheetSlots {
 
 export function Sheet({ quiet, question, why = null, unchecked = null, choice = null, proof = null, decided = null, bar }: SheetSlots) {
   return (
-    <section data-sheet aria-label={question} className={cn("@container flex min-w-0 flex-col border", edge.you, radius.box, surface.pane)}>
+    <section data-sheet aria-label={question} className={cn("@container flex min-w-0 flex-col border", CLEAR_OF_BAR, edge.you, radius.box, surface.pane)}>
       <div className="flex flex-col gap-6 px-5 pt-5 pb-6 max-md:px-4 max-md:pt-4">
         <header className="flex flex-col gap-2">
           <p className={cn("flex flex-wrap items-center gap-x-2", sheetType.quiet, sheetInk[2])}>
@@ -79,10 +83,17 @@ export function Claims({ children }: { children: ReactNode }) {
 }
 
 /** One claim and what shows it. `mark` stands in place of its state's icon, on a row that claims nothing seen: a step's number. */
-export function ClaimRow({ state = "seen", mark: own = null, claim, proof = null }: { state?: keyof typeof CLAIM; mark?: ReactNode; claim: ReactNode; proof?: ReactNode }) {
+export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof = null }: {
+  state?: keyof typeof CLAIM;
+  mark?: ReactNode;
+  /** The key of the task list's row this row is the item of. */
+  item?: string;
+  claim: ReactNode;
+  proof?: ReactNode;
+}) {
   const { icon, label, ink } = CLAIM[state];
   return (
-    <li className={cn(COLUMNS, "py-2.5")}>
+    <li data-item={item} className={cn(COLUMNS, "py-2.5")}>
       <span className="inline-flex h-5 items-center max-md:h-[22px]">
         {own ?? <Icon name={icon} aria-label={label} className={cn("size-4", ink)} />}
       </span>
@@ -139,7 +150,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
 
 /**
  * The row that names what a one-way act reaches ("on production"), ticked before the press acts: the first of the two
- * presses, in a place of its own. It stands in the bar (SheetBar's target), and the press waits until it is ticked.
+ * presses, in a place of its own. It ends what the sheet says (SheetBar's target), and the press waits until it is ticked.
  */
 export function TargetRow({ label, name, detail = null, ticked, locked = false, onTick }: {
   /** The words before the name, such as "Run it on". */
@@ -156,6 +167,7 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
     <button
       type="button"
       role="checkbox"
+      data-target
       aria-checked={ticked}
       disabled={locked}
       onClick={() => onTick(!ticked)}
@@ -172,16 +184,32 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
   );
 }
 
+/** In place of the press of an act whose row is not ticked yet: it shows that row, which can be far below on a phone. */
+export function TickFirst() {
+  const show = (press: HTMLElement) => {
+    const row = press.closest("[data-sheet]")?.querySelector<HTMLElement>("[data-target]");
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  };
+  return (
+    <Button data-tick-first onClick={(event) => show(event.currentTarget)}>
+      Tick it first
+    </Button>
+  );
+}
+
 /** The bar's words keep a readable width: a press too wide to stand beside them takes a row of its own. */
 const TOLD = "grow shrink basis-48 max-md:basis-full";
 
 /**
  * The foot of a sheet, always in view: what follows the press, then one quiet press and the one that acts. `lines`
  * holds every sentence the bar can say between two presses, laid in one cell, so a change moves nothing; a failure
- * takes their place. `target` is the TargetRow of an act that names where it runs.
+ * takes their place. `target` is the TargetRow of an act that names where it runs, which scrolls with the sheet: in the bar it
+ * would be in reach while the bar covers what goes out. `field` is where the user types, in the bar.
  */
-export function SheetBar({ target = null, lines = [], shown = 0, error = null, quiet = null, children }: {
+export function SheetBar({ target = null, field = null, lines = [], shown = 0, error = null, quiet = null, children }: {
   target?: ReactNode;
+  field?: ReactNode;
   lines?: readonly ReactNode[];
   shown?: number;
   error?: string | null;
@@ -189,22 +217,25 @@ export function SheetBar({ target = null, lines = [], shown = 0, error = null, q
   children: ReactNode;
 }) {
   return (
-    <footer
-      data-sheet-bar
-      className={cn("sticky -bottom-4 z-10 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-b px-5 py-3 max-md:px-4", line.top, surface.pane)}
-    >
-      {target ? <div className="min-w-0 basis-full">{target}</div> : null}
-      {error ? (
-        <p role="alert" className={cn("min-w-0 [overflow-wrap:anywhere]", TOLD, sheetType.aside, sheetInk.bad)}>{error}</p>
-      ) : (
-        <div className={cn("min-w-0", lines.length > 0 ? TOLD : "flex-1 max-md:hidden", sheetType.aside, sheetInk[2])}>
-          <Labels start items={lines} shown={shown} />
+    <>
+      {target ? <div className="px-3 pb-4 max-md:px-2">{target}</div> : null}
+      <footer
+        data-sheet-bar
+        className={cn("sticky -bottom-4 z-10 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-b px-5 py-3 max-md:px-4", line.top, surface.pane)}
+      >
+        {field ? <div className="min-w-0 basis-full">{field}</div> : null}
+        {error ? (
+          <p role="alert" className={cn("min-w-0 [overflow-wrap:anywhere]", TOLD, sheetType.aside, sheetInk.bad)}>{error}</p>
+        ) : (
+          <div className={cn("min-w-0", lines.length > 0 ? TOLD : "flex-1 max-md:hidden", sheetType.aside, sheetInk[2])}>
+            <Labels start items={lines} shown={shown} />
+          </div>
+        )}
+        <div className="ml-auto flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow [&>:not(:last-child)]:shrink-0">
+          {quiet}
+          {children}
         </div>
-      )}
-      <div className="ml-auto flex min-w-0 items-stretch gap-2 [&>button]:min-h-9 max-md:w-full max-md:[&>button]:min-h-11 max-md:[&>:last-child]:grow">
-        {quiet}
-        {children}
-      </div>
-    </footer>
+      </footer>
+    </>
   );
 }

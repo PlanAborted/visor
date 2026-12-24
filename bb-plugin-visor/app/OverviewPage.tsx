@@ -23,7 +23,7 @@ import { factsOf, lateOf, nightsOf, packed, sharesOf, spansOf, stretchesOf, tick
 import { ageShare, ledgerOf } from "../read/ledger";
 import { chipOf, landedDays, lastLandings, medianToLanding, todayWords, usualDayOf, weekShare } from "../read/landed";
 import { soonestOut, unreadProviders, windowLine, windowReadOf, type WindowRead } from "../read/usage";
-import { actOf } from "./acts";
+import { actSheet } from "./acts";
 import { useChief, useTaskRows, type QueueItem, type TaskRow } from "./chief";
 import { splitLabel } from "./Conversations";
 import { useMinute, type Read } from "./data";
@@ -83,12 +83,12 @@ function metaOf(item: DeckItem, now: number): string {
 /** The word on the top card's press for an act: the ask's verb (Go, Open, Post, Send, Merge). */
 const verbOf = (ask: string) => ask.split(/[\s:]/)[0] ?? ask;
 
-/** The next decision on top: a one-way act unfolds its own card in place, any other opens its task. */
+/** The next decision on top: a one-way act unfolds its sheet in place, any other opens its task. */
 function TopCard({ entry, item, project, now }: { entry: QueueItem; item: DeckItem; project: string | null; now: number }) {
   const navigate = useBbNavigate();
   const [open, setOpen] = useState(false);
-  const card = actOf(entry);
-  const press = card ? (
+  const sheet = actSheet(entry);
+  const press = sheet ? (
     <Button kind="primary" data-deck-press="" aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? "Hide" : verbOf(item.ask)}
     </Button>
@@ -114,7 +114,7 @@ function TopCard({ entry, item, project, now }: { entry: QueueItem; item: DeckIt
       }
       press={press}
     >
-      {card && open ? card.body : null}
+      {open ? sheet : null}
     </DeckTop>
   );
 }

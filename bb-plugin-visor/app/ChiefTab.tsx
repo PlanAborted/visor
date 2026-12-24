@@ -2,7 +2,7 @@
 // at a time, decided in the task's own pane drawn here, which also holds
 // Close. Beside it: what the chief decided in their place, which they can
 // take back, and what works or waits on anyone else.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,6 @@ import { lastDecisionOf } from "./fold";
 import { EmptyPane, ReadFailed } from "./frame";
 import { Button, ButtonBar, control, Disclosure, Failed, fill, ink, line, Line, Lines, radius, Section, space, Text, TextLink, Toggle, tone, type, useAct } from "./ui";
 import { PaneOpener, PaneStrip } from "./panel";
-import { Numbered } from "./Pane";
 import { BriefFold } from "./Brief";
 import { KeyedTaskLink } from "./KeyedTitle";
 import { PullsTab } from "./PullsTab";
@@ -26,7 +25,7 @@ import { BuildView } from "./ListTab";
 import { IntentTab } from "./IntentTab";
 import { TaskDiff } from "./TaskDiff";
 import { provenLines } from "../read/interview";
-import { actOf, homePane, type ActCard } from "./acts";
+import { actSheet, homePane } from "./acts";
 
 type View = "you" | "chief";
 
@@ -50,13 +49,14 @@ function ItemPane({ entry, pane }: { entry: QueueItem; pane: TaskTabId }) {
 }
 
 /**
- * What an act's press acts on, one press away on its card: the done-when lines the report answers, met or not, and
- * the task's diff. The user decides from the card, with no switch to the task's pane; null when the task has neither.
+ * What an act's press acts on, one press away under its sheet: the done-when lines the report answers, met or not, and
+ * the task's diff. The user decides from there, with no switch to the task's pane; null when the task has neither.
  */
-function ActsOn({ threadId, task }: { threadId: string; task: Task }) {
+function ActsOn({ threadId, task, kind }: { threadId: string; task: Task; kind: QueueItem["kind"] }) {
   const done = provenLines(task);
   const answers = task.built?.body.doneWhen ?? [];
-  const diff = task.kind === "change";
+  // The sheet that opens pull requests holds the diff itself.
+  const diff = task.kind === "change" && kind !== "open";
   if (answers.length === 0 && !diff) return null;
   return (
     <Disclosure label={<Text role="label" ink={2}>What it acts on</Text>}>
@@ -85,16 +85,14 @@ function ActsOn({ threadId, task }: { threadId: string; task: Task }) {
   );
 }
 
-/** One act as its own card, what it acts on one press away, and a link to the task's pane it is taken in, for the rest of the task. */
-function ActCardView({ threadId, card, pane, onOpen }: { threadId: string; card: ActCard; pane: TaskTabId; onOpen: (pane: TaskTabId) => void }) {
+/** One act on its sheet, what it acts on one press away, and a link to the task's pane it is taken in, for the rest of the task. */
+function ActView({ threadId, task, kind, sheet, pane, onOpen }: { threadId: string; task: Task; kind: QueueItem["kind"]; sheet: ReactNode; pane: TaskTabId; onOpen: (pane: TaskTabId) => void }) {
   return (
     <div className={cn("flex h-full flex-col overflow-y-auto", space.gap[4], space.px[4], space.py[4])}>
-      <Numbered number={null} question={card.title} waits>
-        {card.body}
-      </Numbered>
       {/* The ask leads, as on every pane; what decides it and what the task is about follow, one press away. */}
-      <ActsOn threadId={threadId} task={card.task} />
-      <BriefFold task={card.task} />
+      {sheet}
+      <ActsOn threadId={threadId} task={task} kind={kind} />
+      <BriefFold task={task} />
       <div>
         <TextLink className={cn(type.label, ink[2])} onClick={() => onOpen(pane)}>
           Open the {TASK_PANES[pane]} tab
@@ -196,8 +194,8 @@ function OnYou({ items, decided }: { items: QueueItem[]; decided: DecisionRecord
       </EmptyPane>
     );
   }
-  // An act is drawn as its card until the user opens one of the task's panes.
-  const card = pane === null ? actOf(entry) : null;
+  // An act is drawn on its sheet until the user opens one of the task's panes.
+  const sheet = pane === null ? actSheet(entry) : null;
   const home = asTab(homePane(entry));
   const panes = [...new Set(panesOf(entry.task).map(asTab))];
   const shown = pane !== null && panes.includes(asTab(pane)) ? asTab(pane) : home;
@@ -244,9 +242,9 @@ function OnYou({ items, decided }: { items: QueueItem[]; decided: DecisionRecord
           {entry.brought ? <Text as="p" role="label" ink={2}>Chief: {entry.brought.why}</Text> : null}
         </div>
       </div>
-      {card ? (
+      {sheet && entry.task ? (
         <div className="min-h-0 flex-1">
-          <ActCardView key={keyOf(entry)} threadId={entry.thread.id} card={card} pane={home} onOpen={setPane} />
+          <ActView key={keyOf(entry)} threadId={entry.thread.id} task={entry.task} kind={entry.kind} sheet={sheet} pane={home} onOpen={setPane} />
         </div>
       ) : (
         <>

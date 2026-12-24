@@ -38,8 +38,9 @@ function Steps({ plan, task, roots, repos }: { plan: Plan; task: Task; roots: Pa
           <ClaimRow
             key={index}
             mark={<span className={cn("w-full text-center tabular-nums", sheetType.aside, sheetInk[2])}>{index + 1}</span>}
+            item={planStepKey(held, step.title, index)}
             claim={
-              <div data-item={planStepKey(held, step.title, index)}>
+              <div>
                 {step.title}
                 {step.owner === "you" ? <span className={cn(space.ml[2], type.label, tone.you)}>You</span> : null}
                 {step.afterLanding ? <span className={cn(space.ml[2], type.label, sheetInk[2])}>After it lands</span> : null}
@@ -255,7 +256,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       bar={
         writing ? (
           <SheetBar
-            target={<NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => setNote(event.target.value)} placeholder="What should change?" aria-label="What should change" />}
+            field={<NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => setNote(event.target.value)} placeholder="What should change?" aria-label="What should change" />}
             lines={["Claude changes the plan and comes back here."]}
             error={press.error}
             quiet={

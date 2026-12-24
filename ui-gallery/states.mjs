@@ -85,6 +85,8 @@ export const SHEETS = [
   { seed: 'x-correction-alone', pane: 'land', tick: true, label: /^Correct the description/ },
   // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
   { seed: 'message', pane: 'task', tick: true, label: /^Send to Marie/, change: 'text' },
+  // Longer than a phone is high.
+  { seed: 'x-message-long', pane: 'task', tick: true, label: /^Send to Marie/ },
   { seed: 'x-message-intent', pane: 'task', tick: true, label: /^Send to / },
   { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
   { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
@@ -188,50 +190,59 @@ export const CHIEF_ONE = ['built'];
 export const CHIEF_FIVE = ['built', 'heavy-plan', 'question', 'go', 'pulls'];
 /** The seed whose task holds four ticket keys: On you draws its keys line at its longest. */
 export const CHIEF_KEYED = ['x-long'];
-/** The seeds with Gos, two commands and one with words to post: On you draws each as its own card. */
+/** The seeds with Gos, two commands and one with words to post: On you draws each on its own sheet. */
 export const CHIEF_GOS = ['go', 'go-text', 'mechanic'];
-/** The seeds whose open, post and merge each wait in On you as a card of their own. */
-export const CHIEF_ACTS = ['pulls', 'replies', 'x-merge-ready'];
-/** The first press of each act card, which arms it and sends nothing. */
-const ACT_PRESS = /^(Open (the |\d+ )?pull request|Post \d+ repl|Merge)/;
+/** The seeds whose open, post, send and merge each wait in On you on a sheet of their own. */
+export const CHIEF_ACTS = ['pulls', 'replies', 'message', 'x-merge-ready'];
 
 /** The chief pane's states, at each width: the light passes add the whole queue and the read states. */
 export const chiefStateList = (kind) => [
   { name: 'on-you-count-1', only: CHIEF_ONE },
   { name: 'on-you-count-5', only: CHIEF_FIVE },
   { name: 'on-you-keyed', only: CHIEF_KEYED },
-  { name: 'on-you-gos', only: CHIEF_GOS, gos: true },
+  { name: 'on-you-gos', only: CHIEF_GOS, acts: true },
   { name: 'on-you-acts', only: CHIEF_ACTS, acts: true },
   { name: 'automatic-on', automatic: true },
   { name: 'take-it-back', records: true },
   ...(kind.startsWith('light') ? [{ name: 'on-you-all' }, { name: 'state-empty', read: 'empty' }, { name: 'state-failed', read: 'failed' }, { name: 'state-loading', read: 'loading' }] : []),
 ];
 
-/** The chief pane on CHIEF_ACTS: each card, then each armed by its first press. shot(suffix) captures; settle waits for the pane. */
-export async function shootActs(page, shot, settle = async () => {}) {
-  const pane = page.locator('[data-bb-plugin="visor"]');
-  for (let i = 1; i <= CHIEF_ACTS.length; i++) {
-    await shot(`-${i}`);
-    await pane.locator('button').filter({ hasText: ACT_PRESS }).first().click(); await settle();
-    await shot(`-${i}-armed`);
-    await pane.locator('button[aria-label="Next"]').first().click(); await settle();
-  }
+/**
+ * Ticks the target of the act sheet On you shows, which sends nothing. Gives back a failure line, or null: the pane must
+ * draw the sheet, its press must stay shut until the tick, and the row must stand outside the bar, which covers the text.
+ */
+async function tickAct(pane, at) {
+  const sheet = pane.locator('[data-sheet]');
+  if ((await sheet.count()) !== 1) return `on you: ${at}--chief draws ${await sheet.count()} sheets, not one`;
+  const shut = sheet.locator('[data-tick-first]');
+  if (!(await shut.count())) return `on you: ${at}--chief opens its press before the tick`;
+  if (await sheet.locator('[data-sheet-bar] [data-target]').count()) return `on you: ${at}--chief holds the row to tick in its bar`;
+  await sheet.locator('[data-target]').click();
+  return (await shut.count()) ? `on you: ${at}--chief keeps its press shut after the tick` : null;
 }
 
 /**
- * The chief pane on CHIEF_GOS, where each Go is its own card: every card in turn, then the card with words to post,
- * with Go picked and Answer armed (a first press sends nothing). shot(suffix) captures; settle waits for the pane.
+ * Every item of the chief pane in turn, and each act among them with its target ticked. A task's question comes before its
+ * acts and has nothing to tick. shot(suffix) captures; settle waits for the pane; failures takes what is wrong.
  */
-export async function shootGos(page, shot, settle = async () => {}) {
+export async function shootActs(page, name, shot, failures, settle = async () => {}) {
   const pane = page.locator('[data-bb-plugin="visor"]');
-  const next = async () => { await pane.locator('button[aria-label="Next"]').first().click(); await settle(); };
-  await shot('');
-  for (let i = 1; i < CHIEF_GOS.length; i++) { await next(); await shot(`-next-${i}`); }
-  for (let i = 0; i < CHIEF_GOS.length && !(await pane.getByText('Posts these words, exactly').count()); i++) await next();
-  await pane.locator('button').filter({ hasText: /^GoThis exact command/ }).first().click();
-  await pane.locator('button').filter({ hasText: /^AnswerConfirm/ }).first().click(); await settle();
-  await shot('-armed');
+  const items = Number((await pane.getByText(/^\d+ of \d+$/).first().innerText()).split(' ').at(-1));
+  const asked = new Set();
+  for (let i = 1; i <= items; i++) {
+    await shot(`-${i}`);
+    asked.add(await pane.locator('[data-sheet]').first().getAttribute('aria-label'));
+    if (await pane.locator('[data-target]').count()) {
+      const wrong = await tickAct(pane, `${name} ${i}`);
+      if (wrong) failures.push(wrong);
+      await settle();
+      await shot(`-${i}-ticked`);
+    }
+    await pane.locator('button[aria-label="Next"]').first().click(); await settle();
+  }
+  if (asked.size !== items) failures.push(`on you: the ${items} items of ${name} draw ${asked.size} questions on the chief pane`);
 }
+
 /**
  * The chief pane's first interview item, reached by its "to answer" link: it opens on the Intent tab, which the pane
  * marks on the box that holds it (data-chief-pane). shot() captures; settle waits for the pane. Gives back a failure
@@ -332,25 +343,4 @@ export function withFixtures(ctx, threads) {
     const result = fixtures[nameOf(route)](route.request().postDataJSON());
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
   });
-}
-
-// The decide bars, by a seed that shows each, and their primary press: a note goes only with Send back, so
-// a note typed in the bar turns the primary press off.
-export const NOTE_TYPED = [
-];
-
-/** Types a note in the shown pane's decide bar, then clears it. Gives back a failure line when the primary press stays on, or null. shot() captures. */
-export async function typeNote(page, act, shot, within = '[data-bb-plugin="visor"]') {
-  const at = `note typed: ${act.seed} ${act.pane}`;
-  // Where the pane is drawn: on the task page, the view beside the list, as the box under the list has a Send of its own.
-  const pane = page.locator(within);
-  const note = pane.locator('textarea[aria-label="Note"]').first();
-  const button = pane.locator('button').filter({ hasText: act.label }).first();
-  if (!(await note.count()) || !(await button.count())) return `${at}: the decide bar is not on the pane`;
-  if (await button.isDisabled()) return `${at}: the primary press is off before a note is typed, so the check proves nothing`;
-  await note.fill('Why this way?'); await page.waitForTimeout(300);
-  await shot();
-  const on = !(await button.isDisabled());
-  await note.fill('');
-  return on ? `${at}: "${(await button.innerText()).trim()}" stays on with a note typed, so the note would reach no session` : null;
 }

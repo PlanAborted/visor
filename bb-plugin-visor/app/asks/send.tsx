@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient } from "../../read/going";
-import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, space, TargetRow, TextLink, useAct } from "../ui";
+import { Button, Letter, Letters, NoteField, Sheet, SheetBar, sheetInk, sheetType, space, TargetRow, TextLink, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import type { AskSheet } from "./sheet";
 
@@ -46,6 +46,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           <Letters>
             <Letter side={answered ? `${answered.author} wrote${answered.since ? " after this was drafted" : ""}` : null} shows={answered?.text}>
               <NoteField
+                whole
                 value={text}
                 disabled={press.pending}
                 onChange={(event) => {
@@ -84,9 +85,11 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               <Button kind="primary" pending={sending} disabled={press.pending} onClick={send}>
                 Send to {who}
               </Button>
-            ) : (
+            ) : empty ? (
               // Not faded: it says what the press waits for, so it must read.
-              <Button aria-disabled="true">{empty ? "Write it first" : "Tick it first"}</Button>
+              <Button aria-disabled="true">Write it first</Button>
+            ) : (
+              <TickFirst />
             )}
           </SheetBar>
         )

@@ -45,11 +45,6 @@ export function takeIsStale(interview: Pick<Interview, "branches">, branch: Bran
   });
 }
 
-/** What a question rests on: the answered and settled branches it depends on. */
-export function restsOn(interview: Interview, branch: Branch): Branch[] {
-  return branch.dependsOn.flatMap((id) => interview.branches.filter((each) => each.id === id && (each.state === "answered" || each.state === "settled")));
-}
-
 /** Where an interview stands, as the pane counts it: decisions answered, ready now, and waiting on answers or facts. */
 export function interviewCounts(interview: Interview): { answered: number; ready: number; waiting: number } {
   const theirs = interview.branches.filter((branch) => branch.whose === "user");

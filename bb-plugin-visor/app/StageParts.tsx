@@ -17,7 +17,7 @@ import { askSheet } from "./asks";
 import type { Ask } from "./Pane";
 import { useShownMove } from "./chief";
 import { useOpenPane } from "./panel";
-import { DecisionBody, MoveAction } from "./TaskMove";
+import { MoveAction } from "./TaskMove";
 import { CloseNotice, useClose } from "./TaskClose";
 
 export interface StageParts {
@@ -39,7 +39,7 @@ export function useStageParts(threadId: string, task: Task | null | undefined, p
   const shown = stageShownOf(task, move, pane, drawsOwnAsk, closed);
   const { decision } = shown;
   const asks: Ask[] = decision
-    ? [{ key: decision.id, question: decision.question, plain: decision.plain, sheet: askSheet(decision.command === null ? "question" : "go", threadId, task), children: <DecisionBody key={decision.id} threadId={threadId} decision={decision} grounding={task.grounding} more={shown.more} /> }]
+    ? [{ key: decision.id, sheet: askSheet(decision.command === null ? "question" : "go", threadId, task) }]
     : [];
   const final = shown.act ? { question: move.text, action: <MoveAction threadId={threadId} task={task} move={move} pane={pane} /> } : null;
   return { asks, final, attention: shown.attention };

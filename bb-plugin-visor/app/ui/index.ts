@@ -10,7 +10,7 @@ export { Field, NoteField } from "./Field";
 export { PairTable, type PairRow } from "./Table";
 export { RowMark, StepList } from "./StepList";
 export { Letter, Letters } from "./Letter";
-export { ClaimRow, Claims, Sheet, SheetBar, SheetChoice, SheetPart, TargetRow, type SheetSlots } from "./Sheet";
+export { ClaimRow, Claims, Sheet, SheetBar, SheetChoice, SheetPart, TargetRow, TickFirst, type SheetSlots } from "./Sheet";
 export { Track, type TrackWho } from "./Track";
 export { Figure, LeadLine, Tile, type LeadPart } from "./Tile";
 export { LedgerAxis, LedgerHead, LedgerLine, type LedgerItem } from "./Ledger";

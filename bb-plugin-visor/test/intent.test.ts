@@ -19,7 +19,6 @@ import {
   frontierOf,
   interviewCounts,
   isAgreed,
-  restsOn,
   sizingRefusal,
   statedOf,
   takeIsStale,
@@ -196,9 +195,6 @@ test("the counts and what a question rests on, as the pane shows them", () => {
   // The columns rest on an answer Claude has not read: they wait, and only who is ready.
   assert.deepEqual(interviewCounts(one), { answered: 1, ready: 1, waiting: 1 });
   assert.deepEqual(interviewCounts(after(MAP)), { answered: 0, ready: 2, waiting: 1 });
-  const columns = one.branches.find((each) => each.id === "columns");
-  assert.ok(columns);
-  assert.deepEqual(restsOn(one, columns).map((each) => [each.id, each.answer]), [["format", "CSV"]]);
 });
 
 // ── What the session may write ───────────────────────────────────────────

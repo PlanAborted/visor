@@ -9,7 +9,7 @@ import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
 import { postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
 import { useRead } from "../data";
-import { Avatar, Button, change, Failed, FilePath, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, TextLink, useAct } from "../ui";
+import { Avatar, Button, change, Failed, FilePath, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, TargetRow, TextLink, TickFirst, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import type { AskSheet } from "./sheet";
 
@@ -120,9 +120,11 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={post}>
                 {words.press}
               </Button>
+            ) : words.refusal ? (
+              // Not faded: the line beside it says why it is shut.
+              <Button aria-disabled="true">{words.press}</Button>
             ) : (
-              // Not faded: it says what the press waits for, so it must read.
-              <Button aria-disabled="true">{words.refusal ? words.press : "Tick it first"}</Button>
+              <TickFirst />
             )}
           </SheetBar>
         )

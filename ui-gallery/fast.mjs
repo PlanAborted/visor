@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, openWords, scrollToEnd, scrollToTop, showDone, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, NOTE_TYPED, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, shootGos, stub, stubChief, typeNote, withFixtures } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, SHOWN_VIEW, findPress, scrollToTile, unfoldTop, withPhases, TWO_PRESS, chiefStateList, closeBrowser, openSections, shootActs, shootAnswer, stub, stubChief, withFixtures } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -641,8 +641,7 @@ async function chief() {
       await scene(`${kind}/${state.name}--chief`, ['chief'], () => withPage(kind, (ctx) => (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, THREADS, failures)), async (page) => {
         const held = state.read === 'loading' ? 'tasks_all' : null;
         if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
-        if (state.gos) return shootGos(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`));
-        if (state.acts) return shootActs(page, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`));
+        if (state.acts) return shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures);
         if (!state.records) return shoot(page, kind, 'chief', state.name, 'seen', held);
         await drawn(page);
         await page.locator('[data-bb-plugin="visor"] [role="radiogroup"][aria-label="View"] button').nth(1).click();
@@ -906,12 +905,22 @@ const sheetState = (page) => page.evaluate(() => {
   return { picked: document.querySelectorAll('[data-sheet] [role="radio"][aria-checked="true"]:not([data-mockup] *), [data-sheet] [role="checkbox"][aria-checked="true"]').length, bar: bar ? bar.top >= frame.top && bar.bottom <= frame.bottom + 1 : null };
 });
 
+/** Whether the row to tick stands whole in view, above the bar: what goes out ends before it, so all of it could be read. */
+const rowClear = (page) => page.evaluate(() => {
+  const box = (selector) => document.querySelector(`[data-sheet] ${selector}`)?.getBoundingClientRect();
+  const row = box('[data-target]');
+  const bar = box('[data-sheet-bar]');
+  // A text that goes out and scrolls inside its own field would hide a part of itself.
+  if ([...document.querySelectorAll('[data-sheet] textarea')].some((field) => field.scrollHeight > field.clientHeight + 2)) return false;
+  return Boolean(row && bar) && row.top >= document.getElementById('frame').getBoundingClientRect().top && row.bottom <= bar.top + 1;
+});
+
 /** The read an ask's press on the sheet sends. */
 const SHEET_ANSWER = 'decision_answer';
 
 /** Picks an ask's option, or each of them where it holds several choices, with the words of an answer in the user's own, or ticks a command's target; a target ticked already stays so. */
 async function choose(page, act, beforePick = async () => {}) {
-  const target = page.locator('[data-sheet-bar] [role="checkbox"]');
+  const target = page.locator('[data-sheet] [data-target]');
   if (!act.tick) {
     for (const pick of [act.pick ?? []].flat()) {
       await beforePick();
@@ -951,6 +960,11 @@ async function sheets(surfaces) {
         const button = bar.locator('button').filter({ hasText: act.label }).first();
         if ((act.pick || act.tick) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+        if (act.tick) {
+          await bar.locator('[data-tick-first]').click();
+          if (!(await rowClear(page))) failures.push(`${at}: the press that waits for the tick does not show the row to tick clear of the bar, or a text that goes out is cut in its field`);
+          await shoot(page, kind, act.pane, act.seed, `${state}-row`);
+        }
         await choose(page, act, async () => {
           if (act.sends && (await button.count()) > 0) failures.push(`${at}: the press is ready with a choice left`);
         });
@@ -961,7 +975,7 @@ async function sheets(surfaces) {
           const field = page.locator('[data-sheet] textarea').first();
           if (act.change === 'text') await field.fill(`${await field.inputValue()} Thanks.`);
           else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
-          if (await bar.locator('[role="checkbox"][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
+          if (await page.locator('[data-sheet] [data-target][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
           await shoot(page, kind, act.pane, act.seed, `${state}-changed`);
         }
         if (act.sendBack) {
@@ -970,7 +984,7 @@ async function sheets(surfaces) {
           await shoot(page, kind, act.pane, act.seed, 'sheet-send-back');
           await bar.locator('button').first().click();
           // The note took the bar's place, and its tick with it.
-          if (act.tick) await bar.locator('[role="checkbox"]').first().click();
+          if (act.tick) await page.locator('[data-sheet] [data-target]').first().click();
         }
         if (act.twoPresses) {
           moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
@@ -1167,20 +1181,6 @@ async function deferDialog() {
   }
 }
 
-/** Types a note in each decide bar: its primary press must turn off. */
-async function notesTyped(surfaces) {
-  const named = (act) => `desktop/${act.seed}--${act.pane}--note`;
-  const acts = NOTE_TYPED.filter((a) => surfaces.includes(a.pane) && wants(named(a), [a.pane]));
-  if (acts.length > 0) await withPage('desktop', null, async (page) => {
-    for (const act of acts) await scene(named(act), [act.pane], async () => {
-      await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
-      if (await drawn(page)) return failures.push(`note typed: ${act.seed} ${act.pane}: the pane did not draw`);
-      const failure = await typeNote(page, act, () => page.locator('#frame').screenshot({ path: path.join(OUT, `note-${act.seed}.png`) }));
-      if (failure) failures.push(failure);
-    });
-  });
-}
-
 /**
  * A task's tab draws even while a later read of the task lags. Once the task's list drew, each read of the task waits
  * 6 s; the Land tab is read 2 s after it shows.
@@ -1224,7 +1224,6 @@ if (!PRESSES_ONLY) {
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
   await timed('sheets', () => sheets(wanted));
-  await timed('notes typed', () => notesTyped(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);

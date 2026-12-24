@@ -768,6 +768,17 @@ def drafted(to, text, channel=None, thread=None, person=None, adds=None):
             "body": {"channel": channel, "thread": thread, "person": person, "to": to, "text": text}, "adds": adds}
 
 
+# Longer than a phone is high: the row to tick stands after its last word, clear of the bar.
+seeds["x-message-long"] = ("shop", "SHOP-44 Gift cards, the whole answer", base(
+    **{**seeds["message"][2], "outgoing": {**seeds["message"][2]["outgoing"], "body": {**seeds["message"][2]["outgoing"]["body"], "text": "\n\n".join([
+        "Yes, staff can sell a gift card at the till before Friday. Here is what works today and what comes after.",
+        "At the till: staff press Gift card, type an amount from 10 to 500 dollars, and take the payment as for any order. The card prints with its number, and its balance shows on the receipt.",
+        "When a customer pays with a card, the till takes the balance first and asks for the rest. A card never goes under zero, and staff see what is left before they confirm.",
+        "Refunds: a bake paid with a gift card goes back on the same card. Nobody gets cash for it, as the terms on the website say.",
+        "What does not work yet: a customer cannot read the balance on the website, and a lost card cannot be blocked. The balance page comes next week with SHOP-45. Blocking a card has no ticket yet.",
+        "What I need from you: the smallest amount you want to allow, and whether the card should carry an end date. Without your answer it stays at 10 dollars, with no end date.",
+        "Last thing: please do not tell the shops before Thursday noon, as the receipt still shows the old logo until then."])}}},
+))
 seeds["x-message-plan"] = ("shop", "SHOP-38 Refund a bake, a DM", base(
     **{**seeds["heavy-plan"][2], "outgoing": drafted("a new DM with Marie (PO)", "Hi Marie, does a refund also cover the tip, or the bake alone?", person="U0MARIE")},
 ))

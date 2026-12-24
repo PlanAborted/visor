@@ -78,8 +78,6 @@ export function draftsEffect(task: Drafted, ticketMove: string): string {
   const open = `Pushes ${opens === 1 ? "the branch" : "each branch"} to GitHub and opens ${opens === 1 ? "the pull request" : "the pull requests"} in your name.`;
   return `${open}${updates > 0 ? ` ${write}.` : ""}${ticketMove}`;
 }
-/** What the press on the drafts commits to, before its second press. */
-export const draftsConfirm = (task: Drafted, ticketMove: string): string => `${draftsEffect(task, ticketMove)} Press again to confirm.`;
 
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
 /** How many of a pull request's unresolved review conversations wait on the user's word: someone else spoke last. */

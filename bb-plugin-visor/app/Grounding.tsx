@@ -8,7 +8,7 @@ import { pictureOf, type Rest } from "../read/grounding";
 import { ticketUrlOf } from "../read/tickets";
 import { CitedPath, usePathRoots, type PathRoots } from "./CitedPath";
 import { useTask } from "./data";
-import { ExternalLink, ink, Line, Lines, Picture, Section, space, Text, TicketKey, type } from "./ui";
+import { ExternalLink, ink, Line, Lines, Picture, Section, space, TicketKey, type } from "./ui";
 
 const KIND: Record<GroundingSource["kind"], string> = { ticket: "Ticket", file: "File", page: "Page" };
 
@@ -33,13 +33,13 @@ export function SourcePicture({ threadId, source }: { threadId: string; source: 
 }
 
 /** One source on its line, and under it the picture it shows, unless the pane draws that picture elsewhere. */
-function SourceLine({ threadId, source, tickets, roots, pictured = true }: { threadId: string; source: GroundingSource; tickets: readonly Ticket[]; roots: PathRoots; pictured?: boolean }) {
+function SourceLine({ threadId, source, tickets, roots }: { threadId: string; source: GroundingSource; tickets: readonly Ticket[]; roots: PathRoots }) {
   return (
     <Line>
       <span className={ink[3]}>{KIND[source.kind]}: </span>
       <SourceRef source={source} tickets={tickets} roots={roots} />
       <span className={cn("block", ink[1])}>{source.seen}</span>
-      {pictured ? <SourcePicture threadId={threadId} source={source} /> : <span data-picture-elsewhere className={cn("block", ink[3])}>Shown beside its answer.</span>}
+      <SourcePicture threadId={threadId} source={source} />
     </Line>
   );
 }
@@ -110,36 +110,4 @@ export function picturedOf(grounding: Grounding | null, ids: readonly string[]):
     const source = grounding?.sources.find((each) => each.id === id);
     return source && pictureOf(source) ? [source] : [];
   });
-}
-
-/** Sources on their lines, each with the picture it shows: what a question shows open, under it. */
-export function SourceLines({ threadId, sources }: { threadId: string; sources: readonly GroundingSource[] }) {
-  const tickets = useTask(threadId)?.tickets ?? [];
-  const roots = usePathRoots(threadId);
-  return <Lines>{sources.map((source) => <SourceLine key={source.id} threadId={threadId} source={source} tickets={tickets} roots={roots} />)}</Lines>;
-}
-
-/**
- * The parts of the grounding a question rests on, by their ids, under the question; null when it names none. The
- * question draws some open already: the fold leaves out each source in drawn, and draws each in pictured (a mock
- * beside its answer) on its line alone.
- */
-export function GroundedOn({ threadId, grounding, rests, drawn = [], pictured = [] }: { threadId: string; grounding: Grounding | null; rests: readonly string[]; drawn?: readonly string[]; pictured?: readonly string[] }) {
-  const tickets = useTask(threadId)?.tickets ?? [];
-  const roots = usePathRoots(threadId);
-  const named = rests.filter((id) => !drawn.includes(id));
-  if (!grounding || named.length === 0) return null;
-  const lines = [...new Set(named)].flatMap((id) => {
-    const fact = grounding.facts.find((each) => each.id === id);
-    if (fact) return [<Line key={id}>{fact.text}</Line>];
-    const consumer = grounding.consumers.find((each) => each.id === id);
-    if (consumer) return [<Line key={id}>{consumer.who}<span className={ink[2]}>, through {consumer.via}</span></Line>];
-    const source = grounding.sources.find((each) => each.id === id);
-    return source ? [<SourceLine key={id} threadId={threadId} source={source} tickets={tickets} roots={roots} pictured={!pictured.includes(id)} />] : [];
-  });
-  return (
-    <Section label="What Claude opened for it">
-      {lines.length > 0 ? <Lines>{lines}</Lines> : <Text as="p" ink={3}>The grounding no longer holds what it named.</Text>}
-    </Section>
-  );
 }
