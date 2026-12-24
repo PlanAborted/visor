@@ -123,7 +123,9 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
         return { landing: null, work: null };
       },
     );
-    const { landing, work } = project;
+    // A swarm's part lands on the swarm's branch, whatever its project lands on.
+    const landing = parsed.data.part ? "main" : project.landing;
+    const { work } = project;
     const interview = await readInterview(threadId, stored);
     // The intent the user agreed is the task's intent: a plan's or a step list's own line never replaces it.
     const intent = isAgreed(interview) ? (interview?.understanding?.purpose ?? parsed.data.intent) : parsed.data.intent;

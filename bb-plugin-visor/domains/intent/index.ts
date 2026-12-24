@@ -280,7 +280,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         const later = applied.interview.branches.filter((each) => each.dependsOn.includes(id) && each.state !== "dropped");
         return { interview: applied.interview, out: { branch: applied.interview.branches.find((each) => each.id === id), resting: later } };
       });
-      const byChief = said.getStore()?.chief;
+      const byChief = said.getStore()?.standIn?.reason;
       if (branch) {
         const task = await requireTask(threadId);
         await remember(threadId, task, [{ item: itemKey("branch", branch.id), kind: "intent", question: branch.question, choice: branch.answer ?? "", recommended: words === null, note: words }]);
@@ -307,7 +307,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
       return (await readTask(threadId)) ?? taskSchema.parse({});
     },
     intent_agree: async ({ threadId, statedAt }: RpcInput<"intent_agree">) => {
-      const byChief = said.getStore()?.chief;
+      const byChief = said.getStore()?.standIn?.reason;
       await updateInterview(threadId, (current) => {
         const applied = agreeInPane(current, statedAt, Date.now(), byChief !== undefined ? AGREED_BY_CHIEF : AGREED_BY_USER);
         if (applied.refusal !== null) throw new Error(applied.refusal);

@@ -16,7 +16,7 @@ import { raised, repoCount, tierOf } from "../../read/tier.js";
 import type { Context } from "../context/index.js";
 import type { Decisions } from "../decisions/index.js";
 import { agreedIntent } from "../intent/index.js";
-import { givesRefusal, splitRefusal } from "../../read/split.js";
+import { givesRefusal, PARTS_START, splitRefusal } from "../../read/split.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -301,7 +301,8 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
           ? [
               `Plan v${version} is approved.`,
               ...(taken.length > 0 ? ["My decisions:", ...taken] : []),
-              ...(brief ? BRIEF : ["The steps are recorded. Start with the first step that is not done, and keep each step's state current with visor_step."]),
+              ...(written.swarm ? [PARTS_START] : []),
+              ...(brief ? BRIEF : written.swarm ? [] : ["The steps are recorded. Start with the first step that is not done, and keep each step's state current with visor_step."]),
               ...(unmirrored ? [unmirrored] : []),
             ]
           : [

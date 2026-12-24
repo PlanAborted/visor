@@ -374,6 +374,11 @@ export const hostContract = defineRpcContract({
     input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),
     output: z.object({ created: z.boolean() }),
   },
+  /** Each file a worktree's commits change since they left a branch, from the repo's root; a rename names both paths. */
+  changedSince: {
+    input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),
+    output: z.object({ files: z.array(z.string()) }),
+  },
   /** Remove a main check's scratch worktree once its job ended. */
   mainCheckDone: {
     input: z.object({ checkout: z.string().min(1), scratch: z.string().min(1) }).strict(),

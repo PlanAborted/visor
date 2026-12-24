@@ -4,7 +4,7 @@
 import { CHIEF_CHANGED, isHeldByWait, TAKEN_BACK, type PermissionMode } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
-import { messageOf } from "../../kernel/cli.js";
+import { messageOf, queuedBehind } from "../../kernel/index.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { ChiefDeps } from "./index.js";
 import { isWorking, itemOf, landingStopped, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
@@ -38,8 +38,6 @@ const LEFT_STEER =
 export const LEFT_BY_CHIEF = "The chief was woken for it and left it waiting.";
 /** The start of the woke key of a step that waits with no waitsOn link: no item of the needs-you group shares it. */
 const UNLINKED_WAIT = "unlinked";
-/** bb's queuedWork for a message queued behind a running turn. */
-const QUEUED_WAITING = "waiting";
 
 export function createWake(deps: ChiefDeps, store: ChiefStore) {
   const { bb } = deps;
@@ -301,13 +299,7 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    * the turn's end and that start bb reads the chief as idle with the message still queued.
    */
   async function chiefBusy(chiefId: string): Promise<boolean> {
-    return isWorking(await bb.sdk.threads.get({ threadId: chiefId })) || (await queuedOn(chiefId));
-  }
-
-  /** Whether a message waits queued behind the thread's turn: bb starts it as the thread's next turn. */
-  async function queuedOn(threadId: string): Promise<boolean> {
-    const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
-    return thread?.queuedWork === QUEUED_WAITING;
+    return isWorking(await bb.sdk.threads.get({ threadId: chiefId })) || (await queuedBehind(bb, chiefId));
   }
 
   /** Children put under the chief before the plugin woke it only when it can act: bb then woke it at every turn's end. */

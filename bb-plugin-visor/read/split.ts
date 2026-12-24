@@ -1,5 +1,5 @@
 // The rules of a swarm's split (model/split.ts): why one cannot start as written, and what its lead and each part are told.
-import type { SplitPart, Swarm } from "../model/index.js";
+import { count, type SplitPart, type Swarm, type Task } from "../model/index.js";
 
 /** Whether two owned paths are the same, or one is a folder over the other. */
 const meets = (one: string, other: string) => one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
@@ -58,6 +58,36 @@ export function givesRefusal(gives: readonly string[], titles: readonly string[]
   return `Another part of the swarm waits on ${missing.map((step) => `your step "${step}"`).join(" and ")}: give the plan a step with exactly that title, whose commits hold what that part needs.`;
 }
 
+/** Why a part asks for no Go and drafts no message: the user would see it from a session they do not follow. */
+export const PART_ACTS_NONE =
+  "This task builds one part of a swarm: a command on a real system and a message in the user's name are the lead's to ask for. Name it in your final response, and the lead asks the user once.";
+
+/** The parts of a lead's split in force that the swarm's branch does not hold yet; none before the split is approved. */
+export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
+  task.plan?.status === "approved" ? (task.swarm?.split ?? []).filter((part) => !task.swarm!.landed.includes(part.name)) : [];
+
+/** A lead's wait on its parts, as its move says it. */
+export const partsWait = (left: number): string => `Waits on ${count(left, "part")}`;
+
+/** What a lead does first once every part is in, whatever its next move: its worktree takes the branch whole. */
+export const takeBranch = (branch: string): string =>
+  `Every part is in, on \`${branch}\`. If your worktree does not hold that branch yet, take it first: \`git merge --ff-only ${branch}\`, then bring your branch up to date with main.`;
+
+/** What the lead of a swarm is told once its split is in force: nothing is its own to build before the parts are in. */
+export const PARTS_START = "The plugin starts the parts now, and wakes you for each question, report or part that is stuck. Start no step of yours before every part is in: end your turn.";
+
+/** Whether a path is one of these owned files, or inside one of these owned folders. */
+const isOwned = (path: string, owns: readonly string[]) => owns.some((own) => path === own || path.startsWith(`${own}/`));
+
+/** Why a part's work is not merged, or null: a file it changed that the split in force does not give it. */
+export function outsideRefusal(swarm: Swarm | null | undefined, name: string, changed: readonly string[]): string | null {
+  const own = swarm?.split.find((part) => part.name === name);
+  if (!own) return `The split in force holds no part named ${name}, so nothing says which files it owns: revise the split, or close the part.`;
+  const outside = changed.filter((path) => !isOwned(path, own.owns));
+  if (outside.length === 0) return null;
+  return `The part ${name} changed ${quoted(outside)}, which the split does not give it (it owns ${quoted(own.owns)}). Send it back to take the change out, or revise the split to give it the file.`;
+}
+
 const quoted = (paths: readonly string[]) => paths.map((path) => `\`${path}\``).join(", ");
 
 /** Where the step a part needs stands: still to come, done but its part not on the swarm's branch, or on it. */
@@ -81,6 +111,7 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
     `You build one part of a swarm, several sessions that build one thing at the same time: ${own.name}.${intent ? ` The whole of it: ${intent}` : ""}`,
     "- The intent and the split are agreed: record your intent as stated, with the first line above as the ask, and plan lightly.",
     `- Change only ${quoted(own.owns)}. When your work needs a change in another part's file, make none there: name it in your final response.`,
+    "- Your questions (visor_ask), your plan and your report go to the swarm's lead, which decides them: never ask the user. A command on a real system and a message in the user's name are the lead's to ask for: name them in your final response.",
     "- The other parts:",
     ...others,
     `- Your branch is cut from \`${branch}\`, the swarm's branch on this laptop. The plugin lands your accepted report there, never on main; the swarm's lead brings that branch to main, with the whole check.`,

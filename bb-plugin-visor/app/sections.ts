@@ -4,6 +4,7 @@
 // ("decisions:waiting"). A task's stages draw their record on the sheet (app/asks, app/record.tsx), and so does
 // the Reviews page a colleague's pull request (app/ReviewSheet.tsx).
 import type { BuiltArtifact, PlanArtifact } from "../model/index.js";
+import { DECIDER } from "../read/decider.js";
 
 /** Where a pane's fields go: a part of its frame, another pane, or nowhere. */
 export interface FrameMap {
@@ -85,7 +86,7 @@ export const withdrawnLine = ({ status, note }: { status: string; note: string |
 
 /** The plan's state as the status line says it: a send-back and its note, a note added to an approval, and why this version changed. */
 export function planStateLines(plan: PlanArtifact): string[] {
-  const who = plan.by === "chief" ? "The chief" : "You";
+  const who = plan.by === "plugin" ? DECIDER.user : DECIDER[plan.by];
   const noted = plan.note ? `: ${plan.note}` : ".";
   const revision = latestRevision(plan);
   return [

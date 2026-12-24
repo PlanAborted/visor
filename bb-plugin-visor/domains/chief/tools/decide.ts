@@ -11,7 +11,7 @@ import { chiefMayNot } from "../../../read/chief.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf, type ChiefStore } from "../state.js";
 import type { ChiefDeps } from "../index.js";
-import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, partRefusal, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
 
 const parameters = z.object({
   task: z.string().min(1),
@@ -220,6 +220,8 @@ export function registerDecide(kit: ChiefToolKit): void {
       if (call.decision === "approve" && call.note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
       const each = await standingOrGone(id);
       if (!each?.task) return refuse(`No task on thread ${id}.`);
+      const leads = partRefusal(each.task);
+      if (leads) return refuse(leads);
       if (each.held) return refuse(heldRefusal(each.held));
       if (each.task.setupFailed) return refuse(SETUP_REFUSAL);
       const work = workIsUsers(each.task);

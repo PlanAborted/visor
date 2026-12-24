@@ -591,8 +591,8 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   session may be replacing it, and comes back at its rest with no second notification when it did not change
   (`read/asks.ts#ASK_LIST`, `domains/tasks/notify.ts#createNotifier`).
   An item it was woken for and left waiting once its turn ends goes to your On you (`domains/chief/wake.ts#bringLeft`),
-  but not while the notice of its wake still waits queued behind its turn (`domains/chief/wake.ts#queuedOn`).
-  bb wakes it when a child fails, is interrupted or waits on a card (`#parentNotifications`).
+  but not while the notice of its wake still waits queued behind its turn (`kernel/index.ts#queuedBehind`).
+  bb wakes it when a child fails, is interrupted or waits on a card (`domains/chief/wake.ts#parentNotifications`).
   When a task of its own lands on main, merges (every pull request), is archived by bb, or starts a turn after a failed
   one, the plugin keeps the event and starts no chief turn (`domains/chief/events.ts#TaskEvent`). Its next `visor_chief_tasks`
   read lists them once, in `heard` (`domains/chief/state.ts#takeHeard`), so your chat gets no message for an event

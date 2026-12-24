@@ -13,6 +13,8 @@ import { PART_LINKS_NONE } from "../repos/index.js";
 
 export interface LandingDeps {
   host: HostClient;
+  /** Why a swarm's part is not merged as it stands, or null: a file it changed that is not its own (the swarm domain). */
+  outsideOf(threadId: string, task: Task): Promise<string | null>;
   said: Kernel["said"];
   outward: Kernel["outward"];
   notice: Kernel["notice"];
@@ -169,7 +171,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     // The landing's commands may run their timeouts one after another; past that and a margin, it is stuck.
     const budgetMs = repos.reduce((sum, repo) => sum + repo.timeoutMs, LAND_MARGIN_MS);
     const linked = part && task.repos.length > 0 ? PART_LINKS_NONE : null;
-    return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle, budgetMs };
+    return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle ?? (await deps.outsideOf(threadId, task)), budgetMs };
   }
   type LandingRepos = Awaited<ReturnType<typeof landingRepos>>;
 

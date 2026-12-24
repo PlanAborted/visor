@@ -7,8 +7,9 @@ import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
-import { code, DraftTool, messageOf, push, quoted, refuse, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
+import { code, deciderOf, DraftTool, messageOf, push, quoted, refuse, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel, type StandIn } from "../../kernel/index.js";
 import type { ActsDeps } from "../acts/index.js";
+import { PART_ACTS_NONE } from "../../read/split.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
 import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
@@ -71,6 +72,9 @@ async function hostOfThread(bb: BbPluginApi, threadId: string): Promise<string> 
   if (!environmentId) throw new Error("The thread has no environment, so no host to ask the real-system hook on.");
   return (await bb.sdk.environments.get({ environmentId })).hostId;
 }
+
+/** How the notice of an answer someone gave in the user's place starts. */
+const ANSWERED_BY: Record<StandIn["by"], string> = { chief: "The chief answered", lead: "The swarm's lead answered" };
 
 /** Whether the real-system hook the tools setting names holds a command for the user's Go, asked on the host of the thread's environment. */
 export const gateHeld =
@@ -146,7 +150,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const thread = await bb.sdk.threads.get({ threadId });
       const brought = (await deps.chief()?.brought()) ?? [];
       const quote = said.getStore()?.quote;
-      const byChief = said.getStore()?.chief;
+      const standIn = said.getStore()?.standIn;
       await records.add(
         entries.map(({ item, ...entry }) => ({
           threadId,
@@ -157,7 +161,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           item: item ?? null,
           source: quote ? `Said to the chief: "${quote}"` : null,
           ...entry,
-          ...(byChief !== undefined ? { by: "chief" as const, reason: byChief } : {}),
+          ...standIn,
         })),
       );
       bb.realtime.publish(CHIEF_CHANGED, {});
@@ -492,7 +496,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     }),
     async execute({ command, folder, why, whyNow, target, changes, takes, wayBack, checks, text }, { threadId }) {
       // A mechanic task asks only through Go cards, with no brief; any other task's Go is a question, which waits for it.
-      const noBrief = briefRefusal(await readTask(threadId));
+      const task = await readTask(threadId);
+      if (task?.part) return refuse(PART_ACTS_NONE);
+      const noBrief = briefRefusal(task);
       if (noBrief) return refuse(noBrief);
       // The card's words and what the command posts are one: the command reads the file the plugin writes from the card.
       const readsText = /\$\{?GO_TEXT\b/.test(command);
@@ -663,15 +669,16 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
             : each,
         ),
       }));
-      // The user's own answer replaces the chief's: the chief's record of it no longer stands.
-      if (asked.answeredBy === "chief") {
+      // The user's own answer replaces one taken in their place: the record of that one no longer stands.
+      const { answeredBy } = asked;
+      if (answeredBy !== null && answeredBy !== "user") {
         try {
-          const chiefs = (await records.all()).filter(
-            (each) => each.threadId === threadId && each.kind === "question" && each.by === "chief" && !each.overruled && each.question === asked.question,
+          const replaced = (await records.all()).filter(
+            (each) => each.threadId === threadId && each.kind === "question" && each.by === answeredBy && !each.overruled && each.question === asked.question,
           );
-          for (const record of chiefs) await records.change(record.id, { overruled: true });
+          for (const record of replaced) await records.change(record.id, { overruled: true });
         } catch (cause) {
-          await unsaved(threadId, [`The chief's answer stands, not taken back: ${asked.question}`], messageOf(cause));
+          await unsaved(threadId, [`The ${answeredBy}'s answer stands, not taken back: ${asked.question}`], messageOf(cause));
         }
       }
       await remember(threadId, now, [
@@ -687,8 +694,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           source: "Said in the task's thread",
         },
       ]);
-      return asked.answeredBy === "chief"
-        ? "The user's answer replaces the chief's, and the record takes it. Go on with the work on their answer."
+      return answeredBy !== null && answeredBy !== "user"
+        ? `The user's answer replaces the ${answeredBy}'s, and the record takes it. Go on with the work on their answer.`
         : "The answer is recorded, in the task's panel and in the decision record. Go on with the work on it.";
     },
   });
@@ -751,6 +758,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const go = decision.command !== null && option?.label === GO_LABEL;
       // The user's own words that answered it: what they said to the chief, when the chief passes their answer on, else their note.
       const relayed = said.getStore()?.quote;
+      const standIn = said.getStore()?.standIn;
       // A command the laptop is not ready for would fail in the terminal: the press is refused with the fix, and the card waits.
       const unready = go && decision.command !== null ? await deps.gateUnready(threadId, decision.command) : null;
       if (unready) throw new Error(`Go did not run: ${unready}, then press it again.`);
@@ -760,7 +768,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       pressing.add(key);
       let written: Task;
       try {
-        written = await answerDecision(threadId, id, { status: "answered", answeredBy: "user", choice, note, quote: relayed ?? note, answeredAt: Date.now() }, "waiting");
+        written = await answerDecision(threadId, id, { status: "answered", answeredBy: deciderOf(said), choice, note, quote: standIn ? null : (relayed ?? note), answeredAt: Date.now() }, "waiting");
         if (go && decision.command !== null) {
           const command = decision.command;
           // Only a command that never started puts the card back: one that started keeps its answer and terminal.
@@ -784,10 +792,11 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       await notice(
         threadId,
         {
-          title: `${relayed ? "Answered through the chief" : "Answered in the Build tab"}: ${decision.question}`,
+          title: `${standIn ? ANSWERED_BY[standIn.by] : relayed ? "Answered through the chief" : "Answered in the Build tab"}: ${decision.question}`,
           lines: [
             option ? `The answer: ${option.label}.` : `The answer, in the user's own words, with no option picked: ${own}`,
-            ...(note && option ? [`${relayed ? "The chief's note" : "The user's note"}: ${note}`] : []),
+            ...(standIn ? [`Why: ${standIn.reason}`] : []),
+            ...(note && option ? [`${standIn ? "The note" : relayed ? "The chief's note" : "The user's note"}: ${note}`] : []),
             ...(relayed ? [`The user said this to the chief: "${relayed}"`] : []),
             ...(terminal ? [`The user's Go runs the command in this thread's bb terminal ${code(terminal)}, which waits for the user's Enter after it ends. Do not run it, close it or type into it yourself.`] : []),
           ],

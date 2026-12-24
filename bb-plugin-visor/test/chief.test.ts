@@ -213,7 +213,7 @@ async function setUp({
     // As the sessions domain reads it: each task's sent-on key that holds a move.
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
-    session: { tools: [], instructions: "" },
+    session: { tools: [], instructions: "", leadTools: () => [] },
     runSession: { tools: [], instructions: "" },
     always: () => alwaysNow,
     keepWords: wordsKeeper(bb),

@@ -1,0 +1,46 @@
+// What a swarm's part asks of its lead, read from the part's own task.
+import type { Task } from "../../model/index.js";
+import { builtIsUsers, planIsUsers } from "../../read/asks.js";
+import { alreadySent, itemOf, landingStopped, sentKeyOf, unlinkedWaitOf, type Move } from "../../read/move.js";
+
+/** What waits on the lead: what it is in a few words, and a key that changes when it does. */
+export interface PartWait {
+  key: string;
+  what: string;
+}
+
+/** What waits on the lead of a part that rests on a move, or null while the plugin still sends the part on or nothing waits. */
+export function partWait(task: Task, move: Move, sentOn: string | null | undefined): PartWait | null {
+  const unlinked = unlinkedWaitOf(task, move);
+  if (unlinked) return { key: `unlinked:${unlinked.number}:${unlinked.step.note ?? ""}`, what: `its step ${unlinked.number} waits, and nothing wakes it: ${unlinked.step.note ?? "no note"}` };
+  const item = itemOf(task, move);
+  if (!item) return null;
+  if (task.setupFailed) return { key: item.key, what: "bb could not set up its workspace" };
+  if (task.hold) return { key: `held:${task.hold.at}`, what: `the ${task.hold.by} holds it: ${task.hold.why}` };
+  if (move.action) return alreadySent(sentOn, move) ? { key: sentKeyOf(move), what: `it stopped again on what the plugin sent it on with (${move.text})` } : null;
+  if (item.kind === "question") return { key: item.key, what: "a question" };
+  if (item.kind === "plan") return { key: item.key, what: "its plan" };
+  if (item.kind === "built") return { key: item.key, what: "its Built report" };
+  // A stop on a new run is a new stop, whatever its words.
+  if (landingStopped(task)) return { key: `${item.key}@${task.land!.at}`, what: "its merge into the swarm's branch stopped" };
+  if (move.ask === "answer") return { key: item.key, what: "a question on its intent, which the split already says" };
+  return { key: item.key, what: move.text };
+}
+
+/**
+ * Why what waits on a part is the user's, whatever the lead thinks of it, or null when the lead decides it: a choice a
+ * revert does not undo, a settings file, or a real-system change no one made.
+ */
+export function partIsUsers(task: Task, item: NonNullable<ReturnType<typeof itemOf>>): string | null {
+  if (item.kind === "question") {
+    const asked = task.decisions.find((each) => each.id === item.id);
+    if (asked?.toChange != null) return "The question widens the task's scope.";
+    return asked?.reversible === false ? "A revert does not undo this choice." : null;
+  }
+  if (item.kind === "plan" && task.plan) {
+    const settings = planIsUsers(task.plan.body);
+    if (settings) return `The plan is the user's: ${settings}.`;
+    return task.plan.body.risk.reversible ? null : "A revert does not undo this plan.";
+  }
+  return item.kind === "built" && task.built ? builtIsUsers(task.built.body) : null;
+}

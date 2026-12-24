@@ -58,6 +58,8 @@ export const reportedBuiltSchema = builtSchema.omit({ diagram: true }).extend({
 
 export interface BuildDeps {
   host: HostClient;
+  /** Why a swarm's part is not merged as it stands, or null: a file it changed that is not its own (the swarm domain). */
+  outsideOf(threadId: string, task: Task): Promise<string | null>;
   said: Kernel["said"];
   tell: Kernel["tell"];
   notice: Kernel["notice"];
@@ -443,6 +445,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       const task = await requireTask(threadId);
       const built = decidable(task, "built", version, decision, note);
       const approve = decision === "approve";
+      const outside = approve ? await deps.outsideOf(threadId, task) : null;
+      if (outside) throw new Error(outside);
       const outcome = { ...built, status: approve ? ("approved" as const) : ("sent-back" as const), by: deciderOf(said), note };
       const decided: Task = { ...task, built: outcome };
       // An Accept that lands on main asks nothing of the session: a turn it took would end
