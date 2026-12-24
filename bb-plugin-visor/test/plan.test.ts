@@ -15,7 +15,7 @@ import { provenLines } from "../read/interview.js";
 import plugin from "../server.js";
 import { BRIEF, DRAWN, GROUNDING, call as answered, workHost } from "./support/host.js";
 
-const planned = (title: string, check = "It works.", afterLanding = false) => ({ title, owner: "claude" as const, inPerson: null as InPerson | null, repo: null, check, serves: [] as number[], afterLanding, files: [] as string[] });
+const planned = (title: string, check = "It works.", afterLanding = false) => ({ title, owner: "claude" as const, inPerson: null as InPerson | null, repo: null, check, serves: [] as number[], afterLanding, ends: null, files: [] as string[] });
 const BODY = {
   intent: "The shop exports its time entries.",
   context: [{ text: "No export exists.", source: "README.md:1" }],

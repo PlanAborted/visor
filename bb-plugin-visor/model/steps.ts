@@ -62,6 +62,16 @@ export const NO_WAIT = { note: null, waitsOn: null, waitsOnName: null, waitsOnTi
 export const inPersonSchema = z.enum(["sign-in", "payment", "signature", "judgement", "outside-person", "hands"]);
 export type InPerson = z.infer<typeof inPersonSchema>;
 
+/** What ends an after-landing step. now: what the session runs, opens or watches as soon as the task landed. thread and ticket: a wait the plugin ends. date: a day close enough to hold the task open for. */
+export const EndedBy = { now: "now", thread: "thread", ticket: "ticket", date: "date" } as const;
+export const stepEndSchema = z.object({
+  by: z.enum([EndedBy.now, EndedBy.thread, EndedBy.ticket, EndedBy.date]),
+  on: line.describe("now: the command, page, tool or deploy run. thread: a bb thread id. ticket: one of the task's own keys. date: a day, as YYYY-MM-DD."),
+});
+export type StepEnd = z.infer<typeof stepEndSchema>;
+/** Whether a text is a real day, as YYYY-MM-DD. */
+export const isDay = (text: string): boolean => z.iso.date().safeParse(text).success;
+
 /** A step as a session plans it. */
 export const plannedStepSchema = z.object({
   title: line,
@@ -78,6 +88,8 @@ export const plannedStepSchema = z.object({
     .describe(`The done-when lines of the agreed intent this step serves, by number: 1 to the intent's count of lines, at most ${MAX_DONE_LINES}.`),
   /** True when the step can run only once the task landed: the Built report names it, and the plugin sends the session on to it after the landing. */
   afterLanding: z.boolean().default(false),
+  /** On an after-landing step of Claude's, what ends it; null on any other step, and on a plan stored before it was asked. */
+  ends: stepEndSchema.nullable().default(null),
   /** The files the step changes, by their path in the repo; a linked repo's start with its name. */
   files: z.array(z.string().trim().min(1).max(200)).max(80).default([]),
 });

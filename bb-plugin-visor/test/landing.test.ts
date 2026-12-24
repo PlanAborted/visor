@@ -315,7 +315,7 @@ test("a worktree that holds files not committed once the session rests still sto
 test("a step that runs after the landing waits for it, the Built report names it, and the plugin sends the session on to it once landed", async (t) => {
   const { checkout, worktree, harness, taskNow, report, accept, sent } = await taskOnMain(t, [
     { title: "Show the price list", owner: "claude", check: "The list loads." },
-    { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true },
+    { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true, ends: { by: "now", on: "The live shop's price page." } },
   ]);
   // Before the landing, the step neither starts nor waits on the landing: the Built report goes over without it.
   assert.match(await refusal(harness, "visor_step", { number: 2, state: "doing" }, { threadId: TASK }), /runs after this task lands/);
@@ -334,7 +334,7 @@ test("a step that runs after the landing waits for it, the Built report names it
 test("a landed task opens again on the user's words, hands its new work over as Built v2, lands it on their Accept, and runs its after-landing step again", async (t) => {
   const { checkout, worktree, harness, taskNow, report, accept, sent, say } = await taskOnMain(t, [
     { title: "Show the price list", owner: "claude", check: "The list loads." },
-    { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true },
+    { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true, ends: { by: "now", on: "The live shop's price page." } },
   ]);
   commit(worktree, "PRICES.md", "a price\n");
   assert.equal(await accept(await report()), "landed");
@@ -362,7 +362,7 @@ test("a landed task opens again on the user's words, hands its new work over as 
       steps: [
         { title: "Show the price list", owner: "claude", check: "The list loads." },
         { title: "Show the currency beside each price", owner: "claude", check: "Each price shows its currency." },
-        { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true },
+        { title: "Check the list on the running shop", owner: "claude", check: "The live page lists each price.", afterLanding: true, ends: { by: "now", on: "The live shop's price page." } },
       ],
       changesData: false, renames: [], realSystems: [],
       ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." },
