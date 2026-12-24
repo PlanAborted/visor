@@ -100,7 +100,7 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
           <PressOver label={said(CLOSE, "End the task")} follows={STAYS} />
         </Button>
         <Button key={BUILD} disabled={taken} onClick={build}>
-          <PressOver label={said(BUILD, short ? change.replace(/\.$/, "") : "Build it")} follows="Claude plans it. You read the plan first" />
+          <PressOver label={said(BUILD, short ? change.replace(/\.$/, "") : "Build it")} follows="Claude plans it and starts" />
         </Button>
       </SheetBar>
     );

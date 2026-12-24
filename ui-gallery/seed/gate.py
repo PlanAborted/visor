@@ -189,6 +189,9 @@ def kinds(seeds):
     more["working"]["title"] = "Add tips at checkout"
     more["working"]["task"] = {**task, "interview": agreed(task, task["intent"], ["The checkout offers three tips and none", "The receipt shows the tip apart"]),
                                "steps": steps(task, ("Add the tip to the payment", "done", "A payment of 20.00 with a 15 percent tip charged 23.00, in test mode."), ("Show the tip choices at checkout", "doing", "The checkout shows four choices at phone width."), ("Show the tip on the receipt", "todo", "The receipt names the tip on a line of its own."))}
+    rows = steps(task, ("Show the bake time on the receipt", "waiting", "The receipt names how long the bake took."))
+    more["blocked"] = {**more["working"], "title": "Bake time on receipts", "waits": {"step": 1, "on": JOURNEYS["run"]},
+                       "task": {**task, "keys": [], "tickets": [], "intent": "The receipt names how long the bake took.", "interview": agreed(task, "The receipt names how long the bake took.", ["A receipt names the bake time"]), "steps": rows}}
     task = first["waiting-review"]
     [shown] = task["opened"]
     lines = ["The lobby TV shows the queue", "Each customer sees their place"]

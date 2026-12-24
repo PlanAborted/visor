@@ -70,3 +70,11 @@ test("several pull requests are each a small row under the landing, by where the
   const land = partsOf({ ...task, opened: [{ ...shown!, repo: "kit", number: 40, state: "merged", url: "https://github.com/demo/kit/pull/40" }, shown!] }, thread, NOW).find((part) => part.key === "land")!;
   assert.deepEqual(land.subs.map((row) => row.text), ["kit #40, merged", "shop #131, in review"]);
 });
+
+test("a closed task claims no acceptance and no landing it never had", () => {
+  const closed = (name: string) => Object.fromEntries(partsOf(seedTask(name), { working: false, pending: false, archived: true }, NOW).map((part) => [part.key, `${part.mark}: ${part.say ?? ""}`]));
+  assert.equal(closed("built")["built"], "aside: Closed before you accepted it");
+  assert.equal(closed("built")["land"], "aside: Closed before it landed");
+  assert.equal(closed("waiting-review")["land"], "aside: Closed before it landed");
+  assert.match(closed("merged")["land"]!, /^past: Merged/);
+});

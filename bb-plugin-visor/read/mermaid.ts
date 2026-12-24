@@ -310,7 +310,6 @@ export interface Drawn {
   states: readonly StateMachine[];
 }
 
-/** Whether there is any diagram to draw. */
 /** What the drawings of a body show, for the one line they open under: "the messages, the code". */
 export function drawnOf(body: Drawn): string {
   const parts = [
@@ -324,4 +323,5 @@ export function drawnOf(body: Drawn): string {
   return parts.flatMap(([drawn, words]) => (drawn ? [words] : [])).join(", ");
 }
 
+/** Whether there is any diagram to draw. */
 export const drawsAny = (body: Drawn): boolean => body.structure.length > 0 || body.outline !== null || Boolean(body.er && body.changesData !== false) || body.diagram !== null || body.flow !== null || body.rules !== null || body.states.length > 0;

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { NO_TRACKER, hostContract, jiraUrl, NOT_READ, rpcContract, ticketStatusesSchema, type HostClient, type Task, type Tracker } from "../../model/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { allMerged, hasEnded, hasLanded, stoppedShort } from "../../read/move.js";
+import { draftsOf } from "../../read/asks.js";
 import { cardTextOf } from "../../read/card.js";
 import { code, RETRY_MS, serial, short, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import type { Settings } from "../settings/index.js";
@@ -289,7 +290,7 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
   /** The QA plan of a merged task's pull requests, posted to each of its Jira tickets as a comment. */
   async function postQaPlan(threadId: string, task: Task): Promise<Task> {
     let current = task;
-    const drafts = current.pulls?.body.pulls.filter((draft) => draft.qa.length > 0) ?? [];
+    const drafts = draftsOf(current).filter((draft) => draft.qa.length > 0);
     if (current.qaPosted || drafts.length === 0 || current.keys.length === 0) return current;
     const jira = await jiraOf(threadId);
     if (!jira) return current;

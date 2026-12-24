@@ -12,7 +12,7 @@ import { draftPullKey } from "../../read/workflow";
 import { useAcceptedAt, useConfig, useMinute, usePeople } from "../data";
 import { Danger } from "../frame";
 import { DRAFT_SECTIONS, sectionsOf, type DraftSection } from "../sections";
-import { useDiffSize } from "../TaskDiff";
+import { DiffFold, useDiffSize } from "../TaskDiff";
 import { Button, Letter, Letters, line, Lines, Markdown, Sheet, SheetBar, SheetFold, sheetInk, sheetType, space, QuietPress, useAct } from "../ui";
 import { ChangesBar } from "./changes";
 import { OthersSee, useQuietLine, useWorkName } from "./parts";
@@ -135,6 +135,7 @@ function OpenSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           ))}
         </Letters>
       }
+      folds={<DiffFold threadId={threadId} />}
       bar={
         asking ? (
           <ChangesBar threadId={threadId} press={press} sendBack={(note, showId) => decide("send-back", note, showId)} onClose={() => (press.reset(), setAsking(false))} />

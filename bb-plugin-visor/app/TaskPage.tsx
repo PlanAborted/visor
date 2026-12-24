@@ -9,7 +9,7 @@ import { experimental_useSidebarThreads as useSidebarThreads, ThreadChat, useBbN
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { landingStopped } from "../read/move";
+import { isDeferredHold, landingStopped } from "../read/move";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
 import { queueOf } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
@@ -96,7 +96,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   };
   const parts = useParts(threadId, task);
   const inHand = parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
-  const waitsMessage = !closed && task?.outgoing?.status === "waiting";
+  const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : [])];
   const view = viewOf(kept, stages, inHand?.opens ?? "intent");
   // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it.

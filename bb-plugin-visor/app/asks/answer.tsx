@@ -7,6 +7,7 @@ import type { rpcContract } from "../../server";
 import { count, type Branch, type Interview, type Task } from "../../model";
 import { restsOf } from "../../read/grounding";
 import { awaitsAgreement, currentOf, interviewCounts } from "../../read/interview";
+import { lowerFirst } from "../../read/move";
 import { agreeInput, answerWords } from "../../read/presses";
 import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, takeReason, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
 import { ticketUrlOf } from "../../read/tickets";
@@ -169,6 +170,8 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   const taken = press.pending || answeredAt === branch.at;
   const { ready, waiting } = interviewCounts(interview);
   const after = ready + waiting - 1;
+  const [next] = interview.branches.filter((each) => each.whose === "user" && each.state === "open" && each.id !== branch.id);
+  const last = next ? lowerFirst(next.plain ?? next.question) : null;
   const answer = (words: string | null, showId?: string) =>
     rpc.call("intent_answer", { threadId, id: branch.id, words, ...(showId ? { showId } : {}) }).then(() => {
       forgetDraft();
@@ -247,7 +250,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
       folds={rests.length > 0 || branch.plain ? <>{restsFold(threadId, rests)}{branch.plain ? <WordForWord label="The question in Claude's exact words">{branch.question}</WordForWord> : null}</> : null}
       bar={
         <SheetBar
-          lines={[after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
+          lines={[after === 1 && last ? `The last question follows: ${last}` : after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
           error={press.error}
         >
           {sent ? (

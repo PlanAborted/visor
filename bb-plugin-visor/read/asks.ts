@@ -44,13 +44,13 @@ const waitingQuestions = (task: Task, go: boolean) =>
 export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
 type Drafted = Pick<Task, "pulls" | "opened">;
 /** The drafts but those the user left out. */
-const draftsOf = (task: Drafted): KeptDraft[] => (task.pulls ? task.pulls.body.pulls.filter((draft) => !task.pulls!.left.includes(draft.repo)) : []);
+export const draftsOf = (task: Pick<Task, "pulls">): KeptDraft[] => (task.pulls ? task.pulls.body.pulls.filter((draft) => !task.pulls!.left.includes(draft.repo)) : []);
 /** The task as it stands once the drafts of these repos are left out too. */
 export const leavingOut = <T extends Drafted>(task: T, repos: readonly string[]): T =>
   task.pulls && repos.length > 0 ? { ...task, pulls: { ...task.pulls, left: [...new Set([...task.pulls.left, ...repos])] } } : task;
-/** The approved draft of a repo's pull request, which its Update writes and GitHub is compared with: a newer one the user did not approve yet has its own press. */
+/** The approved draft of a repo's pull request, which its Update writes and GitHub is compared with, or null for one the user left out: a newer one the user did not approve yet has its own press. */
 export const approvedDraft = (task: Pick<Task, "pulls">, repo: string): KeptDraft | null =>
-  (task.pulls?.status === "approved" && task.pulls.body.pulls.find((draft) => draft.repo === repo)) || null;
+  (task.pulls?.status === "approved" && draftsOf(task).find((draft) => draft.repo === repo)) || null;
 /** The drafts whose repo has no pull request yet: approving them opens one. */
 export const draftsToOpen = (task: Drafted): KeptDraft[] => draftsOf(task).filter((draft) => !task.opened.some((pull) => pull.repo === draft.repo));
 /** The pull requests still open whose repo has a newer draft the user did not approve yet: approving it writes the draft on them. */

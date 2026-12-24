@@ -11,6 +11,9 @@ import { whenSaid } from "./time.js";
 const IN_WORDS = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const listed = (names: readonly string[]): string => IN_WORDS.format(names);
 
+/** Two things are "both", more are "all". */
+const PAIR = 2;
+
 /** The row the user ticks: the words before the target, the target, and what the act does there. */
 export interface Target {
   key: string;
@@ -40,17 +43,26 @@ export function draftChecked(task: Pick<Task, "built">, draft: KeptDraft): { sho
 /** Why the drafts wait now: who accepted the work, whether its checks passed, and that nobody sees it yet. */
 export function openWhy(task: Task, acceptedAt: number | null, now: number): string {
   const { built } = task;
-  const passed = draftsLeft(task).every((draft) => draftChecked(task, draft).shown !== null);
+  const passed = draftsLeft(task).every((draft) => draftChecked(task, draft).shown !== null) && (built?.body?.checks ?? []).every((check) => check.passed);
   const who = built?.status !== "approved" ? null : built.by === "chief" ? "The chief accepted the work for you" : built.by === "plugin" ? null : `You accepted the work${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}`;
   const accepted = who === null ? (passed ? "Every check passed." : null) : passed ? `${who}, and every check passed.` : `${who}.`;
   return [accepted, task.opened.length === 0 ? "Nothing is on GitHub yet." : null].filter((each) => each !== null).join(" ");
+}
+
+/** Who is asked to review each draft: in one sentence when it is the same people for all, else repo by repo. */
+function reviewSaid(drafts: readonly KeptDraft[], people: readonly SlackColleague[]): string {
+  const said = (logins: readonly string[], what: string) => (logins.length === 0 ? `Nobody is asked to review ${what}.` : `${listed(logins.map((login) => nameOf(people, login)))} ${logins.length === 1 ? "reviews" : "review"} ${what}.`);
+  const setOf = (draft: KeptDraft) => JSON.stringify([...draft.reviewers].sort());
+  const same = new Set(drafts.map(setOf)).size <= 1;
+  if (!same) return drafts.map((draft) => said(draft.reviewers, draft.repo)).join(" ");
+  const logins = drafts[0]?.reviewers ?? [];
+  return logins.length === 0 ? "Nobody is asked to review." : said(logins, drafts.length === 1 ? "it" : drafts.length === PAIR ? "both" : "them all");
 }
 
 /** The sheet that opens the drafts, or writes them on the pull requests already open. */
 export function openWords(task: Task, openedStatus: string, name: string, people: readonly SlackColleague[]): SheetWords {
   const opens = draftsToOpen(task).map((draft) => draft.repo);
   const updates = pullsToUpdate(task);
-  const reviewers = [...new Set(draftsLeft(task).flatMap((draft) => draft.reviewers))];
   const ticketMove = task.keys.length > 0 && openedStatus ? `${listed(task.keys)} ${task.keys.length === 1 ? "moves" : "move"} to ${openedStatus}.` : "";
   const label = updates.length === 0 ? "Opens on" : opens.length === 0 ? "Updates" : "Opens or updates on";
   return {
@@ -59,7 +71,7 @@ export function openWords(task: Task, openedStatus: string, name: string, people
       key: JSON.stringify([task.pulls?.version, opens, updates.map((pull) => pull.url)]),
       label,
       name: listed([...opens, ...updates.map(pullName)]),
-      detail: `On GitHub, under your name. ${reviewers.length > 0 ? `${listed(reviewers.map((login) => nameOf(people, login)))} ${reviewers.length === 1 ? "reviews" : "review"} ${["it", "both"][opens.length + updates.length - 1] ?? "them all"}.` : "Nobody is asked to review."}`,
+      detail: `On GitHub, under your name. ${reviewSaid(draftsLeft(task), people)}`,
     },
     follows: draftsEffect(task, ticketMove),
   };
@@ -72,9 +84,6 @@ export interface MergeClaim {
   proof: string | null;
 }
 
-/** Two things are "both", more are "all". */
-const PAIR = 2;
-
 /** What the review's remarks came to: "After 2 remarks, both fixed." Null when the record holds none. */
 function remarksSaid(replies: readonly Reply[]): string | null {
   if (replies.length === 0) return null;
@@ -83,9 +92,9 @@ function remarksSaid(replies: readonly Reply[]): string | null {
   return `After ${count(replies.length, "remark")}, ${fixed === replies.length ? all : `${fixed} fixed in the code`}.`;
 }
 
-/** The replies the task posted on this pull request's review: its remarks, each with what became of it. */
+/** The replies the task posted on this pull request's review, but those the user left out: its remarks, each with what became of it. */
 export const remarksOf = (task: Pick<Task, "replies">, pull: Pick<Pull, "repo">): Reply[] =>
-  task.replies?.status === "approved" && task.replies.body.repo === pull.repo ? task.replies.body.replies : [];
+  task.replies?.status === "approved" && task.replies.body.repo === pull.repo ? task.replies.body.replies.filter((_, index) => task.replies?.kept?.[index] !== false) : [];
 
 /** Why the merge is asked now: what the work is for, who approved it, and whether anything else holds it. */
 export function mergeWhy(task: Pick<Task, "intent">, pull: Pull, people: readonly SlackColleague[]): string {
@@ -127,7 +136,7 @@ export const mergeAsked = (task: Task, thread: { working: boolean; archived?: bo
  */
 export function mergeWords(task: Task, pull: Pull, mergedStatus: string, work: string): SheetWords {
   const { base, head } = pull;
-  if (base === null || head === null) return { question: `Merge ${work}?`, target: null, follows: "Its branch or its commit is not known yet: press Read GitHub again first." };
+  if (base === null || head === null) return { question: `Merge ${work}?`, target: null, follows: "Its branch or its commit is not known yet: read GitHub again first." };
   const isLast = task.opened.filter((each) => each.state !== "merged").length === 1;
   const after =
     isLast && task.keys.length > 0 && mergedStatus

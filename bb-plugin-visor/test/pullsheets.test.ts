@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { taskSchema, type Pull, type Task } from "../model/index.js";
 import { approvedDraft, leavingOut } from "../read/asks.js";
-import { differsWords, draftChecked, isTicked, mergeAsked, mergeClaims, mergeWords, openWhy, openWords } from "../read/pullsheets.js";
+import { differsWords, draftChecked, isTicked, mergeAsked, mergeClaims, mergeWords, openWhy, openWords, remarksOf } from "../read/pullsheets.js";
 
 const draft = (repo: string, more: object = {}) => ({
   repo, title: `feat: print the price list in ${repo}`, why: "Staff copy it by hand.", changes: ["A page prints."],
@@ -21,7 +21,7 @@ test("the open sheet names every repo it reaches, who it asks, and where the tic
   const words = openWords(drafted(1, [draft("shop", { reviewers: ["marie-dev"] }), draft("staff-app", { reviewers: ["marie-dev", "omar-dev"] })]), "In review", "the price list", []);
   assert.equal(words.question, "Open 2 pull requests for the price list?");
   assert.equal(`${words.target!.label} ${words.target!.name}`, "Opens on shop and staff-app");
-  assert.equal(words.target!.detail, "On GitHub, under your name. marie-dev and omar-dev review both.");
+  assert.equal(words.target!.detail, "On GitHub, under your name. marie-dev reviews shop. marie-dev and omar-dev review staff-app.");
   assert.match(words.follows, /^SHOP-36 moves to In review\. You merge later\.$/);
   assert.doesNotMatch(words.follows, /Press again/);
 });
@@ -112,7 +112,7 @@ test("a merge whose branch or commit the record lacks names no target", () => {
     const { task, pull: each } = opened(lacks);
     const words = mergeWords(task, each, "", "the price list");
     assert.equal(words.target, null);
-    assert.match(words.follows, /press Read GitHub again first/);
+    assert.match(words.follows, /read GitHub again first/);
   }
   const { task, pull: each } = opened({ number: null });
   assert.equal(mergeWords(task, each, "", "the price list").target?.detail, "Pull request, at commit 7d3a9c1.");
@@ -151,4 +151,28 @@ test("a draft the user left out is neither opened nor named", () => {
   assert.equal(words.question, "Open the pull request for the price list?");
   assert.equal(words.target!.name, "shop");
   assert.notEqual(words.target!.key, openWords(drafted(1, [draft("shop"), draft("web")]), "", "the price list", []).target!.key);
+});
+
+test("the same reviewers on every draft are said once, and a repo that asks nobody says so", () => {
+  const said = (one: string[], two: string[]) => openWords(drafted(1, [draft("shop", { reviewers: one }), draft("web", { reviewers: two })]), "", "the price list", []).target!.detail;
+  assert.match(said(["marie-dev"], ["marie-dev"]), /marie-dev reviews both\.$/);
+  assert.match(said(["marie-dev"], []), /marie-dev reviews shop\. Nobody is asked to review web\.$/);
+});
+
+test("a check the session ran that failed keeps the open sheet from saying that every check passed", () => {
+  const task = { ...drafted(1, [draft("shop")]), built: { status: "approved", by: "user", ran: [{ repo: "shop", command: "npm test", exit: 0 }], body: { checks: [{ command: "npm run e2e", passed: false, saw: "1 failed" }] } } } as unknown as Task;
+  assert.equal(openWhy(task, null, 0), "You accepted the work. Nothing is on GitHub yet.");
+});
+
+test("a draft the user left out is no approved draft, so nothing is written or compared from it", () => {
+  const task = leavingOut(drafted(1, [draft("shop"), draft("web")]), ["web"]);
+  const approved = { ...task, pulls: { ...task.pulls!, status: "approved" as const } };
+  assert.equal(approvedDraft(approved, "web"), null);
+  assert.equal(approvedDraft(approved, "shop")?.repo, "shop");
+});
+
+test("a reply the user left out is no remark of the merge", () => {
+  const reply = (thread: string) => ({ thread, where: "a.ts:1", comment: "Rename it", reply: "Renamed.", change: "The name changed." });
+  const { task, pull: shop } = opened({}, { replies: { kind: "replies", version: 1, status: "approved", kept: [true, false], body: { repo: "shop", replies: [reply("t1"), reply("t2")] } } });
+  assert.deepEqual(remarksOf(task, shop).map((each) => each.thread), ["t1"]);
 });
