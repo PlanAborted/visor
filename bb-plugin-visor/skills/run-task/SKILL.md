@@ -59,7 +59,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
    - `wideReach`: a mistake reaches every client, partners or money.
    - `named`: the ask or intent names the exact change, and you worked out the edit (quick tier).
 6. **Break the work into thin slices, whatever the tier**: each step a change the user can test,
-   with its own check you can run. Never fold the work into one step to keep a task light. A step that can run only once the task landed is `afterLanding`, and last (`stages/plan.md`).
+   with its own check you can run. Never fold the work into one step to keep a task light. A step that can run only once the task landed is `afterLanding`, last, and says what `ends` it (`stages/plan.md`).
    A rename of what a user or an agent sees names every file holding the old name in one step's `files` (`renames`). A change to what a real system holds (a budget, a transfer, a ticket, a deploy) names the step that proposes it on a Go card, or why none does: one with no step is not done, and the user accepts that report, never the chief.
 7. **Every change or answer task plans**, with `visor_propose_plan`. A quick or light one gives only its intent,
    steps, `changesData`, `renames`, `realSystems`, risk and stakes, and starts. A tier that rises later asks for the plan again, at that tier, before a step.
