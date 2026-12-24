@@ -10,9 +10,12 @@ Milestone 1 of the redesign. The bar is the mockup: `docs/handover/session-page/
 | The sheet drawn from the mockup's sizes, corners and colours | `9fd0a93`, `888943e` |
 | The whole page: stages, purpose, box to Claude, calm sheets, chat beside the sheet, the phone's own layout | `071844d`, `f004058` |
 | Presses always in view in a side pane, questions to come, the sheet edge to edge on a phone | `11e65ef`, `9af70b3` |
-| The fixes of two reviews, with this file | the last commit |
+| The fixes of two reviews, with this file | the commit that added this file |
+| The revised mockup: what the user can do with a task in one menu behind three dots; a press taken back until Claude finished what it set off; the phone's touch on a press; only what changed on a report or a plan that comes back; a decided ask that stays in place, with the way back and the next ask | `ca76a70` to `7013aa6` |
 
-Where the code is: `app/ui/Sheet.tsx`, `Stages.tsx`, `Letter.tsx`, `tokens.ts` (`sheetType`, `sheetInk`, `frame`, `corner`), `app/asks/*` (one file for each ask), `app/StageSheet.tsx` (the calm sheets), `app/TaskPage.tsx`, `app/ListTab.tsx`. The words come from `read/pullsheets.ts`, `read/sheets.ts`, `read/parts.ts`, `read/wait.ts`. All paths are under `bb-plugin-visor`.
+The bar for those last parts is the revised mockup, `docs/research/ui-redesign/mockup/index.html`, Revised. Their code: `app/TaskMenu.tsx` (the menu), `app/AskedSheet.tsx` with `read/did.ts` (a decided ask, `DecidedSheet`, `DidBar` and `NextPress` in `app/ui/Sheet.tsx`), `read/changed.ts` (what changed, from the field `before` of a report and a plan), `app/ui/touch.ts`. A landing on main and a one-way act are never taken back.
+
+Where the rest of the code is: `app/ui/Sheet.tsx`, `Stages.tsx`, `Letter.tsx`, `tokens.ts` (`sheetType`, `sheetInk`, `frame`, `corner`), `app/asks/*` (one file for each ask), `app/StageSheet.tsx` (the calm sheets), `app/TaskPage.tsx`, `app/ListTab.tsx`. The words come from `read/pullsheets.ts`, `read/sheets.ts`, `read/parts.ts`, `read/wait.ts`. All paths are under `bb-plugin-visor`.
 
 ## What is proven, and what is not
 
@@ -39,6 +42,10 @@ A limit of bb: its title bar keeps its X, its panel button and, on a phone, its 
 | Open: no words on what was seen for each repo | No field in the draft. `model/drafts.ts`, `app/asks/open.tsx` |
 | Message: no "in the shop channel", no "Slack is not read since" | `app/asks/send.tsx` |
 | Waiting: no "Usually 5 h", "since 12:40", "Merged at 11:05" | Not in the record. `read/wait.ts` |
+| Decided: "works on it now" once Claude read it, where the revised mockup says "starts now" | The page knows that it works, not when it starts. `app/AskedSheet.tsx` |
+| A report that came back keeps its counts under the question, and has a second fold for the diff | The diff did change. `app/asks/built.tsx`, `ChangedRows` |
+| Decided: Next reads "More on this task" when the same task still asks in another stage | The mockup shows no such case. `app/AskedSheet.tsx` |
+| Decided: an ask that takes the stage again at once replaces the decided sheet | A waiting ask is never hidden. `app/AskedSheet.tsx` |
 | Done: who merged and the release; no "Every check that ran" line; "Ask for a change" is not built | `app/StageSheet.tsx`, `PastSheet` |
 | A closed task has no box to Claude, and says to unarchive the thread | bb sends nothing to an archived thread. `app/ListTab.tsx` |
 | Intent: where a line comes from shows only when a ticket's criterion has the same words | `app/asks/answer.tsx` |
