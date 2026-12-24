@@ -131,8 +131,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       const crunch = project.crunch === true;
       const checks = crunch ? { check: NoCheck.crunch, quick: NoCheck.crunch } : { check, quick: project.quickCheck ?? check };
       const prefix = project.tracker?.kind === "trello" ? project.tracker.prefix : undefined;
-      // A part's commits land as they are: the group's last task gives the one title main gets.
-      const landTitle = !task.group && project.landing === "main" && project.landTitle && prefix ? { rule: project.landTitle, prefix } : null;
+      // A part's commits land as they are: the swarm's lead gives the one title main gets.
+      const landTitle = !task.part && project.landing === "main" && project.landTitle && prefix ? { rule: project.landTitle, prefix } : null;
       found.push({ name: repo.name, path: repo.path, checkout, ...checks, land: project.land ?? null, crunch, timeoutMs, landTitle });
     }
     return { hostId, repos: found, refusal: null };
@@ -148,7 +148,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     if (refusal) return { hostId, commits: [], refusal };
     const commits: CheckedRepo[] = [];
     for (const repo of repos) {
-      const entry = { repo: repo.name, path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: task.group?.branch ?? null };
+      const entry = { repo: repo.name, path: repo.path, command: repo.quick, timeoutMs: repo.timeoutMs, base: task.part?.branch ?? null };
       if (runsNoCheck(repo.quick)) {
         commits.push({ ...entry, commit: "" });
         continue;
@@ -271,12 +271,12 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       }
       // A part holds the commits of the parts it needs: landed first, it would carry work no one accepted.
       const unlanded: string[] = [];
-      for (const need of task?.group?.needs ?? []) {
+      for (const need of task?.part?.needs ?? []) {
         const needed = await readTask(need.thread);
         if (!needed || !hasLanded(needed)) unlanded.push(`${need.part} (${need.thread})`);
       }
       if (unlanded.length > 0) {
-        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.group!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.group!.branch}, check that git log ${task!.group!.branch}..HEAD holds your own commits alone, and report again. If one closed without landing, say so in your final response: the chief starts it again.`);
+        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.part!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.part!.branch}, check that git log ${task!.part!.branch}..HEAD holds your own commits alone, and report again. If one closed without landing, say so in your final response: the chief starts it again.`);
       }
       // The review runs in this session, by agents that did not write the change: the tier names which, and a screen or a work project adds correctness-critic.
       // A task whose every repo is in crunch mode needs none, on the user's word.

@@ -1,7 +1,7 @@
 // The chief's visor_chief_start: a task the user asked for, or a fault in the setup under Automatic.
 import { basename } from "node:path";
 import { z } from "zod";
-import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult } from "../../../model/index.js";
+import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult, type Tier } from "../../../model/index.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
@@ -10,8 +10,11 @@ import { freshWorktree } from "../../sessions/index.js";
 import { pullsToReview } from "../../../read/review.js";
 import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
-import { createGroups, groupStartSchema } from "./group.js";
+import { leadBrief } from "../../../read/split.js";
 import { taskRef } from "./tasks.js";
+
+/** The tier a swarm starts at: its split is read before a part starts, so its plan is never a light one's. */
+const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at once" };
 
 /** Whether two absolute folders are the same, whatever their trailing slash. */
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
@@ -64,7 +67,6 @@ export function registerStart(kit: ChiefToolKit): void {
   }
   const { bb } = deps;
   const nameRefusal = createNameCheck();
-  const groups = createGroups(deps);
 
   /** Make a new repo and its bb project; the refusal's reason when the folder cannot take one. */
   async function makeRepo({ path, github }: { path: string; github: boolean }): Promise<{ projectId: string; hostId: string } | string> {
@@ -125,7 +127,7 @@ export function registerStart(kit: ChiefToolKit): void {
       .object({ path: z.string().trim().refine(isNormalFolder, "newRepo.path is an absolute folder, with no . or .. and no trailing slash."), github: z.boolean().default(false) })
       .strict()
       .optional(),
-    group: groupStartSchema.optional(),
+    swarm: z.boolean().default(false),
   });
   bb.agents.registerTool({
     name: "visor_chief_start",
@@ -136,15 +138,15 @@ export function registerStart(kit: ChiefToolKit): void {
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. Start its task at once. Read the zoom of each frame a word or a click pointed at, the screen around the pointer at twice its size with the pointer ringed in red; read the whole frame only when a zoom leaves the target unclear. Judge from the zooms and the windows what they point at and in which project: bb's window is named by its open thread and tab. The ask names the target as you read it and what they want of it, with their words as quote. Never read code or look for the cause first: the show goes into the ask whole, and the session finds the cause. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
-      " group, when the user wants one thing built by several tasks at once: branch, the group's own branch; part, the part this task builds; split, on the first start alone, every part with what it builds, the files and folders it owns, and the steps of other parts it needs. The plugin refuses a split where two parts claim one file and neither needs the other, ties each need as a wait, and lands each accepted part on the group's branch, never on main. Start a part after the parts it needs. Once every part landed, start the last task with part null: it brings the branch to main with the whole check. The plugin tells each task its part, its files and the other parts: the ask holds only what that part builds." +
+      " swarm, true when the user asks for a swarm, or says yes to the one you propose for a large piece of work: the task's session leads it, and starts the sessions that build its parts. Its plan holds the split, who builds what. Start one task for the whole of it, and never a task for each part." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
     parameters: startSchema,
-    execute: (input, { threadId }) => (input.group ? groups.inTurn(() => start(input, threadId)) : start(input, threadId)),
+    execute: (input, { threadId }) => start(input, threadId),
   });
 
-  async function start({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, group }: z.output<typeof startSchema>, threadId: string) {
+  async function start({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm }: z.output<typeof startSchema>, threadId: string) {
     const denied = notChief(threadId);
     if (denied) return denied;
     if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
@@ -198,7 +200,9 @@ export function registerStart(kit: ChiefToolKit): void {
       }
       if (!found) return refuse(`No bb project holds the setup (bb-plugin-visor/ in its folder): name the project. ${listed}`);
     }
-    if (group && (kind !== "change" || newRepo)) return refuse("group starts only a change task, in a project that exists.");
+    if (swarm && kind !== "change") return refuse(`swarm starts only a change task: ${KIND_NAME[kind]} builds nothing.`);
+    if (swarm && !quote) return refuse("A swarm never starts on its own: give the user's words that ask for it, or that say yes to it, as quote.");
+    if (swarm && quick) return refuse("A swarm is no quick change: start it with quick false.");
     if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
     for (const stuck of unblocks) {
       if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
@@ -263,29 +267,23 @@ export function registerStart(kit: ChiefToolKit): void {
     const where = found ? await deps.whereTaskRuns({ project: found, projects, kind }) : null;
     if (typeof where === "string") return refuse(where);
     // A change task has no tier yet, and starts light, unless the chief flagged it quick.
-    const tier = quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
+    const tier = swarm ? SWARM_TIER : quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
     const made = newRepo ? await makeRepo(newRepo) : null;
     if (typeof made === "string") return refuse(made);
     const projectId = made?.projectId ?? found?.id;
     if (!projectId || !(made || where)) return refuse(`No bb project to start the task in. ${listed}`);
-    const source = found?.sources.find((each) => each.isDefault) ?? found?.sources[0];
-    if (group && !(source && "path" in source)) return refuse(`The bb project ${found?.name} names no folder to start a group in.`);
-    const part = group && source && "path" in source ? await groups.ready({ projectId, hostId: source.hostId, path: source.path }, group).catch(messageOf) : null;
-    if (typeof part === "string") return refuse(part);
-    const environment = part?.environment ?? (made ? freshWorktree(made.hostId) : where!);
+    const environment = made ? freshWorktree(made.hostId) : where!;
     const childId = await deps.startTask({
       projectId,
       kind,
       tier,
       environment,
       title,
-      ask: part ? `${ask}\n\n${part.brief}` : ask,
-      group: part?.group ?? null,
+      ask: swarm ? `${ask}\n\n${leadBrief()}` : ask,
+      lead: swarm,
       asked: { quote, ask: asked, summary },
       named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
     });
-    // The task exists by now: a group that did not take it is said, never a failed start.
-    const grouped = (await part?.started(childId).catch((cause: unknown) => ` The group does not hold it (${messageOf(cause)}): tell the user, and start no further part.`)) ?? "";
     // The task exists by now, so a failed record never fails the start: a second start would make a second task.
     const unrecorded = show
       ? await deps.showStarted(threadId, show, childId).then(
@@ -310,6 +308,6 @@ export function registerStart(kit: ChiefToolKit): void {
     if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
     const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
     const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
-    return `Started ${KIND_NAME[kind]}${quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${grouped}${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
+    return `Started ${KIND_NAME[kind]}${swarm ? " that leads a swarm" : quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
   }
 }

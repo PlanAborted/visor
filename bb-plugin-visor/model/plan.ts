@@ -2,6 +2,7 @@ import { z } from "zod";
 import { frame } from "./artifact.js";
 import { optionSchema } from "./decisions.js";
 import { line, repoName } from "./line.js";
+import { splitPartSchema } from "./split.js";
 import { plannedStepSchema } from "./steps.js";
 import { rulesSchema } from "./rules.js";
 import { erSchema, flowSchema, outlineSchema, statesSchema, structureSchema } from "./structure.js";
@@ -82,6 +83,8 @@ export const planSchema = z.object({
     .max(3)
     .default([]),
   steps: z.array(plannedStepSchema).min(1),
+  /** Who builds what, on the plan of a swarm's lead alone; empty on any other plan. */
+  split: z.array(splitPartSchema).default([]),
   risk: riskSchema.extend({
     /** What the plan rests on that was not checked. */
     unverified: z.array(line).max(3).default([]),

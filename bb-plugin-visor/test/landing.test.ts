@@ -713,7 +713,7 @@ test("a landing moves the task's own card to done, with no close", async (t) => 
   assert.equal((await taskNow()).tickets[0]?.status, "Done");
 });
 
-test("an accepted part of a group lands on the group's branch, with neither the whole check nor the land command, and main stays", async (t) => {
+test("an accepted part of a swarm lands on the swarm's branch, with neither the whole check nor the land command, and main stays", async (t) => {
   const marks = tempDir(t, "marks-");
   const { checkout, worktree, harness, taskNow, report, accept, sent, bb } = await taskOnMain(t, undefined, undefined, {
     check: `touch ${join(marks, "whole")}`,
@@ -725,7 +725,7 @@ test("an accepted part of a group lands on the group's branch, with neither the 
   git(checkout, "branch", "swarm/prices");
   const main = git(checkout, "rev-parse", "main");
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["PRICES.md"], gives: [], needs: [] } });
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, part: { lead: "thr_lead", repo: null, branch: "swarm/prices", name: "prices", owns: ["PRICES.md"], gives: [], needs: [] } });
   commit(worktree, "PRICES.md", "a price\n");
   assert.deepEqual(((await harness.callRpc("task_repos", { threadId: TASK })) as { base: string }[]).map((repo) => repo.base), ["swarm/prices"]);
 
@@ -733,17 +733,17 @@ test("an accepted part of a group lands on the group's branch, with neither the 
   assert.equal(git(checkout, "rev-parse", "swarm/prices"), git(worktree, "rev-parse", "HEAD"));
   assert.equal(git(checkout, "rev-parse", "main"), main);
   assert.deepEqual(readdirSync(marks), ["quick"], "only the report's quick check ran");
-  assert.equal(readFileSync(join(marks, "quick"), "utf8").trim(), "swarm/prices", "it counted the change from the group's branch");
+  assert.equal(readFileSync(join(marks, "quick"), "utf8").trim(), "swarm/prices", "it counted the change from the swarm's branch");
   assert.equal(moveOf(await taskNow(), { working: false, pending: false }).text, "Landed on swarm/prices");
   assert.match(landText((await taskNow()).land!, "swarm/prices"), /^Landed on swarm\/prices: /);
   assert.equal(sent.some((text) => /main/.test(text) && /landed/i.test(text)), false);
-  assert.match(await call(harness, "visor_link_repo", { project: "shop" }, { threadId: TASK }).then(String, String), /one part of a group/);
+  assert.match(await call(harness, "visor_link_repo", { project: "shop" }, { threadId: TASK }).then(String, String), /one part of a swarm/);
 });
 
-test("a part whose landing conflicts is told to rebase on its group's branch, not on main", async (t) => {
+test("a part whose landing conflicts is told to rebase on its swarm's branch, not on main", async (t) => {
   const { checkout, worktree, report, accept, sent, bb } = await taskOnMain(t);
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["README.md"], gives: [], needs: [] } });
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, part: { lead: "thr_lead", repo: null, branch: "swarm/prices", name: "prices", owns: ["README.md"], gives: [], needs: [] } });
   commit(worktree, "README.md", "one\nTWO\nthree\n");
   commit(checkout, "README.md", "one\ndeux\nthree\n");
   git(checkout, "branch", "swarm/prices");

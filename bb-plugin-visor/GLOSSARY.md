@@ -70,9 +70,9 @@ the panes use these words and define none of them again. Each term serves one li
   until that task lands, closes or marks a step done. A step's `waitsOnTicket` holds it until one of
   the task's own tickets reads a status. The plugin tells the session when it ends,
   and a closed or deleted target ends every wait. Avoid: a promise to tell the session later.
-- **Group**: several tasks that build one thing at once on a branch of its own. Its **split** says what each **part**
-  builds, the files it owns and the steps of other parts it needs. An accepted part lands on the group's branch, and the
-  group's **last task** brings that branch to main.
+- **Swarm**: one task that several sessions build at once. Its **lead** is the task's own session. The lead's plan holds
+  the **split**: what each **part** builds, the files it owns and the steps of other parts it needs. The parts meet on the
+  swarm's branch, and the lead brings that branch to main. Avoid: group.
 - **Landing stage**: one part of a landing on main, with its time, as the Land row of the task's list shows it.
   On main: the wait for the session to rest, the wait for the repo's turn (naming the task ahead),
   *rebase*, *check*, the land command, or the stages it prints itself, and *fast-forward*. Through

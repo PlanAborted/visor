@@ -195,7 +195,6 @@ async function setUp({
     showStarted: async () => assert.fail("no show in this test"),
     whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
     readFile: async (path) => files[path] ?? null,
-    groupBranch: async () => ({ created: true }),
     originAhead: async () => ({ base: "main", ahead: 0 }),
     landOnMain: async () => assert.fail("no new repo in this test"),
     createRepo: async () => assert.fail("no new repo in this test"),

@@ -266,18 +266,18 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`read/move.ts#chiefRunStopped`). With Automatic Off, every such stop goes to you.
      On its sheet you let Claude fix it, which sends the session the stop as after any other try and lands at its next
      rest, or try again as it is (`domains/landing/index.ts#land_fix`, `read/landing.ts#waysOut`).
-   - *A group*: one thing built by several tasks at once lands on a branch of its own first. The chief writes the split before
-     the first task starts: each part, what it builds, the files it owns, and the steps of other parts it needs
-     (`model/split.ts#splitPartSchema`). The plugin refuses a split where two parts claim one file and neither needs the other
-     (`read/split.ts#splitProblem`), and a project that does not land on main or names no `quickCheck`. It cuts the
-     group's branch from the laptop's main (`host/landing.ts#groupBranch`), cuts each part's worktree from that branch, tells each session its part, its files and the
-     others' (`read/split.ts#partBrief`), and ties each need as a wait on the other part's step (`domains/chief/tools/group.ts#createGroups`). A
+   - *A swarm*: one task that several sessions build at once. You ask for it, or say yes when the chief proposes one, and the
+     chief starts one task whose session leads it (`domains/chief/tools/start.ts#registerStart`), on the `lead` values of the
+     sessions setting (`read/tier.ts#sessionKindOf`). The lead's plan holds the split: each part, what it builds, its repo, the files
+     it owns, and the steps of other parts it needs (`model/split.ts#splitPartSchema`). The plugin refuses a split where two parts
+     claim one file and neither needs the other (`read/split.ts#splitProblem`). The first split waits for approval at every tier,
+     and a later one applies at once, unless it changes the intent or a revert no longer undoes it (`read/asks.ts#planWaits`). A
      part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`), and its report until each part it needs landed,
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
-     group's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
-     (`host/landing.ts#lineOf`). Its quick check counts its change from the group's branch, given as `BB_CHECK_BASE`
-     (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). The group's last task starts once every part landed or was dropped, with those that need a dropped one, and lands
-     that branch on main as any task does, with the whole check. The group's branch stays on the laptop: the plugin never pushes it.
+     swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
+     (`host/landing.ts#lineOf`). Its quick check counts its change from the swarm's branch, given as `BB_CHECK_BASE`
+     (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). The swarm's
+     branch stays on the laptop: the plugin never pushes it.
    - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
      at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
      how long (`read/landing.ts#landingStages`), until the landing is over: then it lists only the steps left

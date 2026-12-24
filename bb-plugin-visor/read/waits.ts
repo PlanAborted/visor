@@ -7,7 +7,7 @@ import { allMerged, hasLanded, isWorking } from "./move.js";
 /** The thread waited on as bb lists it, and its task; thread is null once bb no longer lists it (deleted). */
 export interface WaitTarget {
   thread: { archivedAt?: number | null; status?: string } | null;
-  task: Pick<Task, "kind" | "group" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
+  task: Pick<Task, "kind" | "part" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
 }
 
 /** How a landed task landed, as the waiting session reads it. */

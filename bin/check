@@ -6,7 +6,7 @@
 # every time, outside --quick. The visor plugin's check (type check, lint, tests) takes about 20 seconds
 # and needs its node_modules, so it runs only when the change touches bb-plugin-visor:
 # the commits since main, plus what is not committed yet. When main cannot be read, it runs.
-# BB_CHECK_BASE names another branch to count the change from: the plugin sets it for a group's part, whose branch
+# BB_CHECK_BASE names another branch to count the change from: the plugin sets it for a swarm's part, whose branch
 # already holds the other parts' work (WORKFLOW.md).
 # A change of the plugin's app/ or components/ also needs a gallery run that passed on that UI (bin/ui-gallery
 # writes the stamp, and --stamped reads it): the gallery takes minutes, so check runs none itself.

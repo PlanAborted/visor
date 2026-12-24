@@ -393,7 +393,6 @@ export default async function plugin(bb: BbPluginApi) {
     takesReview: reviews.takes,
     holdsSetup: setupHeld(host),
     originAhead: ({ hostId, path }) => host.call("originAhead", { checkout: path }, { hostId }),
-    groupBranch: ({ hostId, path, branch }) => host.call("groupBranch", { checkout: path, branch }, { hostId }),
     sentShow: show.sentResult,
     showStarted: show.started,
     whereTaskRuns: whereRuns,

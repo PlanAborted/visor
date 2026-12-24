@@ -2,7 +2,7 @@
 // fourth line of the design): a heavy plan, the one-way acts, a question
 // that is theirs, and an answer task's answer. Everything else proceeds, then presents. One entry per ask
 // kind: an iteration of what asks the user is one edit here, with one test.
-import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Task, type TierLevel } from "../model/index.js";
+import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Swarm, type Task, type TierLevel } from "../model/index.js";
 import { heldBy, isHeld, questionHoldRefusal } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
@@ -290,9 +290,12 @@ function takenIn(current: PlanArtifact | null, decision: Plan["decisions"][numbe
  * Why a plan waits on the user, or null when it proceeds. The agreed intent
  * replaces the plan's approval: only a heavy plan, a decision in it the user
  * did not take yet, or a settings file it newly changes (planIsUsers) is theirs.
+ * A swarm's split is theirs once (splitWaits), whatever the tier.
  */
-export function planWaits(current: PlanArtifact | null, next: Plan, level: TierLevel): string | null {
-  if (level === "heavy") return "the task is heavy, and a heavy plan waits for approval";
+export function planWaits(current: PlanArtifact | null, next: Plan, level: TierLevel, swarm: Swarm | null = null): string | null {
+  const split = swarm && splitWaits(swarm, current, next);
+  if (split) return split;
+  if (!swarm && level === "heavy") return "the task is heavy, and a heavy plan waits for approval";
   // A plan the user sent back is theirs to see again.
   if (current?.status === "sent-back") return "the user sent the last plan back";
   const settings = planIsUsers(next, current?.status === "approved" ? current.body : null);
@@ -300,6 +303,19 @@ export function planWaits(current: PlanArtifact | null, next: Plan, level: TierL
   // A decision is the user's taken one only when its question and the option they chose are both still there.
   const untaken = next.decisions.find((decision) => takenIn(current, decision) === null);
   return untaken ? `it holds a decision the user did not take: ${untaken.question}` : null;
+}
+
+/**
+ * Why a swarm's split waits, or null when its lead changes it alone: the first one starts the parts, and a later one
+ * that changes the intent, or that a revert no longer undoes, is no longer what was approved.
+ */
+function splitWaits(swarm: Swarm, current: PlanArtifact | null, next: Plan): string | null {
+  if (swarm.split.length === 0) return "a swarm's first split waits for approval";
+  // Only a plan in force says what was approved: one that waits or came back may hold the very change that made it wait.
+  if (current?.status !== "approved") return "the last split was not approved";
+  if (current.body.intent !== next.intent) return "it changes the intent the split was approved for";
+  if (current.body.risk.reversible && !next.risk.reversible) return "a revert no longer undoes it";
+  return null;
 }
 
 /**

@@ -12,7 +12,7 @@ value by hand, from that notification.
 - `default.json`: the shared profile, which every laptop starts from. It names no account and no
   project: no project names a tracker, and a change task and a review get the code standards from `{{CORE}}/claude/STANDARDS.md`. The engineering principles reach every
   session through the global `CLAUDE.md`, so no profile hands them again. Its `sessions` names the model and
-  effort of each kind of session (the chief, a light, medium or heavy task, an answer task); a routine
+  effort of each kind of session (the chief, a swarm's lead, a light, medium or heavy task, an answer task); a routine
   names its own `reasoning` in `routines.json`.
 - `layer/profile.json`: the private layer's profile, laid over the shared one on every laptop
   that links a layer (`bin/install --layer <folder>`): the user's accounts (writes run as the personal GitHub login, and

@@ -103,7 +103,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   }
 
   /**
-   * Land an accepted task on main, or a group's part on its group's branch: the plugin rebases,
+   * Land an accepted task on main, or a swarm's part on its swarm's branch: the plugin rebases,
    * rechecks and fast-forwards, or runs the project's own land command; the
    * session never merges. It starts only once the session rests with no command of its own running: a commit
    * still in flight would leave the worktree dirty. The session's next rest starts it. What stops it goes
@@ -148,18 +148,18 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   /** The repos of a task's landing as the host reads them, the host they live on, and why the landing cannot start, if it cannot. */
   async function landingRepos(threadId: string, task: Task) {
     const { hostId, repos, refusal } = await repoChecks(threadId, task);
-    const { group } = task;
+    const { part } = task;
     const landRepos = repos.map((repo) => ({
       name: repo.name,
       worktree: repo.path,
       checkout: repo.checkout,
-      // A part runs neither the whole check nor the land command: its group's last task runs both, on the way to main.
-      check: group || runsNoCheck(repo.check) ? null : repo.check,
+      // A part runs neither the whole check nor the land command: its swarm's lead runs both, on the way to main.
+      check: part || runsNoCheck(repo.check) ? null : repo.check,
       // The landing skips its check only on a commit the report ran the whole check on, never its quick one.
       checked: task.built?.ran.find((each) => each.repo === repo.name && each.exit === 0 && each.command === repo.check)?.commit ?? null,
-      base: group?.branch ?? task.repos.find((each) => each.name === repo.name)?.base ?? null,
-      part: group !== null,
-      land: group ? null : repo.land,
+      base: part?.branch ?? task.repos.find((each) => each.name === repo.name)?.base ?? null,
+      part: part !== null,
+      land: part ? null : repo.land,
       crunch: repo.crunch,
       timeoutMs: repo.timeoutMs,
       title: repo.landTitle ? task.built?.body.landTitle ?? null : null,
@@ -168,7 +168,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     const noTitle = untitled ? `The project of ${untitled.name} lands each branch as one titled commit, and the accepted report gives no landTitle: its session must report again with one, and the user accept that report.` : null;
     // The landing's commands may run their timeouts one after another; past that and a margin, it is stuck.
     const budgetMs = repos.reduce((sum, repo) => sum + repo.timeoutMs, LAND_MARGIN_MS);
-    const linked = group && task.repos.length > 0 ? PART_LINKS_NONE : null;
+    const linked = part && task.repos.length > 0 ? PART_LINKS_NONE : null;
     return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle, budgetMs };
   }
   type LandingRepos = Awaited<ReturnType<typeof landingRepos>>;

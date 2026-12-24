@@ -37,8 +37,9 @@ export const TASK_RECORD: FrameMap = {
     "kind",
     // A work folder keeps what its tasks ask with the user: the chief's queue reads it.
     "work",
-    // The group says where a part's landing goes: the landing reads it.
-    "group",
+    // The swarm a lead runs, and the part a session builds: the plugin starts and lands the parts by them.
+    "swarm",
+    "part",
     // Whether the chief heard that work left keeps the task open is the plugin's own record: the chief brings it to the user.
     "leftTold",
     // A task the user ended stands in Done: that it asks nothing more is all it says.
@@ -281,7 +282,8 @@ export const PLAN_SHEET: SheetMap = {
     after: ["status", "by", "choices"],
   },
   // The stakes set the tier, which the task holds.
-  dropped: ["kind", "tier", "body.stakes"],
+  // The split, on a swarm's plan alone, has no drawing of its own here yet.
+  dropped: ["kind", "tier", "body.stakes", "body.split"],
 };
 
 /** A Built report that waits. A stopped landing is on the same file's second sheet, drawn from the task's land. */
