@@ -16,25 +16,14 @@ Where the code is: `app/ui/Sheet.tsx`, `Stages.tsx`, `Letter.tsx`, `tokens.ts` (
 
 ## What is proven, and what is not
 
-- The fast gallery passed on `11e65ef` for task, build, built, answer, land and intent, and for the chief's pane but for the `message` surface, which crashed in the script itself (below).
-- After the review fixes only the typecheck, the lint and the test files that reach them ran. **No gallery run and no second review saw them.**
-- No test and no picture shows yet:
-  - `pulls_decide` with `leave`, and `visor_propose_pulls` accepting no draft for a repo left out (`domains/pulls/drafts.ts`): the unit tests cover only the read side.
-  - the Update sheet as the Land stage's own sheet (`StageSheet`, `differsToSettle`);
-  - the sheets of a card that waits in the chat and of a failed setup (`MoveSheet`);
-  - the diff on the sheet that opens pull requests, and the press that reads GitHub again on a merge with no known commit;
-  - a done task's "It took ...", the reason on "The last question follows: ...", and For later after 18:00.
-- "Blocks X" on a command has a sample (`blocked` in `ui-gallery/seed/gate.py`): look at `now-go-1440.png`.
+- Two reviews of the whole diff are done, and their fixes are in. Each fix has a test that failed once without it: a merge into the branch the sheet named, a command whose target is read again at its press, a text or a question that changed since the user read it, a revised plan that starts from what the user took.
+- All test files pass, and so do the type check and the lint.
+- The user has not walked the second visor yet: that is gate 1.
 
 ## What is left, in order
 
-1. Run `docs/handover/session-page/compare.sh start` and look at each picture.
-2. See the gallery's `message` surface draw. It crashed, as `SURFACE_ROOTS` in `ui-gallery/scenes.mjs` did not name it. I added the line and did not run it. Its press labels in `ui-gallery/states.mjs` changed too ("Send it to ...").
-3. Run the fast gallery, one surface after another: `task build`, `built answer land`, `message chief`, `intent`. After a fix, draw only what failed.
-4. Write the tests named above, then one new review of the whole diff.
-5. Send the pictures and the list below to the chief. The user walks the second visor only after the chief's yes.
-6. After the user's yes: rebase the branch on main, run the full check once, and send the Built report. The Accept is the user's own.
-7. `docs/handover/` is deleted before the branch lands on main.
+1. Gate 1: the user walks the five samples (`bin/gate-bb start`) and says whether a task's page opens on what waits.
+2. Rebase the branch on main when main moves. `docs/handover/` is deleted before the branch lands.
 
 ## What still differs from the mockup
 
@@ -59,7 +48,17 @@ A limit of bb: its title bar keeps its X, its panel button and, on a phone, its 
 | "Research" in place of "Build" on a task that only answers | `read/workflow.ts` |
 | "All that is recorded here" is one more closed line on calm sheets | No record is lost. `app/StageSheet.tsx`, `WholeRecord` |
 | The sheet's ground measures 24 24 32 against 28 28 40, and its edge 124 100 72 against 128 104 76 | The ground is a gradient over the colour the script reads. Not checked by eye at the pixel. `app/ui/tokens.ts`, `frame.sheet`, `edge.asks` |
-| "First because you marked it urgent" shows only once the order names a reason | `useFirstBecause`, with the sidebar's work |
+| A message has no send back with a note | The mockup has none: the user tells Claude in the box. `app/asks/send.tsx` |
+| One press approves a heavy or a one-way plan, where main took two | As in the mockup. `app/asks/plan.tsx` |
+| A task marked Later does not say so in the column | `app/ListTab.tsx` |
+| Open: no line for a missing pull request template. Merge: not whom it reaches | `app/asks/open.tsx`, `app/asks/merge.tsx` |
+| Question: no "What bears on it" under an interview question | `app/asks/answer.tsx` |
+| The column's dragged width and the selected row are not kept | `app/TaskPage.tsx` |
+| Plan: one fold for each choice, "In Claude's exact words" | `app/asks/plan.tsx` |
+| A new task's name holds about 18 plain characters, not 21 | Its room is measured beside its age. `domains/tasks/name.ts` |
+| A step of the user's: what shows it is done and the task's steps, with no "How" list and no "I cannot do it" | No field in the step, and the box to Claude takes the words. `app/StageSheet.tsx`, `MoveSheet` |
+| A stopped landing: "Let Claude fix it" or "Try again as it is", and how far it got, with no choice of its own and no colliding lines | No field in the landing. `app/asks/built.tsx`, `StoppedSheet` |
+| An update: the text now and after, side by side, with no "One sentence is new" and no press to edit it | No field in the draft. `app/asks/merge.tsx`, `DiffersSheet` |
 
 Differences of the samples alone: the command prints a line, so its words differ; the sample repos hold no code, so no size of a diff shows; no ticket move shows, as the second visor has no tracker (one would reach the user's real one); the chief decided nothing there; a session at work cannot be shown, so look at `working--task--page.png` of the fast gallery.
 

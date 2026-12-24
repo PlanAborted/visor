@@ -25,6 +25,7 @@ pair() {
     magick \( "mock/$1-390.png" -crop 390x844+0+0 +repage \) "now-$2-390.png" +append "cmp/$1-phone.png" &
 }
 pair plan heavy-plan; pair built built; pair question interview; pair go go; pair merge x-merge-ready; pair open pulls; pair post replies
-pair send message; pair answer understanding; pair agree answer; pair working working; pair waiting waiting-review; pair done merged; wait
+pair send message; pair answer understanding; pair agree answer; pair working working; pair waiting waiting-review; pair done merged
+pair stopped land-stopped; pair update x-pulls-differs; pair yours your-step; wait
 node "$here/measure.mjs" "$tree" "$data" 1440 > m1440.txt 2>&1 & node "$here/measure.mjs" "$tree" "$data" 390 > m390.txt 2>&1 & wait
 echo "The pages are in $OUT/cmp, the measures in $OUT/m1440.txt and $OUT/m390.txt"

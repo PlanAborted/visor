@@ -4,7 +4,7 @@ const require = createRequire(process.argv[2] + '/ui-gallery/fast.mjs');
 const { chromium } = require('playwright-core');
 import fs from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
-export const KINDS = { question: 'credits', go: 'backfill', answer: 'reminders', plan: 'refund', built: 'report', agree: 'stripe', open: 'prices', post: 'hours', send: 'gift', merge: 'bay' };
+export const KINDS = { question: 'credits', go: 'backfill', answer: 'reminders', plan: 'refund', built: 'report', agree: 'stripe', open: 'prices', post: 'hours', send: 'gift', merge: 'bay', stopped: 'calendar', update: 'timer', yours: 'imports' };
 const OUT = process.env.OUT;
 fs.mkdirSync(`${OUT}mock`, { recursive: true });
 const b = await chromium.launch({ channel: 'chrome' });
