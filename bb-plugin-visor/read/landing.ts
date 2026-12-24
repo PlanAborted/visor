@@ -1,7 +1,7 @@
 // Where a task's landing stands, stage by stage: the stage it is in now and since when, for the sidebar row,
 // and each stage of its try with done, now, skipped or to come and its time, for the task's list.
 import { HELD_DETAIL, LAND_TRIES, LandMark, LandStage, landsOn, shortCommit, type Land, type LandEntry, type Pull, type Task } from "../model/index.js";
-import { commentsOnYou, livePulls } from "./asks.js";
+import { commentsOnYou, draftsOf, livePulls } from "./asks.js";
 import { allMerged, awaitsLanding, LANDS_AFTER, LANDS_AFTER_WHO_MAX, lowerFirst, timedAtEnd, whoOf, type MoveLine } from "./move.js";
 
 /** Each stage as the Evaluate tab lists it, but the two that name the branch it lands on (stageLabel). A stage this plugin does not know shows as its own name. */
@@ -290,8 +290,7 @@ export function pullStageOf(task: PullLanding): PullStage | null {
   if (task.landing === "main") return null;
   // A task with no ticket has none to move and no QA plan to post: its landing ends at the last merge.
   if (allMerged(task)) return task.mergeHandled || task.keys.length === 0 ? PullStage.handled : PullStage.tickets;
-  const drafts = task.pulls?.body.pulls ?? [];
-  if (drafts.some((draft) => !task.opened.some((pull) => pull.repo === draft.repo))) return PullStage.open;
+  if (draftsOf(task).some((draft) => !task.opened.some((pull) => pull.repo === draft.repo))) return PullStage.open;
   const stages = livePulls(task).map(stageOfPull);
   if (stages.length === 0) return null;
   return stages.reduce((behind, stage) => (order(stage) < order(behind) ? stage : behind));

@@ -15,7 +15,7 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetFold, SheetFoldLink, SheetPart, sheetInk, sheetType, space, surface, useAct } from "../ui";
 import { DiffFold } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
@@ -27,6 +27,17 @@ import { TickedPress, useTick } from "./ticked";
 const KEEP = "keep";
 
 const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read ${ago(pull.readAt)} ago`]);
+
+/** When GitHub was last read, as the press that reads it again. */
+export function ReadAgain({ threadId, at }: { threadId: string; at: number | null }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const press = useAct();
+  return (
+    <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("pulls_refresh", { threadId }))}>
+      {press.pending ? "Reading GitHub" : press.error ? `GitHub was not read: ${press.error}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
+    </QuietPress>
+  );
+}
 
 /** The merge of one pull request. `later` holds the quiet press that puts the ask off; null where the merge is not what waits. */
 export function MergeSheet({ threadId, task, pull, later = null }: { threadId: string; task: Task; pull: Pull; later?: ReactNode }) {
@@ -80,7 +91,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
         <SheetBar target={tick.row(press.pending)} lines={[words.follows]} error={press.error} quiet={later}>
           {words.target ? (
             <TickedPress tick={tick} label={`Merge into ${pull.base ?? "main"}`} press={press} act={() => rpc.call("pull_merge", { threadId, repo: pull.repo, head: pull.head })} />
-          ) : null}
+          ) : <ReadAgain threadId={threadId} at={pull.readAt} />}
         </SheetBar>
       }
     />

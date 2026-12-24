@@ -45,6 +45,7 @@ function Steps({ plan, task }: { plan: Plan; task: Task }) {
             proof={
               step.oneWay || step.check ? (
                 <>
+                  {step.oneWay ? plan.realSystems.filter((real) => real.step === index + 1).map((real) => <p key={`${real.system} ${real.change}`} className={sheetInk[1]}>{real.system}: {real.change}</p>) : null}
                   {step.oneWay ? (
                     <p>
                       Cannot be undone.{isStepDone(plan, held, index + 1) ? " It is done." : asksAgain(plan, held, index + 1) ? " It asks you again before it runs." : ""}
@@ -61,7 +62,7 @@ function Steps({ plan, task }: { plan: Plan; task: Task }) {
   );
 }
 
-/** Whether a step that only you can undo says what the plan changes on a real system: its own row does, among the steps. */
+/** Whether the row of a step that a revert does not undo says what the plan changes on a real system there (Steps). */
 const saidByStep = (plan: Plan, step: number | null): boolean => step !== null && plan.steps[step - 1]?.oneWay === true;
 
 /** What the plan reaches: a drawing of where, the systems it changes, and whether a revert undoes it. */

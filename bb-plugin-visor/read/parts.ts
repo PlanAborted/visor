@@ -5,7 +5,7 @@ import { count, type Pull, type SlackColleague, type Task } from "../model/index
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { buildSteps, claudeDoes, hasLanded, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { questionPosition } from "./sheets.js";
 import { agoAt, whenSaid } from "./time.js";
@@ -90,6 +90,7 @@ function buildSays(task: Task, state: RowState): string | null {
 function builtSays(task: Task, state: RowState, now: number, acceptedAt: number | null): string | null {
   const { built } = task;
   if (state === "todo") return "You accept the result";
+  if (state === "done" && built && built.status !== "approved") return "Closed before you accepted it";
   if (state === "done") return built?.by === "chief" ? "The chief accepted it for you" : built?.by === "plugin" ? "Nothing in it was yours to decide" : built ? `You accepted it${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}` : null;
   if (built?.status === "waiting" && !heldBy(task)) {
     const unmet = built.body.doneWhen.filter((line) => !line.met).length;
@@ -102,11 +103,20 @@ function answerSays(state: RowState): string | null {
   return state === "todo" ? "You read it" : state === "you" ? "The answer is ready" : state === "done" ? "You read it" : null;
 }
 
+/** How the task's work landed, in a word or two; null when it did not. */
+export function landedHow(task: Task): "Merged" | "On main" | "Nothing to land" | null {
+  if (task.land?.state === "landed") return "On main";
+  if (allMerged(task)) return "Merged";
+  return hasLanded(task) ? "Nothing to land" : null;
+}
+
 function landSays(task: Task, state: RowState, now: number, wait: { since: number | null; people: readonly SlackColleague[] }): string | null {
   if (state === "todo") return task.landing === "main" ? "Straight to main" : task.landing === "pull-request" ? "By pull request, you merge" : null;
   if (state === "done") {
+    const how = landedHow(task);
+    if (!how) return "Closed before it landed";
     const landed = [...task.phases].reverse().find((each) => each.phase === "landed");
-    return `${task.opened.length > 0 ? "Merged" : "On main"}${landed ? ` ${whenSaid(landed.at, now)}` : ""}`;
+    return `${how}${landed ? ` ${whenSaid(landed.at, now)}` : ""}`;
   }
   if (task.land?.state === "stopped") return "Not merged";
   const kinds = new Set(asksOf(task).map((each) => each.entry.kind));
@@ -159,10 +169,12 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
     // A drafted message is what the stage waits on, unless the task asks something else first.
     const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
+    // A closed task's stages all read done: one it never passed says so, with no tick.
+    const closedShort = row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null));
     return {
       key: row.key,
       name: row.title,
-      mark: stopped && row.key === "land" ? "stop" : sends ? "you" : MARKS[row.state],
+      mark: stopped && row.key === "land" ? "stop" : closedShort ? "aside" : sends ? "you" : MARKS[row.state],
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
       opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),

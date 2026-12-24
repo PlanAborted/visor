@@ -5,7 +5,7 @@ import type { Task } from "../model";
 import { HoldPress, holdPressOf, isDeferredHold } from "../read/move";
 import type { rpcContract } from "../server";
 import { useDeferrals, useMinute, useSay } from "./data";
-import { LATER } from "./defer-dates";
+import { laterChoices } from "./defer-dates";
 import { untilText, usePicking } from "./deferrals";
 import { CloseNotice, useClose } from "./TaskClose";
 import { GO_ON } from "./TaskMove";
@@ -18,6 +18,7 @@ export function TaskEnds({ threadId, task, closed }: { threadId: string; task: T
   const { deferrals } = useDeferrals();
   const [, pickDay] = usePicking();
   const [choosing, setChoosing] = useState(false);
+  const [choices, setChoices] = useState<ReturnType<typeof laterChoices>>([]);
   const press = useAct();
   const close = useClose(threadId);
   if (closed) return <PartActs><span>This task is closed. Unarchive the thread to open it again.</span></PartActs>;
@@ -37,8 +38,8 @@ export function TaskEnds({ threadId, task, closed }: { threadId: string; task: T
   if (choosing) {
     return (
       <PartMenu label="Bring it back">
-        {LATER.map(({ label, until: when }) => (
-          <PartMenuPress key={label} disabled={press.pending} onClick={() => later(() => rpc.call("defer_set", { threadId, until: when(new Date()) }))}>{label}</PartMenuPress>
+        {choices.map(({ label, until: when }) => (
+          <PartMenuPress key={label} disabled={press.pending} onClick={() => later(() => rpc.call("defer_set", { threadId, until: when }))}>{label}</PartMenuPress>
         ))}
         <PartMenuPress disabled={press.pending} onClick={() => (setChoosing(false), pickDay(threadId))}>On a day I pick</PartMenuPress>
         <PartMenuPress disabled={press.pending} onClick={() => later(() => rpc.call("task_defer", { threadId }))}>When I say so</PartMenuPress>
@@ -51,7 +52,7 @@ export function TaskEnds({ threadId, task, closed }: { threadId: string; task: T
   return (
     <>
       <PartActs>
-        <QuietPress onClick={() => setChoosing(true)}>For later</QuietPress>
+        <QuietPress onClick={() => { setChoices(laterChoices(new Date())); setChoosing(true); }}>For later</QuietPress>
         {hold === null ? null : (
           <QuietPress disabled={press.pending} onClick={() => press.run(() => (hold === HoldPress.resume ? say(GO_ON) : rpc.call("task_hold", { threadId })))}>
             {hold === HoldPress.resume ? "Let Claude go on" : "Pause Claude"}

@@ -2,22 +2,25 @@
 // says where the stage stands, each requirement or step beside what showed it, and what Claude does now. Everything
 // else the stage's record holds opens under one line at its end.
 import { useContext, type ReactNode } from "react";
-import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import type { rpcContract } from "../server";
 import { CheckingState, count, type Branch, type Now, type Pull, type Step, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { landingStages, stageSaid, StageState } from "../read/landing";
-import { buildSteps, claudeDoes, HELD, hasLanded, isDeferredHold, moveOf, progressOf, pullCardLine, pullName, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
-import { type Part } from "../read/parts";
+import { differsToSettle } from "../read/merge";
+import { buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, lowerFirst, moveOf, progressOf, pullCardLine, pullName, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { PagePart, pagePath, TASK_PAGE_PATH } from "../read/page";
+import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { agoAt, clockOf, clockStep } from "../read/time";
+import { tookSaid } from "../read/timeline";
 import { doneWhenKey, landingKey, MESSAGE_KEY, pullKey, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf, pullRowSaid } from "../read/wait";
 import { askSheet } from "./asks";
 import { SettledPart } from "./asks/answer";
+import { DiffersSheet, ReadAgain } from "./asks/merge";
 import { RowFold, useTitle } from "./asks/parts";
 import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
 import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadState } from "./data";
@@ -26,7 +29,7 @@ import { LIST_TAB_VIEWS } from "./ListTab";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { MoveAction } from "./TaskMove";
 import { DiffFold, TaskDiff } from "./TaskDiff";
-import { ClaimRow, Claims, Mark, QUIET_LINK, QuietPress, ROW_LINK, RowPress, Sheet, SheetBar, SheetFold, SheetFoot, SheetPart, TellLine, useAct, Written, type MarkName } from "./ui";
+import { Button, ClaimRow, Claims, Mark, QUIET_LINK, QuietPress, ROW_LINK, RowPress, Sheet, SheetBar, SheetFold, SheetFoot, SheetPart, TellLine, Written, type MarkName } from "./ui";
 
 /** The kinds of record the chief decides that a calm sheet shows. */
 const CHIEF_KINDS = ["question", "plan", "built", "intent"] as const;
@@ -128,7 +131,7 @@ function BackToAsk({ threadId, task, link = null }: { threadId: string; task: Ta
   const [ask] = thread.archived || isDeferredHold(task.hold) ? [] : asksOf(task, thread.working);
   if (!ask || !open) return <Rest threadId={threadId} task={task} link={link} still />;
   const back = <QuietPress onClick={() => open(stageOfAsk(task, ask.entry))}>Go back to it</QuietPress>;
-  return <Rest threadId={threadId} task={task} link={back} still>{`${WAITS[ask.entry.kind]}: it still waits on you.`}</Rest>;
+  return <Rest threadId={threadId} task={task} link={back} still>{`${ask.entry.kind === "answer" && currentOf(task.interview) ? WAITS.question : WAITS[ask.entry.kind]}: it still waits on you.`}</Rest>;
 }
 
 /** One step on a sheet of its own: what it did, or what will prove it done, and what ran. */
@@ -142,7 +145,7 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
       calm
       quiet={[<><Mark name={step.state === "done" ? "past" : STEP_MARK[step.state]} small />Step {index + 1} of {task.steps.length}, {how}</>]}
       question={step.title}
-      why={said ? <span data-item={stepKey(index)}>{said}</span> : null}
+      why={said ? <span data-item={stepKey(index)} data-alone="">{said}</span> : null}
       proof={
         step.state === "done" && proof.detail ? (
           <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart>
@@ -161,7 +164,7 @@ function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Tas
       calm
       quiet={[<><Mark name="todo" small />A question to come</>]}
       question={branch.plain ?? branch.question}
-      why={<span data-item={questionKey(branch.id)}>{branch.why}</span>}
+      why={<span data-item={questionKey(branch.id)} data-alone="">{branch.why}</span>}
       bar={<BackToAsk threadId={threadId} task={task} />}
     />
   );
@@ -266,17 +269,6 @@ function PullRows({ task }: { task: Task }) {
   );
 }
 
-/** When GitHub was last read, as the press that reads it again. */
-function ReadAgain({ threadId, at }: { threadId: string; at: number | null }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const press = useAct();
-  return (
-    <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("pulls_refresh", { threadId }))}>
-      {press.pending ? "Reading GitHub" : press.error ? `GitHub was not read: ${press.error}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
-    </QuietPress>
-  );
-}
-
 /** A stage that waits on someone or something else. */
 function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: ListTab }) {
   const { people } = usePeople();
@@ -310,16 +302,20 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
 /** A move of the user's that is no ask of its own: a step of theirs, a pause, or Claude at rest with work left. */
 function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; task: Task; move: Move; part: Part; stage: ListTab }) {
   const { next } = progressOf(task.steps, hasLanded(task));
-  const yours = next?.step.owner === "you" && move.ask === "do" ? next.step : null;
-  const kind = move.text === HELD ? "Paused" : yours ? "Yours to do" : "Claude rests";
+  const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
+  const navigate = useBbNavigate();
+  const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "Its card waits in the chat.", foot: "Claude goes on once you answer it." }
+    : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
+    : null;
+  const kind = stuck?.kind ?? (move.text === HELD ? "Paused" : yours ? "Yours to do" : "Claude rests");
   return (
     <Sheet
       quiet={[kind, part.say]}
       question={yours ? yours.title : move.text}
-      why={yours ? yours.check : headOf(task)}
+      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check : headOf(task)}
       proof={<>{stage === "intent" && task.interview ? <SettledPart threadId={threadId} interview={task.interview} /> : null}{stage === "land" ? <PullRows task={task} /> : null}{stage === "build" || yours ? <StepRows task={task} done={false} /> : <Requirements task={task} seen />}</>}
       folds={<WholeRecord threadId={threadId} stage={stage} />}
-      bar={<SheetBar lines={[yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped."]}><MoveAction threadId={threadId} task={task} move={move} pane={move.tab} /></SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} pane={move.tab} />}</SheetBar>}
     />
   );
 }
@@ -344,17 +340,20 @@ const OVER: Record<Exclude<ListTab, "message">, string> = {
 function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Task; part: Part; stage: Exclude<ListTab, "message"> }) {
   const understanding = task.interview?.understanding;
   const title = useTitle(threadId, task);
+  const { archived } = useThreadState(threadId);
   // On a phone the column, which says what the task is for, is a press away: the sheet says it.
   const compact = useIsCompactViewport();
   const [pull] = task.opened;
+  const how = landedHow(task);
+  const took = stage === "land" && how !== null ? tookSaid(task.phases) : null;
   const toCome = part.mark === "todo" && stage !== "intent";
   const said = (label: string, lines: readonly string[]) =>
     lines.length > 0 ? <SheetPart label={label}><Claims>{lines.map((line, index) => <ClaimRow key={index} state="said" claim={line} />)}</Claims></SheetPart> : null;
   return (
     <Sheet
       calm
-      quiet={[toCome ? "Not begun" : <><Mark name={part.mark} small />{part.say ?? part.name}</>, stage === "intent" ? "You can change it at any time" : null].filter((each) => each !== null)}
-      question={toCome ? TO_COME[stage] : stage === "land" && title ? `${title} is ${pull ? "merged" : "on main"}` : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
+      quiet={[toCome ? "Not begun" : <><Mark name={part.mark} small />{part.say ?? part.name}</>, stage === "intent" ? "You can change it at any time" : took].filter((each) => each !== null)}
+      question={toCome ? TO_COME[stage] : stage === "land" && title ? (how === null ? `${title} closed before it landed` : how === "Nothing to land" ? `${title} is done` : `${title} is ${lowerFirst(how)}`) : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
       why={stage === "land" && !toCome ? task.built?.body.outcome : stage === "answer" ? task.answer?.body.answer : null}
       proof={
         toCome ? null : (
@@ -370,7 +369,7 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
       folds={
         toCome ? null : (
           <>
-            {stage === "build" || stage === "built" ? <DiffFold threadId={threadId} /> : null}
+            {stage === "build" || stage === "built" || (stage === "land" && how !== null && !archived) ? <DiffFold threadId={threadId} /> : null}
             <WholeRecord threadId={threadId} stage={stage} />
           </>
         )
@@ -419,6 +418,9 @@ export function StageSheet({ threadId, task, stage }: { threadId: string; task: 
   const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
   if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
   if (kind) return <>{askSheet(kind, threadId, task)}</>;
+  // A pull request whose text differs from its draft is settled before anything else of the landing is read.
+  const differs = stage === "land" && !thread.archived && !isDeferredHold(task.hold) ? task.opened.find((pull) => differsToSettle(pull)) : undefined;
+  if (differs) return <DiffersSheet key={differs.url} threadId={threadId} task={task} pull={differs} differs={differsToSettle(differs)!} />;
   if (stage === "message") return null;
   if (task.kind === "mechanic" && task.finished) return <FinishedSheet threadId={threadId} task={task} report={task.finished.report} left={task.finished.left} />;
   const inHand = part.mark === "you" || part.mark === "work" || part.mark === "wait" || part.mark === "stop" || part.mark === "aside";

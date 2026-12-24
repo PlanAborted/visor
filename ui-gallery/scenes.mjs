@@ -27,6 +27,7 @@ export const SURFACE_ROOTS = {
   built: { from: ['BuiltTab'], alone: ['ListTab'] },
   answer: { from: ['AnswerTab'], alone: ['ListTab'] },
   land: { from: ['PullsTab', 'BuiltTab'], alone: ['ListTab'] },
+  message: { from: ['ListTab'] },
   'messages-tab': { from: ['MessagesTab'] },
   chief: { from: ['ChiefTab', 'StatusLine'] },
   sidebar: { from: ['TaskList', 'DeferDialog'] },

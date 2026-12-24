@@ -102,9 +102,9 @@ export const mark = {
    * The item a row of the list selected, in its stage's view: set on the view, it tints the one element that holds
    * data-selected as the list tints its chosen row (StepList: surface.chosen, radius.box). The tint reaches 6 px past
    * the item on each side (a negative margin the padding pays back), so the text keeps air and does not move; a view
-   * keeps at least that padding.
+   * keeps at least that padding. An item that has the whole sheet to itself (data-alone) takes no tint.
    */
-  item: "[&_[data-selected]]:-mx-1.5 [&_[data-selected]]:px-1.5 [&_[data-selected]]:rounded [&_[data-selected]]:bg-state-active",
+  item: "[&_[data-selected]:not([data-alone])]:-mx-1.5 [&_[data-selected]:not([data-alone])]:px-1.5 [&_[data-selected]:not([data-alone])]:rounded [&_[data-selected]:not([data-alone])]:bg-state-active",
 } as const;
 
 /**

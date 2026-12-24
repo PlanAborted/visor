@@ -125,6 +125,15 @@ export function factsOf(task: DoneTask, now: number): string {
   return [`${task.steps} ${task.steps === 1 ? "step" : "steps"}`, `took ${lastedFor(task.end - start)}`, `${lastedFor(onYou)} on you`, `${ended} ${lastedFor(now - task.end)} ago`].join(" · ");
 }
 
+/** How long a landed task took, and how much of it waited on the user; null for a task with no landing in its phases. */
+export function tookSaid(phases: readonly Phase[]): string | null {
+  const start = phases[0]?.at;
+  const end = [...phases].reverse().find((each) => each.phase === "landed")?.at;
+  if (start === undefined || end === undefined) return null;
+  const onYou = stretchesOf(phases, end).filter((stretch) => stretch.who === "you").reduce((sum, stretch) => sum + stretch.to - stretch.from, 0);
+  return `It took ${lastedFor(end - start)}${onYou > 0 ? `, ${lastedFor(onYou)} of them waiting on you` : ""}`;
+}
+
 /** An hour on the axis as a clock writes it: two digits, 09:00. */
 const CLOCK_DIGITS = 2;
 

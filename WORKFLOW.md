@@ -766,7 +766,7 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 
 | Act | When | Presses |
 |---|---|---|
-| Push a branch and open a pull request, or keep the one of yours already open on it (never one closed, merged or someone else's), then ask its reviewers; tickets move to In Review | You open the drafts in the Land tab | 2 (`read/asks.ts#ASK_LIST`) |
+| Push a branch and open a pull request, or keep the one of yours already open on it (never one closed, merged or someone else's), then ask its reviewers; tickets move to In Review. You can leave a repo out of the press: its pull request does not open, and a later version of the drafts needs none for it | You open the drafts in the Land tab | 2 (`read/asks.ts#ASK_LIST`) |
 | Write a new version of the draft on the pull request it already has open: its title, body and reviewers. No ticket moves. A write that fails leaves the draft waiting, to press again. Drafts whose every pull request merged or closed before any took this version are withdrawn (`read/withdraw.ts#settleUntaken`) | You press Update the pull request on the new draft, in the Land tab or On you | 2 (`read/asks.ts#draftsPress`) |
 | Write the draft's title, body and reviewers on a pull request that differs from its draft | You press Update the pull request on its row in the Land tab | 2 (`app/asks/merge.tsx#DiffersSheet`) |
 | Make a ticket yours and move it to in progress | A change task starts in a folder that sets `takeTicket` | 0 (`domains/tickets/index.ts#takeTickets`) |

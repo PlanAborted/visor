@@ -209,9 +209,9 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
         ]);
         return kept;
       }
-      const draft = task.pulls?.body.pulls.find((each) => each.repo === name);
+      if (task.pulls && task.pulls.status !== "approved") throw new Error(`The ${name} draft is ${task.pulls.status}: only a draft you approved is written on its pull request`);
+      const draft = approvedDraft(task, name);
       if (!draft) throw new Error(`The ${name} pull request has no draft to write on it`);
-      if (task.pulls?.status !== "approved") throw new Error(`The ${name} draft is ${task.pulls?.status}: only a draft you approved is written on its pull request`);
       const { hostId, repos } = await reposOf(threadId, task);
       const repo = repos.find((each) => each.name === name);
       if (!repo) throw new Error(`${name} is not a repo of this task`);
