@@ -189,7 +189,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
         <PressOver label="Ask for changes" follows="Claude fixes it, then asks you again" />
       </Button>
       <Button disabled={press.pending} onClick={accept}>
-        <PressOver label={press.pendingOn(ACCEPT) ? "Working…" : armed ? "Confirm" : acceptLabel(task.landing, unmet)} follows={armed && confirm ? confirm : acceptFollows(task.landing)} />
+        <PressOver label={acceptLabel(task.landing, unmet)} working={press.pendingOn(ACCEPT)} follows={acceptFollows(task.landing)} armed={confirm ? { shown: armed, text: confirm } : null} />
       </Button>
     </SheetBar>
   );

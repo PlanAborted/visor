@@ -34,6 +34,15 @@ export function picksOf(branch: Pick<Branch, "changes" | "take">): AnswerPick[] 
   return picks;
 }
 
+/** Why Claude's take is the recommended one, without the answer's own words before it ("B: it reads at a glance"); null when the take is the answer alone. */
+export function takeReason(branch: Pick<Branch, "take">, picks: readonly AnswerPick[]): string | null {
+  const pick = picks.find((each) => each.words === null);
+  if (!pick || pick.answer === branch.take) return null;
+  const [name, ...rest] = branch.take.split(": ");
+  const named = rest.length > 0 && name !== undefined && (pick.answer === name || pick.answer.startsWith(`${name}: `));
+  return named ? rest.join(": ") : branch.take;
+}
+
 /** Who decided a branch of the interview. */
 export const DecidedBy = { user: "user", chief: "chief", code: "code", dropped: "dropped" } as const;
 export type DecidedBy = (typeof DecidedBy)[keyof typeof DecidedBy];

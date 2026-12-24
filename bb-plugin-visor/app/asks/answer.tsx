@@ -1,6 +1,6 @@
 // The interview's question, and the intent written back for the user's yes, on the sheet. Nothing is picked beforehand,
 // and the user's own words are one press away on both. What they typed or picked stays on this device until it is sent.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
@@ -8,7 +8,7 @@ import { count, type Branch, type Interview, type Task } from "../../model";
 import { restsOf } from "../../read/grounding";
 import { awaitsAgreement, currentOf, interviewCounts } from "../../read/interview";
 import { agreeInput, answerWords } from "../../read/presses";
-import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
+import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, takeReason, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
 import { ticketUrlOf } from "../../read/tickets";
 import { BRIEF_KEY, CRITERIA_KEY, questionKey } from "../../read/workflow";
 import { useMinute, useSay } from "../data";
@@ -60,7 +60,7 @@ function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: De
 }
 
 /** One thing the interview decided. An answer, the user's or the chief's, can change: a new one sends what rests on it back to Claude. */
-function DecidedRow({ threadId, row, bears }: { threadId: string; row: Decided; bears: boolean }) {
+function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
   const draft = useDraft(`work.answer.${threadId}.${row.id}.change`);
   const [changing, setChanging] = useState(draft[0] !== "");
   const isAnswer = row.by === DecidedBy.user || row.by === DecidedBy.chief;
@@ -70,41 +70,41 @@ function DecidedRow({ threadId, row, bears }: { threadId: string; row: Decided; 
       item={questionKey(row.id)}
       claim={
         <div className={cn("flex flex-col", space.gap[1])}>
-          <span className={cn(sheetType.aside, sheetInk[2])}>{row.title}</span>
-          <span>{row.answer}</span>
+          <span>{row.title}</span>
           {changing && isAnswer ? <NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /> : null}
         </div>
       }
       proof={
         <span className={cn("flex flex-wrap items-center", space.gapX[2])}>
-          {DECIDED_BY[row.by]}
+          <span className="basis-full">{DECIDED_BY[row.by]}: {row.answer}</span>
           {isAnswer ? (
-            <QuietPress aria-expanded={changing} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
-              {changing ? "Cancel" : "Change"}
-            </QuietPress>
+            <span className={sheetType.small}>
+              <QuietPress aria-expanded={changing} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
+                {changing ? "Cancel" : "Change"}
+              </QuietPress>
+            </span>
           ) : null}
-          {bears ? <span className="basis-full">This question rests on it.</span> : null}
         </span>
       }
     />
   );
 }
 
-/** What the interview decided so far, each row that the question on screen rests on (`bearing`) saying so; null before its first answer. */
-function decidedPart(threadId: string, interview: Interview, bearing: readonly string[] = []): ReactNode {
+/** What the interview decided so far; nothing before its first answer. */
+export function SettledPart({ threadId, interview }: { threadId: string; interview: Interview }) {
   const rows = decidedOf(interview);
   if (rows.length === 0) return null;
   return (
     <SheetPart label="Already settled">
-      <DecidedRows threadId={threadId} rows={rows} bearing={bearing} />
+      <DecidedRows threadId={threadId} rows={rows} />
     </SheetPart>
   );
 }
 
-function DecidedRows({ threadId, rows, bearing = [] }: { threadId: string; rows: readonly Decided[]; bearing?: readonly string[] }) {
+function DecidedRows({ threadId, rows }: { threadId: string; rows: readonly Decided[] }) {
   return (
     <Claims>
-      {rows.map((row) => <DecidedRow key={row.id} threadId={threadId} row={row} bears={bearing.includes(row.id)} />)}
+      {rows.map((row) => <DecidedRow key={row.id} threadId={threadId} row={row} />)}
     </Claims>
   );
 }
@@ -129,15 +129,9 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
 
 /** What the question rests on, but the pictures its answers show already. */
 function QuestionProof({ threadId, task, branch, picks }: { threadId: string; task: Task; branch: Branch; picks: readonly AnswerPick[] }) {
-  const takeSaysMore = !picks.some((pick) => pick.answer === branch.take);
   return (
     <>
       <AnswerPictures threadId={threadId} task={task} picks={picks} />
-      {takeSaysMore ? (
-        <SheetPart label="Why Claude recommends it">
-          <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.take}</p>
-        </SheetPart>
-      ) : null}
       {typeof branch.changes === "string" ? (
         <SheetPart label="What your answer changes">
           <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{branch.changes}</p>
@@ -207,11 +201,12 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
         ) : null
       }
       choice={
-        <div className={cn("flex flex-col", space.gap[3])}>
+        <div className="flex flex-col">
           <SheetChoice
             label={question}
             options={picks}
             recommended={picks.findIndex((pick) => pick.words === null)}
+            reason={takeReason(branch, picks)}
             choice={picked ? index : null}
             locked={taken}
             // A second press on the picked answer takes the pick back.
@@ -245,7 +240,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
       }
       proof={
         <>
-          {decidedPart(threadId, interview, branch.dependsOn)}
+          <SettledPart threadId={threadId} interview={interview} />
           <QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />
         </>
       }

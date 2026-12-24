@@ -34,7 +34,7 @@ export function Letter({ head = null, title = null, answers = null, side = null,
   const beside = [side, shows, gap, action].some((each) => each !== null);
   return (
     <li className={cn("grid items-start gap-x-3 gap-y-[3px] py-3.5", beside && "@xl:grid-cols-[minmax(0,1fr)_min(288px,46%)]")}>
-      <div className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.body, out ? cn("line-through opacity-45", sheetInk[2]) : sheetInk[1])}>
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.body, out ? cn("line-through", sheetInk[2]) : sheetInk[1])}>
         {head ? <p className={cn("mb-1", sheetType.small, sheetInk[2])}>{head}</p> : null}
         {title ? <h4 className="mb-1 font-semibold">{title}</h4> : null}
         {answers ? <div className={cn("mb-1.5 whitespace-pre-wrap", sheetInk[2])}>{answers}</div> : null}

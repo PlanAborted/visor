@@ -88,7 +88,7 @@ export function SheetPart({ label, seen = null, side = null, table = false, chil
     <section className="flex flex-col">
       {seen ? (
         <div className={cn(COLUMNS, "items-end pb-1.5", table ? "max-md:hidden" : "max-md:block")}>
-          <h4 className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : cn(sheetType.part, sheetInk[1]))}>{label}</h4>
+          <h4 data-quiet-heading={table ? "" : undefined} className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : cn(sheetType.part, sheetInk[1]))}>{label}</h4>
           <p className={cn("hidden pl-5 @xl:block", sheetType.small, sheetInk[2])}>{seen}</p>
         </div>
       ) : (
@@ -333,11 +333,18 @@ export function TickFirst() {
 }
 
 /** One of two presses of the same weight, over what follows it. The two share their room evenly, so another label moves neither. */
-export function PressOver({ label, follows }: { label: string; follows: string }) {
+export function PressOver({ label, follows, armed = null, working = false }: {
+  label: string;
+  follows: string;
+  /** What a second press commits to, laid out from the start so that arming moves nothing. */
+  armed?: { shown: boolean; text: string } | null;
+  working?: boolean;
+}) {
+  const words = [label, "Confirm", "Working…"];
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
-      <span className="max-md:leading-[21px]">{label}</span>
-      <span className={cn("mt-0.5 font-normal max-md:mt-[3px]", sheetType.small, sheetInk[2])}>{follows}</span>
+      <span className="max-md:leading-[21px]"><Labels start top items={words} shown={working ? words.length - 1 : armed?.shown ? 1 : 0} /></span>
+      <span className={cn("mt-0.5 font-normal max-md:mt-[3px]", sheetType.small, sheetInk[2])}>{armed ? <Labels start top items={[follows, armed.text]} shown={armed.shown ? 1 : 0} /> : follows}</span>
     </span>
   );
 }
@@ -367,7 +374,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
   const pad = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[max(30px,env(safe-area-inset-bottom))]";
   return (
     <InBar.Provider value={true}>
-      <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "@xl:flex-nowrap", line.top, pad)}>
+      <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "md:@xl:flex-nowrap", line.top, pad)}>
         {field ? <div className="min-w-0 basis-full">{field}</div> : null}
         {failed}
         {both ? (
@@ -375,11 +382,11 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
         ) : (
           <>
             {target ? (
-              <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 @xl:basis-0">
+              <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 md:@xl:basis-0">
                 <Follows.Provider value={failed ? null : lines[shown]}>{target}</Follows.Provider>
               </div>
             ) : (
-              <div className={cn("min-w-0 grow basis-full text-pretty @xl:basis-0", (failed || lines.length === 0) && "max-md:hidden", sheetType.aside, sheetInk[2])}>
+              <div className={cn("min-w-0 grow basis-full text-pretty md:@xl:basis-0", (failed || lines.length === 0) && "max-md:hidden", sheetType.aside, sheetInk[2])}>
                 {failed ? null : <Labels start items={lines} shown={shown} />}
               </div>
             )}

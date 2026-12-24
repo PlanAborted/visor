@@ -93,7 +93,7 @@ seeds["interview-grounded"] = ("shop", "Credits, grounded", base(
 
 # ── On you: a pick between three looks, each staged as a mock the session saved as a picture file ──
 # A file source whose path is a picture: three the repo holds, each shown beside its answer, and one that is gone,
-# which the pane names in a line under the question.
+# which the question's fold of what Claude read names.
 SEED_DIR = os.path.dirname(os.path.abspath(__file__))
 MOCK = {look: os.path.join(SEED_DIR, "mock-%s.png" % look) for look in ("a", "b", "c")}
 seeds["interview-pictures"] = ("shop", "Meeting progress", base(
@@ -125,8 +125,8 @@ seeds["interview-pictures"] = ("shop", "Meeting progress", base(
 ))
 
 # The pictures the Intent tab draws for this question as first seen, each once: a mock beside each of its three
-# answers, and the gone source it also rests on, named in a line under the question.
-INTENT_PICTURES = {"interview-pictures": 4}
+# answers. The gone source it also rests on is named in the fold of what Claude read.
+INTENT_PICTURES = {"interview-pictures": 3}
 
 # ── On you: the intent written back ──────────────────────────────────────
 # A page source's screenshot: one the repo holds, and one that is gone, which the pane names in a line.

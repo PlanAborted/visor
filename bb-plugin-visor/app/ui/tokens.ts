@@ -164,6 +164,13 @@ export const fillInk = { ground: "stroke-background" } as const;
 /** The grounds and edges of the redesigned screens: the sheet, raised off the page, a row under the pointer, the row chosen. */
 export const frame = {
   sheet: "bg-[oklch(from_var(--background)_0.962_0.006_h)] dark:bg-background md:dark:bg-[linear-gradient(var(--surface-raised),var(--surface-raised))] max-md:bg-background",
+  /** The sheet's ground on a phone, for what stands around it there. */
+  phone: "max-md:bg-background",
+  /**
+   * A pane that scrolls around a sheet: the sheet is never taller than the pane, so its presses stand in view and its
+   * own body scrolls (2rem is space.pane, above and below), and on a phone it runs from edge to edge over the pane's sides.
+   */
+  around: "[container-type:size] [&_[data-sheet]]:max-h-[calc(100cqh-2rem)] max-md:bg-background max-md:[&_[data-sheet]]:-mx-3",
   hover: "hover:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
   chosen: "bg-[color-mix(in_oklab,var(--foreground)_13%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]",
   /** How the redesigned screens draw their letters: thin, as the mockup does. */

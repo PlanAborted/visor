@@ -147,8 +147,8 @@ function heldSaid(on: On, drafted: string): Said {
 }
 
 /**
- * The Intent stage's rows, of the tree that holds now: the brief, each question of the user's asked so far (a later one
- * is not in the view yet, a dropped one goes), the intent written back, and the ticket's criteria.
+ * The Intent stage's rows, of the tree that holds now: the brief, each question of the user's, asked or to come (a
+ * dropped one goes), the intent written back, and the ticket's criteria.
  */
 function intentRows(task: Task): StepRow[] {
   const { interview, brief } = task;
@@ -160,6 +160,7 @@ function intentRows(task: Task): StepRow[] {
     const title = branch.title ?? branch.plain ?? branch.question;
     if (branch.state === "answered") rows.push({ key: questionKey(branch.id), state: "done", title, about: branch.answer ?? undefined, lead: branch.answeredBy === "chief" ? "The chief answered." : undefined, opens });
     else if (branch.id === current?.id) rows.push({ key: questionKey(branch.id), state: "you", title, opens });
+    else if (branch.state === "open") rows.push({ key: questionKey(branch.id), state: "todo", title, opens });
   }
   if (awaitsAgreement(interview) || isAgreed(interview)) rows.push({ key: UNDERSTANDING_KEY, state: isAgreed(interview) ? "done" : "you", title: "The intent written back", opens });
   const criteria = interview?.criteria.length ?? 0;

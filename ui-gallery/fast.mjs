@@ -907,7 +907,7 @@ async function sheets(surfaces) {
         if ((act.pick || act.tick || act.own) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
         if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
         if (act.tick) {
-          await bar.locator('[data-tick-first]').click();
+          await bar.locator('[data-tick-first]').click({ force: true });
           if (!(await rowClear(page))) failures.push(`${at}: the press that waits for the tick does not show the row to tick clear of the bar, or a text that goes out is cut in its field`);
           await shoot(page, kind, act.pane, act.seed, `${state}-row`);
         }

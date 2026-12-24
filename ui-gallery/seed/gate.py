@@ -147,8 +147,16 @@ def steps(task, *said):
 def kinds(seeds):
     """The five samples, then the kinds of ask and the calm tasks they leave out."""
     samples = gate(seeds)
-    more = {name: taken(seeds, name) for name in ("pulls", "replies", "message", "understanding", "answer", "working", "waiting-review", "merged")}
+    more = {name: taken(seeds, name) for name in ("interview", "pulls", "replies", "message", "understanding", "answer", "working", "waiting-review", "merged")}
     first = {name: sample["task"] for name, sample in more.items()}
+    task = first["interview"]
+    asked = {**task["interview"]["branches"][2], "question": "What should a customer read once their credits are used up?", "why": "It decides whether the receipt also sells more credits. About 40 customers reach zero each month.",
+             "take": "An offer: most customers who run out buy again within a week", "rests": ["count", "receipt-today"], "changes": [{"answer": "An offer", "effect": "They read 0 bakes left, and a link to buy more credits.", "rests": [], "isTake": True},
+                                             {"answer": "Only the count", "effect": "They read 0 bakes left and nothing else.", "rests": []},
+                                             {"answer": "Let each shop choose", "effect": "One more switch in the shop's settings, off to begin with.", "rests": []}]}
+    receipt, source, _, expiry = task["interview"]["branches"]
+    branches = [{**receipt, "answer": "only the email, as the printer goes away in March."}, {**source, "title": "The shop already counts the bakes left", "answer": "in credits.ts."}, asked, {**expiry, "title": "Show the end date"}]
+    more["interview"]["task"] = {**waiting(task, 3), "grounding": seeds["interview-grounded"]["task"]["grounding"], "brief": {**seeds["interview-briefed"]["task"]["brief"], "build": "A customer reads on the receipt how many bakes they have left."}, "tickets": [ticket("SHOP-41", "In progress")], "interview": {**task["interview"], "changedAt": NOW - 3 * M, "branches": [{**b, "at": NOW - 3 * M} if b["state"] == "open" else b for b in branches]}}
     task = first["pulls"]
     drafts = [{**draft, "title": title, "body": body, "reviewers": ["Marie"]} for draft, (_, title, body) in zip(task["pulls"]["body"]["pulls"], PRICES)]
     more["pulls"]["task"] = waiting({**task, "tickets": [ticket("SHOP-36", "In progress")], "interview": agreed(task, task["intent"], ["The PDF fits one A4 page"]), "pulls": {**task["pulls"], "body": {"pulls": drafts}},
@@ -169,7 +177,7 @@ def kinds(seeds):
     end = {**task["grounding"]["end"], "today": "a customer who forgets the bake loses it, and the bay stands empty", "after": "one text two hours before, and a freed slot can be sold again"}
     said = agreed(task, task["interview"]["understanding"]["purpose"], ["A booking made for 15:00 sends one text at 13:00", "The cancel link frees the slot for another customer", "A booking made less than two hours ahead sends no text"],
                   notWanted=["An email reminder", "A reminder for a walk-in"], touches=["The text message account, and its monthly cost"])
-    more["understanding"]["task"] = {**waiting(task, 131), "keys": [], "tickets": [], "grounding": {**task["grounding"], "end": end}, "interview": {**said, "criteria": [], "changedAt": NOW - 140 * M, "statedAt": NOW - 131 * M}}
+    more["understanding"]["task"] = {**waiting(task, 131), "brief": {**seeds["interview-briefed"]["task"]["brief"], "problem": "A customer who forgets the bake loses it, and the bay stands empty.", "build": "A customer gets one text message two hours before a booked bake, with a link to cancel.", "where": {"epic": None, "screen": None, "before": [], "after": []}, "words": [], "links": []}, "keys": [], "tickets": [], "grounding": {**task["grounding"], "end": end}, "interview": {**said, "criteria": [], "changedAt": NOW - 140 * M, "statedAt": NOW - 131 * M}}
     task = first["answer"]
     body = {**task["answer"]["body"], "answer": "Square costs about 133 dollars a month less than Stripe, mostly at the counter", "findings": [{"text": text, "source": source} for text, source in FOUND],
             "unknowns": ["If Stripe gives a discount above 1,000 payments"], "change": "Switch to Square",
