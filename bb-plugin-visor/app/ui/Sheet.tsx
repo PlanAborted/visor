@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
 import { COLUMNS, PROOF } from "./columns";
 import { OnSheet } from "./Field";
-import { Behind, type FoldPart } from "./Fold";
+import { Behind, FoldDepth, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
 import { Touch, touch } from "./touch";
@@ -71,6 +71,8 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
       className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, plain ? edge.plain : edge.asks)}
     >
       <OnSheet.Provider value={true}>
+      {/* A sheet that stands in a fold is a card of its own: its rows are drawn as on the page. */}
+      <FoldDepth.Provider value={0}>
       <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
@@ -98,6 +100,7 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
       <div className={did ? "hidden" : "contents"}>{bar}</div>
       {did?.bar}
+      </FoldDepth.Provider>
       </OnSheet.Provider>
     </section>
   );
@@ -108,15 +111,18 @@ export function Sheet({ quiet, question, why = null, choice = null, unchecked = 
  * stands over the claims; `side` is one quiet line under the heading. `table`: the two only name the columns, both quiet.
  */
 export function SheetPart({ label, seen = null, side = null, table = false, children }: { label: string; seen?: string | null; side?: ReactNode; table?: boolean; children: ReactNode }) {
+  const folded = useContext(FoldDepth) > 0;
+  // In a fold, a heading stands under the fold's own title, so it is a step smaller.
+  const head = cn(folded ? cn(sheetType.aside, "font-semibold") : sheetType.part, sheetInk[1]);
   return (
-    <section className="flex flex-col">
+    <section className={cn("flex flex-col", folded && "pt-2 first:pt-0")}>
       {seen ? (
         <div className={cn(COLUMNS, "items-end pb-1.5", table ? "max-md:hidden" : "max-md:block")}>
-          <h4 data-quiet-heading={table ? "" : undefined} className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : cn(sheetType.part, sheetInk[1]))}>{label}</h4>
+          <h4 data-quiet-heading={table ? "" : undefined} className={cn("col-start-2", table ? cn(sheetType.small, sheetInk[2]) : head)}>{label}</h4>
           <p className={cn("hidden pl-5 @xl:block", sheetType.small, sheetInk[2])}>{seen}</p>
         </div>
       ) : (
-        <h4 className={cn("mb-1.5", sheetType.part, sheetInk[1])}>{label}</h4>
+        <h4 className={cn("mb-1.5", head)}>{label}</h4>
       )}
       {side ? <p className={cn("-mt-0.5 mb-2", sheetType.small, sheetInk[2])}>{side}</p> : null}
       {children}
@@ -127,9 +133,10 @@ export function SheetPart({ label, seen = null, side = null, table = false, chil
 /** How a claim stands: seen to be so, known before, not checked by anyone, seen not to be so, or said with nothing to check. */
 const CLAIM = { seen: "ok", known: "past", unchecked: "gap", unmet: "bad", said: "none" } as const satisfies Record<string, MarkName>;
 
-/** A list of claims, each beside its proof. */
+/** A list of claims, each beside its proof: a line between two on a sheet, and in a fold a space alone, as a line there parts one fold from the next. */
 export function Claims({ children }: { children: ReactNode }) {
-  return <ul className={cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
+  const folded = useContext(FoldDepth) > 0;
+  return <ul className={folded ? "flex flex-col gap-3 max-md:gap-4" : cn("flex flex-col divide-y divide-border", line.top)}>{children}</ul>;
 }
 
 /** One claim and what shows it. `mark` stands in place of its state's own: a step's number, a lock. */
@@ -142,11 +149,12 @@ export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof 
   proof?: ReactNode;
 }) {
   const loud = state === "unchecked" || state === "unmet";
+  const folded = useContext(FoldDepth) > 0;
   return (
-    <li data-item={item} className={cn(COLUMNS, "py-2.5 max-md:py-3")}>
+    <li data-item={item} className={cn(COLUMNS, !folded && "py-2.5 max-md:py-3")}>
       <span className="pt-0.5">{own ?? <Mark name={CLAIM[state]} />}</span>
       {/* With nothing beside it, a claim takes the whole row. */}
-      <div className={cn("min-w-0 [overflow-wrap:anywhere]", !proof && "@xl:col-span-2", sheetType.body, sheetInk[1])}>{claim}</div>
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", !proof && "@xl:col-span-2", folded ? sheetType.aside : sheetType.body, sheetInk[1])}>{claim}</div>
       {proof ? <div className={cn(PROOF, sheetType.aside, loud ? sheetInk[1] : sheetInk[2])}>{proof}</div> : null}
     </li>
   );
@@ -160,6 +168,7 @@ const PART_SAID = { added: "new", changed: "changed", removed: "removed", untouc
 /** The parts the work reaches, in the order a request flows, an arrow between two: side by side while they are few and the sheet is wide, else one under the other. */
 export function PartsLine({ parts }: { parts: readonly { id: string; name: string; does: string; change: keyof typeof PART_SAID }[] }) {
   const across = parts.length <= ACROSS;
+  const folded = useContext(FoldDepth) > 0;
   return (
     <ol className={cn("mb-2 flex flex-col", across && "@xl:flex-row @xl:items-stretch")}>
       {parts.map((part, index) => (
@@ -169,7 +178,7 @@ export function PartsLine({ parts }: { parts: readonly { id: string; name: strin
               <Icon name="ArrowRight" aria-hidden="true" className={cn("size-3.5 rotate-90", across && "@xl:rotate-0")} />
             </span>
           ) : null}
-          <span className={cn("min-w-0 flex-1 border px-2.5 py-2 [overflow-wrap:anywhere]", corner.row, part.change === "added" ? edge.added : frame.edge, part.change === "removed" && "border-dashed", sheetType.fold, part.change === "removed" ? sheetInk[2] : sheetInk[1])}>
+          <span className={cn("min-w-0 flex-1 border px-2.5 py-2 [overflow-wrap:anywhere]", corner.row, part.change === "added" ? edge.added : frame.edge, part.change === "removed" && "border-dashed", folded ? sheetType.aside : sheetType.fold, part.change === "removed" ? sheetInk[2] : sheetInk[1])}>
             {part.name}
             <small className={cn("block", sheetType.small, sheetInk[2])}>
               {`${PART_SAID[part.change]}${part.change === "untouched" ? "" : `: ${part.does}`}`}

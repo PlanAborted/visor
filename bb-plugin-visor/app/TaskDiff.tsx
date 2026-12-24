@@ -1,5 +1,5 @@
 // A task's diff, one row per repo, each opening on its changed files. The Task and Evaluate tabs show it.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -63,7 +63,7 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
   const more = changes.files.length - shown.length;
   return (
     <div className="flex min-w-0 flex-col">
-      <p className={cn("flex min-w-0 items-center", space.gap[2], type.label, ink[2])}>
+      <p className={cn("flex min-w-0 items-center", space.gap[2], space.mb[2], type.label, ink[2])}>
         <Icon name="GitBranch" aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate font-mono">{changes.branch}</span>
       </p>
@@ -88,8 +88,8 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
 }
 
 /**
- * A repo's changes, its worktree's or, once the task landed or merged, what it put on main: one row with its file count and totals, which opens on its files, or, for the task's only repo, the files themselves. They are read when the
- * diff is shown, so the folded row can say what it holds; each file's diff draws only when its row opens.
+ * A repo's changes, its worktree's or, once the task landed or merged, what it put on main: its name, file count and totals over its files, or, for the task's only repo, the files alone. They are read when the
+ * diff is shown, so the closed part can say how much it holds; each file's diff draws only when its row opens.
  */
 function RepoDiff({ threadId, repo, alone, only, own }: { threadId: string; repo: DiffRepo; alone: boolean; only: readonly string[] | null; own: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
@@ -110,34 +110,45 @@ function RepoDiff({ threadId, repo, alone, only, own }: { threadId: string; repo
   const drawn = <Reading read={read} what={`The changes in ${repo.name}`}>{() => (changes ? <RepoFiles changes={changes} base={repo.base} roots={roots} /> : null)}</Reading>;
   if (alone) return drawn;
   return (
-    <Fold
-      title={repo.name}
+    <RepoPart
+      name={repo.name}
       holds={
-        <span className={cn("flex items-center", space.gap[2], type.label, type.mono, ink[2])}>
-          {read.at === "failed" ? (
-            <span className={tone.bad}>not read</span>
-          ) : changes ? (
-            <>
-              {files} {files === 1 ? "file" : "files"}
-              <Counts added={totals.added} removed={totals.removed} />
-            </>
-          ) : (
-            "reading"
-          )}
-        </span>
+        read.at === "failed" ? (
+          <span className={tone.bad}>not read</span>
+        ) : changes ? (
+          <>
+            {files} {files === 1 ? "file" : "files"}
+            <Counts added={totals.added} removed={totals.removed} />
+          </>
+        ) : (
+          "reading"
+        )
       }
     >
       {drawn}
-    </Fold>
+    </RepoPart>
   );
 }
 
-/** A landed or merged repo whose changes cannot be read: its row says why. */
+/** One of several repos in a diff: its name and how much it changed, over its files. A heading and no fold, so a file opens one level in. */
+function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; children: ReactNode }) {
+  return (
+    <section className={cn("flex min-w-0 flex-col", space.gap[1], space.pb[3])}>
+      <div className={cn("flex flex-wrap items-center", space.gapX[2])}>
+        <h4 className={cn(type.section, ink[1])}>{name}</h4>
+        <span className={cn("flex items-center", space.gap[2], type.label, type.mono, ink[2])}>{holds}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A landed or merged repo whose changes cannot be read: it says why. */
 function MissingDiff({ repo }: { repo: DiffRepo }) {
   return (
-    <Fold title={repo.name} holds={<span className={tone.bad}>not read</span>}>
-      <EmptyState>{repo.missing}</EmptyState>
-    </Fold>
+    <RepoPart name={repo.name} holds={<span className={tone.bad}>not read</span>}>
+      <p className={cn(type.body, ink[2])}>{repo.missing}</p>
+    </RepoPart>
   );
 }
 
@@ -172,8 +183,8 @@ export function useDiffPart(threadId: string): FoldPart {
 }
 
 /**
- * The task's diff, one row per repo: once landed or merged, each repo's changes on main; else the thread's own repo
- * first, then each linked one. A lone repo is its files, with no row of its own. `only` keeps the files a step names.
+ * The task's diff, repo by repo: once landed or merged, each repo's changes on main; else the thread's own repo
+ * first, then each linked one. A lone repo is its files, with no heading of its own. `only` keeps the files a step names.
  */
 export function TaskDiff({ threadId, only = null }: { threadId: string; only?: readonly string[] | null }) {
   const rpc = useRpc<typeof rpcContract>();
