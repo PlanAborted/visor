@@ -3,7 +3,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { readable } from "../read/slack.js";
+import { placeLabel, placeWords, readable } from "../read/slack.js";
 import { withdrawLater } from "../read/withdraw.js";
 import { CHIEF_INSTRUCTIONS } from "../domains/chief/instructions.js";
 import { createSettings } from "../domains/settings/index.js";
@@ -523,9 +523,9 @@ test("the user answers a chief's thread from the page with no task: it waits no 
   const threads = { "C1:3.0": [post("U0SAM", `<@${ME}> can you check?`, "3.0")] };
   const { handlers, posts, inbox, notices, link, acts } = await linked(t, { threads }, [envelope("e1", { user: "U0SAM", ts: "3.0", text: `<@${ME}> can you check?` })]);
   await until("the mention reaches the chief", () => inbox.length === 1);
-  assert.deepEqual(await handlers.slack_write({ thread: "C1:3.0", channel: null, person: null, text: "On it." }), { to: "the thread C1:3.0, with slack-U0SAM (not in the people list)" });
+  assert.deepEqual(await handlers.slack_write({ thread: "C1:3.0", channel: null, person: null, text: "On it." }), { to: placeWords({ kind: "channel", people: ["slack-U0SAM (not in the people list)"] }, "3.0") });
   assert.deepEqual(posts, [{ channel: "C1", thread: "3.0", text: "On it." }]);
-  assert.deepEqual(acts, ["slackPost the thread C1:3.0, with slack-U0SAM (not in the people list)"]);
+  assert.deepEqual(acts, ["slackPost C1:3.0"]);
   assert.deepEqual((await handlers.slack_talks()).map((each) => [each.channel, each.waits, each.last?.author]), [["C1", false, "the user (you)"]]);
   // A reply that mentions no one counts only in a thread the user wrote in.
   link.send(envelope("e2", { user: "U0SAM", ts: "100.0", thread_ts: "3.0", parent_user_id: "U0SAM", text: "thanks" }));
@@ -720,7 +720,7 @@ test("a channel opens with only the posts a rule counted, and a new message with
   await until("the task holds it", () => tasks.thr_a!.slack.length === 1);
   const opened = await handlers.slack_conversation({ channel: "C1" });
   assert.deepEqual(opened.posts.map((each) => [each.ts, each.replies, each.route?.task?.threadId]), [["2.0", 1, "thr_a"]]);
-  assert.deepEqual(await handlers.slack_write({ thread: null, channel: "C1", person: null, text: "Standup moved." }), { to: "a new message in channel C1, which everyone in the channel reads" });
+  assert.deepEqual(await handlers.slack_write({ thread: null, channel: "C1", person: null, text: "Standup moved." }), { to: "a new message in a channel whose name bb does not know, where Renee (PO) wrote. Everyone in the channel reads it" });
   assert.deepEqual(posts.at(-1), { channel: "C1", thread: null, text: "Standup moved." });
   await assert.rejects(handlers.slack_write({ thread: null, channel: "C9", person: null, text: "hi" }), /not a Slack conversation bb received/);
   await assert.rejects(handlers.slack_conversation({ channel: "constructor" }), /not a Slack conversation bb received/);
@@ -739,7 +739,7 @@ test("a channel opens with only the posts a rule counted, and a new message with
   // writes nothing into the closed task's thread.
   closed.add("thr_b");
   assert.equal((await handlers.slack_conversation({ channel: "C1" })).posts.find((each) => each.ts === "2.0")!.route?.task, null);
-  assert.match((await handlers.slack_write({ thread: "C1:2.0", channel: null, person: null, text: "Done." })).to, /the thread C1:2.0/);
+  assert.match((await handlers.slack_write({ thread: "C1:2.0", channel: null, person: null, text: "Done." })).to, /^the thread of .* in a channel whose name bb does not know, where Renee \(PO\)/);
   const toldBefore = told.length;
   await handlers.slack_route({ channel: "C1", root: "2.0", task: "thr_a" });
   assert.equal(told.length, toldBefore, "the closed task hears nothing");
@@ -1083,7 +1083,7 @@ test("a session drafts a message only into a conversation the task holds, and ne
   assert.equal(tasks.thr_a!.outgoing, null);
   const outgoing = () => tasks.thr_a!.outgoing as Task["outgoing"];
   const drafted = await fake.callAgentTool("visor_propose_message", DRAFT, { threadId: "thr_a" } as never);
-  assert.match(String(drafted), /The message v1 is in the task.s list, under its Intent stage, with its Send press, waiting for the user.s decision/);
+  assert.match(String(drafted), /The message v1 is in the task.s list, under its Intent stage, where See the message opens it, waiting for the user.s decision/);
   assert.equal(outgoing()?.status, "waiting");
   // The task keeps the text it proposed, so a report can name the draft (read/proposed.ts).
   assert.deepEqual(tasks.thr_a!.messageTexts, [DRAFT.text]);
@@ -1110,15 +1110,15 @@ test("the drafted message's place in the tool's text is where the task's list ho
     const said = String(await fake.callAgentTool("visor_propose_message", DRAFT, { threadId: `thr_${id}` } as never));
     const rows = workflowOf(held[`thr_${id}`] as Task, { working: false, pending: false });
     const holder = rows.find((row) => row.key === MESSAGE_KEY || row.rows?.some((each) => each.key === MESSAGE_KEY))!;
-    placed[id] = holder.key === MESSAGE_KEY ? "the task's list, with its Send press" : `the task's list, under its ${holder.title} stage, with its Send press`;
+    placed[id] = holder.key === MESSAGE_KEY ? "the task's list, where See the message opens it" : `the task's list, under its ${holder.title} stage, where See the message opens it`;
     assert.ok(said.includes(`The message v1 is in ${placed[id]}, waiting for the user's decision`), `${id}: ${said}`);
   }
   assert.deepEqual(placed, {
-    plan: "the task's list, under its Build stage, with its Send press",
-    building: "the task's list, under its Build stage, with its Send press",
-    built: "the task's list, under its Evaluate stage, with its Send press",
-    answer: "the task's list, under its Answer stage, with its Send press",
-    mechanic: "the task's list, with its Send press",
+    plan: "the task's list, under its Build stage, where See the message opens it",
+    building: "the task's list, under its Build stage, where See the message opens it",
+    built: "the task's list, under its Evaluate stage, where See the message opens it",
+    answer: "the task's list, under its Answer stage, where See the message opens it",
+    mechanic: "the task's list, where See the message opens it",
   });
 });
 
@@ -1156,7 +1156,7 @@ test("a drafted message goes out only through the user's decision, as they edite
   assert.equal(tasks.thr_a!.outgoing?.body.text, "Yes, merged this morning.");
   // The text proposed and the text the user sent are both kept, so a report can name either (read/proposed.ts).
   assert.deepEqual(tasks.thr_a!.messageTexts, [DRAFT.text, "Yes, merged this morning."]);
-  assert.match(told[0]!.lines.join("\n"), /I sent the message to the thread of .* UTC in channel C1, with Renee \(PO\), as I edited it/);
+  assert.match(told[0]!.lines.join("\n"), /I sent the message to the thread of .* in a channel whose name bb does not know, where Renee \(PO\) wrote, as I edited it/);
   link.send(JSON.stringify({ type: "events_api", envelope_id: "e9", payload: { event: reply } }));
   await until("the reply reaches the task", () => notices.length === 1);
   assert.equal(notices[0]!.threadId, "thr_a");
@@ -1732,4 +1732,23 @@ test("a post past its length reaches a session cut, and says so", async (t) => {
   const shown = inbox[0]!.find((line) => line.includes("slack-U_SEB"))!;
   assert.ok(shown.length < long.length, "the post is cut");
   assert.match(shown, /\(cut: 2500 characters in all\)/);
+});
+
+test("where a message goes names people and a local time, never a Slack id or a UTC time, and says when a name is not known", () => {
+  const ts = "1764680000.000100";
+  const local = new Date(1_764_680_000_000).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
+  const note = (channel: string, kind: string, people: string[]) => ({ ...REACHED.slack[0]!, thread: `${channel}:${ts}`, kind, people });
+  const to = (channel: string, kind: string, people: string[], thread: string | null) => placeLabel({ slack: [note(channel, kind, people)] }, { channel, thread });
+  const cases: [string, string][] = [
+    [to("D0MARIE", "im", ["Marie (PO)", "the user (you)"], ts), `the thread of ${local} in your DM with Marie (PO)`],
+    [to("D0MARIE", "im", ["Marie (PO)"], null), "a new message in your DM with Marie (PO)"],
+    [to("D0MARIE", "im", [], null), "a new message in your DM with someone whose name bb does not know"],
+    [to("G0TEAM", "mpim", ["Marie (PO)", "Sam (dev)"], ts), `the thread of ${local} in your group DM with Marie (PO), Sam (dev)`],
+    [to("C0SHOP", "channel", ["Marie (PO)"], ts), `the thread of ${local} in a channel whose name bb does not know, where Marie (PO) wrote`],
+    [to("C0SHOP", "group", [], null), "a new message in a channel whose name bb does not know. Everyone in the channel reads it"],
+  ];
+  for (const [said, expected] of cases) {
+    assert.equal(said, expected);
+    assert.doesNotMatch(said, /[CDG]0[A-Z]+|UTC/);
+  }
 });

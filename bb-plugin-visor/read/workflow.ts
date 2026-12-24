@@ -28,8 +28,8 @@ import { claimOf } from "./proof.js";
  */
 export type RowState = "todo" | "working" | "you" | "other" | "done" | "stopped" | "skipped" | "held";
 
-/** The closable tabs a row opens, one per stage: Build holds the plan and the steps, Land the pull requests or the landing on main. */
-export type ListTab = "intent" | "build" | "built" | "land" | "answer";
+/** The closable tabs a row opens: one per stage (Build holds the plan and the steps, Land the pull requests or the landing on main), and the drafted message. */
+export type ListTab = "intent" | "build" | "built" | "land" | "answer" | "message";
 
 /** What a press does in place, deciding nothing: send Claude on with the move's act, resume a hold, bring a deferred task back. */
 export type RowAct = "send" | "resume" | "bring-back";
@@ -66,8 +66,6 @@ export interface StepRow {
   rows?: readonly StepRow[];
   /** A fold's rows: a press on the fold shows them in its place, in the list. */
   folded?: readonly StepRow[];
-  /** The row of a drafted message: the list draws the message under it, with its Send press. */
-  sends?: boolean;
 }
 
 const INTENT = STAGES.indexOf("Intent");
@@ -101,8 +99,8 @@ export const BRIEF_KEY = "intent-brief";
 export const questionKey = (id: string) => `question-${id}`;
 export const UNDERSTANDING_KEY = "intent-understanding";
 export const CRITERIA_KEY = "intent-criteria";
-/** The key of the row of a drafted message, under the stage in hand. */
-export const MESSAGE_KEY = "message";
+/** The key of the row of a drafted message, under the stage in hand: its view's own id, as a stage's row has its stage's. */
+export const MESSAGE_KEY = "message" satisfies ListTab;
 /** What the stage row of a drafted message says: alone, or after the stage's own ask. */
 const MESSAGE_LEAD = "Message drafted, for you to send.";
 const MESSAGE_TOO = "A message waits too.";
@@ -589,13 +587,13 @@ function moveBeside(task: Task, thread: ThreadState, stage: string): Move {
 }
 
 /**
- * The row of a message drafted for Slack, while it waits on the user: the list draws the message and its Send press
- * under it, so it is sent where the task waits, on every kind of task. A deferred task asks nothing until it comes back.
+ * The row of a message drafted for Slack, while it waits on the user: its press shows the message on its sheet, on every
+ * kind of task. A deferred task asks nothing until it comes back.
  */
 function messageRow(task: Task): StepRow | null {
   if (task.outgoing?.status !== "waiting" || isDeferredHold(task.hold)) return null;
-  // The message under the row says where it goes: the row says only that it waits.
-  return { key: MESSAGE_KEY, state: "you", title: "The message", lead: "Drafted, for you to send.", sends: true };
+  // The sheet says where it goes: the row says only that it waits.
+  return { key: MESSAGE_KEY, state: "you", title: "The message", lead: "Drafted, for you to send.", cta: "See the message", opens: "message" };
 }
 
 /**
@@ -719,15 +717,16 @@ export const waitsIn = (rows: readonly StepRow[], tab: ListTab): boolean => wait
 
 /**
  * Whether a new wait leaves the user on the tab they are on (selected, a tab's id): only when everything that waits is
- * decided there, such as the interview's next question in the Intent tab. A wait elsewhere brings the list forward,
- * and so does a drafted message (sending), which waits in the list itself.
+ * decided there, such as the interview's next question in the Intent tab. A wait elsewhere brings the list forward.
+ * sending: a drafted message waits, which has a tab of its own.
  */
 export function staysOnTab(selected: string | null, waiting: readonly TaskTabId[], sending = false): boolean {
-  return !sending && selected !== null && waiting.length > 0 && waiting.every((pane) => TAB_OF[pane] === selected);
+  const tabs = [...waiting.map(tabOfPane), ...(sending ? [MESSAGE_KEY] : [])];
+  return selected !== null && tabs.length > 0 && tabs.every((tab) => tab === selected);
 }
 
 /** Every closable tab of a task's list, by its id. */
-export const LIST_TAB_IDS: readonly ListTab[] = ["intent", "build", "built", "land", "answer"];
+export const LIST_TAB_IDS: readonly ListTab[] = ["intent", "build", "built", "land", "answer", "message"];
 
 /** The keys of the stages of a landing through pull requests, which hold none or several pull requests and no one item. */
 const PULL_STAGE_KEYS: readonly string[] = PULL_STAGES.map(({ stage }) => landingKey(stage));

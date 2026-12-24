@@ -83,13 +83,13 @@ export const SHEETS = [
   { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/, change: 'reply' },
   { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },
   { seed: 'x-correction-alone', pane: 'land', tick: true, label: /^Correct the description/ },
-  // A drafted message is sent from the task's list, under the stage in hand, on every kind of task.
-  { seed: 'message', pane: 'task', tick: true, label: /^Send to Marie/, change: 'text' },
+  // A drafted message is sent from its own view, on every kind of task.
+  { seed: 'message', pane: 'message', tick: true, label: /^Send to Marie/, change: 'text' },
   // Longer than a phone is high.
-  { seed: 'x-message-long', pane: 'task', tick: true, label: /^Send to Marie/ },
-  { seed: 'x-message-intent', pane: 'task', tick: true, label: /^Send to / },
-  { seed: 'x-message-mechanic', pane: 'task', tick: true, label: /^Send to Sam/ },
-  { seed: 'x-message-answer', pane: 'task', tick: true, label: /^Send to Alex/ },
+  { seed: 'x-message-long', pane: 'message', tick: true, label: /^Send to Marie/ },
+  { seed: 'x-message-intent', pane: 'message', tick: true, label: /^Send to / },
+  { seed: 'x-message-mechanic', pane: 'message', tick: true, label: /^Send to Sam/ },
+  { seed: 'x-message-answer', pane: 'message', tick: true, label: /^Send to Alex/ },
   { seed: 'pulls', pane: 'land', tick: true, label: /^Open 2 pull requests/, sendBack: /^Ask for changes/, sends: { rpc: 'pulls_decide', holds: { version: 1, decision: 'approve', note: null } } },
   { seed: 'x-redraft', pane: 'land', tick: true, label: /^Update the pull request/, sends: { rpc: 'pulls_decide', holds: { version: 2, decision: 'approve', note: null } } },
   { seed: 'x-merge-ready', pane: 'land', tick: true, label: /^Merge shop #150/, sends: { rpc: 'pull_merge', holds: { repo: 'shop', head: '7d3a9c1e42' } } },

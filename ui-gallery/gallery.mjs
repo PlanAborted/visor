@@ -35,7 +35,7 @@ const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
 // The checks read the page, never the pictures: scale 1 is enough for them, and bin/ui-gallery --sharp asks for 2.
 const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
-const SURFACES = ['intent', 'task', 'build', 'built', 'answer', 'land', 'chief', 'sidebar', ...PAGES];
+const SURFACES = ['intent', 'task', 'build', 'built', 'answer', 'land', 'message', 'chief', 'sidebar', ...PAGES];
 const unknown = only.filter((name) => !SURFACES.includes(name));
 if (unknown.length > 0) {
   console.error(`gallery: no surface ${unknown.join(', ')}; the surfaces are ${SURFACES.join(', ')}`);

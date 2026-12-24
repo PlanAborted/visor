@@ -97,7 +97,7 @@ export const goMove = (question: string) => `Go or no: ${question}`;
 export const AGREE_MOVE = "Agree or correct the intent";
 /** The move of a post that holds no reply, only a correction of the pull request's description. */
 export const CORRECT_MOVE = "Post or send back the correction of the PR description";
-/** The move of a drafted message: the task's list, under the message's row, and the task's Messages tab take it. */
+/** The move of a drafted message: its own view, which its row in the task's list opens, and the task's Messages tab take it. */
 export const SEND_MOVE = "Send, send back or drop the message";
 /** The On you item of an interview question, by its version: a rewritten question is a new item. */
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
@@ -223,7 +223,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     },
   },
   {
-    // A message to Slack goes out in the user's name, as the task's list shows it, only on this press.
+    // A message to Slack goes out in the user's name, as its sheet shows it, only on this press.
     kind: "send",
     automatic: false,
     is: "a one-way act",

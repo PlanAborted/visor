@@ -306,7 +306,7 @@ test("a stage at work opens its own view even before it holds anything to read, 
   assert.equal(evaluate.opens, "built");
 });
 
-test("a drafted message waits under the stage in hand on every kind of task, with its own row that sends it", () => {
+test("a drafted message waits under the stage in hand on every kind of task, with its own row that opens it", () => {
   const under = { "x-message-intent": "Intent", "x-message-plan": "Build", message: "Build", "x-message-built": "Evaluate", "x-message-answer": "Answer" } as const;
   for (const [name, title] of Object.entries(under)) {
     const { task } = seeded(name);
@@ -315,12 +315,12 @@ test("a drafted message waits under the stage in hand on every kind of task, wit
     assert.equal(holder?.title, title, name);
     assert.equal(messageStage(task), title, name);
     const message = holder!.rows!.find((each) => each.key === MESSAGE_KEY)!;
-    assert.deepEqual([message.state, message.sends, message.title], ["you", true, "The message"], name);
+    assert.deepEqual([message.state, message.opens, message.title], ["you", "message", "The message"], name);
     // The stage's row says so: after its own ask when it has one, alone when it asks nothing itself.
     assert.equal(holder!.state, "you", name);
     assert.match(holder!.lead ?? "", holder!.cta ? / A message waits too\.$/ : /^Message drafted, for you to send\.$/, name);
-    // Only one row in the list sends the message.
-    assert.equal(flat(rows).filter((row) => row.sends).length, 1, name);
+    // Only one row in the list opens the message.
+    assert.equal(flat(rows).filter((row) => row.opens === "message").length, 1, name);
   }
   // An answer that waits keeps its own press, and the message waits beside it.
   assert.deepEqual([stage("x-message-answer", "Answer").lead, stage("x-message-answer", "Answer").cta], [`${stage("answer", "Answer").lead} A message waits too.`, "See the answer"]);
@@ -328,25 +328,25 @@ test("a drafted message waits under the stage in hand on every kind of task, wit
   const mechanic = rowsOf("x-message-mechanic");
   assert.equal(messageStage(seeded("x-message-mechanic").task), null);
   const at = mechanic.findIndex((row) => row.key === MESSAGE_KEY);
-  assert.ok(at >= 0 && mechanic[at]!.sends && mechanic[at + 1]!.title === "Report");
+  assert.ok(at >= 0 && mechanic[at]!.opens === "message" && mechanic[at + 1]!.title === "Report");
 });
 
 test("a message that no longer waits (sent, sent back, withdrawn, dropped) or is deferred has no row, one on a paused or stopped task keeps it, and a task without one lists none", () => {
   for (const name of Object.keys(SEEDS)) {
     const { task } = seeded(name);
-    if (task.outgoing?.status !== "waiting") assert.ok(!flat(rowsOf(name)).some((row) => row.sends), name);
+    if (task.outgoing?.status !== "waiting") assert.ok(!flat(rowsOf(name)).some((row) => row.opens === "message"), name);
   }
   const { task, thread } = seeded("message");
   const over = outgoingArtifactSchema.shape.status.options.filter((status) => status !== "waiting");
   assert.ok(over.length > 0);
   for (const status of over) {
     const settled = taskSchema.parse({ ...task, outgoing: { ...task.outgoing!, status } });
-    assert.ok(!flat(workflowOf(settled, thread, NOW)).some((row) => row.sends), status);
+    assert.ok(!flat(workflowOf(settled, thread, NOW)).some((row) => row.opens === "message"), status);
   }
   const hold = { by: "user" as const, why: "Later.", at: NOW, resumes: "user" as const, quote: null };
-  for (const how of ["paused", "stopped"] as const) assert.equal(flat(workflowOf(taskSchema.parse({ ...task, hold: { ...hold, how } }), thread, NOW)).filter((row) => row.sends).length, 1, how);
+  for (const how of ["paused", "stopped"] as const) assert.equal(flat(workflowOf(taskSchema.parse({ ...task, hold: { ...hold, how } }), thread, NOW)).filter((row) => row.opens === "message").length, 1, how);
   const deferred = { ...task, hold: { ...hold, how: "deferred" as const } };
-  assert.ok(!flat(workflowOf(taskSchema.parse(deferred), thread, NOW)).some((row) => row.sends));
+  assert.ok(!flat(workflowOf(taskSchema.parse(deferred), thread, NOW)).some((row) => row.opens === "message"));
 });
 
 test("a drafted message waits under the last stage once every stage is over, and a closed task lists none", () => {
@@ -358,7 +358,7 @@ test("a drafted message waits under the last stage once every stage is over, and
     assert.equal(holder?.title, title, name);
     assert.equal(messageStage(drafted), title, name);
     assert.deepEqual([holder!.state, holder!.lead], ["you", "Message drafted, for you to send."], name);
-    assert.ok(!flat(workflowOf(drafted, { ...thread, archived: true }, NOW)).some((row) => row.sends), `${name}: closed`);
+    assert.ok(!flat(workflowOf(drafted, { ...thread, archived: true }, NOW)).some((row) => row.opens === "message"), `${name}: closed`);
   }
 });
 

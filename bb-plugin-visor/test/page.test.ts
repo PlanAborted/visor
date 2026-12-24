@@ -121,8 +121,15 @@ const outgoing = { kind: "outgoing", version: 1, status: "waiting", note: null, 
 const doing = { brief, plan: plan(1, "approved"), steps: [{ title: "Build it", owner: "claude", state: "doing" }] };
 const paused = { how: "paused", by: "user", why: "x", at: 1 };
 
-test("what is decided in the list or the chat opens no view: a drafted message, a pause, bb's own card", () => {
-  assert.deepEqual(asksOn({ ...doing, outgoing }), []);
+test("a drafted message opens its own view, once per version, whatever stage is in hand", () => {
+  const message = { key: "outgoing:1", opens: "message", row: "message" };
+  assert.deepEqual(asksOn({ ...doing, outgoing }), [message]);
+  assert.deepEqual(asksOn({ brief, plan: plan(1), outgoing }).map((ask) => ask.opens), ["build", "message"]);
+  assert.equal(openingOf(asksOn({ ...doing, outgoing }), seenOf({ ...doing, outgoing })), null);
+  assert.equal(openingOf(asksOn({ ...doing, outgoing: { ...outgoing, version: 2 } }), seenOf({ ...doing, outgoing }))?.opens, "message");
+});
+
+test("what is decided in the chat opens no view: a pause, bb's own card", () => {
   assert.deepEqual(asksOn({ ...doing, hold: paused }), []);
   assert.deepEqual(asksOn(doing, { working: false, pending: true }), []);
 });
@@ -132,7 +139,7 @@ test("a message, a pause or bb's card beside an ask neither hides it nor renames
   for (const given of [{ brief, plan: plan(1) }, yourStep]) {
     const alone = asksOn(given);
     assert.equal(alone.length, 1);
-    assert.deepEqual(asksOn({ ...given, outgoing }), alone);
+    assert.deepEqual(asksOn({ ...given, outgoing }).filter((ask) => ask.opens !== "message"), alone);
     assert.deepEqual(asksOn({ ...given, hold: paused }), alone);
     assert.deepEqual(asksOn(given, { working: false, pending: true }), alone);
   }

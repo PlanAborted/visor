@@ -11,7 +11,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { DraftTool, messageOf, quoted, refuse, typedSince, unvoiced, VOICE_FIRST, waitingIn, WRITING_RULES, type Kernel } from "../../kernel/index.js";
 import { decidable } from "../../read/asks.js";
 import { messageStage } from "../../read/workflow.js";
-import { DIRECT_KINDS, lastLine, markAnswered, markDropped, NEW_DM, noteAnswered, noteRepeated, placeLabel, placeRefusal, slackTime, YOU, type OwnPost } from "../../read/slack.js";
+import { lastLine, markAnswered, markDropped, NEW_DM, noteAnswered, noteRepeated, placeLabel, placeRefusal, placeWords, slackTime, YOU, type OwnPost } from "../../read/slack.js";
 import { asksSomething, triedRefusal } from "../../read/tried.js";
 import { draftSchema, itemKey, NOT_LISTED, outgoingSchema, SLACK_REFUSED, type ChiefThread, type SlackMembers, type Draft, type SlackColleague, type SlackLast, type SlackSetting, type HostClient, type Outgoing, type RpcInput, type SlackNote, type Task } from "../../model/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -75,7 +75,7 @@ const parsed = (message: Outgoing): Outgoing => {
 /** Where the task's list holds a drafted message, for the session: under the stage in hand, as the list draws it. */
 function messagePlace(task: Task): string {
   const stage = messageStage(task);
-  return stage ? `the task's list, under its ${stage} stage, with its Send press` : "the task's list, with its Send press";
+  return stage ? `the task's list, under its ${stage} stage, where See the message opens it` : "the task's list, where See the message opens it";
 }
 
 export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
@@ -173,7 +173,8 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
 
   /**
    * Post a message as the user, opening a new DM first: the calls that leave the laptop, run only after the presses.
-   * target names, in the log of outward acts, the task it goes out for, or its place when it has none.
+   * target names, in the log of outward acts, the task it goes out for, or, when it has none, the thread's or the
+   * channel's id, else the new DM's person.
    */
   async function post(target: string, message: Outgoing): Promise<{ ts: string; channel: string }> {
     return deps.outward("slackPost", target, async () => {
@@ -220,24 +221,20 @@ export function createOutgoing(bb: BbPluginApi, deps: OutgoingDeps) {
     if (into !== null) {
       const known = await deps.conversation(into);
       if (!known) throw new Error(`${into} is not a Slack conversation bb received.`);
-      const people = known.people.filter((each) => each !== YOU);
-      const direct = DIRECT_KINDS.has(known.kind);
-      const where = `a new message in ${direct ? `the ${known.kind === DM_KIND ? "DM" : "group DM"}` : "channel"} ${into}`;
-      message = parsed({ channel: into, thread: null, person: null, to: direct ? `${where}${people.length > 0 ? `, with ${people.join(", ")}` : ""}` : `${where}, which everyone in the channel reads`, text });
+      message = parsed({ channel: into, thread: null, person: null, to: placeWords(known, null), text });
       at = { kind: known.kind, members: {} };
     } else if (thread !== null) {
       const known = await deps.chiefThread(thread);
       if (!known) throw new Error(`${thread} is not a Slack thread with no task: write into a task's thread through its task.`);
       const [channel, root] = thread.split(":") as [string, string];
-      const people = known.people.filter((each) => each !== YOU);
-      message = parsed({ channel, thread: root, person: null, to: `the thread ${thread}${people.length > 0 ? `, with ${people.join(", ")}` : ""}`, text });
+      message = parsed({ channel, thread: root, person: null, to: placeWords(known, root), text });
       at = { kind: known.kind, members: {} };
     } else {
       const { id, who, name } = await whoIs(person!);
       message = parsed({ channel: null, thread: null, person: id, to: `${NEW_DM}${who}`, text });
       at = { kind: DM_KIND, members: { [id]: name } };
     }
-    const sent = await post(message.to, message);
+    const sent = await post(thread ?? into ?? message.to, message);
     await deps.wroteAtChief(threadKey(sent.channel, message.thread ?? sent.ts), { ...at, ts: sent.ts });
     return { to: message.to };
   }

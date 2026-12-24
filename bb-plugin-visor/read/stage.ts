@@ -30,7 +30,7 @@ export function stageShownOf(task: Task | null | undefined, move: Move, pane: Ta
   const open = waitingDecisions(task);
   const decision = open[0] ?? null;
   if (drawsOwnAsk) return { ...NOTHING, decision, attention: decision !== null };
-  // A drafted message is sent from the task's list, under its row: the pane holds no part of it.
+  // A drafted message is sent from its own view: the stage's pane holds no part of it.
   const takenHere = move.ask !== null && move.text !== SEND_MOVE && (pane === "task" ? move.tab !== "intent" : move.tab === pane);
   const act = decision === null && takenHere;
   return { decision, act, attention: decision !== null || takenHere };
