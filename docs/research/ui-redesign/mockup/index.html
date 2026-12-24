@@ -463,10 +463,13 @@ textarea { font: inherit; color: var(--tx); background: transparent; border: 0; 
 .fd .fd-s { padding-left: 20px; font-size: 13px; line-height: 20px; color: var(--quiet); text-wrap: pretty; }
 .fd-in { padding: 0 0 12px 28px; } .fd-in.new { animation: shown .18s ease; } .fd-in > .r:first-child { border-top: 0; } .fd-in .fd { width: 100%; margin: 0; padding-left: 0; padding-right: 0; } .fd-in .fd::before { left: 0; right: 0; }
 @keyframes turn { from { transform: rotate(0); } } @keyframes turn-back { from { transform: rotate(90deg); } } @keyframes shown { from { opacity: 0; transform: translateY(-4px); } }
+.fd-list[aria-expanded="true"] > span:not(.icon):not(.fd-s), .fd-box > .fd > span:not(.icon):not(.fd-s) { font-weight: 600; } .fd-list[aria-expanded="true"]::before, .fd-box > .fd::before, .fd-box + .fd::before { display: none; }
+.fd-box { margin: 8px -8px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); } .fd-box > .fd { width: 100%; margin: 0; } .fd-box .fd-in { padding: 4px 8px 16px 36px; } .fd-box .fd-in .r { border-top: 0; padding: 0 0 12px; } .fd-box .fd-in .r:last-child { padding-bottom: 0; } .fd-box .fd-in .r > p { font-size: 13px; line-height: 18px; }
 .ctx .fd, .lst-f { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 9px; } .ctx .fd-in { padding-left: 25px; }
 .fd.lst-f { width: 100%; margin: 0; padding: 6px 8px; min-height: 32px; font-size: 13px; line-height: 20px; } .fd.lst-f::before { display: none; } .fd.lst-f .fd-s { padding: 0; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .rev .g + .fd.lst-f, .rev button.g + .fd.lst-f { margin-top: 2px; } .rev button.g .icon { margin-left: 6px; }
 .ph .fd { min-height: 48px; padding: 13px 8px; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; font-size: 16px; line-height: 22px; } .ph .fd > .icon { width: 18px; height: 18px; } .ph .fd .fd-s { grid-column: 2; padding: 2px 0 0; font-size: 14px; line-height: 20px; } .ph .fd-in .fd { padding-left: 0; padding-right: 0; }
+.ph .fd-box { margin: 10px -8px; background: linear-gradient(var(--sheet), var(--sheet)) var(--ground); } .ph .fd-box .fd-in { padding: 4px 8px 16px; } .ph .fd-box .fd-in > p { padding-left: 28px; } .ph .fd-box .fd-in .r { padding-bottom: 16px; } .ph .fd-box .fd-in .r > p { font-size: 14px; line-height: 20px; }
 .ph .fd.lst-f { grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 9px; min-height: 48px; } .ph .fd.lst-f .fd-s { grid-column: 3; padding: 0; line-height: 22px; }
 .rev .folds { border-top: 0; padding-top: 0; }
 .place { display: flex; align-items: center; gap: 4px; color: var(--quiet); font-size: 12px; line-height: 16px; } .place .nm1 { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .place b { color: var(--tx); font-weight: 600; } .place button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; } .place button:hover { background: var(--hov); } .place .icon { width: 16px; height: 16px; } .kl .place { margin: -6px -8px -6px 0; } .rev .fr.chat .kl > p:last-child:has(.place) { display: block; } .rev .mind .fd::before { display: none; } .rev .fr.chat .kl > p > span:has(i) { flex-basis: 100%; } .rev .fr.chat .kl > p > span:has(i)::before { display: none; }
@@ -1060,14 +1063,14 @@ textarea { font: inherit; color: var(--tx); background: transparent; border: 0; 
     [/./, () => `<p class="side">It opens here, in place. This mockup leaves it empty.</p>`],
   ];
   // the one fold of visor: a whole row on the grid of its neighbours, what is inside at its right or under it
-  const fd = (key, title, holds, inner, cls = '') => { const open = !!S.open[key], just = S.just === key; return `<button class="fd ${cls} ${just ? (open ? 'turned' : 'shut') : ''}" data-fold="${key}" aria-expanded="${open}">${icon('ChevronRight')}<span>${esc(title)}</span><span class="fd-s">${esc(holds)}</span></button>${open ? `<div class="${cls ? '' : 'fd-in'} ${just ? 'new' : ''}">${inner()}</div>` : ''}`; };
+  const fd = (key, title, holds, inner, cls = '') => { const open = !!S.open[key], just = S.just === key, list = cls === 'fd-list'; const press = `<button class="fd ${cls} ${just ? (open ? 'turned' : 'shut') : ''}" data-fold="${key}" aria-expanded="${open}">${icon('ChevronRight')}<span>${esc(title)}</span><span class="fd-s">${open && list ? '' : esc(holds)}</span></button>`; return !open ? press : list || cls ? `${press}<div class="${just ? 'new' : ''}">${inner()}</div>` : `<div class="fd-box ${just ? 'new' : ''}">${press}<div class="fd-in">${inner()}</div></div>`; };
   const cut = (name) => { const m = /^(.+?)(?:: |, (?=in ))(.+)$/.exec(name); return m ? [m[1], m[2][0].toUpperCase() + m[2].slice(1)] : [name, '']; };
   const small = (w) => w[0].toLowerCase() + w.slice(1);
   function behind(id, items) { // one fold for all that a sheet is not decided on
     const one = (n, i) => fd(`${id}:${i}`, ...cut(n), () => (/^The same as before/.test(n) ? BLOCK.rows(id, { rows: D.ask.report.blocks[0].rows.slice(2) }) + BLOCK.rows(id, D.ask.report.blocks[1]) : FOLD.find(([re]) => re.test(n))[1](`${id}:${i}`)));
     if (items.length === 1) return one(items[0], 0);
     const names = items.map((n) => small(cut(n)[0])), said = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length === 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names[2]}`;
-    return fd(`${id}:all`, 'Everything behind this', `${count(items.length, 'part')}: ${said}`, () => items.map(one).join(''));
+    return fd(`${id}:all`, 'Everything behind this', `${count(items.length, 'part')}: ${said}`, () => items.map(one).join(''), 'fd-list');
   }
   const fold = (key, name) => rev() ? fd(key, ...cut(name), () => FOLD.find(([re]) => re.test(name))[1](key)) : `<button class="fo" data-fold="${key}" aria-expanded="${!!S.open[key]}">${icon(S.open[key] ? 'ChevronDown' : 'ChevronRight')}<span>${esc(name)}</span></button>${S.open[key] ? `<div class="fold-in">${FOLD.find(([re]) => re.test(name))[1](key)}</div>` : ''}`;
 

@@ -170,6 +170,8 @@ They were: the app draws an expand in eight ways, each with its own size, sign a
 
 **The one fold.** A whole row on the grid of its neighbours, with the line over it that they have. Its sign stands in the column of their marks and turns a quarter in 180 ms. Its name has the size and ink of a row, and what is inside, with how much, stands where a row has its proof. The whole row presses: 44 px high at least on a sheet, 48 px on a phone. In a list it is as high as the list's rows. A sign on the left opens in place. A sign on the right goes to another page.
 
+**Open, it is one box.** The first mockup and its pictures showed the fold with its parts closed, so nobody judged it open. On their phone the user could not tell a title from a line inside it: both had the same size, ink and left edge, with the same line between them. So the box of an open part has its own ground and an edge on its four sides. Its title is bold and stays in sight at the top of a long part. Its content is a size smaller, with a space and no line between its items. "Everything behind this" is no box: open, it is the heading of its list, so no box holds another. Only a diff's files, a command's output and a drawing on a wide screen open inside a part, and their box takes the other ground.
+
 One part, `Fold` in the app's design system, takes the place of all eight. The lint refuses `aria-expanded` in any other file of the app, except on a menu and on a field that an act opens.
 
 ### Who missed them
