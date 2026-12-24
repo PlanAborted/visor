@@ -12,10 +12,9 @@ import { cn } from "@/lib/utils";
 import { isDeferredHold } from "../read/move";
 import { whyFirst, whyFirstText } from "../read/order";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
-import { queueOf } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
-import { useBlocks, useChief, useTaskRows } from "./chief";
+import { useBlocks, useQueue, useTaskRows } from "./chief";
 import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
@@ -47,11 +46,10 @@ export function TaskPage({ subPath }: PluginNavPanelProps) {
 
 /** Why this task's ask is the first of those that wait, when a reason puts it there; null when it is not first, or alone. */
 function useFirstBecause(threadId: string): string | null {
-  const chief = useChief();
+  const queue = useQueue();
   const { rows } = useTaskRows();
   const { ranks } = useRanks();
-  if (!rows) return null;
-  const queue = queueOf(rows, chief, ranks);
+  if (!rows || !queue) return null;
   if (queue[0]?.thread.id !== threadId) return null;
   const first = whyFirst(queue, rows, ranks);
   const nameOf = (id: string) => {
@@ -74,6 +72,8 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const [selected, setSelected] = useState<string | null>(null);
   // Each press counts: a second press on the same row scrolls to its item again.
   const [presses, setPresses] = useState(0);
+  // Each move of the user on the page: an ask they decided stays in front of them until the next one.
+  const [moves, setMoves] = useState(0);
   const scrolledFor = useRef(-1);
   const openRef = useRef<HTMLDivElement>(null);
   const pressedKey = useRef<string | null>(null);
@@ -82,10 +82,14 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   // Whether the arrival is over: the page opened, or the user touched it first.
   const arrived = useRef(false);
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
-  const keep = (stage: ListTabId) => {
+  const holdStage = (stage: ListTabId) => {
     window.localStorage.setItem(viewKey(threadId), stage);
     setKept(stage);
+  };
+  const keep = (stage: ListTabId) => {
+    holdStage(stage);
     setSelected(null);
+    setMoves((count) => count + 1);
   };
   // A press on a row shows its sheet, which stands behind what is around the task in a narrow place.
   const show = (stage: ListTabId) => {
@@ -95,6 +99,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const select = (key: string) => {
     setSelected(key);
     setPresses((count) => count + 1);
+    setMoves((count) => count + 1);
   };
   const parts = useParts(threadId, task);
   const inHand = parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
@@ -118,6 +123,8 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     arrived.current = true;
     if (opening) keep(opening.opens);
     const inFront = part === null || !compact ? (opening?.opens ?? view) : null;
+    // An ask in front of the user keeps its stage: once they decide it, its sheet stays, wherever the work goes on.
+    if (kept !== view && inFront === view && asks.some((ask) => ask.opens === view)) holdStage(view);
     const fresh = asks.filter((ask) => ask.opens === inFront && !seen.has(ask.key)).map((ask) => ask.key);
     if (fresh.length > 0) window.localStorage.setItem(seenKey(threadId), JSON.stringify([...seen, ...fresh]));
   });
@@ -190,7 +197,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
                 }
               >
                 <div ref={openRef} data-task-page-shows={view} className={cn("min-h-0 flex-1", mark.item)}>
-                  <StageSheet key={view} threadId={threadId} task={task} stage={view} />
+                  <StageSheet key={view} threadId={threadId} task={task} stage={view} moves={moves} />
                 </div>
               </TaskFrame>
             </div>

@@ -18,10 +18,10 @@ import { agoAt, clockOf, clockStep } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { doneWhenKey, landingKey, MESSAGE_KEY, pullKey, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf, pullRowSaid } from "../read/wait";
-import { askSheet } from "./asks";
 import { SettledPart } from "./asks/answer";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
 import { useTitle } from "./asks/parts";
+import { AskedSheet, useAsked } from "./AskedSheet";
 import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
 import { useClock, useNow, useParts, usePeople, useRecords, useSay, useThreadState } from "./data";
 import { ago } from "./frame";
@@ -441,13 +441,13 @@ function FinishedSheet({ threadId, task, report, left }: { threadId: string; tas
   );
 }
 
-/** The sheet of one stage of the task, or of the small row selected under it. */
-export function StageSheet({ threadId, task, stage }: { threadId: string; task: Task; stage: ListTab }) {
+/** The sheet of one stage of the task, or of the small row selected under it. `moves` counts the user's presses on the page's rows. */
+export function StageSheet({ threadId, task, stage, moves }: { threadId: string; task: Task; stage: ListTab; moves: number }) {
   const thread = useThreadState(threadId);
   const selected = useContext(RowSelector)?.selected ?? null;
   const parts = useParts(threadId, task);
   const part = parts.find((each) => each.opens === stage || each.key === stage) ?? parts[0]!;
-  const kind = askIn(task, thread, stage);
+  const asked = useAsked(task, askIn(task, thread, stage), moves);
   const move = moveOf(task, thread);
   const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
   const step = task.steps[pressed];
@@ -457,7 +457,7 @@ export function StageSheet({ threadId, task, stage }: { threadId: string; task: 
   if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
   const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
   if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
-  if (kind) return <>{askSheet(kind, threadId, task)}</>;
+  if (asked) return <AskedSheet threadId={threadId} task={task} {...asked} />;
   // A pull request whose text differs from its draft is settled before anything else of the landing is read.
   const differs = stage === "land" && !thread.archived && !isDeferredHold(task.hold) ? task.opened.find((pull) => differsToSettle(pull)) : undefined;
   if (differs) return <DiffersSheet key={differs.url} threadId={threadId} task={task} pull={differs} differs={differsToSettle(differs)!} />;

@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { differsInNothing, line, shortCommit, warnAwake, type Differs, type KeptDraft, type Pull, type SeenText, type RpcInput, type Task } from "../../model/index.js";
+import { differsInNothing, itemKey, line, shortCommit, warnAwake, type Differs, type KeptDraft, type Pull, type SeenText, type RpcInput, type Task } from "../../model/index.js";
 import { ticketWaits } from "../../read/waits.js";
 import { code, messageOf, refuse, SLOW_READ_CRON, type Command, type Notice } from "../../kernel/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -185,7 +185,7 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
         opened: latest.opened.map((each) => (each.repo === name ? { ...each, state: "merged" as const, mergeCommit } : each)),
       }));
       await remember(threadId, merged, [
-        { kind: "pulls", question: `Merge the ${name} pull request: ${pull.url}`, choice: "Merged", recommended: null, note: null, reversible: false },
+        { item: itemKey("pulls", pull.url), kind: "pulls", question: `Merge the ${name} pull request: ${pull.url}`, choice: "Merged", recommended: null, note: null, reversible: false },
       ]);
       const after = await afterMerge(threadId, merged).catch((cause) => {
         bb.log.warn(`after merge: ${String(cause)}`);

@@ -10,10 +10,10 @@ import {
 import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait } from "../model";
 import { moveOf, threadStateOf, type Move } from "../read/move";
-import { shownMoveOf, type Queued } from "../read/queue";
+import { queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { isAside } from "../read/sidebar";
 import { createChiefCache, type ChiefCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useSlotWaits } from "./data";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits } from "./data";
 import { useLive } from "./live";
 
 let chiefCache: ChiefCache | null = null;
@@ -90,6 +90,14 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
     retryDeferrals();
   }, [retry, retryDeferrals]);
   return { rows, failed: failed ?? deferralsFailed, retry: retryAll };
+}
+
+/** What waits on the user across tasks, in the order they take it; null until the tasks are read. */
+export function useQueue(): QueueItem[] | null {
+  const chief = useChief();
+  const { rows } = useTaskRows();
+  const { ranks } = useRanks();
+  return useMemo(() => (rows ? queueOf(rows, chief, ranks) : null), [rows, chief, ranks]);
 }
 
 /** The task that waits on this one, by its title: a wait its session tied, or a step of its that waits. Null when none does. */
