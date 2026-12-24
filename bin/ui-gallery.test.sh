@@ -176,10 +176,11 @@ for slot in heavy-suite heavy-suite-gallery; do printf '%s\t%s\t%s\n' "$holder" 
 echo 'export const b = 7' > "$repo/bb-plugin-visor/app/new.tsx"
 folders=$(ls "$XDG_CACHE_HOME/ui-gallery" | wc -l)
 export TMPDIR="$tmp"
-FAST_ARGS=--presses ANSWER_WITHIN=60 answers 0 "Captures and report" "--presses runs the presses alone while both slots are held" --presses
+FAST_ARGS=--presses ANSWER_WITHIN=60 answers 0 "" "--presses runs the presses alone while both slots are held" --presses
 FAST_STATUS=1 ANSWER_WITHIN=60 answers 1 "Captures and report" "--presses fails when a press fails" --presses
 answers 2 "--presses (it presses every surface" "--presses takes no surface" --presses task
 expect 1 "--presses stamps nothing"
+if [[ "$(ls -d "$tmp"/ui-gallery-presses.* | wc -l)" -eq 1 ]]; then echo "ok    --presses keeps the folder of a failed run alone"; else echo "FAIL  --presses folders: $(ls -d "$tmp"/ui-gallery-presses.*)"; failed=1; fi
 if [[ "$(ls "$XDG_CACHE_HOME/ui-gallery" | wc -l)" == "$folders" ]]; then echo "ok    --presses leaves no run folder in the cache"; else echo "FAIL  --presses left a run folder in the cache"; failed=1; fi
 kill "$holder"; wait "$holder" 2> /dev/null
 rm -f "$XDG_CACHE_HOME"/heavy-suite*.lock

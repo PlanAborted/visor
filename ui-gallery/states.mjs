@@ -73,7 +73,7 @@ const pressesOf = (pane) => (pane === 'task' ? '[data-bb-plugin="visor"] button:
  * { problem } when the pane does not draw it.
  */
 export async function findPress(page, act) {
-  const presses = page.locator(pressesOf(act.pane));
+  const presses = page.locator(pressesOf(act.pane)).filter({ visible: true });
   if (act.pick) {
     const option = presses.filter({ hasText: act.pick }).first();
     if (!(await option.count())) return { problem: 'the option to pick is not on the pane' };
