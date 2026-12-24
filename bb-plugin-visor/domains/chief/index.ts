@@ -55,7 +55,7 @@ import { claimsIn, type NamedTask } from "../../read/claims.js";
 export const CLAIMS = "claims";
 
 export { CHIEF_INSTRUCTIONS, CHIEF_TOOLS } from "./instructions.js";
-export { automaticOf, reopen } from "./state.js";
+export { automaticOf } from "./state.js";
 export { FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF } from "./wake.js";
 
 /** What marks the setup's own folder: the workflow this plugin runs. A folder that cannot be read is not the setup. */
@@ -255,6 +255,10 @@ export async function createChief(deps: ChiefDeps) {
     chief_get: async () => ({ ...(await store.state()), sent: await deps.sentMoves() }),
     chief_overrule: async ({ recordId }: RpcInput<"chief_overrule">) => {
       await store.overrule(recordId);
+      return { ok: true };
+    },
+    decision_take_back: async ({ recordId }: RpcInput<"decision_take_back">) => {
+      await store.takeBack(recordId);
       return { ok: true };
     },
     chief_automatic: async ({ on }: RpcInput<"chief_automatic">) => {

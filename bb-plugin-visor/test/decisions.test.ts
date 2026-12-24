@@ -3,7 +3,8 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 
-import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
+import { recordSchema, taskSchema, type DecisionRecord, type Task } from "../model/index.js";
+import { reopen } from "../read/takeback.js";
 import plugin from "../server.js";
 import { workHost } from "./support/host.js";
 
@@ -117,6 +118,39 @@ test("chief_overrule takes back the chief's answer: the question waits on the us
   assert.equal(reopened?.answeredBy, null);
   assert.equal(reopened?.choice, null);
   assert.ok(sent.some((text) => text.includes(`I take back the chief's decision: ${QUESTION}`)), sent.join("\n"));
+});
+
+const planned = (status: string) => ({ kind: "plan", version: 1, status, by: "user", tier: "medium", choices: [], note: null, body: { intent: "Export the entries", steps: [{ title: "Write it", owner: "claude" }], risk: { reach: "The export", reversible: true, undo: "Revert it" } } });
+
+test("the user takes back a press of their own: the plan waits on them again, and the session hears it in its turn", async (t) => {
+  const { harness, recordsNow, taskNow, sent } = await host(t, {
+    [`task:${TASK}`]: taskSchema.parse({ plan: planned("approved"), steps: [{ title: "Write it", owner: "claude" }] }),
+    records: [record({ id: "r1", kind: "plan", question: "Plan v1: Export the entries", choice: "Approved", item: "plan:1" })],
+  });
+  assert.deepEqual(await harness.callRpc("decision_take_back", { recordId: "r1" }), { ok: true });
+  assert.equal((await taskNow()).plan?.status, "waiting");
+  assert.equal((await recordsNow())[0]?.overruled, true);
+  assert.ok(sent.some((text) => text.includes("I take back what I decided: Plan v1: Export the entries") && text.includes("Stop what depends on it")), sent.join("\n"));
+});
+
+test("a press is taken back only while what it set off runs, and never one confirmed as not undone, nor a command", async (t) => {
+  const answered = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: false, status: "answered", answeredBy: "user", choice: 0, askedAt: 900, answeredAt: 1_000 };
+  const { harness, recordsNow, taskNow } = await host(t, {
+    [`task:${TASK}`]: taskSchema.parse({ decisions: [answered, { ...answered, id: "q2", reversible: true, command: "npm run export" }], plan: planned("approved"), opened: [{ repo: "shop", url: "https://github.com/acme/shop/pull/1", state: "open" }] }),
+    records: [
+      record({ id: "r1", question: QUESTION, choice: "Every night", item: "question:q1", reversible: false }),
+      record({ id: "r2", question: QUESTION, choice: "Every night", item: "question:q2" }),
+      record({ id: "r3", kind: "plan", question: "Plan v1: x", choice: "Approved", item: "plan:1" }),
+      record({ id: "r4", kind: "plan", question: "Plan v1: x", choice: "Approved", item: "plan:1", by: "chief" }),
+    ],
+  });
+  const back = (recordId: string) => harness.callRpc("decision_take_back", { recordId });
+  await assert.rejects(back("r1"), /cannot be undone/);
+  await assert.rejects(back("r3"), /finished what it set off/);
+  await assert.rejects(back("r4"), /not a decision of yours/);
+  assert.equal(reopen(taskSchema.parse({ decisions: [{ ...answered, id: "q2", command: "npm run export" }] }), recordSchema.parse({ ...record({ id: "r2", question: QUESTION, choice: "Every night", item: "question:q2" }) })).task, null);
+  assert.deepEqual((await recordsNow()).map((each) => each.overruled), [false, false, false, false]);
+  assert.equal((await taskNow()).plan?.status, "approved");
 });
 
 test("chief_overrule refuses a decision the user took, and changes nothing", async (t) => {

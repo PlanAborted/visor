@@ -158,6 +158,8 @@ export const rpcContract = defineRpcContract({
   /** The chief: its thread, what it brought to the user, and the kinds it may decide by precedent. */
   chief_get: { input: z.null(), output: chiefStateSchema },
   /** Take back a decision the chief took in the user's place: the question opens again. */
+  /** The user takes back a press of their own, until Claude finished what it set off. */
+  decision_take_back: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
   chief_overrule: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
   /** The user's Hold in a task's menu: the task pauses at a safe point, as the chief's hold does, until their word resumes it. */
   task_hold: { input: z.object({ threadId: z.string() }), output: z.object({ ok: z.boolean() }) },

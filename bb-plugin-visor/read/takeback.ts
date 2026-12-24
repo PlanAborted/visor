@@ -1,0 +1,116 @@
+// Taking a decision back: the user's own press, or what the chief decided in their place. The decision waits on the user
+// again, as if nobody had taken it, and withdraw.ts then withdraws what was written after it. A one-way act (a command,
+// a landing, a pull request opened or merged, a message sent) is never taken back: what it did stands outside visor.
+import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from "../model/index.js";
+import { agreeKey, answerKey } from "./asks.js";
+import { AGREED_BY_CHIEF } from "./interview.js";
+
+/** The kinds of record a press that is taken back opens again; a plan's choices and a report's departures go with them, and Decided for you hides them. */
+const GROUP: Partial<Record<DecisionRecord["kind"], string>> = { plan: "plan", built: "built" };
+
+/**
+ * What the task becomes once the user takes back a decision, the chief's or their own: the decision waits on
+ * them again, under key (the item On you shows), and waits says where. task is null when the task
+ * moved on since (a newer version, an answer given again); refusal says why it cannot be taken back.
+ */
+export function reopen(task: Task, record: DecisionRecord): { task: Task | null; key: string; waits: string; refusal: string | null } {
+  const none = { task: null, key: "", waits: "", refusal: null };
+  const { by } = record;
+  const { kind: what, id: which } = parseItem(record.item ?? "");
+  switch (GROUP[record.kind] ?? record.kind) {
+    case "question": {
+      // A record kept before items were recorded names its question only by its words.
+      const decision = task.decisions.find(
+        (each) => each.answeredBy === by && each.status === "answered" && each.command === null && each.toChange === null && (record.item ? each.id === which : each.question === record.question),
+      );
+      if (!decision) return none;
+      return {
+        task: {
+          ...task,
+          decisions: task.decisions.map((each) =>
+            each.id === decision.id ? { ...each, status: "waiting" as const, answeredBy: null, choice: null, note: null, answeredAt: null } : each,
+          ),
+        },
+        key: itemKey("question", decision.id),
+        waits: "The question is open again in the Intent tab.",
+        refusal: null,
+      };
+    }
+    case "plan":
+      if (task.plan?.by !== by || task.plan.status === "waiting" || what !== "plan" || String(task.plan.version) !== which) return none;
+      return {
+        task: { ...task, plan: { ...task.plan, status: "waiting", by: "user", note: null } },
+        key: itemKey("plan", task.plan.version),
+        waits: "The plan waits on me again in the Build tab.",
+        refusal: null,
+      };
+    case "built":
+      if (task.built?.by !== by || task.built.status === "waiting" || what !== "built" || String(task.built.version) !== which) return none;
+      if (task.land && task.land.state !== "stopped") {
+        return { ...none, refusal: "That report landed on main, or is landing: a press cannot take a landing back. Ask the chief for a revert." };
+      }
+      return {
+        task: { ...task, built: { ...task.built, status: "waiting", by: "user", note: null }, land: null },
+        key: itemKey("built", task.built.version),
+        waits: "What was built waits on me again in the Evaluate tab.",
+        refusal: null,
+      };
+    case "intent": {
+      const interview = task.interview;
+      if (!interview) return none;
+      if (what === INTENT_ITEM) {
+        if (!interview.agreed || (interview.agreed.quote === AGREED_BY_CHIEF) !== (by === "chief")) return none;
+        return { task: { ...task, interview: { ...interview, agreed: null } }, key: agreeKey(interview.statedAt), waits: "The intent waits for my yes in the Intent tab.", refusal: null };
+      }
+      const branch = interview.branches.find(
+        (each) => what === "branch" && each.id === which && each.state === "answered" && each.answeredBy === by && each.answer === record.choice,
+      );
+      if (!branch) return none;
+      // Its answer goes, and so does the agreement built on it: the tree changed.
+      return {
+        task: {
+          ...task,
+          interview: {
+            ...interview,
+            agreed: null,
+            changedAt: Date.now(),
+            branches: interview.branches.map((each) =>
+              each.id === branch.id ? { ...each, state: "open" as const, answer: null, settledAt: null, answeredBy: null } : each,
+            ),
+          },
+        },
+        key: answerKey(branch),
+        waits: "That question of the interview is open again in the Intent tab.",
+        refusal: null,
+      };
+    }
+    // An answer agreed closed its task, and one that became a change went on as one: only a reply is taken back.
+    case "answer":
+      if (task.answer?.status !== "sent-back" || what !== "answer" || String(task.answer.version) !== which) return none;
+      return { task: { ...task, answer: { ...task.answer, status: "waiting", note: null } }, key: itemKey("answer", task.answer.version), waits: "The answer waits on me again.", refusal: null };
+    default:
+      return none;
+  }
+}
+
+/** Whether the work is handed over: a report or an answer beyond the one decided, or anything on GitHub. */
+const handedOver = (task: Task, item: string | null): boolean =>
+  (["built", "answer"] as const).some((kind) => {
+    const artifact = task[kind];
+    return artifact !== null && artifact.status !== "sent-back" && artifact.status !== "withdrawn" && itemKey(kind, artifact.version) !== item;
+  }) || task.pulls !== null || task.opened.length > 0;
+
+/**
+ * Why a press of the user's is no longer theirs to take back, or null while it is: Claude finished what it set off, or
+ * the user confirmed that it cannot be undone. The page offers no press then, and the server refuses one that comes late.
+ */
+export function setsOff(task: Task | null, record: DecisionRecord): string | null {
+  if (record.kind === "question" && record.reversible === false) return "You confirmed that this answer cannot be undone.";
+  if (!task || task.finished || handedOver(task, record.item)) return "Claude finished what it set off: tell Claude what to change instead.";
+  return reopen(task, record).refusal;
+}
+
+/** The user's last press on a task that still waits to be taken back or stands: what they decided on this item, at this time or after. */
+export function pressedOn(records: readonly DecisionRecord[], threadId: string, item: string, since: number): DecisionRecord | null {
+  return records.filter((record) => record.by === "user" && record.threadId === threadId && record.item === item && record.at >= since).sort((one, other) => other.at - one.at)[0] ?? null;
+}

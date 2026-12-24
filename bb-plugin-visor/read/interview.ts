@@ -3,6 +3,10 @@
 // intent domain's (domains/intent/rules.ts); these reads serve every domain and the app.
 import type { Branch, Interview, Task, Understanding } from "../model/index.js";
 
+/** What an agreed intent keeps as its yes, when no typed word gave it. */
+export const AGREED_BY_USER = "Agreed with the user's press";
+export const AGREED_BY_CHIEF = "Agreed by the chief under the user's Automatic switch";
+
 export const open = (branch: Branch) => branch.state === "open";
 export const list = (ids: readonly string[]) => ids.join(", ");
 
