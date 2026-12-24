@@ -359,7 +359,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...overview.handlers,
     ...now.handlers,
     ...show.handlers,
-    // A decide bar's Send back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.
+    // An ask sent back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.
     built_decide: show.withShow(build.handlers.built_decide, "note"),
     answer_decide: show.withShow(build.handlers.answer_decide, "note"),
     plan_decide: show.withShow(plan.handlers.plan_decide, "note"),

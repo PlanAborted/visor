@@ -146,7 +146,7 @@ the panes use these words and define none of them again. Each term serves one li
   *Decide* (a press in a pane), *Answer* (a session's question, in your own words) and *Do* (an
   act of yours, a word you give the chief included). The chief *brings* each item with one line
   on why it is yours.
-- **Sheet**: the one shape an ask takes, a question first and each other kind as its file in `app/asks` is filled, its parts always in the same order. Its **bar** at the foot says what follows your press and holds the presses.
+- **Sheet**: the one shape every kind of ask takes (`app/asks`), its parts always in the same order. Its **bar** at the foot says what follows your press and holds the presses, and the row a one-way act has you tick first ends the text above it.
 - **Held by a question**: a report, an answer or pull request drafts that ask for no approval, because a
   question of the session's waits on you or the session works on your answer. You can still read
   them, and tell the session in the chat what to change.
@@ -197,7 +197,7 @@ the panes use these words and define none of them again. Each term serves one li
 - **Message**: what goes to Slack in your name, from the Messages page or a task's Messages tab: the
   session's draft, as you edit it, or one you write, into a conversation bb received or as a new
   DM to any colleague. A draft takes two presses, one you type takes one, and only replies in its
-  thread come back to the task. *Ask for changes* (*Send back* in On you) asks for a changed draft, *Do not send it* (*Drop* in On you) ends it with nothing sent and
+  thread come back to the task. *Ask for changes* asks for a changed draft, *Do not send it* ends it with nothing sent and
   no new version, and a *withdrawn* draft is one the plugin took back, as you had answered yourself.
 - **Landing**: how a project's work leaves the laptop. *main*: your Accept lets the plugin rebase,
   check and fast-forward main. *pull-request*: you open the drafts, then merge.

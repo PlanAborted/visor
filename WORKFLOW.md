@@ -320,10 +320,10 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
      (`read/slack.ts#answersNote`). A first DM is withdrawn too once you write to that colleague, in a DM bb received a
      post of before or from bb (`read/withdraw.ts#withdrawFirstDm`). While your post is the last one there, a new draft is refused unless it says what it
      adds, which its card shows (`domains/slack/outgoing.ts#answeredRefusal`).
-   - Drop, on the message's card or by your words to the chief, ends a draft: nothing is sent, and the session is
+   - Do not send it, on the message's sheet, or your words to the chief end a draft: nothing is sent, and the session is
      refused another for the same post until a colleague posts there again or your own words ask for one
      (`domains/slack/outgoing.ts#answeredRefusal`). A draft that answered no post, such as a first DM, holds nothing
-     back: the session is only told. Send back asks for a new version.
+     back: the session is only told. Ask for changes asks for a new version.
    - A question holds what was handed over before it. While a question of the session's waits on you, and while the
      session works on your answer, a Built report, an answer and pull request drafts stay readable, and you can tell
      the session in the chat what to change, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, Close the task, Build it and Open presses
@@ -733,7 +733,7 @@ cleaned-up show's id, or a path to its video or zooms, finds no file, and the pl
 show again with the words that its files were cleaned up (`host/show.ts#showWait`).
 
 The same Show press sits where the user gives feedback in the panes: beside Send it back in the note
-that Ask for changes opens (the plan, the Built report, the answer, the pull request and reply drafts, the Slack draft), beside an
+that Ask for changes opens (the plan, the Built report, the pull request and reply drafts, the Slack draft), beside an answer's Send the reply, an
 Intent answer and the correction of the intent, beside a card's Answer when a revert undoes it and it runs
 no command, and beside Tell the session. There the show's words join the press's own note or answer, and the
 message the press sends carries the frames (`domains/show/index.ts#withShow`). The pane stays where it was:

@@ -759,7 +759,7 @@ test("a task the user deferred until their word sits in Deferred once it rests, 
   assert.deepEqual(ids(groups.deferred), ["thr_dated", "thr_held_early", "thr_held_late"]);
   assert.deepEqual([ids(groups.onYou), ids(groups.working)], [["thr_asking"], ["thr_winding"]]);
   // Its stage pane asks nothing: no question, no act. The task's list says it is deferred.
-  assert.deepEqual(stageShownOf(deferred(10), rows[1]!.move, homeOf(deferred(10)), false, false), { decision: null, more: 0, act: false, attention: false });
+  assert.deepEqual(stageShownOf(deferred(10), rows[1]!.move, homeOf(deferred(10)), false, false), { decision: null, act: false, attention: false });
   assert.deepEqual(waitingPanes(deferred(10), idle), []);
   // A card of bb's own in its thread does not bring it back to On you.
   const carded = { thread: { ...thread("thr_carded"), hasPendingInteraction: true }, task: deferred(10), move: moveOf(deferred(10), { ...idle, pending: true }) };

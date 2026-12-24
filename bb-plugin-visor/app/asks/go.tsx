@@ -69,7 +69,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
             </SheetPart>
           ) : null}
           <SheetPart label="The command">
-            <Output>{decision.command}</Output>
+            <Output whole>{decision.command}</Output>
           </SheetPart>
           {go ? <WhatItDoes go={go} /> : null}
           {go ? <CheckedBefore go={go} /> : null}

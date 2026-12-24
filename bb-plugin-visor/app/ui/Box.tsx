@@ -105,7 +105,7 @@ export function Text({
   return <Tag className={cn(type[role], ink[level], className)}>{children}</Tag>;
 }
 
-/** What a command printed, in code type in a box that scrolls past its height. */
-export function Output({ children }: { children: ReactNode }) {
-  return <pre className={cn("max-h-60 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]", space.px[2], space.py[2], radius.box, surface.box, type.code, ink[2])}>{children}</pre>;
+/** Code, or what a command printed, in a box that scrolls past its height. `whole`: a command that waits for its press has no such limit, so nobody runs a part they did not see. */
+export function Output({ whole = false, children }: { whole?: boolean; children: ReactNode }) {
+  return <pre className={cn(!whole && "max-h-60 overflow-auto", "whitespace-pre-wrap [overflow-wrap:anywhere]", space.px[2], space.py[2], radius.box, surface.box, type.code, ink[2])}>{children}</pre>;
 }

@@ -910,8 +910,9 @@ const rowClear = (page) => page.evaluate(() => {
   const box = (selector) => document.querySelector(`[data-sheet] ${selector}`)?.getBoundingClientRect();
   const row = box('[data-target]');
   const bar = box('[data-sheet-bar]');
-  // A text that goes out and scrolls inside its own field would hide a part of itself.
-  if ([...document.querySelectorAll('[data-sheet] textarea')].some((field) => field.scrollHeight > field.clientHeight + 2)) return false;
+  // A text or a command that scrolls inside its own box would hide a part of itself.
+  const scrolls = (el) => /auto|scroll|hidden/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2;
+  if ([...document.querySelectorAll('[data-sheet] :is(textarea, pre)')].some(scrolls)) return false;
   return Boolean(row && bar) && row.top >= document.getElementById('frame').getBoundingClientRect().top && row.bottom <= bar.top + 1;
 });
 
@@ -1100,7 +1101,7 @@ async function firstPresses(surfaces) {
   }
 }
 
-/** Each decide bar of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */
+/** Each press of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */
 async function pendingPresses(surfaces) {
   for (const kind of ['desktop', 'phone']) {
     for (const act of PENDING.filter((a) => surfaces.includes(a.pane))) {

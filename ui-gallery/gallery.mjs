@@ -303,7 +303,6 @@ const taskPageUrl = (name) => `${BASE}/plugins/visor/task/${seeded.threads[name]
 
 /** The seed whose plan, in its Build tab, the phone presses a diagram row on. */
 const DIAGRAM_SEED = 'heavy-plan';
-/** The label of the plan's Diagrams section (PLAN_SECTIONS in the plugin's app/sections.ts). */
 /**
  * bb draws Markdown that holds HTML with a plain stand-in until its HTML renderer's chunk loads, then draws it again:
  * a view opened on the stand-in's drawing closes then. The press holds that chunk until the tap, so the race happens on

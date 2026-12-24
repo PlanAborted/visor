@@ -31,6 +31,7 @@ start() {
     tools="{\"realSystemHook\":\"$here/claude/guards/hooks/gate-real-systems.sh\",\"heavySuite\":\"$here/bin/heavy-suite\",\"showTell\":\"~/.local/share/show-tell/.build/release/show-tell\"}"
     # Before template.py sets the sample pull request, so no read of it runs the real gh.
     "$practice" bb plugin config visor set ghCommands "{\"$repos\":\"$seed/stub-gh.mjs\"}" > /dev/null &&
+        "$practice" bb plugin config visor set projects "{\"$repos/kit\":{\"landing\":\"main\",\"check\":\"true\"},\"$repos/shop\":{\"landing\":\"pull-request\",\"check\":\"true\"}}" > /dev/null &&
         "$practice" bb plugin config visor set reviewSources "[]" > /dev/null &&
         "$practice" bb plugin config visor set tools "$tools" > /dev/null || return 1
     VISOR_SEEDS=gate python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
