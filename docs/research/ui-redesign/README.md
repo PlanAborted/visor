@@ -55,7 +55,7 @@ Start with `synthesis.md`: the goal, the seven principles, and the rules the moc
 | [ideas-table.md](ideas-table.md) | visor's ten core ideas and six older ones: where the redesign shows each, where it still does not, what was taken and why |
 | [what-bb-must-allow.md](what-bb-must-allow.md) | 42 changes, each with what it needs: screens only, a new reading, a new rule, a session that writes more, or bb |
 | [proposal.md](proposal.md) | The proposal as the person got it: what changes, the numbers, the three rulings it changes, what is not proven |
-| [mockup/index.html](mockup/index.html) | The clickable mockup, one page that opens in a browser, with today's screens beside it in `mockup/today` |
+| [mockup/index.html](mockup/index.html) | The clickable mockup, one page that opens in a browser: Revised (24 December), Current (the one before it), and today's screens in `mockup/today` |
 | [raw/](raw/) | The whole answers of the readers and the critic: `blind-reader-after.md`, `blind-walk.md`, `blind-walk-last.md`, `attack-round-2.md` |
 | [build-order.md](build-order.md) | Four fixes, then four milestones in thin slices, each with its proof and its way back, what main gained since the code was read, and how to know that it works |
 

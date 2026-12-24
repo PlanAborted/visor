@@ -10,6 +10,21 @@ The numbers in brackets are the changes of `what-bb-must-allow.md`. The mockup t
 3. **A second visor carries it first.** visor is used every day, so each milestone runs on a second instance until the person has walked its journeys there. Then it reaches the daily one. The four fixes at the start do not wait for that: they go in as any fix does.
 4. **Three slices change a ruling of the person.** Each one names it and how to keep it. The person decides at the milestone, with both versions on the screen.
 
+## Revised on 24 December 2026
+
+`five-principles.md` says why, and the mockup draws it under Revised. Each line is built with the page it stands on, and copied by the pages after it. The three ideas wait for the person's answer.
+
+| With | What is added | Its proof |
+|---|---|---|
+| The session page | **The one fold**: `Fold` in the app's design system, and the eight older forms go from this page | The gallery finds no other element that opens in place, and each is 44 px high at 402 px. The check fails on the page of today first |
+| The session page | **The room of a decision**: what scrolls takes 64 percent of the page at least, and 12 px at most stand empty under the press with no home line | The gallery measures each kind of ask at 402 x 714 and 402 x 844 |
+| The session page | Touch and the mark that is drawn; "Claude read it at"; a press can be taken back (4.3); the menu "..." in place of four links | An approval taken back after ten seconds: the plan waits again. The touch is tried on the person's own iPhone |
+| The session page, last | Idea 3: only what changed | A report sent back with one field changed opens on that field, by a comparison of the stored fields |
+| The sidebar | Idea 1: a mark goes quiet once seen. What Claude does now, and "quiet 18 min". The usual time of a wait (3.4). A long press opens the menu | Seen on the phone, the mark is a ring on the laptop too, and fills when the ask changes or is late |
+| The Overview | Idea 2: next for you. The question as the notification's title (3.5). The line of the day only when there is news. Working tasks in one row on the phone | A task that is quiet for long leaves the one row |
+| The chief's page and Decisions | One scroll for the page, one line for the place, "The chief decided 4 for you" as a row. The tabs and the bar of icons go | The room check covers the chief's page, and fails on the page of today first: 24 percent |
+| Reviews and Messages | The one fold, and the room check | The same two checks |
+
 ## Before the redesign: four fixes that stand alone
 
 They change no layout. Each is one small pull request with a test that fails before it.
