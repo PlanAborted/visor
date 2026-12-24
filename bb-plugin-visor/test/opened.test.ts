@@ -898,3 +898,29 @@ test("SHOP-2907 replayed: review comments the Open press read itself still send 
   await harness.runSchedule("pulls");
   assert.equal(sent.length, 2);
 });
+
+test("a draft the user leaves out opens nothing, stays left out of the next drafts, and comes back only once drafted again", async (t) => {
+  const settings = { projects: JSON.stringify({ "/work/shop": { landing: "pull-request" } }) };
+  const api = { ...SECOND, repo: "api", title: "feat: rename the api" };
+  const { harness, called, sent, taskNow } = await pluginWith(t, { landing: "pull-request", repos: [{ name: "api", path: "/work/api", base: "main" }], built: { kind: "built", version: 1, status: "approved", ahead: ["shop", "api"], body: { outcome: "The price has its new name.", visible: false } }, pulls: secondOf(SECOND, api) }, {}, [VOICED], {
+    openPull: () => ({ url: PULL.url, number: 1, adopted: false, differs: null }),
+    remoteOf: () => ({ origin: "git@github.com:me/shop.git" }),
+    pullTemplate: () => null,
+  }, settings);
+  const press = (leave: string[]) => harness.callRpc("pulls_decide", { threadId: TASK, version: 2, decision: "approve", note: null, leave });
+  await assert.rejects(press(["shop", "api"]), /Every draft is left out/);
+  assert.deepEqual([called("openPull").length, (await taskNow()).pulls?.left], [0, []]);
+
+  await press(["api"]);
+  assert.deepEqual(called("openPull").map((each) => each.input.path), ["/work/shop"]);
+  const opened = await taskNow();
+  assert.deepEqual([opened.pulls?.status, opened.pulls?.left, opened.opened.map((pull) => pull.repo)], ["approved", ["api"], ["shop"]]);
+  assert.match(sent.join("\n"), /- api: I left it out, so its pull request is not opened/);
+
+  const { body: _shop, ...shop } = SECOND;
+  const { body: _api, ...apiAgain } = api;
+  await call(harness, "visor_propose_pulls", { pulls: [shop] }, { threadId: TASK });
+  assert.deepEqual((await taskNow()).pulls?.left, ["api"]);
+  await call(harness, "visor_propose_pulls", { pulls: [shop, apiAgain] }, { threadId: TASK });
+  assert.deepEqual((await taskNow()).pulls?.left, []);
+});
