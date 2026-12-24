@@ -172,7 +172,8 @@ export function Seen({ threadId, media }: { threadId: string; media: BuiltArtifa
   return <Reading read={read} what="The pictures and recordings">{({ root }) => <Media threadId={threadId} media={media} root={root} />}</Reading>;
 }
 
-export function Media({ threadId, media, root }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string }) {
+/** `bare`: beside a claim that already says what the picture shows, so its words are for a reader who cannot see it, and a pair stays side by side. */
+export function Media({ threadId, media, root, bare = false }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string; bare?: boolean }) {
   const shown = (file: string, caption: string) => <ui.Picture key={file} threadId={threadId} root={root} file={file} caption={caption} />;
   const side = (label: string, file: string, caption: string) => (
     <div className={cn("flex min-w-0 flex-col", ui.space.gap[1])}>
@@ -184,7 +185,7 @@ export function Media({ threadId, media, root }: { threadId: string; media: Buil
     <div className={cn("flex flex-col", ui.space.gap[4])}>
       {media.map((item) => (
         <figure key={item.file} data-picture className={cn("flex flex-col", ui.space.gap[2])}>
-          <figcaption className={cn(ui.type.body, ui.ink[1])}>
+          <figcaption className={bare ? "sr-only" : cn(ui.type.body, ui.ink[1])}>
             {item.caption}
             {item.new ? (
               <span className={ui.space.ml[2]}>
@@ -194,7 +195,7 @@ export function Media({ threadId, media, root }: { threadId: string; media: Buil
           </figcaption>
           {/* Before and after side by side at a desk, so the eye moves across; one over the other on a phone. */}
           {item.before ? (
-            <div className={cn("grid grid-cols-2 max-md:grid-cols-1", ui.space.gap[3])}>
+            <div className={cn("grid grid-cols-2", bare ? ui.space.gap[2] : cn("max-md:grid-cols-1", ui.space.gap[3]))}>
               {side("Before", item.before, `${item.caption}, before`)}
               {side("After", item.file, item.caption)}
             </div>

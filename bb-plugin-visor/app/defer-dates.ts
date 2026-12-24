@@ -14,6 +14,17 @@ export const CHOICES = {
 } as const;
 export type ChoiceId = keyof typeof CHOICES;
 
+const HOUR_MS = 60 * 60 * 1000;
+/** The hour of the day that starts the evening. */
+const EVENING = 18;
+
+/** When the page's For later brings a task back. An evening already begun is tomorrow's. */
+export const LATER: readonly { label: string; until: (now: Date) => number }[] = [
+  { label: "In an hour", until: (now) => now.getTime() + HOUR_MS },
+  { label: "This evening", until: (now) => midnightAfter(now, now.getHours() < EVENING ? 0 : 1) + EVENING * HOUR_MS },
+  { label: "Monday", until: CHOICES["next-week"].until },
+];
+
 /** Local midnight that starts the day an `<input type="date">` value (YYYY-MM-DD) names. */
 export function midnightOf(day: string): number {
   const [year, month, date] = day.split("-").map(Number) as [number, number, number];

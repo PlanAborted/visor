@@ -28,7 +28,7 @@ test("a report's rows come not met, then not checked, then checked, whatever ord
     `seen: ${DONE[0]}`,
   ]);
   assert.equal(reportQuestion(rows), "Accept this work with 1 of 4 requirements not met?");
-  assert.equal(reportCounts(rows), "4 requirements: 1 not met, 2 not checked, 1 checked. 1 more thing was not checked. 1 change to a real system was not made.");
+  assert.equal(reportCounts(rows), "4 requirements: 1 checked, 1 not met, 2 not checked. 1 more thing was not checked. 1 change to a real system was not made.");
 });
 
 test("a check that failed stands with what is not met, one that ran nothing with what is not checked, and one that passed nowhere", () => {

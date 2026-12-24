@@ -4,18 +4,22 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
   experimental_showErrorToast as showErrorToast,
+  useBbNavigate,
   useRpc,
+  type PluginNavPanelProps,
   type PluginRpcClient,
   type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { ChiefState } from "../model";
+import { PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage } from "../read/page";
 import { automaticItemOf, bellItemOf } from "../read/switches";
 import type { rpcContract } from "../server";
 import { useChief } from "./chief";
 import { useRead } from "./data";
-import { Button, edge, Failed, fill, radius, space, tone, type, useAct } from "./ui";
+import { Button, Failed, QuietIcon, sheetInk, sheetType, space, SwitchWord, useAct } from "./ui";
 
 /**
  * The bell's state read last, by a press or by a look back at the window (bb's settings or another device may switch
@@ -72,45 +76,56 @@ async function switched(what: string, task: () => Promise<unknown>): Promise<voi
   }
 }
 
-/** The two switches on the right of a task page's title bar. */
-export function ChiefSwitches() {
+/**
+ * The end of a task page's title bar: who decides, as a switch that says it in words, and the bell. On a phone the
+ * chat takes their place, and both switches stay in the chief thread's header.
+ */
+export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
+  const compact = useIsCompactViewport();
   const chief = useChief();
   const automaticPress = useAct();
   const bellPress = useAct();
   const bell = useBell();
+  if (compact) {
+    const inChat = partOfPage(subPath) === PagePart.chat;
+    return (
+      <Button
+        kind="quiet"
+        iconOnly
+        aria-label="Chat"
+        aria-pressed={inChat}
+        onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadOfPage(subPath), inChat ? null : PagePart.chat) })}
+      >
+        <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
+      </Button>
+    );
+  }
   return (
-    <span className={cn("flex min-w-0 shrink-0 items-center", space.gap[1])}>
+    <span className={cn("flex min-w-0 shrink-0 items-center", space.gap[3], sheetType.small, sheetInk[2])}>
       {chief === null ? null : (
-        <Button
-          kind="quiet"
-          aria-pressed={chief.automatic}
-          aria-label="Automatic"
-          title={chief.automatic ? "Automatic on: the chief takes every decision a revert undoes" : "Automatic off: every decision waits for you"}
-          aria-disabled={automaticPress.pending}
-          className={cn("shrink-0 font-normal", space.gap[1], space.px[2], type.label, automaticPress.pending && "opacity-50")}
-          onClick={() => automaticPress.run(() => switched("Automatic", () => rpc.call("chief_automatic", { on: !chief.automatic })))}
+        <SwitchWord
+          on={chief.automatic}
+          title={chief.automatic ? "The chief takes every decision a revert undoes. Press to decide everything yourself" : "Every decision waits for you. Press to let the chief take those a revert undoes"}
+          disabled={automaticPress.pending}
+          onClick={() => automaticPress.run(() => switched("Who decides", () => rpc.call("chief_automatic", { on: !chief.automatic })))}
         >
-          <span className={cn("size-1.5", radius.dot, chief.automatic ? fill.ink : cn("border", edge.strong))} />
-          {/* On a phone the word gives way to the robot of the chief thread's header, so the task's name keeps its room. */}
-          <Icon name="Bot" aria-hidden="true" className="size-3.5 md:hidden" />
-          <span className="max-md:hidden">Automatic</span>
-        </Button>
+          {chief.automatic ? "The chief decides some things for you" : "You decide everything"}
+        </SwitchWord>
       )}
       {bell.on === null ? (
         <Failed reason={bell.readFailed} className="min-w-0 max-w-48 truncate" />
       ) : (
-        <Button
-          kind="quiet"
-          iconOnly
+        <QuietIcon
           aria-label={bell.on ? "Notifications on" : "Notifications off"}
           title={bell.on ? "Notifications on: a press turns phone, desktop and web off" : "Notifications off: a press turns phone, desktop and web on"}
-          aria-disabled={bellPress.pending}
-          className={cn(!bell.on && tone.warn, bellPress.pending && "opacity-50")}
+          disabled={bellPress.pending}
           onClick={() => bellPress.run(() => switched("Notifications", bell.turn))}
         >
-          <Icon name={bell.on ? "push-notifications/ringing" : "push-notifications/off"} aria-hidden="true" className="size-3.5" />
-        </Button>
+          <Icon name={bell.on ? "push-notifications/ringing" : "push-notifications/off"} aria-hidden="true" className="size-4" />
+          {bell.on ? null : "Off"}
+        </QuietIcon>
       )}
     </span>
   );

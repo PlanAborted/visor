@@ -9,8 +9,8 @@ import { goFollows } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Output, Sheet, SheetBar, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
-import { useQuietLine, Warned } from "./parts";
+import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
+import { Undone, useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The target as the bar and the first check name it; a Go asked before targets were read names none. */
@@ -50,7 +50,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   const [note, setNote] = useState("");
   const press = useAct();
   const { go } = decision;
-  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? "A second command undoes it" : <Warned />);
+  const quiet = useQuietLine("Command to run", decision.askedAt, go?.wayBack ? <Undone>A second command undoes it</Undone> : <Warned />);
   const target = go?.target.name ?? UNREAD;
   const runs = decision.options.findIndex((each) => each.label === GO_LABEL);
   const declines = decision.options.findIndex((each) => each.label !== GO_LABEL);
@@ -69,7 +69,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
             </SheetPart>
           ) : null}
           <SheetPart label="The command">
-            <Output whole>{decision.command}</Output>
+            <SheetCode>{decision.command}</SheetCode>
           </SheetPart>
           {go ? <WhatItDoes go={go} /> : null}
           {go ? <CheckedBefore go={go} /> : null}

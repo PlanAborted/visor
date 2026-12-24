@@ -1,59 +1,58 @@
-// What the task is, over its list: each ticket by its key and its whole title, the tier, and the priority when it is
-// not normal. The sidebar names a task in a few words; these are said here in full.
-import { ThreadTitle } from "@get-bb/plugin-sdk/app";
+// The facts over what a task is for: each ticket by its key and where it stands for the team, the project, and the
+// press that marks the task urgent, or takes that back.
+import { experimental_useSidebarThreads as useSidebarThreads, ThreadTitle, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { PRIORITY, PRIORITY_LABEL, type Task } from "../model";
-import { ticketUrlOf } from "../read/tickets";
-import { useRanks, useTask } from "./data";
-import { Button, ink, space, TicketKey, type } from "./ui";
+import { NO_TRACKER, PRIORITY, type Task } from "../model";
+import { ticketProblems, ticketUrlOf } from "../read/tickets";
+import type { rpcContract } from "../server";
+import { useRanks } from "./data";
+import { FactLine, Failed, Mark, QUIET_LINK, QuietPress, sheetInk, space, useAct } from "./ui";
 
-/** The task a blocker unblocks, by its ticket keys, or by its title when it has none. */
-function Waiter({ threadId }: { threadId: string }) {
-  const keys = useTask(threadId)?.keys ?? [];
-  return keys.length > 0 ? <>{keys.join(" ")}</> : <ThreadTitle threadId={threadId} />;
-}
-
-/** The task's priority in words, only when it is not normal: with the task it unblocks when that set it. */
-function PriorityText({ threadId }: { threadId: string }) {
+/** Mark urgent, or Urgent once it is; with the task it unblocks when a wait set it. */
+function Urgent({ threadId }: { threadId: string }) {
+  const rpc = useRpc<typeof rpcContract>();
   const { ranks, failed, retry } = useRanks();
-  if (failed) {
-    return (
-      <Button kind="quiet" aria-label={`The priority is not read: ${failed}. Retry`} onClick={retry}>
-        Priority not read: retry
-      </Button>
-    );
-  }
+  const press = useAct();
+  if (failed) return <QuietPress aria-label={`The priority is not read: ${failed}. Read again`} onClick={retry}>Priority not read, read again</QuietPress>;
   const place = ranks?.get(threadId);
-  if (!place || place.level === PRIORITY.normal) return null;
+  if (!place) return null;
+  const urgent = place.level === PRIORITY.urgent;
+  const set = () => press.run(() => rpc.call("priority_set", { threadId, level: urgent ? PRIORITY.normal : PRIORITY.urgent }));
   return (
-    <span className="min-w-0">
-      {PRIORITY_LABEL[place.level]}
-      {place.blocks ? (
-        <>
-          : unblocks <Waiter threadId={place.blocks} />
-        </>
-      ) : null}
-    </span>
+    <>
+      <QuietPress aria-pressed={urgent} disabled={press.pending} onClick={set} className={cn(urgent && cn("font-semibold no-underline", sheetInk[1]))}>
+        {urgent ? "Urgent" : "Mark urgent"}
+      </QuietPress>
+      {place.blocks ? <span>Unblocks <ThreadTitle threadId={place.blocks} /></span> : null}
+      <Failed reason={press.error} />
+    </>
   );
 }
 
-/** The task's tickets, tier and priority on one wrapping line; nothing at all when it has none of them. */
-export function TaskFacts({ threadId, task }: { threadId: string; task: Task }) {
+export function TaskFacts({ threadId, task, closed }: { threadId: string; task: Task; closed: boolean }) {
+  const { threads, projects } = useSidebarThreads();
+  const projectId = threads.find((thread) => thread.id === threadId)?.projectId;
+  const project = projects.find((each) => each.id === projectId)?.name;
   return (
-    <div data-task-facts="" className={cn("flex flex-wrap items-baseline empty:hidden", space.gapX[2], space.gapY[1], type.label, ink[2])}>
+    <FactLine data-task-facts="">
       {task.keys.map((key) => {
-        const summary = task.tickets.find((ticket) => ticket.key === key)?.summary ?? "";
+        const url = ticketUrlOf(task.tickets, key);
+        const status = task.tickets.find((ticket) => ticket.key === key)?.status;
         return (
-          <span key={key} className="min-w-0 [overflow-wrap:anywhere]">
-            <span className={type.code}>
-              <TicketKey ticketKey={key} url={ticketUrlOf(task.tickets, key)} />
-            </span>
-            {summary ? <span className={ink[1]}> {summary}</span> : null}
+          <span key={key} className={cn("inline-flex items-center", space.gapX[2])}>
+            {url ? <a href={url} target="_blank" rel="noreferrer" className={QUIET_LINK}>{key}</a> : key}
+            {status ? <span>{status}</span> : null}
           </span>
         );
       })}
-      {task.tier ? <span className="shrink-0">{task.tier.level}</span> : null}
-      <PriorityText threadId={threadId} />
-    </div>
+      {project ? <span>Project {project}</span> : null}
+      {closed ? null : <Urgent threadId={threadId} />}
+      {ticketProblems(task.tickets, task.cardText).filter(({ text }) => !text.includes(NO_TRACKER)).map(({ text, keys }) => (
+        <span key={text} className={cn("inline-flex basis-full items-start", space.gapX[2], sheetInk[1])}>
+          <Mark name="gap" small />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{keys.length > 0 ? `${keys.join(", ")}: ` : ""}{text}</span>
+        </span>
+      ))}
+    </FactLine>
   );
 }

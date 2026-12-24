@@ -21,6 +21,19 @@ export function threadOfPage(subPath: string): string {
   return decodeURIComponent(subPath.split("/")[0] ?? "");
 }
 
+/** What the address asks the page to show beside or in place of the sheet: the chat, or, on a phone, what stands around the sheet. */
+export const PagePart = { chat: "chat", about: "about" } as const;
+export type PagePart = (typeof PagePart)[keyof typeof PagePart];
+
+/** The part a page's address names after the thread; null for the task's own page. */
+export function partOfPage(subPath: string): PagePart | null {
+  const part = subPath.split("/")[1];
+  return part === PagePart.chat || part === PagePart.about ? part : null;
+}
+
+/** The subPath of a task's page, or of a part of it. */
+export const pagePath = (threadId: string, part: PagePart | null = null): string => (part ? `${threadId}/${part}` : threadId);
+
 /** The thread whose page bb shows, from bb's route: null on any other screen. */
 export function pageThreadOf(page: { pluginId: string; path: string; subPath: string } | null): string | null {
   return page?.pluginId === PLUGIN_ID && page.path === TASK_PAGE_PATH ? threadOfPage(page.subPath) || null : null;
@@ -29,19 +42,9 @@ export function pageThreadOf(page: { pluginId: string; path: string; subPath: st
 /** The panel id of the task page, which bb's side panel tabs of the page name as their context. */
 export const TASK_PAGE_ID = "task";
 
-/** What the page shows beside the task's list: one of its stages, or the chat. */
-export type PageView<Stage extends string> = Stage | "chat";
-
-/**
- * The view the page shows: the one kept for the task while the task still has it, else the first view (the Intent)
- * when the task has it, else its first stage, else the chat. `has` says which stages the task has, in the list's order.
- */
-export function viewOf<Stage extends string>(kept: string | null, has: Readonly<Record<Stage, boolean>>, first: NoInfer<Stage>): PageView<Stage> {
-  const stages = Object.keys(has) as Stage[];
-  if (kept === "chat") return "chat";
-  if (kept !== null && stages.includes(kept as Stage) && has[kept as Stage]) return kept as Stage;
-  if (has[first]) return first;
-  return stages.find((stage) => has[stage]) ?? "chat";
+/** The stage the page shows: the one kept for the task while the task still has it, else the stage in hand. */
+export function viewOf<Stage extends string>(kept: string | null, stages: readonly Stage[], inHand: NoInfer<Stage>): Stage {
+  return stages.find((stage) => stage === kept) ?? inHand;
 }
 
 /** One thing that waits on the user in a view of the page. */

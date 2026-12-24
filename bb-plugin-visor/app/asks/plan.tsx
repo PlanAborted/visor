@@ -17,7 +17,7 @@ import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { Button, ClaimRow, Claims, ink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetFold as Fold, PartsLine, SheetPart, sheetInk, space, type, useAct } from "../ui";
-import { useQuietLine, Warned } from "./parts";
+import { Undone, useQuietLine, Warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
@@ -25,7 +25,7 @@ const PLAIN = <Mark name="none" />;
 const LOCK = <Mark name="lock" />;
 
 /** A plan's steps in order, each beside its check. A step that a revert does not undo says so there. */
-function Steps({ plan, task, repos }: { plan: Plan; task: Task; repos: boolean }) {
+function Steps({ plan, task }: { plan: Plan; task: Task }) {
   const held = buildSteps(task);
   return (
     <SheetPart label={count(plan.steps.length, "step")}>
@@ -40,7 +40,6 @@ function Steps({ plan, task, repos }: { plan: Plan; task: Task; repos: boolean }
                 {step.title}
                 {step.owner === "you" ? <span className={cn("font-semibold", space.ml[2], type.label)}>You</span> : null}
                 {step.afterLanding ? <span className={cn(space.ml[2], type.label, sheetInk[2])}>After it lands</span> : null}
-                {repos && step.repo ? <> <RepoChip name={step.repo} /></> : null}
               </div>
             }
             proof={
@@ -65,7 +64,7 @@ function Steps({ plan, task, repos }: { plan: Plan; task: Task; repos: boolean }
 /** Who and what the plan reaches: the systems it changes, whether a revert undoes it, and a drawing of where. */
 function Touches({ plan, task }: { plan: Plan; task: Task }) {
   const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
-  const parts = plan.structure[0]?.elements ?? [];
+  const parts = plan.structure.at(-1)?.elements ?? [];
   return (
     <SheetPart label="What it touches" side={parts.length > 0 ? plan.risk.reach : null}>
       {parts.length > 0 ? <PartsLine parts={parts} /> : null}
@@ -158,7 +157,7 @@ function Background({ artifact, task, roots, repos }: { artifact: PlanArtifact; 
           {plan.steps.map((step, index) =>
             step.files.length > 0 ? (
               <div key={index}>
-                <p className="font-semibold">{index + 1}. {step.title}</p>
+                <p className="font-semibold">{index + 1}. {step.title}{repos && step.repo ? `, in ${step.repo}` : ""}</p>
                 <ul>
                   {step.files.map((file, at) => (
                     <li key={at}><CitedPath cited={file} roots={roots} font={type.code} ink={ink[2]} /></li>
@@ -213,7 +212,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const undo = planUndo(plan);
   // A repo's name says something only when the plan spans more than one.
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
-  const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? <Warned>{undo}</Warned> : "A revert undoes it");
+  const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? <Warned>{undo}</Warned> : <Undone>A revert undoes it</Undone>);
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("plan_decide", { threadId, version: artifact.version, decision, choices: picks.map((pick) => pick ?? 0), note: words, ...(showId ? { showId } : {}) });
   return (
@@ -242,7 +241,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       )) : null}
       proof={
         <>
-          <Steps plan={plan} task={task} repos={repos} />
+          <Steps plan={plan} task={task} />
           <Touches plan={plan} task={task} />
           <LeftOut plan={plan} roots={roots} />
         </>

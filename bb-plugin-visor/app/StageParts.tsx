@@ -1,24 +1,20 @@
 // What the pane of a task's stage draws besides its own artifact: the question or Go that waits and the move's one
 // act, on the pane that holds the task's stage now (homeOf): the intent, then the plan, then the steps. A drafted
-// message is sent from its own view (ListTab.tsx), never here. Close sits at the foot of
-// the task's list (ListTab.tsx), with Defer beside it until the task is deferred.
+// message is sent from its own view (ListTab.tsx), never here. What ends a task or sets it
+// aside stands under its stages (TaskEnds.tsx).
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
 import { HeldBy, heldLine } from "../read/held";
-import { hasLanded, homeOf, isDeferredHold, type TaskTabId } from "../read/move";
+import { homeOf, type TaskTabId } from "../read/move";
 import { stageShownOf } from "../read/stage";
 import { useTaskClosed } from "./data";
-import { ClosedLine } from "./frame";
-import { Failed, ink, line, space, Text, TextLink, type, useAct } from "./ui";
-import { useRpc } from "@get-bb/plugin-sdk/app";
-import type { rpcContract } from "../server";
+import { space, Text, TextLink } from "./ui";
 import { askSheet } from "./asks";
 import type { Ask } from "./Pane";
 import { useShownMove } from "./chief";
 import { useOpenPane } from "./panel";
 import { MoveAction } from "./TaskMove";
-import { CloseNotice, useClose } from "./TaskClose";
 
 export interface StageParts {
   /** The first question or Go that waits, one at a time. */
@@ -53,32 +49,5 @@ export function HeldNote({ task, by }: { task: Task; by: HeldBy }) {
       <Text as="p">{heldLine(task, by)}</Text>
       {by === HeldBy.question ? <TextLink onClick={() => open(homeOf(task))}>See the question</TextLink> : null}
     </div>
-  );
-}
-
-/** Close at the foot of the task's list, or the line that says the task is closed. */
-export function StageClose({ threadId, task }: { threadId: string; task: Task | null | undefined }) {
-  const close = useClose(threadId);
-  const rpc = useRpc<typeof rpcContract>();
-  const defer = useAct();
-  const closed = useTaskClosed(threadId);
-  if (!task) return null;
-  if (closed) return <ClosedLine className={cn(space.pt[3], line.top)} />;
-  return (
-    <footer className={cn("flex flex-col", space.gap[2], space.pt[3], line.top)}>
-      {/* Closing is never the pane's point: a quiet link at its foot, its warning and second press as before. */}
-      <div className={cn("flex flex-wrap", space.gap[4])}>
-        <TextLink disabled={close.busy} onClick={close.press} className={cn("disabled:opacity-50", type.label, ink[2])}>
-          {close.label}
-        </TextLink>
-        {!task || isDeferredHold(task.hold) || hasLanded(task) ? null : (
-          <TextLink disabled={defer.pending} onClick={() => defer.run(() => rpc.call("task_defer", { threadId }))} className={cn("disabled:opacity-50", type.label, ink[2])}>
-            {defer.pending ? "Deferring…" : "Defer the task"}
-          </TextLink>
-        )}
-      </div>
-      <CloseNotice left={close.left} error={close.error} />
-      <Failed reason={defer.error} />
-    </footer>
   );
 }
