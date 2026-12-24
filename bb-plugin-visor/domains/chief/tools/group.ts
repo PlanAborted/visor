@@ -2,9 +2,9 @@
 // Each part's worktree is cut from the group's own branch and lands back on it (domains/landing); the group's last
 // task, which is no part, is cut from that branch too and brings it to main with the whole check.
 import { z } from "zod";
-import { count, groupRecordSchema, line, splitPartSchema, waitUntilSchema, type Group, type GroupRecord, type Wait } from "../../../model/index.js";
+import { count, groupRecordSchema, line, splitPartSchema, waitUntilSchema, type Group, type GroupRecord, type SplitPart, type Wait } from "../../../model/index.js";
 import { hasLanded } from "../../../read/move.js";
-import { givesOf, lastBrief, partBrief, splitProblem } from "../../../read/split.js";
+import { givesOf, lastBrief, NeedState, partBrief, splitProblem } from "../../../read/split.js";
 import { readWaitEnd } from "../../../read/waits.js";
 import { worktreeFrom, type SpawnEnvironment } from "../../sessions/index.js";
 import type { ChiefDeps } from "../index.js";
@@ -63,26 +63,59 @@ export function createGroups(deps: ChiefDeps) {
     return last && (await builds(last)) ? `The group's last task runs already: ${taskRef(last)}.` : null;
   }
 
-  /** Why this part cannot start now, or null: no such part, it runs already, or a part it needs has no thread to wait on. */
-  async function partRefusal({ parts, threads }: GroupRecord, name: string): Promise<string | null> {
+  /** The started parts that closed without landing: nothing of them is on the group's branch. */
+  async function droppedOf({ parts, threads }: GroupRecord): Promise<string[]> {
+    const dropped: string[] = [];
+    for (const { name } of parts) {
+      if (!threads[name]) continue;
+      const { thread, task } = await deps.waitTarget(threads[name]);
+      if ((!thread || thread.archivedAt != null) && !(task && hasLanded(task))) dropped.push(name);
+    }
+    return dropped;
+  }
+
+  /** Why this part cannot start now, or null: no such part, it or the last task runs already, or a part it needs has no thread to wait on or was dropped. */
+  async function partRefusal(record: GroupRecord, name: string): Promise<string | null> {
+    const { parts, threads, last } = record;
     const part = parts.find((each) => each.name === name);
     if (!part) return `The group's split has no part ${name}. Its parts are: ${parts.map((each) => each.name).join(", ")}.`;
     if (threads[name] && (await builds(threads[name]))) return `The part ${name} runs already: ${taskRef(threads[name])}.`;
-    const first = [...new Set(part.needs.map((need) => need.part))].filter((each) => !threads[each]);
+    if (last && (await builds(last))) return `The group's last task runs, and brings the branch to main without this part: ${taskRef(last)}. Start the part once that task landed, and a new last task after it.`;
+    const dropped = await droppedOf(record);
+    const first = [...new Set(part.needs.map((need) => need.part))].filter((each) => !threads[each] || dropped.includes(each));
     return first.length > 0 ? `${name} needs ${first.join(" and ")}: start ${first.length === 1 ? "that part" : "those parts"} first, so its wait has a task to wait on.` : null;
   }
 
-  /** Tie the new task's wait on each step its part needs, but one that is done or whose task closed. */
-  async function tieNeeds(threadId: string, record: GroupRecord, name: string): Promise<string> {
-    const waits: Wait[] = [];
-    for (const need of record.parts.find((part) => part.name === name)!.needs) {
-      const on = record.threads[need.part]!;
-      const wait = { on, onName: need.part, until: waitUntilSchema.enum.step, step: need.step, holds: null, reason: `build what rests on ${need.part}'s commits`, since: Date.now() };
-      if (!readWaitEnd(wait, await deps.waitTarget(on))) waits.push(wait);
+  /** The wait of a part on a step of another part it needs. */
+  const waitOn = (on: string, need: SplitPart["needs"][number], reason: string): Wait => ({ on, onName: need.part, until: waitUntilSchema.enum.step, step: need.step, holds: null, reason, since: Date.now() });
+
+  /** Where each step a part needs stands now. */
+  async function needStates(record: GroupRecord, needs: SplitPart["needs"]): Promise<Map<SplitPart["needs"][number], NeedState>> {
+    const states = new Map<SplitPart["needs"][number], NeedState>();
+    for (const need of needs) {
+      const target = await deps.waitTarget(record.threads[need.part]!);
+      const landed = target.task && hasLanded(target.task);
+      states.set(need, landed ? NeedState.landed : readWaitEnd({ until: waitUntilSchema.enum.step, step: need.step }, target) ? NeedState.done : NeedState.open);
     }
-    if (waits.length === 0) return "";
-    await deps.updateTask(threadId, (task) => ({ ...task, waits: [...task.waits, ...waits] }));
-    return ` It waits on ${waits.map((wait) => `${wait.onName}'s step "${wait.step}"`).join(" and ")}, and grounds and plans meanwhile.`;
+    return states;
+  }
+
+  /**
+   * A part started again after its first thread closed: each open part that needs it takes the new thread, and waits
+   * on it in place of the one that is gone.
+   */
+  async function moveDependents(record: GroupRecord, name: string, threadId: string): Promise<void> {
+    for (const { name: other, needs } of record.parts) {
+      const mine = needs.filter((need) => need.part === name);
+      const thread = record.threads[other];
+      if (mine.length === 0 || !thread || !(await builds(thread))) continue;
+      const waits = mine.map((need) => waitOn(threadId, need, `build on ${name}'s new commits: it closed without landing and started again, so drop the ones you took from it`));
+      await deps.updateTask(thread, (task) => ({
+        ...task,
+        group: task.group && { ...task.group, needs: task.group.needs.map((need) => (need.part === name ? { ...need, thread: threadId } : need)) },
+        waits: [...task.waits.filter((wait) => wait.on !== record.threads[name]), ...waits],
+      }));
+    }
   }
 
   /** What the chief is told when a split holds more parts than sessions may work at once. */
@@ -105,24 +138,36 @@ export function createGroups(deps: ChiefDeps) {
     const record = kept ?? { parts: split!, threads: {}, last: null };
     const early = part === null ? await lastRefusal(record) : await partRefusal(record, part);
     if (early) return early;
-    await deps.groupBranch({ hostId: place.hostId, path: place.path, branch });
+    // The first start alone cuts the branch: one gone since would come back without the parts that landed on it.
+    if (!kept) await deps.groupBranch({ hostId: place.hostId, path: place.path, branch });
     const environment = worktreeFrom(place.hostId, branch);
     const save = (change: (latest: GroupRecord) => GroupRecord) => bb.storage.kv.set(key, change(record));
     if (part === null) {
       return {
         group: null,
-        brief: lastBrief(branch, record),
+        brief: lastBrief(branch, record, await droppedOf(record)),
         environment,
         started: async (threadId) => (await save((latest) => ({ ...latest, last: threadId })), ` It is the last task of the group on ${branch}, and brings it to main.`),
       };
     }
+    const own = record.parts.find((each) => each.name === part)!;
+    const states = await needStates(record, own.needs);
+    const open = own.needs.filter((need) => states.get(need) === NeedState.open);
+    const needed = [...new Set(own.needs.map((need) => need.part))];
     return {
-      group: { branch, part, owns: record.parts.find((each) => each.name === part)!.owns, gives: givesOf(record.parts, part) },
-      brief: partBrief(branch, part, record),
+      group: { branch, part, owns: own.owns, gives: givesOf(record.parts, part), needs: needed.map((name) => ({ part: name, thread: record.threads[name]! })) },
+      brief: partBrief(branch, part, record, (need) => states.get(need)!),
       environment,
       started: async (threadId) => {
         await save((latest) => ({ ...latest, threads: { ...latest.threads, [part]: threadId } }));
-        return ` It builds the part ${part}, and lands on ${branch}.${await tieNeeds(threadId, record, part)}${split ? await capNote(split.length) : ""}`;
+        if (open.length > 0) {
+          const waits = open.map((need) => waitOn(record.threads[need.part]!, need, `build what rests on ${need.part}'s commits`));
+          await deps.updateTask(threadId, (task) => ({ ...task, waits: [...task.waits, ...waits] }));
+        }
+        if (record.threads[part]) await moveDependents(record, part, threadId);
+        const waiting = open.length > 0 ? ` It waits on ${open.map((need) => `${need.part}'s step "${need.step}"`).join(" and ")}, and grounds and plans meanwhile.` : "";
+        const again = record.last ? " The group's last task ended before it: start a new last task once it landed." : "";
+        return ` It builds the part ${part}, and lands on ${branch}.${waiting}${again}${split ? await capNote(split.length) : ""}`;
       },
     };
   }

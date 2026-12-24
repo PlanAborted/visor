@@ -369,7 +369,10 @@ export const hostContract = defineRpcContract({
     input: z.object({ checkout: z.string().min(1) }).strict(),
     output: z.object({ base: z.string(), ahead: z.number().int().min(0) }),
   },
-  /** Cut a group's branch from the checkout's own default branch, when the repo has none of that name; the default branch itself is refused. */
+  /**
+   * Cut a new group's branch from the checkout's own default branch. One of that name is taken only when the default
+   * branch holds all of it, as one a failed start cut; the default branch itself is refused.
+   */
   groupBranch: {
     input: z.object({ checkout: z.string().min(1), branch: z.string().min(1) }).strict(),
     output: z.object({ created: z.boolean() }),

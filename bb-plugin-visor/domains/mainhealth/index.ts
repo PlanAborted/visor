@@ -56,7 +56,8 @@ export function createMainHealth(bb: BbPluginApi, deps: MainHealthDeps) {
       if (threadId === deps.chiefId()) continue;
       const task = await deps.readTask(threadId);
       // Only a change task commits, so only one can fix main: an answer or mechanic task reads a worktree of its own.
-      if (!task || task.kind !== "change") continue;
+      // A group's part lands on the group's branch, so it fixes no main either.
+      if (!task || task.kind !== "change" || task.group) continue;
       const { hostId, repos } = await deps.reposOf(threadId, task).catch((cause) => {
         warnAwake(bb.log, `${threadId}'s repos are not read for main's health`, cause);
         return { hostId: "", repos: [] };

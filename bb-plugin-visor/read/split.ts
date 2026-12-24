@@ -50,8 +50,25 @@ export function givesRefusal(gives: readonly string[], titles: readonly string[]
 
 const quoted = (paths: readonly string[]) => paths.map((path) => `\`${path}\``).join(", ");
 
+/** Where a part a new one needs stands at its start: its step is still to come, done but its report not landed, or landed. */
+export const NeedState = { open: "open", done: "done", landed: "landed" } as const;
+export type NeedState = (typeof NeedState)[keyof typeof NeedState];
+
+/** What a part is told of a step it needs, by where that step stands. */
+function needLine(branch: string, need: SplitPart["needs"][number], thread: string, state: NeedState): string {
+  const commits = `the commits of ${need.part}'s step "${need.step}" (${thread})`;
+  switch (state) {
+    case NeedState.open:
+      return `- You need ${commits}. The plugin tied a wait on it and tells you when it is done. Ground, plan and build what does not rest on it meanwhile.`;
+    case NeedState.done:
+      return `- You need ${commits}. That step is done: take them now.`;
+    case NeedState.landed:
+      return `- You need ${commits}. They landed on \`${branch}\`, so your branch holds them.`;
+  }
+}
+
 /** What a part's task is told beside its ask: what it owns, who builds the rest, and how it takes the commits it needs. */
-export function partBrief(branch: string, name: string, { parts, threads }: Pick<GroupRecord, "parts" | "threads">): string {
+export function partBrief(branch: string, name: string, { parts, threads }: Pick<GroupRecord, "parts" | "threads">, stateOf: (need: SplitPart["needs"][number]) => NeedState): string {
   const own = parts.find((part) => part.name === name)!;
   const gives = givesOf(parts, name);
   const others = parts.filter((part) => part.name !== name).map((part) => `  - ${part.name}${threads[part.name] ? ` (${threads[part.name]})` : ", not started yet"}: ${part.builds} It owns ${quoted(part.owns)}.`);
@@ -62,17 +79,19 @@ export function partBrief(branch: string, name: string, { parts, threads }: Pick
     ...others,
     `- Your branch is cut from \`${branch}\`, the group's branch on this laptop. The plugin lands your accepted report there, never on main; the group's last task brings that branch to main, with the whole check.`,
     `- Count your change from the group's branch: \`BB_CHECK_BASE=${branch}\` before a check you run by hand, and \`git diff ${branch}...HEAD\` for a review.`,
-    ...own.needs.map((need) => `- You need the commits of ${need.part}'s step "${need.step}" (${threads[need.part]}). The plugin tied a wait on it and tells you when it is done. Ground, plan and build what does not rest on it meanwhile.`),
-    ...(own.needs.length > 0 ? ["- To take those commits, find that task's worktree in `git worktree list` by its thread id in the folder's name, and rebase your branch on that worktree's branch."] : []),
+    ...own.needs.map((need) => needLine(branch, need, threads[need.part]!, stateOf(need))),
+    ...(own.needs.some((need) => stateOf(need) !== NeedState.landed)
+      ? [`- To take a part's commits before it lands, find its worktree in \`git worktree list\` by its thread id in the folder's name, and rebase your branch on that worktree's branch. The plugin takes your report only once each part you need landed: rebase on \`${branch}\` then.`]
+      : []),
     ...gives.map((step) => `- Another part waits on your step "${step}": give your plan a step with exactly that title, and commit its work before you mark it done.`),
   ].join("\n");
 }
 
-/** What a group's last task is told beside its ask. */
-export function lastBrief(branch: string, { parts, threads }: Pick<GroupRecord, "parts" | "threads">): string {
+/** What a group's last task is told beside its ask; dropped names the parts closed without landing. */
+export function lastBrief(branch: string, { parts, threads }: Pick<GroupRecord, "parts" | "threads">, dropped: readonly string[]): string {
   return [
-    `You are the last task of a group: its parts landed on \`${branch}\`, the branch yours is cut from, and your accepted report brings them all to main.`,
-    ...parts.map((part) => `- ${part.name} (${threads[part.name]}): ${part.builds}`),
+    `You are the last task of a group: its accepted parts landed on \`${branch}\`, the branch yours is cut from, and your accepted report brings them all to main.`,
+    ...parts.map((part) => `- ${part.name} (${threads[part.name]}): ${part.builds}${dropped.includes(part.name) ? " It closed without landing: the branch holds none of it." : ""}`),
     "Check that the parts work together, fix what does not, and report the whole of it: your landing runs the project's whole check.",
   ].join("\n");
 }

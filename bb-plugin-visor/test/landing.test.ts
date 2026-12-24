@@ -657,7 +657,7 @@ test("an accepted part of a group lands on the group's branch, with neither the 
   git(checkout, "branch", "swarm/prices");
   const main = git(checkout, "rev-parse", "main");
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["PRICES.md"], gives: [] } });
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["PRICES.md"], gives: [], needs: [] } });
   commit(worktree, "PRICES.md", "a price\n");
   assert.deepEqual(((await harness.callRpc("task_repos", { threadId: TASK })) as { base: string }[]).map((repo) => repo.base), ["swarm/prices"]);
 
@@ -675,7 +675,7 @@ test("an accepted part of a group lands on the group's branch, with neither the 
 test("a part whose landing conflicts is told to rebase on its group's branch, not on main", async (t) => {
   const { checkout, worktree, report, accept, sent, bb } = await taskOnMain(t);
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
-  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["README.md"], gives: [] } });
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, group: { branch: "swarm/prices", part: "prices", owns: ["README.md"], gives: [], needs: [] } });
   commit(worktree, "README.md", "one\nTWO\nthree\n");
   commit(checkout, "README.md", "one\ndeux\nthree\n");
   git(checkout, "branch", "swarm/prices");
