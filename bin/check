@@ -30,6 +30,14 @@
 #
 # Each suite prints its seconds. The first suite that fails ends check: it prints that suite's output, runs no suite
 # after it, and exits 1. It exits 2 on a refused --all.
+#
+# A run after a failure starts at the suite that failed. Each suite writes a line the moment it passes, in the record
+# bin/passes.mjs describes, with the hash of the files it reaches: the paths its line below names. A run goes over the
+# suites twice. First the due ones: those with no pass, the one that failed among them. Then, once every due one passed,
+# the stale ones: those that passed before a fix or a rebase changed a file they reach. A pass that still holds is
+# printed with the run it comes from, and does not run. --all drops the record first. The plugin's tests keep a pass per
+# file (select.mjs), and the two-press controls one per control (ui-gallery/scenes.mjs). The checks of what git tracks, of this laptop's profile and of the gallery's stamp read outside
+# such paths, so they run every time.
 
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -51,8 +59,48 @@ if [ -n "${CLAUDECODE:-}" ]; then
     [ "$QUICK" = false ] && echo "In a session, check runs --quick: the landing runs the whole check."
     QUICK=true
 fi
+
+# The record of passes as it stood when this run began, and the files of the checkout with their hashes. Outside a git
+# checkout there is no record: every suite is due, and no pass is kept.
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+touch "$work/began" "$work/files"
+record=""
+last_lines=""
+this_run=""
+if git rev-parse --git-dir > /dev/null 2>&1; then
+    record=$(node bin/passes.mjs tidy .) || { echo "check: the record of passes cannot be read" >&2; exit 1; }
+    [ "$ALL" = true ] && rm -f "$record"
+    # Each suite's last line, its name first, held in a variable: a process per suite would cost more than the read.
+    [ -f "$record" ] && last_lines=$'\n'$(awk -F'\t' '$3 ~ /^check\// { last[$3] = $1 "\t" $2 } END { for (name in last) print substr(name, 7) "\t" last[name] }' "$record")$'\n'
+    bin/worktree-files . > "$work/files" || { echo "check: the files of this checkout cannot be read" >&2; exit 1; }
+    this_run="$(date '+%Y-%m-%d %H:%M') $(git rev-parse --short HEAD)"
+fi
+# What a pass depends on beside the files a suite reaches: this script, how files are hashed, and the tools' versions.
+version="node $(node --version), bun $(bun --version 2> /dev/null), bash $BASH_VERSION
+$(grep -E $'\tbin/(check|passes\\.mjs|worktree-files)$' "$work/files")"
+# The wave this run is in, the suites and the plugin's tests left for the stale one, the recorded suite that runs, and
+# the last suite's output.
+WAVE=due
+STALE="|"
+STALE_TESTS=false
+RECORDED=""
+out=""
+
+# The lines of the files a suite reaches: each path names a file, or a folder with all it holds.
+files_of() {
+    awk -F'\t' -v paths="$1" 'BEGIN { n = split(paths, path, " ") }
+        { for (i = 1; i <= n; i++) if ($2 == path[i] || index($2, path[i] "/") == 1) { print; break } }' "$work/files"
+}
+state_of() { { echo "$version"; files_of "$1"; } | /sbin/sha1 -q; }
+keep() { [ -z "$record" ] || printf '%s\t%s\tcheck/%s\n' "$1" "$this_run" "$2" >> "$record"; }
+# Whether a file a suite reaches changed, moved or went since this run began: its pass is then on files nobody hashed.
+moved_since() {
+    [ -n "$(files_of "$1" | cut -f2 | tr '\n' '\0' | xargs -0 sh -c 'find "$@" -cnewer "$0" 2>&1' "$work/began")" ]
+}
+
 run() {
-    local name=$1 out started=$SECONDS
+    local name=$1 started=$SECONDS
     shift
     if out=$("$@" 2>&1); then
         echo "  ✓ $name ($((SECONDS - started)) s)"
@@ -60,10 +108,37 @@ run() {
     else
         echo "  ✗ $name ($((SECONDS - started)) s)"
         echo "$out"
-        echo "check stopped at its first failure: no suite after $name ran."
+        [ -n "$RECORDED" ] && keep failed "$RECORDED"
+        echo "check stopped at its first failure: no suite after $name ran. The next run starts there."
         exit 1
     fi
 }
+
+# suite <name> <paths it reaches> <command...>: run a suite in the wave it belongs to, and keep how it ended.
+suite() {
+    local name=$1 paths=$2 state last
+    shift 2
+    state=$(state_of "$paths")
+    if [ "$WAVE" = stale ]; then
+        [[ "$STALE" == *"|$name|"* ]] || return 0
+    else
+        last=${last_lines#*$'\n'"$name"$'\t'}
+        [ "$last" = "$last_lines" ] && last=""
+        last=${last%%$'\n'*}
+        case "$last" in
+            "" | failed*) ;;
+            "$state"*) echo "  ✓ $name (passed in the run of ${last#*$'\t'}, on the same files)"; return 0 ;;
+            *) STALE="$STALE$name|"; return 0 ;;
+        esac
+    fi
+    RECORDED=$name
+    run "$name" "$@"
+    RECORDED=""
+    moved_since "$paths" || keep "$state" "$name"
+}
+
+# always <name> <command...>: a suite no pass is kept of, once a run.
+always() { [ "$WAVE" = stale ] || run "$@"; }
 
 touches() {
     [ "$ALL" = true ] && return 0
@@ -84,58 +159,111 @@ changed() {
     ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]
 }
 
+# reached <name> <paths> <command...>: a suite that --quick runs only when the change reaches one of its paths.
+reached() {
+    # shellcheck disable=SC2086 # the paths hold no space
+    if reaches $2; then suite "$@"; fi
+}
+
+# tests_of <script> [path...]: the tests of a script of bin/, which reach it, themselves and the paths given.
+tests_of() {
+    local script=$1
+    shift
+    reached "$script tests" "bin/$script bin/$script.test.sh $*" bash "bin/$script.test.sh"
+}
+
 # Each shell script's syntax, by the shell its first line names. -n checks only its first file:
 # the others would be that script's arguments. JavaScript is checked by its tests below.
-for script in bin/* .githooks/* .bb-env-setup.sh claude/guards/hooks/*.sh; do
-    case "$(head -1 "$script")" in
-        *zsh*) run "zsh syntax of $script" zsh -n "$script" ;;
-        *bash* | *sh) run "shell syntax of $script" bash -n "$script" ;;
-    esac
-done
-if reaches claude/guards; then
+syntax() {
+    local script broken=0
+    for script in bin/* .githooks/* .bb-env-setup.sh claude/guards/hooks/*.sh; do
+        case "$(head -1 "$script")" in
+            *zsh*) zsh -n "$script" || broken=1 ;;
+            *bash* | *sh) bash -n "$script" || broken=1 ;;
+        esac
+    done
+    return "$broken"
+}
+
+hook_tests() {
+    local test hook more
     for test in claude/guards/hooks/test/*.test.sh; do
         [ -e "$test" ] || continue
-        run "hook tests $(basename "$test" .test.sh)" bash "$test"
+        hook=$(basename "$test" .test.sh)
+        case "$hook" in
+            gate-chief-status) more="bb-plugin-visor/read/claims.ts bb-plugin-visor/test/support/ts-resolve.mjs" ;;
+            worktree-install) more="bin/npm-ready" ;;
+            *) more="" ;;
+        esac
+        reached "hook tests $hook" "claude/guards/hooks/$hook.sh $test $more" bash "$test"
     done
-fi
-{ touches bin/check || touches bin/check.test.sh; } && run "check tests" bash bin/check.test.sh
-reaches bin/setup-bb bin/setup-bb.test.sh && run "setup-bb tests" bash bin/setup-bb.test.sh
-reaches bin/install bin/install.test.sh && run "install tests" bash bin/install.test.sh
-reaches bin/plugins-check bin/plugins-check.test.sh && run "plugins-check tests" bash bin/plugins-check.test.sh
-reaches bin/heavy-suite bin/heavy-suite.test.sh && run "heavy-suite tests" bash bin/heavy-suite.test.sh
-reaches bin/npm-ready bin/npm-ready.test.sh && run "npm-ready tests" bash bin/npm-ready.test.sh
-reaches bin/practice-bb bin/practice-bb.test.sh && run "practice-bb tests" bash bin/practice-bb.test.sh
-reaches bin/papercut bin/papercut.test.sh && run "papercut tests" bash bin/papercut.test.sh
-# The plugin's name, over every tracked file, at every run: one git grep, under a second.
-run "the plugin's name" bin/name-check
-reaches bin/move-plugin-id bin/move-plugin-id.test.sh bin/npm-ready && run "move-plugin-id tests" bash bin/move-plugin-id.test.sh
-reaches bin/name-check bin/name-check.test.sh && run "name-check tests" bash bin/name-check.test.sh
-reaches bin/settings-check bin/settings-check.test.sh && run "settings-check tests" bash bin/settings-check.test.sh
-reaches bin/ui-gallery bin/ui-gallery.test.sh bin/heavy-suite bin/npm-ready ui-gallery && run "ui-gallery tests" bash bin/ui-gallery.test.sh
-reaches ui-gallery && run "gallery node tests" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
-reaches bin/ui-gallery-nightly bin/ui-gallery-nightly.test.sh && run "ui-gallery-nightly tests" bash bin/ui-gallery-nightly.test.sh
-reaches bb-app && run "bb-app tests" node --test bb-app/patch-page.test.mjs
-if touches bb-plugin-visor; then
-    tests=test
-    [ "$QUICK" = true ] && tests=test:changed
-    run "visor plugin" bash -c 'bin/npm-ready bb-plugin-visor && cd bb-plugin-visor &&
-        bun check && npm run lint && npm run "$1"' _ "$tests"
-else
-    echo "  - visor plugin: untouched since $base_branch, so not checked"
-fi
-# A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
-if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
-    run "this laptop's settings profile" bin/settings-check
-fi
-if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
-    run "the two-press controls" bin/ui-gallery --presses
-fi
-# Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
-if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
-    run "a gallery run passed on this UI" bin/ui-gallery --stamped
-fi
-# show-tell's Swift tests run on a fresh clone of the commit show-tell.pin names, about a minute, so they run only
-# when the change moves the pin; a pin not on GitHub fails them.
-touches show-tell.pin && run "show-tell tests at its pin" bin/show-tell-test "$(<show-tell.pin)"
+}
+
+in_plugin() { bin/npm-ready bb-plugin-visor && cd bb-plugin-visor && "$@"; }
+
+# The plugin's tests keep a pass per file: select.mjs runs the due files in the first wave, and in the second the stale
+# ones, which the first named on a line that starts "wait for the rest:".
+plugin_tests() {
+    local mode=all name="visor plugin tests"
+    [ "$QUICK" = true ] && mode=changed
+    if [ "$WAVE" = stale ]; then
+        [ "$STALE_TESTS" = true ] || return 0
+        name="visor plugin tests a changed file reaches"
+    fi
+    run "$name" in_plugin env CHECK_WAVE="$WAVE" node test/support/select.mjs "$mode"
+    if grep -q '^wait for the rest: ' <<< "$out"; then STALE_TESTS=true; fi
+}
+
+suites() {
+    suite "script syntax" "bin .githooks .bb-env-setup.sh claude/guards/hooks" syntax
+    hook_tests
+    if touches bin/check || touches bin/check.test.sh || touches bin/passes.mjs || touches bin/worktree-files; then
+        suite "check tests" "bin/check bin/check.test.sh bin/passes.mjs bin/worktree-files" bash bin/check.test.sh
+    fi
+    tests_of setup-bb
+    tests_of install bin/plugins-check
+    tests_of plugins-check
+    tests_of heavy-suite
+    tests_of npm-ready
+    tests_of practice-bb
+    tests_of papercut
+    # The plugin's name, over every tracked file, at every run: one git grep, under a second.
+    always "the plugin's name" bin/name-check
+    tests_of move-plugin-id bin/npm-ready
+    tests_of name-check
+    tests_of settings-check
+    tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery
+    reached "gallery node tests" "ui-gallery bin/npm-ready" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
+    tests_of ui-gallery-nightly
+    reached "bb-app tests" bb-app node --test bb-app/patch-page.test.mjs
+    if touches bb-plugin-visor; then
+        suite "visor plugin types" "bb-plugin-visor bin/npm-ready" in_plugin bun check
+        suite "visor plugin lint" "bb-plugin-visor bin/npm-ready" in_plugin npm run lint
+        plugin_tests
+    elif [ "$WAVE" = due ]; then
+        echo "  - visor plugin: untouched since $base_branch, so not checked"
+    fi
+    # A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
+    if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
+        always "this laptop's settings profile" bin/settings-check
+    fi
+    # It keeps its own passes, one per control, in the same record.
+    if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
+        always "the two-press controls" bin/ui-gallery --presses
+    fi
+    # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
+    if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
+        always "a gallery run passed on this UI" bin/ui-gallery --stamped
+    fi
+    # show-tell's Swift tests run on a fresh clone of the commit show-tell.pin names, about a minute, so they run only
+    # when the change moves the pin; a pin not on GitHub fails them.
+    if touches show-tell.pin; then
+        suite "show-tell tests at its pin" "show-tell.pin bin/show-tell-test" bin/show-tell-test "$(<show-tell.pin)"
+    fi
+}
+
+suites
+WAVE=stale
+suites
 echo "check took ${SECONDS} s"
 exit 0
