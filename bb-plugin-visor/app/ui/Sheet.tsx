@@ -14,12 +14,31 @@ import { OnSheet } from "./Field";
 import { Behind, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, sheetInk, sheetType, tone } from "./tokens";
+import { Touch, touch } from "./touch";
 
 /** Why the ask on the page is the first of those that wait, said at the end of its quiet line; null where it is not. */
 export const FirstBecause = createContext<string | null>(null);
 
 /** The task that waits on the ask on the page; null when none does. */
 export const Blocks = createContext<string | null>(null);
+
+/**
+ * How an ask stands once the user pressed: its sheet stays as it was, quiet, with the answer behind the question, and
+ * `bar` (a DidBar) in the place of its presses. Null while it waits.
+ */
+export interface Decided {
+  /** When it was decided, in place of the quiet line. */
+  line: string;
+  /** What the user answered, behind the question. */
+  answer: string | null;
+  /** The user's own words, in place of why it was asked. */
+  words: { label: string; text: string } | null;
+  bar: ReactNode;
+}
+export const DecidedSheet = createContext<Decided | null>(null);
+
+/** What a decided sheet still says, in the quiet ink: the user reads the answer, and where it goes. */
+const WENT = "[&_*:not(svg,svg_*)]:!text-inherit [&_svg]:opacity-70";
 
 export interface SheetSlots {
   /** The kind, how long it has waited, whether it can be undone: short parts on one line. */
@@ -41,36 +60,44 @@ export interface SheetSlots {
 export function Sheet({ quiet, question, why = null, choice = null, unchecked = null, proof = null, behind = [], calm = false, bar }: SheetSlots) {
   const first = useContext(FirstBecause);
   const blocks = useContext(Blocks);
+  const did = useContext(DecidedSheet);
+  const plain = calm || did !== null;
+  const parts = did ? [<><Mark name="past" small />{did.line}</>] : quiet;
+  const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : why;
   return (
     <section
-      data-sheet={calm ? "calm" : "asks"}
+      data-sheet={did ? "did" : calm ? "calm" : "asks"}
       aria-label={question}
-      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, calm ? edge.plain : edge.asks)}
+      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, plain ? edge.plain : edge.asks)}
     >
       <OnSheet.Provider value={true}>
       <div data-sheet-body className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-8 [scrollbar-width:thin] max-md:gap-6 max-md:px-4 max-md:pt-4 max-md:pb-7 [&>*]:shrink-0">
         <header>
           <div className={cn("mb-3.5 flex justify-between gap-4 max-md:mb-2", sheetType.quiet, sheetInk[2])}>
             <p className="flex flex-wrap items-center gap-y-0.5 [&_button]:-my-1 max-md:[&_button]:-my-[13px]">
-              {quiet.map((part, index) => (
+              {parts.map((part, index) => (
                 <span key={index} className="inline-flex items-center max-md:has-[[data-loud]]:basis-full">
                   {index > 0 ? <span aria-hidden="true" className={cn("px-[7px] max-md:has-[+[data-part]_[data-loud]]:hidden", sheetInk[3])}>·</span> : null}
                   <span data-part className="inline-flex items-center gap-[5px]">{part}</span>
                 </span>
               ))}
             </p>
-            {first && !calm ? <p className="shrink-0 max-md:hidden">{first}</p> : null}
+            {first && !plain ? <p className="shrink-0 max-md:hidden">{first}</p> : null}
           </div>
-          <h3 className={cn("max-w-[620px] text-balance [overflow-wrap:anywhere]", sheetType.question, sheetInk[1])}>{question}</h3>
-          {why ? <div className={cn("mt-2 max-w-[600px] text-pretty max-md:mt-1.5", sheetType.why, sheetInk[2])}>{why}</div> : null}
-          {blocks && !calm ? <p className={cn("mt-2", sheetType.small, sheetInk[2])}>Blocks <b className={cn("font-semibold", sheetInk[1])}>{blocks}</b></p> : null}
+          <h3 className={cn("max-w-[620px] text-balance [overflow-wrap:anywhere]", sheetType.question, did?.answer ? sheetInk[2] : sheetInk[1])}>
+            {did?.answer ? <>{/[.?!]$/.test(question) ? question : `${question}.`} <span className={sheetInk[1]}>{did.answer}</span></> : question}
+          </h3>
+          {under ? <div className={cn("mt-2 max-w-[600px] text-pretty [overflow-wrap:anywhere] max-md:mt-1.5", sheetType.why, sheetInk[2])}>{under}</div> : null}
+          {blocks && !plain ? <p className={cn("mt-2", sheetType.small, sheetInk[2])}>Blocks <b className={cn("font-semibold", sheetInk[1])}>{blocks}</b></p> : null}
         </header>
-        {choice}
-        {unchecked}
-        {proof}
+        {/* One tree before the press and after it, so nothing the user opened shuts. What was pressed is pressed: the choice stays to read. */}
+        <div inert={did !== null} className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{choice}</div>
+        <div className={cn("contents [&>*]:shrink-0", did && sheetInk[2], did && WENT)}>{unchecked}{proof}</div>
         {behind.some((part) => part !== null) ? <div><Behind parts={behind} /></div> : null}
       </div>
-      {bar}
+      {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
+      <div className={did ? "hidden" : "contents"}>{bar}</div>
+      {did?.bar}
       </OnSheet.Provider>
     </section>
   );
@@ -181,7 +208,10 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             role="radio"
             aria-checked={chosen}
             disabled={locked}
-            onClick={() => onChoose(index)}
+            onClick={() => {
+              touch(Touch.picked);
+              onChoose(index);
+            }}
             className={cn(
               COLUMNS,
               "relative -mx-3 min-h-[60px] w-[calc(100%+24px)] px-3 py-2.5 text-left max-md:grid-cols-[20px_minmax(0,1fr)] max-md:py-3",
@@ -267,7 +297,10 @@ export function TargetRow({ label, name, detail = null, ticked, locked = false, 
       data-target
       aria-checked={ticked}
       disabled={locked}
-      onClick={() => onTick(!ticked)}
+      onClick={() => {
+        touch(Touch.picked);
+        onTick(!ticked);
+      }}
       className={cn(
         "grid min-h-12 w-full grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 px-3 py-1.5 text-left max-md:min-h-[60px] max-md:border max-md:py-2",
         "rounded-[10px]",
@@ -322,6 +355,9 @@ export function SheetCode({ children }: { children: ReactNode }) {
   return <pre className={cn("border bg-background px-3 py-2.5 font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] max-md:text-[14px]", corner.row, edge.plain, sheetInk[1])}>{children}</pre>;
 }
 
+/** The room around a sheet's bar, clear of the iPhone's home line. */
+const BAR_PAD = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[max(12px,env(safe-area-inset-bottom))]";
+
 /**
  * The foot of a sheet, always in view: what follows the press, then one quiet press and the one that acts. `lines`
  * holds every sentence the bar can say between two presses, laid in one cell, so a change moves nothing; a failure
@@ -339,10 +375,9 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
   children: ReactNode;
 }) {
   const failed = error ? <p role="alert" className={cn("min-w-0 basis-full [overflow-wrap:anywhere]", sheetType.aside, tone.bad)}>{error}</p> : null;
-  const pad = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[max(12px,env(safe-area-inset-bottom))]";
   return (
     <InBar.Provider value={true}>
-      <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "md:@xl:flex-nowrap", line.top, pad)}>
+      <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "md:@xl:flex-nowrap", line.top, BAR_PAD)}>
         {field ? <div className="min-w-0 basis-full">{field}</div> : null}
         {failed}
         {both ? (
@@ -366,6 +401,52 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
         )}
       </footer>
     </InBar.Provider>
+  );
+}
+
+/**
+ * The foot of a decided sheet: what was done and what follows, then when Claude took it up, the press that takes it back,
+ * and the way to the next thing that waits. `heard` keeps its line from the start, so what comes later moves nothing.
+ */
+export function DidBar({ mark, said, heard = null, error = null, back = null, next }: {
+  mark: MarkName;
+  said: ReactNode;
+  heard?: ReactNode;
+  error?: string | null;
+  back?: ReactNode;
+  next: ReactNode;
+}) {
+  return (
+    <InBar.Provider value={true}>
+      <footer data-sheet-bar="did" className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3 md:@xl:flex-nowrap", line.top, BAR_PAD)}>
+        <div role="status" className="min-w-0 grow basis-full md:@xl:basis-0">
+          <p className={cn("flex items-start gap-2.5 font-semibold text-pretty", sheetType.body, sheetInk[1])}>
+            <span className="pt-0.5"><Mark name={mark} className="transition-transform duration-[180ms] starting:scale-75 motion-reduce:transition-none" /></span>
+            {said}
+          </p>
+          <p className={cn("mt-0.5 min-h-4 max-md:min-h-[19px]", sheetType.small, error ? tone.bad : sheetInk[2])} role={error ? "alert" : undefined}>{error ?? heard}</p>
+        </div>
+        <div className="ml-auto flex min-w-0 items-center gap-5 max-md:w-full max-md:gap-3">
+          {back}
+          {next}
+        </div>
+      </footer>
+    </InBar.Provider>
+  );
+}
+
+/** The way on from a decided sheet, by the name of what waits next; `name` null once nothing does. */
+export function NextPress({ name, onClick }: { name: string | null; onClick: () => void }) {
+  return (
+    <Button data-next onClick={onClick} className={cn("max-md:justify-start md:max-w-[320px]", name === null && "max-md:justify-center")}>
+      {name === null ? "That was the last one" : (
+        <>
+          <span className={cn("font-normal", sheetInk[2])}>Next</span>
+          <span className="min-w-0 truncate">{name}</span>
+          <Icon name="ArrowRight" aria-hidden="true" className={cn("max-md:ml-auto", sheetInk[2])} />
+        </>
+      )}
+    </Button>
   );
 }
 

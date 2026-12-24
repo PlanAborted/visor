@@ -5,6 +5,9 @@ import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from 
 import { agreeKey, answerKey } from "./asks.js";
 import { AGREED_BY_CHIEF } from "./interview.js";
 
+/** What of a decision's record tells what it reopens. */
+export type Taken = Pick<DecisionRecord, "kind" | "item" | "by" | "choice">;
+
 /** The kinds of record a press that is taken back opens again; a plan's choices and a report's departures go with them, and Decided for you hides them. */
 const GROUP: Partial<Record<DecisionRecord["kind"], string>> = { plan: "plan", built: "built" };
 
@@ -13,7 +16,7 @@ const GROUP: Partial<Record<DecisionRecord["kind"], string>> = { plan: "plan", b
  * them again, under key (the item On you shows), and waits says where. task is null when the task
  * moved on since (a newer version, an answer given again); refusal says why it cannot be taken back.
  */
-export function reopen(task: Task, record: DecisionRecord): { task: Task | null; key: string; waits: string; refusal: string | null } {
+export function reopen(task: Task, record: Taken & { question?: string }): { task: Task | null; key: string; waits: string; refusal: string | null } {
   const none = { task: null, key: "", waits: "", refusal: null };
   const { by } = record;
   const { kind: what, id: which } = parseItem(record.item ?? "");
@@ -104,10 +107,12 @@ const handedOver = (task: Task, item: string | null): boolean =>
  * Why a press of the user's is no longer theirs to take back, or null while it is: Claude finished what it set off, or
  * the user confirmed that it cannot be undone. The page offers no press then, and the server refuses one that comes late.
  */
-export function setsOff(task: Task | null, record: DecisionRecord): string | null {
+export function setsOff(task: Task | null, record: Taken & Pick<DecisionRecord, "reversible">): string | null {
   if (record.kind === "question" && record.reversible === false) return "You confirmed that this answer cannot be undone.";
-  if (!task || task.finished || handedOver(task, record.item)) return "Claude finished what it set off: tell Claude what to change instead.";
-  return reopen(task, record).refusal;
+  const over = "Claude finished what it set off: tell Claude what to change instead.";
+  if (!task || task.finished || handedOver(task, record.item)) return over;
+  const again = reopen(task, record);
+  return again.refusal ?? (again.task ? null : over);
 }
 
 /** The user's last press on a task that still waits to be taken back or stands: what they decided on this item, at this time or after. */

@@ -437,6 +437,7 @@ async function taskPage(page, kind, name) {
       if (wrong) failures.push(`${at}: the row ${key} shows nothing of its own: ${wrong}`);
     }
   }
+  if (name === CHAT_SEED) await sendBack(page, kind, name);
   if (name === CHAT_SEED) {
     // What the user can do with the task, behind the three dots: at a phone's title bar, at a desk by the facts.
     await page.evaluate((threadId) => (window.show('page', 'task', threadId), innerWidth < 768 && window.showBar(threadId)), id);
@@ -451,6 +452,66 @@ async function taskPage(page, kind, name) {
     if (await page.getByRole('menu').count()) failures.push(`${at}: Escape leaves the menu open`);
     await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await page.waitForTimeout(300);
     await shoot(page, kind, 'task', name, 'page-chat');
+  }
+}
+
+/**
+ * A report sent back on the task's page, then taken back: its sheet stays, says what follows and when Claude read it,
+ * and offers the press back and the next thing that waits. The reads after each press answer as the server would.
+ */
+async function sendBack(page, kind, name) {
+  const id = threadOf(name);
+  const at = `${kind}/${name}--page-sent`;
+  const NOTE = 'Draw both days, and check Safari';
+  const task = await host.rpc('task_get', { threadId: id });
+  const record = { id: 'gallery-press', at: Date.now(), threadId: id, task: name, keys: [], kind: 'built', question: 'The report', options: [], choice: 'Sent back', recommended: false, note: NOTE, reversible: null, by: 'user', precedent: null, reason: null, guess: null, overruled: false, item: `built:${task.built.version}`, source: null };
+  let now = task;
+  const said = { turn: 'running', said: { text: 'I draw the second day.', at: record.at + 60_000 }, doing: null, jobs: [], earlier: [] };
+  const answers = {
+    built_decide: () => (now = { ...task, built: { ...task.built, status: 'sent-back', by: 'user', note: NOTE } }),
+    decision_take_back: () => { now = task; record.overruled = true; return { ok: true }; },
+    task_get: (input, real) => (input.threadId === id ? now : real),
+    tasks_all: (_, real) => ({ ...real, [id]: now }),
+    records_all: (_, real) => (now === task && !record.overruled ? real : [record, ...real]),
+    sessions_now: (_, real) => ({ ...real, [id]: said }),
+  };
+  const url = new RegExp(`/api/v1/plugins/visor/rpc/(${Object.keys(answers).join('|')})$`);
+  await page.route(url, async (route) => {
+    const method = route.request().url().split('/').at(-1);
+    const input = route.request().postDataJSON();
+    const real = ['built_decide', 'decision_take_back'].includes(method) ? null : await host.rpc(method, input);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: answers[method](input, real) }) });
+  });
+  const hear = async () => {
+    await page.evaluate((threadId) => { window.signal('tasks-changed', { threadId }); window.signal('records-changed', {}); }, id);
+    await page.waitForTimeout(300);
+  };
+  const sheet = page.locator(`${SHOWN_VIEW} [data-sheet]`);
+  const stands = async (how, words) => {
+    const text = await sheet.innerText();
+    const missing = words.filter((word) => !text.includes(word));
+    const is = await sheet.getAttribute('data-sheet');
+    if (is !== how || missing.length) failures.push(`${at}: a sheet that ${is}, not ${how}${missing.length ? `, and lacks ${missing.join(', ')}` : ''}`);
+  };
+  try {
+    await show(page, 'page', 'task', id);
+    await drawn(page);
+    await pressRow(page, kind, name, '[data-opens="built"]');
+    await sheet.getByRole('button', { name: 'Ask for changes' }).click();
+    await sheet.getByRole('textbox').last().fill(NOTE);
+    await sheet.getByRole('button', { name: 'Send it back', exact: true }).click();
+    await hear();
+    await shoot(page, kind, 'task', name, 'page-sent');
+    await stands('did', ['Not yet.', NOTE, 'It returns here once it is changed.', 'Claude read it at', 'Take it back', 'Next']);
+    await sheet.getByRole('button', { name: 'Take it back' }).click();
+    await hear();
+    await shoot(page, kind, 'task', name, 'page-taken-back');
+    await stands('asks', []);
+    // The words sent back with it are in the field again, to change and send.
+    const kept = await sheet.getByRole('textbox').last().inputValue().catch(() => null);
+    if (kept !== NOTE) failures.push(`${at}: taken back, the field holds ${kept}, not the words that were sent`);
+  } finally {
+    await page.unroute(url);
   }
 }
 
