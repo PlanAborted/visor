@@ -7,18 +7,19 @@ import { cn } from "@/lib/utils";
 import { CheckingState, count, type Branch, type Now, type Step, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
-import { currentOf } from "../read/interview";
+import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
 import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, moveOf, progressOf, pullWaitOf, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
+import { reportFound, reportRows } from "../read/report";
 import { agoAt, clockOf, clockStep } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf } from "../read/wait";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
-import { undone, useTitle } from "./asks/parts";
+import { useTitle } from "./asks/parts";
 import { AskedSheet, useAsked } from "./AskedSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useClock, useNow, useParts, usePeople, useSay, useThreadState } from "./data";
@@ -55,12 +56,19 @@ function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null 
   return stage === "land" && task.land?.state === "stopped" && task.waits.length === 0 ? "built" : null;
 }
 
-/** The foot of a sheet that asks nothing: the way to the ask of the user's that waits in another stage; nothing when none does. */
+/** The foot of a sheet that asks nothing: the way to what waits on the user in another stage; nothing when nothing does. */
 function AskFoot({ threadId, task }: { threadId: string; task: Task }) {
   const thread = useThreadState(threadId);
   const open = useContext(StageOpener);
-  const [ask] = thread.archived || isDeferredHold(task.hold) ? [] : asksOf(task, thread.working);
-  if (!ask || !open) return null;
+  const parts = useParts(threadId, task);
+  if (thread.archived || isDeferredHold(task.hold) || !open) return null;
+  const [ask] = asksOf(task, thread.working);
+  if (!ask) {
+    // Claude rests, or the user has a step to do: the stage in hand holds the press.
+    const move = moveOf(task, thread);
+    const inHand = parts.find((part) => part.mark === "you" || part.mark === "stop");
+    return move.group === "needs-you" && inHand ? <SheetFoot sign={inHand.mark} onClick={() => open(inHand.opens)}>{move.text}</SheetFoot> : null;
+  }
   return <SheetFoot sign="you" onClick={() => open(stageOfAsk(task, ask.entry))}>{ask.entry.kind === "answer" && currentOf(task.interview) ? WAITS.question : WAITS[ask.entry.kind]}</SheetFoot>;
 }
 
@@ -227,7 +235,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       quiet={part.say === move.text ? [kind] : [kind, part.say]}
       question={yours ? yours.title : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
-      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
   );
 }
@@ -242,14 +250,11 @@ const TO_COME: Record<Exclude<ListTab, "message" | "intent">, string> = {
 /** A stage that is over, as its sheet's heading. */
 const OVER: Record<Exclude<ListTab, "message">, string> = {
   intent: "What you asked for",
-  build: "How it was done, step by step",
-  built: "What was checked before it was accepted",
+  build: "What was done",
+  built: "What was checked",
   answer: "What Claude found",
   land: "It is done",
 };
-
-/** The Evaluate stage of work that nobody accepted. */
-const CHECKED = "What was checked";
 
 /** A stage still to come: what it waits for, and nothing else. */
 function ComingSheet({ threadId, task, stage }: { threadId: string; task: Task; stage: keyof typeof TO_COME }) {
@@ -270,8 +275,8 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
       stage={stage}
       over
       sign={part.mark}
-      quiet={[part.say ?? part.name, stage === "intent" ? undone("You can change it at any time") : stage === "land" && how !== null ? tookSaid(task.phases) : null].filter((each) => each !== null)}
-      question={stage === "land" ? landed : stage === "built" && part.mark !== "past" ? CHECKED : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
+      quiet={[part.say ?? part.name, stage === "land" && how !== null ? tookSaid(task.phases) : null].filter((each) => each !== null)}
+      question={stage === "land" ? landed : stage === "built" && task.built ? reportFound(reportRows(task.built, provenLines(task))) : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
       why={stage === "land" ? task.built?.body.outcome : stage === "answer" ? answerShown(task)?.artifact.body.answer : null}
       bar={<AskFoot threadId={threadId} task={task} />}
     />

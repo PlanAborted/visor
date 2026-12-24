@@ -89,9 +89,16 @@ export function LastCheck({ checking }: { checking: Checking }) {
   );
 }
 
+/** The review each of visor's own agents makes, by the agent's name; any other agent stands under its own. */
+const REVIEWS: Readonly<Record<string, string>> = {
+  "correctness-critic": "The review of the code",
+  "verification-skeptic": "The review against what you asked",
+  "security-reviewer": "The security review",
+};
+
 /** What each reviewer said of the work. */
 export function Reviewed({ body }: { body: BuiltArtifact["body"] }) {
-  return <ui.Claims>{body.reviewedBy.map((review, index) => <ui.ClaimRow key={index} state="known" claim={`${review.agent}${review.finished ? ", on the finished code" : ""}`} proof={review.verdict} />)}</ui.Claims>;
+  return <ui.Claims>{body.reviewedBy.map((review, index) => <ui.ClaimRow key={index} state="known" claim={`${REVIEWS[review.agent] ?? review.agent}${review.finished ? ", on the finished code" : ""}`} proof={review.verdict} />)}</ui.Claims>;
 }
 
 export function TryIt({ actions }: { actions: readonly string[] }) {

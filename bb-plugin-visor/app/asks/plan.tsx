@@ -18,7 +18,7 @@ import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
-import { undone, useHoldsRow, useQuietLine, warned, wordForWord } from "./parts";
+import { undone, useHoldsRow, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
@@ -162,6 +162,7 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): rea
   const held = heldDoubts(artifact);
   const heavy = task.tier?.level === "heavy" ? task.tier.why : null;
   const earlier = earlierRevisions(artifact).reverse();
+  const worded = plan.decisions.map((decision, index) => ({ decision, index })).filter(({ decision }) => decision.plain);
   const filed = new Set(plan.steps.flatMap((step) => step.files)).size;
   // A repo's name says something only when the plan spans more than one.
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
@@ -218,7 +219,9 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): rea
           })),
         }
       : null,
-    ...plan.decisions.map((decision, index) => (decision.plain ? { ...wordForWord("In Claude's exact words", decision.question), holds: plan.decisions.length > 1 ? `Choice ${index + 1}` : "The choice" } : null)),
+    worded.length > 0
+      ? { title: "Your choices in Claude's exact words", holds: count(worded.length, "choice"), body: claims(worded.map(({ decision, index }) => <ClaimRow key={index} mark={plan.decisions.length > 1 ? <RowNumber>{index + 1}</RowNumber> : PLAIN} claim={decision.question} />)) }
+      : null,
   ];
 }
 

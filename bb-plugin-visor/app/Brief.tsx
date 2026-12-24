@@ -27,6 +27,8 @@ function Where({ brief, tickets }: { brief: Brief; tickets: readonly Ticket[] })
 
 /** What the brief says: today and after, the problem, what we build, where it sits, its words and links. */
 function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ticket[]; end: End }) {
+  // The task's own ticket stands with the task's name.
+  const links = brief.links.filter((link) => !tickets.some((ticket) => link.url.endsWith(`/${ticket.key}`)));
   return (
     <>
       {brief.revision ? <Words quiet>Written again: {brief.revision}</Words> : null}
@@ -40,13 +42,13 @@ function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ti
       <SheetPart label="What we build"><Words>{brief.build}</Words></SheetPart>
       <Where brief={brief} tickets={tickets} />
       {brief.words.length > 0 ? (
-        <SheetPart label="Words the questions use">
+        <SheetPart label="What the words mean">
           <Claims>{brief.words.map((each, index) => <ClaimRow key={index} state="said" claim={each.word} proof={each.meaning} />)}</Claims>
         </SheetPart>
       ) : null}
-      {brief.links.length > 0 ? (
+      {links.length > 0 ? (
         <SheetPart label="Links">
-          {brief.links.map((each, index) => <Words key={index}><ExternalLink url={each.url} dense>{each.label}</ExternalLink></Words>)}
+          {links.map((each, index) => <Words key={index}><ExternalLink url={each.url} dense>{each.label}</ExternalLink></Words>)}
         </SheetPart>
       ) : null}
     </>

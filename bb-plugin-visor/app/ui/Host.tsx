@@ -155,7 +155,8 @@ export function MermaidOpener({ source, label, summary }: { source: string; labe
     return () => watch.disconnect();
   }, [asked]);
   return (
-    <div className="relative flex flex-col">
+    // The press's own padding is the space around it, as in Behind.
+    <div className="relative -my-3 flex flex-col">
       <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={FOLD_ROW}>
         <Icon name="Maximize2" aria-hidden="true" className={FOLD_SIGN} />
         <FoldWords title={label} holds={summary} />
