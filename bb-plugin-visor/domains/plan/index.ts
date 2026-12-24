@@ -6,7 +6,7 @@ import { z } from "zod";
 import { itemKey, line, planSchema, stakesSchema, type Plan, type PlanArtifact, type RpcInput, type Task, type Tier } from "../../model/index.js";
 import { MAX_DONE_LINES } from "../../model/line.js";
 import { deciderOf, messageOf, parseJson, refuse, USER_OR_CHIEF, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
-import { carriedChoices, decidable, planIsUsers, planWaits } from "../../read/asks.js";
+import { carriedChoices, decidable, planIsUsers, planWaits, takenBefore } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { doneLines, provenLines, sizingRefusal } from "../../read/interview.js";
 import { derived } from "../../read/derive.js";
@@ -108,6 +108,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
         tier: tier.level,
         body: plan,
         choices: carriedChoices(current, plan),
+        taken: takenBefore(current, plan),
         note: null,
         revisions: [...current.revisions, { version, why, at: Date.now() }],
       },
@@ -126,6 +127,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
         body: plan,
         // A plan proposed again after a send-back keeps the choices the user took and how the plan changed.
         choices: carriedChoices(task.plan, plan),
+        taken: takenBefore(task.plan, plan),
         note: null,
         revisions: task.plan?.revisions ?? [],
       },
@@ -204,6 +206,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
             tier: tier.level,
             body: plan,
             choices: carriedChoices(current, plan),
+            taken: [],
             note: null,
             revisions: [...(current?.revisions ?? []), ...(approved && revision ? [{ version, why: revision, at: Date.now() }] : [])],
           },

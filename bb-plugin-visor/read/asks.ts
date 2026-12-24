@@ -101,7 +101,7 @@ export const AGREE_MOVE = "Agree or correct the intent";
 /** The move of a post that holds no reply, only a correction of the pull request's description. */
 export const CORRECT_MOVE = "Post or send back the correction of the PR description";
 /** The move of a drafted message: its own view, which its row in the task's list opens, and the task's Messages tab take it. */
-export const SEND_MOVE = "Send, send back or drop the message";
+export const SEND_MOVE = "Send or drop the message";
 /** The On you item of an interview question, by its version: a rewritten question is a new item. */
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
 /** The On you item of the intent written back, by its version: an intent stated again is a new item. */
@@ -318,6 +318,17 @@ export function planIsUsers(plan: Pick<Plan, "steps">, approved: Pick<Plan, "ste
     .flatMap((step) => step.files)
     .find((path) => !held.has(path) && USERS_SETTINGS.some((name) => path === name || path.endsWith(`/${name}`)));
   return file ? `it changes ${file}, which sets how a project lands and checks or what the guards let through, and only the user approves that` : null;
+}
+
+/** The options the user took before that a revised plan still holds, kept through the versions that waited since. */
+export function takenBefore(current: PlanArtifact | null, next: Plan): (number | null)[] {
+  const taken = current?.status === "approved" ? current.choices : (current?.taken ?? []);
+  return next.decisions.map((decision) => {
+    const at = current?.body.decisions.findIndex((each) => each.question === decision.question) ?? -1;
+    const label = current?.body.decisions[at]?.options[taken[at] ?? -1]?.label;
+    const index = decision.options.findIndex((option) => option.label === label);
+    return index < 0 ? null : index;
+  });
 }
 
 /** The user's choices carried to a revised plan, by the question and the label they chose. */

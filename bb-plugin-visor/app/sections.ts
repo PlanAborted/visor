@@ -343,8 +343,8 @@ export const PLAN_FRAME: FrameMap = {
   // The stakes set the tier, which the band names, and the plan's own tier only gates a step.
   // The plan's own intent stands as the goal on the task's list, on a task with no agreed intent (read/workflow.ts).
   elsewhere: { list: ["body.intent"] },
-  // What the plan is for only completes the question of the plan that waits (PLAN_SHEET).
-  dropped: ["kind", "body.stakes", "body.purpose", "tier"],
+  // What the plan is for, and what an earlier version took, are read only by the plan that waits (PLAN_SHEET).
+  dropped: ["kind", "body.stakes", "body.purpose", "tier", "taken"],
 };
 
 // ── The Evaluate tab: the done-when answers lead the evidence for Accept, and the departures are read beside them ──
@@ -448,7 +448,7 @@ export const ANSWER_FRAME: FrameMap = {
     band: ["status"],
     // The answer in one sentence, read against the goal; a reply the user sent stands under it.
     notice: ["body.answer", "note"],
-    // The change the answer leads to, on the Build this press beside Agree, and the change task the press started.
+    // The change the answer leads to, on the Build this press beside End the task, and the change task the press started.
     action: ["body.change", "buildThread"],
   },
   dropped: ["kind"],
@@ -684,7 +684,8 @@ export const PLAN_SHEET: SheetMap = {
     // The intent the user agreed, and the plan's own on a task with none.
     why: ["body.intent", "body.risk:oneWay", "revisions:latest"],
     unchecked: ["body.risk:unverified", "body.doubts:failing"],
-    choice: ["body.decisions"],
+    // Each choice opens on the option the user took in an earlier version, and unpicked where they took none.
+    choice: ["body.decisions", "taken"],
     proof: [
       "body.steps:all",
       "body.risk:reach",
@@ -704,7 +705,6 @@ export const PLAN_SHEET: SheetMap = {
       "body.doubts:held",
       "revisions:earlier",
     ],
-    // The picks are the sheet's own: a choice an earlier version took opens unpicked, so every approval is a choice made here.
     presses: ["note"],
   },
   // Who decided it is known only once it is decided. The stakes set the tier, which the task holds.

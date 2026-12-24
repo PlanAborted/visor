@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { builtSchema, c4Schema, erSchema, evidenceSchema, outlineSchema, planArtifactSchema, planSchema, stepSchema, storedTaskSchema, taskSchema, type InPerson, type Plan, type Task } from "../model/index.js";
 import { panesOf } from "../read/move.js";
 import { reviewAgents } from "../read/tier.js";
-import { carriedChoices, planWaits } from "../read/asks.js";
+import { carriedChoices, planWaits, takenBefore } from "../read/asks.js";
 import { doneWhenRefusal, inPersonRefusal, mergeSteps, planShapeRefusal, planViewsRefusal, proofOnUserRefusal, provenRefusal } from "../read/plan.js";
 import { provenLines } from "../read/interview.js";
 import plugin from "../server.js";
@@ -154,6 +154,17 @@ test("a revision waits on the user only for a heavy task or a decision they did 
   const asking = planSchema.parse({ ...BODY, decisions: [LINK, { ...LINK, question: "Who may open a link?" }] });
   assert.match(planWaits(current, asking, "medium") ?? "", /did not take: Who may open a link\?/);
   assert.deepEqual(carriedChoices(current, asking), [1, 0]);
+});
+
+test("a revised plan starts from what the user took, through the versions that waited since, and from nothing where they took nothing", () => {
+  const OPEN = { ...LINK, question: "Who may open a link?" };
+  const approved = planArtifactSchema.parse({ kind: "plan", version: 1, status: "approved", body: { ...BODY, decisions: [LINK] }, choices: [1] });
+  const second = planSchema.parse({ ...BODY, decisions: [OPEN, LINK] });
+  assert.deepEqual(takenBefore(approved, second), [null, 1]);
+  // The second version waits: its own choices are Claude's, and only what the user took before it goes on.
+  const waiting = planArtifactSchema.parse({ kind: "plan", version: 2, status: "waiting", body: second, choices: carriedChoices(approved, second), taken: takenBefore(approved, second) });
+  assert.deepEqual(takenBefore(waiting, planSchema.parse({ ...BODY, decisions: [LINK, OPEN] })), [1, null]);
+  assert.deepEqual(takenBefore(null, second), [null, null]);
 });
 
 test("a plan that newly changes a settings profile or the policy file waits on the user", () => {
