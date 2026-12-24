@@ -91,16 +91,27 @@ export function answersNote(note: SlackNote, post: OwnPost): boolean {
 /** The notes, each one a post of the user's answers with that post last. */
 export const markAnswered = (notes: readonly SlackNote[], post: OwnPost, last: SlackLast): SlackNote[] => notes.map((note) => (answersNote(note, post) ? { ...note, last } : note));
 
+/** A Slack ts as a time the user reads, in the laptop's time zone. */
+const localTime = (ts: string) => new Date(Number(ts) * MS_PER_SECOND).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * Where a message goes, in words the user can check before they tick it: the people the plugin knows there, and the
+ * thread by its local time. Slack gives the plugin no channel name (the app holds no channels:read grant), so a channel
+ * reads as one whose name is not known, never as its id.
+ */
+export function placeWords({ kind, people }: Pick<SlackNote, "kind" | "people">, thread: string | null): string {
+  const others = people.filter((each) => each !== YOU).join(", ");
+  const direct = DIRECT_KINDS.has(kind);
+  const what = thread ? `the thread of ${localTime(thread)}` : "a new message";
+  if (direct) return `${what} in your ${kind === "im" ? "DM" : "group DM"} with ${others || "someone whose name bb does not know"}`;
+  const where = `a channel whose name bb does not know${others ? `, where ${others} wrote` : ""}`;
+  return `${what} in ${where}${thread ? "" : ". Everyone in the channel reads it"}`;
+}
+
 /** Where a message goes, for the user, from the plugin's record of the conversation: never from a session's words. */
 export function placeLabel(task: Pick<Task, "slack">, place: Place): string {
   const note = task.slack.find((each) => channelOf(each) === place.channel && (place.thread === null || rootOf(each) === place.thread));
-  const kind = note?.kind ?? "channel";
-  const direct = DIRECT_KINDS.has(kind);
-  const where = direct ? `${kind === "im" ? "the DM" : "the group DM"} ${place.channel}` : `channel ${place.channel}`;
-  if (!place.thread && !direct) return `a new message in ${where}, which everyone in the channel reads`;
-  const people = note?.people.filter((each) => each !== YOU) ?? [];
-  const thread = place.thread ? `the thread of ${slackTime(place.thread)} in ${where}` : `a new message in ${where}`;
-  return people.length > 0 ? `${thread}, with ${people.join(", ")}` : thread;
+  return placeWords(note ?? { kind: "channel", people: [] }, place.thread);
 }
 
 /** The most characters of a post the Messages page lists as a conversation's last line: two lines of a phone's row. */

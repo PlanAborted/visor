@@ -1,18 +1,18 @@
 // The task's own tab: its tickets, tier and priority (TaskFacts.tsx), what it does (TaskHead.tsx), then its workflow as one list
-// (read/workflow.ts, drawn by ui/StepList) with a drafted message and its Send press under its row, and Close and Defer
-// at its foot. A row shows its stage (LIST_TAB_VIEWS): beside the list on the task page (TaskPage.tsx), or as a closable
+// (read/workflow.ts, drawn by ui/StepList), and Close and Defer at its foot. A row shows its stage, or the drafted message (LIST_TAB_VIEWS): beside the list on the task page (TaskPage.tsx), or as a closable
 // tab of the thread view's side panel, which closes once what waited on the user in it was decided (panel.tsx's
 // useCloseDecided).
 import { useContext, type FunctionComponent } from "react";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { homeOf, moveOf, panesOf } from "../read/move";
+import { homeOf, isDeferredHold, moveOf, panesOf } from "../read/move";
 import { landingRows, showsFromTop, workflowOf, type ListTab as ListTabId, type StepRow } from "../read/workflow";
 import { askSheet } from "./asks";
 import { AnswerTab, useAnswerTabVisible } from "./AnswerTab";
 import { BuiltTab, LandOnMain, useBuiltTabVisible } from "./BuiltTab";
 import { useChief, useIsChief } from "./chief";
 import { useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { PaneFrame } from "./frame";
 import { IntentTab, useIntentTabVisible } from "./IntentTab";
 import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaitingTabs } from "./panel";
 import { PlanTab } from "./PlanTab";
@@ -32,7 +32,6 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   const say = useSay(threadId);
   const press = useAct();
   const selection = useContext(RowSelector);
-  const closed = useTaskClosed(threadId);
   if (!task) return null;
   const rows = workflowOf(task, thread);
   // A press that acts in place says the user's word in the thread: the move's own act, or Go on for a held task.
@@ -59,7 +58,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
     <div className={cn("flex h-full min-h-0 flex-col overflow-y-auto", space.pane, space.gap[4])}>
       <TaskFacts threadId={threadId} task={task} />
       <TaskHead task={task} />
-      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} sending={closed ? null : askSheet("send", threadId, task)} />
+      <StepList rows={rows} on={{ open, press: act }} selected={selection?.selected} itemOf={(key) => !showsFromTop(key)} />
       <Failed reason={press.error} />
       {/* A task switched from research keeps the research's answer, for reading: its list has no Answer row. */}
       {task.kind !== "answer" && task.replaced ? (
@@ -120,6 +119,19 @@ function useLandVisible({ threadId }: ExperimentalThreadTabProps): boolean {
   return !isChief && (panesOf(task).includes("pulls") || Boolean(task?.built && (task.land || landingRows(task).length > 0)));
 }
 
+/** The message the session drafted for Slack, on its sheet. */
+function MessageView({ threadId }: ExperimentalThreadTabProps) {
+  const task = useTask(threadId);
+  return task ? <PaneFrame>{askSheet("send", threadId, task)}</PaneFrame> : null;
+}
+
+/** The message shows while it waits on the user: a deferred task and a closed one ask nothing. */
+function useMessageVisible({ threadId }: ExperimentalThreadTabProps): boolean {
+  const task = useTask(threadId);
+  const closed = useTaskClosed(threadId);
+  return !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
+}
+
 /** Each closable tab's view, and whether the thread has anything for it to show. */
 export const LIST_TAB_VIEWS: Record<ListTabId, { component: FunctionComponent<ExperimentalThreadTabProps>; useVisible: (props: ExperimentalThreadTabProps) => boolean }> = {
   intent: { component: IntentTab, useVisible: useIntentTabVisible },
@@ -127,4 +139,5 @@ export const LIST_TAB_VIEWS: Record<ListTabId, { component: FunctionComponent<Ex
   built: { component: BuiltTab, useVisible: useBuiltTabVisible },
   land: { component: LandView, useVisible: useLandVisible },
   answer: { component: AnswerTab, useVisible: useAnswerTabVisible },
+  message: { component: MessageView, useVisible: useMessageVisible },
 };

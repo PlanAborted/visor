@@ -33,7 +33,7 @@
 # panes on its task page, the task page's title bar, the chief thread's header, bb's icons, bb's tab bar around the
 # chief's pane (two tab lines on a phone fail there alone).
 #
-#   ui-gallery [--worktree <path>] [--keep] [--sharp] [surface ...]   surfaces: task intent build built answer land chief sidebar overview reviews messages decisions
+#   ui-gallery [--worktree <path>] [--keep] [--sharp] [surface ...]   surfaces: task intent build built answer land message chief sidebar overview reviews messages decisions
 #   ui-gallery [--worktree <path>] --fast [--sharp] [surface ...]     the same captures and checks on fixtures, with no practice bb
 #                                                   (--fast also takes messages-tab, a task's Messages tab: the full
 #                                                   gallery's practice bb runs with Slack off, where the tab never shows)

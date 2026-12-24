@@ -168,7 +168,7 @@ export const slackPersonSchema = z.object({
 });
 export type SlackPerson = z.infer<typeof slackPersonSchema>;
 
-/** A message the session drafted: it waits for the user's two presses in the task's Messages tab, On you and the task's list, under the stage in hand. */
+/** A message the session drafted: it waits for the user's two presses in the task's Messages tab, On you and its own view, which a row of the task's list opens. */
 export const outgoingArtifactSchema = z.object({
   kind: z.literal("outgoing"),
   ...frame,

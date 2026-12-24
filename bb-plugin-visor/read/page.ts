@@ -3,7 +3,7 @@ import { itemKey, type DecidedKind, type Task } from "../model/index.js";
 import { asksOf, mergeable, type AskKind } from "./asks.js";
 import { waitingDecisions } from "./held.js";
 import { hasLanded, isDeferredHold, moveKey, progressOf, shownPane, type ThreadState } from "./move.js";
-import { stepKey, tabOfPane, waitingRow, workflowOf, type ListTab } from "./workflow.js";
+import { MESSAGE_KEY, stepKey, tabOfPane, waitingRow, workflowOf, type ListTab } from "./workflow.js";
 
 /** The page's path under the plugin's panels: the thread's id follows it. */
 export const TASK_PAGE_PATH = "task";
@@ -55,7 +55,7 @@ export interface PageAsk {
 }
 
 /** The artifact each kind of ask decides, whose version names the ask. */
-const DECIDES: Partial<Record<AskKind, DecidedKind>> = { plan: "plan", built: "built", agree: "answer", open: "pulls", post: "replies" };
+const DECIDES: Partial<Record<AskKind, DecidedKind>> = { plan: "plan", built: "built", agree: "answer", open: "pulls", post: "replies", send: "outgoing" };
 
 /** The names of what an ask of this kind asks now: one per question or command, else the one thing it decides. */
 function askKeys(task: Task, kind: AskKind, text: string): string[] {
@@ -74,15 +74,14 @@ function askKeys(task: Task, kind: AskKind, text: string): string[] {
 
 /**
  * What waits on the user in a view of the page, in the order they take it: each ask, then what is theirs and no ask,
- * a stopped landing and a step of their own. A drafted message is sent from the list, so the task is read without it. A
- * closed task and a deferred one ask nothing.
+ * a stopped landing and a step of their own. A closed task and a deferred one ask nothing.
  */
-export function pageAsks(given: Task, thread: ThreadState): PageAsk[] {
-  if (thread.archived || isDeferredHold(given.hold)) return [];
-  const task: Task = { ...given, outgoing: null };
+export function pageAsks(task: Task, thread: ThreadState): PageAsk[] {
+  if (thread.archived || isDeferredHold(task.hold)) return [];
   const rows = workflowOf(task, thread);
   const asks = asksOf(task, thread.working).flatMap(({ entry, text }) => {
-    const opens = tabOfPane(shownPane(task, entry.pane));
+    // A drafted message has a view of its own, whatever stage is in hand.
+    const opens = entry.kind === "send" ? MESSAGE_KEY : tabOfPane(shownPane(task, entry.pane));
     // An ask with no See press, such as a merge while another pull request runs its checks, shows its view from the top.
     const row = waitingRow(rows, opens)?.key ?? opens;
     return askKeys(task, entry.kind, text).map((key) => ({ key, opens, row }));

@@ -52,7 +52,7 @@ const [pluginDir, OUT, ...asked] = process.argv.slice(2);
 const PRESSES_ONLY = asked[0] === '--presses';
 const only = PRESSES_ONLY ? asked.slice(1) : asked;
 /** The thread panes by the gallery's surface name and the plugin's pane id. */
-const PANES = { intent: 'intent', task: 'task', build: 'build', built: 'built', answer: 'answer', land: 'land', 'messages-tab': 'messages' };
+const PANES = { intent: 'intent', task: 'task', build: 'build', built: 'built', answer: 'answer', land: 'land', message: 'message', 'messages-tab': 'messages' };
 const SURFACES = [...Object.keys(PANES), 'chief', 'sidebar', ...PAGES];
 const unknown = only.filter((name) => !SURFACES.includes(name));
 if (unknown.length > 0) {
@@ -518,7 +518,7 @@ const NOW_HEADS = ['What Claude does now', 'Claude rests', 'What the plugin runs
 /** Labels no task page draws: a section, or a closed fold, for what the task was started on. */
 const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
 /** The view a task's page opens on when something waits on the user in it (read/page.ts, pageAsks): one seed per view. */
-const PAGE_OPENS = { understanding: 'intent', 'heavy-plan': 'build', built: 'built', answer: 'answer', pulls: 'land' };
+const PAGE_OPENS = { understanding: 'intent', 'heavy-plan': 'build', built: 'built', answer: 'answer', pulls: 'land', message: 'message' };
 
 /**
  * What a task's list opens on (app/TaskHead.tsx), and the words it was started on, which its page never shows. One seed

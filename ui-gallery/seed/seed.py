@@ -83,7 +83,7 @@ def panes(name):
     opens on every task that is not mechanic; Build once a plan exists or the steps started (taskPaneShows in
     read/move.ts), and on a mechanic task from a Go of the user's; Answer on an answer task once it holds its answer, and
     on a task switched from research, from the link under its list;
-    Land once a pull request is drafted or a landing on main started."""
+    Land once a pull request is drafted or a landing on main started; Message while a drafted one waits."""
     task = json.loads(bb("visor", "show", ids[name]))
     shown = ["task"]
     handed = any(task[part] for part in ("built", "answer", "pulls", "opened", "land"))
@@ -102,6 +102,8 @@ def panes(name):
         shown.append("answer")
     if task["pulls"] is not None or task["opened"] or task["land"] is not None:
         shown.append("land")
+    if (task.get("outgoing") or {}).get("status") == "waiting" and (task.get("hold") or {}).get("how") != "deferred":
+        shown.append("message")
     return shown, len(task["steps"]), len(task["built"]["body"]["media"]) if task["built"] else 0
 
 

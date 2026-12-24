@@ -1,6 +1,6 @@
 // What the pane of a task's stage draws besides its own artifact: the question or Go that waits and the move's one
 // act, on the pane that holds the task's stage now (homeOf): the intent, then the plan, then the steps. A drafted
-// message is sent from the task's list (ListTab.tsx), never here. Close sits at the foot of
+// message is sent from its own view (ListTab.tsx), never here. Close sits at the foot of
 // the task's list (ListTab.tsx), with Defer beside it until the task is deferred.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";

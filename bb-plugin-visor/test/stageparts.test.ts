@@ -45,7 +45,7 @@ test("a closed task's pane draws no question, Go or act: bb refuses every answer
   assert.deepEqual(stageShownOf(buildStage, move("task", "do"), "task", false, true), { decision: null, act: false, attention: false });
 });
 
-test("a drafted message draws nothing on the stage's pane: the task's list sends it", () => {
+test("a drafted message draws nothing on the stage's pane: its own view sends it", () => {
   const drafted = taskSchema.parse({ plan, steps: [step("doing")], outgoing: { kind: "outgoing", version: 1, status: "waiting", note: null, body: { channel: "C1", thread: "1.0", to: "the thread", text: "Hi" } } });
   const shown = stageShownOf(drafted, move("task", "decide", SEND_MOVE), "task", false, false);
   assert.deepEqual([shown.act, shown.attention], [false, false]);

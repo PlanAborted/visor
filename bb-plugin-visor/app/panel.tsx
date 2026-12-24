@@ -27,6 +27,7 @@ export const LIST_TABS = {
   built: { title: "Evaluate", icon: "Eye" },
   land: { title: "Land", icon: "GitPullRequest" },
   answer: { title: "Answer", icon: "Search" },
+  message: { title: "Message", icon: "Mail" },
 } as const satisfies Record<ListTab, { title: string; icon: string }>;
 
 export function listTabReference(id: ListTab) {
