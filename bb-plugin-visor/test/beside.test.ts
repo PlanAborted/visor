@@ -1,14 +1,14 @@
 // What waits beside the tasks in the one list, and bb's own cards: their place, their words and their answers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listedReviewSchema, REVIEW_STATE, slackTalkRowSchema, taskSchema, type ChiefState } from "../model/index.js";
+import { chiefAskSchema, listedReviewSchema, REVIEW_STATE, slackTalkRowSchema, taskSchema, type ChiefState } from "../model/index.js";
 import { accessAnswer, answered, cardSaid, cardsWaiting, questionsAnswer, type BbCard } from "../read/bbcard.js";
 import { besideOf, isBeside } from "../read/beside.js";
 import { moveOf } from "../read/move.js";
 import { withBeside } from "../read/order.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 
-const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
 const review = (state: string, number: number, updated: number) =>
   listedReviewSchema.parse({ url: `https://github.com/acme/shop/pull/${number}`, repo: "acme/shop", number, title: `Refund ${number}`, author: "sam", source: { gh: "gh", cwd: "", login: "" }, state, updatedAt: new Date(updated).toISOString() });
 const talk = (channel: string, waits: boolean, at: number, last: object | null = { author: "Alex (QA)", text: "oui, je te l'envoie", ts: String(at / 1000), mine: false }) =>
@@ -31,6 +31,14 @@ test("a review and a conversation take their place among the tasks by how long t
   const keys = withBeside(queueOf(rows, CHIEF), beside, rows, null).map((each) => (isBeside(each) ? each.key : each.thread.id));
   assert.deepEqual(keys, ["review:https://github.com/acme/shop/pull/2", "thr_old", "review:https://github.com/acme/shop/pull/1", "thr_new", "message:D1"]);
   assert.deepEqual(withBeside([], beside, [], null).length, 3);
+});
+
+test("a card of the chief's own stands in the one list while it waits, by how long it waits, and opens its chat", () => {
+  const ask = (id: string, status: string, askedAt: number) => chiefAskSchema.parse({ id, status, askedAt, question: "Is the phase over?", short: "Is the phase over?", options: [{ label: "Yes", effect: "It ends." }, { label: "No", effect: "It goes on." }] });
+  const rows = [row("thr_old", 1000), row("thr_new", 5000)];
+  const beside = besideOf([], [], [], { threadId: "thr_chief", asks: [ask("a1", "waiting", 3000), ask("a2", "answered", 2000), ask("a3", "withdrawn", 2000)] });
+  assert.deepEqual(beside.map((each) => [each.key, each.said.say, each.panel, each.subPath]), [["ask:a1", "Is the phase over?", "chat", "thr_chief"]]);
+  assert.deepEqual(withBeside(queueOf(rows, CHIEF), beside, rows, null).map((each) => (isBeside(each) ? each.key : each.thread.id)), ["thr_old", "ask:a1", "thr_new"]);
 });
 
 test("a card of bb's own in a thread with no task is the user's, and leaves the list once it is answered", () => {

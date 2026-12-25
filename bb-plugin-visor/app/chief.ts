@@ -162,12 +162,13 @@ export function useBeside(): (BesideRead & { beside: Beside[] }) | null {
   const cache = besideCacheOver(useRpc<typeof rpcContract>());
   const read = useSyncExternalStore(cache.subscribe, cache.get);
   const { people } = usePeople();
+  const chief = useChief();
   useEffect(() => cache.read(), [cache]);
   useLive([REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED], cache.changed);
-  return useMemo(() => read && { ...read, beside: besideOf(read.reviews, read.talks, people) }, [read, people]);
+  return useMemo(() => read && { ...read, beside: besideOf(read.reviews, read.talks, people, chief) }, [read, people, chief]);
 }
 
-/** All that waits on the user, in the one order: the queue of the tasks, with the reviews and the Slack conversations in their places. */
+/** All that waits on the user, in the one order: the queue of the tasks, with the chief's own cards, the reviews and the Slack conversations in their places. */
 export function useWaits(): WaitsEntry[] | null {
   const queue = useQueue();
   const { rows } = useTaskRows();

@@ -18,7 +18,7 @@ import { AskedSheet, NextPlace, useAsked } from "./AskedSheet";
 import { briefPart } from "./Brief";
 import { BesideSheet } from "./BesideSheet";
 import { CardSheet } from "./CardSheet";
-import { useBeside, useBlocks, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
+import { useBeside, useBlocks, useChief, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
 import { useMinute, useParts, useStands, useTask } from "./data";
 import { StageOpener } from "./panel";
 import { useMarkSeen } from "./seen";
@@ -49,16 +49,17 @@ function WithDiff({ threadId, around, children }: { threadId: string; around: Ar
   return <SheetAround.Provider value={{ ...around, behind: [diff, ...(around.behind ?? [])] }}>{children}</SheetAround.Provider>;
 }
 
-/** What waits beside the tasks, on its sheet: a review stays once it is sent, and a conversation leaves once it is answered. */
+/** What waits beside the tasks, on its sheet: a review stays once it is sent, and a conversation or a card of the chief's own leaves once it is answered. */
 function BesideItem({ entry, live, around, next, onGone }: { entry: Beside; live: boolean; around: Around; next: ReactNode; onGone: () => void }) {
   const read = useBeside();
+  const chief = useChief();
   // A review leaves the list once GitHub merged or closed its pull request: there is then nothing to send.
-  const gone = entry.beside === BesideKind.message ? !live : read !== null && !read.reviews.some((each) => reviewPath(each) === entry.subPath);
+  const gone = entry.beside !== BesideKind.review ? !live : read !== null && !read.reviews.some((each) => reviewPath(each) === entry.subPath);
   useEffect(() => {
     if (gone) onGone();
   });
   if (gone || !read) return null;
-  return <SheetAround.Provider value={live ? around : { ...around, after: <>{next}{around.after}</> }}><BesideSheet entry={entry} reviews={read.reviews} talks={read.talks} /></SheetAround.Provider>;
+  return <SheetAround.Provider value={live ? around : { ...around, after: <>{next}{around.after}</> }}><BesideSheet entry={entry} asks={chief?.asks ?? []} reviews={read.reviews} talks={read.talks} /></SheetAround.Provider>;
 }
 
 /** A card of bb's own on its sheet: once it is answered it leaves. */

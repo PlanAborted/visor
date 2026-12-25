@@ -1,13 +1,17 @@
 // The status lines bb draws inside the chief's messages: ::task{id="thr_x"} for one task, with decision="<id>" for one
-// of its questions, and ::on-you for what waits on the user first. Each is read from the task's record when the message
+// of its questions, ::on-you for what waits on the user first, and ::ask{id="..."} for a card of the chief's own, which
+// is answered where it stands. Each is read from the task's record when the message
 // is drawn, and drawn again when the record changes, so a message read hours later says where the task stands then.
 import type { ReactNode } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, type PluginMessageDirectiveProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
+import { askKey, chiefAsksOf, isBeside } from "../read/beside";
+import { withBeside } from "../read/order";
 import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
+import { AskInMessage } from "./ChiefAsk";
 import { LIFECYCLES, useChief, useShownMove, useTaskRows } from "./chief";
 import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
 import { untilText } from "./deferrals";
@@ -83,22 +87,31 @@ export function TaskDirective({ attributes }: PluginMessageDirectiveProps) {
   return <TaskStatusLine threadId={id} decisionId={decision ?? null} />;
 }
 
-/** ::on-you: what waits on the user first, as the chief's On you shows it now, and how many items wait. */
+/** ::ask{id="..."}: a card of the chief's own, with its options to press. */
+export function AskDirective({ attributes }: PluginMessageDirectiveProps) {
+  const chief = useChief();
+  if (chief === null) return <NotDrawn why="Reading the question…" />;
+  const ask = chief.asks.find((each) => each.id === attributes.id);
+  return ask ? <AskInMessage ask={ask} /> : <NotDrawn why="The chief no longer keeps this question. What you answered is on the Decisions page." />;
+}
+
+/** ::on-you: what waits on the user first among the tasks and the chief's own cards, and how many items wait. */
 export function OnYouDirective() {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
   const { ranks } = useRanks();
   if (failed) return <ReadFailed className={space.mb[2]} what="The tasks" why={failed} onRetry={retry} />;
   if (rows === null || chief === null) return <NotDrawn why="Reading what waits on you…" />;
-  const queue = queueOf(rows, chief, ranks);
+  const queue = withBeside(queueOf(rows, chief, ranks), chiefAsksOf(chief), rows, ranks);
   const first = queue[0];
   if (!first) return <NotDrawn why="Nothing waits on you." />;
+  const ask = isBeside(first) ? chief.asks.find((each) => askKey(each.id) === first.key) : undefined;
   return (
     <div className={cn("flex flex-col", space.gap[1])}>
       <Text as="p" role="label" ink={2}>
         {queue.length === 1 ? "1 item waits on you. First:" : `${queue.length} items wait on you. First:`}
       </Text>
-      <TaskStatusLine threadId={first.thread.id} decisionId={null} />
+      {isBeside(first) ? ask && <AskInMessage ask={ask} /> : <TaskStatusLine threadId={first.thread.id} decisionId={null} />}
     </div>
   );
 }

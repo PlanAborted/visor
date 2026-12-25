@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { decisionSchema } from "./decisions.js";
+import { line } from "./line.js";
 
 // ── The chief ────────────────────────────────────────────────────────────
 
@@ -21,12 +23,19 @@ export const broughtSchema = z.object({
   automatic: z.boolean().optional(),
 });
 export type Brought = z.infer<typeof broughtSchema>;
+/** A question of the chief's own to the user (visor_chief_ask): the fields of a task's question that a card with no task holds. */
+export const chiefAskSchema = decisionSchema.pick({
+  id: true, question: true, short: true, options: true, whyNow: true, reason: true, reversible: true, status: true, choice: true, note: true, why: true, askedAt: true, answeredAt: true,
+}).extend({ short: line });
+export type ChiefAsk = z.infer<typeof chiefAskSchema>;
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;
 export const chiefStateSchema = z.object({
   threadId: z.string().nullable(),
   brought: z.array(broughtSchema),
+  /** The chief's own cards: each one that waits on the user, and the last ones settled. */
+  asks: z.array(chiefAskSchema).default([]),
   /** What the chief kept of the user's words for after its context reset. */
   carry: z.array(z.string()).default([]),
   /** The move the plugin already sent each task's session on, by thread. Once the session stops on it again, the chief steers it or brings it. */

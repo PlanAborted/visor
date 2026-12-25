@@ -156,6 +156,11 @@ export function Sheet({ sign = null, quiet, question, why = null, choice = null,
   );
 }
 
+/** A whole sheet inside a chat message, as tall as what it holds, with the space of a paragraph under it. On a phone, where a page's sheet has no edge, it has one here. */
+export function SheetInMessage({ children }: { children: ReactNode }) {
+  return <div className={cn("mb-2 overflow-hidden rounded-xl max-md:border", frame.edge)}>{children}</div>;
+}
+
 /**
  * One part of a sheet under its own heading. `seen` heads the second column ("What was seen"), and the heading then
  * stands over the claims; `side` is one quiet line under the heading. `table`: the two only name the columns, both quiet.
