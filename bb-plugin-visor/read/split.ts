@@ -125,6 +125,9 @@ export function partOf({ branch, split, threads }: Swarm, lead: string, name: st
   return { lead, branch, name, builds: own.builds, repo: own.repo, owns: own.owns, gives: givesOf(split, name), needs };
 }
 
+/** A part as the split now gives it, each part it needs under its earlier thread until the new one starts: the start then tells it to drop the earlier commits. */
+export const keepingNeeds = (was: Part, now: Part): Part => ({ ...now, needs: now.needs.map((need) => ({ ...need, thread: need.thread ?? was.needs.find((each) => each.part === need.part)?.thread ?? null })) });
+
 /** What a changed split, or a part started again, changes for a part, a line each. */
 export function partChanges(was: Part, now: Part): string[] {
   const lines: string[] = [];

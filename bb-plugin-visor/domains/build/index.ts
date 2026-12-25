@@ -390,7 +390,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         await updateTask(threadId, (latest) => {
           if (latest.checking?.at !== at || latest.checking.state !== CheckingState.running) return latest;
           kept = true;
-          const failed = outcome.refused ? (outcome.ran ?? []).filter((run) => run.exit !== 0) : [];
+          const failed = outcome.refused ? (outcome.ran ?? []).filter((run) => run.exit !== 0 && !runsNoCheck(run.command)) : [];
           const swarm = latest.swarm && failed.length > 0 ? { ...latest.swarm, failedRuns: [...latest.swarm.failedRuns, ...failed.map((run) => ({ repo: run.repo, line: lastLine(run.output), at: run.at }))] } : latest.swarm;
           return { ...latest, swarm, checking: { ...latest.checking, state, endedAt: Date.now(), outcome: outcome.text, ran: outcome.ran ?? [] } };
         });

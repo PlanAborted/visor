@@ -9,7 +9,7 @@ import { storedTaskSchema, type SplitPart } from "../model/index.js";
 import { planIsUsers } from "../read/asks.js";
 import { leadRefusal, partChanges, partOf, splitRefusal } from "../read/split.js";
 import { reviewAgents } from "../read/tier.js";
-import { DRAWN, refusal } from "./support/host.js";
+import { BRIEF, DRAWN, GROUNDING, REASONS, refusal } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
 import { asks, BRANCH, CHIEF, draft, LEAD, part, STORE, swarmOn } from "./support/swarm.js";
 import { TASK, taskOnMain } from "./support/task-on-main.js";
@@ -22,8 +22,8 @@ const AT_WORK = { branch: BRANCH, split: [STORE, SEARCH], threads: { store: "thr
 const ofPart = (name: string) => ({ intent: `The ${name}.`, part: partOf(AT_WORK as never, LEAD, name) });
 
 /** A task on main whose record leads a swarm: its own steps are done, and it can report. */
-async function leadOnMain(t: Parameters<typeof taskOnMain>[0], landed: string[], checks?: Parameters<typeof taskOnMain>[3]) {
-  const on = await taskOnMain(t, undefined, undefined, checks);
+async function leadOnMain(t: Parameters<typeof taskOnMain>[0], landed: string[], checks?: Parameters<typeof taskOnMain>[3], beside?: Parameters<typeof taskOnMain>[4]) {
+  const on = await taskOnMain(t, undefined, undefined, checks, beside);
   const lead = async (more: object) => {
     const stored = (await on.bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown> & { swarm?: object };
     await on.bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: { branch: BRANCH, split: [STORE, SEARCH], threads: {}, landed, ...stored.swarm, ...more } });
@@ -167,6 +167,56 @@ test("a part runs no act on a real system, the user's own words included", async
   assert.match(await refused("visor_act", { command: "gh issue edit 1 --add-assignee me", folder: "/tmp", quote: "assign CS-1 to me", reads: [], readBack: "gh issue view 1" }, "thr_new1"), /the lead's to ask for/);
   assert.match(await refused("visor_propose_message", { channel: "C1", thread: null, person: null, text: "The prices are live." }, "thr_new1"), /a message in the user's name are the lead's to ask for/);
   assert.deepEqual(heard(CHIEF), []);
+});
+
+test("the user's answer on one plan of a part approves no later one", async (t) => {
+  const { kept, rest, tool, refused, harness, approve, started, settled, taskOf } = await swarmOn(t, [STORE, SEARCH]);
+  await approve();
+  await started(2);
+  await settled();
+  const planOf = (version: number, title: string) => ({ plan: { ...APPROVED, version, status: "waiting", body: { ...APPROVED.body, split: [], steps: [{ title, owner: "claude", oneWay: true }], risk: { reversible: false, undo: "Nothing does.", reach: "Every customer." } } } });
+  await tool("visor_ground", GROUNDING);
+  await tool("visor_brief", BRIEF);
+  await kept("thr_new1", planOf(1, "Drop the old column"));
+  await rest("thr_new1");
+  await tool("visor_ask", { plain: "Drop the old column?", question: "Does the store drop the old price column?", options: [{ label: "Yes", effect: "The old prices are gone." }, { label: "No", effect: "The old prices stay." }], ...REASONS, rests: ["today"], reversible: false, part: "store" });
+  const { id } = (await taskOf(LEAD)).decisions.at(-1)!;
+  await harness.callRpc("decision_answer", { threadId: LEAD, id, choice: 0, note: null });
+  const decide = { part: "store", decision: "approve", reason: "The user said yes.", asked: id };
+  await kept("thr_new1", planOf(2, "Email every customer"));
+  assert.match(await refused("visor_swarm_decide", decide), /no question of yours for store that the user answered about what waits now/);
+  assert.equal((await taskOf("thr_new1")).plan?.status, "waiting");
+  await kept("thr_new1", planOf(1, "Drop the old column"));
+  await tool("visor_swarm_decide", decide);
+  assert.equal((await taskOf("thr_new1")).plan?.status, "approved");
+});
+
+test("a part that took the commits of a part its lead restarts is told to drop them", async (t) => {
+  const { change, partTree, heard, tool, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("page", [{ part: "store", step: "Serve the prices" }])]);
+  await approve();
+  await started(1);
+  await change("thr_new1", { steps: [{ title: "Serve the prices", owner: "claude", state: "done" }] });
+  await started(2);
+  await settled();
+  partTree("store", "thr_new1");
+  await tool("visor_swarm_part", { part: "store", act: "restart", reason: "It goes in circles.", anyway: true });
+  await started(3);
+  await until(async () => (await taskOf("thr_new2")).part?.needs[0]?.thread, (thread) => thread === "thr_new3", "the page's need");
+  assert.match(heard("thr_new2").at(-1)!, /store was started again \(thr_new3\): drop each commit you took from its earlier session \(thr_new1\)/);
+});
+
+test("a repo that names no check is no failed test run beside one whose check failed", async (t) => {
+  const { checkout, worktree, bb, report, taskNow } = await leadOnMain(t, ["store", "search"], { check: "none" }, { "api-main": { landing: "main", check: "echo boom; exit 1" } });
+  commit(worktree, "PRICES.md", "a price\n");
+  const [main, api] = [join(checkout, "..", "api-main"), join(checkout, "..", "api")];
+  git(join(checkout, ".."), "init", "-q", "-b", "main", main);
+  commit(main, "README.md", "api\n");
+  git(main, "worktree", "add", "-q", "-b", "task", api);
+  commit(api, "PRICES.md", "a price\n");
+  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as object;
+  await bb.storage.kv.set(`task:${TASK}`, { ...stored, repos: [{ name: "api", path: api, base: "main" }] });
+  await assert.rejects(report(), /boom/);
+  assert.deepEqual((await taskNow()).swarm?.failedRuns.map((run) => [run.repo, run.line]), [["api", "boom"]]);
 });
 
 test("a need whose part is started again is told to the part that took its commits", () => {

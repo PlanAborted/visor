@@ -40,6 +40,8 @@ export async function taskOnMain(
   hostCall?: (method: string, input: { job?: string }, real: (input: unknown) => Promise<unknown>) => unknown,
   /** The project's checks in the projects setting, with its land command and crunch mode. */
   checks: { check: string; quickCheck?: string; land?: string; crunch?: boolean; tracker?: unknown; landTitle?: unknown } = { check: "true" },
+  /** The setup of a repo beside the shop, by its folder's name. */
+  beside: Record<string, object> = {},
 ) {
   /** What the plugin sent the session, each message as one text. */
   const sent: string[] = [];
@@ -58,7 +60,7 @@ export async function taskOnMain(
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
   const { bb, harness } = workHost(t, {
     // No context reset: a reset asked at the plan would hold the send-on until the session's turn ends.
-    settings: { projects: JSON.stringify({ [dir]: { landing: "main", ...checks } }), resetAt: 0 },
+    settings: { projects: JSON.stringify({ [dir]: { landing: "main", ...checks }, ...Object.fromEntries(Object.entries(beside).map(([name, setup]) => [join(dir, name), setup])) }), resetAt: 0 },
     experimental_callHostRpc: ({ method, input }: { method: string; input: { job?: string } }) =>
       hostCall ? hostCall(method, input, handlers[method]!) : handlers[method]!(input),
     sdk: {

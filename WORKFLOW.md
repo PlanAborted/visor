@@ -291,7 +291,7 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part that closed before its work was in is told the
      same way. The lead reads, decides, steers, and restarts, drops or
      pauses a part with four tools of its own (`domains/swarm/tools.ts#LEAD_TOOLS`), and is refused what is yours: a one-way choice, unless you
-     answered it to the question it asked you for that part (`domains/swarm/rules.ts#partIsUsers`). A part runs no act on a real system, your own words
+     answered it to the question it asked you for that part, about that very version of its plan or report (`domains/swarm/rules.ts#partIsUsers`). A part runs no act on a real system, your own words
      there included (`read/split.ts#PART_ACTS_NONE`). A part that changed a file the split does not give it is not merged
      (`read/split.ts#outsideRefusal`). Words you type in a part are followed there at once, and the lead is told
      (`domains/swarm/index.ts#hearWords`). A hold or a deferral of the lead holds its parts, and its end brings back those alone

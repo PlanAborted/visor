@@ -184,9 +184,11 @@ export const QUESTION_SHEET: SheetMap = {
     "terminal",
     "goEnd",
     "goAsks",
-    // The plugin's: what a step back withdraws, what the chief may answer from, and what a switch's answer starts.
+    // The plugin's: what a step back withdraws, what the chief may answer from, which version of a part's plan or report the
+    // answer decides on, and what a switch's answer starts.
     "phase",
     "precedent",
+    "about",
     "toChange",
   ],
 };
@@ -223,6 +225,7 @@ export const GO_SHEET: SheetMap = {
     "reason",
     "rests",
     "part",
+    "about",
     // The plugin's.
     "phase",
     "precedent",

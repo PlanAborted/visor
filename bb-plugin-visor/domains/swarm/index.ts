@@ -9,7 +9,7 @@ import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type
 import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
 import { hasLanded } from "../../read/move.js";
 import { withoutAsked } from "../../read/takeback.js";
-import { NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
+import { keepingNeeds, NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
 import { createSwarmHolds } from "./holds.js";
@@ -180,7 +180,8 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     const lead = await deps.readTask(leadId);
     if (!lead?.swarm || lead.plan?.status !== "approved") return;
     for (const { thread, task } of await holds.openParts(lead)) {
-      const now = task.part && partOf(lead.swarm, leadId, task.part.name);
+      const given = task.part && partOf(lead.swarm, leadId, task.part.name);
+      const now = given && keepingNeeds(task.part!, given);
       if (!task.part || !now || task.hold || JSON.stringify(now) === JSON.stringify(task.part)) continue;
       const lines = partChanges(task.part, now);
       if (lines.length > 0) {
