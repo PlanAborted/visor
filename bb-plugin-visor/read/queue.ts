@@ -3,7 +3,7 @@
 import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
 import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { alreadySent, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
 import { TakenBy } from "./row.js";
 
@@ -160,6 +160,8 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
     if (whole.thread.id === chief?.threadId || !whole.task) continue;
     // A deferred task asks nothing until the user's word brings it back, a card in its thread included.
     if (isDeferredHold(whole.task.hold)) continue;
+    // Nor does a paused one with nothing else on it: it stands in For later, where the user resumes it.
+    if (whole.task.hold && whole.move.text === HELD) continue;
     const { acts, rest } = splitActs(whole);
     const own = rest && restItem(rest, whole.task, chief);
     const taken = acts.map(({ row, item, kind }): Queued<Row> => ({ ...row, item, kind, may: "bring", brought: chief ? broughtFor(chief, row.thread.id, item.key) : undefined }));

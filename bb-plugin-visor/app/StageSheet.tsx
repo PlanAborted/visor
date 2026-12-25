@@ -9,28 +9,31 @@ import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
-import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, progressOf, pullWaitOf, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { reportFound, reportRows } from "../read/report";
 import { runningGo } from "../read/goes";
-import { turnSaid, type RowSaid } from "../read/row";
+import { rowSaid, turnSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf } from "../read/wait";
+import { ticketUntilText } from "../read/waits";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
 import { useTitle } from "./asks/parts";
 import { AskedSheet, useAsked } from "./AskedSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useClock, useNow, useParts, usePeople, useSay, useThreadState } from "./data";
+import { untilText } from "./deferrals";
 import { ago } from "./frame";
+import { useSetAside } from "./TaskMenu";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageRecord, STEP_MARK, type StageId } from "./record";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
-import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, Written } from "./ui";
+import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
 
 /** What waits on the user, in a word or two, by the kind of its ask. */
 const WAITS: Record<AskKind, string> = {
@@ -242,10 +245,15 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
   // A rule of the branch holds the merge: only its page on GitHub names it.
   const barred = stage === "land" && !waits && pull && pullWaitOf(pull) === "blocked" ? mergeRefusal(pull) : null;
   const stopped = stage === "land" && task.land?.state === "stopped";
+  const step = stage === "build" && !waits ? next?.step : undefined;
+  const ticket = step?.state === "waiting" ? step.waitsOnTicket : null;
+  const reads = ticket ? task.tickets.find((each) => each.key === ticket.key)?.status : null;
+  const slot = move.text.startsWith(SLOT_WAIT) ? rowSaid({ task, move }).say : null;
   const ahead = stage === "land" && move.text.startsWith(LANDS_AFTER) ? (task.land?.ahead?.title ?? null) : null;
-  const question = waits ? waits.question : stage === "build" && next ? next.step.title : ahead ? `It lands after ${ahead}` : move.text;
+  const question = waits ? waits.question : step ? step.title : ahead ? `It lands after ${ahead}` : move.text;
   const line = waits
     ? `Waits on ${waits.who}${move.since ? ` for ${ago(move.since)}` : ""}`
+    : ticket || slot ? `${slot ?? `Waits on ${ticket!.key}`}${move.since ? `, for ${ago(move.since)}` : ""}`
     // Where the sheet's question says what it waits on, this line says since when alone.
     : question === move.text || ahead ? `${task.hold ? "Set aside" : "Waits"}${move.since ? ` for ${ago(move.since)}` : ""}`
     : move.timed && move.since ? timedText(move, ago(move.since)) : `${move.text}${move.since ? `, for ${ago(move.since)}` : ""}`;
@@ -257,7 +265,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       sign={task.hold ? "aside" : "wait"}
       quiet={[line, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
       question={question}
-      why={waits ? null : barred ? `${barred} Its page on GitHub names the rule.` : stopped ? "It tries again by itself once the fix lands." : (next?.step.note ?? headOf(task))}
+      why={waits ? null : barred ? `${barred} Its page on GitHub names the rule.` : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : (next?.step.note ?? headOf(task))}
       bar={<TellFoot threadId={threadId} />}
     />
   );
@@ -269,24 +277,42 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
   const navigate = useBbNavigate();
   const paused = task.hold && move.text === HELD ? pausedSaid(task.hold) : null;
-  const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "Its card waits in the chat.", foot: "Claude goes on once you answer it." }
+  const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "It needs your yes or no before it goes on.", foot: "Claude goes on once you answer it." }
     : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
   const held = turnSaid({ move, turn: null });
   // Two moves are taken outside the page, with no press here: what follows them is not Claude's going on.
   const outside = move.text === LANDING_UNSET ? "Nothing lands before that." : next?.step.state === "waiting" && next.step.onUser ? "Claude goes on once the chief has your word." : null;
-  const kind = stuck?.kind ?? held?.say ?? (move.text === HELD ? "Paused" : yours || outside ? "Yours to do" : "Claude rests");
+  const kind = stuck?.kind ?? held?.say ?? (paused ? "Paused by you" : yours || outside ? "Yours to do" : "Claude rests");
   return (
     <StageRecord
       threadId={threadId}
       task={task}
       stage={stage}
       asks
-      sign={held ? "stop" : undefined}
+      sign={held ? "stop" : paused ? "aside" : "you"}
       quiet={part.say === move.text || held ? [kind] : [kind, part.say]}
-      question={yours ? yours.title : held ? (next?.step.title ?? move.text) : move.text}
+      question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : stuck && move.text === CARD_IN_THREAD ? "Claude waits for your answer in the chat" : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
+    />
+  );
+}
+
+/** A task the user put off until a date, with nothing in it that asks them: it goes on by itself then. */
+function UntilSheet({ threadId, task, stage, until, bringBack }: { threadId: string; task: Task; stage: StageId; until: number; bringBack: () => Promise<unknown> }) {
+  const press = useAct();
+  const { next } = progressOf(task.steps, hasLanded(task));
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage={stage}
+      sign="aside"
+      quiet={["Put off by you"]}
+      question={untilText(until)}
+      why={next ? `Next is step ${next.number}: ${next.step.title}.` : headOf(task)}
+      bar={<SheetBar error={press.error} lines={["It asks nothing of you before that."]}><Button kind="quiet" disabled={press.pending} onClick={() => press.run(bringBack)}>Bring it back</Button></SheetBar>}
     />
   );
 }
@@ -365,6 +391,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const selected = useContext(RowSelector)?.selected ?? null;
   const parts = useParts(threadId, task);
   const part = parts.find((each) => each.opens === stage || each.key === stage) ?? parts[0]!;
+  const put = useSetAside(threadId, task);
   const asked = useAsked(task, askIn(task, thread, stage), moves);
   const move = moveOf(task, thread);
   const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
@@ -391,6 +418,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (free) return <MergeSheet key={free.url} threadId={threadId} task={task} pull={free} />;
   const held = turnSaid({ move, turn: thread.turn });
   if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
+  if (inHand && move.group === "needs-you" && put.aside && !put.onWord) return <UntilSheet threadId={threadId} task={task} stage={stage} until={put.until} bringBack={put.bringBack} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;

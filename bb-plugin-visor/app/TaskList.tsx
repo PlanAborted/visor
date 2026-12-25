@@ -24,7 +24,7 @@ import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockStep, lastedFor } from "../read/time";
 import { rowOf, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
 import { ago, ReadFailed } from "./frame";
 import { useSeen } from "./seen";
@@ -103,7 +103,8 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   // A command in the terminal counts its own seconds: it ends in moments, and the list reads the time each minute.
   const since = row.move.fact === MoveFact.runs ? row.move.since : null;
   const clock = useClock(clockStep(since !== null));
-  const fact = since !== null ? lastedFor(clock - since) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
+  // A row of two lines says who has it in its sentence, and since when at its right.
+  const fact = since !== null ? lastedFor(clock - since) : shape === "goes" ? (row.move.since === null ? "" : ago(row.move.since)) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
   return (
     <ThreadActionsContextMenu thread={thread}>
       <TaskRow
@@ -227,10 +228,11 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
     shown.filter((thread) => thread.status === "active" && tasks?.[thread.id]).map((thread) => thread.id),
     now,
   );
+  const { people } = usePeople();
   const settling = useSettling(shown, (id) => tasks?.[id]);
   const all = shown.map((thread) => {
     const row = rowOf(thread, tasks?.[thread.id], { slots: slotWaits, turns: turnWaits, settling });
-    return { ...row, move: longNowOf(row.move, row.task, nows[thread.id], now) };
+    return { ...row, people, move: longNowOf(row.move, row.task, nows[thread.id], now) };
   });
   const chiefLast = chiefLastOf(all, records ?? [], chiefId);
   const aside = { deferrals: deferrals ?? {}, now };
@@ -272,7 +274,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
       // A helper whose move is the user's is drawn among what needs them, its own row there.
       .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id))
       .map((helper) => <ListedRow key={helper.thread.id} {...rowProps(helper)} said={rowSaid(helper)} shape="under" />);
-  const line = (row: Row, said: RowSaid = rowSaid(row)) => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape="line" />, ...helpersOf(row)];
+  const line = (row: Row, said: RowSaid = rowSaid(row), shape: RowShape = "line") => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape={shape} />, ...helpersOf(row)];
   /** A row set aside: until when, where it has a date. */
   const later = (row: Row) => {
     const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;
@@ -315,10 +317,10 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
         ...helpersOf(row),
       ])}
       {working.length + taken.length > 0 ? <GroupHead label="Working" count={working.length + taken.length} /> : null}
-      {working.flatMap((row) => line(row))}
-      {taken.flatMap((row) => line(row, rowSaid(row, takenBy(row, chief))))}
+      {working.flatMap((row) => line(row, rowSaid(row), "goes"))}
+      {taken.flatMap((row) => line(row, rowSaid(row, takenBy(row, chief)), "goes"))}
       {waits.length > 0 ? <GroupHead label="Waiting" count={waits.length} /> : null}
-      {waits.flatMap((row) => line(row))}
+      {waits.flatMap((row) => line(row, rowSaid(row), "goes"))}
     </DockedList>
   );
 }

@@ -38,7 +38,7 @@ async function atRest(t: TestContext, task: object, listed: object = {}, queue: 
   for (let turn = 0; turn < 200; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   return { sent, harness };
 }
-const retry = { payload: { kind: "retry" }, sendAt: 5000, waitingOn: { kind: "plugin", pluginId: "provider-retry", reason: "Rate limited" } };
+const retry = { payload: { kind: "retry", reason: "Rate limited" }, sendAt: 5000, waitingOn: { kind: "time" } };
 const typed = { payload: { kind: "inline" }, sendAt: null, waitingOn: { kind: "plugin", pluginId: "concurrency-limit", reason: "3 of 3 threads run" } };
 
 test("a session at rest is sent on, and one whose command runs in the terminal is not", async (t) => {

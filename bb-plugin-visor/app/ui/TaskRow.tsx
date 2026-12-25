@@ -1,6 +1,7 @@
 // The task list's parts: a row of a task, a group's heading, the chief's row and the box that writes to the chief. A
-// row that asks takes two lines, its name with its age and one sentence; any other takes one, its name and one fact.
-// Each size is the mockup's the user approved.
+// row that asks, works or waits takes two lines, its name with its time and one sentence; any other takes one, its name
+// and one fact. Each size is the mockup's the user approved. The mockup gives a row at work or waiting one line: there a
+// name of three words leaves no room for who has the task, which the user asked to read of each (24 December 2026).
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
@@ -8,23 +9,26 @@ import { Mark, type MarkName } from "./Mark";
 import { corner, frame, sheetInk, sheetType } from "./tokens";
 import { useLongPress } from "./useLongPress";
 
-/** How a row stands in the list: it asks (two lines), it goes on without the user (one), or it stands under the row above it. */
-export type RowShape = "asks" | "line" | "under";
+/** How a row stands in the list: it asks, it goes on without the user (both two lines), it is set aside or over (one), or it stands under the row above it. */
+export type RowShape = "asks" | "goes" | "line" | "under";
 
+const TWO_LINES = "grid min-h-[52px] grid-cols-[16px_minmax(0,1fr)_auto] content-center items-start gap-x-[9px] gap-y-0.5 px-2 py-1.5 max-md:min-h-[60px] max-md:grid-cols-[18px_minmax(0,1fr)_auto] max-md:py-2";
 const SHAPE: Record<RowShape, string> = {
-  asks: "grid min-h-[52px] grid-cols-[16px_minmax(0,1fr)_auto] content-center items-start gap-x-[9px] gap-y-0.5 px-2 py-1.5 max-md:min-h-[60px] max-md:grid-cols-[18px_minmax(0,1fr)_auto] max-md:py-2",
+  asks: TWO_LINES,
+  goes: TWO_LINES,
   line: "flex h-8 items-center gap-x-[9px] px-2 max-md:h-11",
   under: "flex h-7 items-center gap-x-[9px] pr-2 pb-0.5 pl-[29px] max-md:h-11 max-md:pb-0 max-md:pl-[35px]",
 };
 const NAME: Record<RowShape, string> = {
   // A name past its line wraps: visor_begin refuses one that does, but bb's own title is measured by no one.
   asks: cn("min-w-0 break-words", sheetType.part, sheetInk[1]),
+  goes: cn("min-w-0 truncate text-[13px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]", sheetInk[1]),
   line: cn("max-w-full truncate text-[13px] leading-[22px] max-md:text-[16px]", sheetInk[1]),
   under: cn("max-w-full truncate text-[13px] leading-[22px] max-md:text-[15px]", sheetInk[2]),
 };
 const FACT = cn("shrink-0 text-right whitespace-nowrap tabular-nums", sheetInk[2]);
 
-/** One row. `link` is what the press opens, laid over the whole row; `say` is the sentence of a row that asks. */
+/** One row. `link` is what the press opens, laid over the whole row; `say` is the sentence of a row of two lines. */
 export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, link, onHold = null }: {
   mark: MarkName;
   name: ReactNode;
@@ -39,16 +43,16 @@ export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, 
   onHold?: (() => void) | null;
 }) {
   const hold = useLongPress(onHold);
-  const asks = shape === "asks";
+  const twoLines = shape === "asks" || shape === "goes";
   return (
     <div data-task-row={shape} {...hold} className={cn("relative", onHold && "select-none [-webkit-touch-callout:none]", SHAPE[shape], corner.row, frame.letters, chosen ? frame.chosen : frame.hover)}>
       {link}
-      {asks ? (
+      {twoLines ? (
         <>
           <span className={cn("pointer-events-none relative flex h-[1lh] items-center", sheetType.part)}><Mark name={mark} /></span>
-          <span data-row-name="" className={cn("pointer-events-none relative", NAME.asks)}>{name}</span>
+          <span data-row-name="" className={cn("pointer-events-none relative", NAME[shape])}>{name}</span>
           <span data-row-fact="" className={cn("pointer-events-none relative", FACT, sheetType.small, "leading-[20px] max-md:leading-[22px]")}>{fact}</span>
-          <span data-row-say="" className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", sheetType.small, sheetInk[1])}>{say}</span>
+          <span data-row-say="" className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", sheetType.small, shape === "asks" ? sheetInk[1] : sheetInk[2])}>{say}</span>
         </>
       ) : (
         <>

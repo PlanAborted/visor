@@ -1,6 +1,6 @@
 // The sidebar's groups of threads, by each task's move.
 import type { Deferral, Task } from "../model/index.js";
-import { allMerged, isDeferredHold, startsTask, type Move, type MoveGroup } from "./move.js";
+import { allMerged, HELD, isDeferredHold, startsTask, type Move, type MoveGroup } from "./move.js";
 
 /** How far back Done reaches: a task closed within the last seven days. Older ones stay in bb's own archive. */
 export const DONE_REACH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -72,6 +72,9 @@ export function asideUntil(thread: { id: string; parentThreadId: string | null }
   return Math.max(until(thread.id), until(thread.parentThreadId));
 }
 
+/** Whether the user set the task aside until their word: put off, or paused with nothing on it that asks them. */
+const isPutAside = ({ task, move }: { task: Task | undefined; move: Move }): boolean => (isDeferredHold(task?.hold) && move.group !== "working") || (Boolean(task?.hold) && move.text === HELD);
+
 /** Whether a thread is set aside at `now`. */
 export const isAside = (thread: { id: string; parentThreadId: string | null }, aside: Aside): boolean => asideUntil(thread, aside) > aside.now;
 
@@ -89,7 +92,7 @@ export const isAside = (thread: { id: string; parentThreadId: string | null }, a
  *
  * An open top-level thread set aside until a date after `aside.now` goes in Deferred, soonest back first, and in no
  * other group; once its date passes it goes back to its own. A task the user deferred until their word goes there too,
- * once its session rests, after the dated ones, longest deferred first.
+ * once its session rests, and so does one they paused, after the dated ones, longest deferred first.
  *
  * A run of bb's automations shows only while it asks the user something: in On you when its task asks, in Other
  * threads while a card of bb's own waits in a run with no task, and in no group otherwise.
@@ -105,7 +108,7 @@ export function sidebarGroupsOf<
     .filter((row) => topLevel(row) && isAside(row.thread, aside))
     .sort((a, b) => asideUntil(a.thread, aside) - asideUntil(b.thread, aside));
   const held = opened
-    .filter((row) => topLevel(row) && !dated.includes(row) && isDeferredHold(row.task?.hold) && row.move.group !== "working")
+    .filter((row) => topLevel(row) && !dated.includes(row) && isPutAside(row))
     .sort((a, b) => (a.task?.hold?.at ?? 0) - (b.task?.hold?.at ?? 0));
   const deferred = [...dated, ...held];
   const open = opened.filter((row) => !deferred.includes(row));

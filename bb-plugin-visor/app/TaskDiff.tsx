@@ -64,7 +64,7 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
   return (
     <div className="flex min-w-0 flex-col">
       <p className={cn("flex min-w-0 flex-wrap items-center", space.gapX[2], sheetInk[2])}>
-        <span className="min-w-0 truncate font-mono">{changes.branch}</span>
+        <span data-branch="" className="min-w-0 truncate font-mono">{changes.branch}</span>
         {changes.link ? <ExternalLink url={changes.link}>On GitHub</ExternalLink> : null}
       </p>
       {changes.files.length === 0 ? <EmptyState>No changes against {base}.</EmptyState> : null}

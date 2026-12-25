@@ -59,7 +59,7 @@ State: **done** is built and seen in a capture, **built** is in the code and see
 |---|---|---|---|
 | 1 | "Needs you" and a count, no subgroup | done | `app/TaskList.tsx` |
 | 2 | A row that asks has two lines: name and age, then one sentence. At least 52 px high | done, sizes not compared by script | `app/ui/TaskRow.tsx` |
-| 3 | Any other row has one line of 32 px (44 on a phone), its fact hidden when it does not fit | built | `app/ui/TaskRow.tsx` |
+| 3 | Any other row has one line of 32 px (44 on a phone), its fact hidden when it does not fit | done for Done, For later and Other threads. **Changed for Working and Waiting**: two lines, as the fact, which says who has the task, did not fit beside most names on a phone | `app/ui/TaskRow.tsx` |
 | 4 | Plain sentences: "Plan ready, 2 choices", the question itself, "A command for staging" | done | `read/row.ts` |
 | 5 | No bar of four parts | done | `app/TaskList.tsx` |
 | 6 | No ticket key, status, pull request number or step count on the row that asks. The key is in the row's tooltip | done, tooltip not seen | `app/TaskList.tsx` |
@@ -104,8 +104,9 @@ State: **done** is built and seen in a capture, **built** is in the code and see
 
 - bb draws the icon rail, the top, the foot and the width of the sidebar, its drawer on a phone, a thread's menu and its jump keys. It adds an x and a side panel button in the title bar.
 - bb gives no time for a thread that holds no task: its row says "new reply" or nothing, where the mockup says "2 h ago".
-- A review's row says "The review", with no name, and a late wait says who and not its usual time. Both facts come with later slices.
+- A late wait says who has it and since when, and not its usual time, which comes with a later slice.
 - A stop names the stage that failed ("Not merged: the check fails"), where the mockup names the cause.
+- A paused task stands in For later since 24 December, and nothing of it is in Needs you.
 - "Claude stopped at step 3 of 5" stays in Needs you for a task the chief did not start, until slice 2.4. The other groups that slices 2.4 to 2.6 change are in `LATER_RULE`.
 - Ideas are not stored, so For later holds none.
 - "Decide it myself" opens the Decisions page until slice 4.2.
