@@ -12,6 +12,9 @@ import { until } from "./until.js";
 
 export const CHIEF = "thr_chief";
 export const LEAD = "thr_lead";
+/** The lead of a second swarm, whose record a test stores. */
+export const LEAD_2 = "thr_lead_2";
+const isLead = (id: string | undefined) => id === LEAD || id === LEAD_2;
 export const BRANCH = "swarm/thr_lead";
 export const part = (name: string, needs: SplitPart["needs"] = []): SplitPart => ({ name, builds: `The ${name} serves the shop.`, repo: null, owns: [`src/${name}`], needs });
 export const LANDED = { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 };
@@ -42,8 +45,8 @@ export async function swarmOn(t: TestContext, split: SplitPart[], settings: Reco
   const worktrees = new Map<string, string>();
   const threadOf = (id: string) => ({
     ...makeThreadResponse({ id }),
-    title: id, projectId: "proj_shop", environmentId: `env_${id}`, status: status.get(id) ?? (id === CHIEF || id === LEAD ? ("idle" as const) : ("active" as const)),
-    parentThreadId: id === CHIEF ? null : id === LEAD ? CHIEF : LEAD, archivedAt: archived.has(id) ? 1 : null, createdAt: 1,
+    title: id, projectId: "proj_shop", environmentId: `env_${id}`, status: status.get(id) ?? (id === CHIEF || isLead(id) ? ("idle" as const) : ("active" as const)),
+    parentThreadId: id === CHIEF ? null : isLead(id) ? CHIEF : LEAD, archivedAt: archived.has(id) ? 1 : null, createdAt: 1,
     activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 },
   });
   // A second project, whose repo the lead's task does not hold yet.
@@ -71,7 +74,7 @@ export async function swarmOn(t: TestContext, split: SplitPart[], settings: Reco
         stop: async () => ({}),
         spawn: async (args: { environment: unknown; prompt: string; parentThreadId?: string }) => {
           // The plugin's own thread, which its notices come from, is no part.
-          if (args.parentThreadId !== LEAD) return { id: "thr_plugin" };
+          if (!isLead(args.parentThreadId)) return { id: "thr_plugin" };
           if (failing.spawn) throw new Error("bb took no thread");
           spawned.push(args);
           const id = `thr_new${spawned.length}`;

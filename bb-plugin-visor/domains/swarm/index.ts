@@ -171,19 +171,25 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
-  /** Keep on the lead's record each part whose work the swarm's branch now holds. The last one ends the lead's wait: it is sent on. */
-  async function keepLanded(leadId: string): Promise<void> {
+  /** Keep on the lead's record each part whose work the swarm's branch now holds. True when the last one just came in, which ends the lead's wait. */
+  async function keepLanded(leadId: string): Promise<boolean> {
     const swarm = (await deps.readTask(leadId))?.swarm;
-    if (!swarm) return;
+    if (!swarm) return false;
     const landed: string[] = [];
     for (const [name, threadId] of Object.entries(swarm.threads)) {
       if (swarm.landed.includes(name)) continue;
       const { task } = await deps.waitTarget(threadId);
       if (task && hasLanded(task)) landed.push(name);
     }
-    if (landed.length === 0) return;
-    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, landed: [...new Set([...latest.swarm.landed, ...landed])] } }));
-    if (partsLeft(written).length === 0) await deps.moved(leadId);
+    if (landed.length === 0) return false;
+    // Decided inside the write: of two reads of one landing, one alone sends the lead on.
+    let last = false;
+    await deps.updateTask(leadId, (latest) => {
+      const next = { ...latest, swarm: latest.swarm && { ...latest.swarm, landed: [...new Set([...latest.swarm.landed, ...landed])] } };
+      last = partsLeft(latest).length > 0 && partsLeft(next).length === 0;
+      return next;
+    });
+    return last;
   }
 
   /** Bring each open part's record in step with the split in force, and tell its session what changed for it. A held part hears it once its hold ends. */
@@ -246,11 +252,23 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
-  let turn: Promise<void> = Promise.resolve();
-  /** One start at a time: each reads the threads the one before it kept, so no part starts twice. */
-  function startReady(leadId: string): Promise<void> {
-    turn = turn.then(() => holds.follow(leadId)).then(() => keepLanded(leadId)).then(() => writeThrough(leadId)).then(() => start(leadId)).then(() => dropBranch(leadId)).catch((cause: unknown) => bb.log.error(`the swarm of ${leadId} not read to its end: ${messageOf(cause)}`));
-    return turn;
+  /** One start at a time for each swarm: each reads the threads the one before it kept, so no part starts twice. */
+  const starting = serial();
+  /**
+   * Bring a swarm in step with its parts, and start those that can run. What came in is kept before the swarm's turn, and
+   * the lead is sent on after it: a lead that is not sent on rests, which starts its parts again, and a turn that
+   * waited for that would wait for itself.
+   */
+  async function startReady(leadId: string): Promise<void> {
+    const failed = (cause: unknown) => bb.log.error(`the swarm of ${leadId} not read to its end: ${messageOf(cause)}`);
+    const last = await keepLanded(leadId).catch((cause: unknown) => (failed(cause), false));
+    await starting(leadId, async () => {
+      await holds.follow(leadId);
+      await writeThrough(leadId);
+      await start(leadId);
+      await dropBranch(leadId);
+    }).catch(failed);
+    if (last) await deps.moved(leadId).catch((cause: unknown) => bb.log.error(`the lead ${leadId} not sent on: ${messageOf(cause)}`));
   }
 
   /** A task changed (its plan, a step, its landing, its hold, its thread): start what that lets start in its swarm. */

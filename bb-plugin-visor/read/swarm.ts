@@ -1,6 +1,6 @@
 // Where each part of a swarm stands, read from its lead's task: one row for each part of the split, from the split's
 // approval to the swarm's landing, in the task list under the lead (app/TaskList.tsx) and on the lead's page.
-import type { Task } from "../model/index.js";
+import type { Swarm, Task } from "../model/index.js";
 import { waitingDecisions } from "./held.js";
 import { hasLanded, whoOf } from "./move.js";
 import { RowMark, type RowSaid } from "./row.js";
@@ -32,22 +32,32 @@ export const isSwarming = (task: Task | null | undefined): task is Task & { swar
 /** The question a lead asks the user for one of its parts, while it waits. */
 export const askedFor = (lead: Task, part: string) => waitingDecisions(lead).find((each) => each.part === part) ?? null;
 
-/** A row for each part of a swarm, the ones that need the user first. `saidOf` says what an open session's row says, or null when the thread is not open. */
-export function partStands(lead: Task & { swarm: NonNullable<Task["swarm"]> }, saidOf: (threadId: string) => RowSaid | null): PartStand[] {
-  const { split, threads, landed } = lead.swarm;
+/** Whether a part's work is in its swarm's branch: the lead's record holds it, or the part's own does, which its landing writes first. */
+export const partIsIn = ({ landed }: Pick<Swarm, "landed">, name: string, task: Task | null | undefined): boolean => landed.includes(name) || Boolean(task && hasLanded(task));
+
+/**
+ * A row for each part of a swarm, the ones that need the user first. `saidOf` says what an open session's row says, or
+ * null when the thread is not open, and `taskOf` gives a part's own task, undefined while it is not read.
+ */
+export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: string) => RowSaid | null, taskOf: (threadId: string) => Task | undefined): PartStand[] {
+  const { split, threads } = lead.swarm;
+  const taskAt = (name: string) => (threads[name] ? taskOf(threads[name]) : undefined);
+  const isIn = (name: string) => partIsIn(lead.swarm, name, taskAt(name));
   const stands = split.map((part): PartStand => {
     const thread = threads[part.name] ?? null;
     const stand = (state: PartState, row: RowSaid): PartStand => ({ name: part.name, builds: part.builds, thread, state, said: row });
-    if (landed.includes(part.name)) return stand(PartState.in, said(RowMark.past, "In the swarm's branch", "in"));
+    if (isIn(part.name)) return stand(PartState.in, said(RowMark.past, "In the swarm's branch", "in"));
     if (thread === null) {
-      const before = part.needs.map((need) => need.part).filter((name, at, all) => !landed.includes(name) && all.indexOf(name) === at);
+      const before = part.needs.map((need) => need.part).filter((name, at, all) => !isIn(name) && all.indexOf(name) === at);
       // The row's few words name one part it comes after, cut to what a row's right end holds.
       const row = before.length > 0 ? said(RowMark.todo, `After ${before.join(" and ")}`, `after ${whoOf(before[0]!)}`) : said(RowMark.todo, "Starts soon", "starts soon");
       return stand(PartState.todo, row);
     }
     if (askedFor(lead, part.name)) return stand(PartState.asks, said(RowMark.you, "Waits on your answer", "asks you"));
     const row = saidOf(thread);
-    return row ? stand(PartState.open, row) : stand(PartState.closed, said(RowMark.stop, "Closed before its work was in", "closed"));
+    if (row) return stand(PartState.open, row);
+    // Only its own record says that it closed without its work.
+    return taskAt(part.name) ? stand(PartState.closed, said(RowMark.stop, "Closed before its work was in", "closed")) : stand(PartState.todo, said(RowMark.todo, "Its thread closed", "closed"));
   });
   return stands.sort((one, other) => ORDER.indexOf(one.state) - ORDER.indexOf(other.state));
 }

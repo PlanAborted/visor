@@ -11,7 +11,7 @@ import { leadRefusal, partChanges, partOf, splitRefusal } from "../read/split.js
 import { reviewAgents } from "../read/tier.js";
 import { BRIEF, DRAWN, GROUNDING, REASONS, refusal } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
-import { asks, BRANCH, CHIEF, draft, LEAD, part, STORE, swarmOn } from "./support/swarm.js";
+import { asks, BRANCH, CHIEF, draft, LANDED, LEAD, LEAD_2, part, STORE, swarmOn } from "./support/swarm.js";
 import { TASK, taskOnMain } from "./support/task-on-main.js";
 import { until } from "./support/until.js";
 
@@ -93,6 +93,42 @@ test("what came to wait while the plugin was not loaded reaches the lead at its 
   });
   await until(async () => heard(LEAD).length, (count) => count > 0, "the lead's notice");
   assert.match(heard(LEAD).join("\n"), /store \(`thr_new1`\): it closed before[^]*search \(`thr_new2`\): a question/);
+});
+
+test("the last part of a swarm comes in while its lead is not sent on, and another swarm still starts its next part", async (t) => {
+  const page = part("page", [{ part: "cart", step: "Fill the cart" }]);
+  const two = { branch: "swarm/thr_lead_2", split: [part("cart"), page], threads: { cart: "thr_cart" }, startedAt: 1, landed: [] };
+  const { status, change, archived, spawned, settled, started, taskOf } = await swarmOn(t, [STORE, SEARCH], {}, {}, {
+    stored: {
+      [LEAD]: { plan: APPROVED, swarm: { ...AT_WORK, threads: { store: "thr_store", search: "thr_search" }, landed: ["store"] } },
+      [LEAD_2]: { plan: { ...APPROVED, body: { ...APPROVED.body, split: two.split } }, swarm: two },
+      thr_search: ofPart("search"),
+      thr_cart: { intent: "The cart.", part: partOf(two as never, LEAD_2, "cart") },
+    },
+  });
+  await settled();
+  status.set(LEAD, "active");
+  archived.add("thr_search");
+  await change("thr_search", { land: LANDED });
+  await until(async () => (await taskOf(LEAD)).swarm?.landed.length, (count) => count === 2, "the search's place on the lead's record");
+  await settled();
+  archived.add("thr_cart");
+  await change("thr_cart", { land: LANDED });
+  await started(1);
+  assert.equal(spawned[0]!.title, "page");
+  assert.deepEqual((await taskOf(LEAD_2)).swarm?.landed, ["cart"]);
+});
+
+test("the chief reads a part that landed as in, before its lead's record holds it", async (t) => {
+  const { harness, kept, settled } = await swarmOn(t, [STORE, SEARCH], {}, {}, {
+    stored: { [LEAD]: { plan: APPROVED, swarm: AT_WORK }, thr_new1: ofPart("store"), thr_new2: ofPart("search") },
+    closed: ["thr_new1", "thr_new2"],
+  });
+  await settled();
+  // Its landing wrote its own record, and nothing told the plugin of it yet.
+  await kept("thr_new1", { land: LANDED });
+  const { tasks } = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as { tasks: { task: string; parts?: { stands: string }[] }[] };
+  assert.deepEqual(tasks.find((each) => each.task === LEAD)?.parts?.map((each) => each.stands), ["in", "closed, not in"]);
 });
 
 test("a part that could not start is tried again at its lead's rest, with nothing else to wake the swarm", async (t) => {
