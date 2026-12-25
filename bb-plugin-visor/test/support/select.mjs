@@ -11,7 +11,7 @@
 // CHECK_WAVE=due or stale runs one of the two waves: bin/check runs its other suites of a wave beside each. A run that
 // leaves the stale ones names them on a line that starts "wait for the rest:", which bin/check reads.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "node:test";
@@ -134,6 +134,17 @@ if (wave !== Case.stale) {
   }
 }
 
+/**
+ * Where Node keeps the code it compiled for the tests, with the types taken out, so a file's next start skips that
+ * work. It holds one entry per source file, which an edit replaces, and it goes with its checkout's packages.
+ */
+const COMPILED = join(ROOT, "node_modules", ".cache", "compiled");
+/** A Node version reads its own entries alone, so those of another version go. */
+function dropOtherVersions() {
+  if (!existsSync(COMPILED)) return;
+  for (const version of readdirSync(COMPILED)) if (version !== process.version) rmSync(join(COMPILED, version), { recursive: true, force: true });
+}
+
 /** How many of the slowest tests a run names: the few that cost the most, where a slow run is fixed at its cause. */
 const SLOWEST_SHOWN = 5;
 const MS_PER_SECOND = 1000;
@@ -145,7 +156,14 @@ async function runFiles(files) {
   const stop = new AbortController();
   let failed = null;
   // concurrency true runs files side by side, as `node --test` does; run() alone runs one at a time.
-  const stream = run({ files: files.map((test) => join(ROOT, test)), cwd: ROOT, concurrency: true, execArgv: ["--import", "./test/support/ts-resolve.mjs"], signal: stop.signal });
+  const stream = run({
+    files: files.map((test) => join(ROOT, test)),
+    cwd: ROOT,
+    concurrency: true,
+    execArgv: ["--import", "./test/support/ts-resolve.mjs"],
+    env: { ...process.env, NODE_COMPILE_CACHE: join(COMPILED, process.version) },
+    signal: stop.signal,
+  });
   /** The first test that failed in each file, by its name: the file's own entry has the file's path for a name. */
   const failedIn = new Map();
   const stopAt = (test) => {
@@ -177,6 +195,7 @@ async function runFiles(files) {
   return failed;
 }
 
+dropOtherVersions();
 let failed = null;
 if (due.length > 0 && wave !== Case.stale) {
   console.log(`first, with no pass yet: ${short(due)}`);
