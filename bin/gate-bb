@@ -7,7 +7,8 @@
 #                                  with every press made on it, goes first
 #                                  GATE_SAMPLES=gate holds the five journeys alone; GATE_SAMPLES=kinds adds the other
 #                                  kinds of ask, to look at and never to press: a message there would go to Slack;
-#                                  GATE_SAMPLES=docs holds the day as the docs picture it, in the theme visor installs
+#                                  GATE_SAMPLES=docs holds the day as the docs picture it, in the theme visor installs, to
+#                                  look at and never to press: its command is no stand-in
 #   gate-bb reset                  put the sample day back as it began, with every press on it undone; each task keeps
 #                                  its address
 #   gate-bb stop                   stop it; its data stays
@@ -16,7 +17,7 @@
 #
 # No press on it reaches a real system. The samples sit in practice repos with no remote, their
 # sessions run on the gallery's stub agent, which plays a written scene for a task at work and runs no model, the sample
-# command prints a line, ui-gallery/seed/stub-gh.mjs stands in for gh, a script play.py writes stands in for heavy-suite,
+# command of the day prints a line, ui-gallery/seed/stub-gh.mjs stands in for gh, a script play.py writes stands in for heavy-suite,
 # and the plugin reads no review request of the user's.
 # It listens on 127.0.0.1 alone, so sharing its address is an act of its own.
 set -uo pipefail
@@ -67,7 +68,8 @@ reset() {
 start() {
     local worktree="$1" tools suite="$here/bin/heavy-suite" samples="${GATE_SAMPLES:-day}"
     ! plays "$samples" || suite="$repos/heavy-suite"
-    "$practice" remove
+    # A port given is claimed by its folder: removing that would let another gallery claim it too.
+    [ -n "${GATE_PORT:-}" ] || "$practice" remove
     "$practice" start "$worktree" || return 1
     # A Go press asks the real-system hook first, and the plugin's default names it under ~/visor.
     tools="{\"realSystemHook\":\"$here/claude/guards/hooks/gate-real-systems.sh\",\"heavySuite\":\"$suite\",\"showTell\":\"~/.local/share/show-tell/.build/release/show-tell\"}"

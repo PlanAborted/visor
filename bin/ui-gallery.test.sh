@@ -342,6 +342,7 @@ docs_pictures() {
     cat > "$repo/bin/gate-bb" <<STUB
 #!/usr/bin/env bash
 echo "\$1 \$GATE_PORT" >> "$tmp/gate.log"
+[ "\$1" != start ] || exit "\${GATE_STATUS:-0}"
 STUB
     chmod +x "$repo/bin/gate-bb"
     cat > "$repo/ui-gallery/gallery.mjs" <<'STUB'
@@ -353,6 +354,15 @@ fs.writeFileSync(`${out}/docs/new.png`, 'new');
 process.exit(Number(process.env.DRAW_STATUS ?? 0));
 STUB
     mkdir -p "$tmp/practice" && echo '{}' > "$tmp/practice/seeded.json"
+    GATE_STATUS=1 "$repo/bin/ui-gallery" --docs > "$tmp/docs.log" 2>&1
+    if [[ "$? $(ls "$repo/docs/img")" == "1 old.png" && "$(tail -1 "$tmp/gate.log")" == "remove 39990" ]]; then
+        echo "ok    a docs bb that does not start leaves old.png, and no bb"
+    else
+        echo "FAIL  docs/img: $(ls "$repo/docs/img"), log: $(cat "$tmp/docs.log")  a docs bb that does not start"
+        failed=1
+    fi
+    "$repo/bin/ui-gallery" --docs task > "$tmp/docs.log" 2>&1
+    if [[ $? == 2 ]]; then echo "ok    --docs takes no surface"; else echo "FAIL  $(cat "$tmp/docs.log")  --docs takes no surface"; failed=1; fi
     for want in "1 old.png" "0 new.png"; do
         : > "$tmp/gate.log"
         DRAW_STATUS="${want%% *}" "$repo/bin/ui-gallery" --docs > "$tmp/docs.log" 2>&1
