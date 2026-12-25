@@ -231,15 +231,18 @@ async function shootSideways(page, kind, surface, name) {
 const TOOLBAR = '[role="toolbar"][aria-label="Right panel views"]';
 /** The chief's tab in bb's strip, which bb labels by its pane. */
 const chiefPill = (page) => page.locator(`${TOOLBAR} button[aria-label="Show chief panel"]`);
+/** Shuts bb's side panel: bb keeps it open or closed on its server, so one another capture opened would cover the page, or leave it too narrow for its list. */
+async function hidePanel(page) {
+  const hide = page.locator('button[aria-label^="Hide right panel"]');
+  if (await hide.count()) { await hide.first().click(); await frames(page); }
+}
 /**
  * The panes a task's page reaches: its list, and each stage a row of the list shows beside it. The rows are read once
  * the plugin's reads have landed. A task's thread address sends itself on to the page, so the gallery opens the page.
  */
 async function panes(page, kind) {
   if (!(await region(page)) || !(await drawn(page))) { failures.push(`still loading: ${kind} ${page.url()}: ${notLanded(page)}`); return null; }
-  // bb keeps its side panel open or closed on its server, so a panel another capture opened would cover the page.
-  const hide = page.locator('button[aria-label^="Hide right panel"]');
-  if (await hide.count()) { await hide.first().click(); await frames(page); }
+  await hidePanel(page);
   const opens = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-bb-plugin="visor"] [data-opens]')].map((row) => row.getAttribute('data-opens')))]);
   return ['task', ...opens].map((surface) => ({ surface, open: () => openPane(page, surface) }));
 }
@@ -558,8 +561,9 @@ async function tabWhileReadLags() {
     return route.continue().catch(() => {});
   });
   await page.goto(taskPageUrl('pulls')); await settle(page);
-  // The page opens on its list; the Land stage shows on a press of its row, as the user opens it.
+  // The Land stage shows on a press of its row, as the user opens it.
   await drawn(page);
+  await hidePanel(page);
   reads = 0;
   const shown = await openPane(page, 'land');
   await page.waitForTimeout(2000);
