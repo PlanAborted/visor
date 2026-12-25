@@ -78,6 +78,31 @@ async function settle(page, held = null) {
   if (!held) await drawn(page);
 }
 
+/** A light page of the plugin, which a move from one task page to the next passes through. */
+const BETWEEN_TASKS = '/plugins/visor/decisions';
+/**
+ * Opens a task's page inside the app the page already runs, by the browser's history, and waits until it drew. The move
+ * goes through another page, so the task's page is always drawn anew, with every fold shut. What bb draws around the
+ * page, the sidebar among it, stays as it was. A script or style sheet that lands on the way draws the page again
+ * after it, so it is given QUIET_MS, as after a load; with none, no more than the reads is waited for.
+ */
+async function moveTo(page, url) {
+  const go = (to) => page.evaluate((address) => {
+    history.pushState({ idx: (history.state?.idx ?? 0) + 1, key: crypto.randomUUID(), usr: null }, '', address);
+    dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+  }, to);
+  await go(BETWEEN_TASKS);
+  await page.locator('[data-task-page-shows]').first().waitFor({ state: 'detached' });
+  await go(new URL(url).pathname);
+  await attached(page.locator('[data-task-page-shows]').first());
+  const net = network.get(page);
+  const until = Date.now() + DRAW_MS;
+  const from = clock.stalled();
+  const busy = () => pendingReads(page) !== '' || net.loads.size > 0 || Date.now() - net.loadedAt < QUIET_MS;
+  while (Date.now() < until + clock.stalled() - from && busy()) await page.waitForTimeout(50);
+  await drawn(page);
+}
+
 // A pane draws from the plugin's reads, and bb draws a pane's tab once that pane's own read lands: a page is drawn
 // when no read of the plugin is in flight across two frames. Each page counts its reads from its first request.
 // DRAW_MS only catches a read that never lands: other galleries running beside this one slow a big repo's diff read
@@ -87,13 +112,13 @@ const DRAW_MS = 60000;
 const inFlight = new WeakMap();
 /**
  * A page's scripts and style sheets in flight, when a read of the plugin or a load last started or ended, and whether
- * a task list read of the plugin has landed.
+ * a task list read of the plugin has landed. `loadedAt` is when a load alone last ended.
  */
 const network = new WeakMap();
 async function newPage(ctx) {
   const page = await ctx.newPage();
   const reads = new Set();
-  const net = { loads: new Set(), last: Date.now(), listed: false, document: 0, of: new WeakMap() };
+  const net = { loads: new Set(), last: Date.now(), loadedAt: 0, listed: false, document: 0, of: new WeakMap() };
   inFlight.set(page, reads);
   network.set(page, net);
   const isLoad = (r) => ['script', 'stylesheet'].includes(r.resourceType());
@@ -104,7 +129,11 @@ async function newPage(ctx) {
     if (PLUGIN_READ.test(r.url())) reads.add(r); else if (isLoad(r)) net.loads.add(r); else return;
     net.last = Date.now();
   };
-  const ended = (r) => { if (reads.delete(r) || net.loads.delete(r)) net.last = Date.now(); };
+  const ended = (r) => {
+    const loaded = net.loads.delete(r);
+    if (loaded) net.loadedAt = Date.now();
+    if (loaded || reads.delete(r)) net.last = Date.now();
+  };
   page.on('request', started);
   // Only a read that landed lists: one the navigation aborted says nothing of the new page (a failed read is a 500
   // that lands).
@@ -267,19 +296,23 @@ async function openPane(page, surface) {
   return attached(page.locator(`[data-task-page-shows="${surface}"]`).filter({ visible: true }));
 }
 
-/** The scenes of a seed's page at a size: one per pane the run asks for, each on a page opened for it. */
+/** The scenes of a seed's page at a size: one per pane the run asks for, each on the task's page drawn anew. */
 const threadScenes = (kind, name) => seeded.panes[name].filter(wanted).map((surface) => ({ name, surface, label: `${kind}/${name}--${surface}`, from: surface === 'task' ? ['task'] : ['task', surface] }));
 
 async function threads(kind, names) {
   const toDraw = names.flatMap((name) => threadScenes(kind, name)).filter(({ label, from }) => wants(label, from));
   if (toDraw.length === 0) return;
   const ctx = await context(kind); const page = await newPage(ctx);
+  // The app is loaded for the lane's first pane, and again after a scene that failed, which can leave it in any state.
+  let sound = false;
   for (const { name, surface, label, from } of toDraw) {
+    const failedBefore = failures.length;
     await scene(label, from, async () => {
       await page.setViewportSize(VIEWPORTS[kind].viewport);
-      // The full capture opens every fold of the page, so each pane is read on a fresh page, as a closable tab of bb's
-      // strip was read on its own mount.
-      await page.goto(taskPageUrl(name)); await settle(page);
+      // The full capture opens every fold of the page, so each pane is read on the task's page drawn anew, as a closable
+      // tab of bb's strip was read on its own mount.
+      if (sound) await moveTo(page, taskPageUrl(name));
+      else { await page.goto(taskPageUrl(name)); await settle(page); }
       const shown = await panes(page, kind);
       // Every seeded task shows at least its list: none means the page did not draw, and the gallery reads nothing.
       if (shown === null) return;
@@ -291,6 +324,9 @@ async function threads(kind, names) {
       await shoot(page, kind, surface, name);
       await shootFull(page, kind, surface, name);
     });
+    // A failure of a lane beside this one counts too: it costs one load more.
+    const drew = captures.filter((each) => each.kind === kind && each.surface === surface && each.name === name);
+    sound = failures.length === failedBefore && findings(drew, [], seeded).length === 0;
   }
   await ctx.close();
 }
