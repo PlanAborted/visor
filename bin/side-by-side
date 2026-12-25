@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# side_by_side <setup> <part...>: run the parts of a shell test at once, and print them in the order given. A test
+# sources this file. <setup> and each part are functions of the test. A part runs in a subshell of its own, after <setup>
+# made what it needs in the empty folder $tmp, so no part sees another's. A part sets failed=1 when a check of it fails.
+# It returns 1 when a part failed, or ended before its last line.
+# The names that start with side_ are this function's: a part may set any other.
+side_by_side() {
+    local side_setup=$1 side_part side_out side_status=0 side_n=0 side_pids=()
+    shift
+    side_out=$(mktemp -d) || return 1
+    for side_part in "$@"; do
+        (
+            failed=0
+            tmp=$(mktemp -d) || exit 1
+            trap 'rm -rf "$tmp"' EXIT
+            declare -F "$side_setup" "$side_part" > /dev/null || exit 1
+            "$side_setup"
+            "$side_part"
+            touch "$side_out/$side_part.ended"
+            exit "$failed"
+        ) > "$side_out/$side_part" 2>&1 &
+        side_pids+=($!)
+    done
+    for side_part in "$@"; do
+        wait "${side_pids[side_n]}" || side_status=1
+        cat "$side_out/$side_part"
+        [ -e "$side_out/$side_part.ended" ] || { echo "FAIL  the part $side_part ended before its last check"; side_status=1; }
+        side_n=$((side_n + 1))
+    done
+    rm -rf "$side_out"
+    return "$side_status"
+}
