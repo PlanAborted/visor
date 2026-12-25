@@ -98,6 +98,11 @@ const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
 const EVERY_PICTURE = Boolean(process.env.UI_GALLERY_SCALE || process.env.UI_GALLERY_SEEDS);
 /** Pages of one viewport that draw a surface's seeds side by side. */
 const LANES = 3;
+/**
+ * The units drawn side by side: three surfaces, and the sheets beside them, which start first as they take longest.
+ * On 2026-12-25 three surfaces took 45.1 s one after another, and 31.8 s so.
+ */
+const UNITS_AT_ONCE = 4;
 /** bb's stylesheet and fonts, from the bb this laptop runs: the pinned install, else the desktop app, as bin/practice-bb picks. */
 const BB_APP = [
   path.join(os.homedir(), '.local/share/bb-app/node_modules/bb-app'),
@@ -154,7 +159,7 @@ const seeded = {
   pictures: ofSeeds((task) => task.built?.body.media.length ?? 0),
   intentPictures: Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures])),
 };
-const { captures, moves, failures, labelOf, wants, scene, waves, rests } = openScenes({ mode: 'fast', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbCss}`, seeded, out: OUT });
+const { captures, moves, failures, labelOf, wants, scene, waves, rests, times } = openScenes({ mode: 'fast', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbCss}`, seeded, out: OUT });
 
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
@@ -326,6 +331,15 @@ async function visiblePanes() {
 /** The surfaces a pane's scene draws from: the task's page joins the pane where the scene presses its row there. */
 const drawnFrom = (surface, name, kind) => (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind) ? [surface, 'task'] : [surface]);
 
+/** Goes over a list in `count` lanes: each opens what it draws with, then takes the next item as it ends one. */
+async function inLanes(count, items, open) {
+  const left = [...items];
+  await Promise.all(Array.from({ length: Math.min(count, left.length) }, async () => {
+    const act = await open();
+    for (let item = left.shift(); item !== undefined; item = left.shift()) await act(item);
+  }));
+}
+
 /** Each seed whose task shows the pane, as seen and in full, in LANES pages of each viewport; in light, the light seeds. */
 async function panes(surface, visible) {
   const seeds = Object.keys(host.seeds).filter((name) => visible[threadOf(name)].includes(PANES[surface]));
@@ -333,32 +347,30 @@ async function panes(surface, visible) {
     const ofKind = (kind === 'light' ? seeds.filter((name) => LIGHT_SEEDS.includes(name)) : seeds).filter((name) => wants(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind)));
     if (ofKind.length === 0) return;
     const ctx = await context(kind);
-    await Promise.all(Array.from({ length: LANES }, (_, lane) => ofKind.filter((_, i) => i % LANES === lane)).filter((l) => l.length).map(async (names) => {
+    await inLanes(LANES, ofKind, async () => {
       const page = await newPage(ctx);
-      for (const name of names) {
-        await scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), () => pictured(page, async () => {
-          await show(page, 'tab', PANES[surface], threadOf(name));
-          await shoot(page, kind, surface, name);
-          await shootFull(page, kind, surface, name);
-          // With every fold open, a closed task's pane draws nothing that sends to its session.
-          const refused = await refusedOn(page, name);
-          if (refused.length) await fail(page, `${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
-          // A stage pressed on the task's page: its sheet, with what that stage must say.
-          if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
-            await show(page, 'page', 'task', threadOf(name));
-            const at = `${kind}/${name}--page-row`;
-            if (!(await pressRow(page, kind, name, `[data-opens="${surface}"]`))) await fail(page, `no capture: ${at}: no ${surface} row`);
-            else {
-              await shoot(page, kind, surface, name, 'page-row');
-              const text = await sheetText(page);
-              const missing = (PAGE_WORDS[`${surface}/${name}`] ?? []).filter((word) => !text.includes(word));
-              if (missing.length) await fail(page, `${at}: lacks ${missing.join(', ')}`);
-            }
+      return (name) => scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), () => pictured(page, async () => {
+        await show(page, 'tab', PANES[surface], threadOf(name));
+        await shoot(page, kind, surface, name);
+        await shootFull(page, kind, surface, name);
+        // With every fold open, a closed task's pane draws nothing that sends to its session.
+        const refused = await refusedOn(page, name);
+        if (refused.length) await fail(page, `${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
+        // A stage pressed on the task's page: its sheet, with what that stage must say.
+        if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
+          await show(page, 'page', 'task', threadOf(name));
+          const at = `${kind}/${name}--page-row`;
+          if (!(await pressRow(page, kind, name, `[data-opens="${surface}"]`))) await fail(page, `no capture: ${at}: no ${surface} row`);
+          else {
+            await shoot(page, kind, surface, name, 'page-row');
+            const text = await sheetText(page);
+            const missing = (PAGE_WORDS[`${surface}/${name}`] ?? []).filter((word) => !text.includes(word));
+            if (missing.length) await fail(page, `${at}: lacks ${missing.join(', ')}`);
           }
-          if (surface === 'task' && PAGE_KINDS.includes(kind)) await taskPage(page, kind, name);
-        }));
-      }
-    }));
+        }
+        if (surface === 'task' && PAGE_KINDS.includes(kind)) await taskPage(page, kind, name);
+      }));
+    });
     await ctx.close();
   }));
   return seeds.length;
@@ -1624,9 +1636,9 @@ async function tabWhileReadLags() {
   }));
 }
 
-/** The time each surface took over the run's two waves. */
+/** The time each surface took over the run's two waves, from its start to its end: the ones beside it share it. */
 const spent = {};
-/** The run's units, in order: waves() runs them all over the due scenes, then over the stale ones. */
+/** The run's units, in the order they start: waves() runs them all over the due scenes, then over the stale ones. */
 const units = [];
 // A unit that throws is named in the report as 'crashed', and the units after it still run.
 const timed = (surface, draw) => units.push(async () => {
@@ -1635,6 +1647,7 @@ const timed = (surface, draw) => units.push(async () => {
   spent[surface] = { ms: (spent[surface]?.ms ?? 0) + Date.now() - at, seeds: count ?? '' };
 });
 if (!PRESSES_ONLY) {
+  await timed('sheets', () => sheets(wanted));
   const visible = await visiblePanes();
   for (const surface of wanted) {
     if (surface in PANES) await timed(surface, () => panes(surface, visible));
@@ -1645,7 +1658,6 @@ if (!PRESSES_ONLY) {
 }
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
-  await timed('sheets', () => sheets(wanted));
   await timed('lead taken back', () => leadTakenBack(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
@@ -1658,7 +1670,7 @@ if (!PRESSES_ONLY) {
     await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
   }
 }
-await waves(async () => { for (const unit of units) await unit(); });
+await waves(() => inLanes(UNITS_AT_ONCE, units, async () => (unit) => unit()));
 await closeBrowser(browser);
 server.close();
 await host.dispose();
@@ -1675,10 +1687,18 @@ writeReport(OUT, captures, moves, found, [
   ...(over.length ? ['## Over the word budget', '', ...over.map((c) => `- ${c.name} on ${c.surface}: ${c.read.words} words open, over ${BUDGET[c.surface]} (${c.file})`), ''] : []),
   '## Time per surface',
   '',
+  `Up to ${UNITS_AT_ONCE} of these are drawn at once, so their times overlap.`,
+  '',
   `Build and fixture host: ${seconds(built - started)} s. In all: ${seconds(Date.now() - started)} s.`,
   '',
   '| surface | seeds | captures | seconds |',
   '|---|---|---|---|',
   ...Object.entries(spent).map(([surface, { ms, seeds }]) => `| ${surface} | ${seeds} | ${captures.filter((c) => c.surface === surface).length} | ${seconds(ms)} |`),
+  '',
+  '## Time per scene',
+  '',
+  '| scene | seconds |',
+  '|---|---|',
+  ...[...times].sort((a, b) => b.ms - a.ms).map(({ label, ms }) => `| ${label} | ${seconds(ms)} |`),
 ]);
 process.exit(found.length ? 1 : 0);

@@ -48,6 +48,7 @@ test('the next run draws the scene that failed first, then once the pass the fix
   write('bb-plugin-visor/app/OverviewPage.tsx', 'import "./ui"; // the fix\n');
   const fixed = await run();
   assert.equal(fixed.order, 'b a');
+  assert.deepEqual(fixed.scenes.times.map(({ label }) => label), ['b', 'a']);
   assert.match(fixed.notes, /1 scenes passed on the same files in the runs of [0-9-]+ [0-9:]+ [0-9a-f]+, and were not drawn/);
   assert.equal((await run()).order, '');
 });
