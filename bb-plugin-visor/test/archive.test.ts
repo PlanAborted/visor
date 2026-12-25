@@ -203,6 +203,7 @@ test("work left in a finished task's worktree keeps it open, and the chief hears
   await settled(() => false);
   assert.equal(toChief().length, 1, toChief().map((each) => each.text).join("\n---\n"));
   assert.match(toChief()[0]?.text ?? "", /web, on task: files not committed: 2, commits that main lacks: 1/);
+  assert.match(toChief()[0]?.text ?? "", /end the task anyway from the menu on its page/);
   assert.ok(!archived.includes(LEFT), "a task with work left was closed");
 });
 

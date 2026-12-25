@@ -137,7 +137,7 @@ export function registerDecide(kit: ChiefToolKit): void {
       return refuse(messageOf(cause));
     }
     bb.realtime.publish(CHIEF_CHANGED, {});
-    return `The landing runs again, as the user's Try again does. If it stops again, it goes to the user. Give the user the line ${taskRef(id)}, with why you ran it again in one sentence.`;
+    return `The landing runs again, as the user's Try again as it is press does. If it stops again, it goes to the user. Give the user the line ${taskRef(id)}, with why you ran it again in one sentence.`;
   }
 
   /** A session's question: answered from the user's earlier decision, or under Automatic on the chief's child. */

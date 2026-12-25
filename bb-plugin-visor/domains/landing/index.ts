@@ -455,7 +455,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
         title: "Work left keeps this finished task open",
         lines: ["The task ended, and the plugin closes no worktree that holds work."],
         data: { intro: "What each worktree holds", lines: held },
-        next: "Bring it to the user: they keep the work, or close the task anyway from its Build tab.",
+        next: "Bring it to the user: they keep the work, or end the task anyway from the menu on its page.",
       });
     } catch (cause) {
       await updateTask(threadId, (latest) => ({ ...latest, leftTold: false }));

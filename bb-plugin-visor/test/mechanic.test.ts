@@ -141,6 +141,7 @@ test("a mechanic task that stops short of its ask stays open on the user, and th
   const toChief = sent.filter((each) => each.threadId === CHIEF);
   assert.equal(toChief.length, 1);
   assert.match(toChief[0]?.text ?? "", /stopped short of its ask/);
+  assert.match(toChief[0]?.text ?? "", /ends this one from the menu on its page/);
   assert.match(toChief[0]?.text ?? "", /Make the repo and its first commit/);
   // It brings what is left to the user, and never starts another task for it.
   assert.match(toChief[0]?.text ?? "", /Bring what is left to the user with visor_chief_bring/);
