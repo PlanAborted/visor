@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
-import { NOT_READ, RANK_RULE, type Ranked } from "../../../model/index.js";
+import { NOT_READ, RANK_RULE, timeOf, type Ranked } from "../../../model/index.js";
 import { isDeferredHold, isWorking, moveOf } from "../../../read/move.js";
 import { automaticOf } from "../state.js";
 import { queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
@@ -261,8 +261,9 @@ export function registerTasks(kit: ChiefToolKit): void {
             });
           }
           for (const wait of each.task?.waits ?? []) {
-            const target = await deps.waitTarget(wait.on);
-            openWaits.push({ task: id, name, step: null, on: wait.on, onName: wait.onName, until: untilText(wait), holds: wait.holds, reason: wait.reason, since: new Date(wait.since).toISOString(), target: targetStateOf(target) });
+            const target = wait.on === null ? null : targetStateOf(await deps.waitTarget(wait.on));
+            const at = timeOf(wait);
+            openWaits.push({ task: id, name, step: null, on: wait.on, onName: wait.onName, until: untilText(wait), ...(at === null ? {} : { at: new Date(at).toISOString() }), holds: wait.holds, reason: wait.reason, since: new Date(wait.since).toISOString(), target });
           }
           const reads = each.task?.reads;
           if (reads) {

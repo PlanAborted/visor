@@ -326,8 +326,8 @@ export default async function plugin(bb: BbPluginApi) {
   // Whether main itself passes each repo's main check, and which open task fixes it (domains/mainhealth/).
   const mainHealth = createMainHealth(bb, { host, readTask, openThreads, reposOf, projectAt: (folder) => settings.projectAt(folder), chiefId: () => chief?.id() ?? null, changed: () => void ranks.republish() });
   const ranks = createRanks(bb, { readTask, openThreads, chiefId: () => chief?.id() ?? null, mainWaits: () => mainHealth.waits(), host, heavySuite: async () => (await settings.tools()).heavySuite, reposOf, changed: () => void chief?.enforceCap(), notifyChief: async (about, notice) => (about ? chief?.notify(about, notice) : chief?.inbox(notice)) });
-  // The slot read's 20-second clock also watches each resting session's background work (domains/sessions/background.ts).
-  ranks.watchSlots(sessions.watchBackground);
+  // The slot read's 20-second clock also watches each resting session's background work (domains/sessions/background.ts), and ends each wait on a time that came.
+  ranks.watchSlots(async () => void (await Promise.all([sessions.settleDue(), sessions.watchBackground()])));
   // Each project's goal for its current phase, which the chief ranks work against (domains/goals/).
   const goals = createGoals(bb);
   // Where each project's task time went over the last 14 days, for the chief's picture (domains/flow/).

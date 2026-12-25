@@ -1,8 +1,10 @@
 // How a wait on another thread ends, read from that thread's state: one rule for a step's waitsOn and for a
 // wait a session tied with visor_wait. The plugin reads it when the target's state changes (its task written,
-// its thread resting, closed or deleted), and once at its start for a change it missed while not loaded.
-import { isUnlinkedWait, landsOn, ticketAt, type Step, type Task, type TicketWait, type Wait } from "../model/index.js";
+// its thread resting, closed or deleted), and once at its start for a change it missed while not loaded. A wait on
+// a time ends on the clock instead (isDue).
+import { isUnlinkedWait, landsOn, ticketAt, type Step, type Task, threadWaits, UNTIL_TIME, type ThreadWait, type TicketWait, type TimeWait } from "../model/index.js";
 import { allMerged, hasLanded, isWorking } from "./move.js";
+import { dateSaid } from "./time.js";
 
 /** The thread waited on as bb lists it, and its task; thread is null once bb no longer lists it (deleted). */
 export interface WaitTarget {
@@ -27,7 +29,7 @@ function closedHow(task: WaitTarget["task"]): string {
  * How the wait ended, in words that follow the thread's name ("landed its work on main"), or null while it holds.
  * A closed or deleted target ends every wait.
  */
-export function readWaitEnd({ until, step }: Pick<Wait, "until" | "step">, target: WaitTarget): string | null {
+export function readWaitEnd({ until, step }: Pick<ThreadWait, "until" | "step">, target: WaitTarget): string | null {
   const { thread, task } = target;
   if (!thread) return "is gone from bb";
   if (thread.archivedAt != null) return closedHow(task);
@@ -43,13 +45,17 @@ export function readWaitEnd({ until, step }: Pick<Wait, "until" | "step">, targe
   return null;
 }
 
-/** What a wait waits for, after "until": "it lands", or "its step "Deploy" is done". */
-export function untilText({ until, step }: Pick<Wait, "until" | "step">): string {
-  return until === "step" ? `its step "${step}" is done` : `it ${until}`;
+/** Whether a wait on a time ended. */
+export const isDue = (wait: Pick<TimeWait, "at">, now: number): boolean => wait.at <= now;
+
+/** What a wait waits for, after "until": "it lands", "its step "Deploy" is done", or "26 Dec, 23:00". */
+export function untilText(wait: Pick<ThreadWait, "until" | "step"> | Pick<TimeWait, "until" | "at">): string {
+  if (wait.until === UNTIL_TIME) return dateSaid(wait.at);
+  return wait.until === "step" ? `its step "${wait.step}" is done` : `it ${wait.until}`;
 }
 
 /** What a step's waitsOn waits for: a task's landing, or a thread with no task resting. */
-export function waitOfStep(target: WaitTarget): Pick<Wait, "until" | "step"> {
+export function waitOfStep(target: WaitTarget): Pick<ThreadWait, "until" | "step"> {
   return { until: target.task ? "lands" : "rests", step: null };
 }
 
@@ -60,7 +66,7 @@ export function stepWaits(task: Pick<Task, "steps">): { number: number; step: St
 
 /** The threads a task waits on, through its steps and its waits. */
 export function waitedOn(task: Pick<Task, "steps" | "waits">): Set<string> {
-  return new Set([...stepWaits(task).map(({ step }) => step.waitsOn), ...task.waits.map((wait) => wait.on)]);
+  return new Set([...stepWaits(task).map(({ step }) => step.waitsOn), ...threadWaits(task.waits).map((wait) => wait.on)]);
 }
 
 /** The steps of a task that wait with no link (isUnlinkedWait), with their number. */
