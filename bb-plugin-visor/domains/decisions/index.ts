@@ -18,6 +18,7 @@ import { asksAtMac } from "../../read/follows.js";
 import { openLine, promptOf } from "../../read/goes.js";
 import { GO_LABEL } from "../../read/presses.js";
 import { heldFrom, waitingOf } from "../../read/held.js";
+import { waitingArtifacts } from "../../read/move.js";
 import { phaseInHand } from "../../read/withdraw.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
@@ -214,13 +215,15 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const refused =
         briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question") ?? (asking ? triedRefusal("The question", tried, whyNot) : null);
       if (refused) return refuse(refused);
-      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, precedent, rests, part });
+      const asksFor = part ? await readTask(task!.swarm!.threads[part] ?? "") : null;
+      const about = waitingArtifacts(asksFor).map(({ kind, version }) => itemKey(kind, version));
+      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, precedent, rests, part, about });
       const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
       return `The question is in the task's panel.${holds} End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.`;
     },
   });
 
-  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "text" | "toChange" | "part">>) {
+  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "text" | "toChange" | "part" | "about">>) {
     await updateTask(threadId, (task) => ({
       ...task,
       decisions: [
@@ -235,6 +238,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           text: null,
           toChange: null,
           part: null,
+          about: [],
           ...asked,
           answeredBy: null,
           status: "waiting" as const,

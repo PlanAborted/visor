@@ -112,13 +112,15 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
   });
 
   /**
-   * The user's own answer that a decision of theirs rests on: to the question the lead asked for this part once the
-   * thing came to wait, or, where the user took back the lead's answer, to that same question. Null when there is none.
+   * The user's own answer that a decision of theirs rests on: to the question the lead asked for this part about this
+   * very plan or report, or once the part's question or stop came up; where the user took back the lead's answer, to
+   * that same question. Null when there is none.
    */
-  function userAnswer(lead: Task, call: Call, since: number, back: Decision | undefined): Decision | null {
+  function userAnswer(lead: Task, call: Call, item: NonNullable<ReturnType<typeof itemOf>>, since: number, back: Decision | undefined): Decision | null {
     const answer = call.asked ? lead.decisions.find((each) => each.id === call.asked) : undefined;
     if (answer?.status !== "answered" || answer.answeredBy !== "user" || answer.part !== call.part) return null;
     if (back) return answer.id === back.id ? answer : null;
+    if (item.kind === "plan" || item.kind === "built") return answer.about.includes(item.key) ? answer : null;
     return answer.askedAt < since ? null : answer;
   }
   const saidOf = (answer: Decision) => `The user answered "${[answer.choice === null ? null : answer.options[answer.choice]?.label, answer.note].filter(Boolean).join(": ")}" to "${answer.question}".`;
@@ -165,9 +167,8 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       if (item.kind === "question" && question?.status !== "waiting") return refuse(`No question ${item.id} of ${call.part} waits.`);
       const theirs = call.decision === "send-back" ? null : partIsUsers(lead, task, item);
       const back = question && tookBack(lead, call.part, question.id);
-      // A plan or a report waits since the part's own phase began.
-      const answer = userAnswer(lead, call, question?.askedAt ?? task.phases.at(-1)?.at ?? 0, back);
-      if (call.asked && !answer) return refuse(`${call.asked} is no question of yours for ${call.part} that the user answered since this came up: visor_show lists yours, and visor_ask names the part it asks for.`);
+      const answer = userAnswer(lead, call, item, question?.askedAt ?? task.phases.at(-1)?.at ?? 0, back);
+      if (call.asked && !answer) return refuse(`${call.asked} is no question of yours for ${call.part} that the user answered about what waits now: visor_show lists yours. Ask again with visor_ask, with the part, when its plan or report is a new version.`);
       if (theirs && !answer) return refuse(`${theirs} It is the user's: ${back ? `once they answered, decide with asked "${back.id}".` : `ask them once with visor_ask, with part "${call.part}", then decide with asked, that question's id.`}`);
       if (back && answer?.choice != null && answer.choice !== call.choice) return refuse(`The user chose "${answer.options[answer.choice]?.label}" on ${back.id}: pass that on, with choice ${answer.choice}.`);
       try {

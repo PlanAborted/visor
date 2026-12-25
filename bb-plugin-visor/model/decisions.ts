@@ -87,6 +87,8 @@ export const decisionSchema = z.object({
   goAsks: z.object({ text: z.string(), at: z.number() }).nullable().default(null),
   /** On a question a swarm's lead asks for one of its parts, that part's name; null on every other card. */
   part: line.nullable().default(null),
+  /** On such a question, the plan or the report that waited in that part when it was asked, by its item: the answer decides on that version alone. */
+  about: z.array(z.string()).default([]),
   /** On a switch card (visor_switch), the change its first option makes the answer task into; null on every other card. */
   toChange: line.nullable().default(null),
 });

@@ -120,7 +120,7 @@ export function reportFound(rows: readonly ReportRow[]): string {
 
 /** What comes after Accept, by how the project lands. */
 export function acceptFollows(landing: Landing | null, swarms = false): string {
-  if (landing === "main") return swarms ? "The whole branch lands on main, in one go" : "It then merges into main by itself";
+  if (landing === "main") return swarms ? "The whole branch lands on main" : "It then merges into main by itself";
   if (landing === "pull-request") return "Claude then drafts the pull request";
   return "Nothing merges by itself";
 }
