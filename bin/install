@@ -237,7 +237,7 @@ OLD_STATE="$HOME/.local/state/bb-setup" # name-check: stored text
 if [ -d "$OLD_STATE" ] && [ "$DRY" = false ]; then
     mkdir -p "$STATE" && { mv -n "$OLD_STATE"/* "$STATE"/ 2> /dev/null; rm -rf "$OLD_STATE"; }
 fi
-mkdir -p "$STATE" 2> /dev/null
+[ "$DRY" = true ] || mkdir -p "$STATE" 2> /dev/null
 TREE=$(git -C "$CORE" rev-parse HEAD:bb-plugin-visor 2> /dev/null)$(git -C "$CORE" status --porcelain -- bb-plugin-visor | shasum | cut -c1-12)
 SOURCE=$(bb plugin source visor --json 2> /dev/null | jq -r '.resolved // empty')
 if [ "$SOURCE" != "path:$CORE/bb-plugin-visor" ]; then
