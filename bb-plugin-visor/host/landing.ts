@@ -145,7 +145,6 @@ async function landRepos(
     // The EXIT trap writes the status even when the command itself runs `exit`; a signal that ends zsh writes none.
     const script = `trap 'print $? > "$BB_LAND_EXIT"' EXIT\n${command}\nexit $?`;
     const child = spawn("/bin/zsh", ["-lc", script], { cwd, env, detached: true, stdio: ["ignore", out.fd, out.fd] });
-    await out.close();
     // What the command printed, its last 4000 characters: the stop shows its end.
     const printed = async () => (await readFile(outFile, "utf8").catch(() => "")).slice(-OUTPUT_KEPT);
     const failed = new Promise<string | null>((resolve) => {
@@ -157,6 +156,8 @@ async function landRepos(
         void printed().then((output) => resolve(`exit ${code ?? signal ?? "none"}\n${asShown(output)}`.slice(-OUTPUT_KEPT)));
       });
     });
+    // A command can end while the host waits: its end is listened for, above, before the first wait after its start.
+    await out.close();
     const pid = child.pid!;
     // The limit adds back the minutes an urgent run's stops cost the command's heavy-suite runs.
     const startedAt = Date.now();
