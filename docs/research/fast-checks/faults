@@ -84,6 +84,8 @@ const LATER = (ms, before) => [
 // A scene names its first fault at once, with its capture. The box must be on the first capture of every pane that shows
 // it: a pane that shows it only on a later one was captured before it was drawn.
 const SPILLS = /^failed: \w+\/[\w-]+--message: overflow: .* spills 24 px \(\w+\/[\w-]+--message\.png\)$/;
+/** What the gallery says of a Land tab that keeps the user waiting for a read it does not need. */
+const LAND_LAGS = /^failed: desktop\/read-lags--land: no capture: .* did not draw within 2 s while a read of its task had not landed$/;
 const SPILLS_LATE = /^failed: \w+\/[\w-]+--message: .*--message--[\w-]+\.png\)$/;
 // The silent pane's delay: with today's two looks 50 ms apart all 27 panes show the box at once, and with looks 10 ms
 // apart 6 are late (2026-12-25; at 45 ms none is, at 100 ms 10 are).
@@ -100,6 +102,7 @@ const FAULTS = [
   { name: "check: an untracked file is not seen", run: CHECK, in: "bin/check", from: " && git ls-files --others --exclude-standard -z", to: "", by: "an untracked file counts" },
   { name: "check: a failed suite does not stop it", run: CHECK, in: "bin/check", from: `    [ -z "$failed" ] || stop_at "$failed"\n`, to: "", by: "no suite runs after the first failure" },
   { name: "check: a failed suite leaves the ones beside it running", run: CHECK, in: "bin/check", from: "stop_active() {\n", to: "stop_active() {\n    return\n", by: "a failure stops each suite beside it" },
+  { name: "check: what a suite leaves running lives on", run: CHECK, in: "bin/check", from: `    [ -z "$left" ] || stop_groups "$n"\n`, to: "", by: "so is one that a failed suite leaves" },
   { name: "check: a suite is dropped from the list", run: CHECK, in: "bin/check", from: "    tests_of papercut\n", to: "", by: "check alone on an app change runs every suite" },
   { name: "check: the plugin's stale tests are forgotten", run: CHECK, in: "bin/check", from: "then STALE_TESTS=true; fi", to: "then :; fi", by: "the plugin's stale tests run after every due suite" },
   { name: "check: a pass holds though its files changed", run: CHECK, in: "bin/check", from: `"$state"*) say`, to: `?*) say`, by: "a rebase runs again the suites whose files main changed" },
@@ -158,12 +161,17 @@ const FAULTS = [
     { from: "import { useBbNavigate, type", to: "import { useBbNavigate, useRpc, type" },
     { from: "import { useParts, useTask,", to: "import { useParts, useRead, useTask," },
     { from: "  return function StageTab({ threadId }: ExperimentalThreadTabProps) {\n    const task = useTask(threadId);\n", to: `  return function StageTab({ threadId }: ExperimentalThreadTabProps) {\n    const rpc = useRpc();\n    const own = useRead(() => rpc.call("task_get", { threadId }), [rpc, threadId]);\n    const task = own.at === "ready" ? own.data as Task : null;\n` },
-  ], by: /^failed: desktop\/read-lags--land: no capture: .* does not draw while a read of its task has not landed$/ },
+  ], by: LAND_LAGS },
+  { name: "gallery: the Land tab draws 3 s late", run: fastDraw("land"), in: "bb-plugin-visor/app/ListTab.tsx", edits: [
+    { from: "import { useContext, type FunctionComponent }", to: "import { useContext, useEffect, useState, type FunctionComponent }" },
+    { from: "    const task = useTask(threadId);\n    return task ? <SheetRoom>", to: `    const task = useTask(threadId);\n    const [late, setLate] = useState(threadId !== "thr_pulls");\n    useEffect(() => { const timer = setTimeout(() => setLate(true), 3000); return () => clearTimeout(timer); }, []);\n    return task && late ? <SheetRoom>` },
+  ], by: LAND_LAGS },
   { name: "gallery: what one pane leaves open reaches the next", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound) await moveTo(page, taskPageUrl(name));", to: "if (sound && page.url() === taskPageUrl(name)) await drawn(page); else if (sound) await moveTo(page, taskPageUrl(name));", by: "each pane is drawn on a page mounted anew" },
   // The dotfiles
   { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: `git diff -z --name-only --no-renames "$base" -- && `, to: "", by: "--quick on the leak words runs the leak-check tests" },
   { name: "dotfiles check: a renamed file is seen by its new name alone", run: DOTFILES_CHECK, in: "bin/check", from: "--name-only --no-renames", to: "--name-only -M", by: "a file moved out of a suite's folder runs that suite" },
   { name: "dotfiles check: an untracked file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: " && git ls-files -z --others --exclude-standard; } |", to: "; } |", by: "a file git does not track yet runs its suite" },
+  { name: "dotfiles check: what a suite leaves running lives on", run: DOTFILES_CHECK, in: "bin/check", from: `    [ -z "$left" ] || stop_groups "\${groups[ended]}"\n`, to: "", by: "a process left by a suite that exits 1 is stopped and named" },
   { name: "dotfiles check: a failed suite does not stop it", run: DOTFILES_CHECK, in: "bin/check", from: `if [ "$code" != 0 ]; then`, to: "if false; then", by: "a failing suite exits 1" },
   { name: "leak-check: an untracked file is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "git ls-files -z --cached --others --exclude-standard", to: "git ls-files -z --cached", by: "a file that would be tracked fails" },
   { name: "leak-check: the history is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "    --history) history=true; shift ;;", to: "    --history) shift ;;", by: "an old file's name" },
@@ -248,6 +256,8 @@ const FAILED = /^\s*(FAIL|✖)\s/;
 const lineOf = (output, mark, words) => output.split("\n").find((line) => mark.test(line) && line.includes(words)) ?? null;
 /** Whether the check that must catch a fault says it failed. */
 const caughtBy = (fault, output) => (fault.run.report ? output.split("\n").some((line) => fault.by.test(line)) && !output.split("\n").some((line) => fault.never?.test(line)) : lineOf(output, FAILED, fault.by));
+/** Whether a gallery run of the lane kept a picture since a moment. */
+const keptPicture = (lane, since) => fs.readdirSync(lane.cache, { recursive: true }).some((file) => file.endsWith(".png") && fs.statSync(path.join(lane.cache, file)).mtimeMs >= since);
 const failures = (output) => output.split("\n").filter((line) => FAILED.test(line) || /^- /.test(line)).slice(0, 3).map((line) => line.trim().slice(0, 160));
 const keyOf = (test) => JSON.stringify(test);
 const isMiss = (fault) => fault.missed !== undefined;
@@ -300,7 +310,11 @@ async function main() {
       repaired += 1;
       return say("caught now", fault, at, `put the check that fails in its \`by\`, in place of \`missed\`: ${failures(output).join(" | ") || output.trim().split("\n").at(-1)}`);
     }
-    if (caughtBy(fault, output)) return say("caught", fault, at, null);
+    if (caughtBy(fault, output)) {
+      // A gallery run that fails keeps a picture of the failure: a person reads the fault there.
+      if (fault.run.report && !keptPicture(lane, at)) return bad("the check catches it, but the run kept no picture of the failure");
+      return say("caught", fault, at, null);
+    }
     if (status !== 0) return bad(`its test fails, but not at the check that must catch it: ${failures(output).join(" | ") || output.trim().split("\n").at(-1)}`);
     wrong += 1;
     say("MISSED", fault, at, `its test passes with the fault in: ${fault.run.command.join(" ")}`);

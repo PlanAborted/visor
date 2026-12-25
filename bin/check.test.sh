@@ -228,6 +228,11 @@ stops() {
     order > /dev/null
     expect "a process a suite leaves behind is stopped and named" "1,0" "$(grep -c '^    left running, now stopped: sleep 60$' "$tmp/out"),$(hung)"
 
+    : > "$tmp/hung"
+    log_run papercut "sleep 60 > /dev/null 2>&1 & echo \$! >> '$tmp/hung'; exit 1"
+    order > /dev/null
+    expect "so is one that a failed suite leaves" "1,0" "$(grep -c '^    left running, now stopped: sleep 60$' "$tmp/out"),$(hung)"
+
     # A check that is stopped takes its suites with it.
     forget
     : > "$tmp/hung"

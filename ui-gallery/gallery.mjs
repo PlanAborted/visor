@@ -26,7 +26,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
+import { LAG_DRAW_MS, MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, REVIEW_SHEETS, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -231,13 +231,16 @@ async function blocksDrawn(page) {
   return false;
 }
 
+/** The captures that show bb's stand-in for a piece of HTML or a diagram: the report names them, as they are no fault of the plugin. */
+const unrendered = [];
+
 async function shoot(page, kind, surface, name, variant = 'seen') {
   const file = `${kind}/${name}--${surface}${variant === 'seen' ? '' : '--' + variant}.png`;
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
   // The read states' loading capture holds the page's list read in flight on purpose, and waits for every other one.
   const held = name === 'state-loading' ? (PAGE_READ[surface] ?? 'tasks_all') : null;
   if (!(await drawn(page, held))) { failures.push(`still loading: ${file}: ${notLanded(page, held)}, so nothing was captured`); return; }
-  if (!held && !(await blocksDrawn(page))) console.log(`not rendered: ${file}: bb left a piece of HTML or a diagram in view undrawn for ${BLOCKS_MS / 1000} s`);
+  if (!held && !(await blocksDrawn(page))) unrendered.push(`Not rendered: ${file}: bb left a piece of HTML or a diagram in view undrawn for ${BLOCKS_MS / 1000} s`);
   const read = await collect(page, isPhone(kind) ? MIN_TARGET : 0);
   // A capture whose plugin regions all lie off screen checks nothing: a sidebar or panel that never opened.
   if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
@@ -612,7 +615,7 @@ async function fixturePages(kind) {
 
 /**
  * A task's page draws from what the window holds, while a read of a task has not landed. A press on the task's row in the
- * list, from another task's page, starts that read. It is held until the page drew, or did not within DRAW_MS.
+ * list, from another task's page, starts that read. It is held until the page drew, or did not within LAG_DRAW_MS.
  */
 async function tabWhileReadLags() {
   const ctx = await context('desktop'); const page = await newPage(ctx);
@@ -633,9 +636,9 @@ async function tabWhileReadLags() {
     holds = true;
     const asked = page.waitForRequest(read, { timeout: DRAW_MS }).then(() => true, () => false);
     await row.evaluate((link) => link.click());
-    if (!(await asked)) return 'the page read no task, so no read was held';
     const land = page.locator('[data-task-page-shows="land"]').filter({ hasText: 'Open 2 pull requests' }).first();
-    return (await land.waitFor({ state: 'attached', timeout: DRAW_MS }).then(() => null, () => 'the Land tab does not draw while a read of a task has not landed'));
+    const wrong = await land.waitFor({ state: 'attached', timeout: LAG_DRAW_MS }).then(() => null, () => `the Land tab did not draw within ${LAG_DRAW_MS / 1000} s while a read of a task had not landed`);
+    return (await asked) ? wrong : 'the page read no task, so no read was held';
   };
   try {
     const wrong = await drew();
@@ -684,5 +687,5 @@ captures.sort((a, b) => a.file.localeCompare(b.file));
 const found = [...failures, ...findings(captures, moves, seeded)];
 const notDrawn = rests();
 if (captures.length === 0 && notDrawn.length === 0) found.push(`no capture: no surface matched ${only.join(', ')}`);
-writeReport(OUT, captures, moves, found, notDrawn);
+writeReport(OUT, captures, moves, found, [...notDrawn, ...unrendered]);
 process.exit(found.length ? 1 : 0);

@@ -5,7 +5,7 @@ Tried on 25 December 2026, on visor `e793a48` and the dotfiles `0db5b329`, in th
 
 ## The answer
 
-- **The script [`faults`](faults) plants 64 faults, one at a time.** Before the build the tests caught 43 of its first 51 and missed 8. They catch every one now. Run it before and after each change that makes a check faster.
+- **The script [`faults`](faults) plants 67 faults, one at a time.** Before the build the tests caught 43 of its first 51 and missed 8. They catch every one now. Run it before and after each change that makes a check faster.
 - **Two merges take three tests out**, and cut `landstages.test.ts` from 39.8 to 28.0 s today. A third takes one run of the whole script out of each `check.test.sh`.
 - **Four tests can go.** For each one, the code it covers was broken, and another named test failed.
 - **The 8 misses are repaired.** Six of them were in the code that finds what changed, which decides what a quick check leaves out.
@@ -33,18 +33,18 @@ Each fault ran on the finished build, in groups: `check` took 97 s with `slots`,
 
 | Group | Faults | Caught by |
 |---|---|---|
-| `check` | 10 | `bin/check.test.sh` |
+| `check` | 11 | `bin/check.test.sh` |
 | `passes` | 3 | `bb-plugin-visor/test/select.test.ts` |
 | `select` | 4 | `bb-plugin-visor/test/select.test.ts` |
 | `practice-bb` | 4 | `bin/practice-bb.test.sh` |
 | `npm-ready` | 4 | `bin/npm-ready.test.sh` |
 | `gate` | 5 | `claude/guards/hooks/test/gate-real-systems.test.sh` |
 | `landing` | 5 | two named tests of `land.test.ts` and one of `landstages.test.ts`, in `bb-plugin-visor/test/` |
-| `gallery` | 8: a box too wide, a pane not drawn yet (two ways), a press that moves at once and one that moves late, a scene that keeps a pass it must lose, a Land tab that waits for a read of its own, and what one pane leaves open for the next | `bin/ui-gallery --fast message` and `land`, `bin/ui-gallery --presses`, `ui-gallery/scenes.test.mjs` and `ui-gallery/gallery.test.mjs` |
+| `gallery` | 9: a box too wide, a pane not drawn yet (two ways), a press that moves at once and one that moves late, a scene that keeps a pass it must lose, a Land tab that waits for a read of its own or draws 3 s late, and what one pane leaves open for the next | `bin/ui-gallery --fast message` and `land`, `bin/ui-gallery --presses`, `ui-gallery/scenes.test.mjs` and `ui-gallery/gallery.test.mjs` |
 | `slots` | 3 | `bin/heavy-suite.test.sh` |
 | `stamps` | 2 | `bin/ui-gallery.test.sh` |
 | `side-by-side` | 2 | `bin/side-by-side.test.sh` |
-| `dotfiles check` | 4 | the dotfiles' `bin/check.test.sh` |
+| `dotfiles check` | 5 | the dotfiles' `bin/check.test.sh` |
 | `leak-check` | 5 | `leak-check.test.sh` |
 | `land-on-main` | 5 | `land-on-main.test.sh` |
 

@@ -226,18 +226,19 @@ left_by() {
     pgrep -g "${PID[$1]}" | xargs -n1 ps -o command= -p | paste -sd, -
 }
 
-# take <number> <status>: keep how a suite ended, and fail when it failed.
+# take <number> <status>: keep how a suite ended, with what it left running stopped, and fail when it failed.
 take() {
     local n=$1 title="${NAME[$1]} ($((SECONDS - BEGAN[$1])) s)" slowest left
+    left=$(left_by "$n")
+    [ -z "$left" ] || stop_groups "$n"
+    left=${left:+$'\n'"    left running, now stopped: $left"}
     if [ "$2" != 0 ]; then
-        SAID[n]="  ✗ $title"$'\n'$(< "$work/$n.out")
+        SAID[n]="  ✗ $title"$'\n'$(< "$work/$n.out")$left
         [ -z "${STATE[n]}" ] || keep failed "${NAME[n]}"
         return 1
     fi
     slowest=$(grep '^slowest:' "$work/$n.out" | sed 's/^/    /')
-    left=$(left_by "$n")
-    [ -z "$left" ] || stop_groups "$n"
-    SAID[n]="  ✓ $title${slowest:+$'\n'$slowest}${left:+$'\n'    left running, now stopped: $left}"
+    SAID[n]="  ✓ $title${slowest:+$'\n'$slowest}$left"
     [ -z "${STATE[n]}" ] || moved_since "${REACHED[n]}" || keep_pass "${STATE[n]}" "${NAME[n]}"
     return 0
 }

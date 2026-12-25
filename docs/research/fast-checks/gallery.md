@@ -150,7 +150,7 @@ The waits of the fast gallery are now one function, `still` in `ui-gallery/fast/
 | 100 ms after a fold, 200 ms after typed words | `taskPage`, `fast.mjs` | `still` |
 | 400 ms after the pane narrows | `fast.mjs` | `still` |
 | 300 ms after a review's option | `ui-gallery/states.mjs` | `still` in the fast gallery |
-| 2 s, while a read is held for 6 s | `tabWhileReadLags`, both paths | Kept: the 2 s are the check. It runs beside other units |
+| 2 s, while a read is held for 6 s | `tabWhileReadLags`, both paths | Kept: the tab must draw within 2 s. The read is held until it drew, and the check runs beside other units |
 
 ## Tried, and not worth its own change
 

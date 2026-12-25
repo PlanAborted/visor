@@ -45,7 +45,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
-import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
+import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
@@ -1625,7 +1625,8 @@ async function deferDialog() {
 
 /**
  * A task's tab draws while a read of its task has not landed. Once the task's list drew, each read of a task is held:
- * the Land tab must ask one, and draw from what the window read before while that one is held. The reads go as the check ends.
+ * the Land tab must ask one, and draw within LAG_DRAW_MS from what the window read before, while that one is held. The
+ * reads go as the check ends.
  */
 async function tabWhileReadLags() {
   const id = threadOf('pulls');
@@ -1641,10 +1642,10 @@ async function tabWhileReadLags() {
       holds = true;
       const asked = page.waitForRequest((request) => request.url().includes(`${RPC}task_get`) && request.postDataJSON().threadId === id, { timeout: DRAW_MS }).catch(() => null);
       await show(page, 'tab', 'land', id);
+      const drew = await page.locator(PLUGIN).filter({ hasText: 'Open 2 pull requests' }).first().waitFor({ timeout: LAG_DRAW_MS }).then(() => true, () => false);
       if (!(await asked)) return fail(page, `no capture: ${file}: the Land tab asked no read of its task as it showed, so none was held and nothing was checked`);
-      const drew = await page.locator(PLUGIN).filter({ hasText: 'Open 2 pull requests' }).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
       if (EVERY_PICTURE) await pictureCapture(page, file);
-      if (!drew) await fail(page, `no capture: ${file}: the Land tab does not draw while a read of its task has not landed`);
+      if (!drew) await fail(page, `no capture: ${file}: the Land tab did not draw within ${LAG_DRAW_MS / 1000} s while a read of its task had not landed`);
     } finally {
       release();
     }

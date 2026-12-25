@@ -58,6 +58,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const MIN_TARGET = 44;
+/** The longest a tab may take to draw from what the window holds, while a read of its task has not landed. */
+export const LAG_DRAW_MS = 2000;
 /** How far what a fold holds stands in from its title on a phone, in px (INSET in the plugin's app/ui/columns.ts). */
 const FOLD_INSET = 16;
 /** The iPhone zooms in on a field that gets the cursor when its text is under this size, in px. */

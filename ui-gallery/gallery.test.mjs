@@ -19,6 +19,8 @@ const PANES = ['task', 'build'];
 const SMALL = 'small';
 /** How long the stand-in's diagram renders: far past the frames a capture waits for after a fold opens. */
 const RENDER_MS = 300;
+/** The seed whose diagram never renders. */
+const STUCK = 'stuck';
 
 /** Stands in for bb: one app that keeps its task page mounted until the address leaves that task, as bb's router does. */
 const app = `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><main></main><script>
@@ -34,7 +36,7 @@ const app = `<!doctype html><meta name="viewport" content="width=device-width"><
     // The fold stays open for as long as the page is mounted, and shows a diagram that renders late, as one step, which the checks count.
     document.querySelector('[aria-expanded]').onclick = ({ currentTarget }) => { currentTarget.setAttribute('aria-expanded', 'true'); currentTarget.insertAdjacentHTML('afterend', '<p style="font-size:12px">Rendering diagram...</p>');
       const diagram = currentTarget.nextElementSibling;
-      setTimeout(() => { diagram.dataset.step = ''; diagram.textContent = 'A step'; }, ${RENDER_MS});
+      if (task !== '${STUCK}') setTimeout(() => { diagram.dataset.step = ''; diagram.textContent = 'A step'; }, ${RENDER_MS});
     };
     fetch('/mounted/' + task);
   };
@@ -63,9 +65,10 @@ async function gallery(t, panes) {
   const { UI_GALLERY_PASSES: _, ...env } = process.env;
   const run = spawn(process.execPath, [path.join(HERE, 'gallery.mjs'), `http://127.0.0.1:${server.address().port}`, path.join(HERE, '../bb-plugin-visor'), seeded, out, ...PANES], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   await new Promise((resolve) => run.on('exit', resolve));
-  const failures = fs.readFileSync(path.join(out, 'report.md'), 'utf8').split('\n').filter((line) => line.startsWith('- '));
+  const report = fs.readFileSync(path.join(out, 'report.md'), 'utf8').split('\n');
+  const failures = report.filter((line) => line.startsWith('- '));
   const read = JSON.parse(fs.readFileSync(path.join(out, 'captures.json'), 'utf8'));
-  return { ...seen, failures, captures: Array.isArray(read) ? read : read.captures };
+  return { ...seen, failures, unrendered: report.filter((line) => line.startsWith('Not rendered: ')), captures: Array.isArray(read) ? read : read.captures };
 }
 
 describe('the lanes', { concurrency: true }, () => {
@@ -88,5 +91,10 @@ describe('the lanes', { concurrency: true }, () => {
     const { loads, failures } = await gallery(t, { drifted: [...PANES, 'land'] });
     assert.ok(failures.length > 0 && failures.every((line) => line.startsWith('- panes: ')), failures.join('\n'));
     assert.equal(loads, PANES.length * SIZES);
+  });
+
+  test('a capture of a diagram that bb leaves unrendered is named in the report', async (t) => {
+    const { unrendered } = await gallery(t, { [STUCK]: ['task'] });
+    assert.ok(unrendered.length > 0 && unrendered.every((line) => line.includes(`/${STUCK}--task--full.png`)), unrendered.join('\n'));
   });
 });
