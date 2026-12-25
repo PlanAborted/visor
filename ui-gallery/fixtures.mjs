@@ -266,7 +266,7 @@ function usageFixture() {
   const MIN = 60_000;
   const now = Date.now();
   const window = (label, usedPercent, resetsIn, lengthMs, model = null) => ({ label, usedPercent, resetsAt: now + resetsIn, lengthMs, model });
-  const account = (id, over) => ({ id, provider: 'claude-code', name: null, plan: 'Max', state: 'ok', why: null, readAt: now, windows: [], serves: false, active: false, refused: false, ...over });
+  const account = (id, over) => ({ id, provider: 'claude-code', name: null, plan: 'Max', state: 'ok', why: null, readAt: now, windows: [], serves: false, active: false, refused: null, extra: false, ...over });
   return {
     accounts: [
       account('first', { name: 'Marie', serves: true, active: true, windows: [window('Five-hour limit', 72, 170 * MIN, 5 * H), window('Weekly limit', 60, 42 * H, 7 * 24 * H), window('Weekly · fable', 18, 42 * H, 7 * 24 * H, 'fable')] }),
