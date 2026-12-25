@@ -546,7 +546,7 @@ inside its own storage. In the checkout, git fetches the pull request, adds the 
 branch it made in its config; the checkout's branch and files stay (`host/reviews.ts#peerCheckout`). When the checkout already has a branch of
 that name, the worktree is detached and bb shows no pull request. Archiving the session removes the
 worktree, never forced, and the branch while it sits where the plugin made it (`host/reviews.ts#dropPeerCheckout`).
-It is not a task. Approve is off while a *Must change* comment is kept (`app/ReviewsPage.tsx#mustKept`).
+It is not a task. Approve is off while a *Must change* comment is kept (`read/reviewsheets.ts#sendWords`).
 The page lists what GitHub asks you to review, and each pull request you name to the chief, whoever GitHub asks: on your
 quoted words the chief puts it there and starts this same review (`domains/chief/tools/review.ts#visor_chief_review`,
 `domains/reviews/index.ts#start`). Your own pull request, a merged or closed one, and one whose repo no bb project holds
@@ -805,12 +805,12 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 | Create a further Trello card and name it with its key | A session files a card in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#createNewCard`) |
 | Push commits, correct the passages of the pull request's description a review round made false, post the replies, resolve their conversations | You post the replies | 2 (`read/asks.ts#ASK_LIST`) |
 | Send a message to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You send the drafted message in its own view, which its row in the task's list opens, in its Messages tab or in On you | 2 (`read/asks.ts#ASK_LIST`). A hook refuses a session's command that names the Slack token or Slack's Web API; a script file passes it, the hole that The hooks outside the plugin names |
-| Send a message you typed to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You type it in the task's Messages tab and send it: typing it is your act already | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#outgoing_write`) |
-| Send a message to Slack in your name with no task, into a thread no task holds, as a new message in a conversation bb received (a channel's whole membership reads it) or as a new DM to a colleague | You write it on the Messages page and send it | 1 (`app/Conversations.tsx#Composer`; `domains/slack/outgoing.ts#slack_write`). Its replies reach the chief. A reply in a thread a task holds goes through that task, as the row above |
+| Send a message you typed to Slack in your name, into a conversation the task holds or as a new DM to a colleague | You type it in the task's Messages tab and send it: typing it is your act already | 1 (`app/Conversations.tsx#WriteBar`; `domains/slack/outgoing.ts#outgoing_write`) |
+| Send a message to Slack in your name with no task, into a thread no task holds, as a new message in a conversation bb received (a channel's whole membership reads it) or as a new DM to a colleague | You write it on the Messages page and send it | 1 (`app/Conversations.tsx#WriteBar`; `domains/slack/outgoing.ts#slack_write`). Its replies reach the chief. A reply in a thread a task holds goes through that task, as the row above |
 | Push the session's commits (a fix, a rebase) to its task's own open pull request, with a lease on GitHub's head, never main | The session rests, and the task is not held | 0 (`domains/pulls/live.ts#pushFixes`) |
 | Merge a pull request at the commit its card showed you; tickets move to MERGED and get the QA plan | You press Merge | 2 (`read/asks.ts#ASK_LIST`; `domains/pulls/live.ts#pull_merge`; `domains/tickets/index.ts#afterMerge`) |
 | Land on main, which the project's land command may push | You accept the report, or the chief does with Automatic On. After a stop, you let Claude fix it or try again as it is | 2 (`read/asks.ts#acceptConfirm`, `read/asks.ts#LAND_CONFIRM`) |
-| Submit a peer review | You press Comment or Approve on the Reviews page | 2 (`app/ReviewsPage.tsx`) |
+| Submit a peer review | You tick the pull request on its review, then press Send the review or Approve it | 2 (`app/ReviewSheet.tsx`) |
 | Run a command a guard keeps for you | You tick where it runs on its card, then press Run it | 2, the tick first (`read/asks.ts#ASK_LIST`) |
 
 Words a session drafts in your name (a Slack message, pull request replies, a Go's posted words, a peer review)

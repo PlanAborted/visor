@@ -214,8 +214,18 @@ function ScrollBody({ children }: { children: ReactNode }) {
 }
 
 /** A name or a small act in a line of a sheet: it keeps the line's ink and height, and has a finger's room around it. */
-export function SheetLink({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+export function SheetLink({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean; "aria-expanded"?: boolean; "aria-controls"?: string }) {
   return <button type="button" className={cn("inline text-left text-inherit max-md:-my-3 max-md:py-3 disabled:opacity-60", frame.link, control.focus)} {...props}>{children}</button>;
+}
+
+/** The same for a page outside bb, which opens beside it. */
+export function SheetAnchor({ href, children }: { href: string; children: ReactNode }) {
+  return <a href={href} target="_blank" rel="noreferrer" className={cn("inline text-inherit max-md:-my-3 max-md:py-3", frame.link, control.focus)}>{children}</a>;
+}
+
+/** The ways out of a sheet, on its last line. */
+export function WayLinks({ children }: { children: ReactNode }) {
+  return <span className="flex flex-wrap gap-x-5 gap-y-1 max-md:flex-col max-md:items-start max-md:gap-y-6">{children}</span>;
 }
 
 /** A list of claims, each beside its proof, with space alone between two. */
@@ -556,10 +566,10 @@ export function SheetFoot({ sign = null, children, href = null, onClick }: { sig
 }
 
 /** The foot of a calm sheet that says how a setting stands, and the quiet press that turns it. */
-export function SheetSays({ says, error = null, children }: { says: string; error?: string | null; children: ReactNode }) {
+export function SheetSays({ says, error = null, children }: { says: string; error?: string | null; children?: ReactNode }) {
   return (
     <footer data-sheet-says className={cn("flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 py-3 pr-5 pl-[60px] max-md:justify-between max-md:px-4 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[1])}>
-      <span>{says}</span>
+      {says ? <span>{says}</span> : null}
       {children}
       {error ? <span role="alert" className={cn("basis-full", sheetType.aside, tone.bad)}>{error}</span> : null}
     </footer>

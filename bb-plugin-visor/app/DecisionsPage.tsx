@@ -14,7 +14,7 @@ import { useChief } from "./chief";
 import { useAllTasks, useBlind, useMinute, useRecords } from "./data";
 import { ReadFailed } from "./frame";
 import { KeyedTitle } from "./KeyedTitle";
-import { Answer, Answers, AnswersHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
+import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
 
 export const DECISIONS_PATH = "decisions";
 const RECORD = "record";
@@ -88,7 +88,7 @@ function AnswersColumn({ records, part, compact }: { records: readonly DecisionR
     <>
       <ColumnBody key={part ?? ""}>
         {compact ? <Hung><BackRow onClick={() => open()}>What the chief decides</BackRow></Hung> : null}
-        <AnswersHead side={name ? <SheetLink onClick={() => open(compact ? recordPath() : undefined)}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</AnswersHead>
+        <ColumnHead side={name ? <SheetLink onClick={() => open(compact ? recordPath() : undefined)}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</ColumnHead>
         {found.length === 0 ? (
           <EmptyState>{searched ? "Nothing matches." : "No answer yet. Each one you or the chief gives lands here."}</EmptyState>
         ) : (

@@ -37,24 +37,19 @@ import {
   GO_SHEET,
   heldDoubts,
   MERGE_SHEET,
-  OPEN_BUDGET,
   OPEN_SHEET,
   ownChecks,
   PLAN_SHEET,
   planStateLines,
   POST_SHEET,
   QUESTION_SHEET,
-  REVIEW_FRAME,
-  REVIEW_SECTIONS,
-  sectionsOf,
+  REVIEW_SHEET,
   SEND_SHEET,
   TASK_RECORD,
   withdrawnLine,
   type FrameMap,
-  type SectionRow,
   type SheetMap,
 } from "../app/sections.js";
-import { Form } from "../app/ui/forms.js";
 
 // ── Each fact is drawn once: the map covers every schema field exactly once ──
 
@@ -68,8 +63,8 @@ function keysOf(schema: z.ZodType, prefix = "", open: Record<string, z.ZodType> 
 }
 
 /** Every field a map places, with its parts merged: a field split by state counts once, as long as no part repeats. */
-function placed(rows: readonly { fields: readonly string[] }[], frame: FrameMap): string[] {
-  const all = [...rows.flatMap((row) => row.fields), ...Object.values(frame.slots).flat(), ...Object.values(frame.elsewhere ?? {}).flat(), ...frame.dropped];
+function placed(frame: FrameMap): string[] {
+  const all = [...Object.values(frame.slots).flat(), ...Object.values(frame.elsewhere ?? {}).flat(), ...frame.dropped];
   const dupes = all.filter((field, index) => all.indexOf(field) !== index);
   assert.deepEqual(dupes, [], "a field or a part of one is placed twice");
   const wholes = all.map((field) => field.split(":")[0] as string);
@@ -90,11 +85,11 @@ test("every field a record's schema can hold has exactly one slot, or is dropped
         ...keysOf(interviewSchema, "interview.").filter((key) => key !== "interview.understanding"),
         ...keysOf(understandingSchema, "interview.understanding."),
       ],
-      placed([], TASK_RECORD),
+      placed(TASK_RECORD),
     ],
-    ["a draft", keysOf(keptDraftSchema), placed([], DRAFT_LETTER)],
-    ["a review", keysOf(peerDraftSchema), placed(REVIEW_SECTIONS, REVIEW_FRAME)],
-    ["a decision of the chief", keysOf(recordSchema), placed([], CHIEF_RECORD)],
+    ["a draft", keysOf(keptDraftSchema), placed(DRAFT_LETTER)],
+    ["a review", keysOf(peerDraftSchema), placed(REVIEW_SHEET)],
+    ["a decision of the chief", keysOf(recordSchema), placed(CHIEF_RECORD)],
   ];
   for (const [pane, schema, map] of maps) assert.deepEqual(map, [...schema].sort(), pane);
 });
@@ -117,16 +112,8 @@ test("each kind of ask has a file, and its sheet places every field of its recor
     const [map, schema] = maps[kind];
     const file = readFileSync(new URL(`../app/asks/${kind}.tsx`, import.meta.url), "utf8");
     assert.ok(file.includes(`export const ${kind}: AskSheet = `), `app/asks/${kind}.tsx exports no sheet`);
-    assert.deepEqual(placed([], map), [...schema].sort(), kind);
+    assert.deepEqual(placed(map), [...schema].sort(), kind);
   }
-});
-
-const ids = (sections: { id: string }[]) => sections.map((each) => each.id);
-test("a pane opens at most its budget of sections, and one more folds under For reference", () => {
-  const rows: SectionRow<string, null>[] = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, label: id, form: Form.fold, when: () => "open" as const, fields: [] }));
-  const shown = sectionsOf([...rows, { id: "gone", label: "gone", form: Form.fold, when: () => "hidden", fields: [] }], null);
-  assert.equal(shown.open.length, OPEN_BUDGET);
-  assert.deepEqual([ids(shown.open), ids(shown.fold)], [["a", "b", "c", "d", "e"], ["f"]]);
 });
 
 // ── What a stage says of its artifact ─────────────────────────────────
@@ -195,23 +182,6 @@ test("a new draft of an open pull request is left to decide until the user appro
   const draft = { repo: "api", title: "feat: add the export", why: "The accountant needs it.", changes: ["A command writes the CSV."], risk: { reversible: true, undo: "A revert.", reach: "The shop." } };
   const second = (status: string, state = "open") => taskSchema.parse({ opened: [{ repo: "api", url: "https://github.com/demo/api/pull/1", number: 1, state, draftVersion: 1 }], pulls: { kind: "pulls", version: 2, status, body: { pulls: [draft] } } });
   assert.deepEqual([second("waiting"), second("sent-back"), second("approved"), second("waiting", "merged")].map((task) => draftsLeft(task).length), [1, 1, 0, 0]);
-});
-
-// ── A drafted review ─────────────────────────────────────────────────────
-
-test("a drafted review opens its comments and what was not checked, and folds what was", () => {
-  const review = peerDraftSchema.parse({
-    verdict: "comment",
-    does: "It adds a CSV export of the time entries.",
-    body: "One fault to fix before this merges.",
-    comments: [{ path: "src/export.ts", line: 12, weight: "must", body: "The quotes are not escaped." }],
-    checked: ["Read the diff.", "Ran the tests."],
-    unchecked: ["The export on a month with no entry."],
-  });
-  const shown = sectionsOf(REVIEW_SECTIONS, review);
-  assert.deepEqual([ids(shown.open), ids(shown.fold)], [["comments", "unchecked"], ["checked"]]);
-  const clean = peerDraftSchema.parse({ verdict: "approve", does: "It fixes a typo.", body: "Good.", checked: ["Read the diff."] });
-  assert.deepEqual([ids(sectionsOf(REVIEW_SECTIONS, clean).open), ids(sectionsOf(REVIEW_SECTIONS, clean).fold)], [[], ["checked"]]);
 });
 
 test("a withdrawn artifact's status line says why, and one that waits says nothing of it", () => {

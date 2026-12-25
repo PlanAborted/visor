@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_PRESS, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -810,6 +810,18 @@ async function pageParts(kind, p, route) {
   }))));
 }
 
+/** Each review opened from the Reviews page, and what its presses open. */
+async function reviewScenes(kind) {
+  const p = 'reviews';
+  await Promise.all(Object.entries(REVIEW_SHEETS).map(([at, review]) => scene(`${kind}/${review.name}--${p}`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
+    await show(page, 'page', p, at);
+    await drawn(page);
+    const wrong = await shootReview(page, review, (suffix) => shoot(page, kind, p, `${review.name}${suffix}`));
+    failures.push(...wrong.map((each) => `review: ${kind}/${review.name}--${p}: ${each}`));
+    await shootFull(page, kind, p, review.name);
+  }))));
+}
+
 /** The answers behind the Decisions page, and a Take it back that fails. */
 async function answerScenes(kind) {
   const p = 'decisions';
@@ -848,6 +860,84 @@ async function homeScenes(kind) {
   }));
 }
 
+/** The Messages page and a task's Messages tab, past their lists: a conversation, its thread, a post moved, a stranger put on the list, a first message, the people. */
+async function talkScenes(kind) {
+  const p = 'messages', W = '[data-bb-plugin="visor"]';
+  const on = (name, surface, reads, at, draw) => scene(`${kind}/${name}--${surface}`, [surface], () => withPage(kind, reads, async (page) => {
+    if (surface === p) await show(page, 'page', p, at); else await show(page, 'tab', p, threadOf(at));
+    await drawn(page);
+    /** Press the first of the plugin's presses that is named so; false, said, when none is. */
+    const press = async (words) => {
+      const button = page.locator(`${W} button:visible`).filter({ hasText: words }).or(page.locator(`${W} li:visible`).filter({ hasText: words }).locator('[data-task-row] > button')).first();
+      await button.waitFor({ timeout: DRAW_MS }).catch(() => {});
+      if (!(await button.count())) { failures.push(`no press: ${kind}/${name}--${surface} offers no "${words}"`); return false; }
+      await button.click(); await page.waitForTimeout(300);
+      return true;
+    };
+    const says = async (words) => { await page.locator(W).getByText(words).first().waitFor({ timeout: DRAW_MS }).catch(() => {}); if (!(await page.locator(W).getByText(words).count())) failures.push(`not said: ${kind}/${name}--${surface} says no "${words}"`); };
+    await draw(page, { press, says, shot: (as = name, variant) => shoot(page, kind, surface, as, variant) });
+  }));
+  const fixed = (ctx) => withFixtures(ctx, THREADS);
+  // A task's Messages tab reads Slack through the plugin, which has no link here: its reads answer with fixtures.
+  const answer = (ctx, rpc, result) => ctx.route(rpc, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) }));
+  const tabReads = (ctx) => Promise.all([answer(ctx, /rpc\/slack_thread/, threadFixture()), answer(ctx, /rpc\/slack_task_conversation/, taskTalkFixture())]);
+  await Promise.all([
+    on('people', p, fixed, 'people', async (page, { press, shot }) => {
+      await shot();
+      await press('Marie');
+      await shot('person');
+      await page.locator(`${W} input[aria-label="A colleague's name"]`).fill('ma');
+      await shot('add-search');
+    }),
+    on('conversation', p, fixed, 'D0GALLERY1', async (page, { press, says, shot }) => {
+      await says('Salut Alex'); await shot();
+      if (await press('Move it')) { if (!(await page.locator(`${W} [data-move-to] button`).filter({ hasText: 'To no task' }).count())) failures.push(`move list: ${kind}/move--messages offers no "To no task"`); await shot('move'); await press('Leave it there'); }
+      if (await press('2 answers')) { await says('Thursday works'); await shot('thread'); await press('2 answers'); }
+      if (await press('Put Omar')) await shot('stranger');
+      // One press sends what was typed: the field empties.
+      const typed = page.locator(`${W} textarea[aria-label="Your message"]`);
+      await typed.fill('Thursday works for the two pilot stores.');
+      await shot('typed');
+      await press('Send it to Alex');
+      if ((await typed.inputValue()) !== '') failures.push(`one press: ${kind}/conversation--messages keeps the message after one press of Send`);
+    }),
+    // Every press that opens something is open here, so no other is pressed after it.
+    on('conversation-whole', p, fixed, 'D0GALLERY1', async (page, { says }) => { await says('Salut Alex'); await shootFull(page, kind, p, 'conversation'); }),
+    on('channel', p, fixed, 'C0GALLERY4', async (_page, { says, shot }) => { await says('Everyone in the channel can read it'); await shot(); }),
+    on('search', p, fixed, null, async (page, { says, shot }) => { await page.locator(`${W} input[type="search"]:visible`).fill('ma'); await says('Write to someone'); await shot(); }),
+    on('conversation', 'messages-tab', tabReads, 'x-message-sent', async (page, { press, says, shot }) => {
+      await press('Marie');
+      await says('Open the whole conversation'); await says('Did the pilot stores get the new readers?');
+      await shot();
+    }),
+    on('draft-open', 'messages-tab', tabReads, 'message', async (page, { press, shot }) => {
+      if (await page.locator(`${W} [data-sheet]:visible`).count() === 0) await press('Draft to');
+      if (!(await press('Edit the text'))) return;
+      await page.locator(`${W} textarea[aria-label="The message"]`).waitFor({ timeout: DRAW_MS }).catch(() => {});
+      await shot();
+      await noteCut(page, kind);
+    }),
+  ]);
+}
+
+/** A pane that narrows after it drew wraps its text again: every note field still shows all it holds, up to its own max-height, past which it scrolls. */
+async function noteCut(page, kind) {
+  // 360 px is a phone's narrowest width; 400 ms lets the resize observers run and the layout settle.
+  const NARROWED = 360, SETTLE_MS = 400;
+  /** Each note field with text, and whether it hides part of it below its own max-height. */
+  const notesCut = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] textarea')]
+    .filter((field) => field.value)
+    .map((field) => ({ label: field.getAttribute('aria-label'), cut: field.offsetHeight < parseFloat(getComputedStyle(field).maxHeight) && field.scrollHeight > field.clientHeight + 1 })));
+  for (const when of ['as drawn', `narrowed to ${NARROWED} px`]) {
+    if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await page.waitForTimeout(SETTLE_MS); }
+    const notes = await notesCut();
+    // Nothing measured is a failure: the check never passes on a draft that did not draw.
+    if (notes.length === 0) failures.push(`note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
+    const cut = notes.filter((note) => note.cut).map((note) => note.label);
+    if (cut.length > 0) failures.push(`note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
+  }
+}
+
 /**
  * A page (overview, reviews, messages, decisions): on the host's reads, on the fixtures (in light too), failed, empty, and while its list
  * read is held.
@@ -869,117 +959,8 @@ async function navPage(p) {
     }));
     if (p === 'overview') await homeScenes(kind);
     if (p === 'decisions') await answerScenes(kind);
-    // The people list's add: a search of the workspace typed, one colleague chosen, the field for their role shown.
-    if (p === 'messages') {
-      const W = '[data-bb-plugin="visor"]';
-      /** Press the first of the plugin's buttons that holds text, once it draws; false when it never does. */
-      const press = async (page, text) => {
-        const button = page.locator(`${W} button`).filter({ hasText: text }).first();
-        await button.waitFor({ timeout: DRAW_MS }).catch(() => {});
-        if (!(await button.count())) return false;
-        await button.click(); await page.waitForTimeout(300);
-        return true;
-      };
-      // The people list, and a colleague found in the workspace to add, with the field for their role.
-      await scene(`${kind}/people--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
-        await show(page, 'page', p);
-        if (!(await press(page, /^People/))) return failures.push(`no capture: ${kind}/people--messages.png: the page offers no People view`);
-        await shoot(page, kind, p, 'people');
-        if (!(await press(page, 'Add someone from Slack'))) return failures.push(`no capture: ${kind}/add--messages.png: the People view offers no add`);
-        await page.locator(`${W} input[aria-label="A colleague\'s name"]`).fill('ma');
-        await shoot(page, kind, p, 'add-search');
-        if (!(await press(page, 'Marc-Antoine'))) return failures.push(`no capture: ${kind}/add--messages.png: the search shows no match`);
-        await shoot(page, kind, p, 'add');
-      }));
-      // Alex's DM opened from the list, whole, each routed post labelled: the move list of a label, a thread folded
-      // open, Add pressed on its stranger, and a new message typed.
-      await scene(`${kind}/opened--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
-        await show(page, 'page', p);
-        if (!(await press(page, 'Alex Tran'))) return failures.push(`no capture: ${kind}/opened--messages.png: the list shows no conversation to open`);
-        await shoot(page, kind, p, 'opened');
-        const label = page.locator(`${W} button[aria-label^="Went to: SHOP-44"]`).nth(1);
-        await label.waitFor({ timeout: DRAW_MS }).catch(() => {});
-        if (!(await label.count())) return failures.push(`no capture: ${kind}/move--messages.png: no post of the conversation is labelled with its task`);
-        await label.click(); await page.waitForTimeout(300);
-        if (!(await page.locator(`${W} button`).filter({ hasText: /^No task$/ }).count())) failures.push(`move list: ${kind}/move--messages.png offers no "No task"`);
-        await shoot(page, kind, p, 'move');
-        await label.click(); await page.waitForTimeout(300);
-        if (!(await press(page, '2 replies'))) return failures.push(`no capture: ${kind}/thread--messages.png: the conversation folds no thread`);
-        await shoot(page, kind, p, 'thread');
-        await press(page, 'Fold the 2 replies');
-        if (!(await press(page, '+ Add to people'))) return failures.push(`no capture: ${kind}/stranger--messages.png: the conversation offers no Add for its stranger`);
-        await shoot(page, kind, p, 'stranger');
-        // A message typed says where Send posts it, and one press sends it: the composer empties.
-        const typed = page.locator(`${W} textarea[aria-label="Your message in the conversation"]`);
-        await typed.fill('Thursday works for the two pilot stores.');
-        await shoot(page, kind, p, 'reply-typed');
-        // Send is an icon: its name is its label, never text.
-        await page.locator(`${W} button[aria-label="Send"]`).click();
-        await page.waitForTimeout(300);
-        if ((await typed.inputValue()) !== '') failures.push(`one press: ${kind}/reply-sent--messages.png keeps the message after one press of Send`);
-        await shoot(page, kind, p, 'reply-sent');
-      }));
-      // A channel opened: only the posts that reached the user, each with where it went.
-      await scene(`${kind}/channel--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
-        await show(page, 'page', p);
-        if (!(await press(page, 'Hannah'))) return failures.push(`no capture: ${kind}/channel--messages.png: the list shows no channel to open`);
-        await page.locator(`${W} button[aria-label^="Went to:"]`).first().waitFor({ timeout: DRAW_MS }).catch(() => {});
-        await shoot(page, kind, p, 'channel');
-      }));
-      // A new message: a colleague found for To, and a message typed, which says where Send posts it.
-      await scene(`${kind}/new-message--messages`, [p], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
-        await show(page, 'page', p);
-        const open = page.locator(`${W} button[aria-label="New message"]`);
-        await open.waitFor({ timeout: DRAW_MS }).catch(() => {});
-        if (!(await open.count())) return failures.push(`no capture: ${kind}/dm-typed--messages.png: the page offers no New message`);
-        await open.click();
-        await page.locator(`${W} input[aria-label="A colleague\'s name"]`).fill('ma');
-        await shoot(page, kind, p, 'to');
-        await press(page, 'Marc-Antoine');
-        await page.locator(`${W} textarea[aria-label="Your message"]`).fill('Lunch Thursday?');
-        await shoot(page, kind, p, 'dm-typed');
-      }));
-      // A task's Messages tab reads Slack through the plugin, which has no link here: its reads answer with fixtures.
-      const tabReads = (ctx) => Promise.all([
-        ctx.route(/rpc\/slack_thread/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: threadFixture() }) })),
-        ctx.route(/rpc\/slack_task_conversation/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: taskTalkFixture() }) })),
-      ]);
-      // A task's Messages tab: a conversation opened, only the task's posts, each under the posts before it, greyed.
-      await scene(`${kind}/conversation--messages-tab`, ['messages-tab'], () => withPage(kind, tabReads, async (page) => {
-        await show(page, 'tab', 'messages', threadOf('x-message-sent'));
-        if (!(await press(page, 'Marie'))) return failures.push(`no capture: ${kind}/conversation--messages-tab.png: the tab lists no conversation`);
-        const link = page.locator(`${W} button`).filter({ hasText: 'Open the whole conversation' }).first();
-        await link.waitFor({ timeout: DRAW_MS }).catch(() => {});
-        if (!(await link.count())) failures.push(`whole conversation: ${kind}/conversation--messages-tab.png offers no press to the whole conversation`);
-        if (!(await page.locator(`${W} ul[aria-label="The posts before it"]`).count())) failures.push(`context: ${kind}/conversation--messages-tab.png draws no posts before the task's post`);
-        await shoot(page, kind, 'messages-tab', 'conversation');
-      }));
-      // A task's Messages tab: the session's draft opened in the conversation it answers, read from Slack.
-      await scene(`${kind}/draft-open--messages-tab`, ['messages-tab'], () => withPage(kind, tabReads, async (page) => {
-        await show(page, 'tab', 'messages', threadOf('message'));
-        if (!(await press(page, 'Draft to'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the tab shows no draft`);
-        if (!(await press(page, 'Edit the text'))) return failures.push(`no capture: ${kind}/draft-open--messages-tab.png: the draft has no press to edit its text`);
-        await page.locator(`${W} textarea[aria-label="The message"]`).waitFor({ timeout: DRAW_MS }).catch(() => {});
-        await shoot(page, kind, 'messages-tab', 'draft-open');
-        // A pane that narrows after it drew wraps its text again: every note field must still show all it holds, up to
-        // its own max-height, past which it scrolls by design. 360 px is a phone's narrowest width; 400 ms lets the
-        // resize observers run and the layout settle, as the other presses here wait 300.
-        const NARROWED = 360;
-        const SETTLE_MS = 400;
-        /** Each note field with text, and whether it hides part of it below its own max-height. */
-        const notesCut = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] textarea')]
-          .filter((field) => field.value)
-          .map((field) => ({ label: field.getAttribute('aria-label'), cut: field.offsetHeight < parseFloat(getComputedStyle(field).maxHeight) && field.scrollHeight > field.clientHeight + 1 })));
-        for (const when of ['as drawn', `narrowed to ${NARROWED} px`]) {
-          if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await page.waitForTimeout(SETTLE_MS); }
-          const notes = await notesCut();
-          // Nothing measured is a failure: the check never passes on a draft that did not draw.
-          if (notes.length === 0) failures.push(`note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
-          const cut = notes.filter((note) => note.cut).map((note) => note.label);
-          if (cut.length > 0) failures.push(`note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
-        }
-      }));
-    }
+    if (p === 'reviews') await reviewScenes(kind);
+    if (p === 'messages') await talkScenes(kind);
   }));
   await Promise.all(['desktop', 'phone'].map(async (kind) => {
     for (const how of ['failed', 'empty']) {
@@ -1197,19 +1178,6 @@ async function firstPresses(surfaces) {
       moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
     });
   });
-  if (!surfaces.includes('reviews')) return;
-  for (const kind of ['desktop', 'phone']) {
-    for (const act of PAGE_PRESS) {
-      await scene(`${kind}/${act.file}--reviews`, ['reviews'], () => withPage(kind, (ctx) => withFixtures(ctx, THREADS), async (page) => {
-        const at = `reviews page ${kind} ${act.label}`;
-        await show(page, 'page', 'reviews');
-        if (await drawn(page)) return moves.push({ at, problem: 'the Reviews page did not draw' });
-        const button = page.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
-        if (!(await button.count())) return moves.push({ at, problem: 'the control is not on the page' });
-        moves.push(await measurePress(page, button, at, OUT, `press-${act.file}-${kind}.png`));
-      }));
-    }
-  }
 }
 
 /** Each press of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */

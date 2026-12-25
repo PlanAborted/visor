@@ -105,14 +105,11 @@ function checkStripe(context, node, text) {
   }
 }
 
-/** The files whose folds move to the one fold in a later step of the redesign: each leaves this list in its step. */
-const OWN_FOLDS = ["/app/Conversations.tsx"];
-
 const oneFold = {
   meta: { type: "problem", docs: { description: "What opens in place is app/ui's one Fold." } },
   create(context) {
     const path = context.filename.replaceAll("\\", "/");
-    if (!bound(path) || OWN_FOLDS.some((file) => path.endsWith(file))) return {};
+    if (!bound(path)) return {};
     return {
       JSXOpeningElement(node) {
         const has = (name) => node.attributes.some((each) => each.type === "JSXAttribute" && each.name.name === name);

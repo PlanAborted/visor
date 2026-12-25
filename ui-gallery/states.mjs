@@ -122,12 +122,6 @@ export const SHOWING = [
   { seed: 'built', pane: 'task', kind: 'page', file: 'page-showing', send: 'show_send' },
 ];
 
-// The two-press acts of the Reviews page, on the fixtures: the first drafted review comments, the second approves.
-export const PAGE_PRESS = [
-  { label: /^CommentConfirm/, file: 'review-comment' },
-  { label: /^ApproveConfirm/, file: 'review-approve' },
-];
-
 /** The list read each page draws from: the loading capture holds it. */
 export const PAGE_READ = { overview: 'tasks_all', reviews: 'reviews_list', messages: 'people_list', decisions: 'records_all' };
 /** The pages on bb's rail, as surfaces. */
@@ -268,6 +262,42 @@ export function stubChief(ctx, state, threads, failures) {
     if (name === 'records_all' && state.records) json.result = [...chiefRecords(threads), ...json.result];
     return route.fulfill({ response: res, json });
   });
+}
+
+const SHOP = 'acme/shop/';
+/** The reviews opened from the Reviews page, by address (fixtures.mjs): what its sheet must say, and for one to send, a verb the tick opens. */
+export const REVIEW_SHEETS = {
+  [`${SHOP}301`]: { name: 'review-to-fix', says: ['Ask Marie to fix one thing', 'Must change', 'What Marie reads first', 'What Claude read'], press: 'Send the review' },
+  [`${SHOP}302`]: { name: 'review-to-approve', says: ['Approve this pull request of Marie?'], press: 'Approve it' },
+  [`${SHOP}303`]: { name: 'review-stopped', says: ['Let Claude read it again'] },
+  [`${SHOP}304`]: { name: 'review-not-read', says: ['What it is about', 'Let Claude read it'] },
+  [`${SHOP}315`]: { name: 'review-reading', says: ['Nothing here needs you'] },
+  [`${SHOP}317`]: { name: 'review-asks', says: ['Answer Claude in its chat'] },
+  [`${SHOP}312`]: { name: 'review-sent', says: ['What Marie got', 'See it on GitHub'] },
+};
+/**
+ * A review's sheet: what it says, and for one to send its press, shut until the pull request is ticked and again once a
+ * comment is left out. shot(suffix) captures. Gives back what is wrong.
+ */
+export async function shootReview(page, { says, press }, shot, settle = async () => {}) {
+  const sheet = page.locator('[data-bb-plugin="visor"] [data-sheet]:visible');
+  const wrong = [];
+  await sheet.first().waitFor({ timeout: 5000 }).catch(() => {});
+  for (const words of says) if (!(await sheet.getByText(words).count())) wrong.push(`the sheet does not say "${words}"`);
+  await shot('');
+  if (!press) return wrong;
+  const act = sheet.getByRole('button', { name: press, exact: true });
+  if (await act.count()) wrong.push('its press is open before the tick');
+  await sheet.locator('[data-target]').click(); await settle();
+  if ((await act.count()) !== 1) wrong.push('its press stays shut after the tick');
+  await shot('-ticked');
+  const leave = sheet.getByRole('button', { name: /^Leave out the comment/ });
+  if (!(await leave.count())) return wrong;
+  await leave.first().click(); await settle();
+  if (await act.count()) wrong.push('a comment left out keeps the tick');
+  if (!(await sheet.getByText('Approve instead').count())) wrong.push('with no comment that must change, it offers no approval');
+  await shot('-left-out');
+  return wrong;
 }
 
 /** The pages behind a page, by their address under it, and the name each is captured under. */

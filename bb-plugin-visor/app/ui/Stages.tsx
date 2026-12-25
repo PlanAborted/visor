@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, t
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { useAct } from "./Button";
-import { Mark } from "./Mark";
+import { Mark, type MarkName } from "./Mark";
 import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from "./tokens";
+import { TaskRow } from "./TaskRow";
 import type { Part, PartRow } from "../../read/parts";
 
 /** A quiet word that is a press or a link: underlined, and as tall as a finger on a phone. */
@@ -247,6 +248,25 @@ export function TaskFrame({ label = "About the task", side, wide, column, childr
 /** The part of the column that scrolls, over the box. */
 export function ColumnBody({ children }: { children: ReactNode }) {
   return <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] max-md:p-4">{children}</div>;
+}
+
+/** The head of a page's list: what it lists, and the press that changes that. */
+export function ColumnHead({ children, side = null }: { children: string; side?: ReactNode }) {
+  return <div className={cn("mb-2 flex items-baseline justify-between gap-3", sheetType.aside, sheetInk[2])}><h2 data-quiet-heading="" className="min-w-0 font-semibold">{children}</h2>{side ? <span className="shrink-0">{side}</span> : null}</div>;
+}
+
+/** What stands under a page's list, in quiet words: how old it is, and the press that reads it again. */
+export function ColumnNote({ children }: { children: ReactNode }) {
+  return <div className={cn("mt-3 flex flex-col items-start gap-2 [overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>{children}</div>;
+}
+
+/** One row of a page's list, as the task list draws a task: it opens `label` on the sheet beside it. `loud`: it waits on the user. */
+export function ColumnRow({ mark, name, aside = null, say, fact, loud, chosen, label, onOpen }: { mark: MarkName; name: string; /** Who they are, after the name. */ aside?: string | null; say: string; fact: string; loud: boolean; chosen: boolean; label: string; onOpen: () => void }) {
+  return (
+    <li className="-mx-2">
+      <TaskRow mark={mark} name={aside ? <>{name} <span className={cn("ml-1 font-normal", sheetType.small, sheetInk[2])}>{aside}</span></> : name} say={say} fact={fact} shape={loud ? "asks" : "goes"} chosen={chosen} link={<button type="button" aria-label={label} aria-current={chosen || undefined} onClick={onOpen} className={cn("absolute inset-0 cursor-pointer", corner.row, control.focus)} />} />
+    </li>
+  );
 }
 
 /** The presses over a narrow page at a desk, where the column and the sheet take turns. */
