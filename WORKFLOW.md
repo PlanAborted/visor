@@ -714,7 +714,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   with no `waitsOn` link that no open wait holds (`domains/chief/tools/tasks.ts#staleWaits`), and each open wait with where its target
   stands (`domains/chief/tools/tasks.ts#openWaits`). It never promises a session to tell it later: `visor_chief_tell`
   refuses that steer (`domains/chief/tools/tell.ts#PROMISE_TO_TELL`). A steer or a send-back that claims a rule of
-  the user's cites a decision they took or a file that holds its words, or it is refused, the user's quoted words
+  the user's cites a decision they took or a file that holds its words, or it is refused, the user's quoted words or press
   beside it included (`domains/chief/tools/kit.ts#citedRule`). Each start, decision and steer names the goal
   it serves, which the record keeps (`domains/chief/tools/kit.ts#readGoal`). A start on a limit that an open task
   owns is refused unless the chief names another cause: the owner takes the new symptom in

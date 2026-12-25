@@ -20,15 +20,18 @@ const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at o
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
 
 /** A choice that puts work off or turns it down starts none. */
-const STARTS_NOTHING = /^(?:no|nah|not|none|nothing|never|later|wait|hold|skip|don['’]?t|do (?:not|nothing))\b/i;
+const STARTS_NOTHING =
+  /^(?:(?:no|nah|not|none|nothing|never|later|wait|hold|skip)\s*(?:$|[.,:;!(])|don['’]?t\b|do (?:not|nothing)\b|no thanks\b|not (?:now|yet|this|today)\b|wait (?:for|until)\b|hold (?:off|on)\b|skip (?:it|this|both)\b|leave it\b)/i;
 const NAMES_SWARM = /\bswarm/i;
+/** A choice that turns a swarm down: it says no swarm, a few words between allowed, or keeps the work in one session. */
+const NO_SWARM = /\b(?:no|not|without|never)\b(?:\s+[\w-]+){0,2}\s+swarm|\b(?:one|1|a single|the same) (?:session|task|thread)\b/i;
 
 /** Words alone, each between spaces, so a choice is found in an ask whatever its case, punctuation and line breaks. */
 const wordsOf = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
-/** Whether a press asks for a swarm: its choice names one, or its question does and no other option of it does. */
+/** Whether a press asks for a swarm: its choice turns none down and names one, or its question does and no other option of it does. */
 const asksSwarm = ({ question, choice, options }: Press): boolean =>
-  NAMES_SWARM.test(choice) || (NAMES_SWARM.test(question) && !options.some((each) => NAMES_SWARM.test(each)));
+  !NO_SWARM.test(choice) && (NAMES_SWARM.test(choice) || (NAMES_SWARM.test(question) && !options.some((each) => NAMES_SWARM.test(each))));
 
 /** Why a press of the user's does not cover the start, or null when it does. */
 function uncovered(press: Press, ask: string, swarm: boolean): string | null {

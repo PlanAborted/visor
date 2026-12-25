@@ -21,6 +21,7 @@ import type { NamedSplit } from "../repos/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
+import { PLAN_APPROVED } from "../../read/presses.js";
 
 /** A plan as a session proposes it: it declares its stakes, and a change to a plan in force says why. */
 export const proposedPlanSchema = planSchema.extend({
@@ -287,7 +288,7 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
           item: itemKey("plan", version),
           kind: "plan",
           question: `Plan v${version}: ${plan.body.intent}`,
-          choice: decision === "approve" ? "Approved" : "Sent back",
+          choice: decision === "approve" ? PLAN_APPROVED : "Sent back",
           recommended: decision === "approve",
           note,
           reversible: plan.body.risk.reversible,

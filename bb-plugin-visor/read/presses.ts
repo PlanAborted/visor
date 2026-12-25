@@ -7,6 +7,9 @@ import { mergeSteps } from "./plan.js";
 /** The option of a go card that runs its command (domains/decisions). */
 export const GO_LABEL = "Go";
 
+/** What the decision record holds as the choice of a plan let through (domains/plan). */
+export const PLAN_APPROVED = "Approved";
+
 /** The option of a switch card that makes an answer task a change task (domains/decisions). */
 export const SWITCH_LABEL = "Make it a change task";
 

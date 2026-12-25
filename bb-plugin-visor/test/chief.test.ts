@@ -364,6 +364,8 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
 /** A card the user answered with a press, as the decision record keeps it. */
 const press = (given: Partial<DecisionRecord> = {}) =>
   recordSchema.parse({ id: "p1", at: 10, threadId: STRANGER, kind: "question", item: "question:q1", question: "What does the swarm do on Monday?", options: ["Clean three ovens", "Paint the window sign", "Label the flour bins"], choice: "Paint the window sign", by: "user", ...given });
+/** The approved plan a plan's choice was recorded with, just before it. */
+const PLAN = press({ id: "plan1", at: 9, kind: "plan", item: "plan:1", question: "Plan v1", options: [], choice: "Approved" });
 const START = { goal: { fit: "none" }, project: "Orbit", title: "Paint the sign", summary: "The work you asked for is done.", kind: "change", ask: "Paint the window\nsign: letters first, then the frame." };
 
 test("the user's press on a card starts the work it names, a swarm included, with no typed words", async () => {
@@ -388,7 +390,7 @@ test("the user's press reaches a task's session as their choice, and the record 
   const { call, sent, tasks } = await setUp({ working: false, kept: [press()] });
   const told = await call("visor_chief_tell", { task: CHILD, press: "p1", steer: "The user wanted the sign done before the fair: start with the letters.", goal: { fit: "none" } });
   assert.equal(told.ok, true, told.text);
-  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps both");
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count > 0, "the record keeps the message");
   assert.match(sent[0]?.text ?? "", /The chief passes on the user's press\. On the card "What does the swarm .+" the user chose "Paint the window sign" \(decision p1\)\. It covers that choice alone\./);
   assert.match(sent[0]?.text ?? "", /change of intent/);
   assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.by), ["user", "chief"]);
@@ -398,7 +400,7 @@ test("the user's press reaches a task's session as their choice, and the record 
 
 test("an interview answer and a plan's choice the user pressed count as their press", async () => {
   for (const given of [{ kind: "intent", item: "branch:b1", options: [] }, { kind: "plan-choice", item: null }] as const) {
-    const { call } = await setUp({ kept: [press(given as Partial<DecisionRecord>)] });
+    const { call } = await setUp({ kept: [PLAN, press(given as Partial<DecisionRecord>)] });
     const told = await call("visor_chief_tell", { task: CHILD, press: "p1" });
     assert.equal(told.ok, true, `${given.kind}: ${told.text}`);
   }
@@ -416,6 +418,8 @@ test("a decision that is not a standing press of the user's starts nothing and r
     ["the yes to an intent", [press({ kind: "intent", item: "intent" })], /approves or sends back/],
     ["a Go", [press({ options: ["Go", "Do not run it"], choice: "Go" })], /Go card/],
     ["a switch card", [press({ options: ["Make it a change task", "Keep it an answer task"], choice: "Make it a change task" })], /switch card/],
+    ["a choice of a plan taken back", [{ ...PLAN, overruled: true }, press({ kind: "plan-choice", item: null })], /went with its plan/],
+    ["a choice of a plan a later one replaced", [PLAN, press({ kind: "plan-choice", item: null }), { ...PLAN, id: "plan2", at: 20, item: "plan:2" }], /went with its plan/],
     ["one answered again since", [press(), press({ id: "p2", at: 11, choice: "Clean three ovens" })], /answered again since/],
   ];
   for (const [what, kept, why] of cases) {
@@ -450,6 +454,20 @@ test("a press covers only what its card says: another ask, a choice that starts 
   // The card offered a swarm, and the user chose the other option.
   const other = { question: "A swarm, or one session?", options: ["A swarm", "One session"], choice: "One session" };
   assert.match((await start(other, { ask: "Build it in one session.", swarm: true })).text, /asks for no swarm/);
+  // A card whose other option names no swarm, and a choice that names one to turn it down.
+  for (const [question, options] of [
+    ["Does a swarm build this?", ["Yes", "Keep it in one session"]],
+    ["Should a swarm build it?", ["Yes", "One session"]],
+    ["How is it built?", ["Several sessions", "One session, not a swarm"]],
+    ["How is it built?", ["Several sessions", "All at once, without a swarm"]],
+  ] as const) {
+    assert.match((await start({ question, options: [...options], choice: options[1] }, { ask: `${options[1]}: build it.`, swarm: true })).text, /asks for no swarm/, options[1]);
+  }
+  assert.equal((await start({ question: "Does a swarm build this?", options: ["Yes, start it", "Keep it in one session"], choice: "Yes, start it" }, { ask: "Yes, start it: the parts.", swarm: true })).ok, true);
+  // A choice that opens with such a word and names work starts it.
+  for (const choice of ["Skip the glaze on every second tray", "No chairs outside, a long bench by the door"]) {
+    assert.equal((await start({ choice }, { ask: `Build it: ${choice}.` })).ok, true, choice);
+  }
   // A new repo still takes the user's typed words.
   assert.match((await start({}, { project: undefined, newRepo: { path: "/code/fresh" } })).text, /only on the user's quoted ask/);
 });
