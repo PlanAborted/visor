@@ -67,12 +67,14 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
       asking = true;
       outage.read(() => sdk.terminals.list({ scope: { kind: "thread", threadId } }), () => !left).finally(() => (asking = false)).then(
         ({ sessions }) => {
+          if (left) return;
           setFailed(null);
           const ids = sessions.filter((one) => one.status === "running").map((one) => one.id);
           // The same list keeps its value, so a read that finds nothing new draws nothing.
           setRunning((was) => (was && was.join(" ") === ids.join(" ") ? was : ids));
         },
         (error: unknown) => {
+          if (left) return;
           setFailed(error instanceof Error ? error.message : String(error));
           setRunning((was) => was ?? []);
         },

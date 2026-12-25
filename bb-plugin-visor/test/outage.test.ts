@@ -126,7 +126,7 @@ test("a read with no answer is asked again until bb answers, and never reads as 
   pass(5);
   assert.equal(read.tries.length, 2);
   assert.equal(outage.get().at, "reconnecting");
-  const others = [...[502, 503, 504].map((status) => Object.assign(new Error("A gateway"), { status, code: "handler_error" })), new TypeError("Failed to fetch"), new TypeError("Load failed")];
+  const others = [...[502, 503, 504].map((status) => Object.assign(new Error("A gateway"), { status, code: "handler_error" })), new TypeError("Failed to fetch"), new TypeError("Load failed"), new TypeError("The network connection was lost.")];
   for (const [index, cause] of others.entries()) {
     read.tries[index + 1]!.reject(cause);
     await settled();
@@ -213,21 +213,22 @@ test("tasks read while the connection is still out are as of then, and the outag
   assert.deepEqual(outage.get(), { at: "reconnecting", asOf: START + 40 * SECOND });
 });
 
-test("a long outage gives the reason a server that stood for bb gave", async (t) => {
+test("a long outage says that the plugin does not run where bb says so", async (t) => {
   const { outage, pass } = windowAt(t);
-  void outage.read(async () => { throw Object.assign(new Error("The plugin does not run."), { status: 503 }); });
+  const read = byHand<string>();
+  void outage.read(read.call);
+  read.tries[0]!.reject(Object.assign(new Error("The plugin does not run."), { status: 503, code: "plugin_not_running" }));
   await settled();
   pass(32);
   assert.deepEqual(outage.get(), { at: "lost", asOf: START, why: "The plugin does not run." });
+  // A connection that then goes is the reason from there on.
+  outage.connection(false);
+  assert.deepEqual(outage.get(), { at: "lost", asOf: START, why: null });
 });
 
-test("an older read that answers after a newer one was asked is dropped", async (t) => {
+test("a machine bb cannot reach is an answer, though a gateway's status brings it", async (t) => {
   const { outage } = windowAt(t);
-  const read = byHand<string>();
-  let wanted = true;
-  const came = followed(outage.read(read.call, () => wanted));
-  wanted = false;
-  read.tries[0]!.resolve("old");
+  const came = followed(outage.read(async () => { throw Object.assign(new Error("The machine is off."), { status: 502, code: "host_unavailable" }); }));
   await settled();
-  assert.deepEqual(came, {});
+  assert.deepEqual(came, { refused: "The machine is off." });
 });

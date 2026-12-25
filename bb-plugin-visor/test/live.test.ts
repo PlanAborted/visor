@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { useLive } from "../app/live.js";
+import { useLastRead, useLive } from "../app/live.js";
 
 // The page notes that it runs for as long as it lives (app/outage.ts): a real interval would hold this process open.
 mock.timers.enable({ apis: ["setInterval"] });
@@ -89,6 +89,20 @@ test("a view whose signal names what changed hears the signal, and reads all on 
   await bb.turn("reconnecting");
   await bb.turn("connected");
   assert.deepEqual(said, ["thr_a", "all"]);
+});
+
+test("each answer of a reader's reads lands as it comes, and one older than what landed is dropped", async () => {
+  bbConnection("connected");
+  let read!: ReturnType<typeof useLastRead>;
+  await mounted(() => void (read = useLastRead()));
+  const answers: ((value: string) => void)[] = [];
+  const landed: string[] = [];
+  for (let each = 0; each < 3; each++) void read(() => new Promise<string>((resolve) => void answers.push(resolve))).then((value) => landed.push(value));
+  for (const [index, value] of [[1, "second"], [0, "first"], [2, "third"]] as const) {
+    answers[index]!(value);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(landed, ["second", "third"]);
 });
 
 test("the lint refuses useRealtime in every file but app/live.ts", () => {

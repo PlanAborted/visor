@@ -191,11 +191,11 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
                     </>
                   ) : (
                     <>
-                      {compact ? lostLine : null}
+                      <div className="@2xl:hidden">{lostLine}</div>
                       {terminalsFailed ? <Failed reason={`The thread's terminals could not be read: ${terminalsFailed}`} className={space.m[4]} /> : null}
                       <ListTab threadId={threadId} environment={null} />
-                      {/* On a phone the sheet, which says it at a desk, is out of view here. */}
-                      {compact ? <WithAsOf><AsOfLine on="page" /></WithAsOf> : null}
+                      {/* Where the place is narrow (TaskFrame), the sheet that says it is out of view here. */}
+                      <div className="@2xl:hidden"><WithAsOf><AsOfLine on="page" /></WithAsOf></div>
                       {closed ? null : <Tell threadId={threadId} openChat={() => go(PagePart.chat)} />}
                     </>
                   )
