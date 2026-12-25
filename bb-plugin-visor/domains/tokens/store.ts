@@ -21,12 +21,12 @@ export function createTokenStore(db: PluginDatabase) {
   const files = (): Record<string, number> =>
     Object.fromEntries((db.prepare("SELECT path, read_to FROM token_files").all() as { path: string; read_to: number }[]).map((row) => [row.path, row.read_to]));
 
-  /** The sessions with no thread that replied since a thread was searched for them, with their first and last reply. */
+  /** The sessions with no thread that replied since a thread was searched for them, with the first and last of those replies. */
   const homeless = () =>
     db
       .prepare(
         `SELECT session, MIN(at) AS first, MAX(at) AS last FROM token_replies LEFT JOIN token_sessions USING (session)
-         WHERE thread_id IS NULL GROUP BY session HAVING MAX(at) > COALESCE(MAX(searched_to), 0)`,
+         WHERE thread_id IS NULL AND at > COALESCE(searched_to, 0) GROUP BY session`,
       )
       .all() as { session: string; first: number; last: number }[];
 
@@ -52,7 +52,7 @@ export function createTokenStore(db: PluginDatabase) {
 
   /** Every reading of the limits since a time, the oldest first. */
   function readings(since: number): LimitReading[] {
-    const rows = db.prepare("SELECT at, length_ms AS lengthMs, resets_at AS resetsAt, used_percent AS usedPercent FROM limit_readings WHERE at >= ? ORDER BY at, resets_at").all(since) as (LimitWindow & { at: number })[];
+    const rows = db.prepare("SELECT at, length_ms AS lengthMs, resets_at AS resetsAt, accounts, used_percent AS usedPercent FROM limit_readings WHERE at >= ? ORDER BY at, resets_at").all(since) as (LimitWindow & { at: number })[];
     const found: LimitReading[] = [];
     for (const { at, ...window } of rows) {
       if (found.at(-1)?.at !== at) found.push({ at, windows: [] });
@@ -62,8 +62,8 @@ export function createTokenStore(db: PluginDatabase) {
   }
 
   const addReading = db.transaction(({ at, windows }: LimitReading) => {
-    const put = db.prepare("INSERT OR REPLACE INTO limit_readings (at, length_ms, resets_at, used_percent) VALUES (?, ?, ?, ?)");
-    for (const window of windows) put.run(at, window.lengthMs, window.resetsAt, window.usedPercent);
+    const put = db.prepare("INSERT OR REPLACE INTO limit_readings (at, length_ms, resets_at, accounts, used_percent) VALUES (?, ?, ?, ?, ?)");
+    for (const window of windows) put.run(at, window.lengthMs, window.resetsAt, window.accounts, window.usedPercent);
   });
 
   return { add, files, homeless, setThread, usedBy, usedByAll, usedBetween, readings, addReading };

@@ -205,7 +205,7 @@ test("a use with a part it cannot weigh gives its tokens and no share", () => {
 /** Readings a minute apart, each the used percent of the five-hour windows that reset at these hours. */
 const HOUR = 3_600_000;
 const readingsOf = (...each: Record<number, number>[]): LimitReading[] =>
-  each.map((windows, index) => ({ at: 10 * HOUR + index * 60_000, windows: Object.entries(windows).map(([hour, usedPercent]) => ({ lengthMs: FIVE_HOUR_MS, resetsAt: Number(hour) * HOUR, usedPercent })) }));
+  each.map((windows, index) => ({ at: 10 * HOUR + index * 60_000, windows: Object.entries(windows).map(([hour, usedPercent]) => ({ lengthMs: FIVE_HOUR_MS, resetsAt: Number(hour) * HOUR, accounts: 1, usedPercent })) }));
 const worthEach = (readings: LimitReading[], used: number) => pointWorth(readings, FIVE_HOUR_MS, () => used);
 
 test("a point is worth what was used over the points all accounts moved", () => {
@@ -299,6 +299,11 @@ test("the limits of two accounts that reset together count the points of both", 
   t.mock.timers.setTime(Date.parse(AT) + 60_000);
   await tokens.look();
   assert.equal(Math.round(tokens.usesOf(["thr_a"]).thr_a!.fiveHour!), 40);
+});
+
+test("a window two accounts share teaches nothing in the move where one of them is no longer read", () => {
+  const shared = (accounts: number, usedPercent: number, minute: number) => ({ at: 10 * HOUR + minute * 60_000, windows: [{ lengthMs: FIVE_HOUR_MS, resetsAt: 12 * HOUR, accounts, usedPercent }] });
+  assert.equal(worthEach([shared(2, 40, 0), shared(1, 10, 1), shared(1, 40, 2)], 60), 2);
 });
 
 test("the line of a done task says its tokens and its share, and what is not known", () => {

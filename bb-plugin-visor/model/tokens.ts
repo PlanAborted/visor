@@ -18,8 +18,8 @@ export const tokenReplySchema = z.object({
 });
 export type TokenReply = z.infer<typeof tokenReplySchema>;
 
-/** One window of an account as a look read it: its length and reset name it, never the account. */
-export const limitWindowSchema = z.object({ lengthMs: z.number(), resetsAt: z.number(), usedPercent: z.number() });
+/** A window as a look read it: its length and reset name it, never the account. Those of `accounts` accounts that reset together are one, with the points of all. */
+export const limitWindowSchema = z.object({ lengthMs: z.number(), resetsAt: z.number(), accounts: z.number(), usedPercent: z.number() });
 export type LimitWindow = z.infer<typeof limitWindowSchema>;
 /** Every open window of the accounts, read at one time. */
 export interface LimitReading {

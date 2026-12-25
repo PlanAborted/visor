@@ -61,8 +61,8 @@ export function worthOfAll(counted: readonly Counted[]): number | null {
 export function movedBetween(before: LimitReading, after: LimitReading, lengthMs: number): number | null {
   const ofLength = (reading: LimitReading) => new Map(reading.windows.filter((window) => window.lengthMs === lengthMs).map((window): [number, LimitWindow] => [window.resetsAt, window]));
   const [old, now] = [ofLength(before), ofLength(after)];
-  // A window that is gone moved an unknown way before its reset.
-  if ([...old.keys()].some((resetsAt) => !now.has(resetsAt))) return null;
+  // A window that is gone, or that lost an account or gained one, moved an unknown way.
+  if ([...old].some(([resetsAt, { accounts }]) => now.get(resetsAt)?.accounts !== accounts)) return null;
   let moved = 0;
   for (const [resetsAt, window] of now) {
     const known = old.get(resetsAt);
