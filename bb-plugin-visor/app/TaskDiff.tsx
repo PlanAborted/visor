@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type DiffRepo, type RepoChanges } from "../model";
 import { FILES_IN_VIEW } from "../read/chapters";
+import { notesOf, useChangeState } from "./change";
 import { countsOf, isRemoved } from "../read/patch";
 import { changePath, TASK_PAGE_PATH } from "../read/page";
 import { useRead, useThreadHost, type Read } from "./data";
@@ -179,9 +180,10 @@ export function useDiffSize(threadId: string, wanted = true): { whole: string | 
  */
 export function useDiffPart(threadId: string, wanted = true): FoldPart | null {
   const { whole, files, none } = useDiffSize(threadId, wanted);
+  const notes = notesOf(useChangeState(threadId)).length;
   const navigate = useBbNavigate();
   if (none) return null;
-  if (files > FILES_IN_VIEW) return { title: "The change", holds: whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
+  if (files > FILES_IN_VIEW) return { title: "The change", holds: notes > 0 ? `${whole}, ${count(notes, "note")} not sent` : whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
   return { title: "The change", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
 }
 
