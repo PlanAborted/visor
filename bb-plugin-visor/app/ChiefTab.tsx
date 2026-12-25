@@ -10,7 +10,7 @@ import { useChief, useTaskRows, useWaits } from "./chief";
 import { useMinute, useRecords, useStands } from "./data";
 import { DECISIONS_PATH, recordPath } from "./DecisionsPage";
 import { EmptyPane, FirstRead, WithAsOf } from "./frame";
-import { AsOfLine, GoRow, Hung, SheetRoom, space } from "./ui";
+import { AsOfLine, Failed, GoRow, Hung, SheetRoom, space } from "./ui";
 import { WaitsOnYou } from "./WaitsOnYou";
 
 /** What an empty page says: that nothing waits is said as a fact only while it is known. */
@@ -28,8 +28,7 @@ export function ChiefTab(_props: ExperimentalThreadTabProps) {
   const { stands } = useStands();
   const now = useMinute();
   const navigate = useBbNavigate();
-  if (chief === null) return null;
-  if (rows === null || items === null) {
+  if (chief === null || rows === null || items === null) {
     return <FirstRead what="The tasks" failed={failed} onRetry={retry} className={failed ?? stands.at === "lost" ? space.m[4] : cn(space.px[4], space.py[2])} />;
   }
   // A task still open is a row of the sidebar: one finished or archived is not.
@@ -43,7 +42,7 @@ export function ChiefTab(_props: ExperimentalThreadTabProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <EmptyPane>{EMPTY[stands.at]}</EmptyPane>
-        {stands.at === "lost" ? <EmptyPane>{notReadSince(stands.asOf, stands.why, now)}</EmptyPane> : null}
+        {stands.at === "lost" ? <Failed reason={notReadSince(stands.asOf, stands.why, now)} className={space.px[4]} /> : null}
         <div className={space.px[4]}><Hung>{after}</Hung></div>
       </div>
       <AsOfLine on="pane" />

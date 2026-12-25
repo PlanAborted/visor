@@ -34,7 +34,7 @@ export async function closeBrowser(browser) {
   await browser.close();
 }
 const NO_TASK = { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: null }) };
-const REFUSED = { status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'The plugin host did not answer.' } }) };
+export const REFUSED = { status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'The plugin host did not answer.' } }) };
 
 /** The seeds the light pass draws on their panes: a few of every pane, at desk width. */
 export const LIGHT_SEEDS = ['question', 'x-diff', 'x-check-failed', 'replies', 'x-replies-sent', 'message', 'x-message-sent', 'x-message-intent', 'x-message-plan', 'x-message-built', 'x-message-answer', 'x-message-mechanic', 'x-steps-40q', 'heavy-plan', 'x-plan-medium', 'x-plan-revised', 'x-plan-withdrawn', 'x-plan-sweep', 'pulls', 'x-pulls-opened', 'x-pulls-withdrawn', 'x-held-report', 'x-held-draft', 'x-redraft', 'merged', 'answer', 'x-answer-draft', 'x-answer-agreed', 'x-answer-buildable', 'x-answer-built', 'x-answer-replied', 'x-answer-switch', 'x-answer-replaced'];
