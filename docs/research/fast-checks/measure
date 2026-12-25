@@ -72,11 +72,16 @@ use Cwd qw(getcwd);
 use File::Temp qw(tempfile);
 use POSIX ();
 
-my $SETTLE = 5;    # seconds for the log's last reports: it groups repeats, and wrote them up to 3 s late (2026-12-25)
+my $FLUSH_LOOKS = 300;    # looks of 0.1 s for the last reports, which came at once (2026-12-25): past it, no count
 my $HEADER_LOOKS = 100;    # looks of 0.1 s for the log to start: it took under 1 s (2026-12-25)
 my $TAG = "measure-$$";
-my $SANDBOX = qq{(version 1)(allow default)(allow process-fork (with report) (with message "$TAG"))}
-    . '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))';
+my $END_TAG = "$TAG-end";
+# A sandbox that allows everything and reports each fork under a tag.
+sub sandbox {
+    my ($tag) = @_;
+    return qq{(version 1)(allow default)(allow process-fork (with report) (with message "$tag"))}
+        . '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))';
+}
 
 # The live log of the kernel's fork reports, in a file, as log holds its lines back on a pipe. It is on once it wrote
 # its header.
@@ -93,12 +98,24 @@ sub open_log {
     kill 'TERM', $pid;
     die "measure: macOS's log did not start\n";
 }
-# A report is a line for the fork, or for the count of its repeats, then a line with the tag.
+# Whether the log holds a line that is this tag alone.
+sub logged {
+    my ($name, $tag) = @_;
+    open my $log, '<', $name or die "measure: $name: $!\n";
+    while (<$log>) { return 1 if /^\Q$tag\E$/ }
+    return 0;
+}
+# The forks under the loop's tag, or undef when the log's last reports never came. macOS holds the count of a process's
+# repeats until a different report arrives, so one fork under a second tag makes it write the last one.
 sub count_forks {
     my ($pid, $name) = @_;
-    sleep $SETTLE;
+    system '/usr/bin/sandbox-exec', '-p', sandbox($END_TAG), '/bin/bash', '-c', '/usr/bin/true; exit 0';
+    my $looks = 0;
+    until (logged($name, $END_TAG) or ++$looks > $FLUSH_LOOKS) { sleep 0.1 }
     kill 'TERM', $pid;
     waitpid $pid, 0;
+    return undef if $looks > $FLUSH_LOOKS;
+    # A report is a line for the fork, or for the count of its repeats, then a line with the tag.
     open my $log, '<', $name or die "measure: $name: $!\n";
     my ($forks, $said) = (0, 0);
     while (<$log>) {
@@ -136,7 +153,7 @@ if (!$run) {
     setpgrp 0, 0;
     open STDIN, '<', '/dev/null';
     open STDOUT, '>&', \*STDERR;
-    exec '/usr/bin/sandbox-exec', '-p', $SANDBOX, @command or do { warn "measure: sandbox-exec: $!\n"; POSIX::_exit(127) };
+    exec '/usr/bin/sandbox-exec', '-p', sandbox($TAG), @command or do { warn "measure: sandbox-exec: $!\n"; POSIX::_exit(127) };
 }
 waitpid $run, 0;
 my ($ended, $status) = (time, $?);
@@ -150,8 +167,9 @@ printf "  wall       %.2f s\n", $wall;
 printf "  slot wait  %d s\n", slot_wait($started, getcwd());
 printf "  processor  %.2f s (user %.2f, system %.2f)\n", $user + $system, $user, $system;
 printf "  busy       %.2f cores\n", ($user + $system) / $wall;
-printf "  processes  %d\n", $forks;
+printf "  processes  %s\n", $forks // 'not counted';
 printf "  load       %s before, %s after\n", $load_before, $load_after;
+die "measure: macOS's log never showed the end of the run, so its processes are not counted\n" unless defined $forks;
 exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
 PERL
 timer=$!

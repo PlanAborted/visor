@@ -24,7 +24,7 @@ Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that a
 - **The whole check holds two waits of 60 s that do no work,** in the practice-bb and npm-ready tests: 120 of 301 s.
 - **The checks run their suites one after the other,** so every suite's seconds add up.
 - **leak-check runs outside the seconds that check prints.** Visor's quick check reads 70 s, but the hand-over's command also ran leak-check twice after it. A landing runs it three times: 70 of 298 s.
-- **The shell suites start many processes.** The name-check suite, 3 to 6 s long, starts 1,433 processes (timed, twice the same count, load about 9).
+- **The shell suites start many processes.** The name-check suite, 3 to 6 s long at a load of about 9, starts 1,433 processes (timed, the same count on each run).
 
 ## Full gallery: 21 minutes
 
@@ -146,6 +146,6 @@ docs/research/fast-checks/measure run <command>  # any one suite
 - `whole` runs the check as a landing does, and clears `CLAUDECODE`, which would make it the quick one. Run it only for the final table, and compare it suite by suite, as the change decides some of them.
 - The checks' loops leave leak-check out, as the before times do. Time it with `measure run`.
 - A landing pushes main, so the script refuses it. Read its stages in the task's record.
-- The process count is exact on a command whose count is known (301 of 301). Chrome starts under the script too: one blank page was drawn, never a whole gallery. A command that starts its own `sandbox-exec`, such as `swift test`, fails under it. The loop runs in a sandbox that allows everything, and macOS reports each fork under a tag of that run.
+- The process count is exact on commands whose count is known: 5, 20 and 300 processes each read right, twice. macOS holds its last report back, so the script makes one fork of its own under a second tag to get it. Without that fork, 5 and 300 both read 1. When the last report never comes, the script prints "not counted" and fails. Chrome starts under the script too: one blank page was drawn, never a whole gallery. A command that starts its own `sandbox-exec`, such as `swift test`, fails under it. The loop runs in a sandbox that allows everything, and macOS reports each fork under a tag of that run.
 - On the same suite the script read 4.3 and 6.2 s, and `/usr/bin/time` 4.8 and 5.0 s, at a load of about 9. Processor time read 3.4 and 4.4 s against 3.7 and 3.8 s. So compare runs made at a like load: the script prints it.
 - A suite can take longer when its output is captured, as npm-ready shows. To time one as check runs it, use `measure run bash -c 'out=$(<command> 2>&1)'`.
