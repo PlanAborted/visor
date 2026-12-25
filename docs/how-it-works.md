@@ -360,7 +360,10 @@ wins. A task that another one waits on goes first by itself. You can also give a
 what it is for now, and what shows the phase is over. The chief then ranks the tasks by how they serve it, and names what
 holds the goal back today.
 
-*Held by* `read/rank.ts#rankTasks`, `domains/chief/tools/goal.ts#visor_chief_goal`.
+**A task can wait by itself**, for another task or for a time. The task list shows what it waits for, and the plugin sends
+the session on when that comes.
+
+*Held by* `read/rank.ts#rankTasks`, `domains/chief/tools/goal.ts#visor_chief_goal`, `domains/tasks/index.ts#visor_wait`.
 
 > **Why it works this way** (principles 2 and 7). With many tasks running, a notice for each step buries the few
 > that need you. One wake per item, only when the chief can act, keeps your list short and true.
