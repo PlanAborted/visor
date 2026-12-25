@@ -15,7 +15,7 @@ type Source = { resources: Fake[] } | { fails: string };
 const window = (usedPercent: number, over: object = {}) => ({ kind: "five-hour", id: "primary", label: "Five-hour limit", usedPercent, resetsAt: RESET, model: null, cost: null, ...over });
 const pooled = (id: string, over: Partial<Fake> = {}): Fake => ({ id, key: `key-${id}`, label: `${id}@example.test`, host: null, windows: [window(40)], ...over });
 const login = (over: Partial<Fake> = {}): Fake => ({ id: "login", key: null, label: "Claude Code", host: HERE, windows: [window(36)], ...over });
-const inPool = (id: string, label: string, over: object = {}) => ({ id, provider: "claude", kind: "oauth", label, enabled: true, active: false, status: "ready", limitWindows: [{ slot: "primary", status: "allowed", resetAt: null }], familyWeekly: { fable: null }, extraUsage: null, usageRestriction: null, ...over });
+const inPool = (id: string, label: string, over: object = {}) => ({ id, provider: "claude", kind: "oauth", label, enabled: true, active: false, status: "ready", limitWindows: [{ slot: "primary", status: "allowed", resetAt: null, utilization: 0.4 }], familyWeekly: { fable: null }, extraUsage: null, usageRestriction: null, ...over });
 const status = (accounts: object[], claude = true) => ({ routing: { claude, codex: false }, accounts });
 
 /** Reads the usage where these plugins run; `pool` is the pool's own status, or why it gives none. */
@@ -74,7 +74,7 @@ test("a pool account that is off, signed out or refused is each what it is", asy
   const usage = await readOf(t, { "account-pool": { resources: [pooled("off"), pooled("out", { status: "error", message: "No usage" }), pooled("full", { windows: [window(99)] })] } }, status([
     inPool("off", "Off", { enabled: false, status: "disabled" }),
     inPool("out", "Out", { status: "error" }),
-    inPool("full", "Full", { status: "exhausted", limitWindows: [{ slot: "primary", status: "rejected", resetAt: 9 }] }),
+    inPool("full", "Full", { status: "exhausted", limitWindows: [{ slot: "primary", status: "rejected", resetAt: 9, utilization: 0.99 }] }),
     inPool("key", "Key", { kind: "api-key" }),
   ]));
   assert.deepEqual(short(usage), [["Off", "off", false], ["Out", "signed-out", false], ["Full", "ok", true], ["Key", "ok", true]]);
@@ -111,6 +111,8 @@ test("a login that nothing uses shows no failure", async (t) => {
 
 test("a pool that does not answer is taken to run the work of the accounts it lists", async (t) => {
   assert.deepEqual(short(await readOf(t, { "provider-claude-code": { resources: [login()] }, "account-pool": { resources: [pooled("a")] } }, "no status")), [["a@example.test", "ok", true], [null, "ok", false]]);
+  // It lists none either: the login may not be what the work runs on, so its use is no answer.
+  assert.deepEqual(short(await readOf(t, { "provider-claude-code": { resources: [login()] }, "account-pool": { fails: "down" } }, "no status")), [[null, "ok", false]]);
 });
 
 test("the pool says which window is spent, whatever its percent rounds to", async (t) => {
@@ -121,6 +123,10 @@ test("the pool says which window is spent, whatever its percent rounds to", asyn
   // A restriction holds the account whatever extra usage it has, until the moment it names.
   const held = await readOf(t, { "account-pool": { resources: [pooled("a")] } }, status([inPool("a", "Aleks", { status: "exhausted", extraUsage: { status: "allowed" }, usageRestriction: { resetAt: 7 } })]));
   assert.deepEqual([held.accounts[0]!.extra, held.accounts[0]!.refused], [false, { until: 7 }]);
+  // A restriction with no known end is not over at a window's reset, and a full window with no word on it is refused.
+  const until = async (over: object) => (await readOf(t, { "account-pool": { resources: [pooled("a")] } }, status([inPool("a", "Aleks", { status: "exhausted", ...over })]))).accounts[0]!.refused;
+  assert.deepEqual(await until({ usageRestriction: { resetAt: null }, limitWindows: [{ slot: "primary", status: "rejected", resetAt: 9, utilization: 1 }] }), { until: null });
+  assert.deepEqual(await until({ limitWindows: [{ slot: "primary", status: null, resetAt: 9, utilization: 1 }] }), { until: 9 });
 });
 
 test("an API key serves only while it is on, accepted and routed", async (t) => {

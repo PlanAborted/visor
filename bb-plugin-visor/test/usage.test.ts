@@ -97,9 +97,9 @@ test("the work stops from when the last account runs out until the first has roo
   assert.deepEqual(stop([account({ windows: [spent(HOUR)] }), account({ state: "unread" })]), []);
   assert.deepEqual(stop([account({ refused: { until: null }, windows: [window(20, 3 * HOUR)] })]), [[null, 0, null, null]]);
   assert.deepEqual(stop([account({ refused: { until: NOW + 6 * HOUR }, windows: [spent(HOUR)] })]), [[null, 0, 6, null]]);
-  assert.deepEqual(stop([account({ refused: { until: null }, windows: [spent(HOUR)] })]), [[null, 0, 1, "Current session"]]);
+  assert.deepEqual(stop([account({ refused: { until: null }, windows: [spent(HOUR)] })]), [[null, 0, null, null]]);
   // One on extra usage goes on past its window.
   assert.deepEqual(stop([account({ extra: true, windows: [spent(HOUR)] })]), []);
   // Before the stop, the window named is the one that runs out, whichever holds longest after.
-  assert.deepEqual(stop([account({ windows: [soon, window(99, 30 * HOUR, 31 * HOUR)] })])[0]?.[3], "Current session");
+  assert.deepEqual(stop([account({ windows: [soon, { ...window(99, 30 * HOUR, 160 * HOUR), label: "Weekly limit" }] })]), [[null, 1, 30, "Current session"]]);
 });
