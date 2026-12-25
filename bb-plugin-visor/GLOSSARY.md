@@ -23,6 +23,12 @@ the panes use these words and define none of them again. Each term serves one li
   one row swaps the list and the view. bb's side panel on the page holds the task's terminals (a Go's live
   terminal), Info, Diff and Messages, beside bb's browser and file tabs. Every way into a task opens
   its page. A thread with no task and the chief open in bb's usual screen.
+- **Change page**: the files a task changed, on a page of their own once they are more than 5: a list in
+  chapters, and one file beside it, or in its place on a phone.
+- **Chapter**: files of a change that do one thing, under a title and one sentence that says what. The
+  report names them; in a swarm each part is one.
+- **Note** (on a change): what you write on a line of the change. It waits on the change page, on every
+  device, until one press sends all of them to the task's session.
 - **Kind**: *change* (the task changes a repo), *answer* (it changes none and ends on what it
   found or drafted) or *mechanic* (an ask that names every act and writes no file outside its storage, a field write on its own tickets
   whose value the session works out and shows on its Go card included, run at once with no
