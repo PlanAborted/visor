@@ -1,18 +1,18 @@
 # Where the time of each loop goes
 
-Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that already happened: the check outputs and task records in bb's database, the gallery's run folders and the log of slot waits. A number marked **Checks** comes from that part's trials, in [checks.md](checks.md). The Gallery and Plugin tests parts own the trials of their loops, whose numbers are to come. Only one suite was timed for this page, to prove [measure](measure).
+Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that already happened: the check outputs and task records in bb's database, the gallery's run folders and the log of slot waits. A number marked **Checks** comes from that part's trials, in [checks.md](checks.md), and one marked **Gallery** from [gallery.md](gallery.md). The Plugin tests part owns the trials of its loop, whose numbers are to come. Only one suite was timed for this page, to prove [measure](measure).
 
 ## The loops
 
 | Loop | Before | Read from |
 |---|---|---|
-| Full gallery | 21 min (1,280 s, 5,246 captures) | the run `20261225-092519`: the times of its picture files |
+| Full gallery | 21 min (1,279 s, 5,246 captures) | the run `20261225-092519`: the times of its picture files |
 | Visor's quick check | 70 s, with the two-press controls on kept passes | the check the plugin ran on `7990abf`, 2026-12-25 00:09 |
 | Dotfiles' check | 22 s | the check the plugin ran on the dotfiles, 2026-12-25 00:09 |
 | Visor's whole check | 301 s with no kept pass, 226 s with some | the recorded check of 2026-12-20 22:32 and the landing of 2026-12-25 08:10 |
 | `--fast`, 7 and 8 surfaces | 102 and 152 s (2,811 and 2,910 captures) | the reports of the runs `20261220-182629` and `20261220-005436` |
 | `--fast`, one surface | 3 to 41 s | the "In all" lines of kept fast reports |
-| `--presses` | 25 s with no kept pass, 1 to 5 s with them | check's own lines, 8 cold runs on 2026-12-23 |
+| `--presses` | 3.4 s with no kept pass, for the one press listed today | Gallery, two runs on 2026-12-25. It took 25 s on 2026-12-23, when the list held more (check's own lines, 8 cold runs) |
 | `--stamped` | 0 to 1 s | check's own lines |
 | Nightly gallery | 14 min 8 s (3,366 captures) | the nightly log, 2026-12-24 |
 | Landing | 298 s, and 270 to 360 s over the last 7 that ran the check | the stage times in the task records, 2026-12-23 to 2026-12-25 |
@@ -20,7 +20,7 @@ Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that a
 
 ## The short answer
 
-- **The full gallery is a queue of page loads.** Its pictures are a small part, and about 4 of its 21 minutes are one fixed 500 ms wait per page.
+- **The full gallery is a queue of page loads.** The load takes about 80% of a pane's time at 700 px and 60% on a phone (Gallery). About 4 of the 21 minutes are one fixed 500 ms wait per page.
 - **The whole check holds two waits of 60 s that do no work,** in the practice-bb and npm-ready tests: 120 of 301 s.
 - **The checks run their suites one after the other,** so every suite's seconds add up.
 - **leak-check runs outside the seconds that check prints.** Visor's quick check reads 70 s, but the hand-over's command also ran leak-check twice after it. A landing runs it three times: 70 of 298 s.
@@ -28,27 +28,17 @@ Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that a
 
 ## Full gallery: 21 minutes
 
-It is a queue of pages, each of which mostly waits. The pace is flat at 200 to 290 pictures a minute in every wave.
+The split by part, by surface and by step of a pane is in [gallery.md](gallery.md), under "Where the time goes today". In short:
 
-| Part | Seconds | Kind |
-|---|---|---|
-| Start, with the seeded template ready | 11 | setup |
-| Wide wave: 1,782 pictures | 386 | pages |
-| Phone wave: 2,127 pictures | 462 | pages |
-| Middle wave: 1,338 pictures | 357 | pages |
-| Slow reads, then first presses alone | 62 | mostly fixed waits |
-
-- **A cold template adds about 105 s.** The first picture came at 115 s and 117 s in two runs that built it.
-- **Each page loads anew.** Four lanes share 669 pages at each width, and each page is one full load of bb.
-- **A page takes about 2.1 to 2.7 s, and the pictures are the small part.** From one page's last picture to the next page's first takes a median 2.0 to 2.2 s. The second picture takes 0.12 to 0.15 s, and the sideways one 0.40 s.
-- **500 ms of each page is a fixed wait.** `QUIET_MS` in `ui-gallery/gallery.mjs` holds each page until no read landed for that long. Over 2,007 pages that is about 1,000 of the 4,900 lane-seconds, or about 4 of the 21 minutes.
-- **Other fixed waits:** 2 s for each slow read, 300 and 450 ms for each measured press, and 8 s for the reads held in their loading state.
+- **Three waves draw the pages one width after another:** 380 s for the desktop, 461 s for the phone and 356 s for 700 px. The start takes 11 s, and the last checks with a second pass over some scenes 62 s (Gallery).
+- **Each page loads anew.** Four lanes share 669 task panes at each width, and each pane is one full load of bb. The pace is flat at 200 to 290 pictures a minute in every wave.
+- **500 ms of each load is a fixed wait.** `QUIET_MS` in `ui-gallery/gallery.mjs` holds each page until no read landed for that long. Over 2,007 loads that is about 1,000 of the 4,800 lane-seconds, or about 4 of the 21 minutes. The table "Every fixed wait" of gallery.md lists the others.
+- **A cold template adds about 105 s** (Gallery).
 - **bb's log is a repeat.** The run wrote 91,762 log lines (28 MB). 87,294 of them, 95%, say that a host is not connected: about 694 times for each of 126 seeded threads.
 
 ## `--fast`
 
-- Its build and its fixture server take 0.7 to 1.1 s.
-- The surfaces run one after the other. In the 102 s run, the task page took 27 s, the intent 16 s, the build 14 s, the landing 10 s and the first presses 10 s.
+- The surfaces run one after the other. The seconds of each, in the 102 s run and on today's code, are in [gallery.md](gallery.md), under "Fast gallery".
 - It draws 27 to 43 pictures a second on its larger surfaces, against 4 in the full gallery.
 
 ## Visor's quick check: 70 seconds
@@ -84,7 +74,7 @@ The longest suite alone is 35 s: side by side, the check cannot go under it unti
 | gate-read-only tests | 6 | not traced |
 | the rest | about 20 | 20 suites of 0 to 3 s |
 
-That run had no check tests (35 s now) and no two-press controls (25 s cold), which run only when a change touches their files.
+That run had no check tests (35 s now) and no two-press controls (3.4 s cold today, by Gallery), which run only when a change touches their files.
 
 **The npm-ready minute is no work at all.** Its test starts `sh -c 'sleep 60; :'` to stand for a server, then kills the shell. The `sleep` lives on and holds the output open, and `bin/check` reads that output until it closes. Without the leftover the test takes 0.5 s (Checks).
 
@@ -127,10 +117,10 @@ Together that is about 100 s, when both draw and check run once and wait for no 
 
 - **One usual round** as a unit: only its commands are recorded, and the figure above is derived.
 - **`--fast` on every surface.** The largest runs kept, from 2026-12-20, drew 7 and 8 surfaces. Neither drew overview, reviews, messages or decisions.
-- **A nightly since the full gallery grew to 5,246 captures.** Its next run will be nearer 21 min than 14.
+- **A nightly since the full gallery grew to 5,246 captures.** Its next run takes longer than 14 min. On main at `7990abf` every phone pane also fails after a 60 s wait (Gallery), so until that is fixed it can take far longer than 21.
 - **Processor time and process counts of any past run.** So the split between work and waiting rests on fixed waits read in the code and on traces, and only the name-check suite has a count. The script gives both for each after time.
 - **How long each run held the heavy slot,** and any run that did not wait.
-- **The seconds of each step inside a page of the full gallery.** The split above comes from the times of the picture files.
+- **The seconds of the chief, sidebar, overview, reviews, messages and decisions surfaces in a full gallery** (Gallery).
 
 ## Time a loop again
 
@@ -142,7 +132,7 @@ docs/research/fast-checks/measure run <command>  # any one suite
 - It times one named loop at a time, and prints wall time, the wait for a slot, processor time, how many cores were busy, and the processes started.
 - It sets the record of kept passes aside for the run and puts it back, so a loop is never timed on a pass it kept. `MEASURE_KEEP_PASSES=1` times a rerun instead.
 - `quick` depends on the change it runs on. The 70 s came from a change that reached the check, the gallery and the plugin: compare it only with a change that reaches the same suites.
-- The 70 s counts the two-press controls at 1 s, on passes kept from an earlier run. `quick` runs them cold, at about 25 s. So take that line off both totals before you compare: 69 s is the before.
+- The 70 s counts the two-press controls at 1 s, on kept passes. `quick` runs them cold, at about 3.4 s for the one press listed today (Gallery). So a run of the script reads about 2 s more than the 70 s for that reason alone.
 - `whole` runs the check as a landing does, and clears `CLAUDECODE`, which would make it the quick one. Run it only for the final table, and compare it suite by suite, as the change decides some of them.
 - The checks' loops leave leak-check out, as the before times do. Time it with `measure run`.
 - A landing pushes main, so the script refuses it. Read its stages in the task's record.
