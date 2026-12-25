@@ -273,7 +273,7 @@ function waiting({ task, move, people = [] }: SaidRow): RowSaid {
 function over({ task, move, thread }: SaidRow): RowSaid {
   if (!task) return said(RowMark.none, "Done");
   const at = doneAt(task, { id: "", parentThreadId: null, ...thread });
-  if (task.part && hasLanded(task)) return said(RowMark.past, "In the swarm's branch", "in");
+  if (task.part && hasLanded(task)) return said(RowMark.past, "Done, in the swarm's branch", "done");
   if (task.land?.state === "landed" || (task.opened.length > 0 && task.opened.every((pull) => pull.state === "merged"))) return said(RowMark.past, "Merged", undefined, at);
   if (task.answer?.status === "approved") return said(RowMark.past, "Answered", undefined, at);
   if (task.finished) return said(RowMark.past, "Done as you asked", "done", at);

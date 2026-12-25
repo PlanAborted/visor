@@ -92,7 +92,7 @@ test("what the parts wait on reaches the lead alone, in one notice at its rest",
   await started(2);
   await settled();
   const lead = await taskOf(LEAD);
-  assert.equal(moveOf(lead, { working: false, pending: false }).text, "0 of 2 parts are in");
+  assert.equal(moveOf(lead, { working: false, pending: false }).text, "0 of 2 parts are done");
   const before = heard(LEAD).length;
   status.set(LEAD, "active");
   await kept("thr_new1", asks("q1"));

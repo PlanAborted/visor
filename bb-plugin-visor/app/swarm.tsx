@@ -55,7 +55,7 @@ export function useSwarmParts(task: Task | null | undefined): PartNow[] {
 
 /** Where a part stands, with its time. */
 function standSaid({ state, said, since }: PartNow, now: number): string {
-  if (state === PartState.in) return since === null ? "On the branch" : `On the branch since ${clockOf(since)}`;
+  if (state === PartState.in) return since === null ? "Done" : `Done at ${clockOf(since)}`;
   return since === null ? said.say : `${said.say}, for ${agoAt(since, now)}`;
 }
 

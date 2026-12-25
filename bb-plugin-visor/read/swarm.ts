@@ -46,7 +46,7 @@ export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: str
   const stands = split.map((part): PartStand => {
     const thread = threads[part.name] ?? null;
     const stand = (state: PartState, row: RowSaid): PartStand => ({ name: part.name, builds: part.builds, thread, state, said: row });
-    if (isIn(part.name)) return stand(PartState.in, said(RowMark.past, "In the swarm's branch", "in"));
+    if (isIn(part.name)) return stand(PartState.in, said(RowMark.past, "Done, in the swarm's branch", "done"));
     if (thread === null) {
       const before = part.needs.map((need) => need.part).filter((name, at, all) => !isIn(name) && all.indexOf(name) === at);
       // The row's few words name one part it comes after, cut to what a row's right end holds.
@@ -57,7 +57,7 @@ export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: str
     const row = saidOf(thread);
     if (row) return stand(PartState.open, row);
     // Only its own record says that it closed without its work.
-    return taskAt(part.name) ? stand(PartState.closed, said(RowMark.stop, "Closed before its work was in", "closed")) : stand(PartState.todo, said(RowMark.todo, "Its thread closed", "closed"));
+    return taskAt(part.name) ? stand(PartState.closed, said(RowMark.stop, "Closed before its work was done", "closed")) : stand(PartState.todo, said(RowMark.todo, "Its thread closed", "closed"));
   });
   return stands.sort((one, other) => ORDER.indexOf(one.state) - ORDER.indexOf(other.state));
 }
