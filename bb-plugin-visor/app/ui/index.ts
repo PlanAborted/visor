@@ -21,4 +21,4 @@ export { DayStacks, UsualMark, type ChipParts } from "./Landed";
 export { Drawing, LaneTapes, Legend, LIVE_ROOM, OpenTape, TapeName, TapeRow, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";
 export { UsageBar, UsageMarks, type UsageTone } from "./UsageBar";
 export * from "./tokens";
-export { Diff, Markdown, MermaidOpener, Picture, Written } from "./Host";
+export { Diff, Markdown, MermaidOpener, Picture, SlackText, Written } from "./Host";

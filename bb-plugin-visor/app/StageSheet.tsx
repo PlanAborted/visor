@@ -94,11 +94,12 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
   const how = { todo: "not begun", doing: "now", waiting: "waits", done: "done" }[step.state];
   const said = step.state === "done" ? proof.did : step.state === "waiting" ? step.note : step.check ? `It is done when: ${step.check}` : null;
   const holds = count(files.length, "file");
+  const { total } = progressOf(task.steps, hasLanded(task));
   return (
     <Sheet
       calm
       sign={step.state === "done" ? "past" : STEP_MARK[step.state]}
-      quiet={[`Step ${index + 1} of ${task.steps.length}, ${how}`]}
+      quiet={[index < total ? `Step ${index + 1} of ${total}, ${how}` : `After the landing, ${how}`]}
       question={step.title}
       why={said ? <span data-item={stepKey(index)} data-alone="">{said}</span> : null}
       proof={step.state === "done" && proof.detail ? <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart> : null}
@@ -146,7 +147,7 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
   const checking = task.checking?.state === CheckingState.running ? task.checking : null;
   const { now: live, failed } = useNow(threadId, checking === null);
   const now = useClock(clockStep(true));
-  const { next } = progressOf(buildSteps(task), hasLanded(task));
+  const { next, total } = progressOf(buildSteps(task), hasLanded(task));
   const step = stage === "build" ? next : null;
   const said = checking ? checking.line : (live?.said?.text ?? live?.doing?.label ?? null);
   const since = checking?.at ?? move.since;
@@ -161,7 +162,7 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
       question={question.replace(/\.$/, "")}
       why={failed ? `What Claude does now is not read: ${failed}` : said ? `Now: ${said.replaceAll("`", "")}` : null}
       first={live && !checking ? <NowRows live={live} /> : null}
-      end={stage === "build" ? `The finished work comes to you after ${task.steps.length > 1 ? `step ${task.steps.length}` : "this step"}.` : null}
+      end={stage === "build" ? `The finished work comes to you after ${total > 1 ? `step ${total}` : "this step"}.` : null}
       bar={<TellFoot threadId={threadId} />}
     />
   );

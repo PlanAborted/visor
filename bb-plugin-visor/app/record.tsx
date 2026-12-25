@@ -3,13 +3,14 @@
 // every other one, before the work, during it and after it.
 import { useContext, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { BUILD_THIS, CheckingState, count, type AnswerArtifact, type BuiltArtifact, type Pull, type Step, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { draftsLeft, isLive } from "../read/asks";
 import { provenLines } from "../read/interview";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
-import { answerShown, pullCardLine, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
+import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { nameOf } from "../read/people";
 import { stepProofOf } from "../read/proof";
 import { pullRowSaid } from "../read/wait";
@@ -26,7 +27,7 @@ import { usePeople, useRecords } from "./data";
 import { RowSelector } from "./panel";
 import { withdrawnLine } from "./sections";
 import { useDiffPart } from "./TaskDiff";
-import { Button, ClaimRow, Claims, ExternalLink, Failed, Mark, ROW_LINK, RowPress, Sheet, SheetCode, SheetPart, TextLink, useAct, Words, type FoldPart, type MarkName, type SheetSlots } from "./ui";
+import { Button, ClaimRow, Claims, ExternalLink, Failed, Mark, ROW_LINK, RowPress, rhythm, Sheet, SheetCode, SheetPart, TextLink, useAct, Words, type FoldPart, type MarkName, type SheetSlots } from "./ui";
 
 /** The kinds of record the chief decides that a sheet of the record shows. */
 const CHIEF_KINDS = ["question", "plan", "built", "intent"] as const;
@@ -144,19 +145,30 @@ function StepRows({ task, over, works }: { task: Task; over: boolean; works: boo
     if (step.state === "waiting") return step.waitsOnName ?? step.note;
     return step.state === "doing" ? (works ? "Now" : "Begun, not done") : null;
   };
-  return (
-    <SheetPart table={over} label={task.steps.length === 1 ? "The step" : over ? "The steps" : `The ${task.steps.length} steps`} seen={over ? "What showed it works" : null}>
-      <Claims>
-        {task.steps.map((step, index) => (
+  const rows = (steps: readonly Step[], first: number) => (
+    <Claims>
+      {steps.map((step, at) => {
+        const index = first + at;
+        return (
           <ClaimRow
             key={index}
             mark={<Mark name={step.state === "doing" && !works ? "here" : STEP_MARK[step.state]} />}
             claim={over && selection ? <RowPress onClick={() => selection.select(stepKey(index))}>{step.title}</RowPress> : step.title}
             proof={said(step, index)}
           />
-        ))}
-      </Claims>
-    </SheetPart>
+        );
+      })}
+    </Claims>
+  );
+  if (over) return <SheetPart table label={task.steps.length === 1 ? "The step" : "The steps"} seen="What showed it works">{rows(task.steps, 0)}</SheetPart>;
+  // The steps the landing waits for, in the count every "step 2 of 5" reads, then the ones that run after it.
+  const { total } = progressOf(task.steps, hasLanded(task));
+  const later = task.steps.slice(total);
+  return (
+    <>
+      {total > 0 ? <SheetPart label={total === 1 ? "The step" : `The ${total} steps`}>{rows(task.steps.slice(0, total), 0)}</SheetPart> : null}
+      {later.length > 0 ? <SheetPart label="After the landing">{rows(later, total)}</SheetPart> : null}
+    </>
   );
 }
 
@@ -183,7 +195,7 @@ function BuildCard({ over = false, ...props }: StageCard) {
     <Card
       {...props}
       // Beside the sheet, the stages list the steps still to do; on a phone, where the sheet has the whole screen, it lists them.
-      proof={over ? <StepRows task={task} over works={false} /> : <div className="empty:hidden md:hidden"><StepRows task={task} over={false} works={props.sign === "work"} /></div>}
+      proof={over ? <StepRows task={task} over works={false} /> : <div className={cn("flex flex-col empty:hidden md:hidden", rhythm.part)}><StepRows task={task} over={false} works={props.sign === "work"} /></div>}
       behind={[check, ...plan, withdrawnPart(task), diff]}
     />
   );

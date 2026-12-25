@@ -9,8 +9,8 @@ type Approval = Extract<BbCard["payload"], { kind: "approval" }>;
 type Decision = Approval["availableDecisions"][number];
 type Question = Extract<BbCard["payload"], { kind: "user_question" }>["questions"][number];
 
-/** What an access card asks, in one question, with what it would run, change or read, whole. */
-function accessSaid({ subject }: Approval): { question: string; shows: string | null } {
+/** What an access card asks, in one question, with what it would run, change or read, whole. `written`: it is a Markdown text, not a command or a path. */
+function accessSaid({ subject }: Approval): { question: string; shows: string | null; written?: boolean } {
   switch (subject.kind) {
     case "command": return { question: "Let Claude run this command?", shows: subject.command };
     case "file_change": return { question: "Let Claude change files?", shows: subject.writeScope };
@@ -19,7 +19,7 @@ function accessSaid({ subject }: Approval): { question: string; shows: string | 
       const lines = [...(fileSystem?.read ?? []).map((path) => `Read ${path}`), ...(fileSystem?.write ?? []).map((path) => `Write ${path}`), ...(network?.enabled ? ["Use the network"] : [])];
       return { question: subject.toolName ? `Give ${subject.toolName} this access?` : "Give Claude this access?", shows: lines.join("\n") || null };
     }
-    case "plan": return { question: "Let Claude start on this plan?", shows: subject.plan };
+    case "plan": return { question: "Let Claude start on this plan?", shows: subject.plan, written: true };
     case "tool_use": return { question: `Let Claude use ${subject.presentation.title ?? subject.tool}?`, shows: subject.presentation.detail ?? null };
   }
 }
@@ -28,7 +28,7 @@ export const DECISION_SAID: Record<Decision, string> = { allow_once: "Allow once
 
 /** A card as its sheet draws it. `chat`: bb alone draws it, so it is answered there. */
 export type CardSaid =
-  | { kind: "access"; question: string; why: string | null; shows: string | null; decisions: readonly Decision[] }
+  | { kind: "access"; question: string; why: string | null; shows: string | null; written?: boolean; decisions: readonly Decision[] }
   | { kind: "questions"; questions: readonly Question[] }
   | { kind: "chat"; question: string };
 

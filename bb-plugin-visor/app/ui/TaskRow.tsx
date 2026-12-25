@@ -23,7 +23,7 @@ const NAME: Record<RowShape, string> = {
   // A name past its line wraps: visor_begin refuses one that does, but bb's own title is measured by no one.
   asks: cn("min-w-0 break-words", sheetType.part, sheetInk[1]),
   goes: cn("min-w-0 truncate text-[13px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]", sheetInk[1]),
-  line: cn("max-w-full truncate text-[13px] leading-[22px] max-md:text-[16px]", sheetInk[1]),
+  line: cn("min-w-0 truncate text-[13px] leading-[22px] max-md:text-[16px]", sheetInk[1]),
   under: cn("max-w-full truncate text-[13px] leading-[22px] max-md:text-[15px]", sheetInk[2]),
 };
 const FACT = cn("shrink-0 text-right whitespace-nowrap tabular-nums", sheetInk[2]);
@@ -57,8 +57,8 @@ export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, 
       ) : (
         <>
           <Mark name={mark} className="pointer-events-none relative" />
-          {/* One line high: a fact that does not fit whole beside the name wraps out of sight, so it is never read cut. */}
-          <span className="pointer-events-none relative flex h-[22px] min-w-0 flex-1 flex-wrap gap-x-[9px] gap-y-3 overflow-hidden">
+          {/* A row of its own always shows its fact, and a long name gives it the room. Under another row, a fact that does not fit whole beside the name wraps out of sight, as the row over it says the rest. */}
+          <span className={cn("pointer-events-none relative flex h-[22px] min-w-0 flex-1 gap-x-[9px] overflow-hidden", shape === "under" && "flex-wrap gap-y-3")}>
             <span data-row-name="" className={cn(NAME[shape], strong && "font-semibold")}>{name}</span>
             <span data-row-fact="" className={cn(FACT, "ml-auto text-[12px] leading-[22px] max-md:text-[14px]")}>{fact}</span>
           </span>

@@ -6,7 +6,7 @@ import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, question
 import { agoAt } from "../read/time";
 import { useMinute } from "./data";
 import { useLive } from "./live";
-import { Button, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, useAct } from "./ui";
+import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, useAct, Written } from "./ui";
 
 type CardRead = { card: BbCard | null | undefined; failed: string | null };
 /** A tap aimed at what stood in a card's place gives no access: its presses take none for this long after it shows. Our choice, not measured. */
@@ -70,8 +70,8 @@ function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCar
       <Sheet
         quiet={["Claude asks for access", age]}
         question={said.question}
-        why={said.why}
-        proof={said.shows ? <SheetPart label="What it asks for"><SheetCode>{said.shows}</SheetCode></SheetPart> : null}
+        why={said.why ? <Written>{said.why}</Written> : null}
+        proof={said.shows ? <SheetPart label="What it asks for">{said.written ? <Markdown content={said.shows} /> : <SheetCode>{said.shows}</SheetCode>}</SheetPart> : null}
         bar={
           <SheetBar lines={[FOLLOWS]} error={press.error} quiet={others.map((each) => <Button key={each} kind="quiet" disabled={sent} onClick={() => send(accessAnswer(card, each))}>{DECISION_SAID[each]}</Button>)}>
             {main ? <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => send(accessAnswer(card, main))}>{DECISION_SAID[main]}</Button> : null}

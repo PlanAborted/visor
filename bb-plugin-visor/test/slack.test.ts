@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { placeLabel, placeWords, readable } from "../read/slack.js";
+import { dateSaid } from "../read/time.js";
 import { withdrawLater } from "../read/withdraw.js";
 import { CHIEF_INSTRUCTIONS } from "../domains/chief/instructions.js";
 import { createSettings } from "../domains/settings/index.js";
@@ -1736,7 +1737,7 @@ test("a post past its length reaches a session cut, and says so", async (t) => {
 
 test("where a message goes names people and a local time, never a Slack id or a UTC time, and says when a name is not known", () => {
   const ts = "1764680000.000100";
-  const local = new Date(1_764_680_000_000).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
+  const local = dateSaid(1_764_680_000_000);
   const note = (channel: string, kind: string, people: string[]) => ({ ...REACHED.slack[0]!, thread: `${channel}:${ts}`, kind, people });
   const to = (channel: string, kind: string, people: string[], thread: string | null) => placeLabel({ slack: [note(channel, kind, people)] }, { channel, thread });
   const cases: [string, string][] = [

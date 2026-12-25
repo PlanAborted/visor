@@ -52,6 +52,8 @@ for (const { threadId, task, step, planned } of RECORDS) {
     // Once the steps before it are done, the session hands the Built report over: the after-landing step is never next.
     const built: Task = { ...task, steps: steps.map((each) => (each.afterLanding ? each : { ...each, state: "done", proof: each.proof ?? "Seen." })) };
     assert.equal(progressOf(built.steps, false).next, null);
+    // One count everywhere: the step after the landing is not counted until the landing.
+    assert.deepEqual([progressOf(built.steps, false).total, progressOf(built.steps, true).total], [built.steps.length - 1, built.steps.length]);
     const start = { threadId, number: steps.length, state: "doing" as const, note: null, proof: null, waitsOn: null, quote: null, onUser: null, heard: true, openKeys: {} };
     assert.match(stepRefusal(built, after, start) ?? "", new RegExp(`^Step ${steps.length} runs after this task lands`));
 

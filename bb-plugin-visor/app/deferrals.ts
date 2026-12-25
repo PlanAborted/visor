@@ -7,6 +7,7 @@ import {
   type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
 import type { Deferral } from "../model";
+import { dayShort } from "../read/time";
 import type { rpcContract } from "../server";
 import { CHOICES, type ChoiceId } from "./defer-dates";
 import { useChief } from "./chief";
@@ -42,8 +43,7 @@ export function usePicking(): [string | null, (threadId: string | null) => void]
   return [threadId, setPicking];
 }
 
-export const untilText = (until: number) =>
-  `Until ${new Date(until).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`;
+export const untilText = (until: number) => `Until ${dayShort(until)}`;
 
 function useDeferData(): DeferData {
   return { rpc: useRpc<typeof rpcContract>(), deferrals: useDeferrals().deferrals, chiefId: useChief()?.threadId ?? null };

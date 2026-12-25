@@ -5,7 +5,7 @@ import { count, type Pull, type SlackColleague, type Task } from "../model/index
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { differsToSettle, textDiffers } from "./merge.js";
 import { questionPosition } from "./sheets.js";
@@ -123,8 +123,8 @@ function landSays(task: Task, state: RowState, now: number, wait: { since: numbe
   if (state === "done") {
     const how = landedHow(task);
     if (!how) return "Closed before it landed";
-    const landed = [...task.phases].reverse().find((each) => each.phase === "landed");
-    return `${how}${landed ? ` ${whenSaid(landed.at, now)}` : ""}`;
+    const at = landedAt(task);
+    return `${how}${at === null ? "" : ` ${whenSaid(at, now)}`}`;
   }
   if (task.land?.state === "stopped") return "Not merged";
   const kinds = new Set(asksOf(task).map((each) => each.entry.kind));

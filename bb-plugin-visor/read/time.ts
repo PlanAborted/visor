@@ -30,9 +30,17 @@ const WEEK_DAYS = 7;
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const SHORT_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 /** The time of a moment: "15:21". */
 export const clockOf = (at: number): string => CLOCK.format(at);
+
+/** A moment in the few characters a column holds: "15:21" today, "21 Dec" on another day. */
+export const whenShort = (at: number, now: number): string => (new Date(at).toDateString() === new Date(now).toDateString() ? CLOCK : SHORT_DATE).format(at);
+
+/** The day of a moment, short: "Tue 29 Dec". */
+export const dayShort = (at: number): string => SHORT_DAY.format(at).replace(",", "");
 
 /** When a moment was, as a line ends on it: "at 15:21" today, "on Monday" in the week before, "on 12 November" past that. */
 export function whenSaid(at: number, now: number): string {
@@ -42,6 +50,9 @@ export function whenSaid(at: number, now: number): string {
   const days = Math.round((midnight - then) / (DAY_HOURS * HOUR_MINUTES * MINUTE_MS));
   return `on ${(days < WEEK_DAYS ? WEEKDAY : DATE).format(at)}`;
 }
+
+/** A moment that is read outside this minute, whole: "24 Dec, 15:21". */
+export const dateSaid = (at: number): string => `${SHORT_DATE.format(at)}, ${CLOCK.format(at)}`;
 
 /** The same with the hour of an earlier day, for words that name the moment by themselves: "15:21", "Monday 15:21". */
 export const leftSaid = (at: number, now: number): string =>

@@ -6,6 +6,7 @@ import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app"
 import type { rpcContract } from "../server";
 import type { SlackColleague, SlackPerson } from "../model";
 import { NEW_DM, titleOf } from "../read/slack";
+import { slackPlain } from "../read/slackmark";
 import { askSheet } from "./asks";
 import { useRead, useTask, useTaskClosed } from "./data";
 import { Reading } from "./frame";
@@ -62,7 +63,7 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
             opened={talk?.channel ?? null}
             empty="No Slack conversation reached this task yet."
             writes={!closed}
-            over={drafted ? <ul><ColumnRow mark="you" name={`Draft to ${answered ? titleOf(answered).name : drafted.body.to.replace(NEW_DM, "")}`} say={drafted.body.text} fact="" loud chosen={onDraft} label="The message Claude drafted" onOpen={() => setOpened(DRAFT)} /></ul> : null}
+            over={drafted ? <ul><ColumnRow mark="you" name={`Draft to ${answered ? titleOf(answered).name : drafted.body.to.replace(NEW_DM, "")}`} say={slackPlain(drafted.body.text)} fact="" loud chosen={onDraft} label="The message Claude drafted" onOpen={() => setOpened(DRAFT)} /></ul> : null}
             onOpen={setOpened}
             onWrite={(to) => (setPerson(to), setOpened(WRITE))}
           />

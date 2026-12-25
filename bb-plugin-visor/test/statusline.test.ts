@@ -12,7 +12,8 @@ const CLASS = replay("go-answered");
 const LABELS = replay("landed-labels");
 const RESTING = { working: false, pending: false };
 const INVITE_STEP = 3;
-const STEPS = 18;
+/** The steps before its landing: one more runs after it, and is not counted until then. */
+const STEPS = 4;
 /** The Go on the invitation, which the user pressed. */
 const INVITE_GO = "33cc44dd";
 /** The question of what a full class shows, which the user answered. */
@@ -25,7 +26,7 @@ test("a line shows the step the task stands on, and its Go already pressed by th
   const line = statusLine(CLASS, INVITE_GO);
   assert.deepEqual(line.step && [line.step.number, line.step.total, line.step.state], [INVITE_STEP, STEPS, "doing"]);
   assert.deepEqual(line.decision, { id: INVITE_GO, question: CLASS.decisions[1]!.question, status: "answered", answeredBy: "user", choice: "Go" });
-  assert.deepEqual(statusWords(line, day), [`Step 16 of 18: ${SHARE.steps[DELETE_STEP - 1]!.title}`, `Answered by you, Go: ${SHARE.decisions[0]!.question}`]);
+  assert.deepEqual(statusWords(line, day), [`Step 3 of 4: ${CLASS.steps[INVITE_STEP - 1]!.title}`, `Answered by you, Go: ${CLASS.decisions[1]!.question}`]);
 });
 
 test("an answered question's line shows the user's own answer", () => {

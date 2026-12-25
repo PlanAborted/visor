@@ -85,7 +85,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
               <Words><ExternalLink url={pull.url} dense>Read {pullName(pull)} on GitHub</ExternalLink></Words>
               {remarks.length > 0 ? (
                 <Claims>
-                  {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={remark.comment} proof={`${remark.reviewer ? `${reviewerLabel(people, remark.reviewer).name}. ` : ""}${remark.change ?? remark.reply}`} />)}
+                  {remarks.map((remark) => <ClaimRow key={remark.thread} state="known" claim={<Markdown content={remark.comment} />} proof={<>{remark.reviewer ? <p>{reviewerLabel(people, remark.reviewer).name}</p> : null}<Markdown content={remark.change ?? remark.reply} /></>} />)}
                 </Claims>
               ) : null}
             </>

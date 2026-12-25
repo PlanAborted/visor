@@ -6,6 +6,7 @@ import { z } from "zod";
 import { awakeWithNetwork, line, NETWORK_AFTER_WAKE_MS, sleptSince, warnAwake, type HostClient } from "../../model/index.js";
 import { lastLines, messageOf, refuse, SLOW_READ_CRON } from "../../kernel/index.js";
 import { isAutomationRun } from "../../read/sidebar.js";
+import { dateSaid } from "../../read/time.js";
 import { listRoutines, listRuns, RunStatus, type BrokenRoutine, type Routine, type Run } from "./automations.js";
 import { GRACE_MS, isDue, isOverdue, isPaused, metSleep, Outcome, outcomeOf } from "./rule.js";
 
@@ -38,8 +39,6 @@ export interface RoutinesDeps {
   /** Bring the chief a fault of the setup; throws while there is no chief. */
   fault(text: string): Promise<void>;
 }
-
-const timeOf = (at: number) => new Date(at).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
 
 export function createRoutines(bb: BbPluginApi, deps: RoutinesDeps) {
   /** The missed runs a sleep explains, or that the power log no longer reaches: the slow log is read once for each. */
@@ -95,7 +94,7 @@ export function createRoutines(bb: BbPluginApi, deps: RoutinesDeps) {
     const last = missed[0]!;
     const said = last.threadId ? reports.get(last.threadId) : undefined;
     const why = said ?? last.error ?? last.skipReason ?? "bb gives no reason";
-    const count = missed.length === 1 ? `Its run of ${timeOf(last.startedAt)} failed` : `Its last ${missed.length} runs failed, since ${timeOf(missed.at(-1)!.startedAt)}`;
+    const count = missed.length === 1 ? `Its run of ${dateSaid(last.startedAt)} failed` : `Its last ${missed.length} runs failed, since ${dateSaid(missed.at(-1)!.startedAt)}`;
     return [
       `missed its work. ${count}, and the laptop was awake.`,
       `${said ? "What its session said" : "The last error"}: ${lastLines(why)}`,
@@ -116,7 +115,7 @@ export function createRoutines(bb: BbPluginApi, deps: RoutinesDeps) {
     const needed = (running ? runs : missed).flatMap((run) => run.threadId ?? []);
     if (isOverdue(routine, now)) {
       // An hour with a sleep in it gave bb no hour to start the routine.
-      if (!(await sleptSince(deps.host, hostId, now - GRACE_MS))) await tellOnce(routine, `has not run: it was due on ${timeOf(routine.nextRunAt!)}, and bb did not start it.`);
+      if (!(await sleptSince(deps.host, hostId, now - GRACE_MS))) await tellOnce(routine, `has not run: it was due on ${dateSaid(routine.nextRunAt!)}, and bb did not start it.`);
       return needed;
     }
     if (missed.length === 0) {

@@ -1,6 +1,8 @@
 // The Slack conversations a task holds: where a message from the task may go, read by the slack domain, which refuses
 // any other place, and by the Messages page and tab, which list these, each named from the plugin's own record.
 import type { Outgoing, SlackLast, SlackNote, SlackTalkRow, Task } from "../model/index.js";
+import { slackPlain } from "./slackmark.js";
+import { dateSaid } from "./time.js";
 
 /** One place a message can go: a reply in a thread, or a new message in its conversation (thread null). */
 export interface Place {
@@ -92,7 +94,7 @@ export function answersNote(note: SlackNote, post: OwnPost): boolean {
 export const markAnswered = (notes: readonly SlackNote[], post: OwnPost, last: SlackLast): SlackNote[] => notes.map((note) => (answersNote(note, post) ? { ...note, last } : note));
 
 /** A Slack ts as a time the user reads, in the laptop's time zone. */
-const localTime = (ts: string) => new Date(Number(ts) * MS_PER_SECOND).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
+const localTime = (ts: string) => dateSaid(Number(ts) * MS_PER_SECOND);
 
 /** The conversations a task's posts came from, each by the colleagues in it, without what each one does ("Marie", for "Marie (PO)"). */
 export function talksOf(task: Pick<Task, "slack">): { channel: string; who: string }[] {
@@ -178,5 +180,6 @@ export function lastSaid({ last }: Pick<SlackTalkRow, "last">): string {
   if (!last) return "Open it to read it";
   const who = last.mine ? "You" : splitLabel(last.author).name;
   if (last.text === null) return `${who} wrote last`;
-  return last.mine ? `You: ${last.text}` : last.text;
+  const words = slackPlain(last.text);
+  return last.mine ? `You: ${words}` : words;
 }
