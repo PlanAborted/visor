@@ -1,6 +1,8 @@
 # How long each check takes, before and after
 
-Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. No check looks at less than before: [`faults`](faults) plants 64 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
+Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. [`faults`](faults) plants 67 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
+
+**One check sees a little less, on purpose.** The full gallery loaded bb anew for each of its panes. Now each of its four lanes loads it once a size, and once more after a scene that failed, and moves inside it for the rest. So a fault that shows only on a first load, and only for one task, can pass. Every other check looks at all it looked at before.
 
 ## The times
 
