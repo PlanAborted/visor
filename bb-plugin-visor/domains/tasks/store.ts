@@ -8,6 +8,7 @@ import { withPhase } from "../../read/flow.js";
 import { withLandTrail } from "../../read/landing.js";
 import { settlingOf } from "../../read/held.js";
 import { withdrawLater } from "../../read/withdraw.js";
+import { isPart } from "../../read/swarm.js";
 import { waitFacts } from "../../read/waits.js";
 import { withoutTypedWaits } from "../../read/typedwait.js";
 import type { SessionKind } from "../sessions/index.js";
@@ -31,6 +32,12 @@ function droppedParts(stored: unknown): Map<Part, unknown> {
     if (!storedTaskSchema.shape[part].unwrap().safeParse(held[part]).success) dropped.set(part, held[part]);
   }
   return dropped;
+}
+
+/** A task that counts as one: a swarm's lead or a task of one session, never a part. */
+export interface WholeTask {
+  threadId: string;
+  task: Task;
 }
 
 export interface StoreDeps {
@@ -270,5 +277,15 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     return (await bb.storage.kv.get<string[]>(INDEX_KEY)) ?? [];
   }
 
-  return { readTask, replaceTask, updateTask, restartTask, requireTask, interviewOf, updateInterview, openThreads, allThreads };
+  /** Every task the plugin has kept, open or closed, a swarm once as its lead: what a count of tasks reads. */
+  async function wholeTasks(): Promise<WholeTask[]> {
+    const whole: WholeTask[] = [];
+    for (const threadId of await allThreads()) {
+      const task = await readTask(threadId);
+      if (task && !isPart(task)) whole.push({ threadId, task });
+    }
+    return whole;
+  }
+
+  return { readTask, replaceTask, updateTask, restartTask, requireTask, interviewOf, updateInterview, openThreads, allThreads, wholeTasks };
 }

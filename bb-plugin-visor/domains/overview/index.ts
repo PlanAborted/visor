@@ -1,7 +1,8 @@
 // The overview domain: what the Overview page reads past the tasks, each part on its own, so a part that cannot be
 // read is said in its place while the others draw. The page's sums are read/overview.ts and read/faults.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Task, type Usage } from "../../model/index.js";
+import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Usage } from "../../model/index.js";
+import type { Tasks } from "../tasks/index.js";
 import type { ProjectFlow } from "../../read/flow.js";
 
 export interface OverviewDeps {
@@ -11,9 +12,9 @@ export interface OverviewDeps {
   flow(): Promise<ProjectFlow[]>;
   /** Every account's usage (the usage domain). */
   usage(): Promise<Usage>;
-  readTask(threadId: string): Promise<Task | null>;
-  /** Every task the plugin kept, open or closed, and the open ones (the tasks domain). */
-  allThreads(): Promise<string[]>;
+  /** Every task the plugin kept, open or closed, a swarm once as its lead (the tasks domain). */
+  wholeTasks: Tasks["wholeTasks"];
+  /** The threads of the open tasks (the tasks domain). */
   openThreads(): Promise<string[]>;
 }
 
@@ -44,10 +45,9 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
     const since = now - WEEK_MS;
     const open = new Set(await deps.openThreads());
     const done: DoneTask[] = [];
-    for (const threadId of await deps.allThreads()) {
-      const task = await deps.readTask(threadId);
-      const last = task?.phases.at(-1);
-      if (!task || !last || last.at < since) continue;
+    for (const { threadId, task } of await deps.wholeTasks()) {
+      const last = task.phases.at(-1);
+      if (!last || last.at < since) continue;
       const landed = [...task.phases].reverse().find((each) => each.phase === "landed");
       if (!(landed && landed.at >= since) && open.has(threadId)) continue;
       // A thread deleted from bb keeps its stored task, but no title or project to draw it by.

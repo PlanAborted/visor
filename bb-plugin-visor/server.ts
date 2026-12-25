@@ -333,7 +333,7 @@ export default async function plugin(bb: BbPluginApi) {
   // Each project's goal for its current phase, which the chief ranks work against (domains/goals/).
   const goals = createGoals(bb);
   // Where each project's task time went over the last 14 days, for the chief's picture (domains/flow/).
-  const flow = createFlow(bb, { host, readTask, allThreads: tasks.allThreads });
+  const flow = createFlow(bb, { host, wholeTasks: tasks.wholeTasks });
   // How much of each account the work has used, from the pool or the machine's own logins (domains/usage/).
   const usage = createUsage(bb, { localHostId: context.localHostId });
   // The tokens each thread's work used, from Claude Code's transcripts (domains/tokens/).
@@ -343,8 +343,7 @@ export default async function plugin(bb: BbPluginApi) {
     mains: () => mainHealth.all(),
     flow: async () => (await flow.read()).projects,
     usage: usage.read,
-    readTask,
-    allThreads: tasks.allThreads,
+    wholeTasks: tasks.wholeTasks,
     openThreads,
   });
   // The link to the user's Slack app, on the laptop whose slack setting turns it on, and the messages sent there (domains/slack/).

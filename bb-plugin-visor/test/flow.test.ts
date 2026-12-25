@@ -2,7 +2,7 @@
 // the machine's waits for the heavy-suite slot.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { taskSchema, type Phase } from "../model/index.js";
+import { taskSchema, type Phase, type Task } from "../model/index.js";
 import { createFlow } from "../domains/flow/index.js";
 import { FLOW_WINDOW_MS, flowOf } from "../read/flow.js";
 
@@ -36,7 +36,7 @@ test("a project's landed tasks sum into building, user, slot, landing and stops,
 
 test("the flow reads every task that landed in the window, open or closed, and names each machine whose slot waits it could not read", async () => {
   const now = Date.now();
-  const tasks: Record<string, unknown> = {
+  const tasks: Record<string, Task> = {
     // Closed after it landed: only the index of every task holds it.
     thr_closed: taskSchema.parse({ phases: phases(["building", now - 300], ["landed", now - 100]) }),
     thr_open: taskSchema.parse({ phases: phases(["building", now - 50]) }),
@@ -63,7 +63,7 @@ test("the flow reads every task that landed in the window, open or closed, and n
       return { waits: [{ start: now - 250, got: now - 200, folder: "/w/thr_closed-1/orbit" }] };
     },
   } as never;
-  const flow = createFlow(bb, { host, readTask: async (threadId) => (tasks[threadId] as never) ?? null, allThreads: async () => Object.keys(tasks) });
+  const flow = createFlow(bb, { host, wholeTasks: async () => Object.entries(tasks).map(([threadId, task]) => ({ threadId, task })) });
   const read = await flow.read(now);
   assert.deepEqual(read, {
     projects: [{ projectId: "proj_cs", tasks: 1, parts: { building: 150, user: 0, others: 0, slot: 50, landing: 0, stops: 0 }, median: 200 }],

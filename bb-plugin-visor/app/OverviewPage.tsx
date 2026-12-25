@@ -18,6 +18,7 @@ import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { RowMark, rowSaid } from "../read/row";
 import { isSeen } from "../read/seen";
 import { threadStateOf } from "../read/move";
+import { isPart } from "../read/swarm";
 import { titleKeysOf } from "../read/tickets";
 import { agoAt, leftSaid } from "../read/time";
 import { usedOf } from "../read/usage";
@@ -65,6 +66,7 @@ function useOverview(): { overview: Read<Overview>; reload: () => void } {
 
 /** All that the Overview and the pages behind it draw from. */
 interface Home {
+  /** The open threads, a swarm once as its lead. */
   rows: TaskRow[];
   items: WaitsEntry[];
   overview: Read<Overview>;
@@ -90,12 +92,13 @@ function useHome(rows: TaskRow[] | null, items: WaitsEntry[] | null): Home | nul
   const data = overview.at === "ready" ? overview.data : null;
   const usage = data?.usage.ok ? data.usage.value.accounts : [];
   return {
-    rows,
+    rows: rows.filter(({ task }) => !task || !isPart(task)),
     items,
     overview,
     reload,
     records,
     day: left === null ? null : dayOf(left, data?.done.ok ? data.done.value : [], records.records ?? []),
+    // A part can be the thread that fixes main, so the faults read every open one.
     faults: faultsOf({ mains: data?.mains.ok ? data.mains.value : [], usage, open: new Set(rows.map((row) => row.thread.id)), nameOf: (id) => providers.find((provider) => provider.id === id)?.displayName ?? id, now }),
     used: usedOf(usage, now),
     unread,

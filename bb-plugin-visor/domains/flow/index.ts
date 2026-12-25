@@ -2,14 +2,14 @@
 // every task that landed in the window, open or closed, and each machine's waits for its heavy-suite slot; the sums
 // are read/flow.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import type { HostClient, Phase, SlotWait, Task } from "../../model/index.js";
+import type { HostClient, Phase, SlotWait } from "../../model/index.js";
+import type { Tasks } from "../tasks/index.js";
 import { FLOW_WINDOW_MS, flowOf, type ProjectFlow } from "../../read/flow.js";
 
 export interface FlowDeps {
   host: HostClient;
-  readTask(threadId: string): Promise<Task | null>;
-  /** Every task the plugin kept, open or closed (the tasks domain). */
-  allThreads(): Promise<string[]>;
+  /** Every task the plugin kept, open or closed, a swarm once as its lead (the tasks domain). */
+  wholeTasks: Tasks["wholeTasks"];
 }
 
 /** Each project's flow, and the machines whose slot waits could not be read: their waits count as building. */
@@ -22,9 +22,8 @@ export function createFlow(bb: BbPluginApi, deps: FlowDeps) {
   async function read(now = Date.now()): Promise<Flow> {
     const since = now - FLOW_WINDOW_MS;
     const tasks: { threadId: string; projectId: string; phases: Phase[] }[] = [];
-    for (const threadId of await deps.allThreads()) {
-      const task = await deps.readTask(threadId);
-      if (!task?.phases.some((each) => each.phase === "landed" && each.at >= since)) continue;
+    for (const { threadId, task } of await deps.wholeTasks()) {
+      if (!task.phases.some((each) => each.phase === "landed" && each.at >= since)) continue;
       // A thread deleted from bb keeps its stored task, but no project to count it in.
       const thread = await bb.sdk.threads.get({ threadId }).catch((cause) => {
         bb.log.warn(`${threadId} is left out of the flow: its thread could not be read: ${String(cause)}`);
