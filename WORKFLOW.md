@@ -630,6 +630,15 @@ that gives its time. Once bb gave no answer for 32 seconds in view, or refused t
 not known (`app/outage.ts#createOutage`). The task list, the chief's pane and a task's page do the same. What the app cannot read itself comes
 from one read, each part on its own (`domains/overview/index.ts#createOverview`).
 
+Each minute the plugin counts what every session used, from Claude Code's own transcripts on the Mac, subagents included
+(`domains/tokens/index.ts#createTokens`). A task that is over says it in one quiet line on its page: its tokens, and about what
+share of a 5 hour and of a weekly limit they were (`app/TaskUse.tsx#TaskUse`). A swarm's lead adds up its sessions, and each part
+that is in shows its own. The share is an estimate, as Anthropic does not say how tokens count against its limits: it is learned
+from list prices and how the limits moved (`read/tokens.ts#pointWorth`), and is not given while too little is known. The list
+shows nothing of it, but for a session that used 15% of a 5 hour limit in half an hour, which says so under its row
+(`read/tokens.ts#farOutSaid`). `visor_chief_tasks` gives the chief the same. No word of a session and nothing of an account is
+kept. What this rests on is in `docs/research/tokens-per-task.md`.
+
 **The Decisions page** shows who decides each kind of question, you or the chief, with how often the chief's guess was
 your answer (`app/DecisionsPage.tsx`, `read/decided.ts#guessedOf`). Beside it stands every answer you and the chief gave,
 newest first, with a search.
