@@ -23,8 +23,10 @@
 # a dev account the policy names (its profile does not say whether it reaches prod), Slack, and a write to the visor
 # plugin's record. A git write is one too there, as the runner carries no thread for the guards on git.
 #
-# What waits, at command position, behind a wrapper (sudo, env, timeout, npx, pnpm exec, sh -c, eval,
-# bb terminal create|run|send) too:
+# What waits, at command position, wherever the shell can run it: after a shell keyword (do, then, else, if, while, !,
+# {, case), in a function, a subshell or a substitution ("$(...)", backticks, <(...)), after a redirect or a line
+# continuation, on the first line of a heredoc, and behind a wrapper (sudo, env, timeout, npx, pnpm exec, sh -c, eval,
+# trap, bb terminal create|run|send) too:
 #   aws            but help, --version, configure, sso login|logout, and reads (describe-, list-, get-, ...,
 #                  logs start-query) on any account, but a read of client data (s3api get-object,
 #                  select-object-content, s3 cp or sync from a bucket), which keeps its Go; a read that changes state (sqs receive-message
@@ -89,9 +91,10 @@
 # accountSetupScripts, deployWorkflows): with no file none passes, and a file that cannot be read refuses every
 # command, in and outside bb.
 #
-# It guards against a session's honest shortcut around a refusal, not against deliberate evasion: a
-# script file that makes the call passes, since this hook reads only the command typed (a known hole,
-# named in WORKFLOW.md). Silent (exit 0) whenever nothing matches.
+# It guards against a session's honest shortcut around a refusal, not against deliberate evasion. The known holes: a
+# script file that makes the call, since this hook reads only the command typed (named in WORKFLOW.md), a script a shell
+# reads from its input (bash <<EOF, echo ... | sh), find -exec, and a command whose name is a variable.
+# Silent (exit 0) whenever nothing matches.
 set -uo pipefail
 
 # --asked: print the class of the command, for the visor plugin's runner of an act the user's typed words asked for.
@@ -110,23 +113,25 @@ decide() {
     exit 0
 }
 
-# Heredoc bodies are text, not commands. What is left goes to the classifier, which prints what waits,
-# as go:<what> (a yes runs it) or press:<what> (the user's button), or nothing.
-what=$(perl -0pe 's/<<-?[ \t]*([\x27"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(\n|$)/\n/gs' <<<"$cmd" | GATE_RAW="$cmd" GATE_CWD="$cwd" GATE_MODE="$mode" GATE_HOOKS="$hooks" python3 -I -c '
-import configparser, datetime, hashlib, json, os, re, shlex, subprocess, sys, time
+# The classifier prints what waits, as go:<what> (a yes runs it) or press:<what> (the user's button), or nothing.
+what=$(GATE_RAW="$cmd" GATE_CWD="$cwd" GATE_MODE="$mode" GATE_HOOKS="$hooks" python3 -I -c '
+import configparser, datetime, hashlib, json, os, re, subprocess, sys, time
 
 ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
 HELP = {"help", "--help", "-h", "--version"}
 FLAGS = {"--debug", "--no-verify-ssl", "--no-paginate", "--no-sign-request", "--no-cli-pager",
          "--cli-auto-prompt", "--no-cli-auto-prompt", "--reveal", "--raw", "--no-newline", "--force",
          "--attach", "--json", "--enter", "--stdin", "--fresh", "--pretty"}
-WRAPPERS = {"sudo", "env", "time", "nohup", "exec", "command", "nice", "xargs", "npx", "bunx", "timeout"}
+WRAPPERS = {"sudo", "env", "time", "nohup", "exec", "command", "nice", "xargs", "npx", "bunx", "timeout",
+            "noglob", "nocorrect", "builtin", "repeat"}
+# The wrappers whose first word is a count or a time, not the command.
+COUNTED = {"timeout", "repeat"}
 # The options of a wrapper that take a value, so the word after them is not the command.
 VALUED = {"env": {"-u", "--unset", "-C", "--chdir", "-P"}, "sudo": {"-u", "-g", "-U", "-C", "-h", "-p", "-r", "-t", "-D"},
           "nice": {"-n"}, "xargs": {"-I", "-J", "-L", "-n", "-P", "-R", "-S", "-s", "-E"}, "timeout": {"-s", "-k"}}
 RUNNERS = {"npm", "pnpm", "yarn", "bun"}
 READERS = {"grep", "rg", "echo", "printf", "cat", "ls", "find", "git", "man", "which", "type", "jq",
-           "sed", "awk", "head", "tail", "less", "wc", "sort", "diff"}
+           "sed", "awk", "head", "tail", "less", "wc", "sort", "diff", "pgrep"}
 AWS_READ = re.compile(r"^(describe|list|get|head|filter|lookup|search|scan|query|batch-get|tail|ls|wait)(-|$)")
 # Reads by a verb AWS_READ does not know: a CloudWatch Logs Insights query starts, then its results are read by get-.
 AWS_READ_CALLS = {("logs", "start-query"), ("logs", "stop-query")}
@@ -251,8 +256,19 @@ STORES = os.environ.get("GATE_MODE") == "stores"
 # A command that names op or varlock anywhere, a command substitution and a heredoc body included.
 NAMES_OP = re.compile(r"(?:^|[\s;&|(\"\x27`]|bin/)op\s")
 NAMES_VARLOCK = re.compile(r"(?:^|[\s;&|(\"\x27`]|bin/)varlock(?:\s|/auto-load)")
-# What can stand before a cd inside a loop or a condition.
-SHELL_WORDS = {"do", "then", "else", "{", "!"}
+# The shell keywords a command can follow, and the words that end a command wherever they stand: function f {, [[ a ]] {.
+OPENERS = {"do", "then", "else", "elif", "if", "while", "until", "!", "coproc", "time"}
+ENDERS = {"{", "}", "]]"}
+# The first and third word of a header that ends with no separator: for x do, case x in.
+HEADERS = {("for", "do"), ("select", "do"), ("case", "in")}
+# A redirect, and its target when no blank stands between them; <( and >( are substitutions.
+REDIRECT = re.compile(r"(?s)(?:\d+|\{\w+\})?(?:&>>?|<<<|<>|[<>]&|>\||>>|[<>])(?!\()(.*)")
+BACKTICKS = re.compile(r"(?s)`((?:[^`\\]|\\.)*)`")
+ANSI_QUOTED = re.compile(r"(?s)\$\x27((?:[^\x27\\]|\\.)*)\x27")
+ANSI_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
+# A heredoc from its << to the line that closes it. A command can go on in the rest of the first line: cat <<EOF | sort.
+HEREDOC = re.compile(r"(?m)(?<!<)<<(?!<)-?[ \t]*(?P<quote>[\x27\"\\]?)(?P<end>\w+)[\x27\"]?(?P<rest>(?:\\\n|[^\n])*)\n"
+                     r"(?P<body>(?s:.*?))^[ \t]*(?P=end)[ \t]*(?:\n|\Z)")
 # The options of a package runner that run the command in another folder, which this hook does not look for.
 MOVES = {"--filter", "-F", "-C", "--dir", "--prefix", "--cwd", "-w", "--workspace", "-r", "--recursive"}
 # The verbs of acli, gh and trelly that lose what they act on.
@@ -266,17 +282,156 @@ GH_SHIPS = re.compile(r"deploy|release|promote", re.I)
 # A graphql mutation that merges, deletes, closes, archives or transfers.
 GRAPHQL_LOSS = re.compile(r"(merge|delete|remove|close|archive|transfer)", re.I)
 
+def quoted(text, i, out):
+    """A double-quoted string from the character after its quote: its text, and where the text after it starts."""
+    value = ""
+    while text[i:i + 1] != "\"":
+        if i >= len(text):
+            raise ValueError("no closing quote")
+        part, i = piece(text, i, out, True)
+        value += part
+    return value, i + 1
+
+def piece(text, i, out, in_quotes=False):
+    """The text at i that the shell takes as one: an escape, a quoted string, a substitution, or one character; and where
+    the text after it starts. The commands of a substitution go to out, between the marks of a subshell."""
+    c, two = text[i], text[i:i + 2]
+    if c == "\\":
+        kept = "\\" if in_quotes and two[1:] not in tuple("\"\\$`\n") else ""
+        return kept + two[1:].replace("\n", ""), i + 2
+    if two == "$(" or two in ("<(", ">(") and not in_quotes:
+        out.append(["("])
+        end = read(text, i + 2, out, True)
+        out.append([")"])
+        return text[i:end], end
+    if c == "`":
+        m = BACKTICKS.match(text, i)
+        if not m:
+            raise ValueError("no closing backtick")
+        out.append(["("])
+        read(re.sub(r"\\([`\\$\"])" if in_quotes else r"\\([`\\$])", r"\1", m.group(1)), 0, out, False)
+        out.append([")"])
+        return m.group(), m.end()
+    if in_quotes:
+        return c, i + 1
+    if c == "\"":
+        return quoted(text, i + 1, out)
+    if c == "\x27":
+        end = text.index("\x27", i + 1)
+        return text[i + 1:end], end + 1
+    if two == "$\x27":
+        m = ANSI_QUOTED.match(text, i)
+        if not m:
+            raise ValueError("no closing quote")
+        return re.sub(r"(?s)\\(.)", lambda e: ANSI_ESCAPES.get(e.group(1), e.group(1)), m.group(1)), m.end()
+    if two == "${":
+        value, i = two, i + 2
+        while text[i:i + 1] != "}":
+            if i >= len(text):
+                raise ValueError("no closing brace")
+            part, i = piece(text, i, out)
+            value += part
+        return value + "}", i + 1
+    return c, i + 1
+
+def read(text, i, out, inner):
+    """Adds to out each command of text from i, as its words from its command position: past the shell keywords and the
+    redirects before it. With inner, it stops at the unmatched ")" of a substitution. Returns where it stopped."""
+    words, word, bare, target, opened = [], None, True, False, []
+
+    def end_word():
+        nonlocal word, bare, target
+        w, plain, word, bare = word, bare, None, True
+        if w is None:
+            return
+        if target:
+            target = False
+            return
+        redirect = REDIRECT.match(w) if all(ASSIGN.match(x) for x in words) else None
+        if redirect:
+            target = not redirect.group(1)
+            return
+        if plain and w in ENDERS:
+            end_command()
+            return
+        if plain and not words:
+            # An option here belongs to the keyword before it: time -p.
+            if w in OPENERS or w.startswith("-"):
+                return
+            if w == "case":
+                opened.append(w)
+            elif w == "esac" and opened[-1:] == ["case"]:
+                opened.pop()
+        words.append(w)
+        if plain and len(words) == 3 and (words[0], w) in HEADERS:
+            end_command()
+
+    def end_command():
+        nonlocal words, target
+        end_word()
+        if words:
+            out.append(words)
+        words, target = [], False
+
+    while i < len(text):
+        c, before = text[i], text[i - 1:i]
+        if c in " \t\r":
+            end_word()
+        elif c == "#" and word is None and (not before or before in " \t\n;&|"):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        elif c == "(":
+            end_command()
+            opened.append(c)
+            out.append([c])
+        elif c == ")":
+            end_command()
+            if inner and not opened:
+                return i + 1
+            # The ")" after a pattern of a case closes no subshell.
+            if opened[-1:] != ["case"]:
+                out.append([c])
+                opened = opened[:-1]
+        elif c in ";\n" or c == "&" and before not in ("<", ">") and text[i + 1:i + 2] != ">" or c == "|" and before != ">":
+            end_command()
+        else:
+            part, end = piece(text, i, out)
+            bare = bare and part == text[i:end]
+            if text[i:end] != "\\\n":
+                word = (word or "") + part
+            i = end
+            continue
+        i += 1
+    end_command()
+    if inner:
+        raise ValueError("no closing parenthesis")
+    return i
+
 def commands(text, marks=False):
     """The commands of text, each as its words; with marks, a subshell also gives ["("] where it opens and [")"] where it closes."""
-    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
-    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
-    out = [[]]
-    for token in lex:
-        if token and set(token) <= set(";&|()\n"):
-            out += [[mark] for mark in token if marks and mark in "()"] + [[]]
-        else:
-            out[-1].append(token)
-    return [words for words in out if words]
+    out = []
+    read(text, 0, out, False)
+    return [words for words in out if marks or words not in (["("], [")"])]
+
+def without_heredocs(text):
+    """The text with no heredoc body, as a body is text and no command. The shell still runs the substitutions of a body
+    whose delimiter has no quote, so these come after the text, as the words of a command that does nothing."""
+    runs, m = [], HEREDOC.search(text)
+    while m:
+        if not m["quote"]:
+            body, i = m["body"], 0
+            while i < len(body):
+                try:
+                    _, end = piece(body, i, [], True)
+                except ValueError:
+                    end = len(body)
+                if body[i] == "`" or body[i:i + 2] == "$(":
+                    runs.append("\n: " + body[i:end])
+                i = end
+        text = text[:m.start()] + m["rest"] + "\n" + text[m.end():]
+        m = HEREDOC.search(text, m.start())
+    return text + "".join(runs)
 
 def positional(args):
     """The words that are not options or option values, up to --."""
@@ -394,7 +549,7 @@ def git_write(words):
         name, rest = os.path.basename(words[0]), words[1:]
         while rest and (rest[0].startswith("-") or ASSIGN.match(rest[0])):
             rest = rest[2:] if rest[0] in VALUED.get(name, set()) else rest[1:]
-        return git_write(rest[1:] if name == "timeout" else rest)
+        return git_write(rest[1:] if name in COUNTED else rest)
     if words and os.path.basename(words[0]) in ("sh", "bash", "zsh"):
         flag = next((i for i, w in enumerate(words[1:-1], 1) if re.match(r"^-[a-z]*c$", w)), None)
         return flag is not None and any(git_write(w) for w in parse(words[flag + 1]))
@@ -645,7 +800,7 @@ def check(words, practice):
             if name == "env" and rest[0] == "-S" and len(rest) > 1:
                 return classify(rest[1])
             rest = rest[2:] if rest[0] in valued else rest[1:]
-        if name == "timeout" and rest:
+        if name in COUNTED and rest:
             rest = rest[1:]
         return check(rest, practice)
     if name in RUNNERS and rest[:1] in (["exec"], ["dlx"], ["x"]):
@@ -657,6 +812,8 @@ def check(words, practice):
             return classify(rest[flag + 1])
     if name == "eval":
         return classify(" ".join(rest))
+    if name == "trap":
+        return classify(next((w for w in rest if not w.startswith("-")), ""))
     if name == "bb" and rest[:1] == ["terminal"]:
         sub, args = rest[1:2], rest[2:]
         held = go_running(args) if sub and sub[0] in TERMINAL_TAKEOVERS else None
@@ -759,7 +916,7 @@ def classify(text):
     # The Slack token of the user and the Web API of Slack, in any command: only the host of the visor plugin reads the
     # token, and only a press of the user in the Messages tab of the task posts in their name.
     # Heredoc bodies count here: a body is the command of the interpreter it feeds.
-    if SLACK.search(os.environ.get("GATE_RAW", text)):
+    if SLACK.search(RAW):
         return "press:a Slack call or the Slack token in the name of the user, which the Messages tab of the task sends (draft it with visor_propose_message)"
     # The visor plugin rpc by its address, in any command: curl, a python or node one-liner.
     for address, method in RPC_ADDRESS.findall(text):
@@ -783,9 +940,8 @@ def classify(text):
             CWD = outer.pop() if outer else CWD
             continue
         # A cd or pushd earlier in the command moves where the commands after it run.
-        moves = words[1:] if words[0] in SHELL_WORDS else words
-        if moves[:1] in (["cd"], ["pushd"]):
-            CWD = os.path.join(CWD, os.path.expanduser(moves[1] if len(moves) > 1 else "~"))
+        if words[0] in ("cd", "pushd"):
+            CWD = os.path.join(CWD, os.path.expanduser(words[1] if len(words) > 1 else "~"))
         ASSIGNED.clear()
         here = CWD
         found = check(words, False)
@@ -800,7 +956,8 @@ def classify(text):
     # An asked act runs whole, so its class is the class of its worst command.
     return next((h for h in held if not h.startswith("go:")), held[0] if held else None)
 
-TEXT = sys.stdin.read()
+RAW = os.environ["GATE_RAW"]
+TEXT = without_heredocs(RAW)
 CWD = os.environ.get("GATE_CWD") or os.getcwd()
 # The folder of a command an option moved: this hook does not work out where, so nothing is read there.
 UNKNOWN = ""
@@ -811,14 +968,13 @@ VARLOCK_READ = []
 # The VAR=value words of the command being checked, before it and its wrappers.
 ASSIGNED = {}
 if STORES:
-    raw = os.environ.get("GATE_RAW", TEXT)
-    named = len(NAMES_VARLOCK.findall(raw))
+    named = len(NAMES_VARLOCK.findall(RAW))
     if named:
         classify(TEXT)
-        # A varlock stands where this hook does not walk (a heredoc body, a loop, an import of node): its folder is not known.
+        # A varlock stands where this hook does not walk (a heredoc body, a quoted word, an import of node): its folder is not known.
         if named > len(VARLOCK_READ):
             note_needs([{"store": "unread", "name": None, "sure": True}])
-    if NAMES_OP.search(raw):
+    if NAMES_OP.search(RAW):
         note_needs([{"store": "1password", "name": None, "sure": True}])
     print(json.dumps([{"store": store, "name": name, "sure": sure} for (store, name), sure in NEEDS.items()]))
 else:
