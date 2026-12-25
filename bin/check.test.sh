@@ -107,7 +107,7 @@ picks() {
         "heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/heavy-suite --quick | paste -sd, -)"
     expect "--quick on a gallery change runs its tests" "the plugin's name,ui-gallery tests,gallery node tests,the two-press controls" "$(ran ui-gallery/README.md --quick | paste -sd, -)"
     expect "--quick on a change of the plugin outside its UI presses the two-press controls" \
-        "the plugin's name,visor plugin types,visor plugin lint,visor plugin tests,this laptop's settings profile,the two-press controls" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
+        "the plugin's name,visor plugin types,visor plugin lint,this laptop's settings profile,the two-press controls,visor plugin tests" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
     expect "check alone on an app change runs every suite" \
         "hook tests gate,setup-bb tests,install tests,plugins-check tests,side-by-side tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
         "$(ran bb-app/README.md | paste -sd, -)"
@@ -275,10 +275,13 @@ passes() {
     log_run heavy-suite
     echo "# a change of the plugin" >> "$repo/bb-plugin-visor/README.md"
     log_run papercut "# moved"
-    expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" "$(STALE=1 started)"
+    # Two suites of one wave log their start in any order.
+    ran=$(STALE=1 started | tr , '\n')
+    expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" \
+        "$({ head -2 <<< "$ran" | sort; tail -n +3 <<< "$ran" | sort; } | paste -sd, -)"
     expect "with no stale test, the plugin's tests run once" "tests due" "$(order)"
     forget
-    expect "the plugin's tests start once every suite before them ended" "lint,tests due" "$(SLOW_LINT=1 started | tr , '\n' | grep -E '^(lint|tests due)$' | paste -sd, -)"
+    expect "the plugin's tests run beside the other suites" "tests due,lint" "$(SLOW_LINT=1 started | tr , '\n' | grep -E '^(lint|tests due)$' | paste -sd, -)"
 }
 
 worktrees() {
@@ -296,7 +299,7 @@ worktrees() {
     git -C "$repo" worktree add -q -b second "$second"
     forget
     order > /dev/null
-    expect "a second worktree on the same files runs only the suites whose pass stays local" "gate-read-only,gallery,tests due,show-tell" "$(repo=$second order)"
+    expect "a second worktree on the same files runs only the suites whose pass stays local" "gate-read-only,gallery,show-tell,tests due" "$(repo=$second order)"
     expect "a shared pass is named with the run it comes from" "1" \
         "$(grep -cE '^  ✓ npm-ready tests \(passed in the run of [0-9]{4}-[0-9-]{5} [0-9:]{5} [0-9a-f]+, in a worktree with the same files\)$' "$tmp/out")"
     echo "# its own edit" >> "$second/bin/setup-bb"
@@ -313,12 +316,12 @@ worktrees() {
     git -C "$repo" worktree add -q -b third "$tmp/third" second
     awk 'BEGIN { for (i = 0; i < 20001; i++) printf "%040d\t2026-01-01 00:00 a1b2c3d\tcheck/old\n", i }' > "$tmp/long"
     cat "$repo/.git/shared-passes" >> "$tmp/long" && mv "$tmp/long" "$repo/.git/shared-passes"
-    expect "a long shared file keeps its newest passes" "gate-read-only,gallery,tests due,show-tell" "$(repo=$tmp/third order)"
+    expect "a long shared file keeps its newest passes" "gate-read-only,gallery,show-tell,tests due" "$(repo=$tmp/third order)"
     expect "a long shared file is cut" "1" "$(($(wc -l < "$repo/.git/shared-passes") <= 10000))"
 
     rm "$(git -C "$tmp/third" rev-parse --absolute-git-dir)/passes"
     printf 'no line of the record' >> "$repo/.git/shared-passes"
-    expect "a damaged shared file gives no pass" "gate-read-only,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,gallery,tests due,show-tell" "$(repo=$tmp/third order)"
+    expect "a damaged shared file gives no pass" "gate-read-only,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,gallery,show-tell,tests due" "$(repo=$tmp/third order)"
 
     # Another version of a tool gives no pass of the version before.
     for tool in jq python3 sw_vers; do
