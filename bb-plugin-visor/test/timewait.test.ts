@@ -1,0 +1,136 @@
+// A wait on a time, tied with visor_wait: the plugin wakes the session once when the time comes, late after a restart
+// or a sleep of the Mac, and never while the task is held. Until then nothing asks the user or the chief for it.
+// bb is the SDK's fake host, and this test moves the clock by hand.
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { SLOT_READ_MS } from "../domains/ranks/index.js";
+import { taskSchema, type Task } from "../model/index.js";
+import { dateSaid } from "../read/time.js";
+import plugin from "../server.js";
+import { listedOpen, workHost } from "./support/host.js";
+import { call, refusal } from "./support/tools.js";
+
+const TASK = "thr_waits";
+const CHIEF = "thr_chief";
+const START = new Date("2026-12-26T18:00:00").getTime();
+const HOUR = 3_600_000;
+const AT = START + 5 * HOUR;
+const AT_GIVEN = "2026-12-26T23:00";
+
+const STEP = { title: "Read the night's run", owner: "claude", state: "waiting", note: "tonight's run", onUser: false, since: START };
+const TIME_WAIT = { until: "time", at: AT, holds: STEP.title, reason: "read the night's run", since: START };
+
+async function drain(): Promise<void> {
+  for (let turn = 0; turn < 200; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+/** The whole plugin over one task, loaded with the clock at `now`. */
+async function setUp(t: TestContext, { task = { steps: [STEP] }, now = START }: { task?: object; now?: number } = {}) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  const sent: { threadId: string; text: string }[] = [];
+  const { bb, harness } = workHost(t, {
+    experimental_callHostRpc: async () => {
+      throw new Error("no host here");
+    },
+    sdk: {
+      threads: {
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: "idle", archivedAt: null, parentThreadId: threadId === TASK ? CHIEF : null }),
+        update: async () => ({}),
+        list: listedOpen,
+        send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => (sent.push({ threadId, text: input[0]?.text ?? "" }), {}),
+        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+        context: async () => ({ usage: null }),
+        interactions: { list: async () => [] },
+      },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
+      projects: { list: async () => [] },
+    } as never,
+  });
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
+  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse(task));
+  await bb.storage.kv.set("index", [TASK]);
+  await plugin(bb);
+  await drain();
+  /** Move the clock to this moment, and let one read of the 20-second clock run to its end. */
+  const readAt = async (at: number) => {
+    t.mock.timers.setTime(at - SLOT_READ_MS);
+    t.mock.timers.tick(SLOT_READ_MS);
+    await drain();
+  };
+  return {
+    bb,
+    harness,
+    readAt,
+    task: async () => (await harness.callRpc("task_get", { threadId: TASK } as never)) as Task,
+    wait: (input: object) => call(harness, "visor_wait", { until: "time", reason: "read the night's run", ...input }, { threadId: TASK } as never),
+    refused: (input: object) => refusal(harness, "visor_wait", { until: "time", reason: "read the night's run", ...input }, { threadId: TASK } as never),
+    /** The notices of an ended wait the session got. */
+    woken: () => sent.filter((each) => each.threadId === TASK && each.text.includes("You waited until")).map((each) => each.text),
+  };
+}
+
+test("a wait until a time wakes its session once when the time comes, and not before", async (t) => {
+  const { wait, readAt, woken, task } = await setUp(t);
+  const tied = await wait({ at: AT_GIVEN, holds: 1 });
+  assert.match(tied, new RegExp(`You wait until ${dateSaid(AT)}`));
+  await readAt(AT - SLOT_READ_MS);
+  assert.deepEqual([woken().length, (await task()).waits.length], [0, 1]);
+  await readAt(AT);
+  assert.equal(woken().length, 1);
+  assert.match(woken()[0] ?? "", new RegExp(`You waited until ${dateSaid(AT)}, to read the night's run: that time came\\. It held your step 1\\.`));
+  assert.equal((await task()).waits.length, 0);
+  await readAt(AT + HOUR);
+  assert.equal(woken().length, 1);
+});
+
+test("a time that came while the plugin was not loaded wakes the session once at its start", async (t) => {
+  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT] }, now: AT + 2 * HOUR });
+  assert.equal(woken().length, 1);
+  await readAt(AT + 3 * HOUR);
+  assert.equal(woken().length, 1);
+});
+
+test("a time that came while the Mac slept wakes the session at the first read after it", async (t) => {
+  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT] } });
+  await readAt(AT + 9 * HOUR);
+  assert.equal(woken().length, 1);
+});
+
+test("a held task is not woken at the time, and is woken once when its hold is released", async (t) => {
+  const hold = { by: "user", how: "stopped", at: START, why: "Later" };
+  const { woken, readAt, harness, task } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT], hold } });
+  await readAt(AT + HOUR);
+  assert.deepEqual([woken().length, (await task()).waits.length], [0, 1]);
+  assert.equal((await harness.runCli(["set", TASK, JSON.stringify({ ...(await task()), interview: null, hold: null })])).exitCode, 0);
+  await drain();
+  assert.equal(woken().length, 1);
+});
+
+test("a time is read with its zone, and with none as the Mac's local time", async (t) => {
+  const { wait, task } = await setUp(t);
+  await wait({ at: AT_GIVEN });
+  await wait({ at: "2026-12-27T23:00Z" });
+  await wait({ at: "2026-12-28T23:00:30+02:00" });
+  assert.deepEqual((await task()).waits.map((each) => each.until === "time" && each.at), [AT, Date.UTC(2026, 11, 27, 23), Date.UTC(2026, 11, 28, 21, 0, 30)]);
+});
+
+test("a time that is unreadable, that passed or that is tied twice is refused, and ties nothing", async (t) => {
+  const { wait, refused, task } = await setUp(t);
+  for (const at of ["tonight at 23:00", "2026-12-26", "2027-02-30T23:00", "2026-12-26T24:30", "2026-12-26 23:00"]) assert.match(await refused({ at }), /is no moment the plugin can read/, at);
+  assert.match(await refused({ at: "2026-12-26T18:00" }), /already passed/);
+  assert.match(await refused({ at: AT_GIVEN, holds: 4 }), /no step 4/);
+  assert.match(await refused({}), /names at and reason/);
+  assert.match(await refused({ at: AT_GIVEN, on: "thr_other" }), /no thread/);
+  assert.match(await refused({ until: "lands", on: "thr_other", at: AT_GIVEN }), /until time alone/);
+  assert.equal((await task()).waits.length, 0);
+  await wait({ at: AT_GIVEN, holds: 1 });
+  assert.match(await refused({ at: AT_GIVEN, holds: 1 }), /already waits until/);
+});
+
+test("dropping one of two waits tied in the same moment keeps the other", async (t) => {
+  const { wait, harness, task } = await setUp(t);
+  await wait({ at: AT_GIVEN });
+  await wait({ at: "2026-12-27T23:00" });
+  assert.match(await call(harness, "visor_wait", { drop: 1 }, { threadId: TASK } as never), new RegExp(`until ${dateSaid(AT)} is dropped`));
+  assert.deepEqual((await task()).waits.map((each) => each.until === "time" && each.at), [AT + 24 * HOUR]);
+});

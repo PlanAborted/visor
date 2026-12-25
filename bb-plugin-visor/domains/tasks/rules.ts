@@ -3,13 +3,14 @@
 // stay with the tool: the tool reads the user's words before this rule and
 // passes the answer in as heard, and reads the chief and the waited-on thread
 // only once this rule passed. visor_wait reads its target first and passes it in.
-import { isHeldByWait, ticketAt, type Step, type StepState, type Task, type TicketWait, type Wait, type WaitUntil } from "../../model/index.js";
+import { isDay, isHeldByWait, ticketAt, timeOf, type Step, type StepState, type Task, type TicketWait, type ThreadWait, type Wait } from "../../model/index.js";
 import { readWaitEnd, untilText, type WaitTarget } from "../../read/waits.js";
 import { doneLines, isAgreed } from "../../read/interview.js";
 import { planCovers } from "../../read/tier.js";
 import { planShapeRefusal } from "../../read/plan.js";
 import { hasLanded, WHO_MAX, whoOfNote } from "../../read/move.js";
 import { logProse } from "../../read/plain.js";
+import { dateSaid } from "../../read/time.js";
 
 /** A bb thread id, as a note names one. */
 const THREAD_ID = /\bthr_[a-z0-9]+\b/;
@@ -130,11 +131,11 @@ function namedTask(note: string, openKeys: Readonly<Record<string, string>>, own
   return key ? { label: `task ${key}`, threadId: openKeys[key]! } : null;
 }
 
-/** One visor_wait call that ties a wait, with the task's own thread and the target as bb lists it now. */
+/** One visor_wait call that ties a wait to another thread, with the task's own thread and the target as bb lists it now. */
 export interface WaitMove {
   threadId: string;
   on: string;
-  until: WaitUntil;
+  until: ThreadWait["until"];
   /** With until step: the other task's step, by its number there. */
   step: number | null;
   /** The task's own step the wait holds, by its number; null for an act that is no step. */
@@ -144,11 +145,13 @@ export interface WaitMove {
   waits: readonly Wait[];
 }
 
-/** Why visor_wait refuses this wait, or null when the rule lets it through. */
+const noStep = (holds: number): string => `This task has no step ${holds}: holds names one of your own steps by its number, and is left out for an act that is no step.`;
+
+/** Why visor_wait refuses this wait on a thread, or null when the rule lets it through. */
 export function waitRefusal(move: WaitMove): string | null {
   const { threadId, on, until, step, holds, steps, target, waits } = move;
   if (on === threadId) return "A task waits only on another thread.";
-  if (holds !== null && !steps[holds - 1]) return `This task has no step ${holds}: holds names one of your own steps by its number, and is left out for an act that is no step.`;
+  if (holds !== null && !steps[holds - 1]) return noStep(holds);
   if (!target.thread) return `No bb thread ${on}.`;
   if ((until === "step") !== (step !== null)) return "step goes with until step, and until step names the step by its number in that task.";
   if (!target.task && until !== "rests") return `Thread ${on} carries no task: it has no steps and neither lands nor closes as a task does. Wait until it rests.`;
@@ -161,5 +164,26 @@ export function waitRefusal(move: WaitMove): string | null {
   const ended = readWaitEnd(wait, target);
   if (ended) return `Thread ${on} already moved: it ${ended}. Read it with bb thread output ${on} and go on.`;
   if (waits.some((each) => each.on === on && each.until === until && each.step === wait.step && each.holds === held)) return `This task already waits on ${on} until ${untilText(wait)}.`;
+  return null;
+}
+
+/** A date with its hour, as visor_wait takes it: 2026-12-26T23:00, with seconds or not, and with Z or an offset, or neither for this Mac's local time. */
+const MOMENT = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/;
+
+/** The moment a visor_wait names, in ms, or null when its text is no real date with an hour. */
+export function momentOf(text: string): number | null {
+  const day = MOMENT.exec(text)?.[1];
+  return day && isDay(day) ? new Date(text).getTime() : null;
+}
+
+/** What visor_wait answers a text that is no moment. */
+export const noMoment = (given: string): string => `"${given}" is no moment the plugin can read: give at as a date with its hour, like 2026-12-26T23:00, in this Mac's local time, or with Z or an offset like +01:00.`;
+
+/** Why visor_wait refuses this wait on a time, or null when the rule lets it through. */
+export function timeWaitRefusal({ at, holds, steps, waits, now }: { at: number; holds: number | null; steps: readonly Step[]; waits: readonly Wait[]; now: number }): string | null {
+  if (at <= now) return `${dateSaid(at)} already passed: it is ${dateSaid(now)}. Go on with what you held back, or give a later time.`;
+  if (holds !== null && !steps[holds - 1]) return noStep(holds);
+  const held = holds !== null ? (steps[holds - 1]?.title ?? null) : null;
+  if (waits.some((each) => timeOf(each) === at && each.holds === held)) return `This task already waits until ${dateSaid(at)}.`;
   return null;
 }

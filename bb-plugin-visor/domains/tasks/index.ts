@@ -3,7 +3,7 @@
 // set a task by hand.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, stepStateSchema, taskKindSchema, taskSchema, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind } from "../../model/index.js";
+import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
 import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { editRefusal, frontierOf, nextOf } from "../../read/interview.js";
 import { afterLandingLeft, hasLanded, inATurn, isWorking, OLD_TASK_COMMANDS, progressOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
@@ -12,7 +12,7 @@ import type { Context } from "../context/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
 import { createNameCheck, NAME_RULE } from "./name.js";
 import { createNotifier, type NotifierDeps } from "./notify.js";
-import { isTheirs, stepRefusal, waitRefusal } from "./rules.js";
+import { isTheirs, momentOf, noMoment, stepRefusal, timeWaitRefusal, waitRefusal } from "./rules.js";
 import { REOPENED, reopenRefusal, reopened } from "./reopen.js";
 import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.js";
 import { createStore } from "./store.js";
@@ -169,7 +169,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   async function nameUnnamedWaits(): Promise<void> {
     const tasks = Object.values(await allTasks());
     const steps = tasks.flatMap((task) => stepWaits(task).flatMap(({ step }) => (step.waitsOnName ? [] : [step.waitsOn])));
-    const acts = tasks.flatMap((task) => task.waits.flatMap((wait) => (wait.onName ? [] : [wait.on])));
+    const acts = tasks.flatMap((task) => threadWaits(task.waits).flatMap((wait) => (wait.onName ? [] : [wait.on])));
     for (const on of new Set([...steps, ...acts])) {
       await renameWaitsOn(on).catch((cause) => bb.log.warn(`the waits on ${on} not named: ${String(cause)}`));
     }
@@ -182,7 +182,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       await updateTask(threadId, (latest) => ({
         ...latest,
         steps: latest.steps.map((step) => (step.waitsOn === on ? { ...step, waitsOnName: name } : step)),
-        waits: latest.waits.map((wait) => (wait.on === on ? { ...wait, onName: name } : wait)),
+        waits: latest.waits.map((wait) => (wait.until !== UNTIL_TIME && wait.on === on ? { ...wait, onName: name } : wait)),
       }));
     }
   }
@@ -439,28 +439,42 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       on: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null),
       until: waitUntilSchema.nullable().default(null),
       step: z.number().int().min(1).nullable().default(null),
+      at: line.nullable().default(null).describe("With until time: the moment that ends the wait, as a date with its hour (2026-12-26T23:00), in this Mac's local time, or with Z or an offset."),
       holds: z.number().int().min(1).nullable().default(null).describe("Your own step this wait holds, by its number in your plan; null for an act that is no step."),
       reason: line.nullable().default(null),
       drop: z.number().int().min(1).nullable().default(null),
     }),
-    async execute({ on, until, step, holds, reason, drop }, { threadId }) {
+    async execute({ on, until, step, at, holds, reason, drop }, { threadId }) {
       const task = await readTask(threadId);
       if (!task) return refuse("This thread carries no task.");
       if (drop !== null) {
-        if (on || until || step || holds || reason) return refuse("drop goes alone: drop a wait, or tie one with on, until and reason.");
+        if (on || until || step || at || holds || reason) return refuse("drop goes alone: drop a wait, or tie one with until and reason, and on or at.");
         const dropped = task.waits[drop - 1];
         if (!dropped) return refuse(`No wait ${drop}.`);
-        await updateTask(threadId, (latest) => ({ ...latest, waits: latest.waits.filter((wait) => wait.since !== dropped.since || wait.on !== dropped.on) }));
-        return `Wait ${drop} on ${dropped.on} is dropped.`;
+        await updateTask(threadId, (latest) => ({ ...latest, waits: latest.waits.filter((wait) => wait.since !== dropped.since || wait.on !== dropped.on || timeOf(wait) !== timeOf(dropped)) }));
+        return `Wait ${drop} ${dropped.until === UNTIL_TIME ? `until ${untilText(dropped)}` : `on ${dropped.on}`} is dropped.`;
       }
-      if (!on || !until || !reason) return refuse("A wait names on, until and reason.");
+      const tie = async (wait: Wait, tied: string) => {
+        const written = await updateTask(threadId, (latest) => ({ ...latest, waits: [...latest.waits, wait] }));
+        return [`${tied} End your turn now unless other work is left.`, unheldLine(written)].filter(Boolean).join("\n");
+      };
+      const held = { holds: holds !== null ? (task.steps[holds - 1]?.title ?? null) : null, since: Date.now() };
+      if (until === UNTIL_TIME) {
+        if (!at || !reason || on || step) return refuse("A wait until time names at and reason, with no on and no step: it waits on no thread.");
+        const moment = momentOf(at);
+        if (moment === null) return refuse(noMoment(at));
+        const refusal = timeWaitRefusal({ at: moment, holds, steps: task.steps, waits: task.waits, now: held.since });
+        if (refusal) return refuse(refusal);
+        const wait = { until, at: moment, on: null, onName: null, step: null, reason, ...held };
+        return tie(wait, `You wait until ${untilText(wait)}, this Mac's local time. The plugin tells you once it comes, or as soon as the Mac is awake after it.`);
+      }
+      if (!on || !until || !reason) return refuse("A wait names until and reason, and on (a thread) or, with until time, at.");
+      if (at) return refuse("at goes with until time alone.");
       const target = await waitTargetOf(on);
       const refusal = waitRefusal({ threadId, on, until, step, holds, steps: task.steps, target, waits: task.waits });
       if (refusal) return refuse(refusal);
-      const wait = { on, onName: await waitNameOf(on), until, step: step !== null ? (target.task?.steps[step - 1]?.title ?? null) : null, holds: holds !== null ? (task.steps[holds - 1]?.title ?? null) : null, reason, since: Date.now() };
-      const written = await updateTask(threadId, (latest) => ({ ...latest, waits: [...latest.waits, wait] }));
-      const tied = `You wait on ${on} until ${untilText(wait)}. The plugin tells you when it does, or when the thread closes or is deleted first. End your turn now unless other work is left.`;
-      return [tied, unheldLine(written)].filter(Boolean).join("\n");
+      const wait = { on, onName: await waitNameOf(on), until, step: step !== null ? (target.task?.steps[step - 1]?.title ?? null) : null, reason, ...held };
+      return tie(wait, `You wait on ${on} until ${untilText(wait)}. The plugin tells you when it does, or when the thread closes or is deleted first.`);
     },
   });
 

@@ -113,28 +113,48 @@ export type Asked = z.infer<typeof askedSchema>;
  * What a wait ends on. lands: the other task landed on main, its pull requests merged, or its accepted report
  * changed no repo. closes: the other task's thread is closed. rests: a thread with no task ends its turn.
  * step: one step of the other task is done, or leaves its plan.
- * Every wait also ends when its thread closes or is deleted, so none waits for ever.
+ * Each of these also ends when its thread closes or is deleted, so none waits for ever.
  */
-export const WAIT_UNTIL = ["lands", "closes", "rests", "step"] as const;
-export const waitUntilSchema = z.enum(WAIT_UNTIL);
+const THREAD_UNTIL = ["lands", "closes", "rests", "step"] as const;
+/** What a wait on no thread ends on: a time. */
+export const UNTIL_TIME = "time";
+export const waitUntilSchema = z.enum([...THREAD_UNTIL, UNTIL_TIME]);
 export type WaitUntil = z.infer<typeof waitUntilSchema>;
 
-/** A wait a session tied to another thread with visor_wait, outside its steps: the plugin tells it when the wait ends. */
-export const waitSchema = z.object({
-  /** The bb thread waited on. */
-  on: z.string(),
-  /** The thread's task keys, or its title, as the chief names who the wait is on. */
-  onName: z.string().nullable(),
-  until: waitUntilSchema,
-  /** With until step: the title of the other task's step, as a revision of its plan renumbers its steps. */
-  step: z.string().nullable().default(null),
+const heldSchema = z.object({
   /** The title of the session's own step this wait holds, as a revision renumbers steps; null when it holds an act that is no step. */
   holds: z.string().nullable().default(null),
   /** What the session holds back until then, in its words. */
   reason: z.string(),
   since: z.number(),
 });
+const threadWaitSchema = heldSchema.extend({
+  /** The bb thread waited on. */
+  on: z.string(),
+  /** The thread's task keys, or its title, as the chief names who the wait is on. */
+  onName: z.string().nullable(),
+  until: z.enum(THREAD_UNTIL),
+  /** With until step: the title of the other task's step, as a revision of its plan renumbers its steps. */
+  step: z.string().nullable().default(null),
+});
+const timeWaitSchema = heldSchema.extend({
+  until: z.literal(UNTIL_TIME),
+  /** The moment that ends the wait, in ms. */
+  at: z.number(),
+  on: z.null().default(null),
+  onName: z.null().default(null),
+  step: z.null().default(null),
+});
+/** A wait a session tied with visor_wait, outside its steps, to another thread or to a time: the plugin tells it when the wait ends. */
+export const waitSchema = z.discriminatedUnion("until", [threadWaitSchema, timeWaitSchema]);
 export type Wait = z.infer<typeof waitSchema>;
+export type ThreadWait = z.infer<typeof threadWaitSchema>;
+export type TimeWait = z.infer<typeof timeWaitSchema>;
+
+/** The waits on another thread: a time wait names none, and holds back no stopped landing that waits on a fix. */
+export const threadWaits = (waits: readonly Wait[]): ThreadWait[] => waits.filter((wait) => wait.until !== UNTIL_TIME);
+/** When a wait on a time ends, in ms; null for a wait on a thread. */
+export const timeOf = (wait: Wait): number | null => (wait.until === UNTIL_TIME ? wait.at : null);
 
 /** The ticket reads the plugin runs in the background for a session it told to wait on them: its reads-ended notice clears them. */
 export const readsSchema = z.object({
@@ -179,7 +199,7 @@ export const taskSchema = z.object({
   /** Who uses the task's outcome and the sources the session opened for each, recorded before the brief; null until then. */
   grounding: groundingSchema.nullable().default(null),
   steps: z.array(stepSchema).default([]),
-  /** The waits the session tied to other threads with visor_wait, oldest first; a step's own wait stays on the step. */
+  /** The waits the session tied to other threads or to a time with visor_wait, oldest first; a step's own wait stays on the step. */
   waits: z.array(waitSchema).default([]),
   /** Set while the session waits on the plugin's background ticket reads; null otherwise. */
   reads: readsSchema.nullable().default(null),

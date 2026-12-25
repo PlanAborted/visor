@@ -12,10 +12,10 @@
 // - A new task starts under the chief, running /run-task with its ask (startTask).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, threadWaits, UNTIL_TIME, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
 import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
-import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
+import { isDue, readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { readSetting } from "../../read/setting.js";
 import { swarmBranch } from "../../read/split.js";
 import { supervisorOf } from "../../read/supervisor.js";
@@ -601,7 +601,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
 
   /**
    * End each wait of a task that its target's state ends, and tell the session: a waiting step goes back to todo,
-   * a wait tied with visor_wait is dropped. A step's wait on a ticket ends on the task's tickets as last read. A
+   * a wait tied with visor_wait is dropped, one on a time once that time came. A step's wait on a ticket ends on the task's tickets as last read. A
    * held task keeps its waits until its hold is released. What ended is decided inside the task's write, so two
    * settles at once tell the session once.
    */
@@ -615,14 +615,16 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       const target = step.state === "waiting" && step.waitsOn ? targets.get(step.waitsOn) : undefined;
       return target ? readWaitEnd(waitOfStep(target), target) : null;
     };
+    const now = Date.now();
     const waitEnd = (wait: Task["waits"][number]) => {
+      if (wait.until === UNTIL_TIME) return isDue(wait, now) ? "came" : null;
       const target = targets.get(wait.on);
       return target ? readWaitEnd(wait, target) : null;
     };
     // A task none of whose waits ended is not written: a write moves its On you and the chief's queue.
     const anyStepEnds = task.steps.some((step) => threadEnd(step) || readTicketWaitEnd(step, task.tickets));
     if (!anyStepEnds && !task.waits.some((wait) => waitEnd(wait))) return;
-    // on: the thread whose output tells what happened, or null for a ticket's status. landed: its target landed.
+    // on: the thread whose output tells what happened, or null for a ticket's status or a time. landed: its target landed.
     const ended: { on: string | null; step: boolean; landed: boolean; line: string }[] = [];
     const settled = await updateTask(waiterId, (latest) => {
       if (latest.hold) return latest;
@@ -637,6 +639,11 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       });
       const waits = latest.waits.filter((wait) => {
         const how = waitEnd(wait);
+        if (wait.until === UNTIL_TIME) {
+          const held = latest.steps.findIndex((step) => step.title === wait.holds);
+          if (how) ended.push({ on: null, step: false, landed: false, line: `You waited until ${untilText(wait)}, to ${wait.reason}: that time ${how}.${held < 0 ? "" : ` It held your step ${held + 1}.`}` });
+          return !how;
+        }
         const target = targets.get(wait.on)?.task;
         if (how) ended.push({ on: wait.on, step: false, landed: target ? hasLanded(target) : false, line: `You waited on ${name(wait.on, wait.onName)} until ${untilText(wait)}, to ${wait.reason}: it ${how}.` });
         return !how;
@@ -647,7 +654,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await forgetSent(waiterId);
     // A stopped landing tied to a fix lands again by itself once every fix it waited on landed. The landing is what the
     // session held back, so the session is not sent on: it stays at rest while the landing runs in its worktree.
-    if (landingStopped(settled) && settled.waits.length === 0 && ended.every((each) => each.landed)) return deps.landAfterFix(waiterId);
+    if (landingStopped(settled) && threadWaits(settled.waits).length === 0 && ended.every((each) => each.landed)) return deps.landAfterFix(waiterId);
     const ons = [...new Set(ended.flatMap((each) => (each.on ? [each.on] : [])))];
     const then = [
       ...(ended.some((each) => each.step) ? ["carry each step on with visor_step"] : []),
@@ -672,6 +679,15 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       if (threadId === targetId) continue;
       const task = await readTask(threadId);
       if (task && waitedOn(task).has(targetId)) await settle(threadId);
+    }
+  }
+
+  /** Settle each open task with a wait on a time that came: a time sends no event, so the 20-second clock reads it (server.ts). */
+  async function settleDue(): Promise<void> {
+    const now = Date.now();
+    for (const threadId of await deps.openThreads()) {
+      const task = await readTask(threadId);
+      if (task?.waits.some((wait) => wait.until === UNTIL_TIME && isDue(wait, now))) await settle(threadId);
     }
   }
 
@@ -701,5 +717,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     }
   }
 
-  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }
