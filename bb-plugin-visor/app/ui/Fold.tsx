@@ -123,7 +123,8 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
         <div className="min-h-0 min-w-0 overflow-clip pr-2 pl-9">
           {drawn ? (
             <FoldDepth.Provider value={depth + 1}>
-              <div data-fold-inside className={cn("flex min-w-0 flex-col pb-9 [&_[data-item]]:scroll-mt-14", INSET, rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>
+              {/* A pointer over the row lays a ground behind it (FOLD_ROW), and the first line stands clear of it. */}
+              <div data-fold-inside className={cn("flex min-w-0 flex-col pb-9 md:pt-2 [&_[data-item]]:scroll-mt-14", INSET, rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>
             </FoldDepth.Provider>
           ) : null}
         </div>

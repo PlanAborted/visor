@@ -688,6 +688,8 @@ async function shootParts(page, kind, name) {
   const parts = page.locator(`${SHOWN_VIEW} [data-sheet] button[data-fold-row]:not([data-fold-body] *)`);
   const many = await parts.count();
   let shot = 0;
+  // A file of the diff draws its lines as bb's viewer does, so what stands around them is what the reader sees.
+  await page.evaluate(() => { window.linedDiffs = true; });
   const measured = async (part, where, leave) => { for (const wrong of await measureFold(part, leave)) failures.push(`fold: ${where}: ${wrong}`); };
   for (let i = 0; i < many; i++) {
     const part = parts.nth(i);
@@ -698,6 +700,9 @@ async function shootParts(page, kind, name) {
     await part.click();
     await drawn(page);
     await shoot(page, kind, 'task', name, `page-part-${shot}`);
+    // However many conditions decide them, the cases say what happens first, against what happened before.
+    const cases = part.locator('xpath=following-sibling::*').locator('section').filter({ has: page.getByRole('heading', { name: 'The cases', exact: true }) });
+    if ((await cases.count()) && !(await cases.last().locator('[data-against]').count())) failures.push(`${where}: the cases do not say their outcomes first`);
     // Read on, its row out of view: what the user sees while they are inside it.
     const rowTop = await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'), from = body.scrollTop; body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + 40; return from; });
     if (await part.evaluate((el) => el.getBoundingClientRect().bottom < el.closest('[data-sheet-body]').getBoundingClientRect().top)) { await drawn(page); await shoot(page, kind, 'task', name, `page-part-${shot}-read`); }
@@ -713,6 +718,7 @@ async function shootParts(page, kind, name) {
     await part.click();
   }
   if (shot === 0) failures.push(`no capture: ${at}: no part to open`);
+  await page.evaluate(() => { window.linedDiffs = false; });
 }
 
 /** The small rows pressed on the task's page for a capture: the seed, the row's words, the capture's tag, and what the sheet must then say. */

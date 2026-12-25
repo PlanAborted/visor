@@ -4,9 +4,9 @@ import { changeSchema } from "./structure.js";
 
 // ── Rules: a business rule with several cases, as a decision table ──────
 
-/** A table past this many conditions reads wider than a phone: the pane draws it as a tree instead. */
+/** A table past this many conditions has columns too thin to read: the pane draws it as a list instead. */
 export const TABLE_CONDITIONS = 3;
-/** The most conditions one rule weighs: a tree of more is a rule to split. */
+/** The most conditions one rule weighs: one of more is a rule to split. */
 const MAX_CONDITIONS = 6;
 /** The most cases one rule lists: a 4-by-4 table of two conditions. */
 const MAX_CASES = 16;
