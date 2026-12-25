@@ -102,7 +102,10 @@ def swarm():
             {"id": "p1", "question": "Does the page show the price with tax?", "options": [{"label": "With tax", "effect": "Customers read what they pay."}, {"label": "Without tax", "effect": "The receipt then shows another sum."}],
              "reversible": True, "status": "answered", "answeredBy": "lead", "choice": 0, "askedAt": NOW - 22 * M, "answeredAt": NOW - 20 * M, "command": None}]), **WORKS),
         "swarm-asks": seed("Shop hours and holidays", lead(split=HOURS, decisions=[QUESTION]), parts={"Opening hours": "swarm-hours", "Holiday notice": "swarm-notice"}),
-        "swarm-hours": seed("Opening hours", built("Opening hours", [step("Store the hours", state="doing", check="The hours of a shop are read back."), step("Let staff edit them", state="todo", check="Staff change an hour.")], HOURS), **WORKS),
+        # Its session named its thread otherwise, and its report's check runs, the longest words a part's row holds.
+        "swarm-hours": seed("The hours of each shop", built("Opening hours", [step("Store the hours", check="The hours of a shop are read back.", proof="The hours of three shops read back as they were set.")], HOURS,
+                            checking={"body": REPORT, "at": NOW - 2 * M, "hostId": "host_1", "commits": [{"repo": "store", "path": "/worktrees/store-hours", "command": "npm run check -- --quick", "commit": "4d0b7ae91c", "timeoutMs": 1200000}],
+                                      "state": "running", "endedAt": None, "outcome": None})),
         "swarm-notice": seed("Holiday notice", built("Holiday notice", [step("Say when a shop is closed", state="doing", check="The page names the holiday.")], HOURS, decisions=[{**QUESTION, "id": "n1", "part": None}])),
         "swarm-built": seed("Price list, finished", lead(landed=[each["name"] for each in SPLIT], steps=[step(each["title"], check=each["check"], proof="Seen on a local shop.") for each in BODY["steps"]],
                             built={"kind": "built", "version": 1, "status": "waiting", "note": None, "by": "user", "body": REPORT, "after": [],

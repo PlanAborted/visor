@@ -8,7 +8,7 @@ import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
   CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf,
-  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
+  pullWaitOf, READS_CODE, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
 import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
@@ -198,7 +198,10 @@ const WORKING: Record<string, string> = {
   "Claude revises the plan": "Changes what you asked",
   "Claude proposes the plan again": "Writes the plan again",
   "Claude drafts the plan": "Plans the change",
+  [READS_CODE]: "Reads the ticket and the code",
 };
+/** The few words of a working line that is too long for the right end of a row. */
+const WORKING_FACT: Record<string, string> = { [CHECK_RUNS]: "checks run", [READS_CODE]: "reads the code" };
 
 /** What goes on without the user. */
 function atWork({ task, move, thread }: SaidRow): RowSaid {
@@ -206,7 +209,7 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
   if (move.fact === MoveFact.quiet) return said(RowMark.work, `${(task && stepSaid(task)) ?? "At work"}, quiet since ${clockOf(move.since!)}`, "quiet");
   if (task?.swarm && partsLeft(task).length > 0) return said(RowMark.work, partsIn(task.swarm), countIn(task.swarm));
   const own = WORKING[move.text];
-  if (own) return said(RowMark.work, own);
+  if (own) return said(RowMark.work, own, WORKING_FACT[move.text]);
   if (!task) return said(RowMark.work, "Working");
   if (task.land?.state === "blocked" && move.tab === "built") {
     // Claude fixes it while its session works; once it rests the plugin tries the landing again.

@@ -32,7 +32,7 @@ test("a part that is in keeps its row, below those that work and those to come, 
 
 test("the question a lead asks for a part marks that part's row, first in the list, until it is answered", () => {
   const ask = (status: string) => ({ decisions: [{ id: "q", question: "Which tax?", options: [{ label: "With", effect: "a" }, { label: "Without", effect: "b" }], status, askedAt: 1, part: "receipt" }] });
-  assert.deepEqual(partStands(leadWith({}, ask("waiting")), () => WORKS).slice(0, 2).map((row) => [row.name, row.said.fact]), [["receipt", "your answer"], ["page", "step 2 of 3"]]);
+  assert.deepEqual(partStands(leadWith({}, ask("waiting")), () => WORKS).slice(0, 2).map((row) => [row.name, row.said.fact]), [["receipt", "asks you"], ["page", "step 2 of 3"]]);
   assert.equal(partStands(leadWith({}, ask("answered")), () => WORKS)[1]?.said.fact, "step 2 of 3");
 });
 

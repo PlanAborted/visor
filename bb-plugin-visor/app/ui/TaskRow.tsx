@@ -28,7 +28,8 @@ const NAME: Record<RowShape, string> = {
   goes: cn("min-w-0 truncate text-[13px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]", sheetInk[1]),
   line: cn("min-w-0 truncate text-[13px] leading-[22px] max-md:text-[16px]", sheetInk[1]),
   under: cn("max-w-full", UNDER_NAME),
-  part: cn("min-w-0", UNDER_NAME),
+  // A part keeps its whole name, up to most of the row: what it does now gives way, as its lead's page says it whole.
+  part: cn("max-w-[75%] shrink-0", UNDER_NAME),
 };
 const FACT = cn("shrink-0 text-right whitespace-nowrap tabular-nums", sheetInk[2]);
 
@@ -61,10 +62,10 @@ export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, 
       ) : (
         <>
           <Mark name={mark} className="pointer-events-none relative" />
-          {/* A row of its own always shows its fact, and a long name gives it the room. Under another row, a fact that does not fit whole beside the name wraps out of sight, as the row over it says the rest. */}
+          {/* A row of its own always shows its fact, and a long name gives it the room; a part's fact gives its name the room. Under another row, a fact that does not fit whole beside the name wraps out of sight, as the row over it says the rest. */}
           <span className={cn("pointer-events-none relative flex h-[22px] min-w-0 flex-1 gap-x-[9px] overflow-hidden", shape === "under" && "flex-wrap gap-y-3")}>
             <span data-row-name="" className={cn(NAME[shape], strong && "font-semibold")}>{name}</span>
-            <span data-row-fact="" className={cn(FACT, "ml-auto text-[12px] leading-[22px] max-md:text-[14px]")}>{fact}</span>
+            <span data-row-fact="" className={cn(FACT, shape === "part" && "min-w-0 shrink truncate", "ml-auto text-[12px] leading-[22px] max-md:text-[14px]")}>{fact}</span>
           </span>
         </>
       )}

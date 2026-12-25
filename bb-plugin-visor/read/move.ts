@@ -349,7 +349,7 @@ export function claudeDoes(task: Task, stage: number): string {
   const { next } = progressOf(task.steps, hasLanded(task));
   const onStep = next ? `Claude works on step ${next.number}` : null;
   if (stage === INTENT_STAGE) {
-    if (!task.grounding) return "Claude reads the ticket and the code";
+    if (!task.grounding) return READS_CODE;
     if (!task.brief) return "Claude writes the brief";
     return task.interview && checkingOf(task.interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude finds the intent";
   }
@@ -483,6 +483,8 @@ export const WHO_MAX = 18;
 const STEP_WAIT = "Waits on";
 /** Who a wait waits on while its thread has no ticket key and no title yet: never its raw thread id. */
 export const UNNAMED_WAIT = "a task not named";
+/** The move of a session that read nothing yet. */
+export const READS_CODE = "Claude reads the ticket and the code";
 /** The move of a session that waits on the plugin's background ticket reads. */
 export const TICKET_READS_WAIT = `${STEP_WAIT} ticket reads`;
 /** How a landing's wait for the repo's turn behind another task's landing starts its line. */
