@@ -7,7 +7,7 @@ import { partsOf } from "../read/parts.js";
 import { partsToStart, planLabel, planQuestion } from "../read/presses.js";
 import { questionFollows } from "../read/follows.js";
 import { rowSaid, type RowSaid } from "../read/row.js";
-import { isSwarming, partStands, RecordRead, withPartsIn } from "../read/swarm.js";
+import { isSwarming, partStands, RecordRead, withoutParts, withPartsIn } from "../read/swarm.js";
 
 const idle = { working: false, pending: false };
 const part = (name: string, needs: string[] = []) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: needs.map((other) => ({ part: other, step: "Serve it" })) });
@@ -63,6 +63,22 @@ test("a lead whose parts build goes on without the user, and its row counts the 
   const all = moveOf(leadWith({ landed: SPLIT.map((each) => each.name) }), idle);
   assert.equal(all.group, "needs-you", "once all are in, the plugin sends the lead on");
   assert.match(all.action!.message, /Every part is in/);
+});
+
+test("a lead whose own step waits on a part reads as at work, as its swarm is, and waits once every part is in", () => {
+  const waits = { startedAt: 5 };
+  const step = { steps: [{ title: "Bring the parts together", owner: "claude", state: "waiting", onUser: false, since: 9, note: "the page", waitsOn: "thr_2", waitsOnName: "Page" }] };
+  const move = moveOf(leadWith(waits, step), idle);
+  assert.deepEqual([move.group, move.text, move.since], ["working", "1 of 4 parts are done", 5]);
+  assert.equal(moveOf(leadWith({ ...waits, landed: SPLIT.map((each) => each.name) }, step), idle).group, "waiting");
+  const hold = { how: "paused", by: "chief", why: "The cap", at: 1, resumes: "chief", quote: null };
+  assert.equal(moveOf(leadWith(waits, { ...step, hold }), idle).group, "waiting", "a held lead waits on the word that resumes it");
+});
+
+test("the open tasks hold a swarm once, as its lead, beside a row whose task is not read yet", () => {
+  const page = taskSchema.parse({ part: { lead: "thr_gone", branch: "swarm/x", name: "page", builds: null, repo: null, owns: [], gives: [], needs: [] } });
+  const rows = [{ id: "lead", task: leadWith({}) }, { id: "page", task: page }, { id: "alone", task: taskSchema.parse({}) }, { id: "unread", task: undefined }];
+  assert.deepEqual(withoutParts(rows).map((row) => row.id), ["lead", "alone", "unread"]);
 });
 
 test("a part's own row says that its work is in, and never that it is on main", () => {

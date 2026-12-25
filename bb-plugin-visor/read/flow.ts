@@ -24,7 +24,7 @@ function waitsOnUser(task: Task): boolean {
 /**
  * Whether a task that builds waits on someone else, by its own record: its move at rest is a wait (a review, checks,
  * another task, a ticket, a colleague), as every surface reads it (read/move.ts, moveOf). A held task waits on a word,
- * which is no one else's work, and a swarm's lead with parts out waits on its own swarm, which is Claude at work.
+ * which is no one else's work. While a part of a swarm is out the swarm is at work, whatever its lead's own step waits on.
  */
 export function waitsOnOthers(task: Task): boolean {
   if (partsLeft(task).length > 0) return false;

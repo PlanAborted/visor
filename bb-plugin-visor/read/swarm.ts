@@ -33,6 +33,9 @@ const said = (mark: RowMark, say: string, fact: string): RowSaid => ({ mark, say
 /** Whether a task is one part of a swarm: its lead stands for it wherever tasks are counted. Its own record says so, whatever became of its lead. */
 export const isPart = (task: Pick<Task, "part">): boolean => task.part !== null;
 
+/** The open rows that count as a task each: a swarm once, as its lead. A row whose task is not read yet stays. */
+export const withoutParts = <Row extends { task?: Task | null | undefined }>(rows: readonly Row[]): Row[] => rows.filter(({ task }) => !task || !isPart(task));
+
 /** Whether a task is a swarm whose split is in force and whose work is not on main yet. */
 export const isSwarming = (task: Task | null | undefined): task is Task & { swarm: NonNullable<Task["swarm"]> } => Boolean(task?.swarm && task.swarm.split.length > 0 && !hasLanded(task));
 
