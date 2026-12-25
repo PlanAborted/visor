@@ -5,6 +5,7 @@
 // read tasks the plugin itself made, with no practice bb, no thread and no model turn.
 //
 // It runs in a Node started with the plugin's TypeScript resolver: node --import <plugin>/test/support/ts-resolve.mjs.
+import { usesFixture } from '../fixtures.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -168,7 +169,7 @@ export async function startFixtureHost(pluginDir) {
     archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false, null, parentOf[id]), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.
-    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
+    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'token_uses' ? Promise.resolve(usesFixture(Object.fromEntries(names.map((name) => [name, threadOf(name)])), input)) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
     dispose: () => harness.dispose(),
   };
 }

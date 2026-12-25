@@ -1,4 +1,5 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { tokenUseSchema } from "./tokens.js";
 import { z } from "zod";
 import { chiefStateSchema } from "./chief.js";
 import { changesSchema, fileSidesSchema } from "./host-contract.js";
@@ -229,6 +230,8 @@ export const rpcContract = defineRpcContract({
   slot_waits: { input: z.null(), output: z.array(taskSlotWaitSchema) },
   /** What works on each of these threads now, folded from its events by the host: a row at work's view and the sidebar draw it. */
   sessions_now: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), nowSchema) },
+  /** What each of these threads used, in tokens and as an estimated share of the limits; null for one whose use is not known. */
+  token_uses: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), tokenUseSchema.nullable()) },
   /** What the Overview page reads past the tasks: main's health per repo, the providers' usage, the tasks of the week. */
   overview_get: { input: z.null(), output: overviewSchema },
   /** Start a show on the Mac for a thread: show-tell's pill shows, and it records into the thread's storage. */

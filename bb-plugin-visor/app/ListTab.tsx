@@ -16,6 +16,7 @@ import { RowSelector, useCloseDecided, useOpenStage, usePaneDefaults, useWaiting
 import { useOpenOnPage } from "./route";
 import { StageSheet } from "./StageSheet";
 import { TaskEnds } from "./TaskEnds";
+import { TaskUse } from "./TaskUse";
 import { TaskFacts } from "./TaskFacts";
 import { ColumnBody, PartActs, PartLine, Purpose, QuietPress, SheetRoom, Stages } from "./ui";
 
@@ -44,6 +45,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
           <QuietPress data-opens="answer" onClick={() => openStage("answer")}>Read the research&apos;s answer</QuietPress>
         </PartActs>
       ) : null}
+      <TaskUse threadId={threadId} task={task} closed={closed} />
       <TaskEnds threadId={threadId} task={task} closed={closed} />
     </ColumnBody>
   );

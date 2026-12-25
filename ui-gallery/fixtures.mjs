@@ -303,3 +303,15 @@ export function overviewFixture(threads) {
     ] },
   };
 }
+
+/** Tasks whose use is drawn as a case of its own: too little known to give a share, not readable, and far more than usual. */
+const USES = { 'x-land-landed': { tokens: 850_000, fiveHour: null, week: null, lately: null }, 'x-answer-agreed': null, working: { tokens: 74_000_000, fiveHour: 32, week: 3.1, lately: 20.7 }, 'swarm-table': { tokens: 61_000_000, fiveHour: 25, week: 2.4, lately: 16.2 } };
+/** What each thread asked for used, `threads` being each seed's thread id by its name: the same at each read. */
+export function usesFixture(threads, { threadIds }) {
+  const nameOf = Object.fromEntries(Object.entries(threads).map(([name, id]) => [id, name]));
+  return Object.fromEntries(threadIds.map((id) => {
+    const name = nameOf[id] ?? id;
+    const millions = 4 + (name.length * 7) % 40;
+    return [id, name in USES ? USES[name] : { tokens: millions * 1_000_000, fiveHour: millions / 5, week: millions / 50, lately: millions / 40 }];
+  }));
+}

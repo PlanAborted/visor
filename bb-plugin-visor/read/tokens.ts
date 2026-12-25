@@ -111,3 +111,53 @@ export function useOf(all: readonly Counted[], lately: readonly Counted[], worth
     lately: share(lately, worths.fiveHour),
   };
 }
+
+/** The known uses as one: a share is known only when each of them has one. Null when none of them has a use that is known. */
+export function sumOf(uses: readonly (TokenUse | null)[]): TokenUse | null {
+  const known = uses.filter((use) => use !== null);
+  if (known.length === 0) return null;
+  const sum = (of: (use: TokenUse) => number | null) => known.reduce<number | null>((total, use) => (total === null || of(use) === null ? null : total + of(use)!), 0);
+  return { tokens: sum((use) => use.tokens)!, fiveHour: sum((use) => use.fiveHour), week: sum((use) => use.week), lately: sum((use) => use.lately) };
+}
+
+const THOUSAND = 1000;
+/** How many tokens, in the words of a sentence: "18 million tokens". */
+export function tokensSaid(tokens: number): string {
+  if (tokens < THOUSAND) return `${tokens} tokens`;
+  const [size, word] = tokens < MILLION ? [THOUSAND, "thousand"] : [MILLION, "million"];
+  return `${Math.round(tokens / size).toLocaleString("en-US")} ${word} tokens`;
+}
+
+const shareSaid = (percent: number) => (percent < 1 ? "under 1%" : `about ${Math.round(percent)}%`);
+
+/** What a task used, as its page says it once it is done: each session's use, a swarm's taken together. One that is not known is said, never left out in silence. */
+export function useLine(uses: readonly (TokenUse | null)[]): string {
+  const use = sumOf(uses);
+  if (!use) return "The tokens it used could not be read.";
+  const known = uses.filter((each) => each !== null).length;
+  const who = uses.length === 1 ? "" : known === uses.length ? `All ${known} sessions: ` : `${known} of its ${uses.length} sessions, as the rest could not be read: `;
+  const shares = [use.fiveHour === null ? null : `${shareSaid(use.fiveHour)} of a 5 hour limit`, use.week === null ? null : `${shareSaid(use.week)} of a weekly one`].filter((share) => share !== null);
+  return shares.length > 0 ? `${who}${tokensSaid(use.tokens)}, ${shares.join(" and ")}.` : `${who}${tokensSaid(use.tokens)}. Their share of the limits is not known yet.`;
+}
+
+/**
+ * The share of a five-hour limit, in percent, that marks a session once it used that much in half an hour. In the 7 days
+ * up to 2026-12-25 only one session did, at 21%, and heavy work that went well reached 12%. The same command run again
+ * and again showed nothing.
+ */
+const FAR_OUT_PERCENT = 15;
+/** Why a session at work stands out, in plain words, or null when it does not or its use is not known. */
+export const farOutSaid = (use: TokenUse | null | undefined): string | null =>
+  use && use.lately !== null && use.lately >= FAR_OUT_PERCENT ? `Used ${shareSaid(use.lately)} of a 5 hour limit in half an hour` : null;
+
+/** Behind the line's press: where the numbers come from, and how far off they can be. */
+export const USE_EXPLAINED =
+  "The tokens come from Claude Code's own files on this Mac, helpers included. Anthropic does not say how tokens count against its limits, so the share is an estimate: it weighs them by their price, and learns from how the limits moved this week. On the day it was tested it was up to 12% off. It reads too high when Claude is also used on another computer. The share is of one account's limit.";
+
+/** A use as the chief reads it, short: whole percents, and why the session stands out. A percent not known yet is null. */
+export function useBrief(uses: readonly (TokenUse | null)[]): object | string {
+  const use = sumOf(uses);
+  if (!use) return "not known";
+  const whole = (percent: number | null) => (percent === null ? null : Math.round(percent));
+  return { tokens: tokensSaid(use.tokens), ofA5HourLimit: whole(use.fiveHour), ofAWeeklyLimit: whole(use.week), off: uses.map(farOutSaid).find((said) => said !== null) ?? null };
+}

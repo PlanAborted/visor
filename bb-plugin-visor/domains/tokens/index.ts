@@ -4,7 +4,7 @@
 // the usage domain reads them, and read/tokens.ts makes each thread's share of a limit from the two.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { warnAwake, type HostClient, type LimitWindow, type TokenUse, type Usage } from "../../model/index.js";
+import { warnAwake, type HostClient, type LimitWindow, type RpcInput, type TokenUse, type Usage } from "../../model/index.js";
 import { openDatabase } from "../../kernel/index.js";
 import { FIVE_HOUR_MS, LEARN_MS, pointWorth, useOf, WEEK_MS, worthOf, type PointWorths } from "../../read/tokens.js";
 import { createTokenStore } from "./store.js";
@@ -29,8 +29,13 @@ const SAME_RESET_MS = SAME_RESET_MINUTES * MS_PER_MINUTE;
 const LATELY_MINUTES = 30;
 /** The time a use counts as lately: a tenth of a five-hour window. */
 const LATELY_MS = LATELY_MINUTES * MS_PER_MINUTE;
+/** All of a use, in percent. */
+const WHOLE = 100;
 const IDENTITY = "thread/identity";
 const identitySchema = z.object({ data: z.object({ providerThreadId: z.string() }) });
+
+/** The parts of a week's use, in percent. */
+export type WeekSplit = Record<"tasks" | "chief" | "otherThreads" | "outsideBb", number>;
 
 export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
   const store = createTokenStore(openDatabase(bb));
@@ -128,5 +133,18 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
     return Object.fromEntries(threadIds.map((threadId) => [threadId, useOf(of(all, threadId), of(lately, threadId), worths)]));
   }
 
-  return { look, usesOf };
+  /** Where the use of the last 7 days went, each part in percent of all of it: the chief's turns and the rest belong to no task. */
+  function weekSplit(isTask: (threadId: string) => boolean, chiefId: string | null): WeekSplit | null {
+    const worth = { tasks: 0, chief: 0, otherThreads: 0, outsideBb: 0 };
+    for (const row of store.usedByAll(Date.now() - WEEK_MS)) {
+      const part = row.threadId === null ? "outsideBb" : row.threadId === chiefId ? "chief" : isTask(row.threadId) ? "tasks" : "otherThreads";
+      worth[part] += worthOf(row) ?? 0;
+    }
+    const all = Object.values(worth).reduce((sum, each) => sum + each, 0);
+    const percent = (part: number) => Math.round((part / all) * WHOLE);
+    return all === 0 ? null : { tasks: percent(worth.tasks), chief: percent(worth.chief), otherThreads: percent(worth.otherThreads), outsideBb: percent(worth.outsideBb) };
+  }
+
+  const handlers = { token_uses: async ({ threadIds }: RpcInput<"token_uses">) => usesOf(threadIds) };
+  return { look, usesOf, weekSplit, handlers };
 }

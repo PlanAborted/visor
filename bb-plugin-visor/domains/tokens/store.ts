@@ -39,6 +39,10 @@ export function createTokenStore(db: PluginDatabase) {
       )
       .all(JSON.stringify(threadIds), since) as (Counted & { threadId: string })[];
 
+  /** What each thread used since a time, one row per thread and model; a session that runs outside bb has no thread. */
+  const usedByAll = (since: number) =>
+    db.prepare(`SELECT thread_id AS threadId, model, ${COUNTS} FROM token_replies LEFT JOIN token_sessions USING (session) WHERE at >= ? GROUP BY thread_id, model`).all(since) as (Counted & { threadId: string | null })[];
+
   /** What everything on this machine used after a time and up to another, one row per model. */
   const usedBetween = (from: number, to: number) => db.prepare(`SELECT model, ${COUNTS} FROM token_replies WHERE at > ? AND at <= ? GROUP BY model`).all(from, to) as Counted[];
 
@@ -58,6 +62,6 @@ export function createTokenStore(db: PluginDatabase) {
     for (const window of windows) put.run(at, window.lengthMs, window.resetsAt, window.usedPercent);
   });
 
-  return { add, files, homeless, setThread, usedBy, usedBetween, readings, addReading };
+  return { add, files, homeless, setThread, usedBy, usedByAll, usedBetween, readings, addReading };
 }
 export type TokenStore = ReturnType<typeof createTokenStore>;

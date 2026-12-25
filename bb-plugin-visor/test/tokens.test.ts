@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
 import { createTokens } from "../domains/tokens/index.js";
-import { FIVE_HOUR_MS, pointWorth, useOf, WEEK_MS, worthOf } from "../read/tokens.js";
+import { farOutSaid, FIVE_HOUR_MS, pointWorth, useBrief, useLine, useOf, WEEK_MS, worthOf } from "../read/tokens.js";
 import type { HostClient, LimitReading, Usage } from "../model/index.js";
 // Real readings of the limits, one a minute or so. All their times are moved by one constant, so they name no real day: the
 // gaps between them and the resets on the ten minutes are as they were.
@@ -183,4 +183,36 @@ test("a look keeps the limits beside the tokens, by window and never by account,
   // Half an hour on, none of it is lately any more.
   t.mock.timers.setTime(Date.parse(AT) + HOUR);
   assert.equal(tokens.usesOf(["thr_a"]).thr_a!.lately, 0);
+});
+
+const use = (over: object = {}) => ({ tokens: 18 * M, fiveHour: 3.4, week: 0.3, lately: 1, ...over });
+
+test("the line of a done task says its tokens and its share, and what is not known", () => {
+  assert.equal(useLine([use()]), "18 million tokens, about 3% of a 5 hour limit and under 1% of a weekly one.");
+  assert.equal(useLine([use({ week: null })]), "18 million tokens, about 3% of a 5 hour limit.");
+  assert.equal(useLine([use({ tokens: 850_000, fiveHour: null, week: null })]), "850 thousand tokens. Their share of the limits is not known yet.");
+  assert.equal(useLine([null]), "The tokens it used could not be read.");
+  assert.equal(useLine([use(), use()]), "All 2 sessions: 36 million tokens, about 7% of a 5 hour limit and under 1% of a weekly one.");
+  assert.equal(useLine([use(), null]), "1 of its 2 sessions, as the rest could not be read: 18 million tokens, about 3% of a 5 hour limit and under 1% of a weekly one.");
+});
+
+test("only a session that used 15% of a five-hour limit in half an hour stands out", () => {
+  assert.equal(farOutSaid(use({ lately: 14.9 })), null);
+  assert.equal(farOutSaid(use({ lately: null })), null);
+  assert.equal(farOutSaid(use({ lately: 20.7 })), "Used about 21% of a 5 hour limit in half an hour");
+});
+
+test("the chief reads a use short, and a part of a swarm that stands out", () => {
+  assert.deepEqual(useBrief([use(), use({ lately: 16 })]), { tokens: "36 million tokens", ofA5HourLimit: 7, ofAWeeklyLimit: 1, off: "Used about 16% of a 5 hour limit in half an hour" });
+  assert.deepEqual(useBrief([use({ week: null })]), { tokens: "18 million tokens", ofA5HourLimit: 3, ofAWeeklyLimit: null, off: null });
+  assert.equal(useBrief([null]), "not known");
+});
+
+test("the week's use is told apart: the tasks, the chief, bb's other threads, and Claude outside bb", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(AT) + 60_000 });
+  const files = transcriptsIn(t);
+  for (const [name, millions] of [["one", 5], ["chief", 2], ["loose", 1], ["outside", 2]] as const) files.write(`${name}.jsonl`, line(name, millions * M));
+  const tokens = tokensOf(t, { thr_a: ["one"], thr_chief: ["chief"], thr_loose: ["loose"] });
+  await tokens.look();
+  assert.deepEqual(tokens.weekSplit((threadId) => threadId === "thr_a", "thr_chief"), { tasks: 50, chief: 20, otherThreads: 10, outsideBb: 20 });
 });

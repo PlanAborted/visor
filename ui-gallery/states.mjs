@@ -2,7 +2,7 @@
 // (Playwright routes on bb's rpc URLs, /api/v1/plugins/visor/rpc/<method>), and the two-press acts it presses. Both paths
 // use them: the full gallery on a practice bb (gallery.mjs), and the fast one (fast.mjs), whose page reads the same
 // URLs. `threads` is each seed's thread id, by the seed's name.
-import { overviewFixture, peopleFixture, talkFixture, talksFixture, taskTalkFixture, threadFixture, recordsFixture, reviewsFixture, workspaceFixture } from './fixtures.mjs';
+import { overviewFixture, peopleFixture, talkFixture, talksFixture, taskTalkFixture, threadFixture, recordsFixture, reviewsFixture, usesFixture, workspaceFixture } from './fixtures.mjs';
 
 const RPC = (methods) => new RegExp(`/api/v1/plugins/visor/rpc/(${methods.join('|')})`);
 const nameOf = (route) => route.request().url().match(/rpc\/(\w+)/)[1];
@@ -408,7 +408,7 @@ export function withOnly(ctx, threads, failures) {
 /** Answers the pages' reads with the fixtures, an opened conversation's mark as seen and a message sent, which reaches no Slack: every review state, many conversations, a long people list, the workspace a search reads, every record kind and a busy day's faults and usage. */
 export function withFixtures(ctx, threads) {
   const ids = Object.values(threads);
-  const fixtures = { reviews_list: () => reviewsFixture(ids), people_list: peopleFixture, slack_people: workspaceFixture, slack_task_conversation: taskTalkFixture, slack_talks: () => talksFixture(ids), slack_conversation: (input) => talkFixture(ids, input.channel), slack_seen: () => ({}), slack_write: () => ({ to: 'Alex Tran' }), slack_thread: threadFixture, records_all: () => recordsFixture(ids, threads['heavy-plan']), overview_get: () => overviewFixture(ids), visit_left: () => Date.now() - 5 * 3600_000 };
+  const fixtures = { reviews_list: () => reviewsFixture(ids), people_list: peopleFixture, slack_people: workspaceFixture, slack_task_conversation: taskTalkFixture, slack_talks: () => talksFixture(ids), slack_conversation: (input) => talkFixture(ids, input.channel), slack_seen: () => ({}), slack_write: () => ({ to: 'Alex Tran' }), slack_thread: threadFixture, records_all: () => recordsFixture(ids, threads['heavy-plan']), overview_get: () => overviewFixture(ids), visit_left: () => Date.now() - 5 * 3600_000, token_uses: (input) => usesFixture(threads, input) };
   return ctx.route(RPC(Object.keys(fixtures)), (route) => {
     const result = fixtures[nameOf(route)](route.request().postDataJSON());
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });

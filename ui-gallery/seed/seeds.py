@@ -87,7 +87,9 @@ def returned(seeds):
 # report, an answer, pull request drafts, replies, a Slack draft, a question), and a closed task's view draws no press
 # for any of them, as bb refuses every message to an archived thread.
 CLOSED = {"x-closed-plan": "heavy-plan", "x-closed-built": "built", "x-closed-answer": "answer", "x-closed-pulls": "pulls",
-          "x-closed-replies": "replies", "x-closed-message": "message", "x-closed-interview": "interview"}
+          "x-closed-replies": "replies", "x-closed-message": "message", "x-closed-interview": "interview",
+          # A swarm that is over: its lead's page adds up what every session used.
+          "x-closed-swarm": "swarm-built"}
 
 
 def closed(seeds):
