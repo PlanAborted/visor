@@ -105,7 +105,8 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
       if (model !== null || resetsAt === null || resetsAt <= now || (lengthMs !== FIVE_HOUR_MS && lengthMs !== WEEK_MS)) continue;
       const reset = Math.round(resetsAt / SAME_RESET_MS) * SAME_RESET_MS;
       const key = `${lengthMs} ${reset}`;
-      windows.set(key, { lengthMs, resetsAt: reset, usedPercent: usedPercent + (windows.get(key)?.usedPercent ?? 0) });
+      const same = windows.get(key);
+      windows.set(key, { lengthMs, resetsAt: reset, accounts: (same?.accounts ?? 0) + 1, usedPercent: usedPercent + (same?.usedPercent ?? 0) });
     }
     return [...windows.values()].sort((a, b) => a.resetsAt - b.resetsAt || a.lengthMs - b.lengthMs);
   }

@@ -34,6 +34,7 @@ const MIGRATIONS = [
     at INTEGER NOT NULL,
     length_ms INTEGER NOT NULL,
     resets_at INTEGER NOT NULL,
+    accounts INTEGER NOT NULL,
     used_percent REAL NOT NULL,
     PRIMARY KEY (at, length_ms, resets_at)
   )`,
