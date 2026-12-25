@@ -13,7 +13,7 @@ import { useRead, useReadAgain, useTask, useThreadHost, type Read } from "./data
 import { useLive } from "./live";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { control, Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, rhythm, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
+import { control, Counts, Diff, ExternalLink, Fold, line, radius, rhythm, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
 
 /** A file by its name, its folder quiet after it: the name is what a reader looks for. */
 function FileName({ path }: { path: string }) {
@@ -59,7 +59,7 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
         <span data-branch="" className="min-w-0 truncate font-mono">{changes.branch}</span>
         {changes.link ? <ExternalLink url={changes.link}>On GitHub</ExternalLink> : null}
       </p>
-      {changes.files.length === 0 ? <EmptyState>No changes against {base}.</EmptyState> : null}
+      {changes.files.length === 0 ? <p className={sheetInk[2]}>No changes against {base}.</p> : null}
       {shown.map((file) => (
         <FileRow key={file.path} path={file.path} patch={file.patch} roots={roots} />
       ))}
@@ -208,6 +208,7 @@ export function TaskDiff({ threadId, only = null }: { threadId: string; only?: r
     <Reading read={read} what="The task's repos">
       {(repos) => (
         <div className={cn("flex min-w-0 flex-col", sheetType.aside, sheetInk[1])}>
+          {repos.length === 0 ? <p className={sheetInk[2]}>bb has no folder that holds these changes.</p> : null}
           {repos.map((repo, index) =>
             repo.missing ? (
               <MissingDiff key={repo.name} repo={repo} />
