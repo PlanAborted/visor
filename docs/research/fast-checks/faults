@@ -117,7 +117,7 @@ const FAULTS = [
   { name: "practice-bb: a copy keeps its providers on", run: PRACTICE, in: "bin/practice-bb", from: "id like 'provider-%' or id in", to: "id in", by: "0.52: bb starts on a copy with no host id or key" },
   { name: "practice-bb: a copy that nothing keeps off starts", run: PRACTICE, in: "bin/practice-bb", from: "keeps its plugins off\" >&2\n        return 1", to: "keeps its plugins off\" >&2", missed: "the test's stand-in bb crashes on that copy, so the start fails without the guard too" },
   { name: "practice-bb: a fresh instance runs the desktop app's bb", run: PRACTICE, in: "bin/practice-bb", from: `[ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"`, to: `[ -f "$DESKTOP/dist/bb-app.js" ] && APP="$DESKTOP"`, by: "a fresh instance runs the pinned bb" },
-  { name: "practice-bb: a fresh instance starts no bb", run: PRACTICE, in: "bin/practice-bb", from: "        if ! answers; then", to: `        if [ -f "$DATA/bb.db" ] && ! answers; then`, missed: "the half of that check after `&&` stands outside its helper, so it is never counted" },
+  { name: "practice-bb: a fresh instance starts no bb", run: PRACTICE, in: "bin/practice-bb", from: "        if ! answers; then", to: `        if [ -f "$DATA/bb.db" ] && ! answers; then`, by: "a fresh instance runs the pinned bb" },
   // bin/npm-ready
   { name: "npm-ready: the dev packages stay out", run: NPM_READY, in: "bin/npm-ready", from: " --include=dev", to: "", by: "installs the dev packages when node_modules is missing" },
   { name: "npm-ready: an old install reads as fresh", run: NPM_READY, in: "bin/npm-ready", from: ` && ! [ "$dir/package-lock.json" -nt "$installed" ]`, to: "", by: "installs when the install is older than the lock" },
