@@ -531,10 +531,11 @@ The plugin keeps it as changeable state (`domains/goals/index.ts#createGoals`), 
 the goal only on your quoted word, and its limit and owner on its own read (`domains/chief/tools/goal.ts#visor_chief_goal`);
 `bb visor goals` prints them. Each task records when it entered each phase (`read/flow.ts#withPhase`), its building
 marked on others while its own record waits on someone else, a review, checks, another task, a ticket or a colleague
-(`read/flow.ts#waitsOnOthers`), and each wait for a heavy-suite slot is logged on its machine
+(`read/flow.ts#waitsOnOthers`), but never while a part of a swarm it leads is out, and each wait for a heavy-suite slot is logged on its machine
 (`./bin/heavy-suite#WAITS`, `host/flow.ts#slotWaits`). The chief reads per project the time from a task's
 start to its landing over 14 days, as building, waiting on you, waiting on others, waiting on the slot, landing and
-stops (`read/flow.ts#flowOf`, `domains/flow/index.ts#createFlow`).
+stops (`read/flow.ts#flowOf`, `domains/flow/index.ts#createFlow`). A swarm counts there and on the Overview once, as its
+lead (`domains/tasks/store.ts#wholeTasks`, `read/swarm.ts#withoutParts`), so its slot time is its lead's own waits: a part's wait is time the swarm builds.
 
 **What runs on a clock.** Four reads run every 30 minutes, as no event of bb or git carries what they read
 (`kernel/index.ts#SLOW_READ_CRON`): each open task's pull requests and tickets in flight

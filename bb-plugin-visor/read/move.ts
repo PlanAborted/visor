@@ -670,10 +670,11 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", TICKET_READS_WAIT), since: task.reads.since };
   }
-  // A swarm's lead builds nothing while a part is out, and the swarm works on: the plugin wakes it for what the parts bring (domains/swarm).
-  if (task.swarm && !thread.working && next.group === "needs-you" && next.action) {
+  // A swarm's lead builds nothing while a part is out, and the swarm works on, also when the lead's own step waits on a part: the plugin wakes it for what the parts bring (domains/swarm).
+  const sentOn = next.group === "needs-you" && next.action;
+  if (task.swarm && !thread.working && (sentOn || (next.group === "waiting" && !task.hold))) {
     if (partsLeft(task).length > 0) return { ...move("working", partsIn(task.swarm)), since: task.swarm.startedAt };
-    if (task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm, task.repos)} ${next.action.message}` } };
+    if (sentOn && task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm, task.repos)} ${next.action.message}` } };
   }
   if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {
     const stopped = onceSent(thread.sent, next);
