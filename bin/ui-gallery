@@ -130,7 +130,7 @@ for arg; do
     case "$arg" in -*) echo "ui-gallery: $arg is not a flag in this place" >&2; usage >&2; exit 2 ;; esac
 done
 
-# A draw takes the machine's heavy-suite slot for as long as it runs: the CPU it needs is what parallel draws and
+# A draw takes a heavy-suite slot (its swarm's, or the shared one) for as long as it runs: the CPU it needs is what parallel draws and
 # suites share. Under a held slot (HEAVY_SUITE_HELD) heavy-suite runs it at once.
 draw() { "$here/bin/heavy-suite" "$@"; }
 

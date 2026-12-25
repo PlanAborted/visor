@@ -23,8 +23,8 @@ export function createSwarmHolds(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTas
     return open;
   }
 
-  /** Whether a part takes its lead's hold: one held already keeps its own. */
-  const takes = (part: Task) => part.hold === null;
+  /** Whether a part takes its lead's hold: one that carries a pause of the session cap does too, or the cap, which counts no part, would send it on while its swarm is held. */
+  const takes = (part: Task) => part.hold === null || deps.isCapHold(part.hold);
 
   /** Hold a part in its lead's name: one at work is told to end its turn at a safe point. True when it worked. */
   async function pause(leadId: string, thread: string, why: string, whole: boolean): Promise<boolean> {

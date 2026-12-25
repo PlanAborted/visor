@@ -94,3 +94,17 @@ test("with the cap at 0, every task the cap paused resumes", async (t) => {
   await settled();
   assert.deepEqual([await hold("thr_first"), await hold("thr_second"), await hold("thr_third")], [null, null, null]);
 });
+
+test("a swarm holds one place while its parts build, its lead at rest or not, and none once they are in", async (t) => {
+  const part = (name: string) => ({ name, builds: `The ${name}.`, repo: null, owns: [`src/${name}`], needs: [] });
+  const swarmOf = (landed: string[]) => ({ branch: "swarm/thr_first", split: [part("store"), part("page")], threads: {}, landed });
+  const steps = [{ title: "Build it", owner: "claude" }];
+  for (const [landed, held] of [[["store"], CAP_WHY], [["store", "page"], undefined]] as const) {
+    const { harness, status, hold, settled } = await host(t, 2, (id) => taskSchema.parse(id === "thr_first" ? { steps: [{ ...steps[0], state: "waiting", note: "its parts", onUser: false }], swarm: swarmOf([...landed]) } : { steps }));
+    status.thr_first = "idle";
+    await harness.callRpc("chief_automatic", { on: true });
+    await settled();
+    assert.equal(await hold("thr_first"), null);
+    assert.equal((await hold("thr_third"))?.why, held, `with ${landed.join(" and ")} in`);
+  }
+});

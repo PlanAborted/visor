@@ -13,13 +13,14 @@ const cache = () => process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
 const ranksFile = () => join(cache(), "bb-rank.tsv");
 const SLOT_FIELDS = ["slot", "state", "pid", "since", "rank", "folder", "command", "thread", "swarm"] as const;
 /**
- * How long reading the slots may take: --queue reads a few files at once, so a longer read is a heavy-suite that
+ * How long reading the slots may take: --queue reads a few files, and asks lsof of a
+ * killed run's lock in a swarm's set, so a longer read is a heavy-suite that
  * does not know --queue (one from before it, during a sync) and waits for the slot instead. It is stopped then.
  */
 const QUEUE_READ_MS = 10_000;
 
 /**
- * The rank of the task whose worktree holds a folder, as heavy-suite reads it: the longest listed folder that holds
+ * The rank of the task whose worktree holds a folder, as heavy-suite reads it for a run no task's thread started: the longest listed folder that holds
  * it wins, and a folder no task holds, or no file, ranks below every task.
  */
 export function rankOfFolder(folder: string): number {
