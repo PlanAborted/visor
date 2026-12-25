@@ -8,10 +8,10 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Deferral, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { clockStep } from "../read/time";
-import { createRanksCache, createTaskCache, createWaitsCache, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
+import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useBlindSince, useLive } from "./live";
 import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
@@ -339,29 +339,22 @@ export function useNows(threadIds: readonly string[], at: number): Record<string
 }
 
 /** Every deferral, null until the first read answers; a read that fails says why, and is never read as none. */
-export interface DeferralsRead {
-  deferrals: Record<string, Deferral> | null;
-  failed: string | null;
-  retry: () => void;
+export type DeferralsRead = DeferralsState & { retry: () => void };
+
+let deferralsCache: DeferralsCache | null = null;
+function deferralsCacheOver(rpc: Rpc): DeferralsCache {
+  deferralsCache ??= createDeferralsCache(() => rpc.call("deferrals_all", null));
+  return deferralsCache;
 }
 
-/** Every deferral, read again when the server says one changed. */
+/** Every deferral, from the window's one copy, read again when the server says one changed. */
 export function useDeferrals(): DeferralsRead {
-  const rpc = useRpc<typeof rpcContract>();
-  const [deferrals, setDeferrals] = useState<Record<string, Deferral> | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const read = useCallback(() => {
-    rpc.call("deferrals_all", null).then(
-      (result) => {
-        setDeferrals(result);
-        setFailed(null);
-      },
-      (cause: unknown) => setFailed(reasonOf(cause)),
-    );
-  }, [rpc]);
-  useEffect(read, [read]);
-  useLive([DEFERRALS_CHANGED], read);
-  return useMemo(() => ({ deferrals, failed, retry: read }), [deferrals, failed, read]);
+  const cache = deferralsCacheOver(useRpc<typeof rpcContract>());
+  const state = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => cache.read(), [cache]);
+  useLive([DEFERRALS_CHANGED], cache.changed);
+  const retry = useCallback(() => cache.read(true), [cache]);
+  return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
 
 /** Each open task's level and place, by its thread: null until the first read answers; a read that fails says why. */

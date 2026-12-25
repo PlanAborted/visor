@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { FOLD_ROW, FoldWords } from "./Fold";
+import { Mark } from "./Mark";
 import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 
 /** The room a page gives one sheet: on a phone the whole screen, from edge to edge. */
@@ -11,8 +12,8 @@ export function SheetRoom({ children }: { children: ReactNode }) {
   return <div className={cn("h-full min-h-0 md:p-4 md:pt-1", frame.letters, frame.phone, frame.phoneTop)}>{children}</div>;
 }
 
-/** The place in the queue, the task by its name, which opens its page, and the two ways to step: one line. `why` is what the chief says of it. */
-export function Pager({ place, name, onName, onStep, why = null }: { place: string; name: string; onName: () => void; onStep: ((by: 1 | -1) => void) | null; why?: ReactNode }) {
+/** The place in the queue, the task by its name, which opens its page, and the two ways to step: one line. `why` is what the chief says of it, `stale` that it is as it was when it was last read. */
+export function Pager({ place, name, onName, onStep, why = null, stale = null }: { place: string; name: string; onName: () => void; onStep: ((by: 1 | -1) => void) | null; why?: ReactNode; stale?: string | null }) {
   return (
     <div data-pager className={cn("mb-3 max-md:mb-2", sheetType.aside, sheetInk[2])}>
       <div className="flex h-5 items-center gap-1.5">
@@ -29,6 +30,7 @@ export function Pager({ place, name, onName, onStep, why = null }: { place: stri
           </span>
         ) : null}
       </div>
+      {stale ? <p className={cn("relative mt-1 text-pretty", sheetInk[1])}><span className="absolute top-0 -left-7 flex h-[1lh] items-center"><Mark name="bad" /></span>{stale}</p> : null}
       {why ? <p className="mt-1 text-pretty">{why}</p> : null}
     </div>
   );
