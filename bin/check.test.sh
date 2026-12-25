@@ -80,7 +80,6 @@ expect "check alone on an app change runs every suite" \
     "hook tests gate,setup-bb tests,install tests,plugins-check tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
     "$(ran bb-app/README.md | paste -sd, -)"
 expect "a moved show-tell pin runs show-tell's tests at it" "1" "$(ran show-tell.pin | grep -c "^show-tell tests at its pin$")"
-expect "an app change runs no show-tell tests" "0" "$(ran bb-app/README.md | grep -c "^show-tell tests at its pin$")"
 expect "check alone in a session runs the suites the change reaches" "the plugin's name,bb-app tests" "$(ran_in_session bb-app/README.md | paste -sd, -)"
 (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check --all > /dev/null 2>&1)
 expect "check --all in a session is refused" "2" "$?"
@@ -126,13 +125,6 @@ expect "a run of some surfaces fails the check of a whole swarm" "1" "$(partial 
 expect "and passes any other" "0" "$(partial)"
 git -C "$repo" checkout -q -- bb-plugin-visor/app/row.tsx
 
-# Each suite prints its seconds.
-forget
-echo "# edit" >> "$repo/bb-app/README.md"
-timed=$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick | grep -cE '^  ✓ bb-app tests \([0-9]+ s\)$')
-git -C "$repo" checkout -q -- bb-app/README.md
-expect "a suite prints its seconds" "1" "$timed"
-
 # The first suite that fails ends check: its output prints, no later suite runs, and check exits 1.
 printf '#!/usr/bin/env bash\necho heavy-suite broke\nexit 1\n' > "$repo/bin/heavy-suite.test.sh"
 echo "# edit" >> "$repo/bin/heavy-suite"
@@ -156,6 +148,7 @@ printf '#!/usr/bin/env bash\necho noise\necho "slowest: 9.1 s  a slow test"\n' >
 echo "# edit" >> "$repo/bin/heavy-suite"
 out=$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick)
 git -C "$repo" checkout -q -- bin/heavy-suite bin/heavy-suite.test.sh
+expect "a suite prints its seconds" "1" "$(grep -cE '^  ✓ heavy-suite tests \([0-9]+ s\)$' <<< "$out")"
 expect "a passing suite shows its slowest tests" "1" "$(grep -c '^    slowest: 9.1 s  a slow test$' <<< "$out")"
 expect "a passing suite hides its other output" "0" "$(grep -c '^noise$' <<< "$out")"
 
