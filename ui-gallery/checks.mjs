@@ -96,9 +96,12 @@ export function openWords(page) {
   });
 }
 
-/** Opens a group at the foot of the task list by its key, once its motion ended; false when the list draws no such group. */
+/**
+ * Opens a group at the foot of the task list by its key, once its motion ended; false when the list draws no such group.
+ * On a phone the Overview under the sidebar draws the same groups in its page, which are not at the foot.
+ */
 export async function showGroup(page, key) {
-  const press = page.locator(`[data-dock-group="${key}"] h2 button`);
+  const press = page.locator(`[data-dock] [data-dock-group="${key}"] h2 button`);
   if ((await press.count()) === 0) return false;
   if ((await press.getAttribute('aria-expanded')) === 'false') await press.click();
   await page.evaluate(() => Promise.all(document.querySelector('[data-dock]').getAnimations({ subtree: true }).map((each) => each.finished.catch(() => {}))));
@@ -177,16 +180,21 @@ export function askRooms(page) {
   }, ASK_HEIGHTS);
 }
 
+/** bb's title bar on a page. A task's name in it is a press that swaps the page's list and its sheet, and no fold. */
+const TITLE_BAR = '[data-testid="app-page-header-content-row"]';
+/** That press, which stands there where the page is too narrow for both: a phone, and a window under 768 px wide. */
+export const PAGE_NAME = `${TITLE_BAR} [data-bb-plugin="visor"] button[aria-expanded]:not([aria-haspopup])`;
+
 /** Opens every closed disclosure inside the plugin's regions, one level deep; gives back how many it opened. */
 export function openDisclosures(page) {
-  return page.evaluate(() => {
+  return page.evaluate((bar) => {
     let n = 0;
     for (const root of document.querySelectorAll('[data-bb-plugin="visor"]')) {
       for (const d of root.querySelectorAll('details:not([open])')) { d.open = true; n++; }
-      for (const b of root.querySelectorAll('button[aria-expanded="false"]:not([aria-haspopup])')) { if (!b.closest('h2')) { b.click(); n++; } }
+      for (const b of root.querySelectorAll('button[aria-expanded="false"]:not([aria-haspopup])')) { if (!b.closest('h2') && !b.closest(bar)) { b.click(); n++; } }
     }
     return n;
-  });
+  }, TITLE_BAR);
 }
 
 /**
@@ -327,7 +335,7 @@ export function craftOf(page, phone) {
 export async function collect(page, minTarget, touch = minTarget > 0) {
   // Diagram text is read on a phone held upright, where minTarget is set: sideways, a phone is as wide as a desk.
   const small = minTarget > 0 ? await diagramText(page) : [];
-  const read = await page.evaluate(({ minTarget, touch, zoomBelow, leastContrast }) => {
+  const read = await page.evaluate(({ minTarget, touch, zoomBelow, leastContrast, titleBar }) => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
     const g = canvas.getContext('2d', { willReadFrequently: true });
     const rgba = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const [r, gg, b, a] = g.getImageData(0, 0, 1, 1).data; return [r, gg, b, a / 255]; };
@@ -467,7 +475,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         }
         const off = el.matches('button, [role=button]') ? offCentre(el) : null;
         if (off !== null) out.offCentre.push({ what: where(el), label: label(el), by: off });
-        if (el.matches('button[aria-expanded]:not([aria-controls], [aria-haspopup], [data-dock-group] *)')) {
+        if (el.matches('button[aria-expanded]:not([aria-controls], [aria-haspopup], [data-dock-group] *)') && !el.closest(titleBar)) {
           const place = el.parentElement, pc = getComputedStyle(place);
           const wide = place.clientWidth - parseFloat(pc.paddingLeft) - parseFloat(pc.paddingRight);
           out.folds.push({ label: label(el), own: !el.hasAttribute('data-fold-row'), height: Math.round(r.height), short: Math.round(wide - r.width) });
@@ -484,7 +492,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       }
     }
     return out;
-  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST });
+  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST, titleBar: TITLE_BAR });
   return { ...read, diagramText: small, craft: await craftOf(page, minTarget > 0) };
 }
 
