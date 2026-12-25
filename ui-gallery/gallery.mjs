@@ -212,9 +212,9 @@ const MERMAID_LOADING = 'Rendering diagram';
  * when a diagram is enough in view to render, so one it leaves unrendered is captured as it stands.
  */
 const BLOCKS_MS = 2000;
-/** Waits, up to BLOCKS_MS, until bb drew the HTML of the plugin's regions and each diagram in view: it renders no other. */
+/** Waits, up to BLOCKS_MS, until bb drew the HTML of the plugin's regions and each diagram in view, as it renders no other; whether it did. */
 async function blocksDrawn(page) {
-  await page.waitForFunction(({ standIn, loading }) => {
+  const drew = () => page.evaluate(({ standIn, loading }) => {
     const inPlugin = (selector) => [...document.querySelectorAll(`[data-bb-plugin="visor"] ${selector}`)];
     if (inPlugin(standIn).length > 0) return false;
     const unrendered = inPlugin('*').filter((el) => el.children.length === 0 && el.textContent.startsWith(loading));
@@ -223,7 +223,12 @@ async function blocksDrawn(page) {
       const watch = new IntersectionObserver((seen) => { watch.disconnect(); done(!seen.some((each) => each.intersectionRatio === 1)); });
       for (const el of unrendered) watch.observe(el);
     });
-  }, { standIn: STAND_IN, loading: MERMAID_LOADING }, { timeout: BLOCKS_MS }).catch(() => {});
+  }, { standIn: STAND_IN, loading: MERMAID_LOADING });
+  for (const until = Date.now() + BLOCKS_MS; Date.now() < until;) {
+    if (await drew()) return true;
+    await page.waitForTimeout(50);
+  }
+  return false;
 }
 
 async function shoot(page, kind, surface, name, variant = 'seen') {
@@ -232,7 +237,7 @@ async function shoot(page, kind, surface, name, variant = 'seen') {
   // The read states' loading capture holds the page's list read in flight on purpose, and waits for every other one.
   const held = name === 'state-loading' ? (PAGE_READ[surface] ?? 'tasks_all') : null;
   if (!(await drawn(page, held))) { failures.push(`still loading: ${file}: ${notLanded(page, held)}, so nothing was captured`); return; }
-  if (!held) await blocksDrawn(page);
+  if (!held && !(await blocksDrawn(page))) console.log(`not rendered: ${file}: bb left a piece of HTML or a diagram in view undrawn for ${BLOCKS_MS / 1000} s`);
   const read = await collect(page, isPhone(kind) ? MIN_TARGET : 0);
   // A capture whose plugin regions all lie off screen checks nothing: a sidebar or panel that never opened.
   if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
