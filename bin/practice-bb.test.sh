@@ -4,7 +4,8 @@
 # it off, the visor plugin's Slack link off, and the source untouched. It runs on the schema of bb 0.52, which keeps the
 # user's choice in user_plugin_choices, and of bb 0.51, which keeps it in plugins.enabled_follows_default, and a copy
 # with neither fails to start. HOME is a temp dir holding a fake bb, which writes down the data folder as it finds it
-# at launch, each user's choice as "choice <plugin> <enabled>", and answers on its port.
+# at launch, each user's choice as "choice <plugin> <enabled>", and answers on its port. As a real bb does, it also starts on
+# a folder with no records.
 # Run: bin/practice-bb.test.sh
 set -uo pipefail
 
@@ -29,7 +30,7 @@ const { existsSync, writeFileSync } = require("node:fs");
 const { createServer } = require("node:http");
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const data = arg("--data-dir");
-const db = (sql) => execFileSync("sqlite3", [`${data}/bb.db`, sql]).toString().trim();
+const db = (sql) => existsSync(`${data}/bb.db`) ? execFileSync("sqlite3", [`${data}/bb.db`, sql]).toString().trim() : "";
 const choices = db("select count(*) from sqlite_master where name = 'user_plugin_choices'") === "1"
   ? "select 'choice ' || plugin_id || ' ' || enabled from user_plugin_choices order by plugin_id"
   : "select 'choice ' || id || ' ' || enabled from plugins where enabled_follows_default = 0 order by id";
@@ -143,7 +144,8 @@ rm -f "$("$practice" data)/bb-ran"
 check "its next start, given no <data>, runs the desktop app's bb again" [ "$(cat "$("$practice" data)/bb-ran" 2> /dev/null)" = desktop ]
 "$practice" remove > /dev/null 2>&1
 "$practice" start "$tmp/worktree" > "$tmp/out" 2>&1
-check "a fresh instance runs the pinned bb" [ ! -e "$("$practice" data)/bb-ran" ] && [ -e "$("$practice" data)/at-launch" ]
+data=$("$practice" data)
+check "a fresh instance runs the pinned bb" [ ! -e "$data/bb-ran" -a -e "$data/at-launch" ]
 "$practice" stop > /dev/null
 rm -rf "$BB_DESKTOP_APP"
 
