@@ -32,7 +32,7 @@ function Mockups({ threadId, artifact }: { threadId: string; artifact: AnswerArt
   return (
     <figure data-mockup className={cn("flex flex-col", ui.space.gap[2])}>
       {mockups.length > 1 ? (
-        <div role="radiogroup" aria-label="Mockups" className={cn("flex flex-wrap", ui.space.gap[2])}>
+        <div role="radiogroup" aria-label="Mockups" onKeyDown={ui.walkRadios} className={cn("flex flex-wrap", ui.space.gap[2])}>
           {mockups.map((each, index) => (
             <ui.WayPress key={index} chosen={index === chosen} onClick={() => setChosen(index)}>
               {each.caption}

@@ -31,3 +31,11 @@ test("the server keeps what was seen of a task, and forgets an ask that waits no
   const all = (await harness.callRpc("seen_all", null)) as Record<string, Record<string, number>>;
   assert.deepEqual(Object.keys(all["thr_1"]!).sort(), ["b", "c"]);
 });
+
+test("two devices that mark an ask each at the same moment both count", async (t) => {
+  const { bb, harness } = workHost(t, {});
+  await plugin(bb);
+  await Promise.all(["a", "b"].map((key) => harness.callRpc("seen_set", { threadId: "thr_1", keys: [key], waits: ["a", "b"] })));
+  const all = (await harness.callRpc("seen_all", null)) as Record<string, Record<string, number>>;
+  assert.deepEqual(Object.keys(all["thr_1"]!).sort(), ["a", "b"]);
+});

@@ -234,3 +234,19 @@ test("the plugin never pushes a pull request whose head branch is main", async (
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
   await assert.rejects(handlers.pushPull!({ path: dir, gh: fake }), /never pushes a main branch/);
 });
+
+test("where no rule asks for a review, the pull read says who is asked, then what they answered", async (t) => {
+  const dir = tempDir(t, "gh-no-rule-");
+  const fake = join(dir, "gh");
+  const read = async (more: object) => {
+    const pull = { number: 7, url: "https://github.com/me/shop/pull/7", state: "OPEN", isDraft: false, reviewDecision: "", statusCheckRollup: [], mergeStateStatus: "CLEAN", baseRefName: "main", latestReviews: [], reviews: [], commits: [], reviewRequests: [], ...more };
+    writeFileSync(fake, `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then cat <<'JSON'\n${JSON.stringify(pull)}\nJSON\nexit 0; fi\nexit 1\n`);
+    chmodSync(fake, 0o755);
+    const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<{ review: string } | null>>;
+    return (await handlers.pullStatus!({ path: dir, gh: fake }))?.review;
+  };
+  assert.equal(await read({}), "none");
+  assert.equal(await read({ reviewRequests: [{ login: "julia-torres" }] }), "waiting");
+  assert.equal(await read({ reviews: [{ author: { login: "julia-torres" }, state: "APPROVED" }], latestReviews: [{ state: "APPROVED" }] }), "approved");
+  assert.equal(await read({ latestReviews: [{ state: "CHANGES_REQUESTED", submittedAt: "2026-11-19T09:00:00Z" }] }), "changes");
+});

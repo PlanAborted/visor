@@ -10,14 +10,14 @@ import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, type ChiefDeps } from "../domains/chief/index.js";
 import { reopen } from "../read/takeback.js";
 import { AGREED_BY_CHIEF } from "../read/interview.js";
-import { recordSchema } from "../model/index.js";
+import { broughtSchema, recordSchema, TAKEN_BACK } from "../model/index.js";
 import { wordsKeeper } from "../kernel/said.js";
 import { FolderGit, whereTaskRuns, sentOnKey, startTask, waitsOnBackground } from "../domains/sessions/index.js";
 import { onYouItem } from "../domains/tasks/notify.js";
 import { ON_YOU_REF } from "../domains/chief/tools/tasks.js";
 import { ASK_LIST, asksOf } from "../read/asks.js";
 import { CARD_IN_THREAD, moveOf, sentKeyOf, SETUP_REFUSAL } from "../read/move.js";
-import { queueOf } from "../read/queue.js";
+import { queueOf, sentFor } from "../read/queue.js";
 import type { Records } from "../domains/decisions/index.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
@@ -1606,6 +1606,18 @@ test("a decision the user took back is brought to them, and the chief may not ta
   assert.equal(again.ok, false);
   assert.match(again.text, /It is theirs/);
   assert.equal(await chief.wakeFor(CHILD), false);
+});
+
+test("what the user took back before its words changed is still theirs", () => {
+  assert.equal(broughtSchema.parse({ threadId: CHILD, item: "plan:2", why: "You took back the chief's decision", at: 1 }).why, TAKEN_BACK);
+});
+
+test("the page calls a session steered as the list does: what the chief brought of the task before does not count", () => {
+  const chiefOn = { threadId: "thr_chief", carry: [], crunch: [], automatic: true, sent: { [CHILD]: "Start step 3" } };
+  const brought = (item: string) => [broughtSchema.parse({ threadId: CHILD, item, why: "Unsure.", at: 1 })];
+  const child = { id: CHILD, parentThreadId: "thr_chief" };
+  assert.equal(sentFor(child, { ...chiefOn, brought: brought("question:q1") }), null);
+  assert.equal(sentFor(child, { ...chiefOn, brought: brought("move:Go on with step 3") }), "Start step 3");
 });
 
 test("On reaches only the chief's own children: another task's plan stays the user's", async () => {

@@ -1,6 +1,6 @@
 // The sidebar's groups of threads, by each task's move.
 import type { Deferral, Task } from "../model/index.js";
-import { allMerged, HELD, isDeferredHold, startsTask, type Move, type MoveGroup } from "./move.js";
+import { allMerged, isDeferredHold, pausedByUser, startsTask, type Move, type MoveGroup } from "./move.js";
 
 /** How far back Done reaches: a task closed within the last seven days. Older ones stay in bb's own archive. */
 export const DONE_REACH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -73,7 +73,7 @@ export function asideUntil(thread: { id: string; parentThreadId: string | null }
 }
 
 /** Whether the user set the task aside until their word: put off, or paused with nothing on it that asks them. */
-const isPutAside = ({ task, move }: { task: Task | undefined; move: Move }): boolean => (isDeferredHold(task?.hold) && move.group !== "working") || (Boolean(task?.hold) && move.text === HELD);
+const isPutAside = ({ task, move }: { task: Task | undefined; move: Move }): boolean => (isDeferredHold(task?.hold) && move.group !== "working") || pausedByUser(task, move);
 
 /** Whether a thread is set aside at `now`. */
 export const isAside = (thread: { id: string; parentThreadId: string | null }, aside: Aside): boolean => asideUntil(thread, aside) > aside.now;

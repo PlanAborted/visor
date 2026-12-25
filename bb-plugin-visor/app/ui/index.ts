@@ -1,9 +1,9 @@
 // The visor plugin's design system: direction C, Pipeline. Every pane builds from these and from tokens.ts only.
-export { Button, ButtonBar, ConfirmHint, Failed, Labels, useAct, useArming, type ButtonKind, type Press } from "./Button";
+export { Button, ButtonBar, Failed, Labels, useAct, useArming, type ButtonKind, type Press } from "./Button";
 export { reasonOf } from "./reason";
 export { Card } from "./Card";
-export { Box, Chip, EmptyState, Line, Lines, Section, Text } from "./Box";
-export { ChoiceRow, ExternalLink, INLINE_LINK, KeepMark, LINK, Tag, TextLink, TicketKey, Toggle } from "./Choice";
+export { Box, Chip, EmptyState, Line, Text } from "./Box";
+export { ExternalLink, INLINE_LINK, LINK, Tag, TextLink, TicketKey } from "./Choice";
 export { Behind, Fold, Hung, type FoldPart } from "./Fold";
 export { Dialog } from "./Dialog";
 export { LastPost, Named, Post, Posts } from "./Talk";
@@ -11,12 +11,11 @@ export { Field, NoteField, OnSheet } from "./Field";
 export { Answer, Answers, KindName, NameLink, NarrowWords, SearchBox } from "./Answers";
 export { Letter, Letters } from "./Letter";
 export { Mark, type MarkName } from "./Mark";
-export { ClaimRow, Claims, Blocks, DecidedSheet, DidBar, FirstBecause, NextPress, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetAnchor, SheetBar, SheetChoice, SheetAround, SheetCode, SheetFoot, SheetItems, SheetLink, SheetPart, SheetSays, SheetTell, TargetRow, TickFirst, WayLinks, WayPress, Words, type Around, type Decided, type Loud, type SheetSlots } from "./Sheet";
+export { ClaimRow, Claims, Blocks, DecidedSheet, DidBar, FirstBecause, NextPress, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetAnchor, SheetBar, SheetChoice, SheetAround, SheetCode, SheetFoot, SheetItems, SheetLink, SheetPart, SheetSays, SheetTell, TargetRow, TickFirst, WayLinks, WayPress, Words, type Around, walkRadios, type Decided, type Loud, type SheetSlots } from "./Sheet";
 export { DockedList, FlatList, PageRow, type DockGroup } from "./Dock";
 export { ColumnBody, ColumnHead, ColumnNote, ColumnRow, FactLine, PageRoom, MenuPress, MenuSheet, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
 export { ChiefLine, GroupHead, RowCover, TaskRow, type RowShape } from "./TaskRow";
 export { BackRow, GoRow, Pager, SheetRoom } from "./Queue";
-export { Track, type TrackWho } from "./Track";
 export { DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListNote, ListUnder, NextUp, Stale } from "./Home";
 export { DayStacks, UsualMark, type ChipParts } from "./Landed";
 export { Drawing, LaneTapes, Legend, LIVE_ROOM, OpenTape, TapeName, TapeRow, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";

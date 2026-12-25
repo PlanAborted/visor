@@ -592,10 +592,14 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     // Archived first: bb then refuses every message to the thread. Stopped
     // second, so a session that works ends now and not 30 seconds later.
     await bb.sdk.threads.archive({ threadId });
-    await end();
-    await bb.sdk.threads.stop({ threadId });
+    // A write that fails still leaves no archived session at work.
+    await Promise.resolve(end()).finally(() => bb.sdk.threads.stop({ threadId }));
     return { closed: true, left };
   }
+  // A task opened again in bb is no longer ended, so work closed there before it lands asks the user once more.
+  bb.events.on("thread.unarchived", async ({ thread }) => {
+    if ((await readTask(thread.id))?.ended) await updateTask(thread.id, (latest) => ({ ...latest, ended: null }));
+  });
   async function openTask(threadId: string): Promise<null> {
     await bb.sdk.threads.unarchive({ threadId });
     await updateTask(threadId, (latest) => ({ ...latest, ended: null }));

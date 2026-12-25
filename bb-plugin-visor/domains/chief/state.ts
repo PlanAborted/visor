@@ -26,6 +26,7 @@ import { TaskEvent } from "./events.js";
 
 const CHIEF_KEY = "chief";
 const BROUGHT_KEY = "brought";
+const MOVED_ON = "The task moved on since that was decided: nothing waits there to take back.";
 const CARRY_KEY = "chief-carry";
 const AUTOMATIC_KEY = "automatic";
 /** The task events the chief has not read yet, oldest first: visor_chief_tasks gives them once and clears them. */
@@ -225,9 +226,16 @@ export async function createState(deps: ChiefDeps) {
     const task = threadId ? await deps.readTask(threadId) : null;
     const reopened = task ? reopen(task, record) : null;
     if (reopened?.refusal) throw new Error(reopened.refusal);
-    if (!threadId || !reopened?.task) throw new Error("The task moved on since that was decided: nothing waits there to take back.");
+    if (!threadId || !reopened?.task) throw new Error(MOVED_ON);
+    // The task can move between the read and the write, as a landing starts: the write alone says whether it is taken back.
+    let refusal: string | null = null;
+    const written = await deps.updateTask(threadId, (latest) => {
+      const now = reopen(latest, record);
+      refusal = now.task ? null : (now.refusal ?? MOVED_ON);
+      return now.task ?? latest;
+    });
+    if (refusal) throw new Error(refusal);
     await records.change(record.id, { overruled: true });
-    const written = await deps.updateTask(threadId, (latest) => reopen(latest, record).task ?? latest);
     // A decision that waits again is a step back: what came after it is withdrawn, for the session to write again.
     const again = writeAgain(written, task);
     // What the user took back is theirs from now on, Automatic or not: it is brought to them, and the chief may not take it again.

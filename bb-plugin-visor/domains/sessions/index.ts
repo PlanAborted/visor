@@ -24,7 +24,6 @@ export { createNow } from "./now.js";
 export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
 import { createTurns } from "./turns.js";
-import { endsAlone } from "../../read/turn.js";
 import { restartForToolNames } from "./tool-names.js";
 
 /** Where bb starts a new thread, in the words of its spawn field. */
@@ -547,8 +546,9 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     const turn = await turns.turnOf(threadId);
     const task = await readTask(threadId);
     if (!task) return false;
-    const next = moveOf(task, { working: false, pending: false, turn: turn && endsAlone(turn.hold) ? turn : null });
-    if (next.group !== "needs-you" || !next.action) return false;
+    const next = moveOf(task, { working: false, pending: false, turn });
+    // Nor after a turn that failed for good: that stop is the user's, as their list says.
+    if (next.group !== "needs-you" || !next.action || next.fact) return false;
     if (alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next)) return false;
     await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
     bb.realtime.publish(CHIEF_CHANGED, {});

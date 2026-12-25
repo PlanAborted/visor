@@ -8,6 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { hostContract, peerDraftSchema, peerReviewSchema, reviewSourceSchema, peerTriageSchema, repoOfPull, REVIEWS_CHANGED, warnAwake, type DecisionRecord, type ListedReview, type PeerReview, type PermissionMode, type RpcInput } from "../../model/index.js";
 import { isLive, reviewStateOf, sessionStateOf, type SessionRow, type SessionState } from "../../read/review.js";
+import { signOf } from "../../read/reviewsheets.js";
 import { DraftTool, messageOf, refuse, SLOW_READ_CRON, unvoiced, VOICE_FIRST, VOICE_SKILL, type Command, type Kernel } from "../../kernel/index.js";
 
 const REVIEWS_KEY = "reviews";
@@ -403,11 +404,12 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     return change(url, (each) => ({ ...each, status: "drafting", threadId: thread.id }));
   }
 
-  async function submit(input: { url: string; event: "approve" | "comment"; body: string; kept: boolean[] }): Promise<PeerReview> {
+  async function submit(input: { url: string; event: "approve" | "comment"; body: string; draft: string; kept: boolean[] }): Promise<PeerReview> {
     const review = (await all()).find((each) => each.url === input.url);
     if (!review?.draft) throw new Error("No review is drafted for that pull request");
     if (review.status === "submitted") throw new Error("That review is already submitted");
-    if (input.kept.length !== review.draft.comments.length) throw new Error("Claude wrote the review again since: read the new one");
+    if (submitting.has(review.url)) throw new Error("That review is on its way to GitHub");
+    if (input.draft !== signOf(review.draft) || input.kept.length !== review.draft.comments.length) throw new Error("Claude wrote the review again since: read the new one");
     const comments = review.draft.comments.filter((_, index) => input.kept[index]);
     if (input.event === "approve" && comments.some((each) => each.weight === "must")) {
       throw new Error("A comment marked must is kept: drop it, or comment instead of approving");

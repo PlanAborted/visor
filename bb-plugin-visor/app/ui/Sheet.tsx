@@ -6,7 +6,7 @@
 //
 // All words stand on one edge, and every sign on another before it (columns.ts). The spaces and the styles of text are few,
 // each with one meaning (tokens.ts: rhythm, sheetType), so a page sets none of its own.
-import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
@@ -288,6 +288,18 @@ export function RowNumber({ children }: { children: ReactNode }) {
   return <span className={cn("w-full text-center tabular-nums", sheetType.aside, sheetInk[2])}>{children}</span>;
 }
 
+/** The arrow keys walk a group of radios and pick as they go, as a browser's own radios do. */
+export function walkRadios(event: KeyboardEvent<HTMLElement>): void {
+  const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  const radios = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]:not(:disabled)")];
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  if (!by || at < 0) return;
+  event.preventDefault();
+  const to = radios[(at + by + radios.length) % radios.length]!;
+  to.focus();
+  to.click();
+}
+
 /** The options of an ask, one effect each. None is picked until the user picks it: the recommended one carries the word, and why. */
 export function SheetChoice({ label, options, recommended = null, reason = null, choice, locked = false, onChoose }: {
   label: string;
@@ -303,7 +315,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   const many = typeof choice === "object" && choice !== null;
   const isChosen = (index: number) => (many ? choice.includes(index) : index === choice);
   return (
-    <div role={many ? "group" : "radiogroup"} aria-label={label} className="-my-2 flex flex-col gap-2.5">
+    <div role={many ? "group" : "radiogroup"} aria-label={label} onKeyDown={many ? undefined : walkRadios} className="-my-2 flex flex-col gap-2.5">
       {options.map((option, index) => {
         const chosen = isChosen(index);
         return (
@@ -312,6 +324,8 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             type="button"
             role={many ? "checkbox" : "radio"}
             aria-checked={chosen}
+            // One stop of the Tab key for the group: the one picked, or the first.
+            tabIndex={many || chosen || (choice === null || choice === -1 ? index === 0 : false) ? 0 : -1}
             disabled={locked}
             onClick={() => {
               touch(Touch.picked);
@@ -358,6 +372,7 @@ export function WayPress({ chosen, children, onClick }: { chosen: boolean; child
       type="button"
       role="radio"
       aria-checked={chosen}
+      tabIndex={chosen ? 0 : -1}
       onClick={onClick}
       className={cn("min-h-7 cursor-pointer border px-2.5 py-1 text-left hover:text-foreground max-md:min-h-11", corner.row, control.focus, sheetType.aside, chosen ? cn("border-[oklch(from_var(--foreground)_0.43_min(c,0.05)_h)] dark:border-[oklch(from_var(--foreground)_0.685_min(c,0.052)_h)]", sheetInk[1]) : cn(frame.edge, sheetInk[2]))}
     >

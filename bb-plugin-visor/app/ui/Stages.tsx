@@ -60,9 +60,19 @@ export function MenuPress({ label, open, ...props }: ComponentProps<"button"> & 
 export function PartMenu({ label, shut, children }: { label: string; shut: () => void; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   // The menu took the place of the press under the finger or the pointer: the keyboard goes on from its first row.
-  useEffect(() => list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    const before = document.activeElement;
+    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
   const walk = (event: KeyboardEvent) => {
-    if (event.key === "Escape") return shut();
+    // Tab leaves a menu, and never walks on to what the menu covers.
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      return shut();
+    }
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!by) return;
     event.preventDefault();
@@ -80,11 +90,11 @@ export function PartMenuPress({ className, ...props }: ComponentProps<"button">)
   return <button type="button" role="menuitem" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-12", frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
 }
 
-/** A menu at the foot of a phone's screen, over the dimmed page: a press outside it shuts it. */
+/** A menu at the foot of a phone's screen, over the dimmed page: a press outside it shuts it, on the click, so the tap reaches nothing under it. */
 export function MenuSheet({ shut, children }: { shut: () => void; children: ReactNode }) {
   return (
-    <div className={cn("fixed inset-0 z-50 flex items-end", surface.scrim, frame.letters)} onPointerDown={shut}>
-      <div className={cn("w-full rounded-t-2xl px-2.5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[180ms] motion-reduce:transition-none starting:translate-y-6 starting:opacity-0", frame.menu)} onPointerDown={(event) => event.stopPropagation()}>
+    <div className={cn("fixed inset-0 z-50 flex items-end", surface.scrim, frame.letters)} onClick={shut}>
+      <div className={cn("w-full rounded-t-2xl px-2.5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[180ms] motion-reduce:transition-none starting:translate-y-6 starting:opacity-0", frame.menu)} onClick={(event) => event.stopPropagation()}>
         {children}
       </div>
     </div>

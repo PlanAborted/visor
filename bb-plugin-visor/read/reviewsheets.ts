@@ -7,6 +7,9 @@ import type { RowMark } from "./row.js";
 
 export type ReviewEvent = PeerDraft["verdict"];
 
+/** All that tells one draft from another: the page sends it with the press, so a draft Claude wrote again is never sent unread. */
+export const signOf = (draft: PeerDraft): string => JSON.stringify([draft.verdict, draft.body, draft.comments]);
+
 /** "shop #158": a pull request as a line names it. */
 export const pullSaid = ({ repo, number }: Pick<PeerReview, "repo" | "number">): string => `${repo.split("/").pop()} #${number}`;
 

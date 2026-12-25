@@ -12,10 +12,12 @@ import { cn } from "@/lib/utils";
 import { isDeferredHold } from "../read/move";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
+import { clockOf } from "../read/time";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
 import { useMarkSeen } from "./seen";
-import { useParts, useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { useAllTasks, useBlind, useParts, useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { ReadFailed } from "./frame";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
@@ -66,6 +68,11 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const copyOnArrival = useRef(task);
   // Whether the arrival is over: the page opened, or the user touched it first.
   const arrived = useRef(false);
+  // A first read that failed is no task that does not exist, and a page bb no longer answers says so over its sheet.
+  const { failedOf, retry, readClosed } = useAllTasks();
+  const unread = failedOf(threadId);
+  const readAgain = () => (retry(), readClosed(threadId, true));
+  const blind = useBlind();
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
   const holdStage = (stage: ListTabId) => {
     openOnStage(threadId, stage);
@@ -149,6 +156,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     watch.observe(root, { childList: true, subtree: true });
     return () => watch.disconnect();
   });
+  if (!task && unread) return <ReadFailed what="The task" why={unread} onRetry={readAgain} className={space.m[6]} />;
   if (task === null) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
   if (!task) return null;
   const chat = part === PagePart.chat;
@@ -184,8 +192,11 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
                   )
                 }
               >
-                <div ref={openRef} data-task-page-shows={view} className={cn("min-h-0 flex-1", mark.item)}>
-                  <StageSheet key={view} threadId={threadId} task={task} stage={view} moves={moves} />
+                <div ref={openRef} data-task-page-shows={view} className={cn("flex min-h-0 flex-1 flex-col", mark.item)}>
+                  {blind.since === null ? null : <Failed reason={`Not read since ${clockOf(blind.since)}: visor gets no answer from bb.`} className={space.m[4]} />}
+                  <div className="min-h-0 flex-1">
+                    <StageSheet key={`${threadId} ${view}`} threadId={threadId} task={task} stage={view} moves={moves} />
+                  </div>
                 </div>
               </TaskFrame>
             </div>

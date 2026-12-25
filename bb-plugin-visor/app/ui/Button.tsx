@@ -111,26 +111,6 @@ function Stacked({ shown, start, top = false, children }: { shown: boolean; star
   );
 }
 
-/**
- * The line that says what a two-press act does, over the act. Its text is laid out at all times and shown only
- * once the act is armed, so arming moves nothing on the pane. An error takes its place, in the fault tone.
- */
-export function ConfirmHint({ armed, text, error = null }: { armed: boolean; text: string | null; error?: string | null }) {
-  if (error) {
-    return (
-      <p role="alert" className={cn(type.body, tone.bad)}>
-        {error}
-      </p>
-    );
-  }
-  if (!text) return null;
-  return (
-    <p aria-hidden={!armed} className={cn(type.body, ink[2], !armed && "invisible")}>
-      {text}
-    </p>
-  );
-}
-
 /** Why a one-press act failed, under its press. A two-press act says it in its ConfirmHint, in the hint's place. */
 export function Failed({ reason, className }: { reason: string | null; className?: string }) {
   const onSheet = useContext(OnSheet);
