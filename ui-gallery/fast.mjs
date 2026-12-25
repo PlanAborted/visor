@@ -843,6 +843,7 @@ const SIDEBAR_RAIL = 49;
 async function sidebar() {
   // One scene for the three widths: the room of a name is held or refused on all of them together.
   await scene('list--sidebar', ['sidebar'], sidebarList);
+  await swarmList();
   // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
   await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => scene(`${kind}/state-${how}--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
     const held = how === 'loading' ? 'tasks_all' : null;
@@ -890,11 +891,26 @@ async function sidebarList() {
     }
     // The Done group lists each closed seed, as bb lists a thread closed within its reach.
     const listed = await page.$$eval('[data-sidebar-thread-id]', (els) => els.map((el) => el.dataset.sidebarThreadId));
-    for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !listed.includes(threadOf(each)))) {
+    const isPart = (name) => Boolean(host.seeds[name].task.part);
+    // A swarm's row for each part stands under its lead to the end, closed or not (read/swarm.ts).
+    const under = await page.$$eval('[data-task-row=part] a, [data-task-row=part] button', (els) => els.map((el) => el.getAttribute('aria-label')));
+    for (const [name, { task }] of Object.entries(host.seeds)) {
+      for (const part of task.swarm?.split ?? []) if (!under.some((label) => label.startsWith(`${part.name}`))) failures.push(`not listed: ${kind}: the list draws no row for the part ${part.name} of ${name}`);
+    }
+    for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !isPart(each) && !listed.includes(threadOf(each)))) {
       failures.push(`not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
     }
   })));
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
+}
+
+/** Each seeded swarm (seed/swarm.py) alone in the list, so every row of its parts is in view: at work, and with a question for the user. */
+async function swarmList() {
+  const swarms = Object.keys(host.seeds).filter((name) => host.seeds[name].parts);
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => swarms.map((name) => scene(`${kind}/${name}-list--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => withOnly(ctx, [name, ...Object.values(host.seeds[name].parts)].map(threadOf), failures), async (page) => {
+    await show(page, 'list', 'tasks');
+    await shoot(page, kind, 'sidebar', `${name}-list`);
+  })))));
 }
 
 /** The pages behind a page, on the reads `route` answers. */

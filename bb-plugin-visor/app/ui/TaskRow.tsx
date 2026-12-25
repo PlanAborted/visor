@@ -9,22 +9,26 @@ import { Mark, type MarkName } from "./Mark";
 import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 import { useLongPress } from "./useLongPress";
 
-/** How a row stands in the list: it asks, it goes on without the user (both two lines), it is set aside or over (one), or it stands under the row above it. */
-export type RowShape = "asks" | "goes" | "line" | "under";
+/** How a row stands in the list: it asks, it goes on without the user (both two lines), it is set aside or over (one), it stands under the row above it, or it is a part of a swarm, which stands there too and always shows its fact. */
+export type RowShape = "asks" | "goes" | "line" | "under" | "part";
 
 const TWO_LINES = "grid min-h-[52px] grid-cols-[16px_minmax(0,1fr)_auto] content-center items-start gap-x-[9px] gap-y-0.5 px-2 py-1.5 max-md:min-h-[60px] max-md:grid-cols-[18px_minmax(0,1fr)_auto] max-md:py-2";
+const UNDER = "flex h-7 items-center gap-x-[9px] pr-2 pb-0.5 pl-[29px] max-md:h-11 max-md:pb-0 max-md:pl-[35px]";
+const UNDER_NAME = cn("truncate text-[13px] leading-[22px] max-md:text-[15px]", sheetInk[2]);
 const SHAPE: Record<RowShape, string> = {
   asks: TWO_LINES,
   goes: TWO_LINES,
   line: "flex h-8 items-center gap-x-[9px] px-2 max-md:h-11",
-  under: "flex h-7 items-center gap-x-[9px] pr-2 pb-0.5 pl-[29px] max-md:h-11 max-md:pb-0 max-md:pl-[35px]",
+  under: UNDER,
+  part: UNDER,
 };
 const NAME: Record<RowShape, string> = {
   // A name past its line wraps: visor_begin refuses one that does, but bb's own title is measured by no one.
   asks: cn("min-w-0 break-words", sheetType.part, sheetInk[1]),
   goes: cn("min-w-0 truncate text-[13px] leading-[20px] max-md:text-[16px] max-md:leading-[22px]", sheetInk[1]),
   line: cn("min-w-0 truncate text-[13px] leading-[22px] max-md:text-[16px]", sheetInk[1]),
-  under: cn("max-w-full truncate text-[13px] leading-[22px] max-md:text-[15px]", sheetInk[2]),
+  under: cn("max-w-full", UNDER_NAME),
+  part: cn("min-w-0", UNDER_NAME),
 };
 const FACT = cn("shrink-0 text-right whitespace-nowrap tabular-nums", sheetInk[2]);
 

@@ -21,6 +21,7 @@ import { byTask, queueOf, takenBy } from "../read/queue";
 import { heldByYou, RowMark, rowSaid, type RowSaid } from "../read/row";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } from "../read/sidebar";
 import { isSeen } from "../read/seen";
+import { isSwarming, partStands, PartState, type PartStand } from "../read/swarm";
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockOf, clockStep, lastedFor, whenShort } from "../read/time";
@@ -134,6 +135,21 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
         }
       />
     </ThreadActionsContextMenu>
+  );
+}
+
+/** A swarm's part with no open session: one to come, whose row opens the swarm's page, or one that is in, whose row opens its own. */
+function PartRow({ part, lead, active, onNavigate }: { part: PartStand; lead: string; active: boolean; onNavigate: () => void }) {
+  const navigate = useBbNavigate();
+  return (
+    <TaskRow
+      mark={part.said.mark}
+      name={part.name}
+      fact={part.said.fact}
+      shape="part"
+      chosen={active}
+      link={<RowCover label={`${part.name}: ${part.said.say}`} chosen={active} onClick={() => (navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: part.thread ?? lead }), onNavigate())} />}
+    />
   );
 }
 
@@ -297,10 +313,27 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   };
   const rowsAt = (ids: readonly string[]) => ids.flatMap((threadId) => rowById.get(threadId) ?? []);
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
-  const helpersOf = (row: Row) =>
+  /** What an open part says; null once its thread closed. One the list does not hold yet only starts. */
+  const saidOfPart = (id: string): RowSaid | null => {
+    const part = rowById.get(id);
+    if (part?.thread.isArchived) return null;
+    return part ? rowSaid(part, takenBy(part, chief)) : { mark: RowMark.work, say: "Starts", fact: "starts", at: null };
+  };
+  /** A swarm's parts, each on its own row under its lead until the swarm lands. One with a card of bb's own is among what needs the user. */
+  const partsUnder = (lead: Row) =>
+    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, saidOfPart).filter((part) => !queued.has(part.thread ?? ""));
+  const partRow = (lead: Row, part: PartStand) => {
+    const session = part.state === PartState.open || part.state === PartState.asks ? rowById.get(part.thread ?? "") : undefined;
+    return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;
+  };
+  const helpersOf = (row: Row) => {
+    const parts = partsUnder(row);
+    return [...parts.map((part) => partRow(row, part)), ...otherHelpers(row, new Set(parts.map((part) => part.thread)))];
+  };
+  const otherHelpers = (row: Row, drawn: ReadonlySet<string | null>) =>
     helpers
       // A helper whose move is the user's is drawn among what needs them, its own row there.
-      .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id))
+      .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id) && !drawn.has(helper.thread.id))
       .map((helper) => <ListedRow key={helper.thread.id} {...rowProps(helper)} said={rowSaid(helper)} shape="under" />);
   const line = (row: Row, said: RowSaid = rowSaid(row), shape: RowShape = "line") => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape={shape} />, ...helpersOf(row)];
   /** A row set aside: until when, where it has a date. */

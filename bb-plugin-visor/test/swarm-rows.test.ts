@@ -1,0 +1,53 @@
+// What the task list draws for a swarm: the lead's count, and a row for each part, from its start to the swarm's landing.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { taskSchema, type Task } from "../model/index.js";
+import { moveOf } from "../read/move.js";
+import { rowSaid, type RowSaid } from "../read/row.js";
+import { isSwarming, partStands } from "../read/swarm.js";
+
+const idle = { working: false, pending: false };
+const part = (name: string, needs: string[] = []) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: needs.map((other) => ({ part: other, step: "Serve it" })) });
+const SPLIT = [part("prices"), part("page", ["prices"]), part("receipt", ["prices"]), part("till", ["page"])];
+const PLAN = { kind: "plan", version: 1, status: "approved", body: { purpose: "read one price", intent: "One price.", context: [], approach: [], diagram: null, steps: [{ title: "Bring the parts together", owner: "claude", check: "It runs.", serves: [1] }], risk: { reversible: true, undo: "A revert.", reach: "One page.", unverified: [] }, notDoing: [], stakes: { approachOpen: false, wideReach: false }, split: SPLIT } };
+function leadWith(swarm: object, more: object = {}): Task & { swarm: NonNullable<Task["swarm"]> } {
+  const task = taskSchema.parse({ plan: PLAN, steps: [{ title: "Bring the parts together", owner: "claude", state: "todo" }], swarm: { branch: "swarm/x", split: SPLIT, threads: { prices: "thr_1", page: "thr_2", receipt: "thr_3" }, landed: ["prices"], ...swarm }, ...more });
+  assert.ok(isSwarming(task));
+  return task;
+}
+const WORKS: RowSaid = { mark: "work", say: "Step 2 of 3", fact: "step 2 of 3", at: null };
+
+test("a part that is in keeps its row, below those that work and those to come, whether its thread closed or not", () => {
+  const rows = partStands(leadWith({}), (id) => (id === "thr_1" ? null : WORKS));
+  assert.deepEqual(rows.map((row) => [row.name, row.said.mark, row.said.fact, row.thread]), [
+    ["page", "work", "step 2 of 3", "thr_2"],
+    ["receipt", "work", "step 2 of 3", "thr_3"],
+    ["till", "todo", "after page", null],
+    ["prices", "past", "in", "thr_1"],
+  ]);
+});
+
+test("the question a lead asks for a part marks that part's row, first in the list, until it is answered", () => {
+  const ask = (status: string) => ({ decisions: [{ id: "q", question: "Which tax?", options: [{ label: "With", effect: "a" }, { label: "Without", effect: "b" }], status, askedAt: 1, part: "receipt" }] });
+  assert.deepEqual(partStands(leadWith({}, ask("waiting")), () => WORKS).slice(0, 2).map((row) => [row.name, row.said.fact]), [["receipt", "your answer"], ["page", "step 2 of 3"]]);
+  assert.equal(partStands(leadWith({}, ask("answered")), () => WORKS)[1]?.said.fact, "step 2 of 3");
+});
+
+test("a part that closed before its work was in says so", () => {
+  assert.deepEqual(partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS)).map((row) => row.said.fact), ["closed", "step 2 of 3", "after page", "in"]);
+});
+
+test("a lead whose parts build goes on without the user, and its row counts the parts that are in", () => {
+  const lead = leadWith({ startedAt: 5 });
+  const move = moveOf(lead, idle);
+  assert.deepEqual([move.group, move.text, move.since], ["working", "1 of 4 parts are in", 5]);
+  assert.equal(rowSaid({ task: lead, move }).fact, "1 of 4 in");
+  const all = moveOf(leadWith({ landed: SPLIT.map((each) => each.name) }), idle);
+  assert.equal(all.group, "needs-you", "once all are in, the plugin sends the lead on");
+  assert.match(all.action!.message, /Every part is in/);
+});
+
+test("a part's own row says that its work is in, and never that it is on main", () => {
+  const task = taskSchema.parse({ part: { lead: "thr_lead", branch: "swarm/x", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] }, land: { state: "landed", tries: 1, detail: null, at: 9 } });
+  assert.deepEqual(rowSaid({ task, move: moveOf(task, { ...idle, archived: true }) }), { mark: "past", say: "In the swarm's branch", fact: "in", at: null });
+});

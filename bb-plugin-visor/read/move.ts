@@ -11,7 +11,7 @@ import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "
 import { planCovers } from "./tier.js";
 import { runningGo } from "./goes.js";
 import { endsAlone, TurnHold, turnOf, type TurnFacts, type TurnThread } from "./turn.js";
-import { partsLeft, partsWait, takeBranch } from "./split.js";
+import { partsIn, partsLeft, takeBranch } from "./split.js";
 import { undoneRefusal } from "./withdraw.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
@@ -641,10 +641,9 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", TICKET_READS_WAIT), since: task.reads.since };
   }
-  // A swarm's lead builds nothing while a part is out: the plugin wakes it for what the parts bring (domains/swarm).
+  // A swarm's lead builds nothing while a part is out, and the swarm works on: the plugin wakes it for what the parts bring (domains/swarm).
   if (task.swarm && !thread.working && next.group === "needs-you" && next.action) {
-    const left = partsLeft(task).length;
-    if (left > 0) return move("waiting", partsWait(left));
+    if (partsLeft(task).length > 0) return { ...move("working", partsIn(task.swarm)), since: task.swarm.startedAt };
     if (task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...next.action, message: `${takeBranch(task.swarm, task.repos)} ${next.action.message}` } };
   }
   if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {

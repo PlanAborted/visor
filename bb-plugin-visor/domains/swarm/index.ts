@@ -110,7 +110,7 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     });
     // What the user types in the part from here on is told to the lead: the ask it starts on is the lead's own.
     await bb.storage.kv.set(heardKey(threadId), Date.now());
-    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, threads: { ...latest.swarm.threads, [part.name]: threadId } } }));
+    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, startedAt: latest.swarm.startedAt ?? Date.now(), threads: { ...latest.swarm.threads, [part.name]: threadId } } }));
     return written.swarm ?? swarm;
   }
 

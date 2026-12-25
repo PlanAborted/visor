@@ -158,7 +158,7 @@ export interface SheetMap extends Omit<FrameMap, "slots"> {
 /** A question: a decision with no command. */
 export const QUESTION_SHEET: SheetMap = {
   slots: {
-    quiet: ["askedAt", "reversible"],
+    quiet: ["askedAt", "part", "reversible"],
     // The plain words are the question when the session gave them; its own words then stand under the proof.
     question: ["plain", "question:asked"],
     why: ["whyNow"],
@@ -222,6 +222,7 @@ export const GO_SHEET: SheetMap = {
     "plain",
     "reason",
     "rests",
+    "part",
     // The plugin's.
     "phase",
     "precedent",

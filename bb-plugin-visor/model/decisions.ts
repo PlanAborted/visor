@@ -85,6 +85,8 @@ export const decisionSchema = z.object({
   goEnd: z.union([z.number().int(), z.literal("closed")]).nullable().default("closed"),
   /** What the running Go's terminal waits for the user to type (a password, a yes), and since when; null while it asks nothing. */
   goAsks: z.object({ text: z.string(), at: z.number() }).nullable().default(null),
+  /** On a question a swarm's lead asks for one of its parts, that part's name; null on every other card. */
+  part: line.nullable().default(null),
   /** On a switch card (visor_switch), the change its first option makes the answer task into; null on every other card. */
   toChange: line.nullable().default(null),
 });
