@@ -133,6 +133,9 @@ rm "$HOME/.claude/bb-policy.json"
 # A core that links a private layer holding a policy, with no policy file in place, lost its rules: it refuses.
 mkdir -p "$HOME/core/claude/guards" "$HOME/layer" && echo '{}' > "$HOME/layer/policy.json" && ln -s "$HOME/layer" "$HOME/core/layer"
 CLAUDE_PLUGIN_ROOT="$HOME/core/claude/guards" expect_in deny /tmp "ls"
+# The reason names what puts the file back: the person links it, as bin/install never does.
+reason=$(jq -n '{tool_name: "Bash", tool_input: {command: "ls"}, cwd: "/tmp"}' | CLAUDE_PLUGIN_ROOT="$HOME/core/claude/guards" "$hook" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+if [[ "$reason" == *'ln -s <layer>/policy.json ~/.claude/bb-policy.json'* && "$reason" != *'bin/install --apply'* ]]; then echo "ok    names the link to make"; else echo "FAIL  missing policy reason: $reason"; failed=1; fi
 rm "$HOME/layer/policy.json"
 CLAUDE_PLUGIN_ROOT="$HOME/core/claude/guards" expect_in pass /tmp "ls"
 mv "$HOME/.claude/policy.saved" "$HOME/.claude/bb-policy.json"
