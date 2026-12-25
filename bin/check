@@ -30,8 +30,10 @@
 #
 # A change that reaches the plugin or the settings profiles also runs bin/settings-check on this laptop's profile.
 #
-# Each suite prints its seconds. The first suite that fails ends check: it prints that suite's output, runs no suite
-# after it, and exits 1. It exits 2 on a refused --all.
+# Suites run side by side, AT_ONCE of them, and print in the order of their lines below, each with its seconds. The
+# plugin's tests and the two-press controls run alone, as each fills the Mac by itself. The first suite that fails ends
+# check: it stops the suites beside it, starts no other, prints the failed suite's output, and exits 1. It exits 2 on a
+# refused --all.
 #
 # A run after a failure starts at the suite that failed. Each suite writes a line the moment it passes, in the record
 # bin/passes.mjs describes, with the hash of the files it reaches: the paths its line below names. A run goes over the
@@ -98,13 +100,10 @@ if base=$(git merge-base HEAD "$base_branch" 2> /dev/null); then
     BASE_READ=true
     CHANGED=$'\n'$(tr '\0' '\n' < "$work/changed")$'\n'
 fi
-# The wave this run is in, the suites and the plugin's tests left for the stale one, the recorded suite that runs, and
-# the last suite's output.
+# The wave this run is in, and the suites and the plugin's tests left for the stale one.
 WAVE=due
 STALE="|"
 STALE_TESTS=false
-RECORDED=""
-out=""
 
 # The lines of the files a suite reaches: each path names a file, or a folder with all it holds.
 files_of() {
@@ -130,22 +129,145 @@ moved_since() {
     [ -n "$(files_of "$1" | cut -f2 | tr '\n' '\0' | xargs -0 sh -c 'find "$@" -cnewer "$0" 2>&1' "$work/began")" ]
 }
 
-run() {
-    local name=$1 started=$SECONDS
-    shift
-    if out=$("$@" 2>&1); then
-        echo "  ✓ $name ($((SECONDS - started)) s)"
-        grep '^slowest:' <<< "$out" | sed 's/^/    /'
-    else
-        echo "  ✗ $name ($((SECONDS - started)) s)"
-        echo "$out"
-        [ -n "$RECORDED" ] && keep failed "$RECORDED"
-        echo "check stopped at its first failure: no suite after $name ran. The next run starts there."
-        exit 1
-    fi
+# How many suites run at once: 10 of them took 16.6 s in place of 61.3 on a Mac with 12 cores, and three checks at once
+# all passed at this number (2026-12-25, docs/research/fast-checks/checks.md).
+AT_ONCE=6
+# The seconds a stopped suite has to clean up before it is killed: under the 10 the visor plugin gives check itself
+# (bb-plugin-visor/host/run.ts#STOP_GRACE_MS).
+STOP_GRACE=5
+# The queue. Each entry has a number: its text once it can print, and for a suite its name, its process, when it
+# started, and the state and paths of the pass it can earn, empty for one that keeps none.
+COUNT=0
+PRINTED=0
+ACTIVE=""
+SAID=()
+NAME=()
+PID=()
+BEGAN=()
+STATE=()
+REACHED=()
+mkfifo "$work/ended" && exec 9<> "$work/ended" || exit 1
+
+print_said() {
+    while [ "$PRINTED" -lt "$COUNT" ] && [ -n "${SAID[PRINTED]:-}" ]; do
+        echo "${SAID[PRINTED]}"
+        PRINTED=$((PRINTED + 1))
+    done
+}
+say() {
+    SAID[COUNT]=$1
+    COUNT=$((COUNT + 1))
+    print_said
 }
 
-# suite <name> <paths it reaches> <command...>: run a suite in the wave it belongs to, and keep how it ended.
+full() {
+    # shellcheck disable=SC2086 # one number a word
+    set -- $ACTIVE
+    [ $# -ge "$AT_ONCE" ]
+}
+
+# start <name> <state> <paths> <command...>: run a suite beside the others, once fewer than AT_ONCE run.
+start() {
+    local n
+    while full; do await; done
+    n=$COUNT
+    COUNT=$((COUNT + 1))
+    NAME[n]=$1 STATE[n]=$2 REACHED[n]=$3 BEGAN[n]=$SECONDS
+    shift 3
+    # Under -m the suite gets a process group of its own, which a stop reaches whole, and still hears SIGINT, which a
+    # script's background process otherwise ignores for good.
+    set -m
+    {
+        "$@" > "$work/$n.out" 2>&1 < /dev/null
+        echo $? > "$work/$n.status"
+        # Opened both ways, so it never blocks on a check that is gone.
+        echo 1<> "$work/ended"
+    } 2> /dev/null 9>&- &
+    PID[n]=$!
+    disown "${PID[n]}"
+    set +m
+    ACTIVE="$ACTIVE $n"
+}
+
+# Wait until a suite ends, or a second, and take in each that did. One whose process is gone with no status was killed.
+await() {
+    local n alive status failed="" still=""
+    read -r -t 1 <&9
+    for n in $ACTIVE; do
+        # Asked before the status is read: a suite that ends in between has its status.
+        alive=false
+        kill -0 "${PID[n]}" 2> /dev/null && alive=true
+        status="killed"
+        if [ -s "$work/$n.status" ]; then
+            status=$(< "$work/$n.status")
+        elif [ "$alive" = true ]; then
+            still="$still $n"
+            continue
+        fi
+        take "$n" "$status" || failed="$failed $n"
+    done
+    ACTIVE=$still
+    [ -z "$failed" ] || stop_at "$failed"
+    print_said
+}
+settle() { while [ -n "$ACTIVE" ]; do await; done; }
+
+# left_by <number>: the commands a suite that ended left running in its group.
+left_by() {
+    # The shell that started the suite is of the group too, and ends just after it wrote the status.
+    while kill -0 "${PID[$1]}" 2> /dev/null; do :; done
+    pgrep -g "${PID[$1]}" | xargs -n1 ps -o command= -p | paste -sd, -
+}
+
+# take <number> <status>: keep how a suite ended, and fail when it failed.
+take() {
+    local n=$1 title="${NAME[$1]} ($((SECONDS - BEGAN[$1])) s)" slowest left
+    if [ "$2" != 0 ]; then
+        SAID[n]="  ✗ $title"$'\n'$(< "$work/$n.out")
+        [ -z "${STATE[n]}" ] || keep failed "${NAME[n]}"
+        return 1
+    fi
+    slowest=$(grep '^slowest:' "$work/$n.out" | sed 's/^/    /')
+    left=$(left_by "$n")
+    [ -z "$left" ] || stop_groups "$n"
+    SAID[n]="  ✓ $title${slowest:+$'\n'$slowest}${left:+$'\n'    left running, now stopped: $left}"
+    [ -z "${STATE[n]}" ] || moved_since "${REACHED[n]}" || keep_pass "${STATE[n]}" "${NAME[n]}"
+    return 0
+}
+
+# stop_at <numbers>: end check on the suites that failed. The next run has them among its first AT_ONCE, as each suite
+# before them in the queue passed or was stopped beside them.
+stop_at() {
+    local n names=""
+    for n in $1; do names="$names${names:+, }${NAME[n]}"; done
+    for n in $ACTIVE; do SAID[n]="  - ${NAME[n]}: stopped"; done
+    stop_active
+    print_said
+    echo "check stopped at its first failure: $names. No other suite started. The next run starts there."
+    exit 1
+}
+# stop_groups <numbers>: end every process of those suites, by force after STOP_GRACE.
+stop_groups() {
+    local n left=$1 until=$((SECONDS + STOP_GRACE)) still
+    for n in $left; do kill -TERM -- "-${PID[n]}" 2> /dev/null; done
+    while [ -n "$left" ] && [ "$SECONDS" -le "$until" ]; do
+        still=""
+        for n in $left; do kill -0 -- "-${PID[n]}" 2> /dev/null && still="$still $n"; done
+        left=$still
+        [ -z "$left" ] || sleep 0.1
+    done
+    for n in $left; do kill -KILL -- "-${PID[n]}" 2> /dev/null; done
+}
+stop_active() {
+    # A second signal must not cut the stop short.
+    trap '' TERM INT HUP
+    stop_groups "$ACTIVE"
+    ACTIVE=""
+}
+trap 'stop_active; rm -rf "$work"' EXIT
+trap 'exit 143' TERM INT HUP
+
+# suite <name> <paths it reaches> <command...>: start a suite in the wave it belongs to, one that keeps its passes.
 suite() {
     local name=$1 paths=$2 state last elsewhere
     shift 2
@@ -159,25 +281,28 @@ suite() {
         case "$last" in
             # A suite that failed here runs here, whatever another worktree says.
             failed*) ;;
-            "$state"*) echo "  ✓ $name (passed in the run of ${last#*$'\t'}, on the same files)"; return 0 ;;
+            "$state"*) say "  ✓ $name (passed in the run of ${last#*$'\t'}, on the same files)"; return 0 ;;
             *)
                 elsewhere=$(shared_run "$state" "$name")
                 if [ -n "$elsewhere" ]; then
-                    echo "  ✓ $name (passed in the run of $elsewhere, in a worktree with the same files)"
+                    say "  ✓ $name (passed in the run of $elsewhere, in a worktree with the same files)"
                     return 0
                 fi
                 [ -z "$last" ] || { STALE="$STALE$name|"; return 0; }
                 ;;
         esac
     fi
-    RECORDED=$name
-    run "$name" "$@"
-    RECORDED=""
-    moved_since "$paths" || keep_pass "$state" "$name"
+    start "$name" "$state" "$paths" "$@"
 }
 
 # always <name> <command...>: a suite no pass is kept of, once a run.
-always() { [ "$WAVE" = stale ] || run "$@"; }
+always() { [ "$WAVE" = stale ] || start "$1" "" "" "${@:2}"; }
+# alone <name> <command...>: a suite no pass is kept of, with no other beside it.
+alone() {
+    settle
+    start "$1" "" "" "${@:2}"
+    settle
+}
 
 touches() {
     [ "$ALL" = true ] && return 0
@@ -247,8 +372,8 @@ plugin_tests() {
         [ "$STALE_TESTS" = true ] || return 0
         name="visor plugin tests a changed file reaches"
     fi
-    run "$name" in_plugin env CHECK_WAVE="$WAVE" node test/support/select.mjs "$mode"
-    if grep -q '^wait for the rest: ' <<< "$out"; then STALE_TESTS=true; fi
+    alone "$name" in_plugin env CHECK_WAVE="$WAVE" node test/support/select.mjs "$mode"
+    if grep -q '^wait for the rest: ' "$work/$((COUNT - 1)).out"; then STALE_TESTS=true; fi
 }
 
 # What reads and writes the record: the tests of check, of the gallery and of the plugin each load it.
@@ -289,7 +414,7 @@ suites() {
         suite "visor plugin lint" "bb-plugin-visor bin/npm-ready" in_plugin npm run lint
         plugin_tests
     elif [ "$WAVE" = due ]; then
-        echo "  - visor plugin: untouched since $base_branch, so not checked"
+        say "  - visor plugin: untouched since $base_branch, so not checked"
     fi
     # A change of a setting's shape, or of the shared profile, must pass this laptop's profile before it lands.
     if touches bb-plugin-visor || touches settings || touches bin/settings-check; then
@@ -297,7 +422,7 @@ suites() {
     fi
     # It keeps its own passes, one per control, in the same record.
     if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
-        always "the two-press controls" bin/ui-gallery --presses
+        [ "$WAVE" = stale ] || alone "the two-press controls" bin/ui-gallery --presses
     fi
     # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
     if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
@@ -314,8 +439,14 @@ suites() {
     fi
 }
 
+# An install refuses to run while a process names its folder, as a hook's test does with the plugin's. So the plugin's
+# packages come before any suite starts. An install that fails is reported by the suite that needs it.
+# shellcheck disable=SC2086 # the paths hold no space
+if touches_any bb-plugin-visor $RECORD; then bin/npm-ready bb-plugin-visor > /dev/null 2>&1; fi
 suites
+settle
 WAVE=stale
 suites
+settle
 echo "check took ${SECONDS} s"
 exit 0
