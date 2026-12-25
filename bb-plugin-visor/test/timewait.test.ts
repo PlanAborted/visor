@@ -3,12 +3,14 @@
 // bb is the SDK's fake host, and this test moves the clock by hand.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { SLOT_READ_MS } from "../domains/ranks/index.js";
 import { taskSchema, type Task } from "../model/index.js";
 import { moveOf, waitsUntil } from "../read/move.js";
 import { pageAsks } from "../read/page.js";
 import { dateSaid } from "../read/time.js";
-import { unlinkedWaits } from "../read/waits.js";
+import { TIME_WAIT, unlinkedWaits } from "../read/waits.js";
 import plugin from "../server.js";
 import { listedOpen, workHost } from "./support/host.js";
 import { call, refusal } from "./support/tools.js";
@@ -21,7 +23,7 @@ const AT = START + 5 * HOUR;
 const AT_GIVEN = "2026-12-26T23:00";
 
 const STEP = { title: "Read the night's run", owner: "claude", state: "waiting", note: "tonight's run", onUser: false, since: START };
-const TIME_WAIT = { until: "time", at: AT, holds: STEP.title, reason: "read the night's run", since: START };
+const TIED = { until: "time", at: AT, holds: STEP.title, reason: "read the night's run", since: START };
 
 async function drain(): Promise<void> {
   for (let turn = 0; turn < 200; turn += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -87,21 +89,21 @@ test("a wait until a time wakes its session once when the time comes, and not be
 });
 
 test("a time that came while the plugin was not loaded wakes the session once at its start", async (t) => {
-  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT] }, now: AT + 2 * HOUR });
+  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIED] }, now: AT + 2 * HOUR });
   assert.equal(woken().length, 1);
   await readAt(AT + 3 * HOUR);
   assert.equal(woken().length, 1);
 });
 
 test("a time that came while the Mac slept wakes the session at the first read after it", async (t) => {
-  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT] } });
+  const { woken, readAt } = await setUp(t, { task: { steps: [STEP], waits: [TIED] } });
   await readAt(AT + 9 * HOUR);
   assert.equal(woken().length, 1);
 });
 
 test("a held task is not woken at the time, and is woken once when its hold is released", async (t) => {
   const hold = { by: "user", how: "stopped", at: START, why: "Later" };
-  const { woken, readAt, harness, task } = await setUp(t, { task: { steps: [STEP], waits: [TIME_WAIT], hold } });
+  const { woken, readAt, harness, task } = await setUp(t, { task: { steps: [STEP], waits: [TIED], hold } });
   await readAt(AT + HOUR);
   assert.deepEqual([woken().length, (await task()).waits.length], [0, 1]);
   assert.equal((await harness.runCli(["set", TASK, JSON.stringify({ ...(await task()), interview: null, hold: null })])).exitCode, 0);
@@ -142,7 +144,7 @@ const rest = { working: false, pending: false };
 const parsed = (fields: object): Task => taskSchema.parse({ steps: [STEP], ...fields });
 
 test("a step held until a time waits off the user's list with its time, and is theirs again once the time passed", () => {
-  const held = parsed({ waits: [TIME_WAIT] });
+  const held = parsed({ waits: [TIED] });
   assert.deepEqual([moveOf(held, rest).group, moveOf(held, rest).text, unlinkedWaits(held).length], ["waiting", waitsUntil(AT), 0]);
   const passed = parsed({ waits: [] });
   assert.deepEqual([moveOf(passed, rest).group, moveOf(passed, rest).text, unlinkedWaits(passed).length], ["needs-you", "Waits on tonight's run", 1]);
@@ -151,13 +153,13 @@ test("a step held until a time waits off the user's list with its time, and is t
 test("an act held until a time sends the session on to nothing meanwhile", () => {
   const todo = { title: "Build it", owner: "claude" };
   assert.equal(moveOf(parsed({ steps: [todo] }), rest).group, "needs-you");
-  const held = moveOf(parsed({ steps: [todo], waits: [{ ...TIME_WAIT, holds: null }] }), rest);
+  const held = moveOf(parsed({ steps: [todo], waits: [{ ...TIED, holds: null }] }), rest);
   assert.deepEqual([held.group, held.text, held.action], ["waiting", waitsUntil(AT), null]);
 });
 
 test("a step linked to a thread names that thread, whatever time another wait has", () => {
   const linked = { ...STEP, waitsOn: "thr_other", waitsOnName: "SHOP-1" };
-  assert.equal(moveOf(parsed({ steps: [linked], waits: [TIME_WAIT] }), rest).text, "Waits on SHOP-1");
+  assert.equal(moveOf(parsed({ steps: [linked], waits: [TIED] }), rest).text, "Waits on SHOP-1");
 });
 
 test("a stopped landing stays the user's beside a wait on a time, and off their list beside a wait on its fix", () => {
@@ -167,7 +169,7 @@ test("a stopped landing stays the user's beside a wait on a time, and off their 
     built: { kind: "built", version: 1, status: "approved", body: { outcome: "The api lists prices.", visible: false } },
     land: { state: "stopped", tries: 1, detail: "its land command failed", commits: [], at: 1 },
   };
-  const time = { ...TIME_WAIT, holds: null };
+  const time = { ...TIED, holds: null };
   const fix = { on: "thr_other", onName: "SHOP-1", until: "lands", reason: "land again", since: 1 };
   const read = (waits: object[]) => {
     const task = parsed({ ...stopped, waits });
@@ -175,4 +177,25 @@ test("a stopped landing stays the user's beside a wait on a time, and off their 
   };
   assert.deepEqual(read([time]), ["needs-you", "Landing stopped", 1]);
   assert.deepEqual(read([time, fix]), ["waiting", "Waits on SHOP-1", 0]);
+});
+
+test("every tool text and refusal that speaks of waits says how a wait on a time is tied", async (t) => {
+  const { harness } = await setUp(t);
+  const describe = (tool: string) => harness.registrations.agentTools.find((each) => each.name === tool)?.description ?? "";
+  for (const tool of ["visor_step", "visor_wait", "visor_chief_tasks"]) assert.ok(describe(tool).includes(TIME_WAIT), tool);
+  const promised = await refusal(harness, "visor_chief_tell", { goal: { fit: "none" }, task: TASK, steer: "Hold the report. You are told when it lands." }, { threadId: CHIEF } as never);
+  assert.ok(promised.includes(TIME_WAIT), promised);
+  // A step set waiting with no link, and one that no open wait holds, are told how a time holds them.
+  const wait = () => call(harness, "visor_step", { number: 1, state: "waiting", note: "tonight's run", onUser: false }, { threadId: TASK } as never);
+  assert.ok((await wait()).includes(TIME_WAIT));
+  await call(harness, "visor_wait", { until: "time", at: AT_GIVEN, reason: "hand the report over" }, { threadId: TASK } as never);
+  assert.ok((await wait()).includes(TIME_WAIT));
+  await call(harness, "visor_wait", { until: "time", at: AT_GIVEN, reason: "read the run", holds: 1 }, { threadId: TASK } as never);
+  assert.ok(!(await wait()).includes(TIME_WAIT));
+});
+
+test("no skill sends a session to a bb automation for a date", () => {
+  const files = readdirSync("skills", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".md"));
+  assert.ok(files.length > 0);
+  assert.deepEqual(files.filter((file) => readFileSync(join("skills", file), "utf8").includes("automation create")), []);
 });

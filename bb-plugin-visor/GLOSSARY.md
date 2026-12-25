@@ -72,10 +72,10 @@ the panes use these words and define none of them again. Each term serves one li
   done only with proof. A step owned by you needs you in person, with its reason (a sign-in, a
   payment, a signature, a judgement, an outside person, your hands), and is done on your word. A
   command step is the session's, even on a real system.
-- **Wait**: an act a session holds until another task moves, or one of its own tickets reads a status: a step's `waitsOn`, or `visor_wait`
-  until that task lands, closes or marks a step done. A step's `waitsOnTicket` holds it until one of
+- **Wait**: an act a session holds until another task moves, one of its own tickets reads a status, or a time comes: a step's `waitsOn`, or `visor_wait`
+  until that task lands, closes or marks a step done, or until a time, which the page and the list show. A step's `waitsOnTicket` holds it until one of
   the task's own tickets reads a status. The plugin tells the session when it ends,
-  and a closed or deleted target ends every wait. Avoid: a promise to tell the session later.
+  and a closed or deleted target ends every wait on it. Avoid: a promise to tell the session later.
 - **Swarm**: one task that several sessions build at once. Its **lead** is the task's own session. The lead's plan holds
   the **split**: what each **part** builds, the files it owns and the steps of other parts it needs. The parts meet on the
   swarm's branch, and the lead decides what each asks and brings that branch to main. Avoid: group.

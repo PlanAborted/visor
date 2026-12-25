@@ -209,12 +209,14 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
    task's own tickets reaching a status gives `waitsOnTicket`: the pulls schedule's ticket read, every 30 minutes
    (`kernel/index.ts#SLOW_READ_CRON`), ends it, also on a task merged and moved on (`domains/pulls/live.ts#follow`). An act that is not a step
    (the Built report, a landing) is held with `visor_wait` until another task lands, closes or marks
-   one of its steps done (`domains/tasks/index.ts#visor_wait`). Until then the plugin sends the
+   one of its steps done, or until a time comes (`domains/tasks/index.ts#visor_wait`). Until then the plugin sends the
    session on with no move: the task reads as waiting (`read/move.ts#movePlaced`). A `visor_wait` that holds a step of the session's own names it in
-   `holds`: while it is open, that step is not reported as one nothing wakes (`model/steps.ts#isUnlinkedWait`). One rule ends both kinds (`read/waits.ts#readWaitEnd`): the
+   `holds`: while it is open, that step is not reported as one nothing wakes (`model/steps.ts#isUnlinkedWait`). One rule ends each wait on a thread (`read/waits.ts#readWaitEnd`): the
    plugin reads it when a task's landing, steps or hold is written, a thread rests, closes or is deleted, and
-   once at its start, never on a timer. A closed or deleted target ends every wait, and the
-   session hears whether it landed first. A waiting note that names
+   once at its start, never on a timer. A closed or deleted target ends every such wait, and the
+   session hears whether it landed first. A wait on a time ends on the plugin's 20-second clock (`domains/sessions/index.ts#settleDue`): the
+   session is told once, at the plugin's start or the Mac's wake when the time came before it, and a held task at its release. Until then
+   the page and the list show the time (`read/move.ts#waitsUntil`), and a step it holds asks you nothing. A step still waiting after that reads as one nothing wakes. A waiting note that names
    another task by its thread or its ticket key is refused without it or an open wait on that task that holds the step (`domains/tasks/rules.ts#namedTask`).
    A step never waits on its own task's landing: a step
    that runs only after it is marked `afterLanding` and last in the plan (`read/plan.ts#planShapeRefusal`),
@@ -652,7 +654,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   that asks nothing of you. A child that failed on
   a usage limit is restarted by bb's provider-retry once the limit lifts, and a held one once its hold ended too, and the chief promises no restart of its own
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
-  A child that rests on a step waiting with no `waitsOn` link, which no open wait holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
+  A child that rests on a step waiting with no `waitsOn` link, which no open wait on a thread or a time holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
   wakes that session: it can link the wait, while the step stands in your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
   With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefSteers`).
   A turn that ends with no message to that session wakes it once more, and a second such turn brings the steer to
@@ -712,7 +714,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
 - It sets each task's priority, and sets one in your name only on your quoted word (`domains/chief/tools/priority.ts#visor_chief_priority`).
 - It reads the whole picture first: each goal with its limit and owner, the flow, each stale wait, a step waiting
   with no `waitsOn` link that no open wait holds (`domains/chief/tools/tasks.ts#staleWaits`), and each open wait with where its target
-  stands (`domains/chief/tools/tasks.ts#openWaits`). It never promises a session to tell it later: `visor_chief_tell`
+  stands or the time it ends (`domains/chief/tools/tasks.ts#openWaits`). It never promises a session to tell it later: `visor_chief_tell`
   refuses that steer (`domains/chief/tools/tell.ts#PROMISE_TO_TELL`). A steer or a send-back that claims a rule of
   the user's cites a decision they took or a file that holds its words, or it is refused, the user's quoted words or press
   beside it included (`domains/chief/tools/kit.ts#citedRule`). Each start, decision and steer names the goal
