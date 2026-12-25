@@ -8,6 +8,7 @@ import { hasLanded, isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmHolds } from "./holds.js";
 import type { SwarmDeps } from "./index.js";
+import { tookBack } from "../../read/takeback.js";
 import { partIsUsers, partWait } from "./rules.js";
 import type { LeadWake } from "./wake.js";
 
@@ -143,7 +144,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
   bb.agents.registerTool({
     name: LEAD_TOOLS[1],
     description:
-      "Decide what waits on a part of the swarm you lead: answer its question (choice, an option's number from 0; question, its id, when several wait), approve or send back its plan (choices for the plan's decisions) or its Built report (send-back takes note, what to change), or approve a stopped merge, which runs it again. Approving a report merges the part into the swarm's branch; a part that changed a file the split does not give it is refused. Decide from the agreed intent and the split, with the reason in one line, which the part and the record keep. What a revert does not undo, or what changes the intent, is the user's: ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id. The user can take a decision of yours back.",
+      "Decide what waits on a part of the swarm you lead: answer its question (choice, an option's number from 0; question, its id, when several wait), approve or send back its plan (choices for the plan's decisions) or its Built report (send-back takes note, what to change), or approve a stopped merge, which runs it again. Approving a report merges the part into the swarm's branch; a part that changed a file the split does not give it is refused. Decide from the agreed intent and the split, with the reason in one line, which the part and the record keep. What a revert does not undo, or what changes the intent, is the user's: ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id. The user can take back an answer of yours to a part's question, until you accept that part's report: the question then waits on them on your own record, under the same id, and you decide it with that id as asked once they answered.",
     presentation: { label: { pending: "Deciding on a part", completed: "Decided on a part" } },
     parameters: decideSchema,
     async execute(call, { threadId }) {
@@ -158,10 +159,10 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       const item = call.question ? { ...first, id: call.question } : first;
       const question = item.kind === "question" ? task.decisions.find((each) => each.id === item.id) : undefined;
       if (item.kind === "question" && question?.status !== "waiting") return refuse(`No question ${item.id} of ${call.part} waits.`);
-      const theirs = call.decision === "send-back" ? null : partIsUsers(task, item);
+      const theirs = call.decision === "send-back" ? null : partIsUsers(lead, task, item);
       const said = userSaid(lead, call.asked, question?.askedAt ?? 0);
       if (call.asked && !said) return refuse(`${call.asked} is no question of yours that the user answered since this came up: visor_show lists yours.`);
-      if (theirs && !said) return refuse(`${theirs} It is the user's: ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id.`);
+      if (theirs && !said) return refuse(`${theirs} It is the user's: ${question && tookBack(lead, call.part, question.id) ? `once they answered, decide with asked "${question.id}".` : "ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id."}`);
       try {
         const done = await deps.asLead([call.reason, said].filter(Boolean).join(" "), () => carryOut(call, thread, task, item));
         await wake.forget(threadId, thread);

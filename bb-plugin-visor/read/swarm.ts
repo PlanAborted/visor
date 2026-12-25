@@ -18,6 +18,9 @@ export interface PartStand {
   said: RowSaid;
 }
 
+/** The key of a part's row on its lead's page. */
+export const partKey = (name: string): string => `part-${name}`;
+
 /** The order of the rows: what needs the user, what works, what comes, what is in. */
 const ORDER: readonly PartState[] = [PartState.asks, PartState.closed, PartState.open, PartState.todo, PartState.in];
 

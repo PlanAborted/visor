@@ -4,6 +4,7 @@
 import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from "../model/index.js";
 import { agreeKey, answerKey } from "./asks.js";
 import { AGREED_BY_CHIEF } from "./interview.js";
+import { hasLanded } from "./move.js";
 
 /** What of a decision's record tells what it reopens. */
 export type Taken = Pick<DecisionRecord, "kind" | "item" | "by" | "choice">;
@@ -96,9 +97,27 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
   }
 }
 
-/** Whether the user can still take back what the chief decided for them: its task is open, and nothing came after it that a press cannot undo. */
+/** Whether an answer a swarm's lead gave its part is still open to change: a revert undoes it, and the lead did not take the part's work in. */
+const leadsToChange = (task: Task, record: DecisionRecord): boolean => record.kind === "question" && record.reversible !== false && task.built?.status !== "approved" && !hasLanded(task);
+
+/** Whether the user can still take back what the chief, or a swarm's lead, decided for them: its task is open, and nothing came after it that a press cannot undo. */
 export const overrules = (task: Task | null | undefined, record: DecisionRecord): boolean =>
-  record.by === "chief" && !record.overruled && !!task && !task.finished && reopen(task, record).task !== null;
+  !record.overruled && !!task && !task.finished && (record.by === "chief" || (record.by === "lead" && leadsToChange(task, record))) && reopen(task, record).task !== null;
+
+/**
+ * A question of a part whose answer the user took back, as its lead's record asks it: the user answers it there, once,
+ * under the swarm's name. It keeps the id it has on the part, by which the lead's decision is held to their answer
+ * (tookBack). The facts it rests on are the part's own, so it names none.
+ */
+export function askedAgain(lead: Task, part: { task: Task; name: string }, record: Taken, now: number): Task {
+  const { id } = parseItem(record.item ?? "");
+  const asked = part.task.decisions.find((each) => each.id === id)!;
+  const again = { ...asked, part: part.name, rests: [], precedent: null, phase: null, whyNow: `You took back the lead's answer, "${record.choice}".`, askedAt: now };
+  return { ...lead, decisions: [...lead.decisions.filter((each) => each.id !== id), again] };
+}
+
+/** Whether the user took back the lead's answer to this question of a part, so the next one is theirs. */
+export const tookBack = (lead: Task, part: string, questionId: string): boolean => lead.decisions.some((each) => each.id === questionId && each.part === part);
 
 /** Whether the work is handed over: a report or an answer beyond the one decided, or anything on GitHub. */
 const handedOver = (task: Task, item: string | null): boolean =>

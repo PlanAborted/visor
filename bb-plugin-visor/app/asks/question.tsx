@@ -11,7 +11,8 @@ import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct } from "../ui";
+import { PartRows, useSwarmParts } from "../swarm";
+import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, useAct } from "../ui";
 import { restsPart, undone, useQuietLine, warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -33,12 +34,13 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
   const chosen = choice === null ? null : decision.options[choice];
   const typed = note.trim();
   const rests = restsOf(task.grounding, decision.rests);
-  const quiet = useQuietLine("Question", decision.askedAt, undoOf(decision));
+  const quiet = useQuietLine(decision.part ? `Question from ${decision.part}` : "Question", decision.askedAt, undoOf(decision));
   const answer = () => {
     const take = () => rpc.call("decision_answer", answerInput(threadId, decision, choice, typed === "" ? null : typed));
     if (oneWay) press.confirm(take);
     else press.run(take);
   };
+  const others = useSwarmParts(task).filter((part) => part.name !== decision.part);
   const follows = questionFollows(task, decision);
   // A switch card rests on no fact.
   const unchecked = decision.toChange === null ? uncheckedRests(task.grounding, decision.rests) : null;
@@ -66,6 +68,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
         </SheetQuestion>
       }
       unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
+      proof={decision.part && others.length > 0 ? <SheetPart label="Meanwhile"><PartRows parts={others} /></SheetPart> : null}
       behind={[restsPart(threadId, rests), decision.plain ? wordForWord("The question in Claude's exact words", decision.question) : null]}
       bar={
         <SheetBar

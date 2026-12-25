@@ -314,6 +314,42 @@ test("the lead answers a part, and a one-way question only with the user's own a
   assert.deepEqual((await taskOf("thr_new1")).messages.map((each) => each.by), ["lead"]);
 });
 
+test("the user takes back an answer of the lead: the question waits on them once, on the lead, and only their answer decides it", async (t) => {
+  const { kept, heard, tool, refused, harness, rest, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search")]);
+  await approve();
+  await started(2);
+  await settled();
+  const answer = { part: "store", decision: "answer", choice: 0, reason: "The shop sells in Canada." };
+  await kept("thr_new1", asks("q1", { rests: ["price"] }));
+  await tool("visor_swarm_decide", answer);
+  type Kept = { id: string; by: string; overruled: boolean };
+  const records = async () => (await harness.callRpc("records_all", null)) as Kept[];
+  const [record] = await records();
+  await harness.callRpc("chief_overrule", { recordId: record!.id });
+  assert.equal((await records())[0]?.overruled, true);
+  assert.deepEqual((await taskOf("thr_new1")).decisions.map((each) => [each.status, each.answeredBy]), [["waiting", null]]);
+  const lead = await taskOf(LEAD);
+  assert.deepEqual(lead.decisions.map((each) => [each.id, each.part, each.status, each.rests, each.whyNow]), [["q1", "store", "waiting", [], 'You took back the lead\'s answer, "CAD".']]);
+  const { brought } = (await harness.callRpc("chief_get", null)) as { brought: { threadId: string; item: string }[] };
+  assert.deepEqual(brought.map((each) => [each.threadId, each.item]), [[LEAD, "question:q1"]]);
+  assert.match(heard("thr_new1").at(-1)!, /through the lead of your swarm/);
+  assert.match(heard(LEAD).at(-1)!, /I take back your answer to store[^]*"q1" as asked/);
+
+  await rest("thr_new1");
+  assert.match(await refused("visor_swarm_decide", answer), /The user took back your answer[^]*asked "q1"/);
+  await harness.callRpc("decision_answer", { threadId: LEAD, id: "q1", choice: 1, note: null });
+  assert.match(await refused("visor_swarm_decide", answer), /took back your answer/);
+  await tool("visor_swarm_decide", { ...answer, choice: 1, asked: "q1" });
+  assert.equal((await taskOf("thr_new1")).decisions[0]?.choice, 1);
+  assert.match(heard("thr_new1").at(-1)!, /The user answered "EUR"/);
+
+  // Once the lead took the part's work in, an answer inside it stands.
+  await kept("thr_new1", { built: { ...REPORT, status: "approved" } });
+  const last = (await records()).find((each) => each.by === "lead" && !each.overruled)!;
+  await assert.rejects(harness.callRpc("chief_overrule", { recordId: last.id }), /The lead's answer stands/);
+  assert.equal((await taskOf("thr_new1")).decisions[0]?.status, "answered");
+});
+
 test("the lead merges each part into the branch, never one that changed a file it does not own, and goes on once all are in", async (t) => {
   const { checkout, rest, partTree, kept, heard, tool, refused, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search")]);
   await approve();

@@ -16,7 +16,7 @@ export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-h-6 min
 export const ROW_LINK = cn(control.focus, "hover:underline max-md:-my-[11px] max-md:inline-block max-md:py-[11px]");
 /** A row's own words as a press that opens them: underlined, in the row's ink. */
 export function RowPress(props: ComponentProps<"button">) {
-  return <button type="button" className={cn(frame.link, control.focus, "text-left max-md:-my-[11px] max-md:py-[11px]", sheetInk[1])} {...props} />;
+  return <button type="button" className={cn(frame.link, control.focus, "text-left max-md:-my-3 max-md:py-3", sheetInk[1])} {...props} />;
 }
 export function QuietPress({ className, ...props }: ComponentProps<"button">) {
   return <button type="button" className={cn(QUIET_LINK, className)} {...props} />;

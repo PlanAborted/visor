@@ -90,6 +90,18 @@ const MARK = {
     ink: sheetInk[2],
     draw: <path d="M8 2.4l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11.2l-3.5 1.9.8-3.9L2.4 6.5l3.9-.5z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />,
   },
+  lead: {
+    label: "Decided by the lead",
+    ink: sheetInk[2],
+    draw: (
+      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="8" cy="3.8" r="1.7" />
+        <circle cx="3.6" cy="12.2" r="1.7" />
+        <circle cx="12.4" cy="12.2" r="1.7" />
+        <path d="M8 5.5V8M3.6 10.5V8h8.8v2.5" />
+      </g>
+    ),
+  },
   me: {
     label: "Yours to decide",
     ink: sheetInk[2],

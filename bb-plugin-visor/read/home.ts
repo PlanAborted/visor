@@ -8,7 +8,7 @@ import { standsAlone } from "./decided.js";
 import { waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, provenLines } from "./interview.js";
 import { progressOf, type Move } from "./move.js";
-import { planQuestion } from "./presses.js";
+import { partsToStart, planQuestion } from "./presses.js";
 import { mergeWords, openWords } from "./pullsheets.js";
 import type { Queued, QueueRow } from "./queue.js";
 import { reportQuestion, reportRows } from "./report.js";
@@ -71,7 +71,7 @@ export function questionOf(entry: Queued<QueueRow>, name: string, people: readon
       const current = task.interview && currentOf(task.interview);
       return current ? (current.plain ?? current.question) : said;
     }
-    case "plan": return task.plan ? planQuestion(task.plan.body) : said;
+    case "plan": return task.plan ? planQuestion(task.plan.body, partsToStart(task)) : said;
     case "built": return task.built && task.land?.state !== "stopped" ? reportQuestion(reportRows(task.built, provenLines(task)), task.built.body.names?.replace(/[.?]$/, "") ?? `“${name}”`) : said;
     case "agree": return task.answer?.body.answer ?? said;
     case "open": return openWords(task, "", name, people).question;

@@ -1,5 +1,6 @@
 // What a swarm's part asks of its lead, read from the part's own task.
 import type { Task } from "../../model/index.js";
+import { tookBack } from "../../read/takeback.js";
 import { builtIsUsers, planIsUsers } from "../../read/asks.js";
 import { alreadySent, itemOf, landingStopped, sentKeyOf, unlinkedWaitOf, type Move } from "../../read/move.js";
 
@@ -29,10 +30,11 @@ export function partWait(task: Task, move: Move, sentOn: string | null | undefin
 
 /**
  * Why what waits on a part is the user's, whatever the lead thinks of it, or null when the lead decides it: a choice a
- * revert does not undo, a settings file, or a real-system change no one made.
+ * revert does not undo, an answer they took back, a settings file, or a real-system change no one made.
  */
-export function partIsUsers(task: Task, item: NonNullable<ReturnType<typeof itemOf>>): string | null {
+export function partIsUsers(lead: Task, task: Task, item: NonNullable<ReturnType<typeof itemOf>>): string | null {
   if (item.kind === "question") {
+    if (tookBack(lead, task.part!.name, item.id)) return `The user took back your answer, and ${item.id} asks them the same on your own record.`;
     const asked = task.decisions.find((each) => each.id === item.id);
     if (asked?.toChange != null) return "The question widens the task's scope.";
     return asked?.reversible === false ? "A revert does not undo this choice." : null;

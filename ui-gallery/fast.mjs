@@ -1292,6 +1292,21 @@ async function firstPresses(surfaces) {
   });
 }
 
+/** The press that takes back an answer of a swarm's lead, on its page: it names that answer's record. The call is answered here, as the server's would change the seed for every capture after. */
+async function leadTakenBack(surfaces) {
+  if (!surfaces.includes('build') || !('swarm' in host.seeds)) return;
+  await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/swarm--build--take-back`, ['build'], () => withPage(kind, (ctx) => ctx.route(new RegExp(`${RPC}chief_overrule`), (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: { ok: true } }) })), async (page) => {
+    await show(page, 'tab', PANES.build, threadOf('swarm'));
+    await drawn(page);
+    const asked = page.waitForRequest(new RegExp(`${RPC}chief_overrule`), { timeout: DRAW_MS }).catch(() => null);
+    const press = page.locator(`${PLUGIN} button:visible`).filter({ hasText: /^Decide it myself/ }).first();
+    if (!(await press.count())) return failures.push(`take back: ${kind}: the lead's answer has no press`);
+    await press.click();
+    const sent = (await asked)?.postData() ?? '';
+    if (!sent.includes('lead001')) failures.push(`take back: ${kind}: the press sent ${sent || 'nothing'}, not the lead's answer`);
+  }))));
+}
+
 /** Each press of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */
 async function pendingPresses(surfaces) {
   for (const kind of ['desktop', 'phone']) {
@@ -1417,6 +1432,7 @@ if (!PRESSES_ONLY) {
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
   await timed('sheets', () => sheets(wanted));
+  await timed('lead taken back', () => leadTakenBack(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);

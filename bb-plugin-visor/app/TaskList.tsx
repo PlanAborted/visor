@@ -33,6 +33,7 @@ import { ago, ReadFailed } from "./frame";
 import { useSeen } from "./seen";
 import { useSettling } from "./settling";
 import { useShownOnHome } from "./shown";
+import { partSaid } from "./swarm";
 import { useOpenedMenu } from "./TaskMenu";
 import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
 
@@ -313,15 +314,9 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   };
   const rowsAt = (ids: readonly string[]) => ids.flatMap((threadId) => rowById.get(threadId) ?? []);
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
-  /** What an open part says; null once its thread closed. One the list does not hold yet only starts. */
-  const saidOfPart = (id: string): RowSaid | null => {
-    const part = rowById.get(id);
-    if (part?.thread.isArchived) return null;
-    return part ? rowSaid(part, takenBy(part, chief)) : { mark: RowMark.work, say: "Starts", fact: "starts", at: null };
-  };
   /** A swarm's parts, each on its own row under its lead until the swarm lands. One with a card of bb's own is among what needs the user. */
   const partsUnder = (lead: Row) =>
-    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, saidOfPart).filter((part) => !queued.has(part.thread ?? ""));
+    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief)).filter((part) => !queued.has(part.thread ?? ""));
   const partRow = (lead: Row, part: PartStand) => {
     const session = part.state === PartState.open || part.state === PartState.asks ? rowById.get(part.thread ?? "") : undefined;
     return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;

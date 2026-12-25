@@ -296,6 +296,15 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      whole check (`domains/build/index.ts#startChecks`), and the landing runs it again only when main moved since: a land command that runs
      the same check is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
+     In the list, each part keeps a row under its lead from the split's approval to the swarm's landing, and what waits on you stands on
+     the lead's row alone (`read/swarm.ts#partStands`). The lead's page asks you to start the parts, with what each builds, changes and
+     waits for (`app/swarm.tsx#SplitRows`). While they build it says how many are in, over a row for each and what comes after them
+     (`app/StageSheet.tsx#SwarmSheet`). A question names the part it comes from, and shows how the others go on
+     (`app/asks/question.tsx#QuestionSheet`). The report says where the work left the split and how the whole test run ended
+     (`app/asks/built.tsx#WholeRun`).
+     An answer the lead gave a part stands there too, and *Decide it myself* takes it back while a revert undoes it and the lead did not
+     take the part's work in (`read/takeback.ts#overrules`). The part stops what depends on it, and the question waits on you on the
+     lead's page (`read/takeback.ts#askedAgain`): the lead cannot answer it again without your answer (`domains/swarm/rules.ts#partIsUsers`).
    - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
      at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
      how long (`read/landing.ts#landingStages`), until the landing is over: then it lists only the steps left
