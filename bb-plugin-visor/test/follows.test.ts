@@ -25,21 +25,18 @@ test("the last question's bar names the step Claude goes on with, and none that 
   assert.equal(follows({ hold, steps: [{ title: "Rename the emails", owner: "claude" }] }), "Claude works on your answer once you resume the task.");
 });
 
-test("a command's bar says how long it takes and where, after what each password store asks", () => {
+test("a command's bar says how long it takes and where", () => {
   const go = { target: { name: "the staging database", id: "shop-staging", read: "printenv DB", at: 1 }, changes: "It fills a field.", takes: "about 4 minutes", wayBack: null, checks: [] };
-  assert.equal(goFollows(FREE, { stores: [], go }), "It takes about 4 minutes in this task's terminal, and Claude gets the result.");
-  assert.equal(goFollows(FREE, { stores: [], go: null }), "It runs in this task's terminal, and Claude gets the result.");
-  const stores = [{ store: "1password", name: null, sure: true }, { store: "bitwarden", name: null, sure: true }] as const;
-  assert.equal(
-    goFollows(FREE, { stores: [...stores], go }),
-    "Press it at the Mac, where 1Password asks you to allow it. Bitwarden can ask for your master password in the terminal. It takes about 4 minutes in this task's terminal, and Claude gets the result.",
-  );
+  assert.equal(goFollows(FREE, { go }), "It takes about 4 minutes in this task's terminal, and Claude gets the result.");
+  assert.equal(goFollows(FREE, { go: null }), "It runs in this task's terminal, and Claude gets the result.");
   const hold = holdSchema.parse({ how: "paused", by: "user", why: "Later.", at: 1 });
-  assert.equal(goFollows({ hold }, { stores: [], go: null }), "It runs in this task's terminal, and Claude gets the result once you resume the task.");
+  assert.equal(goFollows({ hold }, { go: null }), "It runs in this task's terminal, and Claude gets the result once you resume the task.");
 });
 
 test("each password store has its own words, which name no other store", () => {
   const words = (store: StoreNeed["store"], name: string | null = null, sure = true) => storeWords([{ store, name, sure }]).join(" ");
+  assert.equal(words("1password"), "Press it at the Mac, where 1Password asks you to allow it.");
+  assert.equal(words("bitwarden"), "Bitwarden can ask for your master password in the terminal.");
   assert.equal(words("bitwarden-token"), "Its secrets come from Bitwarden with an access token, which asks you nothing.");
   assert.equal(words("mac"), "The Mac can ask for Touch ID or your password, to open what varlock keeps encrypted there.");
   assert.equal(words("command"), "Its setup runs a command of its own to get a secret, and visor cannot say what that asks.");

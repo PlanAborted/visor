@@ -37,7 +37,7 @@ export function questionFollows(task: Task, decision: Pick<Decision, "id"> & Par
 }
 
 /** What follows the press that runs a command. */
-export function goFollows(task: Pick<Task, "hold">, decision: Pick<Decision, "stores" | "go">): string {
+export function goFollows(task: Pick<Task, "hold">, decision: Pick<Decision, "go">): string {
   const runs = decision.go ? `It takes ${decision.go.takes} in this task's terminal` : "It runs in this task's terminal";
-  return [...storeWords(decision.stores), `${runs}, and Claude gets the result${task.hold ? " once you resume the task" : ""}.`].join(" ");
+  return `${runs}, and Claude gets the result${task.hold ? " once you resume the task" : ""}.`;
 }
