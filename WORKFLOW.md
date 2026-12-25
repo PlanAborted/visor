@@ -25,7 +25,7 @@ The plugin's structure, and where new code goes, are in
 |---|---|---|
 | **You** | Ask, agree the intent, approve a heavy plan, answer a question, agree an answer, run a command, accept, open, post, send a message, merge (`read/asks.ts#AskKind`). An act your typed words name and fix runs on them, with no press (`domains/acts/index.ts#runAsked`) | |
 | **The chief** | Starts, holds and steers tasks, and brings you your decisions (`domains/chief/tools/index.ts#registerTools`). Runs an act your typed words name and fix, with no task (`domains/chief/tools/act.ts#visor_chief_act`), and opens a task's pull request, or writes its new draft on it, on your words that ask for it (`domains/chief/tools/relay.ts#asksForDrafts`) | A task's work; a push, merge, post, sent message or Go, or an open your words did not ask for (`domains/chief/tools/relay.ts#visor_chief_relay`; `read/chief.ts#chiefMayNot`) |
-| **A session** | Finds the intent, plans, builds with proof, reports, drafts pull requests and replies (the `visor_` tools, `domains/*/index.ts`) | Open or merge a pull request (`./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge`). Post, comment or move a ticket from its shell: an acli, gh or trelly write waits for the user's Go or runs as an asked act through `visor_act` (`domains/acts/index.ts#visor_act`), but a comment, an attachment, a move, `bb visor describe-card` or `bb visor card-steps` on its task's own card where `createTicket` is set (`./claude/guards/hooks/gate-real-systems.sh#What posts in the name of the user`), and a connector write is refused (`./claude/guards/hooks/gate-rules.sh#A connector write posts in the name of the user`). A push by hand is refused by the run-task skill's word alone (`skills/run-task/SKILL.md`) |
+| **A session** | Finds the intent, plans, builds with proof, reports, drafts pull requests and replies (the `visor_` tools, `domains/*/index.ts`) | Open or merge a pull request (`./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge`). Post, comment or move a ticket from its shell: an acli, gh or trelly write waits for the user's Go or runs as an asked act through `visor_act` (`domains/acts/index.ts#visor_act`), but a comment, an attachment, a move, `bb visor describe-card` or `bb visor card-steps` on its task's own card where `createTicket` is set (`./claude/guards/hooks/gate-real-systems.sh#What posts in the name of the user`), a start on main of a deploy workflow your policy file names, and a rerun of the checks of an open pull request the task opened, and a connector write is refused (`./claude/guards/hooks/gate-rules.sh#A connector write posts in the name of the user`). A push by hand is refused by the run-task skill's word alone (`skills/run-task/SKILL.md`) |
 | **The plugin** | Keeps the records, sets the tier, runs the check, lands, pushes a resting session's commits to its own pull request, closes, sends a session on (`server.ts`, ADR 0001; `domains/pulls/live.ts#pushFixes`) | Decide what no setting of yours covers |
 
 ## How a task runs
@@ -398,6 +398,9 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`domains/slack/outgoing.ts#answeredRefusal`). A draft that answered no post, such as a first DM, holds nothing
      back: the session is only told. You edit the text on the sheet yourself. Your words to
      the chief that say what to change send it back, and the session writes a new version.
+   - A question you answer in the chat, or one that no longer applies, is closed by the session with `visor_question`: an
+     answer needs your own words, typed after the question was asked. A Go takes only your press
+     (`domains/decisions/index.ts#visor_question`).
    - A question holds what was handed over before it. While a question of the session's waits on you, and while the
      session works on your answer, a Built report, an answer and pull request drafts stay readable, and you can tell
      the session in the chat what to change, but they ask for no approval and draw no press (`read/held.ts#heldBy`): On you lists only the question, the Accept, End the task, Build it and Open presses
@@ -624,6 +627,14 @@ that gives its time. Once bb gave no answer for 32 seconds in view, or refused t
 not known (`app/outage.ts#createOutage`). The task list, the chief's pane and a task's page do the same. What the app cannot read itself comes
 from one read, each part on its own (`domains/overview/index.ts#createOverview`).
 
+**The Decisions page** shows who decides each kind of question, you or the chief, with how often the chief's guess was
+your answer (`app/DecisionsPage.tsx`, `read/decided.ts#guessedOf`). Beside it stands every answer you and the chief gave,
+newest first, with a search.
+
+**Two switches** stand at the end of a page's title bar at a desk, and in the header of the chief's thread
+(`app/ChiefSwitches.tsx#AttentionSwitches`, `read/switches.ts#automaticItemOf`, `#bellItemOf`). One is Automatic: whether the chief
+takes the decisions a revert undoes. The other is a bell, which turns bb's phone, desktop and web notifications on or off.
+
 **A peer review** of a colleague's pull request is drafted from the Reviews page in a hidden
 session (`domains/reviews/index.ts#draft`). The session reads its own worktree of the repo, on a local
 branch named as the pull request's head branch, at its head commit, so bb's button shows that pull request.
@@ -637,7 +648,9 @@ It is not a task. Approve is off while a *Must change* comment is kept (`read/re
 The page lists what GitHub asks you to review, and each pull request you name to the chief, whoever GitHub asks: on your
 quoted words the chief puts it there and starts this same review (`domains/chief/tools/review.ts#visor_chief_review`,
 `domains/reviews/index.ts#start`). Your own pull request, a merged or closed one, and one whose repo no bb project holds
-are refused. One you named stays until it is merged or closed, and naming one again drafts it afresh.
+are refused. One you named stays until it is merged or closed, and naming one again drafts it afresh. The pr-triage
+skill fills in what a revert undoes, who would notice a mistake, the problem and the solution, one call per pull request
+(`domains/reviews/index.ts#review_triage`).
 
 ## What the chief may do, and what stops it
 
@@ -763,6 +776,9 @@ change to the plugin's settings (`bb plugin config visor`), which no hook reads.
 | `gate-sleep-waits.sh` | A fixed `sleep` over 2 seconds outside a loop, in the foreground and the background alike. A sleep inside a while, until or for loop, and a settle of 2 seconds or less, pass. The reason names run_in_background, Monitor and visor_wait | `./claude/guards/hooks/gate-sleep-waits.sh#a session never waits by sleeping a fixed time` |
 | `worktree-install.sh` | A command in a worktree bb made whose packages fail to install. Before its first command there, it installs them with `bin/npm-ready` | `./claude/guards/hooks/worktree-install.sh#bb_worktrees` |
 | `gate-rules.sh` | `gh pr create` and `gh pr merge` from a session or the chief, and in bb a Jira, Confluence, Slack or Notion connector write, and the other habits its header lists | `./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge` |
+| `allow-claude-config.sh` | Nothing by itself. In auto mode it lets an edit inside `~/.claude` through with no prompt, but for the settings files, the hooks, the policy file and the plugin records. In every mode it asks you before an edit of the guards' own files or the policy file | `./claude/guards/hooks/allow-claude-config.sh#Asked first, in every mode` |
+| `gate-chief-status.sh` | Nothing: it logs a reply of the chief that states by hand where a task stands | `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back` |
+| `check-reply.sh` | Nothing: it logs where a reply breaks the style rules, in `~/.claude/reply-checks.jsonl` | `./claude/guards/hooks/check-reply.sh#Log only` |
 | `reference-transaction` | A move of this repo's main from a shell that carries `BB_THREAD_ID` | `./.githooks/reference-transaction#takes no move from a bb session's shell` |
 | `post-merge` | Nothing: a merge that moves main applies it at once (`./bin/install --apply`) | `./.githooks/post-merge#A merge that moves main` |
 
@@ -922,7 +938,7 @@ clone's origin URL.
 
 ## Settings
 
-`bb plugin config visor` holds them. Each key's meaning is its description in the schema
+`bb plugin config visor` holds them. Each key's meaning, and each key of a `projects` entry, is its description in the schema
 (`domains/settings/index.ts#createSettings`). A folder map takes the longest folder that holds a path,
 whole (`#byFolder`). Each laptop's values are a profile in `./settings/`,
 and its `README.md` says how a change reaches the other laptop.
@@ -976,7 +992,7 @@ and its `README.md` says how a change reaches the other laptop.
   another worktree on the very same files and tool versions (`./bin/check#shared_run`). A suite that reads something
   else, such as the user's home or the installed Chrome, keeps its pass in its worktree, and so do the plugin's tests.
   `--all` neither reads nor writes the shared passes.
-- `bb visor`: prints the plugin's commands.
+- `bb visor help`: prints the plugin's commands, one line each.
 - `./demo/bin/`: the stand-ins for `acli` and `gh`, for practice tickets and pull requests. Practice repos put in `./demo/` stay on
   the laptop (`.gitignore`).
   `./settings/routines.json` and the private layer's `routines.json`: the routines `setup-bb` makes as bb automations.
