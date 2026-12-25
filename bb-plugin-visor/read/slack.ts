@@ -1,6 +1,6 @@
 // The Slack conversations a task holds: where a message from the task may go, read by the slack domain, which refuses
 // any other place, and by the Messages page and tab, which list these, each named from the plugin's own record.
-import type { Outgoing, SlackLast, SlackNote, Task } from "../model/index.js";
+import type { Outgoing, SlackLast, SlackNote, SlackTalkRow, Task } from "../model/index.js";
 
 /** One place a message can go: a reply in a thread, or a new message in its conversation (thread null). */
 export interface Place {
@@ -150,3 +150,33 @@ export const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu,
 
 /** Whether a search's words are in any of a person's names, accents and case aside. */
 export const nameHolds = (words: string, ...names: string[]) => names.some((name) => folded(name).includes(folded(words.trim())));
+
+/** A label the plugin writes, "Name (role)", as its name and its role; the role is null with none. */
+export function splitLabel(label: string): { name: string; role: string | null } {
+  const match = /^(.*?) \((.*)\)$/.exec(label);
+  return match ? { name: match[1]!, role: match[2]! } : { name: label, role: null };
+}
+
+const KIND_SAID: Record<string, string> = { im: "Direct message", mpim: "Group message", channel: "Channel", group: "Private channel" };
+/** Who a conversation is with and its kind: what it is named from. */
+export type NamedTalk = Pick<SlackTalkRow, "people" | "kind">;
+export const kindOf = (talk: NamedTalk): string => KIND_SAID[talk.kind] ?? "Conversation";
+
+/** How many people a conversation of several is named by. */
+const MAX_NAMED = 2;
+/** Who a conversation is with, as its row and its sheet name them: one person with their role, or the first names of several. */
+export function titleOf(talk: NamedTalk): { name: string; role: string | null } {
+  const people = talk.people.map(splitLabel);
+  if (people.length === 0) return { name: kindOf(talk), role: null };
+  if (people.length === 1) return people[0]!;
+  const named = people.slice(0, MAX_NAMED).map((person) => person.name.split(" ")[0]).join(", ");
+  return { name: people.length > MAX_NAMED ? `${named} and ${people.length - MAX_NAMED} more` : named, role: null };
+}
+
+/** The last words of a conversation, the user's as You. */
+export function lastSaid({ last }: Pick<SlackTalkRow, "last">): string {
+  if (!last) return "Open it to read it";
+  const who = last.mine ? "You" : splitLabel(last.author).name;
+  if (last.text === null) return `${who} wrote last`;
+  return last.mine ? `You: ${last.text}` : last.text;
+}

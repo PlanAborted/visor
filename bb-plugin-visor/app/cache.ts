@@ -243,22 +243,25 @@ export type DeferralsCache = CopyCache<DeferralsState>;
 export const createDeferralsCache = (readDeferrals: () => Promise<Record<string, Deferral>>): DeferralsCache =>
   createCopyCache<DeferralsState>({ deferrals: null, failed: null }, async () => ({ deferrals: await readDeferrals(), failed: null }));
 
-export interface ChiefCache {
-  /** The chief's state, null until a read of it landed. */
-  get: () => ChiefState | null;
+/** One value the window holds one copy of. */
+export interface OneCache<Value> {
+  /** The value, null until a read of it landed. */
+  get: () => Value | null;
   subscribe: (listener: () => void) => () => void;
   read: () => void;
   changed: () => void;
 }
 
-const CHIEF = "chief";
+export type ChiefCache = OneCache<ChiefState>;
 
-export function createChiefCache(readChief: () => Promise<ChiefState>): ChiefCache {
-  let chief: ChiefState | null = null;
+const ONE = "one";
+
+export function createOneCache<Value>(readOne: () => Promise<Value>): OneCache<Value> {
+  let value: Value | null = null;
   const listeners = new Set<() => void>();
   const joined = joinedReads(async () => {
     try {
-      chief = await readChief();
+      value = await readOne();
     } catch {
       // A failed read keeps the copy drawn.
       return;
@@ -266,12 +269,12 @@ export function createChiefCache(readChief: () => Promise<ChiefState>): ChiefCac
     for (const listener of listeners) listener();
   });
   return {
-    get: () => chief,
+    get: () => value,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    read: () => joined.read(CHIEF),
-    changed: () => joined.changed(CHIEF),
+    read: () => joined.read(ONE),
+    changed: () => joined.changed(ONE),
   };
 }

@@ -2,7 +2,7 @@
 // render, and which reads it takes to keep the copy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createChiefCache, createRanksCache, createTaskCache } from "../app/cache.js";
+import { createOneCache, createRanksCache, createTaskCache } from "../app/cache.js";
 import { chiefStateSchema, taskSchema, type ChiefState, type Ranked, type Task } from "../model/index.js";
 
 const task = (title: string): Task => taskSchema.parse({ carry: [title] });
@@ -149,7 +149,7 @@ test("a reader hears each landed read", async () => {
 
 test("the chief's thread is known to every reader after one read, and a failed read keeps it", async () => {
   const reads = held<ChiefState>();
-  const chief = createChiefCache(reads.read);
+  const chief = createOneCache(reads.read);
   assert.equal(chief.get(), null);
   chief.read();
   chief.read();

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { Mark, type MarkName } from "./Mark";
-import { corner, frame, sheetInk, sheetType } from "./tokens";
+import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 import { useLongPress } from "./useLongPress";
 
 /** How a row stands in the list: it asks, it goes on without the user (both two lines), it is set aside or over (one), or it stands under the row above it. */
@@ -66,6 +66,11 @@ export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, 
       )}
     </div>
   );
+}
+
+/** The press of a row that opens a page of the plugin, over the whole of it. */
+export function RowCover({ label, chosen, onClick }: { label: string; chosen: boolean; onClick: () => void }) {
+  return <button type="button" aria-label={label} aria-current={chosen || undefined} onClick={onClick} className={cn("absolute inset-0 cursor-pointer", corner.row, control.focus)} />;
 }
 
 const HEAD = cn("flex w-full items-center justify-between px-2 text-[12px] leading-4 font-semibold max-md:min-h-11 max-md:pt-3.5 max-md:text-[14px] max-md:leading-[19px]", frame.letters, sheetInk[2]);

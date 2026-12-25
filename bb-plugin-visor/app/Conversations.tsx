@@ -6,7 +6,7 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
-import { nameHolds } from "../read/slack";
+import { kindOf, lastSaid, nameHolds, splitLabel, titleOf, type NamedTalk } from "../read/slack";
 import { titleKeysOf } from "../read/tickets";
 import { agoAt, leftSaid } from "../read/time";
 import { useMinute, useReadAgain, useTaskClosed, type Read } from "./data";
@@ -35,38 +35,9 @@ export function useTalks() {
   return { list, failed, retry: load };
 }
 
-/** A label the plugin writes, "Name (role)", as its name and its role; the role is null with none. */
-function splitLabel(label: string): { name: string; role: string | null } {
-  const match = /^(.*?) \((.*)\)$/.exec(label);
-  return match ? { name: match[1]!, role: match[2]! } : { name: label, role: null };
-}
-
 const DM = "im";
-const KIND_SAID: Record<string, string> = { im: "Direct message", mpim: "Group message", channel: "Channel", group: "Private channel" };
-/** Who a conversation is with and its kind: what it is named from. */
-type Named = Pick<SlackTalkRow, "people" | "kind">;
-const kindOf = (talk: Named): string => KIND_SAID[talk.kind] ?? "Conversation";
 /** Whether everyone in a channel reads what is written there. */
-const isChannel = (talk: Named): boolean => talk.kind === "channel" || talk.kind === "group";
-
-/** How many people a conversation of several is named by. */
-const MAX_NAMED = 2;
-/** Who a conversation is with, as its row and its sheet name them: one person with their role, or the first names of several. */
-export function titleOf(talk: Named): { name: string; role: string | null } {
-  const people = talk.people.map(splitLabel);
-  if (people.length === 0) return { name: kindOf(talk), role: null };
-  if (people.length === 1) return people[0]!;
-  const named = people.slice(0, MAX_NAMED).map((person) => person.name.split(" ")[0]).join(", ");
-  return { name: people.length > MAX_NAMED ? `${named} and ${people.length - MAX_NAMED} more` : named, role: null };
-}
-
-/** The last words of a conversation, the user's as You. */
-function lastSaid({ last }: Pick<SlackTalkRow, "last">): string {
-  if (!last) return "Open it to read it";
-  const who = last.mine ? "You" : splitLabel(last.author).name;
-  if (last.text === null) return `${who} wrote last`;
-  return last.mine ? `You: ${last.text}` : last.text;
-}
+const isChannel = (talk: NamedTalk): boolean => talk.kind === "channel" || talk.kind === "group";
 
 /** Whether a search's words are in a conversation: its people, its tasks' titles and keys, or its last line. */
 export const talkHolds = (talk: SlackTalkRow, words: string): boolean =>
@@ -219,7 +190,7 @@ function readers(talk: SlackTalkRow): { name: string; to: string; sees: string }
   return { name: first, to: first, sees: `${first} sees it at once.` };
 }
 
-const quietOf = (talk: SlackTalkRow, now: number): string[] => [titleOf(talk).role, kindOf(talk), talk.at > 0 ? agoAt(talk.at, now) : null].filter((part) => part !== null);
+export const quietOf = (talk: SlackTalkRow, now: number): string[] => [titleOf(talk).role, kindOf(talk), talk.at > 0 ? agoAt(talk.at, now) : null].filter((part) => part !== null);
 
 /** The colleague a direct message is with, their role and login to edit; null for a stranger, and for several people. */
 function whoPart(talk: SlackTalkRow, read: Read<{ posts: SlackTalkPost[] }>, people: readonly SlackColleague[], save: Save): FoldPart | null {

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useAct } from "./Button";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from "./tokens";
-import { TaskRow } from "./TaskRow";
+import { RowCover, TaskRow } from "./TaskRow";
 import type { Part, PartRow } from "../../read/parts";
 
 /** A quiet word that is a press or a link: underlined, and as tall as a finger on a phone. */
@@ -264,7 +264,7 @@ export function ColumnNote({ children }: { children: ReactNode }) {
 export function ColumnRow({ mark, name, aside = null, say, fact, loud, chosen, label, onOpen }: { mark: MarkName; name: string; /** Who they are, after the name. */ aside?: string | null; say: string; fact: string; loud: boolean; chosen: boolean; label: string; onOpen: () => void }) {
   return (
     <li className="-mx-2">
-      <TaskRow mark={mark} name={aside ? <>{name} <span className={cn("ml-1 font-normal", sheetType.small, sheetInk[2])}>{aside}</span></> : name} say={say} fact={fact} shape={loud ? "asks" : "goes"} chosen={chosen} link={<button type="button" aria-label={label} aria-current={chosen || undefined} onClick={onOpen} className={cn("absolute inset-0 cursor-pointer", corner.row, control.focus)} />} />
+      <TaskRow mark={mark} name={aside ? <>{name} <span className={cn("ml-1 font-normal", sheetType.small, sheetInk[2])}>{aside}</span></> : name} say={say} fact={fact} shape={loud ? "asks" : "goes"} chosen={chosen} link={<RowCover label={label} chosen={chosen} onClick={onOpen} />} />
     </li>
   );
 }

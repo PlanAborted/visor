@@ -24,6 +24,7 @@ import { ticketUntilText } from "../read/waits";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
 import { useTitle } from "./asks/parts";
 import { AskedSheet, useAsked } from "./AskedSheet";
+import { CardSheet } from "./CardSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useClock, useNow, useParts, usePeople, useSay, useThreadState } from "./data";
 import { untilText } from "./deferrals";
@@ -275,8 +276,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
   const navigate = useBbNavigate();
   const paused = task.hold && move.text === HELD ? pausedSaid(task.hold) : null;
-  const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "It needs your yes or no before it goes on.", foot: "Claude goes on once you answer it." }
-    : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
+  const stuck = move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
   const held = turnSaid({ move, turn: null });
   // Two moves are taken outside the page, with no press here: what follows them is not Claude's going on.
@@ -290,7 +290,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       asks
       sign={held ? "stop" : paused ? "aside" : "you"}
       quiet={part.say === move.text || held ? [kind] : [kind, part.say]}
-      question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : stuck && move.text === CARD_IN_THREAD ? "Claude waits for your answer in the chat" : move.text}
+      question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
@@ -418,6 +418,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const held = turnSaid({ move, turn: thread.turn });
   if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
   if (inHand && move.group === "needs-you" && put.aside && !put.onWord) return <UntilSheet threadId={threadId} task={task} stage={stage} until={put.until} bringBack={put.bringBack} />;
+  if (inHand && move.text === CARD_IN_THREAD) return <CardSheet threadId={threadId} />;
   if (inHand && move.nobody) return <NobodySheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;

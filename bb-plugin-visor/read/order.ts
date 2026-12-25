@@ -5,7 +5,8 @@ import { PRIORITY, RANK_RULE, type Ranked } from "../model/index.js";
 import { isDeferredHold } from "./move.js";
 import type { Queued, QueueRow } from "./queue.js";
 import { sinceOf } from "./overview.js";
-import { isStop } from "./row.js";
+import type { Beside, Waits } from "./beside.js";
+import { isStop, RowMark } from "./row.js";
 import { waitedOn } from "./waits.js";
 
 /** Each open task's level and who set it, by its thread; null while it is not read, when no item is urgent. */
@@ -67,6 +68,21 @@ export function inOrder<Row extends QueueRow>(items: readonly Queued<Row>[], row
   };
   for (const item of items) places.set(item, place(item));
   return [...items].sort((a, b) => compare(places.get(a)!, places.get(b)!));
+}
+
+/**
+ * The queue with what waits beside the tasks (beside.ts) in its place: a review whose session stopped among what stopped,
+ * anything else by how long it waits. The tasks keep their own order.
+ */
+export function withBeside<Row extends QueueRow>(queue: readonly Queued<Row>[], beside: readonly Beside[], rows: readonly QueueRow[], levels: Levels): Waits<Row>[] {
+  const waiters = waitersOf(rows);
+  const left = beside.map((entry) => ({ entry, place: [0, entry.said.mark === RowMark.stop ? LEAD.indexOf("stopped") : LEAD.length, entry.since ?? Infinity] as Place })).sort((a, b) => compare(a.place, b.place));
+  const all: Waits<Row>[] = [];
+  for (const item of queue) {
+    while (left[0] && compare(left[0].place, placeOf(item, waiters, levels)) < 0) all.push(left.shift()!.entry);
+    all.push(item);
+  }
+  return [...all, ...left.map(({ entry }) => entry)];
 }
 
 /** Why the queue's first item is first; null with one task or none, where nothing is before anything, and when no rule tells. */

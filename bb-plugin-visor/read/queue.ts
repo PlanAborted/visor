@@ -165,8 +165,12 @@ function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Ro
 export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: ChiefState | null, levels: Levels = null): Queued<Row>[] {
   const items: Queued<Row>[] = [];
   for (const whole of rows) {
-    // Only a task is the user's to see here: a thread with no task record (a routine, a one-off session) never is.
-    if (whole.thread.id === chief?.threadId || !whole.task) continue;
+    if (whole.thread.id === chief?.threadId) continue;
+    // A thread with no task record (a routine, a one-off session) is the user's only while a card of bb's own waits in it.
+    if (!whole.task) {
+      if (whole.thread.hasPendingInteraction && whole.move.group === "needs-you") items.push(cardItem(whole));
+      continue;
+    }
     // A deferred task asks nothing until the user's word brings it back, a card in its thread included.
     if (isDeferredHold(whole.task.hold)) continue;
     // Nor does a paused one with nothing else on it: it stands in For later, where the user resumes it.
@@ -179,6 +183,9 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
   }
   return inOrder(items, rows, levels);
 }
+
+/** A card that waits in a thread with no task, which the user answers as any other ask: the chief has no part in it. */
+const cardItem = <Row extends QueueRow>(row: Row): Queued<Row> => ({ ...row, item: { kind: "move", key: itemKey("move", row.move.text) }, kind: null, may: "bring", brought: undefined });
 
 /** The item of a task's row past its acts, or null when nothing of it is the user's now. */
 function restItem<Row extends QueueRow>(rest: Row, whole: Task, chief: ChiefState | null): Queued<Row> | null {

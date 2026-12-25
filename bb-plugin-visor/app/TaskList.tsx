@@ -13,7 +13,8 @@ import {
 import { cn } from "@/lib/utils";
 import { isWorking, MoveFact, threadStateOf } from "../read/move";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
-import { blockedUnder } from "../read/order";
+import { isBeside, type Beside } from "../read/beside";
+import { blockedUnder, withBeside } from "../read/order";
 import { sinceOf } from "../read/overview";
 import { pageThreadOf, TASK_PAGE_PATH, taskPageHref } from "../read/page";
 import { byTask, queueOf, takenBy } from "../read/queue";
@@ -23,15 +24,16 @@ import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockOf, clockStep, lastedFor } from "../read/time";
-import { LIFECYCLES, rowOf, useChief, type TaskRow as Row } from "./chief";
+import { LIFECYCLES, rowOf, useBeside, useChief, type TaskRow as Row } from "./chief";
 import { useAllTasks, useBlind, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
+import { useOpenEntry } from "./entries";
 import { ago, ReadFailed } from "./frame";
 import { useSeen } from "./seen";
 import { useSettling } from "./settling";
 import { useShownOnHome } from "./shown";
 import { useOpenedMenu } from "./TaskMenu";
-import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, space, Stale, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
+import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
 
 /** The press of a row, over the whole of it. bb reads the two data attributes for its jump keys. */
 function RowLink({ thread, href, label, title, active, onClick }: { thread: PluginSidebarThread; href: string; label: string; title?: string; active: boolean; onClick: MouseEventHandler<HTMLAnchorElement> }) {
@@ -141,6 +143,22 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   );
 }
 
+/** A review or a Slack conversation that waits: its row opens its own page. */
+function BesideRow({ entry, active, onNavigate }: { entry: Beside; active: boolean; onNavigate: () => void }) {
+  const open = useOpenEntry();
+  return (
+    <TaskRow
+      mark={entry.said.mark}
+      name={entry.name}
+      say={entry.said.say}
+      fact={entry.since === null ? "" : ago(entry.since)}
+      shape="asks"
+      chosen={active}
+      link={<RowCover label={`${entry.name}: ${entry.said.say}`} chosen={active} onClick={() => (open(entry), onNavigate())} />}
+    />
+  );
+}
+
 /** Which group at the foot is open, kept on this device under one key, so the list is as the user left it. */
 const OPEN_GROUP = "visor:list-open-group";
 function useOpenGroup(): [string | null, (key: string | null) => void] {
@@ -205,6 +223,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const { threads, experimental_archived: archive } = useSidebarThreads(LIFECYCLES);
   const { tasks, failed, retry, readClosed, failedOf } = useAllTasks();
   const chief = useChief();
+  const besideRead = useBeside();
   const { ranks } = useRanks();
   const { records } = useRecords();
   const seen = useSeen();
@@ -253,6 +272,9 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const here = all.filter((row) => !isAside(row.thread, aside) && (!row.thread.isArchived || closedInReach(row.thread, chiefId, closedSince)));
   const queue = queueOf(here, chief, ranks);
   const asking = byTask(queue);
+  // The reviews and the Slack conversations that wait stand among the tasks, each where its wait puts it.
+  const allWaits = withBeside(asking, besideRead?.beside ?? [], here, ranks);
+  const besideOfKey = new Map((besideRead?.beside ?? []).map((entry) => [entry.key, entry]));
   const queued = new Set(queue.map((each) => each.thread.id));
   const under = blockedUnder(queue, here);
   const placed = new Set([...under.values()].flat().map((row) => row.thread.id));
@@ -262,14 +284,15 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const sentOn = onYou.filter((row) => !queued.has(row.thread.id));
   const idsOf = (rows: readonly Row[]) => rows.map((row) => row.thread.id);
   const { places, onPointer } = useHeldPlaces({
-    asks: idsOf(asking),
+    asks: allWaits.map((entry) => (isBeside(entry) ? entry.key : entry.thread.id)),
     under: Object.fromEntries([...under].map(([threadId, rows]) => [threadId, idsOf(rows)])),
     working: idsOf(elsewhere),
     sentOn: idsOf(sentOn),
     waiting: idsOf(waiting),
     done: idsOf(resting),
     later: idsOf(deferred),
-    other: idsOf(other),
+    // One that a card of bb's own holds stands in what needs the user.
+    other: idsOf(other.filter((row) => !queued.has(row.thread.id))),
   });
   /** A row that asks: its mark is a ring once the user looked at all that the task asks. */
   const askSaid = (row: Row): RowSaid => {
@@ -298,7 +321,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     return failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} className={space.m[2]} /> : <Text as="p" role="label" ink={3} className={cn(space.px[4], space.py[2])}>Reading the tasks…</Text>;
   }
   // What the ask over the list holds back stands with what waits, as no row of that ask is here.
-  const [asks, working, taken, waits] = [rowsAt(places.asks).filter((row) => row.thread.id !== inPage?.skip), rowsAt(places.working), rowsAt(places.sentOn), [...rowsAt(inPage?.skip ? places.under[inPage.skip] : []), ...rowsAt(places.waiting)]];
+  const [asks, working, taken, waits] = [places.asks.filter((key) => key !== inPage?.skip).flatMap((key): (Row | Beside)[] => { const entry = besideOfKey.get(key); return entry ? [entry] : rowsAt([key]); }), rowsAt(places.working), rowsAt(places.sentOn), [...rowsAt(inPage?.skip ? places.under[inPage.skip] : []), ...rowsAt(places.waiting)]];
   const [done, setAside, otherRows] = [rowsAt(places.done), rowsAt(places.later), rowsAt(places.other)];
   // While bb gives no answer, what needs the user is not known: the rest says when it stood so.
   const at = blind.since === null ? "" : ` at ${clockOf(blind.since)}`;
@@ -337,7 +360,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       {blind.since === null ? (
         <>
           {asks.length > 0 ? <GroupHead label={inPage?.skip ? "Also need you" : "Needs you"} count={asks.length} /> : null}
-          {asks.flatMap((row) => [
+          {asks.flatMap((row) => "beside" in row ? <BesideRow key={row.key} entry={row} active={page?.path === row.panel && page.subPath === row.subPath} onNavigate={onNavigate} /> : [
             <ListedRow key={row.thread.id} {...rowProps(row)} said={askSaid(row)} shape="asks" age={since.get(row.thread.id) ?? null} />,
             ...rowsAt(places.under[row.thread.id]).map((held) => <ListedRow key={held.thread.id} {...rowProps(held)} said={{ ...rowSaid(held), fact: "blocked" }} shape="under" />),
             ...helpersOf(row),

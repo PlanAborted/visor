@@ -113,7 +113,7 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
       quiet={[...quiet, ...(pull ? [<ReadAgain key="read" threadId={threadId} at={pull.readAt} />] : [])]}
       question={move.nobody === Nobody.blocked ? "GitHub blocks the merge" : move.nobody === Nobody.checks ? "The checks run on GitHub past a day" : pull?.review === "approved" ? "Approved, and still a draft" : "Nobody is asked to review it"}
       why={
-        move.nobody === Nobody.blocked ? "A rule of the branch is not met. Its page on GitHub names the rule, often a conversation left unresolved."
+        move.nobody === Nobody.blocked ? "A rule of the branch is not met, and nobody works on it."
         : move.nobody === Nobody.checks ? "A run this long is most often stuck. Its page on GitHub cancels it or starts it again."
         : pull?.review === "approved" ? "Its page on GitHub makes it ready to merge."
         : "Ask someone on its page on GitHub."

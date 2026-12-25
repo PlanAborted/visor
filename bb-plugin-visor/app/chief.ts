@@ -8,13 +8,14 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type ListedReview, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { queueOf, shownMoveOf, type Queued } from "../read/queue";
-import { whyFirst, whyFirstText } from "../read/order";
+import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
+import { whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
-import { createChiefCache, type ChiefCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits, useTurnWaits } from "./data";
+import { createOneCache, type ChiefCache, type OneCache } from "./cache";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, usePeople, useRanks, useSlotWaits, useTurnWaits } from "./data";
 import { useLive } from "./live";
 import { useSettling } from "./settling";
 
@@ -22,7 +23,7 @@ let chiefCache: ChiefCache | null = null;
 
 /** The window's one copy of the chief's state, made on the first read. */
 function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
-  chiefCache ??= createChiefCache(() => rpc.call("chief_get", null));
+  chiefCache ??= createOneCache(() => rpc.call("chief_get", null));
   return chiefCache;
 }
 
@@ -74,6 +75,7 @@ export interface RowWaits {
 }
 
 export type QueueItem = Queued<TaskRow>;
+export type WaitsEntry = Waits<TaskRow>;
 
 export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slots, turns, settling }: RowWaits): TaskRow {
   const state = threadStateOf(thread, thread.isArchived, slotWaitOf(slots, thread.id), turns.get(thread.id) ?? null, settling.has(thread.id));
@@ -121,6 +123,48 @@ export function useQueue(): QueueItem[] | null {
   return useMemo(() => (rows && ordered ? queueOf(rows, chief, ranks) : null), [rows, ordered, chief, ranks]);
 }
 
+/** The reviews and the Slack conversations as last read, and what could not be read now, each as a line says it. */
+interface BesideRead {
+  reviews: ListedReview[];
+  talks: SlackTalkRow[];
+  unread: string[];
+}
+let besideCache: OneCache<BesideRead> | null = null;
+
+/** The window's one copy of both, made on the first read. A part that fails keeps what it last read, and is said. */
+function besideCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OneCache<BesideRead> {
+  const talksOf = async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : []);
+  besideCache ??= createOneCache(async () => {
+    const [reviews, talks] = await Promise.allSettled([rpc.call("reviews_list", { refresh: false }), talksOf()]);
+    const last = besideCache?.get();
+    return {
+      reviews: reviews.status === "fulfilled" ? reviews.value.reviews : (last?.reviews ?? []),
+      talks: talks.status === "fulfilled" ? talks.value : (last?.talks ?? []),
+      unread: [...(reviews.status === "rejected" ? ["The reviews are not read"] : []), ...(talks.status === "rejected" ? ["Slack is not read"] : [])],
+    };
+  });
+  return besideCache;
+}
+
+/** What waits on the user beside the tasks, with what it is read from; null until the first read. */
+export function useBeside(): (BesideRead & { beside: Beside[] }) | null {
+  const cache = besideCacheOver(useRpc<typeof rpcContract>());
+  const read = useSyncExternalStore(cache.subscribe, cache.get);
+  const { people } = usePeople();
+  useEffect(() => cache.read(), [cache]);
+  useLive([REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED], cache.changed);
+  return useMemo(() => read && { ...read, beside: besideOf(read.reviews, read.talks, people) }, [read, people]);
+}
+
+/** All that waits on the user, in the one order: the queue of the tasks, with the reviews and the Slack conversations in their places. */
+export function useWaits(): WaitsEntry[] | null {
+  const queue = useQueue();
+  const { rows } = useTaskRows();
+  const { ranks } = useRanks();
+  const beside = useBeside()?.beside;
+  return useMemo(() => (queue && rows && beside ? withBeside(queue, beside, rows, ranks) : null), [queue, beside, rows, ranks]);
+}
+
 /** The task that waits on this one, by its title: a wait its session tied, or a step of its that waits. Null when none does. */
 export function useBlocks(threadId: string): string | null {
   const { rows } = useTaskRows();
@@ -131,10 +175,11 @@ export function useBlocks(threadId: string): string | null {
 /** Why this task's ask is the first of those that wait, when a reason puts it there; null when it is not first, or alone. */
 export function useFirstBecause(threadId: string): string | null {
   const queue = useQueue();
+  const waits = useWaits();
   const { rows } = useTaskRows();
   const { ranks } = useRanks();
-  if (!rows || !queue) return null;
-  if (queue[0]?.thread.id !== threadId) return null;
+  if (!rows || !queue || !waits?.[0] || isBeside(waits[0])) return null;
+  if (waits[0].thread.id !== threadId) return null;
   const first = whyFirst(queue, rows, ranks);
   const nameOf = (id: string) => {
     const row = rows.find((each) => each.thread.id === id);
