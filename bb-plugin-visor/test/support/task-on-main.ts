@@ -21,7 +21,8 @@ const shop = fixture("landing-", (dir) => {
 
 /**
  * The longest a wait on the host lasts here, by its method. The plugin asks again after each answer that finds the work
- * still running, so a short wait changes no outcome. A landing's wait answers at its end or after the 5 s the plugin asks
+ * still running, so a short wait changes no outcome, but for the one wait after it stopped a landing past its time
+ * (LAND_STOP_WAIT_MS), which it asks once: a test of that stop must raise this first. A landing's wait answers at its end or after the 5 s the plugin asks
  * for, which a test of a middle stage would sit out. A check's wait looks every 250 ms, which each report would sit out.
  */
 const LOOK_MS: Partial<Record<string, number>> = { landWait: 100, checkWait: 25 };
