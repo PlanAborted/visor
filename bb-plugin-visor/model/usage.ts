@@ -5,7 +5,7 @@ import { z } from "zod";
 /** One usage window of an account: how much is used, when it resets, and how long it lasts when bb says. */
 export const usageWindowSchema = z.object({
   label: z.string(),
-  /** 100 or more is spent: a window whose provider refuses work reads 100 at the least. */
+  /** 100 or more is spent. For a pool account the pool says which window is, as its percent is rounded. */
   usedPercent: z.number(),
   resetsAt: z.number().nullable(),
   /** The window's length in ms; null when bb names no length the plugin knows. */
@@ -34,8 +34,10 @@ export const usageAccountSchema = z.object({
   serves: z.boolean(),
   /** Whether the pool starts new work on it. */
   active: z.boolean(),
-  /** Whether the pool says its provider refuses it now, which no window need show. */
-  refused: z.boolean(),
+  /** Set while the pool says its provider refuses it, which no window need show: until when, null when it does not say. */
+  refused: z.object({ until: z.number().nullable() }).nullable(),
+  /** Whether it goes on past a spent window, on extra usage. */
+  extra: z.boolean(),
 });
 export type UsageAccount = z.infer<typeof usageAccountSchema>;
 
