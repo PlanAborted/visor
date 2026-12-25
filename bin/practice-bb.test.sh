@@ -5,7 +5,7 @@
 # user's choice in user_plugin_choices, and of bb 0.51, which keeps it in plugins.enabled_follows_default, and a copy
 # with neither fails to start. HOME is a temp dir holding a fake bb, which writes down the data folder as it finds it
 # at launch, each user's choice as "choice <plugin> <enabled>", and answers on its port. As a real bb does, it also starts on
-# a folder with no records.
+# a folder with no records, and on one that holds no user's choice.
 # Run: bin/practice-bb.test.sh
 set -uo pipefail
 
@@ -31,13 +31,14 @@ const { createServer } = require("node:http");
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const data = arg("--data-dir");
 const db = (sql) => existsSync(`${data}/bb.db`) ? execFileSync("sqlite3", [`${data}/bb.db`, sql]).toString().trim() : "";
-const choices = db("select count(*) from sqlite_master where name = 'user_plugin_choices'") === "1"
-  ? "select 'choice ' || plugin_id || ' ' || enabled from user_plugin_choices order by plugin_id"
-  : "select 'choice ' || id || ' ' || enabled from plugins where enabled_follows_default = 0 order by id";
+const choices = [
+  ["sqlite_master where name = 'user_plugin_choices'", "select 'choice ' || plugin_id || ' ' || enabled from user_plugin_choices order by plugin_id"],
+  ["pragma_table_info('plugins') where name = 'enabled_follows_default'", "select 'choice ' || id || ' ' || enabled from plugins where enabled_follows_default = 0 order by id"],
+].filter(([kept]) => db(`select count(*) from ${kept}`) === "1").map(([, read]) => db(read))[0] ?? "";
 writeFileSync(`${data}/at-launch`, [
   ...["host-id", "auth.json", "daemon.lock", "daemon.lock.lock", "bb-app-runtime.json", "desktop-browser-broker.json"].map((file) => `${file} ${existsSync(`${data}/${file}`)}`),
   db("select id || ' ' || enabled from plugins order by id"),
-  db(choices),
+  choices,
   db("select plugin_id || ' ' || value from plugin_settings where key = 'slack' order by plugin_id"),
 ].join("\n") + "\n");
 createServer((_, res) => res.end("bb")).listen(Number(arg("--server-port")), "127.0.0.1");
@@ -118,11 +119,12 @@ work "{\"enabled\":false,\"mute\":[]}"'
     check "$schema: a plugin the user removed stays removed" [ "$(removed_at "$data")" = 7 ]
     check "$schema: the source data folder is untouched" [ "$(sqlite3 "$tmp/source/bb.db" .dump; (cd "$tmp/source" && cat $files))" = "$before" ]
 
-    # A folder copied whole before the inert step existed is made inert by the next start given <data>.
+    # A folder copied whole before the inert step existed is made inert by the next start given <data>, whatever its schema.
     "$practice" stop > /dev/null
+    [ "$schema" = 0.52 ] || continue
     (cd "$tmp/source" && cp -R $files daemon.lock.lock "$data/")
     sqlite3 "$data/bb.db" "update plugins set enabled = 1 where id != 'removed';
-        $([ "$schema" = 0.52 ] && echo "update user_plugin_choices set enabled = 1;" || echo "update plugins set enabled_follows_default = 1;")
+        update user_plugin_choices set enabled = 1;
         update plugin_settings set value = '\"{\\\"enabled\\\":true,\\\"mute\\\":[]}\"' where key = 'slack';"
     "$practice" start "$tmp/worktree" "$tmp/source" > "$tmp/out" 2>&1
     check "$schema: a start given <data> on a full folder copied raw makes it inert" [ "$(cat "$data/at-launch" 2> /dev/null)" = "$expected" ]
