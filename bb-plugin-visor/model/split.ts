@@ -21,7 +21,7 @@ export const splitPartSchema = z
       .array(z.object({ part: line, step: line.describe("The title of the other part's step whose commits this part needs, word for word as that part's plan must name it.") }).strict())
       .default([]),
     // Optional, never defaulted: a stored split that does not use it reads the same on a plugin that does not know it.
-    wholeRuns: z.boolean().optional().describe("true only on a part whose own work is the gallery or a whole suite: it can then run that in full once. Every other part runs only what its change reaches, and the lead runs the whole once, at the swarm's end."),
+    wholeRuns: z.boolean().optional().describe("true only on a part whose own work is the gallery or a whole suite: it can then run that in full until it passes once. Every other part runs only what its change reaches, and the lead runs the whole once, at the swarm's end."),
   })
   .strict();
 export type SplitPart = z.infer<typeof splitPartSchema>;
@@ -68,7 +68,7 @@ export const partSchema = z.object({
   gives: z.array(z.string().min(1)),
   /** Each part whose commits this one takes, with its thread, null while that part has not started: this one reports only once each landed. */
   needs: z.array(z.object({ part: z.string().min(1), thread: z.string().min(1).nullable() })),
-  /** Whether the split lets it run the gallery or a suite in full once, as its own work: bin/ui-gallery asks for it (bb visor part). */
+  /** Whether the split lets it run the gallery or a suite in full until it passes once, as its own work: bin/ui-gallery asks for it (bb visor part). */
   wholeRuns: z.boolean().default(false),
 });
 export type Part = z.infer<typeof partSchema>;

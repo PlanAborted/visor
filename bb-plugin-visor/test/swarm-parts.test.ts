@@ -31,7 +31,7 @@ test("the approved split starts its free parts as children of the lead, on a bra
   assert.match(spawned[0]!.prompt, /The store serves the shop\.[^]*The shop shows its price list\.[^]*Change only `src\/store`[^]*starts once your step "Serve the prices" is done/);
   assert.deepEqual(await threads(), { store: "thr_new1", search: "thr_new2" });
   const store = await taskOf("thr_new1");
-  assert.deepEqual([store.part, store.swarm, store.tier?.level], [{ lead: LEAD, branch: BRANCH, name: "store", builds: "The store serves the shop.", repo: null, owns: ["src/store"], gives: ["Serve the prices"], needs: [] }, null, "light"]);
+  assert.deepEqual([store.part, store.swarm, store.tier?.level], [{ lead: LEAD, branch: BRANCH, name: "store", builds: "The store serves the shop.", repo: null, owns: ["src/store"], gives: ["Serve the prices"], needs: [], wholeRuns: false }, null, "light"]);
 
   // Another step of the store starts nothing: the page starts on the one it needs.
   await change("thr_new1", { steps: [{ title: "Read the prices", owner: "claude", state: "done" }, { title: "Serve the prices", owner: "claude", state: "doing" }] });

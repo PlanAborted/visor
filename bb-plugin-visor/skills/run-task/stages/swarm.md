@@ -9,7 +9,7 @@ ask, and hand over the whole. The user sees one task: yours.
 - Your plan holds the `split`: each part, what it builds, the files and folders it alone changes, and the steps of
   other parts it needs, by their exact titles. Two parts share a file only when one needs the other. A part can change another
   `repo`: name it, and the plugin links it to your task. Its project lands the same way as yours and names a `quickCheck`. Fewer, larger parts beat many that wait on each other.
-- Give `wholeRuns` only to a part whose own work is the gallery or a whole suite: it runs that in full once, and no other part does.
+- Give `wholeRuns` only to a part whose own work is the gallery or a whole suite: it runs that in full until it passes once, and no other part does.
 - Your own steps are what comes once every part is in: bring the branches together, check, hand over.
 - The first split waits for approval. The plugin then starts the parts, five at most, in order. Commit nothing before all are in.
 

@@ -77,6 +77,20 @@ test("the check of a lead's report is told it judges a whole swarm", async (t) =
   assert.equal(await report(), 1);
 });
 
+test("the check of a whole swarm that the host lost starts again as one", async (t) => {
+  const starts: unknown[] = [];
+  const on = await taskOnMain(t, undefined, async (method, input, real) => {
+    if (method === "checkStart") starts.push((input as { swarm?: boolean }).swarm);
+    if (method === "checkWait" && starts.length === 1) return { state: "lost", exit: null, output: "" };
+    return real(input);
+  });
+  const stored = (await on.bb.storage.kv.get(`task:${TASK}`)) as object;
+  await on.bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: { branch: BRANCH, split: [STORE], threads: {}, landed: ["store"] } });
+  commit(on.worktree, "PRICES.md", "a price\n");
+  await on.report();
+  assert.deepEqual(starts, [true, true]);
+});
+
 test("a part whose restart was refused, then closed by hand, still reaches its lead", async (t) => {
   const { archived, change, partTree, heard, refused, approve, started, settled } = await swarmOn(t, [STORE, SEARCH]);
   await approve();
@@ -279,10 +293,10 @@ test("a part is told to leave whole suites to the lead, unless the split gives i
   const swarmWith = (wholeRuns?: boolean) => ({ ...AT_WORK, split: [STORE, { ...part("page"), wholeRuns }], threads: { page: "thr_page" } }) as never;
   const briefOf = (wholeRuns?: boolean) => partBrief(swarmWith(wholeRuns), "page", null, () => NeedState.open);
   assert.match(briefOf(), /never a whole suite or the full gallery: the lead runs the whole once/);
-  assert.match(briefOf(true), /in full, once/);
+  assert.match(briefOf(true), /in full until it passes once/);
   const page = (wholeRuns?: boolean) => partOf(swarmWith(wholeRuns), LEAD, "page")!;
   assert.deepEqual([page().wholeRuns, page(true).wholeRuns], [false, true]);
-  assert.match(partChanges(page(), page(true)).join(), /in full, once/);
+  assert.match(partChanges(page(), page(true)).join(), /in full until it passes once/);
 });
 
 test("a stored swarm that cannot be read hands nothing over and takes no split", () => {

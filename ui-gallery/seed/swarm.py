@@ -23,7 +23,7 @@ SPLIT = [
     part("Price table", "A table of prices that staff edit, and the endpoint that serves it.", ["src/prices", "src/migrations"]),
     part("Receipt", "The email receipt reads each price from the table.", ["src/receipts"], [("Price table", "Serve the prices")]),
     part("Booking page", "The booking page shows the price of a bake before the customer pays.", ["src/web/booking"], [("Price table", "Serve the prices")]),
-    part("Till", "The till reads the same price at the counter.", ["src/till"], [("Booking page", "Show the price on the page")]),
+    part("Till", "The till reads the same price at the counter.", ["src/till"], [("Booking page", "Show the price on the page")]) | {"wholeRuns": True},
 ]
 BODY = {
     "purpose": "read every price from one list",

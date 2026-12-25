@@ -149,7 +149,7 @@ CHANGE = re.compile(r"migrat|seed|backfill", re.I)
 APPLY = "--apply"
 REAL_ENV = re.compile(r"(^|[^a-z])(prod|production|staging|stg|preprod)([^a-z]|$)", re.I)
 # What the visor plugin lets a session read; every other command or method writes or presses for the user.
-WORK_READS = {"show", "edits", "records", "reviews", "goals", "refresh", "comments", "context", "pr-facts", "acts", "typed", "own-card"}
+WORK_READS = {"show", "edits", "part", "records", "reviews", "goals", "refresh", "comments", "context", "pr-facts", "acts", "typed", "own-card"}
 # What asks the visor plugin for its usage, which it prints with no act (kernel/cli.ts, registerCli).
 WORK_HELP = {"--help", "-h"}
 # What the visor plugin writes on the standing yes of the user for cards where createTicket is set.

@@ -131,7 +131,7 @@ export const keepingNeeds = (was: Part, now: Part): Part => ({ ...now, needs: no
 /** What a part may run of the project's gallery and suites. */
 const wholeRunsLine = (allowed: boolean) =>
   allowed
-    ? "You can run the gallery or the suite that is your own work in full, once: after that, only what your change reaches."
+    ? "You can run the gallery or the suite that is your own work in full until it passes once: after that, only what your change reaches."
     : "Run only the tests and the surfaces your change reaches, never a whole suite or the full gallery: the lead runs the whole once, at the swarm's end.";
 
 /** What a changed split, or a part started again, changes for a part, a line each. */
