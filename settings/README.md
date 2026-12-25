@@ -5,8 +5,7 @@ installs the plugin there, again with `bin/setup-bb --settings`, and on every ap
 profile, `bin/setup-bb` or the plugin's `domains/settings/index.ts`, where the plugin declares its settings: the
 repo wins over a setting changed by hand on the laptop. A key the plugin no longer declares (a
 commit removed or renamed it) is not applied: `setup-bb` removes it from `local.json`, names it
-with its value in a bb push notification, and applies the rest. `default.json` keeps such a key
-until a commit removes it, and the notification says so. A renamed setting's new key takes its
+with its value in a bb push notification, and applies the rest. `default.json` and the layer's `profile.json` keep such a key until a commit removes it, and the notification says so. A renamed setting's new key takes its
 value by hand, from that notification.
 
 - `default.json`: the shared profile, which every laptop starts from. It names no account and no
@@ -30,11 +29,11 @@ value by hand, from that notification.
   prompt or script. `setup-bb` makes or sets back each automation with the settings: a routine
   with a prompt as an agent automation, whose run's row in bb's Runs list opens its thread, and a
   routine with a script as a script automation. The visor plugin keeps each agent run out of its list and
-  mutes it, until it asks the user something: in On you when its task asks, and in Other threads
-  while a card of bb's own waits in a run with no task. A thread that a script starts
-  carries no automations mark, so the script hides and mutes it itself, as `bin/pr-triage-gate` does
-  with `bb thread spawn --visibility hidden`: a visible one lands in Other threads (in Working while it runs, when its prompt starts with `/run-task`). This key is
-  `setup-bb`'s own too.
+  mutes it, until it asks the user something: it then stands in Needs you, when its task asks or while a card of bb's own
+  waits in a run with no task. A thread that a script starts
+  carries no automations mark, so the script hides and mutes it itself, with
+  `bb thread spawn --visibility hidden`: a visible one lands in Other threads (in Working while it runs, when its prompt starts with `/run-task`). `routines` is `setup-bb`'s own key,
+  never a plugin setting, and so is `pinnedLabel`, the launchd label of the pinned bb's service.
 
 A project's `quickCheck` names the part of its check that a Built report runs, such as
 `bin/check --quick` for this repo; the landing runs the whole `check`, and a project with
@@ -73,8 +72,8 @@ A repo whose work moved elsewhere gets an entry with `"frozen": "<live folder>"`
 profile: no task begins in it, and the refusal names the live folder.
 
 A value that is a list or an object is stored as real JSON here and written to bb as the JSON
-text the plugin expects. `{{HOME}}` stands for the home folder. A setting a profile does not name
-keeps its default.
+text the plugin expects. `{{HOME}}` stands for the home folder and `{{CORE}}` for this repo's folder.
+`setup-bb` never writes a setting no profile names: it keeps the value the laptop has, which is its default until someone sets it.
 
 `bin/settings-check` lays `default.json`, the layer's `profile.json` and this laptop's `local.json` over each other, as
 `setup-bb` applies them (`domains/settings/profile.ts`, which both use), and reads the result against the
