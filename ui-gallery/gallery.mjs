@@ -29,7 +29,7 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_PRESS, PAGE_READ, PAGES, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, REVIEW_SHEETS, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -527,6 +527,11 @@ async function fixturePages(kind) {
       await shoot(page, kind, p, name);
     }
   } })));
+  if (shown.includes('reviews') && kind !== 'light') await scenesOn(kind, (ctx) => withFixtures(ctx, seeded.threads), Object.entries(REVIEW_SHEETS).map(([at, review]) => ({ label: `${kind}/${review.name}--reviews`, from: ['reviews'], draw: async (page) => {
+    await page.goto(`${BASE}/plugins/visor/reviews/${at}`); await settle(page);
+    const wrong = await shootReview(page, review, (suffix) => shoot(page, kind, 'reviews', `${review.name}${suffix}`), () => frames(page));
+    failures.push(...wrong.map((each) => `review: ${kind}/${review.name}--reviews: ${each}`));
+  } })));
   if (shown.includes('decisions')) await scenesOn(kind, (ctx) => stubChief(ctx, { records: true, automatic: true }, seeded.threads, failures), [{ label: `${kind}/take-it-back--decisions`, from: ['decisions'], draw: async (page) => {
     await page.goto(`${BASE}/plugins/visor/decisions/${CHIEF_ANSWERS}`); await settle(page);
     const wrong = await shootTakeBack(page, (suffix) => shoot(page, kind, 'decisions', `take-it-back${suffix}`), () => frames(page));
@@ -573,17 +578,6 @@ async function firstPresses() {
     if (problem) return moves.push({ at, problem });
     moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
   } })));
-  if (!wanted('reviews')) return;
-  for (const kind of ['desktop', 'phone']) {
-    await scenesOn(kind, (ctx) => withFixtures(ctx, seeded.threads), PAGE_PRESS.map((act) => ({ label: `${kind}/${act.file}--reviews`, from: ['reviews'], draw: async (page) => {
-      const at = `reviews page ${kind} ${act.label}`;
-      await page.goto(`${BASE}/plugins/visor/reviews`); await settle(page);
-      if (!(await drawn(page))) return moves.push({ at, problem: 'the Reviews page did not draw' });
-      const button = page.locator('[data-bb-plugin="visor"] button:not([disabled])').filter({ hasText: act.label }).first();
-      if (!(await button.count())) return moves.push({ at, problem: 'the control is not on the page' });
-      moves.push(await measurePress(page, button, at, OUT, `press-${act.file}-${kind}.png`));
-    } })));
-  }
 }
 
 // Captures wait on the practice bb's reads far more than on the browser's CPU, so each viewport's seeds split across

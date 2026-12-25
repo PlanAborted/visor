@@ -55,7 +55,7 @@
 # Its run folder is ~/.cache/ui-gallery/<time>-fast-<pid>, and it stamps as a full run does.
 # Every run, fast or full, also draws seed/real.json: real-size task records, anonymized and committed as fixed seeds.
 #
-# --presses is the fast path's first presses alone (TWO_PRESS and PAGE_PRESS of ui-gallery/states.mjs), each on the page
+# --presses is the fast path's first presses alone (TWO_PRESS of ui-gallery/states.mjs), each on the page
 # the user presses it on: it fails when a control is moved, renamed or hidden, or moves what is under the finger.
 # bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 25 at load 3, build
 # included, on 2026-12-23. It draws one page at a time and takes no slot, so it never waits for another draw.

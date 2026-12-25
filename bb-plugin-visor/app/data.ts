@@ -184,6 +184,12 @@ export type Read<T> = { at: "loading" } | { at: "failed"; why: string; retry: ()
  */
 export function useRead<T>(call: () => Promise<T>, deps: DependencyList): Read<T> {
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, checked at each call
+  return useReadAgain(call, deps)[0];
+}
+
+/** The same, with the press that reads again: what was read stays in view until the new answer lands. */
+export function useReadAgain<T>(call: () => Promise<T>, deps: DependencyList): [Read<T>, () => void] {
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, checked at each call
   const read$ = useCallback(call, deps);
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<{ at: "loading" } | { at: "failed"; why: string } | { at: "ready"; data: T }>({ at: "loading" });
@@ -197,11 +203,12 @@ export function useRead<T>(call: () => Promise<T>, deps: DependencyList): Read<T
       live = false;
     };
   }, [read$, attempt]);
+  const again = useCallback(() => setAttempt((count) => count + 1), []);
   const retry = useCallback(() => {
     setRead({ at: "loading" });
-    setAttempt((count) => count + 1);
-  }, []);
-  return read.at === "failed" ? { ...read, retry } : read;
+    again();
+  }, [again]);
+  return [read.at === "failed" ? { ...read, retry } : read, again];
 }
 
 /** What the panes say before an act that also moves a task's tickets. Read once per pane; without it, a pane says less. */

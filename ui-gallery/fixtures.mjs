@@ -41,7 +41,7 @@ export function peopleFixture() {
   const logins = ['marie-dev', null, 'alexandra-konstantinopoulou-whitfield-1'];
   const roles = ['PO', 'back-end dev', 'designer', 'QA', 'front-end dev', 'tech lead for the payments and loyalty squads, and the on-call this week'];
   const names = ['Marie', 'Sam', 'Alexandra Konstantinopoulou-Whitfield', 'Jun', 'Priya', 'Tomasz', 'Léa', 'Omar', 'Hannah', 'Diego', 'Yuki', 'Femi'];
-  return names.map((name, i) => ({ id: `U0GALLERY${i}`, name, role: roles[i % roles.length], ...(logins[i] ? { github: logins[i] } : {}) }));
+  return [...names.map((name, i) => ({ id: `U0GALLERY${i}`, name, role: roles[i % roles.length], ...(logins[i] ? { github: logins[i] } : {}) })), { id: 'U0ALEX', name: 'Alex Tran', role: 'QA' }];
 }
 
 /** The Slack workspace a people search reads, with names that match the gallery's typed search and a long real name. */
@@ -149,7 +149,7 @@ export function threadFixture() {
     post(180, { text: '@Sam can staff sell a gift card at the till before Friday? The franchise owners ask for it in the weekly call.' }),
     post(150, { user: 'U0OMAR', author: 'Omar Haddad-Lefebvre (not in the people list)', name: 'Omar Haddad-Lefebvre', known: false, text: 'The till app needs the new card reader firmware first.\nI can flash the readers in the two pilot stores on Thursday morning, before opening.' }),
     post(120, { user: 'U1', author: 'the user (you)', name: 'me', mine: true, text: 'Thursday works. Can you put it in SHOP-44 so the PO sees it?' }),
-    post(90, { user: 'B0DEPLOY', author: 'a bot (not in the people list)', name: 'a bot', text: 'Deployed till-app 4.12.0 to the pilot stores.' }),
+    post(90, { user: 'B0DEPLOY', author: 'a bot (not in the people list)', name: 'a bot', text: 'Checked till-app 4.12.1 in the pilot stores.' }),
     post(30, { text: `Thanks. One more thing: see the doc https://docs.example.com/gift-cards/at-the-till/franchise-rollout-plan-2026 ${'and the long list of stores that join the pilot next month, '.repeat(4)}` }),
   ];
 }

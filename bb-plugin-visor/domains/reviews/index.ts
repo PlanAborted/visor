@@ -407,7 +407,8 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     const review = (await all()).find((each) => each.url === input.url);
     if (!review?.draft) throw new Error("No review is drafted for that pull request");
     if (review.status === "submitted") throw new Error("That review is already submitted");
-    const comments = review.draft.comments.filter((_, index) => input.kept[index] ?? true);
+    if (input.kept.length !== review.draft.comments.length) throw new Error("Claude wrote the review again since: read the new one");
+    const comments = review.draft.comments.filter((_, index) => input.kept[index]);
     if (input.event === "approve" && comments.some((each) => each.weight === "must")) {
       throw new Error("A comment marked must is kept: drop it, or comment instead of approving");
     }

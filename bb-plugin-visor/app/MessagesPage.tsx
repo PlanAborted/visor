@@ -1,18 +1,19 @@
-// The Messages page on bb's rail: the user's Slack conversations as a chat app shows them, the list beside the open
-// one, and the people list. A conversation is a DM, a group DM or a channel, whole, newest first, with the keys of the
-// tasks its posts went to; one waits on the user while its last post is a colleague's they did not open, and the
-// rail's icon counts those, with no notice. Opened, each post says where it went, and a press on that moves it. A reply in a post's thread goes
-// through its task, else in the user's name with its replies reaching the chief, as a new message does.
+// The Messages page on bb's rail: the user's Slack conversations, those that wait on them first, beside the sheet of the
+// open one, and the people the plugin names. A conversation waits while its last post is a colleague's they did not
+// open; the rail's icon counts those, with no notice. The address names what is open: a conversation by its channel, or
+// the people list.
 import { useState } from "react";
-import { useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
+import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
-import type { SlackColleague } from "../model";
+import { count, type SlackColleague, type SlackPerson } from "../model";
+import { ChiefTell } from "./ChiefTell";
 import { useRead } from "./data";
 import { Reading } from "./frame";
-import { ConversationsRead, NewMessage, NothingOpen, PeopleList, talkHolds, TalkList, TalkView, TwoPanes, useTalks, type Save } from "./Conversations";
-import { Button, EmptyState, Field, space, Toggle } from "./ui";
+import { MESSAGES_PATH, NewTalkSheet, TalkSheet, useTalks } from "./Conversations";
+import { PeopleSheet, type Save } from "./People";
+import { TalkColumn } from "./TalkColumn";
+import { BackRow, EmptyState, Fold, GoRow, Hung, PageRoom, PageWord, Sheet, SheetAround, space, TaskFrame, TellPress, Words } from "./ui";
 
 /** How many conversations wait on the user's reply: a quiet count on the rail's icon, never a notice. */
 export function useMessagesBadge() {
@@ -21,82 +22,81 @@ export function useMessagesBadge() {
   return count > 0 ? { count, label: `${count} ${count === 1 ? "conversation waits" : "conversations wait"} on your reply` } : null;
 }
 
-const View = { All: "all", Waits: "waits", People: "people" } as const;
-type View = (typeof View)[keyof typeof View];
-/** What the open side holds besides a conversation: a new message. */
-const NEW = "new";
+const HEAD = "Slack";
+/** The addresses that name no conversation. */
+const At = { list: "list", people: "people", write: "write" } as const;
 
-/** The page once Slack runs here and the people list is read; start is a conversation to open first, by its channel. */
-function Loaded({ initial, start }: { initial: SlackColleague[]; start: string | null }) {
-  const rpc = useRpc<typeof rpcContract>();
+/** The page once Slack runs here and the people list is read. */
+function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
+  const compact = useIsCompactViewport();
+  const navigate = useBbNavigate();
   const [people, setPeople] = useState(initial);
   const save: Save = async (list) => setPeople(await list);
-  const conversations = useTalks();
-  const [view, setView] = useState<View>(View.All);
-  const [words, setWords] = useState("");
-  const [opened, setOpened] = useState<string | null>(start);
-  const close = () => setOpened(null);
-  const waits = conversations.list?.filter((each) => each.waits).length ?? 0;
-  const conversation = conversations.list?.find((each) => each.channel === opened) ?? null;
+  const talks = useTalks();
+  // Whom a first message goes to: the page forgets them once it is left, and its address then shows the list.
+  const [person, setPerson] = useState<SlackPerson | null>(null);
+  const go = (path?: string) => navigate.toPluginPanel(MESSAGES_PATH, path === undefined ? undefined : { subPath: path });
+  const talk = talks.list?.find((each) => each.channel === at) ?? null;
+  const waits = talks.list?.filter((each) => each.waits).length ?? 0;
   const open =
-    opened === NEW ? (
-      <NewMessage people={people} then="Its replies reach the chief." send={(person, text) => rpc.call("slack_write", { thread: null, channel: null, person, text })} onBack={close} />
-    ) : conversation ? (
-      <TalkView key={conversation.channel} talk={conversation} save={save} onBack={close} />
-    ) : (
-      <NothingOpen>Open a conversation, or write a new message.</NothingOpen>
-    );
-  const list = (
-    <div className={cn("flex flex-col", space.gap[2], space.py[2])}>
-      <div className={cn("flex items-center", space.gap[2], space.px[2])}>
-        <Field value={words} onChange={(event) => setWords(event.target.value)} placeholder="Search" aria-label="Search people and conversations" className="min-w-0 flex-1" />
-        <Button kind="quiet" iconOnly aria-label="New message" onClick={() => setOpened(NEW)}>
-          <Icon name="MessageSquarePlus" aria-hidden="true" className="size-3.5" />
-        </Button>
+    at === At.people ? <PeopleSheet people={people} save={save} />
+    : at === At.write && person ? <NewTalkSheet key={person.id} person={person} onSent={() => go()} />
+    : talk ? <TalkSheet key={talk.channel} talk={talk} people={people} save={save} />
+    : null;
+  // A desk opens none by itself: to open a conversation is to see it, and it would wait on the user no more.
+  const side = compact ? open === null : at === At.list;
+  return (
+    <PageRoom>
+      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => go(side ? undefined : At.list)}>{HEAD}</TellPress></PageWord>}
+      <div className="min-h-0 flex-1">
+        <TaskFrame
+          label="The conversations"
+          side={side}
+          wide={false}
+          column={
+            <>
+              <TalkColumn
+                head={HEAD}
+                read={talks}
+                list={talks.list ?? []}
+                people={people}
+                opened={talk?.channel ?? null}
+                empty="No Slack conversation reached bb yet."
+                onOpen={go}
+                onWrite={(to) => (setPerson(to), go(At.write))}
+                after={
+                  <Hung>
+                    <GoRow title="Your people" holds={String(people.length)} onClick={() => go(At.people)} />
+                    <Fold title="Which messages come here"><Words quiet>A message to you, one that names you, an answer where you or a task wrote, and an answer a task waits for. Every other one stays in Slack.</Words></Fold>
+                  </Hung>
+                }
+              />
+              <ChiefTell />
+            </>
+          }
+        >
+          <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => go()}>Messages</BackRow> } : null}>
+            {open ?? <Sheet calm quiet={[HEAD]} question={talks.list === null ? "Reading Slack" : waits > 0 ? `${count(waits, "conversation")} ${waits === 1 ? "waits" : "wait"} on your reply` : "No conversation waits on your reply"} why="Open one to read it and answer, or find someone to write to." bar={null} />}
+          </SheetAround.Provider>
+        </TaskFrame>
       </div>
-      <div role="radiogroup" aria-label="What the list shows" className={cn("flex flex-wrap", space.gap[1], space.px[2])}>
-        <Toggle chosen={view === View.All} onClick={() => setView(View.All)}>All</Toggle>
-        <Toggle chosen={view === View.Waits} onClick={() => setView(View.Waits)}>Waits on you{waits > 0 ? ` · ${waits}` : ""}</Toggle>
-        <Toggle chosen={view === View.People} onClick={() => setView(View.People)}>People · {people.length}</Toggle>
-      </div>
-      {view === View.People ? (
-        <PeopleList people={people} save={save} words={words} />
-      ) : (
-        <ConversationsRead read={conversations}>
-          {(all) => (
-            <TalkList
-              list={all.filter((each) => (view === View.All || each.waits) && talkHolds(each, words))}
-              opened={opened}
-              onOpen={setOpened}
-              empty={view === View.Waits ? "No conversation waits on your reply." : all.length === 0 ? "No Slack conversation reached bb yet." : "Nothing is named so."}
-            />
-          )}
-        </ConversationsRead>
-      )}
-    </div>
+    </PageRoom>
   );
-  // A conversation that left the list (its task closed) leaves the list in view, never an empty pane with no way back.
-  return <TwoPanes list={list} open={open} showOpen={opened === NEW || conversation !== null} />;
 }
 
-/** The page; a subPath names a conversation to open, by its channel, as a task's tab links to it. */
 export function MessagesPage({ subPath }: PluginNavPanelProps) {
   const rpc = useRpc<typeof rpcContract>();
   const on = useRead(() => rpc.call("slack_on", {}), [rpc]);
   const people = useRead(() => rpc.call("people_list", {}), [rpc]);
+  if (on.at === "ready" && !on.data) {
+    return <PageRoom><EmptyState className={space.m[4]}>Slack is off on this laptop: your conversations and people live on the laptop whose Slack link runs.</EmptyState></PageRoom>;
+  }
+  if (on.at === "ready" && people.at === "ready") return <Loaded initial={people.data} at={decodeURIComponent(subPath ?? "")} />;
   return (
-    <div className="h-full">
-      <Reading read={on} what="Whether Slack runs on this laptop">
-        {(running) =>
-          running ? (
-            <Reading read={people} what="The people list">
-              {(list) => <Loaded key={subPath} initial={list} start={subPath ? decodeURIComponent(subPath) : null} />}
-            </Reading>
-          ) : (
-            <EmptyState className={space.page}>Slack is off on this laptop: your conversations and people live on the laptop whose Slack link runs.</EmptyState>
-          )
-        }
-      </Reading>
-    </div>
+    <PageRoom>
+      <div className={space.m[4]}>
+        <Reading read={on} what="Whether Slack runs on this laptop">{() => <Reading read={people} what="The people list">{() => null}</Reading>}</Reading>
+      </div>
+    </PageRoom>
   );
 }

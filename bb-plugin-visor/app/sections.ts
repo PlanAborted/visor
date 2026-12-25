@@ -1,29 +1,11 @@
 // Where each field of a task's record is drawn, as data: every field a schema can hold has exactly one slot, or is
 // dropped with the reason. test/sections.test.ts checks it, so a new field cannot go unseen. A value worked out from a
 // field (a count, the move line) counts as that field, and a field split by state names each part after a colon
-// ("decisions:waiting"). A task's stages draw their record on the sheet (app/asks, app/record.tsx); the Reviews page
-// still draws its draft by section, until the redesign's step that takes it from the mockup.
-import type { BuiltArtifact, PeerDraft, PlanArtifact } from "../model/index.js";
-import { Form } from "./ui/forms.js";
+// ("decisions:waiting"). A task's stages draw their record on the sheet (app/asks, app/record.tsx), and so does
+// the Reviews page a colleague's pull request (app/ReviewSheet.tsx).
+import type { BuiltArtifact, PlanArtifact } from "../model/index.js";
 
-export type Show = "open" | "fold" | "hidden";
-
-/** One section of a pane, and the rule on what the pane shows (a task, a review) that opens, folds or hides it. */
-export interface SectionRow<Id extends string, On> {
-  id: Id;
-  label: string | ((on: On) => string);
-  /** Which of the five forms draws it (ui/forms.ts). */
-  form: Form;
-  when: (on: On) => Show;
-  /** The schema fields it draws, and no other row or slot of its pane draws them. */
-  fields: readonly string[];
-  /** What it draws carries its own labels: the pane draws it with no heading of its own, so no label heads another. */
-  bare?: true;
-  /** It is the pane's own matter (the steps, the text that goes out in the user's name): a tab never shortens it to a line. */
-  whole?: true;
-}
-
-/** Where a pane's fields go that are not in a section row: a part of the frame, another pane, or nowhere. */
+/** Where a pane's fields go: a part of its frame, another pane, or nowhere. */
 export interface FrameMap {
   /** The parts of the frame, each with the fields it draws. */
   slots: Record<string, readonly string[]>;
@@ -31,27 +13,6 @@ export interface FrameMap {
   elsewhere?: Record<string, readonly string[]>;
   /** Fields no pane draws: machinery, or a fact another field already says. */
   dropped: readonly string[];
-}
-
-/** A pane opens at most this many sections under its decision. One more folds under For reference. */
-export const OPEN_BUDGET = 5;
-
-export interface Shown<Id extends string> {
-  open: { id: Id; label: string; bare?: true; whole?: true }[];
-  fold: { id: Id; label: string; bare?: true }[];
-}
-
-/** A pane's sections, in the table's order: the open ones, then the ones under For reference. */
-export function sectionsOf<Id extends string, On>(rows: readonly SectionRow<Id, On>[], on: On): Shown<Id> {
-  const shown: Shown<Id> = { open: [], fold: [] };
-  for (const row of rows) {
-    const show = row.when(on);
-    if (show === "hidden") continue;
-    const section = { id: row.id, label: typeof row.label === "string" ? row.label : row.label(on), ...(row.bare ? { bare: true as const } : {}), ...(row.whole ? { whole: true as const } : {}) };
-    if (show === "open" && shown.open.length < OPEN_BUDGET) shown.open.push(section);
-    else shown.fold.push(section);
-  }
-  return shown;
 }
 
 // ── A task: which stage of its page holds each field ─────────────────
@@ -145,18 +106,14 @@ export function ownChecks(body: BuiltArtifact["body"]): BuiltArtifact["body"]["c
 
 // ── A drafted review of a colleague's pull request ───────────────────────
 
-export type ReviewSection = "comments" | "unchecked" | "checked";
-
-export const REVIEW_SECTIONS: readonly SectionRow<ReviewSection, PeerDraft>[] = [
-  { id: "comments", form: Form.checklist, label: (draft) => `Comments, ${draft.comments.length}`, when: (draft) => (draft.comments.length > 0 ? "open" : "hidden"), fields: ["comments"] },
-  // What was not checked changes how closely the user reads; what was checked does not.
-  { id: "unchecked", form: Form.checklist, label: "Not checked", when: (draft) => (draft.unchecked.length > 0 ? "open" : "hidden"), fields: ["unchecked"] },
-  { id: "checked", form: Form.fold, label: "What Claude checked", when: () => "fold", fields: ["checked"] },
-];
-
-export const REVIEW_FRAME: FrameMap = {
-  // The verdict is Claude's recommendation on the send; the body is the text that goes out with it.
-  slots: { goal: ["does"], final: ["verdict", "body"] },
+export const REVIEW_SHEET: SheetMap = {
+  slots: {
+    // The verdict is Claude's recommendation: the question asks for it, and the press starts on it.
+    question: ["verdict"],
+    why: ["does"],
+    choice: ["comments"],
+    proof: ["body", "unchecked", "checked"],
+  },
   dropped: [],
 };
 

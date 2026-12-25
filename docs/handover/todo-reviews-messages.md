@@ -27,3 +27,17 @@ A full brief with no code yet. Bring both pages to the mockup of the redesign, a
 ## Done when
 
 Whole pages at 1440 and 390 px, in the tokyonight theme, with the same samples on both sides, stand beside the mockup, and each difference that stays has its reason. The pictures and the list are checked before the user looks.
+
+## Built on 24 December: what differs from the mockup, and why
+
+- **A comment on a review is a letter with its own press.** The mockup lists the comments with no press. Each one can be left out or put back, as on today's page.
+- **The question follows what the user keeps.** With every "Must change" left out, it no longer asks for a fix. The mockup has one fixed question.
+- **A drafted review names what nobody undoes** ("A revert does not undo a mistake", "Others see it at once") on its quiet line, as the other sheets do.
+- **"Read it again" and the time of the last read stand under the list of reviews.** A repo GitHub did not answer for is named there in full, and no line then says that nobody asks.
+- **"Your people" is a row under the conversations.** The mockup has no place for the list of colleagues, which today's page holds.
+- **A conversation's quiet line says its kind** (a direct message, a channel) and not "read 10 s ago": the time of the read is not kept.
+- **"Move it" stands beside each post, the user's own too.** The mockup draws it beside a colleague's post only. A post of the user's own can go to a task as well.
+- **On a laptop no conversation opens by itself.** To open one marks it seen, and it would then wait on the user no more.
+- **The field at a conversation's foot starts left of the words**, as on every other sheet with a field.
+- **"Show on screen" is not in the box to the chief** on these two pages, which hold no task.
+- **What is typed and changed is kept on this device** until it is sent. Today's pages lose it when the user leaves.

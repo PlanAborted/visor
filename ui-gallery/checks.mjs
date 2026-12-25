@@ -70,8 +70,8 @@ export const MIN_ASK_ROOM = 0.75;
 export const MIN_ACT_ROOM = 0.64;
 /** The most empty px under the lowest press of an ask, on a screen with no home line. */
 export const MAX_ASK_FOOT = 12;
-/** The surfaces whose folds move to the one fold in a later step of the redesign. */
-const OWN_FOLDS = new Set(['sidebar', 'messages', 'messages-tab']);
+/** The task list's groups open upward from its foot (Dock.tsx), with no fold of a page. */
+const OWN_FOLDS = new Set(['sidebar']);
 /** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
 const DIAGRAM_TEXT_ROUNDING = 0.05;
 
@@ -585,8 +585,7 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const f of c.read.faint ?? []) lines.push(`faint: ${f.what} "${f.label}" reads at ${f.contrast}:1 on its sheet, under ${MIN_SHEET_CONTRAST}:1 (${at})`);
     for (const e of c.read.emptyContrast) if (e.emptyContrast > e.headingContrast) lines.push(`contrast order: "${e.empty}" (${e.emptyContrast}:1) is brighter than its heading "${e.heading}" (${e.headingContrast}:1) (${at})`);
     for (const s of c.read.small) lines.push(`target: ${s.what} "${s.label}" is ${s.height} px tall, under ${MIN_TARGET} (${at})`);
-    // The Reviews page shows its draft with no fold in the step that draws it from the mockup.
-    for (const o of c.surface === 'reviews' ? [] : (c.read.opened ?? [])) {
+    for (const o of c.read.opened ?? []) {
       if (o.like) lines.push(`open fold: "${o.like}" inside "${o.title}" is drawn as large and as bold as its title (${at})`);
     }
     for (const f of OWN_FOLDS.has(c.surface) ? [] : (c.read.folds ?? [])) {
