@@ -352,9 +352,9 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   bb.agents.registerTool({
     name: "visor_step",
     description:
-      "Change one step's state, by its number. doing: when you start it. waiting: when it waits on someone or something, with a note naming only who or what, in a few words (the sidebar shows it on one line), and onUser: true when it waits on a word the user gives the chief (the note says which word), false when it waits on anyone or anything else. A step of the user's waits only on someone or something else. A choice between options is a visor_ask instead. When it waits on another task, or on a fact that another bb thread makes true (its commits on main), give that thread's id in waitsOn, with onUser false: the plugin wakes you once its task lands (on main or merged) or closes, or, for a thread with no task, once it rests. When it waits on one of this task's own tickets reaching a status (Ready for QA), give waitsOnTicket with its key and the statuses that end the wait, with onUser false: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. " +
+      "Change one step's state, by its number. doing: when you start it. waiting: when it waits on someone or something, with a note naming only who or what, in a few words (the sidebar shows it on one line). A step never waits on the user: whatever you need of them, a choice, a yes or a look at a screen, is a visor_ask with options they press, and the step stays doing. When it waits on another task, or on a fact that another bb thread makes true (its commits on main), give that thread's id in waitsOn: the plugin wakes you once its task lands (on main or merged) or closes, or, for a thread with no task, once it rests. When it waits on one of this task's own tickets reaching a status (Ready for QA), give waitsOnTicket with its key and the statuses that end the wait: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. " +
       TIME_WAIT +
-      " A fact you can check yourself is never the user's word: check it, or wait on the thread that makes it true. done: only once you saw it work, with proof: what the step did and what showed it, in one short plain sentence the user reads on the task page (no commit ids, paths, test totals or runner flags: those go in detail, the raw commands and what they printed, which the page shows a press away). In an answer task, proof is the evidence: the source read (a path, a link, a ticket) or the file written in its thread storage. A step of the user's is done only when the user said so: quote is their own words saying it, exactly as they wrote them, and the plugin checks them and keeps them as its proof. Never on your own judgment.",
+      " A fact you can check yourself is never the user's to say: check it, or wait on the thread that makes it true. done: only once you saw it work, with proof: what the step did and what showed it, in one short plain sentence the user reads on the task page (no commit ids, paths, test totals or runner flags: those go in detail, the raw commands and what they printed, which the page shows a press away). In an answer task, proof is the evidence: the source read (a path, a link, a ticket) or the file written in its thread storage. A step of the user's is done only when the user said so: quote is their own words saying it, exactly as they wrote them, and the plugin checks them and keeps them as its proof. Never on your own judgment.",
     presentation: { label: { pending: "Updating a step", completed: "Updated a step" } },
     parameters: z.object({
       number: z.number().int().min(1),
@@ -371,7 +371,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       waitsOn: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null),
       waitsOnTicket: ticketWaitSchema.nullable().default(null),
       quote: z.string().trim().min(1).nullable().default(null),
-      onUser: z.boolean().nullable().default(null),
+      onUser: z.boolean().nullable().default(null).describe("Leave it out: true is refused, as a step never waits on the user."),
     }),
     async execute({ number, state, note, proof, detail, waitsOn, waitsOnTicket, quote, onUser }, { threadId }) {
       const mechanic = mechanicRefusal(await readTask(threadId));
@@ -387,14 +387,6 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       const openKeys = state === "waiting" && !waitsOn && !waitsOnTicket ? await keysOfOpenTasks(threadId) : {};
       const refusal = stepRefusal(task, step, { threadId, number, state, note, proof, detail, waitsOn, waitsOnTicket, quote, onUser, heard, openKeys });
       if (refusal) return refuse(refusal);
-      if (onUser) {
-        // Only the chief can pass the user's word to a task that is its child.
-        const parent = (await bb.sdk.threads.get({ threadId })).parentThreadId;
-        const chief = deps.chief();
-        if (!chief?.id() || parent !== chief.id()) {
-          return refuse("This task is not the chief's, so no word to the chief reaches it. Ask the user with visor_ask.");
-        }
-      }
       let waitsOnName: string | null = null;
       if (waitsOn) {
         const target = await waitTargetOf(waitsOn);
@@ -420,7 +412,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
                 waitsOn: state === "waiting" ? waitsOn : null,
                 waitsOnName: state === "waiting" ? waitsOnName : null,
                 waitsOnTicket: state === "waiting" ? waitsOnTicket : null,
-                onUser: state === "waiting" ? onUser : null,
+                onUser: null,
                 since: waitingSince(each, state),
               },
       );

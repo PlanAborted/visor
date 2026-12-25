@@ -37,6 +37,7 @@ export function partIsUsers(lead: Task, task: Task, item: NonNullable<ReturnType
     if (tookBack(lead, task.part!.name, item.id)) return `The user took back your answer, and ${item.id} asks them the same on your own record.`;
     const asked = task.decisions.find((each) => each.id === item.id);
     if (asked?.toChange != null) return "The question widens the task's scope.";
+    if (asked?.inPerson) return "Only the user can see or do what this asks.";
     return asked?.reversible === false ? "A revert does not undo this choice." : null;
   }
   if (item.kind === "plan" && task.plan) {

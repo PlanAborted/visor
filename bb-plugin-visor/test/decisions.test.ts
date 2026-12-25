@@ -184,6 +184,17 @@ test("a decision added past the kv value's 256KB limit is kept and found", async
   assert.equal(found[0]?.choice, "Every hour");
 });
 
+test("a stored step that waited on a typed word is answered by a press, which its session hears and the store keeps", async (t) => {
+  const { bb, harness, taskNow, sentTo } = await host(t, {
+    [`task:${TASK}`]: taskSchema.parse({ steps: [{ title: "Read the page", owner: "claude", state: "waiting", note: "the page reads right", onUser: true, since: 900 }] }),
+  });
+  const [asked] = (await taskNow()).decisions;
+  await harness.callRpc("decision_answer", { threadId: TASK, id: asked!.id, choice: 0, note: null });
+  const stored = (await bb.storage.kv.get(`task:${TASK}`)) as Task;
+  assert.deepEqual([stored.steps[0]?.state, stored.steps[0]?.onUser, stored.decisions.map((each) => [each.status, each.choice])], ["doing", null, [["answered", 0]]]);
+  assert.match(sentTo.find((each) => each.threadId === TASK)?.text ?? "", /the page reads right[^]*Go on/);
+});
+
 test("a decision the record fails to save still lands, and reaches the chief and the phone once with what was lost", async (t) => {
   const asked = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: true, status: "waiting", askedAt: 900 };
   const { bb, harness, recordsNow, taskNow, sentTo, pushed } = await host(t, {

@@ -56,10 +56,10 @@ test("the store writes each phase the task enters once, with when it entered it"
   ]);
 });
 
-test("a step that waits on the user's word, or a hold only their word resumes, is time waiting on the user", () => {
+test("a question to the user, or a hold only they resume, is time waiting on the user", () => {
   const building = taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "doing" }] });
   assert.equal(phaseOf(building), "building");
-  assert.equal(phaseOf({ ...building, steps: [{ ...building.steps[0]!, state: "waiting", note: "Their word that the list is up", onUser: true }] }), "user");
+  assert.equal(phaseOf(taskSchema.parse({ ...building, decisions: [{ id: "q1", question: "Is the list up?", options: [{ label: "Yes", effect: "Claude goes on." }, { label: "No", effect: "Claude looks again." }], status: "waiting", askedAt: 1 }] })), "user");
   assert.equal(phaseOf({ ...building, hold: { how: "paused", by: "user", why: "Later", at: 1, resumes: "user", quote: null } }), "user");
   // The chief's own hold under Automatic, such as the session cap's, waits on nobody but the chief.
   assert.equal(phaseOf({ ...building, hold: { how: "paused", by: "chief", why: "The cap", at: 1, resumes: "chief", quote: null } }), "building");

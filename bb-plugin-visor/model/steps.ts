@@ -39,7 +39,7 @@ export const stepSchema = z.object({
   waitsOnName: z.string().nullable().default(null),
   /** While waiting: the task's own ticket and the statuses whose read ends the wait. */
   waitsOnTicket: ticketWaitSchema.nullable().default(null),
-  /** While waiting: true when it waits on a word the user gives the chief, false when on anyone or anything else. */
+  /** Read from old records alone: true on a step that waited on a word the user typed to the chief (read/typedwait.ts). Nothing writes it. */
   onUser: z.boolean().nullable().default(null),
   /** While waiting: when the wait began, in ms; null on a step stored before it was kept. */
   since: z.number().nullable().default(null),
@@ -51,9 +51,9 @@ export type Step = z.infer<typeof stepSchema>;
 /** Whether an open wait of the task, tied with visor_wait, holds this step: the plugin tells the session when that wait ends. */
 export const isHeldByWait = (step: Pick<Step, "title">, waits: readonly { holds: string | null }[]): boolean => waits.some((wait) => wait.holds === step.title);
 
-/** A step that waits on someone or something with no link (no waitsOn, no ticket, not the user's word) and that no open wait of its task holds: nothing wakes it when what it waits on happens. */
-export const isUnlinkedWait = (step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket" | "onUser">, waits: readonly { holds: string | null }[]): boolean =>
-  step.state === "waiting" && !step.waitsOn && !step.waitsOnTicket && !step.onUser && !isHeldByWait(step, waits);
+/** A step that waits on someone or something with no link (no waitsOn, no ticket) and that no open wait of its task holds: nothing wakes it when what it waits on happens. */
+export const isUnlinkedWait = (step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket">, waits: readonly { holds: string | null }[]): boolean =>
+  step.state === "waiting" && !step.waitsOn && !step.waitsOnTicket && !isHeldByWait(step, waits);
 
 /** A step's fields with no wait: what every move out of waiting writes. */
 export const NO_WAIT = { note: null, waitsOn: null, waitsOnName: null, waitsOnTicket: null, onUser: null, since: null } as const satisfies Partial<Step>;

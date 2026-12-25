@@ -94,7 +94,7 @@ const SAID: Record<string, Line> = {
   "PR: closed without a merge": ["needs-you", "stop", "Closed, not merged"],
   "PR: merged": ["resting", "past", "Merged"],
   "a tier above light with no plan in force": ["working", "work", "Goes on by itself"],
-  "the next step waits on your word": ["needs-you", "you", "Needs your word: your yes"],
+  "a stored step waited on your word": ["needs-you", "you", "Your yes: go on?"],
   "the next step waits on someone, linked": ["waiting", "wait", "For Leaf icons"],
   "the next step waits on someone, no link": ["needs-you", "you", "The design team: did it come?"],
   "the next step waits for a time": ["waiting", "wait", `Until ${comingSaid(UNTIL)}`],

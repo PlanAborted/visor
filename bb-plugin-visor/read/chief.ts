@@ -38,10 +38,11 @@ function askKindOf(task: Task, item: WaitingItem, move: Move): AskKind | null {
   }
 }
 
-/** Why the chief may not answer a question, or null when it may: Off, only one a revert undoes; On, any but a one-way one. */
+/** Why the chief may not answer a question, or null when it may: Off, only one a revert undoes; On, any but a one-way one. One only the user can see or do is never its. */
 export function chiefMayNot(decision: Decision, automatic = false): string | null {
   if (decision.command !== null) return "A Go on a real system is the user's own press. Bring it with visor_chief_bring.";
   if (decision.toChange !== null) return "A switch to a change task widens the task's scope: it is the user's. Bring it with visor_chief_bring.";
+  if (decision.inPerson) return "Only the user can see or do what this asks. Bring it with visor_chief_bring.";
   if (decision.reversible === false) return "A revert does not undo this choice. It is the user's: bring it with visor_chief_bring.";
   if (decision.reversible === null && !automatic) {
     return "This question changes no code: it is about meaning or scope, which is the user's while Automatic is Off. Bring it with visor_chief_bring.";

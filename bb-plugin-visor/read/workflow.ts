@@ -201,7 +201,7 @@ function stepRow(step: Step, waits: readonly Wait[], index: number, next: number
   const yours = step.owner === "you" && step.state !== "done";
   const until = stepTimeOf(step, waits);
   const state: RowState =
-    step.state === "done" ? "done" : yours && isNext ? "you" : step.state === "waiting" ? (step.onUser ? "you" : "other") : step.state === "doing" || (isNext && thread.working) ? "working" : "todo";
+    step.state === "done" ? "done" : yours && isNext ? "you" : step.state === "waiting" ? "other" : step.state === "doing" || (isNext && thread.working) ? "working" : "todo";
   return {
     key: stepKey(first + index),
     opens,
@@ -210,8 +210,8 @@ function stepRow(step: Step, waits: readonly Wait[], index: number, next: number
     title: step.title,
     repo: showRepo && step.repo ? step.repo : undefined,
     trailing: yours && !isNext ? "yours" : undefined,
-    lead: yours && isNext ? "Yours to do." : step.state === "waiting" && step.onUser ? "Waits on your word to the chief." : undefined,
-    about: step.state !== "waiting" ? undefined : until !== null ? sentence(waitsUntil(until)) : step.waitsOnName ? sentence(`Waits on ${step.waitsOnName}`) : step.note ? sentence(step.onUser ? step.note : `Waits on ${step.note.replace(/^waits on\s+/i, "")}`) : undefined,
+    lead: yours && isNext ? "Yours to do." : undefined,
+    about: step.state !== "waiting" ? undefined : until !== null ? sentence(waitsUntil(until)) : step.waitsOnName ? sentence(`Waits on ${step.waitsOnName}`) : step.note ? sentence(`Waits on ${step.note.replace(/^waits on\s+/i, "")}`) : undefined,
     cta: yours && isNext ? "See the step" : undefined,
   };
 }
