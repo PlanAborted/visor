@@ -20,6 +20,12 @@ export function partSaid(row: TaskRow | undefined, chief: ChiefState | null): Ro
   return row ? rowSaid(row, takenBy(row, chief)) : { mark: RowMark.work, say: "Starts", fact: "starts", at: null };
 }
 
+/** Read the record of each part of these swarms that is not among the open tasks: it alone says whether its work is in, and since when. */
+export function useClosedParts(leads: readonly (Task | null | undefined)[], tasks: Record<string, Task> | null, readClosed: (threadId: string) => void): void {
+  const closed = tasks === null ? "" : leads.flatMap((lead) => Object.values(lead?.swarm?.threads ?? {})).filter((threadId) => tasks[threadId] === undefined).join(" ");
+  useEffect(() => closed.split(" ").filter(Boolean).forEach((threadId) => readClosed(threadId)), [closed, readClosed]);
+}
+
 export interface PartNow extends PartStand {
   /** When its work came in, or since when it stands so; null when no record says. */
   since: number | null;
@@ -34,15 +40,13 @@ export function useSwarmParts(task: Task | null | undefined): PartNow[] {
   const turns = useTurnWaits();
   const settling = useSettling(threads, (id) => tasks?.[id]);
   const swarm = task?.swarm;
-  // A part that is in closed with its merge: its record is read on its own, for when that was.
-  const closed = swarm ? swarm.landed.flatMap((name) => swarm.threads[name] ?? []).join(" ") : "";
-  useEffect(() => closed.split(" ").filter(Boolean).forEach((threadId) => readClosed(threadId)), [closed, readClosed]);
+  useClosedParts([task], tasks, readClosed);
   if (!task || !swarm) return [];
   const rowAt = (threadId: string) => {
     const thread = threads.find((each) => each.id === threadId);
     return thread && rowOf(thread, tasks?.[threadId], { slots, turns, settling });
   };
-  return partStands({ ...task, swarm }, (threadId) => partSaid(rowAt(threadId), chief)).map((part) => {
+  return partStands({ ...task, swarm }, (threadId) => partSaid(rowAt(threadId), chief), (threadId) => tasks?.[threadId]).map((part) => {
     const own = part.thread === null ? undefined : tasks?.[part.thread];
     const since = part.state === PartState.in ? (own ? landedAt(own) : null) : part.state === PartState.open ? (rowAt(part.thread!)?.move.since ?? null) : null;
     return { ...part, since };
