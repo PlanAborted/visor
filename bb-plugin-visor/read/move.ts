@@ -770,7 +770,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.built?.status === "approved" && task.landing === "main" && task.land && !task.reopened) {
     const land = task.land;
     if (land.state === "landing") return landingMove();
-    // What stopped it is the Evaluate sheet's notice: the move points there and does not say it again.
+    // What stopped it is the Land sheet's notice: the move points there and does not say it again.
     if (land.state === "blocked") return move("working", BLOCKED_FIX, "built");
     // A stopped landing tied to a fix waits on that fix, off the user's list: the plugin lands it again once the fix lands.
     const [fix] = threadWaits(task.waits);

@@ -133,6 +133,9 @@ export function stagesOf(task: Pick<Task, "kind"> | null | undefined): readonly 
   return task?.kind === "answer" ? ["Intent", "Research", "Answer"] : STAGES;
 }
 
+/** The stage that holds a task's plan and its steps, by the name its row shows. */
+export const buildStageOf = (task: Pick<Task, "kind"> | null | undefined): string => stagesOf(task)[1]!;
+
 /** What a row says while its stage is Claude's to move, or waits on someone else: the move's own words. */
 function fromMove({ move, thread, now }: On, resting: string): Said {
   if (move.group === "working") return { state: "working", live: thread.working || Boolean(thread.background), about: move.text === "Claude is working" ? undefined : sentence(move.text) };

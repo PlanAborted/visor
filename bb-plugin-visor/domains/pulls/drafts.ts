@@ -54,7 +54,7 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       if (stepped) return refuse(stepped);
       // Only a project that lands by pull request drafts one: the projects setting says so, not the session.
       if (task.landing === "main") {
-        return refuse("This project lands on main, as the visor plugin's projects setting names: no pull request is drafted. After an accepted Built report, a land card in the Build stage asks the user whether to land.");
+        return refuse("This project lands on main, as the visor plugin's projects setting names: no pull request is drafted. The user's Accept of the Built report, in On you or in the Evaluate stage, lands it.");
       }
       if (task.landing !== "pull-request") {
         return refuse("This project names no landing in the visor plugin's projects setting, so nothing is drafted or landed. Tell the user to name \"pull-request\" or \"main\" for it.");
