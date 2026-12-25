@@ -29,6 +29,7 @@ import { createSwarm } from "./domains/swarm/index.js";
 import { createShow } from "./domains/show/index.js";
 import { createChief, isCapHold, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
+import { createChange } from "./domains/change/index.js";
 import { createSeen } from "./domains/seen/index.js";
 import { createVisit } from "./domains/visit/index.js";
 import { createActs, onThreadHost } from "./domains/acts/index.js";
@@ -130,7 +131,7 @@ export default async function plugin(bb: BbPluginApi) {
   const { readTask, updateTask, requireTask, interviewOf, updateInterview, openThreads, notifier, propose } = tasks;
   // Where a task's repos are: the thread's own, the linked worktrees, and the diff of each, from the worktree or once finished from main (domains/repos/).
   const repos = createRepos(bb, { host, readTask, updateTask, allThreads: tasks.allThreads, ghFor, projectAt: (folder) => settings.projectAt(folder) });
-  const { placeOf, reposOf, aheadOf } = repos;
+  const { placeOf, reposOf, aheadOf, changedFiles } = repos;
   // A task's tickets: read, taken, moved forward, and the QA plan posted once all merged (domains/tickets/).
   const tickets = createTickets(bb, {
     host,
@@ -193,6 +194,7 @@ export default async function plugin(bb: BbPluginApi) {
     remember,
     reposOf,
     aheadOf,
+    changedFiles,
     projectAt: (folder) => settings.projectAt(folder),
     // The sessions domain is made below: a press starts a task only once the plugin runs.
     startTask: (start) => sessions.startTask(start),
@@ -393,6 +395,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...reviews.handlers,
     ...deferrals.handlers,
     ...createSeen(bb).handlers,
+    ...createChange(bb).handlers,
     ...createVisit(bb).handlers,
     ...ranks.handlers,
     ...slack.handlers,

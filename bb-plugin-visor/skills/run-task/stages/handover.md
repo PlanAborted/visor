@@ -23,7 +23,7 @@ per commit, and its outcome comes as a notice (`visor_show`'s `check` meanwhile:
 process or report again). A project with no check cannot hand over: pick it from the repo (its
 WORKFLOW.md, README or scripts), or "none", set it as the refusal says, and say which in one line.
 
-- **Plain lines**: `outcome`, each done-when `proof` and each `approach` line (how the work did it, 1 to 3: the mechanism and the main moves) is one plain sentence the user reads on the task page, with no commit id, path, test total or runner flag: those go in the evidence.
+- **Plain lines**: `outcome`, each done-when `proof` and each `approach` line (how the work did it, 1 to 3: the mechanism and the main moves) is one plain sentence the user reads on the task page, with no commit id, path, test total or runner flag: those go in the evidence. `chapters` tells a change of more than 5 files, tests and small edits apart, the core first.
 - **Proof**: each done-when line (with none agreed, the intent is line 1) rests on evidence. A met
   line needs a `run` (the real thing ran on the laptop: its command and output; a doc or a config
   is read back), a `seen` (a picture in `media`), or a `cannot` (why no press of the user can run it: a partner down, production). A `test` stands beside them, never alone: the plugin refuses a line met on specs alone. A check that needs the user at the Mac (1Password, Touch ID, sudo) is a `visor_go` card saying what they do there, never a `cannot`: its `run` once pressed, or the line not met if they decline.

@@ -1,6 +1,6 @@
 // The page of a task's change: the list of its files, and one file beside it. In a narrow place one shows at a time, and
 // the list keeps its place while a file is open. The list stands on a sheet's edges (columns.ts), so its folds work as there.
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { SIDES_NARROW } from "./columns";
@@ -21,23 +21,24 @@ export function Counts({ added, removed }: { added: number; removed: number }) {
 /** `open`: the address names a file. Else a narrow place shows the list, and a wide one the first file beside it. */
 export function ChangeFrame({ list, file, open }: { list: ReactNode; file: ReactNode; open: boolean }) {
   return (
-    <div className={cn("@container h-full min-h-0 bg-background", frame.letters)}>
-      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] @3xl:grid-cols-[336px_minmax(0,1fr)] @3xl:divide-x @3xl:divide-border">
-        <section data-sheet="change" aria-label="The change" className={cn("min-h-0 min-w-0 flex-col @3xl:flex", open ? "hidden" : "flex")}>
+    <div className={cn("@container/change h-full min-h-0 bg-background", frame.letters)}>
+      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] @3xl/change:grid-cols-[336px_minmax(0,1fr)] @3xl/change:divide-x @3xl/change:divide-border">
+        <section data-sheet="change" aria-label="The change" className={cn("@container min-h-0 min-w-0 flex-col @3xl/change:flex", open ? "hidden" : "flex")}>
           <OnSheet.Provider value={true}><ScrollBody sides={SIDES_NARROW}>{list}</ScrollBody></OnSheet.Provider>
         </section>
-        <div className={cn("min-h-0 min-w-0 flex-col @3xl:flex", open ? "flex" : "hidden")}>{file}</div>
+        <div className={cn("min-h-0 min-w-0 flex-col @3xl/change:flex", open ? "flex" : "hidden")}>{file}</div>
       </div>
     </div>
   );
 }
 
 /** The head of the list: its name, and how large the change is. */
-export function ChangeTitle({ size }: { size: string }) {
+export function ChangeTitle({ size, says }: { size: string; /** What the change does, in the report's words. */ says: string | null }) {
   return (
     <div>
       <h3 className={cn(sheetType.question, sheetInk[1])}>The change</h3>
       <p className={cn("mt-1", sheetType.aside, sheetInk[2])}>{size}</p>
+      {says ? <p className={cn("mt-4 text-pretty", sheetType.body, sheetInk[1])}>{says}</p> : null}
     </div>
   );
 }
@@ -45,7 +46,7 @@ export function ChangeTitle({ size }: { size: string }) {
 /** One repo's files under its name and size. */
 export function ChangeRepo({ name, size, aside, children }: { name: string; size: string; aside: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-col">
+    <section data-change-repo={name} className="flex min-w-0 flex-col">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h4 className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.part, sheetInk[1])}>{name} <span className={cn("ml-1 font-normal", sheetType.aside, sheetInk[2])}>{size}</span></h4>
         {aside}
@@ -58,11 +59,22 @@ export function ChangeRepo({ name, size, aside, children }: { name: string; size
 const folderOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** A file of the list: its name over its folder, and its size. It has no sign, as its press opens it beside the list. `word`: "new" or "removed". */
-export function ChangeRow({ path, word, counts, chosen, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; onOpen: () => void }) {
+/** What stands under the groups that tell the change: the ones that say little of it. */
+export function ChangeAside({ children }: { children: string }) {
+  return <p className={cn("mt-5 mb-1", sheetType.aside, sheetInk[2])}>{children}</p>;
+}
+
+/** A file of the list: its name over its folder, and its size. It has no sign but the check of a file read, as its press opens it beside the list. `word`: "new" or "removed". */
+export function ChangeRow({ path, word, counts, chosen, read, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; read: boolean; onOpen: () => void }) {
+  const row = useRef<HTMLButtonElement>(null);
+  // A step to the next file from the file's own foot moves the list with it.
+  useEffect(() => {
+    if (chosen) row.current?.scrollIntoView({ block: "nearest" });
+  }, [chosen]);
   return (
-    <button type="button" data-change-row={path} aria-current={chosen || undefined} onClick={onOpen} className={cn("-mx-2 flex min-h-11 w-[calc(100%+16px)] cursor-pointer items-start gap-3 px-2 py-1.5 text-left", sheetType.aside, corner.row, control.focus, chosen ? "@3xl:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]" : "", frame.hover)}>
-      <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", sheetInk[1])}>
+    <button ref={row} type="button" data-item data-change-row={path} data-read={read || undefined} aria-current={chosen || undefined} onClick={onOpen} className={cn("relative -mx-2 flex min-h-11 w-[calc(100%+16px)] cursor-pointer items-start gap-3 px-2 py-1.5 text-left", sheetType.aside, corner.row, control.focus, chosen ? "@3xl/change:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]" : "", frame.hover)}>
+      <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", read ? sheetInk[2] : sheetInk[1])}>
+        {read ? <><Icon name="Check" aria-hidden="true" className={cn("absolute -left-4 h-[1lh] w-3.5", sheetInk[2])} /><span className="sr-only">Read: </span></> : null}
         {nameOf(path)}{word ? <span className={sheetInk[2]}> {word}</span> : null}
         {folderOf(path) ? <span className={cn("block", sheetInk[2])}>{folderOf(path)}</span> : null}
       </span>
@@ -77,8 +89,8 @@ const ICON_PRESS = cn("grid size-7 shrink-0 cursor-pointer place-items-center ma
 export function ChangeFile({ path, word, counts, wrap, onWrap, onClose, foot, children }: { path: string; word: string | null; counts: { added: number; removed: number }; wrap: boolean; onWrap: () => void; onClose: () => void; foot: ReactNode; children: ReactNode }) {
   return (
     <section data-change-file={path} aria-label={path} className="flex min-h-0 flex-1 flex-col">
-      <header className={cn("flex min-h-[52px] shrink-0 items-center gap-2 py-1 pr-2 pl-1.5 @3xl:pl-5", line.bottom)}>
-        <button type="button" aria-label="Close the file" onClick={onClose} className={cn(ICON_PRESS, "@3xl:hidden")}><Icon name="X" aria-hidden="true" className="size-[18px]" /></button>
+      <header className={cn("flex min-h-[52px] shrink-0 items-center gap-2 py-1 pr-2 pl-1.5 @3xl/change:pl-5", line.bottom)}>
+        <button type="button" aria-label="Close the file" onClick={onClose} className={cn(ICON_PRESS, "@3xl/change:hidden")}><Icon name="X" aria-hidden="true" className="size-[18px]" /></button>
         <h3 className={cn("min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]", sheetType.aside, sheetInk[1])}>
           {nameOf(path)}{word ? <span className={cn("font-normal", sheetInk[2])}> {word}</span> : null}
           {folderOf(path) ? <span className={cn("block font-normal", sheetInk[2])}>{folderOf(path)}</span> : null}
@@ -102,7 +114,7 @@ export function ChangeSteps({ before, after, at, of, onStep }: { before: string 
     </button>
   );
   return (
-    <nav aria-label="Files" className={cn("flex shrink-0 items-center gap-2 px-3.5 py-0.5 max-md:pb-[max(2px,env(safe-area-inset-bottom))] @3xl:px-5", line.top, sheetType.aside)}>
+    <nav aria-label="Files" className={cn("flex shrink-0 items-center gap-2 px-3.5 py-0.5 max-md:pb-[max(2px,env(safe-area-inset-bottom))] @3xl/change:px-5", line.top, sheetType.aside)}>
       {press(-1, before)}
       <span className={cn("shrink-0 tabular-nums", sheetInk[2])}>{at} of {of}</span>
       {press(1, after)}

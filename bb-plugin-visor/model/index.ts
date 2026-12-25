@@ -22,6 +22,7 @@ export * from "./chief.js";
 export * from "./reviews.js";
 export * from "./deferrals.js";
 export * from "./seen.js";
+export * from "./change.js";
 export * from "./visit.js";
 export * from "./rank.js";
 export * from "./mainhealth.js";

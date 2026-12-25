@@ -302,10 +302,11 @@ export const BUILT_SHEET: SheetMap = {
     unchecked: ["body.doneWhen:counts"],
     // Not met, then not checked, then checked, each beside what was seen; then where the work left the plan.
     proof: ["body.doneWhen:evidence", "body.unverified", "body.notDone", "body.media", "body.drifts"],
-    // Under what the chief decided, which is in the decision records: what changed, what is left, and the folds.
+    // Under what the chief decided, which is in the decision records: what changed, what is left, and the folds. The
+    // chapters group the files on the page of the change, which the sheet's last row opens.
     decided: [
       "body.approach", "body.structure", "body.outline", "body.er", "body.diagram", "body.flow", "body.rules", "body.states",
-      "after", "body.followUps",
+      "after", "body.followUps", "body.chapters",
       "body.tryIt", "ran", "body.checks", "body.reviewedBy", "body.internals",
     ],
     presses: ["note"],

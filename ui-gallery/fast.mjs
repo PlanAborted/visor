@@ -42,6 +42,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
+import { patchMark } from '../bb-plugin-visor/read/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -539,6 +540,7 @@ const CHANGED_MANY = {
     ...Array.from({ length: 12 }, (_, at) => ({ path: `test/bookings/case-${at + 1}.test.ts`, patch: patchOf(`test/bookings/case-${at + 1}.test.ts`, [' test("a clash", () => {', '-  expect(clash).toBe(false);', '+  expect(clash).toBe(true);', ' });']) })),
   ],
 };
+const CHANGE_MARKS = /\/rpc\/change_(state|read)$/;
 const DIFF_READS = /\/rpc\/(task_repos|repo_changes|file_sides)$/;
 const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => {
   const { path: repo } = route.request().postDataJSON();
@@ -554,6 +556,14 @@ const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => 
 async function shootChange(page, kind, name, id, opens) {
   const at = `${kind}/${name}--page-change`;
   await withDiff(page, CHANGED_MANY);
+  // One file was read before, and another before its change was another; what this walk reads stays in it, as the phone and the laptop walk at once.
+  const nights = CHANGED_MANY.kit.find((file) => file.path.endsWith('nights.ts'));
+  const read = { [`kit/${nights.path}`]: patchMark(nights.patch), 'kit/src/bookings/slots.ts': 'older' };
+  await page.route(CHANGE_MARKS, (route) => {
+    const { repo, path, mark } = route.request().postDataJSON();
+    if (path) read[`${repo}/${path}`] = mark;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: path ? null : { read } }) });
+  });
   await show(page, 'page', 'task', id);
   await drawn(page);
   if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
@@ -564,6 +574,14 @@ async function shootChange(page, kind, name, id, opens) {
   const report = (await scrolled()).report;
   await row.click(); await drawn(page);
   await shoot(page, kind, 'task', name, 'page-change');
+  const group = (title) => page.locator('[data-sheet="change"] [data-fold-row]').filter({ hasText: title });
+  for (const [title, says] of [['A night counts on both days', '1 of 1 read'], ['The old check goes away', '1 file'], ['Tests', '12 files'], ['Small edits', '2 files']]) {
+    const words = await group(title).innerText().catch(() => 'nothing');
+    if (!words.includes(says)) failures.push(`${at}: the group ${title} does not say ${says}, but ${words}`);
+  }
+  for (const title of ['A night counts on both days', 'Tests']) if ((await group(title).getAttribute('aria-expanded')) === 'false') await group(title).click();
+  await drawn(page);
+  await shoot(page, kind, 'task', name, 'page-change-chapter');
   const files = page.locator('[data-change-row]');
   const pick = files.filter({ hasText: 'case-9.test.ts' });
   await pick.scrollIntoViewIfNeeded();
@@ -571,17 +589,28 @@ async function shootChange(page, kind, name, id, opens) {
   await pick.click(); await drawn(page);
   const shown = () => page.locator('[data-change-file]').getAttribute('data-change-file');
   if (!(await shown()).endsWith('case-9.test.ts')) failures.push(`${at}: the pressed file is not the one shown: ${await shown()}`);
+  if (!Object.keys(read).some((key) => key.endsWith('case-9.test.ts'))) failures.push(`${at}: the file the press opened is not marked as read`);
   await page.getByRole('navigation', { name: 'Files' }).getByRole('button').last().click(); await drawn(page);
   if (!(await shown()).endsWith('case-10.test.ts')) failures.push(`${at}: the next file is not shown: ${await shown()}`);
   await page.evaluate((path) => window.route(path), `${id}/change/kit/src/bookings/nights.ts`); await drawn(page);
   await shoot(page, kind, 'task', name, 'page-change-file');
   const close = page.getByRole('button', { name: 'Close the file' });
-  if (await close.isVisible()) { await close.click(); await drawn(page); }
-  const listAfter = (await scrolled()).list;
-  if (Math.abs(listAfter - list) > 1) failures.push(`${at}: the list stood at ${list} px and comes back at ${listAfter}`);
+  if (await close.isVisible()) {
+    await close.click(); await drawn(page);
+    const listAfter = (await scrolled()).list;
+    if (Math.abs(listAfter - list) > 1) failures.push(`${at}: the list stood at ${list} px and comes back at ${listAfter}`);
+  } else {
+    // Beside the file, the list moves to the row of the one that is open.
+    const inView = await page.locator('[data-change-row][aria-current]').evaluate((row) => {
+      const [at, box] = [row, row.closest('[data-sheet-body]')].map((each) => each.getBoundingClientRect());
+      return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+    });
+    if (!inView) failures.push(`${at}: the row of the open file is out of view in the list beside it`);
+  }
   await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
   const back = (await scrolled()).report;
   if (Math.abs(back - report) > 1) failures.push(`${at}: the report stood at ${report} px and comes back at ${back}`);
+  await page.unroute(CHANGE_MARKS);
   await page.unroute(DIFF_READS);
 }
 

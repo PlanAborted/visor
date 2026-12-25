@@ -532,6 +532,8 @@ built_body = {
     "outcome": "Two customers can no longer book the same bay for a slot that crosses midnight.",
     "approach": ["The clash check now reads both days of a booking that crosses midnight.",
                  "On a clash, the form asks the slot list for the next free slot and offers it."],
+    "chapters": [{"title": "A night counts on both days", "why": "A booking that crosses midnight now takes its bay on each day it touches.", "files": ["src/bookings/nights.ts", "src/bookings/slots.ts"]},
+                 {"title": "The old check goes away", "why": "Nothing calls it any more.", "files": ["src/bookings/legacy"]}],
     "changes": [{"text": "A booking that crosses midnight now checks both days for a clash.", "repo": None},
                 {"text": "The booking form shows the clash and offers the next free slot.", "repo": None}],
     "diagram": None, "structure": [],

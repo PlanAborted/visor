@@ -80,6 +80,16 @@ export type LandTitleRule = z.infer<typeof landTitleRuleSchema>;
 /** The most lines a session gives in each list of what is left: past three, the change is not the one asked for. */
 export const MAX_LEFT = 3;
 
+/** Files of the change that do one thing, which the page of the change opens together. */
+export const chapterSchema = z.object({
+  title: line,
+  /** What these files do, in one sentence. */
+  why: line,
+  /** Files, or folders that hold them, from the repo's root; a linked repo's start with its name. */
+  files: z.array(z.string().trim().min(1)).min(1),
+});
+export type Chapter = z.infer<typeof chapterSchema>;
+
 /** What was built, handed to the user to try. */
 export const builtSchema = z.object({
   /** What is true now that was not before. */
@@ -129,6 +139,8 @@ export const builtSchema = z.object({
   internals: z.array(z.object({ text: line, why: line })).max(MAX_INTERNALS).default([]),
   /** How the work did it, in 1 to 3 plain lines: the approach the user reads beside the diff. Empty on a report stored before it was kept. */
   approach: z.array(line).max(MAX_APPROACH).default([]),
+  /** The change in chapters, the one to read first at the top; empty on a small change, in a swarm, and on a report stored before they were kept. */
+  chapters: z.array(chapterSchema).default([]),
   /** What the user does to see it work; empty when nothing can be run or seen, and the diff shows the change. */
   tryIt: z.array(line).max(6).default([]),
   /** Whether the change shows on a screen. A change that does needs a picture of it. */

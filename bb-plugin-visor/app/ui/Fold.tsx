@@ -26,12 +26,13 @@ export const FOLD_ROW = cn(COLUMNS, "-mr-2 -ml-9 min-h-11 w-[calc(100%+44px)] cu
 const FOLD_SIGN = cn("h-[1lh] w-4 max-md:w-[18px]", sheetInk[2]);
 
 /** The words of such a row, after its icon, on the row's own line height, which centres its sign: its title, in the style of a part's title, and what it holds, on the same line where the place is narrow. */
-export function FoldWords({ title, holds = null }: { title: ReactNode; holds?: ReactNode }) {
+export function FoldWords({ title, holds = null, under = null }: { title: ReactNode; holds?: ReactNode; under?: ReactNode }) {
   const inner = useContext(FoldDepth) > 0;
   return (
     <span className="min-w-0 [overflow-wrap:anywhere] @xl:contents">
       <span data-fold-title className={cn("mr-2 min-w-0 @xl:mr-0", !holds && "@xl:col-span-2", inner ? cn("font-semibold", sheetType.aside, "leading-[inherit] max-md:leading-[inherit]") : sheetType.part, sheetInk[1])}>{title}</span>
       {holds ? <span className={cn(PROOF, "inline-block pt-0 text-pretty @xl:block", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
+      {under ? <span className={cn("block text-pretty @xl:col-span-2 @xl:col-start-2", sheetType.aside, sheetInk[2])}>{under}</span> : null}
     </span>
   );
 }
@@ -65,18 +66,30 @@ function Pinned({ row, title, holds, onShut }: { row: RefObject<HTMLButtonElemen
   );
 }
 
-export function Fold({ title, holds = null, defaultOpen = false, ahead = false, children }: {
+export function Fold({ title, holds = null, under = null, defaultOpen = false, selected = false, ahead = false, children }: {
   title: ReactNode;
   /** What is inside in a few words, or how much. */
   holds?: ReactNode;
+  /** One sentence under the title, in view open and shut. */
+  under?: ReactNode;
   defaultOpen?: boolean;
+  /** It holds the row the user selected: it opens each time it comes to hold it, and stands as they leave it. */
+  selected?: boolean;
   /** Its content is drawn before the first press: it reads something, and would grow after it opened. */
   ahead?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen || selected);
   // Drawn at the first press, and kept from then on: it slides shut whole, and what was opened in it stays so.
-  const [drawn, setDrawn] = useState(defaultOpen || ahead);
+  const [drawn, setDrawn] = useState(defaultOpen || selected || ahead);
+  const [held, setHeld] = useState(selected);
+  if (held !== selected) {
+    setHeld(selected);
+    if (selected) {
+      setDrawn(true);
+      setOpen(true);
+    }
+  }
   const depth = useContext(FoldDepth);
   const place = useContext(HoldPlace);
   const row = useRef<HTMLButtonElement>(null);
@@ -95,7 +108,7 @@ export function Fold({ title, holds = null, defaultOpen = false, ahead = false, 
       {open && place ? <Pinned row={row} title={title} holds={holds} onShut={shutFromPin} /> : null}
       <button ref={row} type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
         <Icon name="ChevronRight" aria-hidden="true" className={cn(FOLD_SIGN, "transition-transform duration-[180ms] motion-reduce:transition-none", open && "rotate-90")} />
-        <FoldWords title={title} holds={holds} />
+        <FoldWords title={title} holds={holds} under={under} />
       </button>
       {/* An item brought into view stops under the pin (scroll-mt). The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
       <div data-fold-body className={cn("-mr-2 -ml-9 grid transition-[grid-template-rows,opacity,visibility] duration-[180ms] ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>

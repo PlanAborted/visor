@@ -274,17 +274,6 @@ export function useSay(threadId: string, mode: "queue-if-active" | "steer-if-act
   );
 }
 
-/** Lines added and removed in one file's patch. */
-export function countsOf(patch: string): { added: number; removed: number } {
-  let added = 0;
-  let removed = 0;
-  for (const line of patch.split("\n")) {
-    if (line.startsWith("+") && !line.startsWith("+++")) added += 1;
-    else if (line.startsWith("-") && !line.startsWith("---")) removed += 1;
-  }
-  return { added, removed };
-}
-
 /** Every decision record, null until the first read answers; a read that fails says why, and is never read as no record. */
 export interface RecordsRead {
   records: DecisionRecord[] | null;
