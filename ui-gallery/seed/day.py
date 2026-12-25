@@ -5,7 +5,7 @@ the scene its session plays (scenes.json, stub-agent.mjs): a scripted stand-in, 
 the scene: a retry in two hours, as bb queues after a limit. `until` sets a task aside until a date, `seen` marks its ask
 as looked at. No press reaches a real system: gh and heavy-suite are stand-ins too, and a command only prints a line.
 """
-from gate import H, M, NOW, agreed, gate, steps, taken
+from gate import H, M, NOW, agreed, gate, kinds, steps, taken
 
 D = 24 * H
 
@@ -81,3 +81,18 @@ def day(seeds):
     add("day-small", "done-mechanic", "Move the sync ticket to Done")
     add("day-ended", "x-closed", "Dark theme for the lobby TV")
     return tasks
+
+
+def docs(seeds):
+    """The day for the pictures of the docs (../docs.mjs), with the asks a reader meets there: an interview question, an
+    intent written back, an answer and a landing. Its command names a made-up database, never this laptop, and is never pressed."""
+    tasks = day(seeds)
+    # The interview below has the same title, by which seed.py finds a thread.
+    del tasks["day-credits"]
+    asks = kinds(seeds)
+    go = seeds["go"]
+    tasks["go"] = {**taken(seeds, "go"), "task": {**go["task"], "decisions": go["task"]["decisions"][:1]}}
+    # A page drawn small inside the answer would show in the picture as a strip of it.
+    answer = asks["answer"]["task"]
+    asks["answer"] = {**asks["answer"], "task": {**answer, "answer": {**answer["answer"], "body": {**answer["answer"]["body"], "mockups": []}}}}
+    return {**tasks, **{name: asks[name] for name in ("interview", "understanding", "answer")}, "x-landing": seeds["x-landing"]}

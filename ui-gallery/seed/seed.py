@@ -96,9 +96,10 @@ def panes(name):
     return shown, len(task["steps"]), len(task["built"]["body"]["media"]) if task["built"] else 0
 
 
-# A sample's own records name its task, so its page can say when the user answered.
+# A sample's own records name its task, so its page can say when the user answered. They replace the general ones, but for the docs, whose Decisions page shows both.
 own = [{**record, "threadId": ids[n], "task": s["title"], "keys": s["task"].get("keys", [])} for n, s in SEEDS.items() for record in s.get("records", [])]
-bb("visor", "record-import", json.dumps(own or records(int(time.time() * 1000))))
+general = [] if own and os.environ.get("VISOR_SEEDS") != "docs" else records(int(time.time() * 1000))
+bb("visor", "record-import", json.dumps(general + own))
 refuse_other_providers()
 shown = dict(zip(SEEDS, each(panes, SEEDS)))
 json.dump({"projects": projects, "seeds": {n: s["project"] for n, s in SEEDS.items()}, "threads": ids, "chief": chief,

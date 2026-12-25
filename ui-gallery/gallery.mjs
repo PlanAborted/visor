@@ -6,7 +6,8 @@
 //   node gallery.mjs <bb url> <plugin dir> <seeded.json> <out dir> [surface ...]
 //
 // A surface is a pane of a task's page (task, the list; intent, build, built, answer, land), the chief's tab (chief) or
-// a page (sidebar, overview, reviews, messages, decisions); none named means all. It writes <out>/report.md and the captures, and exits 1 when a check fails.
+// a page (sidebar, overview, reviews, messages, decisions); none named means all. The pictures of the docs (docs.mjs)
+// are drawn only when docs is named, each also copied to <out>/docs. It writes <out>/report.md and the captures, and exits 1 when a check fails.
 //
 // The checks on what the browser drew are in checks.mjs: overflow, moved, contrast order, target, zoom, cut,
 // heading, doubled, host, folded, picture, unpressed.
@@ -27,6 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { LAG_DRAW_MS, MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
+import { PICTURES } from './docs.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, REVIEW_SHEETS, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -40,7 +42,9 @@ const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
  * The nightly run asks for it. A run someone waits for moves inside the open app instead, in half the time.
  */
 const COLD = Boolean(process.env.UI_GALLERY_COLD);
-const SURFACES = ['intent', 'task', 'build', 'built', 'answer', 'land', 'message', 'chief', 'sidebar', ...PAGES];
+/** The pictures of the docs, which a run of every surface leaves out: they need their own samples (bin/ui-gallery --docs). */
+const DOCS = 'docs';
+const SURFACES = [DOCS, 'intent', 'task', 'build', 'built', 'answer', 'land', 'message', 'chief', 'sidebar', ...PAGES];
 const unknown = only.filter((name) => !SURFACES.includes(name));
 if (unknown.length > 0) {
   console.error(`gallery: no surface ${unknown.join(', ')}; the surfaces are ${SURFACES.join(', ')}`);
@@ -55,6 +59,10 @@ const VIEWPORTS = {
   // The chief pane's states in light, on a phone.
   'light-phone': { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   mid: { viewport: { width: 700, height: 900 }, isMobile: false, hasTouch: false },
+  // The pictures of the docs: GitHub draws a page's column 838 px wide, and at this width a laptop's text stays readable in it.
+  // At these heights the task list and the phone's Overview end on a whole row.
+  'docs-laptop': { viewport: { width: 1180, height: 874 }, isMobile: false, hasTouch: false },
+  'docs-phone': { viewport: { width: 390, height: 856 }, isMobile: true, hasTouch: true },
 };
 const isPhone = (kind) => VIEWPORTS[kind].isMobile;
 const TALL = { desktop: { width: 1440, height: 2600 }, phone: { width: 390, height: 2400 }, light: { width: 1440, height: 2600 }, 'light-phone': { width: 390, height: 2400 }, mid: { width: 700, height: 2600 } };
@@ -671,6 +679,27 @@ async function firstPresses() {
   } })));
 }
 
+/** The row of a command's sheet that names its target, which the user ticks before the press. */
+const TICK_ROW = '[data-target]';
+/** Draws a picture of the docs, on the page the user meets it on, and copies it under its own name. */
+async function docsPicture({ file, seed, shows, page: name, kind, ticks = false }) {
+  const surface = seed ? shows : name;
+  await scene(`docs/${file}`, [surface], async () => {
+    const ctx = await context(kind); const page = await newPage(ctx);
+    await page.goto(seed ? taskPageUrl(seed) : `${BASE}/plugins/visor/${name}`); await settle(page);
+    await hidePanel(page);
+    if (seed && !(await openPane(page, shows))) failures.push(`no capture: ${file}: the page did not show the ${shows} pane`);
+    if (ticks) { await page.locator(`${SHOWN_VIEW} ${TICK_ROW}`).filter({ visible: true }).first().click(); await frames(page); }
+    const before = captures.length;
+    await shoot(page, kind, surface, path.parse(file).name);
+    await ctx.close();
+    const [shot] = captures.slice(before).filter((each) => each.name === path.parse(file).name);
+    if (!shot) return;
+    fs.mkdirSync(path.join(OUT, DOCS), { recursive: true });
+    fs.copyFileSync(path.join(OUT, shot.file), path.join(OUT, DOCS, file));
+  });
+}
+
 // Captures wait on the practice bb's reads far more than on the browser's CPU, so each viewport's seeds split across
 // parallel pages of the one browser. bb keeps the sidebar and panel layout on its server, and the phone's presses fold them, so the
 // phone pass runs after the wide ones. The first presses run last, alone: a press arms a control another page reads.
@@ -680,6 +709,7 @@ const seeds = Object.keys(seeded.panes).filter((name) => seeded.panes[name].some
 // A unit that throws is named in the report as 'crashed', and the units after it still run.
 const unit = (label, run) => guarded(failures, label, run);
 await waves(async () => {
+  if (only.includes(DOCS)) for (const picture of PICTURES) await unit(picture.file, () => docsPicture(picture));
   await Promise.all([...lanes(seeds).map((names) => unit('desktop threads', () => threads('desktop', names))), unit('desktop pages', () => pages('desktop')), unit('desktop fixture pages', () => fixturePages('desktop')), unit('desktop chief', () => chiefStates('desktop')), unit('light threads', () => threads('light', seeds.filter((n) => LIGHT_SEEDS.includes(n)))), unit('light fixture pages', () => fixturePages('light')), unit('light chief', () => chiefStates('light'))]);
   await Promise.all([...lanes(seeds).map((names) => unit('phone threads', () => threads('phone', names))), (async () => { await unit('phone pages', () => pages('phone')); await unit('phone chief', () => chiefStates('phone')); await unit('light-phone chief', () => chiefStates('light-phone')); })(), unit('phone fixture pages', () => fixturePages('phone')), ...(seeded.panes[DIAGRAM_SEED]?.includes('build') && wanted('build') ? [unit('diagram press', () => scene(`phone/${DIAGRAM_SEED}--build--diagram-press`, ['task', 'build'], diagramPress))] : [])]);
   await Promise.all(lanes(seeds).map((names) => unit('mid threads', () => threads('mid', names))));

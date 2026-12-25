@@ -1,7 +1,7 @@
 """The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?, parts?}}, from base.py, extreme.py, swarm.py
 and the real-size records in real.json, anonymized and committed as they are. seed.py sets them on the practice bb;
 run as a script, it prints them, the decision records and the chief's own, as JSON, {seeds, records, chiefRecords},
-for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
+for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, docs that day as the pictures of the docs show it, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
 thread as active, and the practice bb, which cannot hold a thread busy, shows it at rest.
 
     python3 -I seeds.py
@@ -18,8 +18,8 @@ def load():
     sys.dont_write_bytecode = True
     seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "swarm.py"))["swarm"](), **real()}
     samples = os.environ.get("VISOR_SEEDS")
-    if samples == "day":
-        return runpy.run_path(os.path.join(HERE, "day.py"))["day"](seeds)
+    if samples in ("day", "docs"):
+        return runpy.run_path(os.path.join(HERE, "day.py"))[samples](seeds)
     if samples in ("gate", "kinds"):
         return runpy.run_path(os.path.join(HERE, "gate.py"))[samples](seeds)
     return {**seeds, **held(seeds), **redrafted(seeds), **returned(seeds), **closed(seeds)}
@@ -152,7 +152,7 @@ def records(now):
         {"at": now - 50 * 3600_000, "task": "Export the price list as a PDF", "keys": ["SHOP-57"], "kind": "pulls", "question": "Open 1 pull request in your name?",
          "choice": "Open"},
         {"at": now - 2 * 3600_000, "task": "Show the bake queue on the TV", "keys": [], "kind": "intent",
-         "question": "The intent: The lobby TV shows each car's place in the bake queue.", "choice": "Agreed", "item": "intent"},
+         "question": "The intent: The lobby TV shows each customer's place in the bake queue.", "choice": "Agreed", "item": "intent"},
     ]
 
 

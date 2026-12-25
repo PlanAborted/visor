@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import entry from "../host.js";
@@ -70,4 +71,10 @@ test("the sample day fills every group of the list, plays only scenes that are w
   const commands = Object.values(day).flatMap(({ task }) => taskSchema.parse(task).decisions.flatMap(({ command, status }) => (command && status === "waiting" ? [command] : [])));
   assert.equal(commands.length, 1);
   assert.match(commands[0]!, /^cd '\/tmp' \|\| exit 1\necho '[^']*'$/);
+});
+
+test("the docs' samples hold the asks the guide pictures, and no name of this laptop", () => {
+  const docs = samples("docs");
+  for (const name of ["built", "heavy-plan", "go", "interview", "understanding", "answer", "x-landing"]) assert.ok(docs[name], `the docs picture ${name}, which the samples lack`);
+  assert.ok(!JSON.stringify(docs).includes(hostname()), "a sample names this laptop, which a picture would show");
 });
