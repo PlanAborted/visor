@@ -1,6 +1,6 @@
 // The full gallery draws a task's panes inside the app its lane loaded, each on the task's page drawn anew, and loads the
 // app again only after a scene that failed: by a failure it said, or by one the checks found on its captures. A capture
-// waits for a diagram in view that bb still renders.
+// waits for a diagram in view that bb still renders. Under UI_GALLERY_COLD, as the nightly run asks, each pane has a load of its own.
 // Run: node --test ui-gallery/gallery.test.mjs (it needs the gallery's node_modules and Chrome).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -21,16 +21,19 @@ const SMALL = 'small';
 const RENDER_MS = 300;
 /** The seed whose diagram never renders. */
 const STUCK = 'stuck';
+/** The seed whose row is under a touch target only on the page the app was loaded on. */
+const AT_LOAD = 'at-load';
 
 /** Stands in for bb: one app that keeps its task page mounted until the address leaves that task, as bb's router does. */
 const app = `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><main></main><script>
   let mounted = null;
+  const loadedOn = location.pathname;
   const draw = () => {
     const task = /^\\/plugins\\/visor\\/task\\/(.+)$/.exec(location.pathname)?.[1] ?? null;
     if (mounted !== null && task === mounted) return;
     mounted = task;
     document.querySelector('main').innerHTML = '<div data-bb-plugin="visor">' + (task === null ? 'Another page' :
-      '<button data-opens="build" style="display:block;width:200px;height:' + (task === '${SMALL}' ? 20 : 60) + 'px">Build</button><button data-fold-row aria-expanded="false" style="display:block;width:100%;height:60px"><b data-fold-title>Fold</b></button><div data-task-page-shows="task">The sheet</div>') + '</div>';
+      '<button data-opens="build" style="display:block;width:200px;height:' + (task === '${SMALL}' || (task === '${AT_LOAD}' && location.pathname === loadedOn) ? 20 : 60) + 'px">Build</button><button data-fold-row aria-expanded="false" style="display:block;width:100%;height:60px"><b data-fold-title>Fold</b></button><div data-task-page-shows="task">The sheet</div>') + '</div>';
     if (task === null) return;
     document.querySelector('[data-opens]').onclick = () => { document.querySelector('[data-task-page-shows]').dataset.taskPageShows = 'build'; };
     // The fold stays open for as long as the page is mounted, and shows a diagram that renders late, as one step, which the checks count.
@@ -46,7 +49,7 @@ const app = `<!doctype html><meta name="viewport" content="width=device-width"><
 </script>`;
 
 /** Draws the seeds' panes with gallery.mjs against the stand-in: its report, and how often a task's page was loaded and drawn anew. */
-async function gallery(t, panes) {
+async function gallery(t, panes, setting = {}) {
   const seen = { loads: 0, mounts: 0 };
   const server = http.createServer((req, res) => {
     // The page's read states open a seed these tests do not hold: only the panes' own pages count.
@@ -62,8 +65,8 @@ async function gallery(t, panes) {
   const seeded = path.join(out, 'seeded.json');
   const threads = Object.fromEntries(Object.keys(panes).map((name) => [name, name]));
   fs.writeFileSync(seeded, JSON.stringify({ projects: {}, threads, chief: 'chief', panes, steps: {}, pictures: {} }));
-  const { UI_GALLERY_PASSES: _, ...env } = process.env;
-  const run = spawn(process.execPath, [path.join(HERE, 'gallery.mjs'), `http://127.0.0.1:${server.address().port}`, path.join(HERE, '../bb-plugin-visor'), seeded, out, ...PANES], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+  const { UI_GALLERY_PASSES: _, UI_GALLERY_COLD: __, ...env } = process.env;
+  const run = spawn(process.execPath, [path.join(HERE, 'gallery.mjs'), `http://127.0.0.1:${server.address().port}`, path.join(HERE, '../bb-plugin-visor'), seeded, out, ...PANES], { env: { ...env, ...setting }, stdio: ['ignore', 'ignore', 'inherit'] });
   await new Promise((resolve) => run.on('exit', resolve));
   const report = fs.readFileSync(path.join(out, 'report.md'), 'utf8').split('\n');
   const failures = report.filter((line) => line.startsWith('- '));
@@ -91,6 +94,15 @@ describe('the lanes', { concurrency: true }, () => {
     const { loads, failures } = await gallery(t, { drifted: [...PANES, 'land'] });
     assert.ok(failures.length > 0 && failures.every((line) => line.startsWith('- panes: ')), failures.join('\n'));
     assert.equal(loads, PANES.length * SIZES);
+  });
+
+  test('a fault that shows only when bb first loads on one task fails the nightly form alone', async (t) => {
+    // Four lanes: the first draws 'a', then AT_LOAD.
+    const panes = Object.fromEntries(['a', 'b', 'c', 'd', AT_LOAD].map((name) => [name, PANES]));
+    const [plain, cold] = await Promise.all([gallery(t, panes), gallery(t, panes, { UI_GALLERY_COLD: '1' })]);
+    assert.deepEqual(plain.failures, []);
+    assert.ok(cold.failures.length > 0 && cold.failures.every((line) => /^- target: .*phone\/at-load--/.test(line)), cold.failures.join('\n'));
+    assert.equal(cold.loads, Object.keys(panes).length * PANES.length * SIZES);
   });
 
   test('a capture of a diagram that bb leaves unrendered is named in the report', async (t) => {

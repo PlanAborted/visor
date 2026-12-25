@@ -230,6 +230,14 @@ passes_and_baseline() {
     printf -- '- crashed: phone/go--task: locator.click: Timeout\n' >> "$baseline/report.md"
     FAST_STATUS=1 FAST_FAILURE='crashed: phone/go--task: locator.click: Timeout' "$repo/bin/ui-gallery" --fast > /dev/null 2>&1
     expect 1 "a fast run with a crashed capture stamps nothing, even where main's baseline crashed too"
+    # The nightly's baseline loads bb anew for each pane: one that did not is rendered again for it, and it serves both.
+    echo 0 > "$baseline/status"
+    cached() { "$repo/bin/ui-gallery" --baseline "$@" 2> /dev/null | grep -c '^Cached baseline'; }
+    says_cached() { if [[ "$2" == "$1" ]]; then echo "ok    $3"; else echo "FAIL  got $2, want $1  $3"; failed=1; fi; }
+    says_cached 1 "$(cached)" "a baseline already rendered is not rendered again"
+    says_cached 0 "$(cached --cold)" "a cold baseline is rendered over one that was not cold"
+    touch "$baseline/cold"
+    says_cached "1 1" "$(cached --cold) $(cached)" "a cold baseline is not rendered again, for a cold call or a plain one"
 }
 
 installs_and_slots() {
@@ -267,6 +275,7 @@ import 'dep';
     answers 0 "ui-gallery --help" "--help prints the usage while the slot is held" --help
     answers 2 "--bogus is not a flag in this place" "an unknown flag is refused by name" --fast --bogus task
     answers 2 "--fast is not a flag in this place" "a known flag out of its place is refused, not read as a surface" --sharp --fast task
+    answers 2 "--cold is not a flag in this place" "--cold is refused on the fast path, which opens no bb" --fast --cold task
     answers 2 "--stamped is not a flag in this place" "--stamped past --worktree is refused, not read as a surface" --worktree "$repo" --stamped
     answers 0 "A gallery run passed" "--stamped as the first argument still checks the stamp" --stamped
     kill "$holder"; wait "$holder" 2> /dev/null

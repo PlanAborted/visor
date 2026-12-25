@@ -28,21 +28,21 @@
 # gallery slot, and a run over it is a finding. A run after a fix draws first the scenes that failed, then once the ones
 # that passed before a file they reach changed, and leaves out the rest: each scene's pass is a line in the record
 # bin/check keeps too (bin/passes.mjs, ui-gallery/scenes.mjs). Such a run stamps as a whole one does, as every scene
-# it was asked for is drawn or rests on a pass. A run on --keep, --reuse, --seeds or --sharp, and the baseline, draw
+# it was asked for is drawn or rests on a pass. A run on --keep, --reuse, --seeds, --sharp or --cold, and the baseline, draw
 # every scene and keep no pass. The full gallery also draws what the fast path does not: each task's
 # panes on its task page, the task page's title bar, the chief thread's header, bb's icons, bb's tab bar around the
 # chief's pane (two tab lines on a phone fail there alone).
 #
-#   ui-gallery [--worktree <path>] [--keep] [--sharp] [surface ...]   surfaces: task intent build built answer land message chief sidebar overview reviews messages decisions
+#   ui-gallery [--worktree <path>] [--keep] [--cold] [--sharp] [surface ...]   surfaces: task intent build built answer land message chief sidebar overview reviews messages decisions
 #   ui-gallery [--worktree <path>] --fast [--sharp] [surface ...]     the same captures and checks on fixtures, with no practice bb
 #                                                   (--fast also takes messages-tab, a task's Messages tab: the full
 #                                                   gallery's practice bb runs with Slack off, where the tab never shows)
 #   ui-gallery [--worktree <path>] --fast [--sharp] --seeds <file> [surface ...]   the fast path on the seeds a file holds
 #                                                   (seeds.py's JSON, kept outside the repo); such a run stamps nothing
 #   ui-gallery [--worktree <path>] --presses                press each listed two-press control once, on fixtures; stamps nothing
-#   ui-gallery [--worktree <path>] --reuse [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
+#   ui-gallery [--worktree <path>] --reuse [--cold] [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
 #   ui-gallery [--worktree <path>] --drop                   remove the bb --keep left
-#   ui-gallery --baseline                          every surface on main's plugin, rendered once per main plugin
+#   ui-gallery --baseline [--cold]                 every surface on main's plugin, rendered once per main plugin
 #   ui-gallery --stamped [--whole]                 exit 0 when a stamp matches this checkout's change to the UI
 #                                                   (--whole: the stamp of a run of every surface)
 #   ui-gallery --prune                             only delete the old runs, templates, baselines and kept bbs
@@ -65,6 +65,10 @@
 # Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5, and one that
 # passes deletes it. Each control is a scene of the fast path, in the same record: after a fast run on the same files
 # it has none left to press.
+#
+# --cold loads bb anew for each pane of a task's page, as a user meets it who opens bb on that task. A plain full run
+# loads it once a lane and moves inside it, in half the time, so it misses a fault that shows only on a first load. The
+# nightly run (bin/ui-gallery-nightly) is a --baseline --cold: nobody waits for it.
 #
 # --keep leaves the run's bb up, seeded, for --reuse, which skips the claim, the copy and the start. A kept bb
 # keeps the layout the last run's presses left and its seeded times age, so a --reuse run writes no stamp: the
@@ -91,7 +95,8 @@
 # change of the panes alone (app/, components/) reuses it.
 # The baseline lives in ~/.cache/ui-gallery/baseline-<tree hash of main's plugin>-<hash of ui-gallery>,
 # as the checks come from this checkout and main's plugin from git: a main commit that leaves the plugin as it
-# was renders nothing again. A call with a baseline already rendered prints that folder and renders nothing. A
+# was renders nothing again. A call with a baseline already rendered prints that folder and renders nothing, but a
+# --cold one renders again over a baseline that was not cold. A
 # baseline renders in a run folder, which becomes the baseline once it holds a report. One that wrote no report, or
 # whose report names a crashed capture, stays a run folder, with its report and bb's logs, and a new main plugin's
 # baseline makes the old ones go at the next prune. A run whose report names a crashed capture stamps nothing.
@@ -118,6 +123,7 @@ case "${1:-}" in
             shift 2
         fi
         case "${1:-}" in --fast | --presses | --keep | --reuse | --drop) mode="${1#--}"; shift ;; esac
+        [ "${1:-}" = --cold ] && case "$mode" in render | keep | reuse) export UI_GALLERY_COLD=1; shift ;; esac
         [ "${1:-}" = --sharp ] && { export UI_GALLERY_SCALE=2; shift; }
         if [ "$mode" = fast ] && [ "${1:-}" = --seeds ]; then
             [ -f "${2:-}" ] || { echo "ui-gallery: --seeds needs a file of seeds" >&2; exit 1; }
@@ -126,6 +132,7 @@ case "${1:-}" in
         fi
         ;;
 esac
+[ "$mode" = baseline ] && [ "${1:-}" = --cold ] && { export UI_GALLERY_COLD=1; shift; }
 whole=false
 [ "$mode" = stamped ] && [ "${1:-}" = --whole ] && { whole=true; shift; }
 for arg; do
@@ -308,7 +315,7 @@ stamp() {
 # a run draws is a bb left up, other seeds, main's plugin, or pictures for a person, who needs them all.
 # The run's pid file says when it began, before the plugin is built: a scene of files that changed after it keeps no pass.
 keeps_passes() {
-    [ -z "${UI_GALLERY_SEEDS:-}" ] && [ -z "${UI_GALLERY_SCALE:-}" ] || return 0
+    [ -z "${UI_GALLERY_SEEDS:-}${UI_GALLERY_SCALE:-}${UI_GALLERY_COLD:-}" ] || return 0
     export UI_GALLERY_PASSES="$worktree" UI_GALLERY_SINCE="$out/pid"
     UI_GALLERY_BASELINE="$(baseline_dir)/report.md" && export UI_GALLERY_BASELINE
     return 0
@@ -338,7 +345,7 @@ elif [ "$mode" = baseline ]; then
     [ $# = 0 ] || { echo "usage: ui-gallery --baseline (it renders every surface)" >&2; exit 1; }
     sha="$(git -C "$here" rev-parse main)" || exit 1
     baseline="$(baseline_dir "$sha")" || exit 1
-    if [ -f "$baseline/report.md" ]; then
+    if [ -f "$baseline/report.md" ] && { [ -z "${UI_GALLERY_COLD:-}" ] || [ -f "$baseline/cold" ]; }; then
         echo "Cached baseline of main's plugin: $baseline"
         exit "$(cat "$baseline/status")"
     fi
@@ -492,6 +499,11 @@ if [ -n "$baseline" ]; then
     if crashed "$out/report.md"; then
         echo "ui-gallery: a capture of the baseline run crashed, so it is not kept" >&2
     elif [ -f "$out/report.md" ]; then
+        # A cold one takes the place of one that was not: it sees more.
+        if [ -n "${UI_GALLERY_COLD:-}" ]; then
+            touch "$out/cold"
+            [ -f "$baseline/cold" ] || rm -rf "$baseline"
+        fi
         [ -e "$baseline" ] || mv "$out" "$baseline"
         out="$baseline"
     else

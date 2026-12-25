@@ -924,14 +924,15 @@ and its `README.md` says how a change reaches the other laptop.
   gallery's stub agent, which plays written scenes and no model (`ui-gallery/seed/scenes.json`), its sample command prints
   a line, and `ui-gallery/seed/stub-gh.mjs` stands in for gh. `./bin/gate-bb reset` undoes every press on it.
 - `./bin/ui-gallery`: renders every pane and page in every seeded state, each run on its
-  own claimed port; `--baseline` renders main's plugin once per plugin tree. `--fast` draws the same
+  own claimed port; `--baseline` renders main's plugin once per plugin tree. A full run moves inside the open
+  app from task to task, and `--cold` loads bb anew for each pane (`./ui-gallery/gallery.mjs#COLD`). `--fast` draws the same
   captures from the seeds in a plain browser, with no practice bb: the run a task makes before hand-over
   (`.claude/rules/plugin-ui.md`). It draws three captures more: the Built report's Accept armed and at
   work (built), and the Defer dialog (sidebar). `--presses` presses each listed two-press control once
   (`./ui-gallery/states.mjs#TWO_PRESS`), and `bin/check` runs it on a change of the plugin or the gallery, so a
   control the change moved, renamed or hid stops at its landing.
 - `./bin/ui-gallery-nightly`: the `ui-gallery-nightly` routine's script, the full gallery on main each
-  night; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
+  night, with `--cold`, so it alone sees a fault that shows only when bb first loads on one task; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
 - After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,
   from the plugin's folder. In a Claude Code session, `npm test` runs only the tests the change reaches
   (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing covers them all.
