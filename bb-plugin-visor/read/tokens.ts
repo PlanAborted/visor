@@ -1,15 +1,14 @@
 // What the tokens of a thread come to as a share of the limits. Anthropic publishes no weight for the limits, so a
 // reply is weighed by its list price, which followed the five-hour limit best of four ways tried on 2026-12-25
 // (docs/research/tokens-per-task.md), and what one point of a limit is worth is learned from the limits as they were read.
+import { WEEK_MS } from "./timeline.js";
 import type { LimitReading, LimitWindow, TokenReply, TokenUse } from "../model/index.js";
 
 const MS_PER_MINUTE = 60_000;
 const HOUR_MINUTES = 60;
 const FIVE_HOURS = 5;
-const WEEK_HOURS = 168;
 const HOUR_MS = HOUR_MINUTES * MS_PER_MINUTE;
 export const FIVE_HOUR_MS = FIVE_HOURS * HOUR_MS;
-export const WEEK_MS = WEEK_HOURS * HOUR_MS;
 /** How far back the readings teach what a point is worth: Anthropic can change a limit, and a week holds every kind of day. */
 export const LEARN_MS = WEEK_MS;
 /**
@@ -48,7 +47,7 @@ export function worthOf({ model, input, write5m, write1h, cachedRead, output }: 
 }
 
 /** The worth of all of them, or null when one of them has none: a part of a use is never given as the whole. */
-function worthOfAll(counted: readonly Counted[]): number | null {
+export function worthOfAll(counted: readonly Counted[]): number | null {
   let sum = 0;
   for (const each of counted) {
     const worth = worthOf(each);
@@ -59,7 +58,7 @@ function worthOfAll(counted: readonly Counted[]): number | null {
 }
 
 /** How many points the windows of a length moved from one reading to the next, or null when a part of the move was not seen. */
-function movedBetween(before: LimitReading, after: LimitReading, lengthMs: number): number | null {
+export function movedBetween(before: LimitReading, after: LimitReading, lengthMs: number): number | null {
   const ofLength = (reading: LimitReading) => new Map(reading.windows.filter((window) => window.lengthMs === lengthMs).map((window): [number, LimitWindow] => [window.resetsAt, window]));
   const [old, now] = [ofLength(before), ofLength(after)];
   // A window that is gone moved an unknown way before its reset.
@@ -75,18 +74,20 @@ function movedBetween(before: LimitReading, after: LimitReading, lengthMs: numbe
 
 /**
  * What one point of a limit is worth at list price: everything this machine used while the limits moved, over the
- * points they moved, all accounts together. `usedBetween` gives the worth used from one time up to another. Null while
+ * points they moved, all accounts together. `usedBetween` gives the worth used from one time up to another, or null when
+ * a model with no price ran in it: that move teaches nothing. Null while
  * the limits moved too little to say.
  */
-export function pointWorth(readings: readonly LimitReading[], lengthMs: number, usedBetween: (from: number, to: number) => number): number | null {
+export function pointWorth(readings: readonly LimitReading[], lengthMs: number, usedBetween: (from: number, to: number) => number | null): number | null {
   let points = 0;
   let worth = 0;
   for (const [index, after] of readings.entries()) {
     const before = readings[index - 1];
     const moved = before ? movedBetween(before, after, lengthMs) : null;
-    if (!before || moved === null) continue;
+    const used = before && moved !== null ? usedBetween(before.at, after.at) : null;
+    if (moved === null || used === null) continue;
     points += moved;
-    worth += usedBetween(before.at, after.at);
+    worth += used;
   }
   return points >= POINTS_NEEDED && worth > 0 ? worth / points : null;
 }
@@ -124,8 +125,8 @@ const THOUSAND = 1000;
 /** How many tokens, in the words of a sentence: "18 million tokens". */
 export function tokensSaid(tokens: number): string {
   if (tokens < THOUSAND) return `${tokens} tokens`;
-  const [size, word] = tokens < MILLION ? [THOUSAND, "thousand"] : [MILLION, "million"];
-  return `${Math.round(tokens / size).toLocaleString("en-US")} ${word} tokens`;
+  const thousands = Math.round(tokens / THOUSAND);
+  return thousands < THOUSAND ? `${thousands} thousand tokens` : `${Math.round(tokens / MILLION).toLocaleString("en-US")} million tokens`;
 }
 
 const shareSaid = (percent: number) => (percent < 1 ? "under 1%" : `about ${Math.round(percent)}%`);
@@ -152,12 +153,13 @@ export const farOutSaid = (use: TokenUse | null | undefined): string | null =>
 
 /** Behind the line's press: where the numbers come from, and how far off they can be. */
 export const USE_EXPLAINED =
-  "The tokens come from Claude Code's own files on this Mac, helpers included. Anthropic does not say how tokens count against its limits, so the share is an estimate: it weighs them by their price, and learns from how the limits moved this week. On the day it was tested it was up to 12% off. It reads too high when Claude is also used on another computer. The share is of one account's limit.";
+  "The tokens come from Claude Code's own files on this Mac, helpers included. Anthropic does not say how tokens count against its limits, so the share is an estimate: it weighs them by their price, and learns from how the limits moved this week. On the day it was tested it was about 9% off on average, and for a small use up to 37%. It reads too high when Claude is also used on another computer. The share is of one account's limit.";
 
-/** A use as the chief reads it, short: whole percents, and why the session stands out. A percent not known yet is null. */
+/** A use as the chief reads it, short: its shares in words, how many sessions are not in it, and why one stands out. */
 export function useBrief(uses: readonly (TokenUse | null)[]): object | string {
   const use = sumOf(uses);
   if (!use) return "not known";
-  const whole = (percent: number | null) => (percent === null ? null : Math.round(percent));
-  return { tokens: tokensSaid(use.tokens), ofA5HourLimit: whole(use.fiveHour), ofAWeeklyLimit: whole(use.week), off: uses.map(farOutSaid).find((said) => said !== null) ?? null };
+  const share = (percent: number | null) => (percent === null ? null : shareSaid(percent));
+  const notRead = uses.filter((each) => each === null).length;
+  return { tokens: tokensSaid(use.tokens), of5HourLimit: share(use.fiveHour), ofWeeklyLimit: share(use.week), ...(notRead > 0 ? { sessionsNotRead: notRead } : {}), off: uses.map(farOutSaid).find((said) => said !== null) ?? null };
 }

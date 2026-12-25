@@ -7,7 +7,7 @@ Read and measured on 25 December 2026, with Claude Code 2.1.358 and bb's account
 ## What it means for visor
 
 1. **Claude Code's transcripts are the source.** `bb-plugin-visor/host/tokens.ts#tokenHandlers` reads what each gained, and `bb-plugin-visor/domains/tokens/store.ts#createTokenStore` keeps each reply once, by the id the API gave it.
-2. **A share is an estimate from list prices.** `bb-plugin-visor/read/tokens.ts#worthOf` weighs a reply, and `bb-plugin-visor/read/tokens.ts#pointWorth` learns what one point of a limit is worth from how the limits moved over the last 7 days. No share is given before a limit moved 20 points.
+2. **A share is an estimate from list prices.** `bb-plugin-visor/read/tokens.ts#worthOf` weighs a reply, and `bb-plugin-visor/read/tokens.ts#pointWorth` learns what one point of a limit is worth from how the limits moved over the last 7 days. No share is given before a limit moved 20 points, and a time in which a model with no known price ran teaches nothing.
 3. **A session stands out once it used 15% of a 5 hour limit in half an hour** (`bb-plugin-visor/read/tokens.ts#farOutSaid`).
 4. **A done task says it in one quiet line, and the list says nothing** but for a session that stands out. A number shown all the time asks for a look and calls for no act.
 
@@ -49,6 +49,8 @@ How many points it takes to learn the rate, from every minute of the readings on
 | 5 | 9% | 37% |
 | 10 | 6% | 22% |
 | 20 | 6% | 12% |
+
+The first table held a few moves of one window against each other. The second is the finer one, and the page gives the user its numbers for a use of 5 points: 9% off on average, and up to 37% for a small use.
 
 One point of the 5 hour limit was worth 2.40 dollars at list price, and one of the weekly limit about 25, over 6 points only.
 

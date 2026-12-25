@@ -5,7 +5,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { comingSaid } from "../read/time.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, type PeerReview, type Task } from "../model/index.js";
+import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, type PeerReview, type Task, type TokenUse } from "../model/index.js";
 import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
 import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, type ChiefDeps } from "../domains/chief/index.js";
@@ -23,6 +23,7 @@ import type { Records } from "../domains/decisions/index.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
 import type { Flow } from "../domains/flow/index.js";
+import type { WeekSplit } from "../domains/tokens/index.js";
 import { GROUNDING, INSTALLED_HERE, noticeVia, WORK_PLUGIN_THREAD } from "./support/host.js";
 import { threadsOf } from "./support/threads.js";
 import { NOTICE_SIGN } from "../kernel/notice.js";
@@ -146,7 +147,10 @@ async function setUp({
   // Each task whose pull requests were read from GitHub, once per read.
   const refreshed: string[] = [];
   // What the flow domain reads: each test sets it.
-  let flowNow: Flow = { projects: [], unreadHosts: [] };
+  /** What each thread used, and the week's split, as a test sets them. */
+let usesNow: Record<string, TokenUse> = {};
+let weekUseNow: WeekSplit | null = null;
+let flowNow: Flow = { projects: [], unreadHosts: [] };
   // The folders in crunch mode: each test sets it.
   let crunchNow: string[] = [];
   // Each task whose landing a hold stopped.
@@ -231,8 +235,8 @@ async function setUp({
     sessionCap: async () => 0,
     goals: createGoals(bb),
     flow: async () => flowNow,
-    usesOf: () => ({}),
-    weekUse: async () => null,
+    usesOf: (threadIds) => Object.fromEntries(threadIds.map((id) => [id, usesNow[id] ?? null])),
+    weekUse: async () => weekUseNow,
     // GitHub's read of the task's pull requests at the wake: what each test sets in github, by url.
     refreshPulls: async (threadId) => {
       refreshed.push(threadId);
@@ -249,7 +253,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow, week: typeof weekUseNow) => void ([usesNow, weekUseNow] = [uses, week]), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -2272,4 +2276,15 @@ test("a start routes the Slack messages its task answers to the new task, each n
   const child = /on thread (thr_\w+)/.exec(started.text)?.[1];
   assert.deepEqual(routedSlack, [["D1:2.0", child]]);
   assert.match(started.text, /It holds 1 Slack message it answers, and their threads' replies reach it\./);
+});
+
+test("visor_chief_tasks gives what a task used, its parts' with it, what stands out, and the week's split", async () => {
+  const { call, tasks, setUses } = await setUp();
+  tasks.set(CHILD, taskSchema.parse({ intent: "One price list", swarm: { branch: "swarm/x", split: [], threads: { prices: "thr_part", page: "thr_unread" } } }));
+  const use = { tokens: 10_000_000, fiveHour: 4, week: 0.4, lately: 1 };
+  const week = { tasks: 88, chief: 10, otherThreads: 1, outsideBb: 1 };
+  setUses({ [CHILD]: use, thr_part: { ...use, lately: 18 } }, week);
+  const read = JSON.parse((await call("visor_chief_tasks", {})).text) as { weekUse: object; tasks: { task: string; use: object }[] };
+  assert.deepEqual(read.weekUse, week);
+  assert.deepEqual(read.tasks.find((each) => each.task === CHILD)!.use, { tokens: "20 million tokens", of5HourLimit: "about 8%", ofWeeklyLimit: "under 1%", sessionsNotRead: 1, off: "Used about 18% of a 5 hour limit in half an hour" });
 });

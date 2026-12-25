@@ -21,13 +21,17 @@ export function createTokenStore(db: PluginDatabase) {
   const files = (): Record<string, number> =>
     Object.fromEntries((db.prepare("SELECT path, read_to FROM token_files").all() as { path: string; read_to: number }[]).map((row) => [row.path, row.read_to]));
 
-  /** The sessions with no thread yet that replied since a time, and when the first of those replies came. */
-  const homeless = (since: number) =>
+  /** The sessions with no thread that replied since a thread was searched for them, with their first and last reply. */
+  const homeless = () =>
     db
-      .prepare("SELECT session, MIN(at) AS at FROM token_replies WHERE at >= ? AND session NOT IN (SELECT session FROM token_sessions) GROUP BY session")
-      .all(since) as { session: string; at: number }[];
+      .prepare(
+        `SELECT session, MIN(at) AS first, MAX(at) AS last FROM token_replies LEFT JOIN token_sessions USING (session)
+         WHERE thread_id IS NULL GROUP BY session HAVING MAX(at) > COALESCE(MAX(searched_to), 0)`,
+      )
+      .all() as { session: string; first: number; last: number }[];
 
-  const setThread = (session: string, threadId: string) => void db.prepare("INSERT OR REPLACE INTO token_sessions (session, thread_id) VALUES (?, ?)").run(session, threadId);
+  /** The thread a session runs for, or null when the search for its replies up to a time found none. */
+  const setThread = (session: string, threadId: string | null, searchedTo: number) => void db.prepare("INSERT OR REPLACE INTO token_sessions (session, thread_id, searched_to) VALUES (?, ?, ?)").run(session, threadId, searchedTo);
 
   const COUNTS = "SUM(input) AS input, SUM(write_5m) AS write5m, SUM(write_1h) AS write1h, SUM(cached_read) AS cachedRead, SUM(output) AS output";
   /** What each of these threads used since a time, their subagents' use included, one row per thread and model. */

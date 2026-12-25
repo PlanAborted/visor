@@ -69,10 +69,10 @@ function standSaid({ state, said, since }: PartNow, now: number): string {
 export function PartRows({ parts }: { parts: readonly PartNow[] }) {
   const navigate = useBbNavigate();
   const now = useMinute();
-  const uses = useUses(parts.flatMap((part) => (part.state === PartState.in && part.thread ? [part.thread] : [])));
+  const uses = useUses(parts.flatMap((part) => (part.state === PartState.in && part.thread ? [part.thread] : [])), now);
   const usedSaid = ({ thread }: PartNow) => {
-    const use = thread ? uses[thread] : null;
-    return use ? `, ${tokensSaid(use.tokens)}` : "";
+    const use = thread ? uses[thread] : undefined;
+    return use === undefined ? "" : `, ${use ? tokensSaid(use.tokens) : "its tokens could not be read"}`;
   };
   return (
     <Claims>

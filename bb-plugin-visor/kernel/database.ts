@@ -26,7 +26,8 @@ const MIGRATIONS = [
   )`,
   "CREATE INDEX token_replies_session ON token_replies (session, at)",
   "CREATE INDEX token_replies_at ON token_replies (at)",
-  "CREATE TABLE token_sessions (session TEXT PRIMARY KEY, thread_id TEXT NOT NULL)",
+  // thread_id is null for a session no thread of bb runs, as of its replies up to searched_to.
+  "CREATE TABLE token_sessions (session TEXT PRIMARY KEY, thread_id TEXT, searched_to INTEGER NOT NULL)",
   "CREATE INDEX token_sessions_thread ON token_sessions (thread_id)",
   "CREATE TABLE token_files (path TEXT PRIMARY KEY, read_to INTEGER NOT NULL)",
   `CREATE TABLE limit_readings (
