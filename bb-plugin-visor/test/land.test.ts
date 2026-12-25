@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
+import fsPromises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import entry from "../host.js";
 import { landedBase } from "../host/landing.js";
+import { processAlive } from "../host/run.js";
 import { commit, EXIT_WITH_TEST, fixture, git, whileGate } from "./support/repo.js";
 import { HANG_MS, until } from "./support/until.js";
 
@@ -82,6 +85,35 @@ test("a branch behind its base is rebased and rechecked before it lands", async 
   const passing = await land([{ name: "shop", worktree, checkout, check: "test -f OTHER.md", checked: null, base: null }]);
   assert.equal(passing.state, "landed");
   assert.equal(git(checkout, "log", "--format=%s", "-2"), "edit NOTES.md\nedit OTHER.md");
+});
+
+test("a check that ends before its output file closes in the host still ends the landing", async (t) => {
+  const { checkout, worktree } = repoOn(t, "main");
+  commit(worktree, "NOTES.md", "a note\n");
+  const pidFile = join(dirname(checkout), "check.pid");
+  const checkEnded = () => existsSync(pidFile) && readFileSync(pidFile, "utf8").endsWith("\n") && !processAlive(Number(readFileSync(pidFile, "utf8")));
+  // The host's close of the check's output file ends only once the check is gone.
+  const open = fsPromises.open;
+  let held = 0;
+  fsPromises.open = async (path, ...rest) => {
+    const file = await open(path, ...rest);
+    if (!String(path).endsWith("bb-land.out") || held > 0) return file;
+    held += 1;
+    const close = file.close.bind(file);
+    file.close = async () => {
+      await close();
+      await until(checkEnded, Boolean, "the check's end");
+    };
+    return file;
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    fsPromises.open = open;
+    syncBuiltinESMExports();
+  });
+  const result = await land([{ name: "shop", worktree, checkout, check: `echo $$ > ${pidFile}`, checked: null, base: null }]);
+  assert.equal(held, 1);
+  assert.equal(result.state, "landed");
 });
 
 test("each landing stage keeps what it did: the rebase onto main's commit, the check's command and last lines, and main's move", async (t) => {
