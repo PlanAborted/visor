@@ -91,7 +91,7 @@ const row = (id: string, task: Task): QueueRow => ({
   task: { ...task, work: false },
   move: moveOf(task, idle),
 });
-const chief: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
 
 test("a decision names its press, and asks a decide", () => {
   const move = moveOf(built(), idle);

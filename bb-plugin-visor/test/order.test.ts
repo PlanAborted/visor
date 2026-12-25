@@ -7,7 +7,7 @@ import { heldByAsk, whyFirst, whyFirstText, type Levels } from "../read/order.js
 import { queueOf, type QueueRow } from "../read/queue.js";
 import { TASK_STATES } from "./support/states.js";
 
-const chief: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
 const HOUR = 3_600_000;
 const state = (name: string): Task => TASK_STATES.find((each) => each.name === name)!.task!;
 const row = (id: string, task: Task, parentThreadId: string | null = null): QueueRow => ({

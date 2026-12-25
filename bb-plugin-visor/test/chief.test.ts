@@ -178,6 +178,7 @@ let flowNow: Flow = { projects: [], unreadHosts: [] };
     notice: noticeVia(bb),
     records: {
       all: async () => kept,
+      add: async (entries: readonly Partial<DecisionRecord>[]) => void kept.push(...entries.map((each, index) => recordSchema.parse({ id: `r${kept.length + index}`, at: 20 + kept.length, ...each }))),
       change: async (id: string, patch: Partial<DecisionRecord>) => Object.assign(kept.find((each) => each.id === id) ?? {}, patch),
     } as unknown as Records,
     // The store reads whether the task's project is a work folder each time it reads the task.
@@ -385,6 +386,51 @@ test("the user's press on a card starts the work it names, a swarm included, wit
     // The record keeps the user's word, so the task never counts as one the chief started on its own.
     assert.equal(tasks.get("thr_started")?.asked?.quote, 'On the card "What does the swarm do on Monday?" the user chose "Paint the window sign", with the note "Use the green paint" (decision p1).');
   }
+});
+
+const CARD = {
+  question: "Does the menu reprint go out this week?",
+  short: "Reprint the menu?",
+  options: [{ label: "Reprint the menu", effect: "Fifty new cards by Friday." }, { label: "Later", effect: "The old cards stay out." }],
+  whyNow: "The soup price changed.",
+  reason: "The printer has a free day.",
+};
+
+test("the chief's own card waits in its state, and the user's press on it reaches the chief and starts the work it names", async () => {
+  const { call, chief, sent, tasks } = await setUp({ folder: "/code/orbit" });
+  const put = await call("visor_chief_ask", CARD);
+  assert.equal(put.ok, true, put.text);
+  const [card] = (await chief.state()).asks;
+  assert.ok(put.text.endsWith(`::ask{id="${card!.id}"}`), put.text);
+  assert.deepEqual([card!.status, card!.question], ["waiting", CARD.question]);
+  // No press yet: the card's id is no word of the user's.
+  assert.match((await call("visor_chief_start", { ...START, press: card!.id })).text, /No decision/);
+  await chief.handlers.chief_answer({ id: card!.id, choice: 0, note: null });
+  assert.deepEqual((await chief.state()).asks.map((each) => [each.status, each.choice]), [["answered", 0]]);
+  assert.equal(sent[0]?.threadId, CHIEF);
+  assert.match(sent[0]?.text ?? "", new RegExp(`The user answered: Does the menu reprint go out this week\\?[^]*Reprint the menu[^]*${card!.id} as press`));
+  const started = await call("visor_chief_start", { ...START, ask: "Reprint the menu: the soup costs less now.", press: card!.id });
+  assert.equal(started.ok, true, started.text);
+  assert.match(tasks.get("thr_started")?.asked?.quote ?? "", /On the card "Does the menu reprint go out this week\?" the user chose "Reprint the menu"/);
+  // A second press, from another device, answers nothing.
+  await assert.rejects(chief.handlers.chief_answer({ id: card!.id, choice: 1, note: null }), /already answered/);
+  assert.equal(sent.length, 1 + sent.slice(1).filter((each) => each.threadId !== CHIEF).length);
+});
+
+test("the user answers the chief's card in their own words, and one the chief closed takes no answer", async () => {
+  const { call, chief, sent } = await setUp();
+  await call("visor_chief_ask", CARD);
+  await call("visor_chief_ask", { ...CARD, question: "Is the phase over?", short: "Is the phase over?" });
+  const [first, second] = (await chief.state()).asks;
+  await assert.rejects(chief.handlers.chief_answer({ id: first!.id, choice: null, note: null }), /Write your answer/);
+  await chief.handlers.chief_answer({ id: first!.id, choice: null, note: "Only the soup page" });
+  assert.match(sent[0]?.text ?? "", /in the user's own words, with no option picked: Only the soup page/);
+  assert.equal((await call("visor_chief_ask", { close: { id: second!.id, why: "You said so in the chat." } })).ok, true);
+  await assert.rejects(chief.handlers.chief_answer({ id: second!.id, choice: 0, note: null }), /The chief closed that question: You said so in the chat\./);
+  // A session never asks as the chief, and a card names all it needs.
+  assert.equal((await call("visor_chief_ask", CARD, CHILD)).ok, false);
+  assert.match((await call("visor_chief_ask", { question: "Go?" })).text, /needs question, short, options/);
+  assert.match((await call("visor_chief_ask", { ...CARD, close: { id: "x", why: "y" } })).text, /close goes alone/);
 });
 
 test("a start on a press gives the session the question and the choice as the plugin wrote them", async () => {
@@ -1772,7 +1818,7 @@ test("what the user took back before its words changed is still theirs", () => {
 });
 
 test("the page calls a session steered as the list does: what the chief brought of the task before does not count", () => {
-  const chiefOn = { threadId: "thr_chief", carry: [], crunch: [], automatic: true, sent: { [CHILD]: "Start step 3" } };
+  const chiefOn = { threadId: "thr_chief", asks: [], carry: [], crunch: [], automatic: true, sent: { [CHILD]: "Start step 3" } };
   const brought = (item: string) => [broughtSchema.parse({ threadId: CHILD, item, why: "Unsure.", at: 1 })];
   const child = { id: CHILD, parentThreadId: "thr_chief" };
   assert.equal(sentFor(child, { ...chiefOn, brought: brought("question:q1") }), null);

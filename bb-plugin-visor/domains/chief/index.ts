@@ -268,6 +268,11 @@ export async function createChief(deps: ChiefDeps) {
       await store.takeBack(recordId);
       return { ok: true };
     },
+    /** The user's press on a card of the chief's own: kept and recorded, then the chief is told. */
+    chief_answer: async (input: RpcInput<"chief_answer">) => {
+      await wake.inbox(await store.asks.answer(input));
+      return { ok: true };
+    },
     chief_automatic: async ({ on }: RpcInput<"chief_automatic">) => {
       await setAutomatic(on);
       return { ok: true };

@@ -34,6 +34,8 @@ const nameOfPart = (part: string | null): string | null => (part === BY_CHIEF ? 
 function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord; precedent: DecisionRecord | undefined; tickets: readonly Ticket[]; now: number }) {
   const navigate = useBbNavigate();
   const { threadId } = record;
+  // The chief's own card: its thread carries no task, so the name opens its chat.
+  const chiefs = useChief()?.threadId === threadId;
   const chief = record.by === "chief";
   const guess = missed(record);
   return (
@@ -45,7 +47,7 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
           tickets={tickets}
           rest={(text) => {
             const said = [text || (threadId ? "The task" : ""), leftSaid(record.at, now)].filter(Boolean).join(", ");
-            return threadId ? <NameLink onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>{said}</NameLink> : said;
+            return threadId ? <NameLink onClick={() => (chiefs ? navigate.toThread(threadId) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) }))}>{said}</NameLink> : said;
           }}
         />
       }

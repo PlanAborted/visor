@@ -8,11 +8,11 @@ import type { WaitsEntry } from "./chief";
 /** An item's place-independent name: its task and what waits there. */
 export const keyOf = (entry: WaitsEntry): string => (isBeside(entry) ? entry.key : `${entry.thread.id}:${entry.item.key}`);
 export const nameOf = (entry: WaitsEntry): string => (isBeside(entry) ? entry.name : titleKeysOf(entry.thread.displayTitle, entry.task?.keys ?? []).rest);
-/** The page of what waits: the plugin's own, or the chat of a thread with no task. */
+/** The page of what waits: the plugin's own, or the chat of the chief or of a thread with no task. */
 export function useOpenEntry(): (entry: WaitsEntry) => void {
   const navigate = useBbNavigate();
   return (entry) =>
-    isBeside(entry) ? navigate.toPluginPanel(entry.panel, { subPath: entry.subPath })
+    isBeside(entry) ? entry.panel === "chat" ? navigate.toThread(entry.subPath) : navigate.toPluginPanel(entry.panel, { subPath: entry.subPath })
     : entry.task ? navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(entry.thread.id) })
     : navigate.toThread(entry.thread.id);
 }

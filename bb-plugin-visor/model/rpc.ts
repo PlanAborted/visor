@@ -165,6 +165,8 @@ export const rpcContract = defineRpcContract({
   task_repos: { input: z.object({ threadId: z.string() }), output: z.array(diffRepoSchema) },
   /** The chief: its thread, what it brought to the user, and the kinds it may decide by precedent. */
   chief_get: { input: z.null(), output: chiefStateSchema },
+  /** The user's press on a card of the chief's own: the option picked, or null for their own words, which note then holds. */
+  chief_answer: { input: z.object({ id: z.string(), choice: z.number().int().min(0).nullable(), note: z.string().trim().nullable() }), output: z.object({ ok: z.boolean() }) },
   /** The user takes back a press of their own, until Claude finished what it set off. */
   decision_take_back: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
   /** Take back a decision the chief took in the user's place: the question opens again. */

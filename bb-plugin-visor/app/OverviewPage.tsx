@@ -189,7 +189,7 @@ function DeskHome({ home }: { home: Home }) {
   );
 }
 
-const BESIDE_OPENS: Record<BesideKind, string> = { review: "Open the review", message: "Open it and answer" };
+const BESIDE_OPENS: Record<BesideKind, string> = { review: "Open the review", message: "Open it and answer", ask: "Open the chat" };
 
 /** The first of several asks on a phone: its question over the list, and the press that opens it. */
 function PhoneFirst({ entry, home, end }: { entry: WaitsEntry; home: Home; end: ReactNode }) {

@@ -15,7 +15,7 @@ const idle = { working: false, pending: false };
 /** How long the notifier waits for a burst of changes to settle (SETTLE_MS in notify.ts). */
 const SETTLE_MS = 2000;
 
-const chief = (over: Partial<ChiefState> = {}): ChiefState => ({ threadId: CHIEF, brought: [], carry: [], sent: {}, automatic: false, crunch: [], ...over });
+const chief = (over: Partial<ChiefState> = {}): ChiefState => ({ threadId: CHIEF, brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [], ...over });
 const asking = (reversible: boolean | null) =>
   taskSchema.parse({
     steps: [{ title: "Build it", owner: "claude" }],

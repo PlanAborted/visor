@@ -162,7 +162,7 @@ function PartRow({ part, lead, active, onNavigate }: { part: PartStand; lead: st
   );
 }
 
-/** A review or a Slack conversation that waits: its row opens its own page. */
+/** A review, a Slack conversation or a card of the chief's own that waits: its row opens where it is answered. */
 function BesideRow({ entry, active, onNavigate }: { entry: Beside; active: boolean; onNavigate: () => void }) {
   const open = useOpenEntry();
   return (

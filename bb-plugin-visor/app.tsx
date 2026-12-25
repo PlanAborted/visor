@@ -13,7 +13,7 @@ import { MessagesTab, useMessagesTabVisible } from "./app/MessagesTab";
 import { OverviewPage, OverviewPresses } from "./app/OverviewPage";
 import { StartOnOverview } from "./app/StartOnOverview";
 import { MarkVisit } from "./app/visit";
-import { OnYouDirective, TaskDirective } from "./app/StatusLine";
+import { AskDirective, OnYouDirective, TaskDirective } from "./app/StatusLine";
 import { ShowAction, ShowContext, showCommand } from "./app/ShowAction";
 import { LIST_TABS, PANE_ICONS } from "./app/panel";
 import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
@@ -53,6 +53,7 @@ export default definePluginApp((app) => {
   // The status lines in the chief's messages, read from each task's record when the message is drawn (app/StatusLine.tsx).
   app.slots.messageDirective({ id: "task", component: TaskDirective });
   app.slots.messageDirective({ id: "on-you", component: OnYouDirective });
+  app.slots.messageDirective({ id: "ask", component: AskDirective });
   // The task's own tab: its list. Each row opens a closable tab of the task (app/ListTab.tsx).
   app.slots.experimental_tab({
     context: { kind: "thread" },

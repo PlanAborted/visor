@@ -11,6 +11,7 @@ export const CHIEF_TOOLS = [
   "visor_chief_act",
   "visor_chief_review",
   "visor_chief_tell",
+  "visor_chief_ask",
   "visor_chief_bring",
   "visor_chief_carry_over",
   "visor_chief_priority",

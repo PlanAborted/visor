@@ -50,7 +50,7 @@ import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, CHIEF_ASKS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -273,8 +273,8 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   const read = await collect(page, VIEWPORTS[kind].isMobile ? MIN_TARGET : 0);
   if (read.regions === 0) { await fail(page, `no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
   if (counted(kind, surface, name, variant)) read.words = await openWords(page);
-  // The Messages tab takes its room in the step that draws it from the mockup.
-  const rooms = kind === 'phone' && surface !== 'messages-tab' && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
+  // The Messages tab takes its room in the step that draws it from the mockup, and a sheet in a chat message has no screen of its own to fill.
+  const rooms = kind === 'phone' && surface !== 'messages-tab' && !(surface === 'chief' && name.startsWith('message')) && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
   const capture = { kind, surface, name, variant, file, read, rooms };
   captures.push(capture);
   // A menu on a phone stands over the whole screen.
@@ -989,9 +989,17 @@ function chiefMessage() {
     { id: 'task', attributes: { id: 'thr_notask' } },
     { id: 'task', attributes: { id: 'not a thread' } },
     { id: 'task', attributes: { id: THREADS[open[0]], decision: 'not an id!' } },
-    { prose: 'Tell me which one to move first.' },
+    { prose: 'That is all.' },
   ];
 }
+
+/** The chief's own cards in its message, one in each state, then one it no longer keeps. */
+const askMessage = () => [
+  { prose: 'The label printer waits on Epson, so I hold the bay picker. One question:' },
+  ...CHIEF_ASKS.map(({ id }) => ({ id: 'ask', attributes: { id } })),
+  { id: 'ask', attributes: { id: 'gone' } },
+  { prose: 'A press on a card reaches me at once.' },
+];
 
 /** The status lines of the chief's message that still read their task once it is drawn: each must draw a state. */
 async function unreadLines(page, kind) {
@@ -1001,7 +1009,8 @@ async function unreadLines(page, kind) {
 
 /** The chief pane: its queue, each Next; the states the seed does not hold; the read states. */
 async function chief() {
-  await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/on-you--chief`, ['chief'], () => withPage(kind, null, async (page) => {
+  const asks = (ctx) => stubChief(ctx, { asks: CHIEF_ASKS.map(({ id }) => id) }, THREADS, failures);
+  await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/on-you--chief`, ['chief'], () => withPage(kind, asks, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
     await shoot(page, kind, 'chief', 'on-you-1');
     for (let i = 0; i < 5; i++) {
@@ -1017,8 +1026,17 @@ async function chief() {
     await unreadLines(page, kind);
     await shootFull(page, kind, 'chief', 'message');
   }))));
+  // The chief's own cards in its message, at every width, the first with an option picked.
+  await Promise.all(['desktop', 'phone', 'light', 'light-phone'].map((kind) => scene(`${kind}/message-asks--chief`, ['chief'], () => withPage(kind, asks, async (page) => {
+    await show(page, 'tab', 'chief', CHIEF);
+    await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [askMessage(), CHIEF]);
+    await shoot(page, kind, 'chief', 'message-asks');
+    await page.locator('[data-sheet] [role=radio]').first().click();
+    await shoot(page, kind, 'chief', 'message-asks', 'picked');
+    await shootFull(page, kind, 'chief', 'message-asks');
+  }))));
   // The chief's message in light mode, at both widths: its status lines sit on bb's light theme too.
-  await Promise.all(['light', 'light-phone'].map((kind) => scene(`${kind}/message--chief`, ['chief'], () => withPage(kind, null, async (page) => {
+  await Promise.all(['light', 'light-phone'].map((kind) => scene(`${kind}/message--chief`, ['chief'], () => withPage(kind, asks, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');

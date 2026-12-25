@@ -24,6 +24,7 @@ import { sentOnKey } from "../sessions/index.js";
 import { askedAgain, overrules, reopen, setsOff } from "../../read/takeback.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { ChiefDeps } from "./index.js";
+import { createAsks } from "./asks.js";
 import { TaskEvent } from "./events.js";
 
 const CHIEF_KEY = "chief";
@@ -84,6 +85,8 @@ export async function createState(deps: ChiefDeps) {
   let carry = carrySchema.parse((await bb.storage.kv.get<unknown>(CARRY_KEY)) ?? []);
   let talk: TalkLine[] = talkSchema.parse((await bb.storage.kv.get<unknown>(TALK_KEY)) ?? []);
 
+  const asks = createAsks({ bb, records, chiefId: () => chiefId });
+
   async function brought(): Promise<Brought[]> {
     return z.array(broughtSchema).catch([]).parse((await bb.storage.kv.get<unknown>(BROUGHT_KEY)) ?? []);
   }
@@ -123,6 +126,7 @@ export async function createState(deps: ChiefDeps) {
     return {
       threadId: chiefId,
       brought: await brought(),
+      asks: await asks.all(),
       carry,
       sent: {},
       automatic: await automaticOf(bb),
@@ -313,6 +317,7 @@ export async function createState(deps: ChiefDeps) {
       talk = next;
       await bb.storage.kv.set(TALK_KEY, next);
     },
+    asks,
     brought,
     bring,
     unbring,

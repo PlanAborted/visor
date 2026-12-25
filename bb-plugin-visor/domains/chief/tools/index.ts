@@ -4,6 +4,7 @@ import type { Notice } from "../../../kernel/index.js";
 import type { ChiefDeps } from "../index.js";
 import type { ChiefStore } from "../state.js";
 import { registerAct } from "./act.js";
+import { registerAsk } from "./ask.js";
 import { registerBring } from "./bring.js";
 import { registerCarryOver } from "./carry.js";
 import { registerDecide } from "./decide.js";
@@ -19,5 +20,5 @@ import { registerTell } from "./tell.js";
 
 export function registerTools(deps: ChiefDeps, store: ChiefStore, notify: (threadId: string, content: Notice) => Promise<void>, forgetWake: (threadId: string) => Promise<void>): void {
   const kit = toolKit(deps, store, notify, forgetWake);
-  for (const register of [registerTasks, registerStart, registerHold, registerDecide, registerBring, registerRelay, registerAct, registerReview, registerTell, registerCarryOver, registerPriority, registerGoal]) register(kit);
+  for (const register of [registerTasks, registerStart, registerHold, registerDecide, registerAsk, registerBring, registerRelay, registerAct, registerReview, registerTell, registerCarryOver, registerPriority, registerGoal]) register(kit);
 }

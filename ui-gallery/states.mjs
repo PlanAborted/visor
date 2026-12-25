@@ -170,6 +170,21 @@ export const CHIEF_GOS = ['go', 'go-text', 'mechanic'];
 /** The seeds whose open, post, send and merge each wait in On you on a sheet of their own. */
 export const CHIEF_ACTS = ['pulls', 'replies', 'message', 'x-merge-ready'];
 
+const askOf = (id, more = {}) => ({
+  id, question: 'Does the bay picker task start now, before the label printer?', short: 'Start the bay picker?',
+  options: [{ label: 'Start it', effect: 'A session starts on it at once.' }, { label: 'After the printer', effect: 'It starts once the printer work landed.' }],
+  whyNow: 'Both tasks change the same screen.', reason: 'the printer waits on Epson.', reversible: true,
+  status: 'waiting', choice: null, note: null, why: null, askedAt: Date.now() - 20 * 60_000, answeredAt: null, ...more,
+});
+/** The chief's own cards, one in each state: On you draws one that waits, and its message draws every one. */
+export const CHIEF_ASKS = [
+  askOf('waits'),
+  askOf('one-way', { reversible: false }),
+  askOf('picked', { status: 'answered', choice: 0, note: 'Keep the phone first.', answeredAt: Date.now() - 3600_000 }),
+  askOf('worded', { status: 'answered', note: 'Only the phone screen, and tell Marie.', answeredAt: Date.now() - 3600_000 }),
+  askOf('closed', { status: 'withdrawn', why: 'You answered it in the chat.' }),
+];
+
 /** The chief pane's states, at each width: the light passes add the whole queue and the read states. */
 export const chiefStateList = (kind) => [
   { name: 'on-you-count-1', only: CHIEF_ONE },
@@ -177,6 +192,8 @@ export const chiefStateList = (kind) => [
   { name: 'on-you-keyed', only: CHIEF_KEYED },
   { name: 'on-you-gos', only: CHIEF_GOS, acts: true },
   { name: 'on-you-acts', only: CHIEF_ACTS, acts: true },
+  { name: 'chief-asks', only: CHIEF_ONE, asks: ['waits'] },
+  { name: 'chief-asks-one-way', only: CHIEF_ONE, asks: ['one-way'] },
   { name: 'automatic-on', automatic: true },
   { name: 'chief-decided', records: true },
   ...(kind.startsWith('light') ? [{ name: 'on-you-all' }, { name: 'state-empty', read: 'empty' }, { name: 'state-failed', read: 'failed' }, { name: 'state-loading', read: 'loading' }] : []),
@@ -261,6 +278,7 @@ export function stubChief(ctx, state, threads, failures) {
     const res = await fetchFresh(route, failures); if (!res) return;
     const json = await res.json();
     if (name === 'tasks_all' && state.only) json.result = Object.fromEntries(Object.entries(json.result).filter(([id]) => kept.has(id)));
+    if (name === 'chief_get' && state.asks) json.result = { ...json.result, asks: CHIEF_ASKS.filter((ask) => state.asks.includes(ask.id)) };
     if (name === 'chief_get' && state.automatic) json.result = { ...json.result, automatic: true };
     if (name === 'records_all' && state.records) json.result = [...chiefRecords(threads), ...json.result];
     return route.fulfill({ response: res, json });
