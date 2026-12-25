@@ -775,9 +775,9 @@ async function shootParts(page, kind, name) {
     // However many conditions decide them, the cases say what happens first, against what happened before.
     const cases = part.locator('xpath=following-sibling::*').locator('section').filter({ has: page.getByRole('heading', { name: 'The cases', exact: true }) });
     if ((await cases.count()) && !(await cases.last().locator('[data-against]').count())) await fail(page, `${where}: the cases do not say their outcomes first`);
-    // Read on, its row out of view: what the user sees while they are inside it.
+    // Read on, its row out of view: what the user sees while they are inside it. Its title pins a frame after the scroll.
     const rowTop = await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'), from = body.scrollTop; body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + 40; return from; });
-    if (await part.evaluate((el) => el.getBoundingClientRect().bottom < el.closest('[data-sheet-body]').getBoundingClientRect().top)) { await drawn(page); await shoot(page, kind, 'task', name, `page-part-${shot}-read`); }
+    if (await part.evaluate((el) => el.getBoundingClientRect().bottom < el.closest('[data-sheet-body]').getBoundingClientRect().top)) { await still(page); await shoot(page, kind, 'task', name, `page-part-${shot}-read`); }
     await part.evaluate((el, top) => { el.closest('[data-sheet-body]').scrollTop = top; }, rowTop);
     // The first thing that folds inside it, open too: a file of the diff, what a command printed, a table. None folds in that.
     const inside = part.locator('xpath=following-sibling::*').locator('button[data-fold-row]');
