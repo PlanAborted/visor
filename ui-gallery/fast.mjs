@@ -540,6 +540,8 @@ const CHANGED_MANY = {
     ...Array.from({ length: 12 }, (_, at) => ({ path: `test/bookings/case-${at + 1}.test.ts`, patch: patchOf(`test/bookings/case-${at + 1}.test.ts`, [' test("a clash", () => {', '-  expect(clash).toBe(false);', '+  expect(clash).toBe(true);', ' });']) })),
   ],
 };
+/** A note on a line this gallery's plain diff does not draw, so it stands over the file, as one whose line is gone. */
+const KEPT_NOTE = { id: 'note-1', repo: 'kit', path: 'src/bookings/nights.ts', side: 'new', line: 5, code: 'gone', text: 'Take the number of nights from the booking.' };
 const CHANGE_MARKS = /\/rpc\/change_(state|read)$/;
 const DIFF_READS = /\/rpc\/(task_repos|repo_changes|file_sides)$/;
 const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => {
@@ -562,7 +564,7 @@ async function shootChange(page, kind, name, id, opens) {
   await page.route(CHANGE_MARKS, (route) => {
     const { repo, path, mark } = route.request().postDataJSON();
     if (path) read[`${repo}/${path}`] = mark;
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: path ? null : { read } }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: path ? null : { read, notes: [KEPT_NOTE] } }) });
   });
   await show(page, 'page', 'task', id);
   await drawn(page);
@@ -582,6 +584,7 @@ async function shootChange(page, kind, name, id, opens) {
   for (const title of ['A night counts on both days', 'Tests']) if ((await group(title).getAttribute('aria-expanded')) === 'false') await group(title).click();
   await drawn(page);
   await shoot(page, kind, 'task', name, 'page-change-chapter');
+  if (!(await page.getByRole('button', { name: /^Send 1 note to Claude/ }).isVisible())) failures.push(`${at}: a note is kept, and no press sends it`);
   const files = page.locator('[data-change-row]');
   const pick = files.filter({ hasText: 'case-9.test.ts' });
   await pick.scrollIntoViewIfNeeded();
@@ -593,6 +596,7 @@ async function shootChange(page, kind, name, id, opens) {
   await page.getByRole('navigation', { name: 'Files' }).getByRole('button').last().click(); await drawn(page);
   if (!(await shown()).endsWith('case-10.test.ts')) failures.push(`${at}: the next file is not shown: ${await shown()}`);
   await page.evaluate((path) => window.route(path), `${id}/change/kit/src/bookings/nights.ts`); await drawn(page);
+  if (!(await page.locator('[data-line-note]').innerText().catch(() => '')).includes('Your note on line 5')) failures.push(`${at}: a note whose line is not drawn does not stand over its file`);
   await shoot(page, kind, 'task', name, 'page-change-file');
   const close = page.getByRole('button', { name: 'Close the file' });
   if (await close.isVisible()) {

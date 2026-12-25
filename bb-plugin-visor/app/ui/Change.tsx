@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { InBar } from "./Button";
 import { SIDES_NARROW } from "./columns";
 import { OnSheet } from "./Field";
 import { ScrollBody } from "./Sheet";
@@ -19,17 +20,22 @@ export function Counts({ added, removed }: { added: number; removed: number }) {
 }
 
 /** `open`: the address names a file. Else a narrow place shows the list, and a wide one the first file beside it. */
-export function ChangeFrame({ list, file, open }: { list: ReactNode; file: ReactNode; open: boolean }) {
+export function ChangeFrame({ list, foot, file, open }: { list: ReactNode; /** What stands under the list while it scrolls. */ foot: ReactNode; file: ReactNode; open: boolean }) {
   return (
     <div className={cn("@container/change h-full min-h-0 bg-background", frame.letters)}>
       <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] @3xl/change:grid-cols-[336px_minmax(0,1fr)] @3xl/change:divide-x @3xl/change:divide-border">
         <section data-sheet="change" aria-label="The change" className={cn("@container min-h-0 min-w-0 flex-col @3xl/change:flex", open ? "hidden" : "flex")}>
-          <OnSheet.Provider value={true}><ScrollBody sides={SIDES_NARROW}>{list}</ScrollBody></OnSheet.Provider>
+          <OnSheet.Provider value={true}><ScrollBody sides={SIDES_NARROW}>{list}</ScrollBody>{foot}</OnSheet.Provider>
         </section>
         <div className={cn("min-h-0 min-w-0 flex-col @3xl/change:flex", open ? "flex" : "hidden")}>{file}</div>
       </div>
     </div>
   );
+}
+
+/** The foot under the list, or under a file while a note is written: as wide as its place. */
+export function ChangeFoot({ children }: { children: ReactNode }) {
+  return <OnSheet.Provider value={true}><InBar.Provider value={true}><footer className={cn("flex shrink-0 flex-col gap-2 px-4 pt-3 pb-3 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[2], "[&>button]:w-full [&>button]:justify-start [&>button]:py-2")}>{children}</footer></InBar.Provider></OnSheet.Provider>;
 }
 
 /** The head of the list: its name, and how large the change is. */
@@ -65,7 +71,7 @@ export function ChangeAside({ children }: { children: string }) {
 }
 
 /** A file of the list: its name over its folder, and its size. It has no sign but the check of a file read, as its press opens it beside the list. `word`: "new" or "removed". */
-export function ChangeRow({ path, word, counts, chosen, read, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; read: boolean; onOpen: () => void }) {
+export function ChangeRow({ path, word, counts, chosen, read, notes, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; read: boolean; /** How many notes the user left on it. */ notes: number; onOpen: () => void }) {
   const row = useRef<HTMLButtonElement>(null);
   // A step to the next file from the file's own foot moves the list with it.
   useEffect(() => {
@@ -76,6 +82,7 @@ export function ChangeRow({ path, word, counts, chosen, read, onOpen }: { path: 
       <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", read ? sheetInk[2] : sheetInk[1])}>
         {read ? <><Icon name="Check" aria-hidden="true" className={cn("absolute -left-4 h-[1lh] w-3.5", sheetInk[2])} /><span className="sr-only">Read: </span></> : null}
         {nameOf(path)}{word ? <span className={sheetInk[2]}> {word}</span> : null}
+        {notes > 0 ? <span className={tone.you}> {notes} {notes === 1 ? "note" : "notes"}</span> : null}
         {folderOf(path) ? <span className={cn("block", sheetInk[2])}>{folderOf(path)}</span> : null}
       </span>
       <span className={cn("flex shrink-0 gap-2", type.mono)}><Counts {...counts} /></span>

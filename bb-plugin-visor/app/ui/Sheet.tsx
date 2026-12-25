@@ -495,18 +495,20 @@ export function TickFirst() {
 }
 
 /** One of two presses of the same weight, over what follows it. The two share their room evenly, so another label moves neither. */
-export function PressOver({ label, follows, armed = null, working = false }: {
+export function PressOver({ label, follows, armed = null, working = false, loud = false }: {
   label: string;
   follows: string;
   /** What a second press commits to, laid out from the start so that arming moves nothing. */
   armed?: { shown: boolean; text: string } | null;
   working?: boolean;
+  /** It stands on the one amber press, whose ink its second line takes. */
+  loud?: boolean;
 }) {
   const words = [label, "Confirm", "Working…"];
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
       <span className="max-md:leading-[21px]"><Labels start top items={words} shown={working ? words.length - 1 : armed?.shown ? 1 : 0} /></span>
-      <span className={cn("mt-0.5 font-normal max-md:mt-0.5", sheetType.aside, sheetInk[2])}>{armed ? <Labels start top items={[follows, armed.text]} shown={armed.shown ? 1 : 0} /> : follows}</span>
+      <span className={cn("mt-0.5 font-normal max-md:mt-0.5", sheetType.aside, !loud && sheetInk[2])}>{armed ? <Labels start top items={[follows, armed.text]} shown={armed.shown ? 1 : 0} /> : follows}</span>
     </span>
   );
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { chiefStateSchema } from "./chief.js";
 import { changesSchema, fileSidesSchema } from "./host-contract.js";
 import { deferralSchema } from "./deferrals.js";
-import { changeStateSchema } from "./change.js";
+import { changeNoteSchema, changeStateSchema } from "./change.js";
 import { seenSchema } from "./seen.js";
 import { slackColleagueSchema, slackPersonSchema, slackTalkReadSchema, slackTalkRowSchema, slackTaskPostSchema, slackTaskSchema, slackThreadPostSchema } from "./slack.js";
 import { turnWaitSchema } from "./turns.js";
@@ -212,6 +212,11 @@ export const rpcContract = defineRpcContract({
   change_state: { input: z.object({ threadId: z.string() }), output: changeStateSchema },
   /** The user opened this file of the change; `mark` says what its change is now. */
   change_read: { input: z.object({ threadId: z.string(), repo: z.string().min(1), path: z.string().min(1), mark: z.string().min(1) }), output: z.null() },
+  /** The user keeps a note on a line of the change, until they send or remove it. */
+  change_note: { input: z.object({ threadId: z.string(), note: changeNoteSchema.omit({ id: true }) }), output: z.null() },
+  change_unnote: { input: z.object({ threadId: z.string(), id: z.string() }), output: z.null() },
+  /** Every note kept goes to the task's session at once, as the user's words. */
+  change_send: { input: z.object({ threadId: z.string() }), output: z.null() },
   /** When the user left before this visit, on any device; null in their first one. */
   visit_left: { input: z.null(), output: z.number().nullable() },
   /** The user touches a window that is in view. */
@@ -254,7 +259,7 @@ export const SLACK_CHANGED = "slack-changed";
 export const DEFERRALS_CHANGED = "deferrals-changed";
 /** The user looked at an ask: every device draws its mark quiet. */
 export const SEEN_CHANGED = "seen-changed";
-/** The user read a file of a task's change: every device marks it. */
+/** The user read a file of a task's change, or left a note on it: every device draws it. */
 export const CHANGE_CHANGED = "change-changed";
 /** The user came back after a while: "since you left" counts from another moment. */
 export const VISIT_CHANGED = "visit-changed";

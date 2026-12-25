@@ -1,8 +1,8 @@
-// What the user did on the page of a task's change, read and written: the files they read, on any device.
+// What the user did on the page of a task's change, read and written: the files they read and the notes they left, on any device.
 import { useCallback, useEffect, useRef } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { CHANGE_CHANGED, changeKey, type ChangeState } from "../model";
+import { CHANGE_CHANGED, changeKey, type ChangeNote, type ChangeState } from "../model";
 import { patchMark } from "../read/patch";
 import { useReadAgain, type Read } from "./data";
 import { useLive } from "./live";
@@ -20,6 +20,10 @@ export function useChangeState(threadId: string): Read<ChangeState> {
 /** Whether the user read the file as it is now: one that changed since stands as not read. */
 export const isRead = (state: Read<ChangeState>, file: { repo: string; path: string; patch: string }): boolean =>
   state.at === "ready" && state.data.read[changeKey(file)] === patchMark(file.patch);
+
+/** The notes not sent yet, on one file or on the whole change. */
+export const notesOf = (state: Read<ChangeState>, file?: { repo: string; path: string }): readonly ChangeNote[] =>
+  state.at === "ready" ? state.data.notes.filter((note) => !file || changeKey(note) === changeKey(file)) : [];
 
 /** Marks the file the user opened as read, once for each change of it. */
 export function useMarkRead(threadId: string, state: Read<ChangeState>, file: { repo: string; path: string; patch: string } | null): void {

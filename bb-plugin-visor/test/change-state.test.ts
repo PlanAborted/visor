@@ -10,6 +10,6 @@ test("two devices that read a file each at the same moment both count, and a lat
   const read = (path: string, mark: string) => harness.callRpc("change_read", { threadId: "thr_1", repo: "web", path, mark });
   await Promise.all([read("a.ts", "1"), read("b.ts", "1")]);
   await read("a.ts", "2");
-  assert.deepEqual(await harness.callRpc("change_state", { threadId: "thr_1" }), { read: { "web/a.ts": "2", "web/b.ts": "1" } });
-  assert.deepEqual(await harness.callRpc("change_state", { threadId: "thr_2" }), { read: {} });
+  assert.deepEqual(await harness.callRpc("change_state", { threadId: "thr_1" }), { read: { "web/a.ts": "2", "web/b.ts": "1" }, notes: [] });
+  assert.deepEqual(await harness.callRpc("change_state", { threadId: "thr_2" }), { read: {}, notes: [] });
 });

@@ -6,16 +6,17 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import { count, type Chapter, type Task } from "../model";
+import { count, type ChangeState, type Chapter, type Task } from "../model";
+import { lineSaid, NOTES_FOLLOW, notesWay } from "../read/notes";
 import { FILES_IN_VIEW, groupsOf, partChapters, type FileGroup } from "../read/chapters";
 import { changePath, pagePath, TASK_PAGE_PATH, type ChangeFile as FileRef } from "../read/page";
 import { bothSides, countsOf, isAdded, isRemoved, sizeOf } from "../read/patch";
 import { CitedPath, usePathRoots } from "./CitedPath";
-import { isRead, useChangeState, useMarkRead } from "./change";
-import { useRead, useTask } from "./data";
+import { isRead, notesOf, useChangeState, useMarkRead } from "./change";
+import { useRead, useTask, useTaskClosed, type Read } from "./data";
 import { Reading } from "./frame";
 import { sizeSaid, TaskDiff, useChange, type ChangedRepo } from "./TaskDiff";
-import { BackRow, ChangeAside, ChangeFile, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, Diff, EmptyState, ExternalLink, Fold, Hung, SearchBox, sheetInk, sheetType, space, Words } from "./ui";
+import { BackRow, Button, ButtonBar, ChangeAside, ChangeFile, ChangeFoot, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, EmptyState, ExternalLink, Failed, Fold, Hung, LinedDiff, NoteField, PressOver, SearchBox, sheetInk, sheetType, space, useAct, Words, type DiffLine } from "./ui";
 
 /** A file of the change with the repo it is in. */
 interface OpenFile extends FileRef {
@@ -27,7 +28,7 @@ interface OpenFile extends FileRef {
 const wordOf = (patch: string) => (isAdded(patch) ? "new" : isRemoved(patch) ? "removed" : null);
 
 /** One file's lines. The whole file is read beside its patch, so bb can open the lines around a change; the patch does not wait for it. */
-function Lines({ threadId, file, wrap }: { threadId: string; file: OpenFile; wrap: boolean }) {
+function Lines({ threadId, file, wrap, state, chosen, onLine }: { threadId: string; file: OpenFile; wrap: boolean; state: Read<ChangeState>; chosen: DiffLine | null; onLine: ((line: DiffLine) => void) | null }) {
   const rpc = useRpc<typeof rpcContract>();
   const compact = useIsCompactViewport();
   const roots = usePathRoots(threadId);
@@ -37,10 +38,12 @@ function Lines({ threadId, file, wrap }: { threadId: string; file: OpenFile; wra
   const { was, now } = sides ?? { was: null, now: null };
   const whole = useRead(async () => (was && now ? rpc.call("file_sides", { threadId, path: file.root, was, now }) : null), [rpc, threadId, file.root, was, now]);
   const contents = whole.at === "ready" && whole.data && sides ? { old: { path: sides.was, content: whole.data.was }, new: { path: sides.now, content: whole.data.now } } : null;
+  const remove = useAct();
   return (
     <>
-      <Diff patch={file.patch} path={file.path} overflow={wrap ? "wrap" : "scroll"} showLineNumbers={!compact} {...(contents ? { experimental_fullFileContents: contents } : {})} />
+      <LinedDiff notes={notesOf(state, file)} chosen={chosen} said={lineSaid} onLine={onLine} onRemove={(id) => remove.run(() => rpc.call("change_unnote", { threadId, id }), {})} patch={file.patch} path={file.path} overflow={wrap ? "wrap" : "scroll"} showLineNumbers={!compact} {...(contents ? { experimental_fullFileContents: contents } : {})} />
       <div className={cn(space.px[4], space.py[3], sheetType.aside, sheetInk[2])}>
+        <Failed reason={remove.error} />
         {whole.at === "failed" ? <p>The lines around the changes did not load: {whole.why}</p> : null}
         {isRemoved(file.patch) ? null : <CitedPath cited={cited} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath>}
       </div>
@@ -79,7 +82,7 @@ function FileList({ threadId, repos, open = null, onOpen }: { threadId: string; 
   const [query, setQuery] = useState("");
   const state = useChangeState(threadId);
   const row = (file: OpenFile) => (
-    <ChangeRow key={`${file.root} ${file.path}`} path={file.path} word={wordOf(file.patch)} counts={countsOf(file.patch)} chosen={isSame(open, file)} read={isRead(state, file)} onOpen={() => onOpen(file)} />
+    <ChangeRow key={`${file.root} ${file.path}`} path={file.path} word={wordOf(file.patch)} counts={countsOf(file.patch)} chosen={isSame(open, file)} read={isRead(state, file)} notes={notesOf(state, file).length} onOpen={() => onOpen(file)} />
   );
   const fold = (group: FileGroup<OpenFile>): ReactNode => {
     const read = group.files.filter((file) => isRead(state, file)).length;
@@ -135,12 +138,55 @@ export function ChangePage({ threadId, file }: { threadId: string; file: FileRef
   return (
     <Reading read={read} what="The change">
       {/* The task says how the files are grouped, so none is drawn before it is read. */}
-      {(repos) => (task === undefined ? null : <Change threadId={threadId} says={task?.built?.body.outcome ?? null} repos={drawnOf(task, repos)} file={file} />)}
+      {(repos) => (task === undefined ? null : <Change threadId={threadId} task={task} repos={drawnOf(task, repos)} file={file} />)}
     </Reading>
   );
 }
 
-function Change({ threadId, says, repos, file }: { threadId: string; says: string | null; repos: readonly RepoFiles[]; file: FileRef | null }) {
+/** A note being written on a line, in the place of the file's foot. */
+function NoteFoot({ threadId, file, line, onEnd }: { threadId: string; file: OpenFile; line: DiffLine; onEnd: () => void }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const act = useAct();
+  const [text, setText] = useState("");
+  const keep = () => act.run(async () => {
+    await rpc.call("change_note", { threadId, note: { repo: file.repo, path: file.path, ...line, text: text.trim() } });
+    onEnd();
+  }, {});
+  return (
+    <ChangeFoot>
+      <p>{file.path.slice(file.path.lastIndexOf("/") + 1)}, {lineSaid(line)}</p>
+      <NoteField autoFocus value={text} onChange={(event) => setText(event.target.value)} placeholder="What should change here?" aria-label="Your note" />
+      <Failed reason={act.error} />
+      <ButtonBar>
+        <Button disabled={act.pending} onClick={onEnd}>Never mind</Button>
+        <Button kind="primary" pending={act.pending} disabled={act.pending || text.trim() === ""} onClick={keep}>Keep the note</Button>
+      </ButtonBar>
+    </ChangeFoot>
+  );
+}
+
+/** Under the list: the one press that sends every note, what came of it, or why this change takes none. */
+function SendFoot({ threadId, notes, way }: { threadId: string; notes: number; way: ReturnType<typeof notesWay> }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const act = useAct();
+  const [sent, setSent] = useState(0);
+  if ("refusal" in way) return <ChangeFoot><p>{way.refusal}</p>{notes > 0 ? <p>{count(notes, "note")} not sent.</p> : null}</ChangeFoot>;
+  if (notes === 0) return sent > 0 ? <ChangeFoot><p role="status">Sent to Claude: {count(sent, "note")}.</p></ChangeFoot> : null;
+  const send = () => act.run(async () => {
+    await rpc.call("change_send", { threadId });
+    setSent(notes);
+  }, {});
+  return (
+    <ChangeFoot>
+      <Failed reason={act.error} />
+      <Button kind="primary" disabled={act.pending} onClick={send}>
+        <PressOver loud label={`Send ${count(notes, "note")} to Claude`} working={act.pending} follows={NOTES_FOLLOW[way.way]} />
+      </Button>
+    </ChangeFoot>
+  );
+}
+
+function Change({ threadId, task, repos, file }: { threadId: string; task: Task | null; repos: readonly RepoFiles[]; file: FileRef | null }) {
   const navigate = useBbNavigate();
   const compact = useIsCompactViewport();
   const [wrap, setWrap] = useState(compact);
@@ -148,7 +194,14 @@ function Change({ threadId, says, repos, file }: { threadId: string; says: strin
   const at = file ? files.findIndex((each) => each.repo === file.repo && each.path === file.path) : 0;
   const open = files[at] ?? null;
   // The first file stands beside a wide list before any press, which is no look at it.
-  useMarkRead(threadId, useChangeState(threadId), file ? open : null);
+  const state = useChangeState(threadId);
+  useMarkRead(threadId, state, file ? open : null);
+  const closed = useTaskClosed(threadId);
+  const way = task ? notesWay(task, closed) : null;
+  const takes = way !== null && "way" in way;
+  const [writing, setWriting] = useState<{ file: string; line: DiffLine } | null>(null);
+  const name = open ? `${open.root} ${open.path}` : "";
+  const line = writing?.file === name ? writing.line : null;
   // A step to the next file takes the place of the one open, so the way back leads to the list from any of them.
   const show = (to: FileRef | null, replace = false) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId, to), replace });
   return (
@@ -158,12 +211,13 @@ function Change({ threadId, says, repos, file }: { threadId: string; says: strin
         <>
           <div>
             <BackRow onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>Back to the task</BackRow>
-            <ChangeTitle size={sizeSaid(files, new Set(files.map((each) => each.root)).size)} says={says} />
+            <ChangeTitle size={sizeSaid(files, new Set(files.map((each) => each.root)).size)} says={task?.built?.body.outcome ?? null} />
           </div>
           {files.length === 0 && repos.every((each) => each.changes) ? <EmptyState>This task changed no file.</EmptyState> : null}
           <FileList threadId={threadId} repos={repos} open={file || !compact ? open : null} onOpen={show} />
         </>
       }
+      foot={way ? <SendFoot threadId={threadId} notes={notesOf(state).length} way={way} /> : null}
       file={
         open ? (
           <ChangeFile
@@ -173,9 +227,9 @@ function Change({ threadId, says, repos, file }: { threadId: string; says: strin
             wrap={wrap}
             onWrap={() => setWrap(!wrap)}
             onClose={() => show(null)}
-            foot={<ChangeSteps before={files[at - 1]?.path ?? null} after={files[at + 1]?.path ?? null} at={at + 1} of={files.length} onStep={(by) => show(files[at + by]!, file !== null)} />}
+            foot={line ? <NoteFoot key={`${name} ${line.side} ${line.line}`} threadId={threadId} file={open} line={line} onEnd={() => setWriting(null)} /> : <ChangeSteps before={files[at - 1]?.path ?? null} after={files[at + 1]?.path ?? null} at={at + 1} of={files.length} onStep={(by) => show(files[at + by]!, file !== null)} />}
           >
-            <Lines key={`${open.root} ${open.path}`} threadId={threadId} file={open} wrap={wrap} />
+            <Lines key={name} threadId={threadId} file={open} wrap={wrap} state={state} chosen={line} onLine={takes ? (pressed) => setWriting({ file: name, line: pressed }) : null} />
           </ChangeFile>
         ) : file ? (
           <div className={space.m[6]}><EmptyState>{file.path} is not in this change any more.</EmptyState></div>
