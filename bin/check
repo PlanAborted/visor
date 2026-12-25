@@ -31,7 +31,7 @@
 # A change that reaches the plugin or the settings profiles also runs bin/settings-check on this laptop's profile.
 #
 # Suites run side by side, AT_ONCE of them, and print in the order of their lines below, each with its seconds. The
-# plugin's tests and the two-press controls run alone, as each fills the Mac by itself. The first suite that fails ends
+# plugin's tests start first and print last, as they last the longest. The first suite that fails ends
 # check: it stops the suites beside it, starts no other, prints the failed suite's output, and exits 1. It exits 2 on a
 # refused --all.
 #
@@ -104,6 +104,8 @@ fi
 WAVE=due
 STALE="|"
 STALE_TESTS=false
+# The number of the plugin's tests in the queue, empty while this wave has none.
+PLUGIN_TESTS=""
 
 # The lines of the files a suite reaches: each path names a file, or a folder with all it holds.
 files_of() {
@@ -149,11 +151,13 @@ REACHED=()
 mkfifo "$work/ended" && exec 9<> "$work/ended" || exit 1
 
 print_said() {
-    while [ "$PRINTED" -lt "$COUNT" ] && [ -n "${SAID[PRINTED]:-}" ]; do
-        echo "${SAID[PRINTED]}"
+    while [ "$PRINTED" -lt "$COUNT" ] && { [ "$PRINTED" = "$PLUGIN_TESTS" ] || [ -n "${SAID[PRINTED]:-}" ]; }; do
+        [ "$PRINTED" = "$PLUGIN_TESTS" ] || echo "${SAID[PRINTED]}"
         PRINTED=$((PRINTED + 1))
     done
 }
+# The plugin's tests print once every other suite did: in their place in the queue they would hold back each line after them.
+print_tests() { [ -z "$PLUGIN_TESTS" ] || echo "${SAID[PLUGIN_TESTS]}"; }
 say() {
     SAID[COUNT]=$1
     COUNT=$((COUNT + 1))
@@ -210,7 +214,10 @@ await() {
     [ -z "$failed" ] || stop_at "$failed"
     print_said
 }
-settle() { while [ -n "$ACTIVE" ]; do await; done; }
+settle() {
+    while [ -n "$ACTIVE" ]; do await; done
+    print_tests
+}
 
 # left_by <number>: the commands a suite that ended left running in its group.
 left_by() {
@@ -243,6 +250,7 @@ stop_at() {
     for n in $ACTIVE; do SAID[n]="  - ${NAME[n]}: stopped"; done
     stop_active
     print_said
+    print_tests
     echo "check stopped at its first failure: $names. No other suite started. The next run starts there."
     exit 1
 }
@@ -297,12 +305,6 @@ suite() {
 
 # always <name> <command...>: a suite no pass is kept of, once a run.
 always() { [ "$WAVE" = stale ] || start "$1" "" "" "${@:2}"; }
-# alone <name> <command...>: a suite no pass is kept of, with no other beside it.
-alone() {
-    settle
-    start "$1" "" "" "${@:2}"
-    settle
-}
 
 touches() {
     [ "$ALL" = true ] && return 0
@@ -372,8 +374,8 @@ plugin_tests() {
         [ "$STALE_TESTS" = true ] || return 0
         name="visor plugin tests a changed file reaches"
     fi
-    alone "$name" in_plugin env CHECK_WAVE="$WAVE" node test/support/select.mjs "$mode"
-    if grep -q '^wait for the rest: ' "$work/$((COUNT - 1)).out"; then STALE_TESTS=true; fi
+    PLUGIN_TESTS=$COUNT
+    start "$name" "" "" in_plugin env CHECK_WAVE="$WAVE" node test/support/select.mjs "$mode"
 }
 
 # What reads and writes the record: the tests of check, of the gallery and of the plugin each load it.
@@ -388,6 +390,9 @@ touches_any() {
 }
 
 suites() {
+    # First, as they last the longest: the other suites then run beside them.
+    # shellcheck disable=SC2086 # the paths hold no space
+    if touches_any bb-plugin-visor $RECORD; then plugin_tests; fi
     suite "script syntax" "bin .githooks .bb-env-setup.sh claude/guards/hooks" syntax
     hook_tests
     # shellcheck disable=SC2086 # the paths hold no space
@@ -415,7 +420,6 @@ suites() {
     if touches_any bb-plugin-visor $RECORD; then
         suite "visor plugin types" "bb-plugin-visor bin/npm-ready" in_plugin bun check
         suite "visor plugin lint" "bb-plugin-visor bin/npm-ready" in_plugin npm run lint
-        plugin_tests
     elif [ "$WAVE" = due ]; then
         say "  - visor plugin: untouched since $base_branch, so not checked"
     fi
@@ -425,7 +429,7 @@ suites() {
     fi
     # It keeps its own passes, one per control, in the same record.
     if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
-        [ "$WAVE" = stale ] || alone "the two-press controls" bin/ui-gallery --presses
+        always "the two-press controls" bin/ui-gallery --presses
     fi
     # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
     if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
@@ -448,6 +452,8 @@ suites() {
 if touches_any bb-plugin-visor $RECORD; then bin/npm-ready bb-plugin-visor > /dev/null 2>&1; fi
 suites
 settle
+if [ -n "$PLUGIN_TESTS" ] && grep -q '^wait for the rest: ' "$work/$PLUGIN_TESTS.out"; then STALE_TESTS=true; fi
+PLUGIN_TESTS=""
 WAVE=stale
 suites
 settle
