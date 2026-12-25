@@ -13,21 +13,23 @@ const NO_MODEL = "<synthetic>";
 const transcripts = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
 
 const count = z.number().nullish().transform((tokens) => tokens ?? 0);
-const lineSchema = z.object({
-  type: z.literal("assistant"),
+const kindSchema = z.object({ type: z.string().nullish(), message: z.object({ model: z.string().nullish() }).nullish() });
+const replySchema = z.object({
   message: z.object({
     id: z.string(),
-    model: z.string(),
     usage: z.object({ input_tokens: count, cache_creation_input_tokens: count, cache_read_input_tokens: count, output_tokens: count }),
   }),
 });
 
-/** A line's JSON; one that is none stops the count, so no count is short in silence, and the log names its file. */
-function parsed(line: string, path: string): unknown {
+/** The reply a line gives, null for a line that gives none. A line that cannot be read stops the count, so no count is short in silence, and the log names its file. */
+function replyOf(line: string, path: string) {
+  if (!line.includes('"assistant"')) return null;
   try {
-    return JSON.parse(line);
+    const read: unknown = JSON.parse(line);
+    const { type, message } = kindSchema.parse(read);
+    return type !== "assistant" || message?.model === NO_MODEL ? null : replySchema.parse(read).message;
   } catch (cause) {
-    throw new Error(`a line of ${path} is not JSON`, { cause });
+    throw new Error(`a line of ${path} cannot be read`, { cause });
   }
 }
 
@@ -64,10 +66,9 @@ export const tokenHandlers: Pick<HostHandlers, "tokensOf"> = {
       for (const path of paths) {
         // What follows the last newline is a line still being written.
         for (const line of (await readFile(path, "utf8")).split("\n").slice(0, -1)) {
-          if (!line.includes('"assistant"')) continue;
-          const read = lineSchema.safeParse(parsed(line, path));
-          if (!read.success || read.data.message.model === NO_MODEL) continue;
-          const { id, usage } = read.data.message;
+          const reply = replyOf(line, path);
+          if (!reply) continue;
+          const { id, usage } = reply;
           const output = usage.output_tokens;
           // One reply stands on several lines, in a copied session's file too, and the last ones can count more output.
           if (output < (replies.get(id)?.output ?? 0)) continue;

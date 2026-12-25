@@ -7,7 +7,7 @@ Read and measured on 25 December 2026, with Claude Code 2.1.358. The numbers of 
 ## What it means for visor
 
 1. **Claude Code's transcripts are the source.** `bb-plugin-visor/host/tokens.ts#tokenHandlers` reads those of a thread's sessions and counts each reply once, by the id the API gave it.
-2. **A task is counted when it is over, never on a timer.** `bb-plugin-visor/domains/tokens/index.ts#createTokens` counts a thread as it closes, and again when it changed since its count. `bb-plugin-visor/domains/tokens/store.ts#createTokenStore` keeps one total per thread. A count of one thread took under half a second.
+2. **A task is counted when it is over, never on a timer.** `bb-plugin-visor/domains/tokens/index.ts#createTokens` counts a thread as it closes, and again when it changed since its count. `bb-plugin-visor/domains/tokens/store.ts#createTokenStore` keeps one total per thread. A count of one thread took under a second.
 3. **A done task says it in one quiet line, and the list says nothing.** A number shown all the time asks for a look and calls for no act.
 
 An estimate of a task's share of the 5 hour and weekly limits was tried and dropped on the user's word.
@@ -22,7 +22,7 @@ An estimate of a task's share of the 5 hour and weekly limits was tried and drop
 
 One reply stands on 1.9 lines of a transcript on average, so counting lines would nearly double the use. Under 1% of the lines repeat a reply of another file, as a copied session does, so the reply's id is the key over all files.
 
-A transcript stays as long as `cleanupPeriodDays` says: 30 days unless set. A thread's total is kept after that. Each thread's total equalled a separate count, but for those still at work.
+A transcript stays as long as `cleanupPeriodDays` says: 30 days unless set. A thread's total is kept after that, until the thread works again: it is then not known, as its old part can no longer be counted. Each thread's total equalled a separate count, but for those still at work.
 
 ## What belongs to a task
 
