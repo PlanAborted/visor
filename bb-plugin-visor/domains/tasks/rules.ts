@@ -10,7 +10,7 @@ import { planCovers } from "../../read/tier.js";
 import { planShapeRefusal } from "../../read/plan.js";
 import { hasLanded, WHO_MAX, whoOfNote } from "../../read/move.js";
 import { logProse } from "../../read/plain.js";
-import { dateSaid } from "../../read/time.js";
+import { comingSaid, yearSaid } from "../../read/time.js";
 
 /** A bb thread id, as a note names one. */
 const THREAD_ID = /\bthr_[a-z0-9]+\b/;
@@ -181,9 +181,9 @@ export const noMoment = (given: string): string => `"${given}" is no moment the 
 
 /** Why visor_wait refuses this wait on a time, or null when the rule lets it through. */
 export function timeWaitRefusal({ at, holds, steps, waits, now }: { at: number; holds: number | null; steps: readonly Step[]; waits: readonly Wait[]; now: number }): string | null {
-  if (at <= now) return `${dateSaid(at)} already passed: it is ${dateSaid(now)}. Go on with what you held back, or give a later time.`;
+  if (at <= now) return `${yearSaid(at)} already passed: it is ${yearSaid(now)}. Give the time you mean, or go on if it came.`;
   if (holds !== null && !steps[holds - 1]) return noStep(holds);
   const held = holds !== null ? (steps[holds - 1]?.title ?? null) : null;
-  if (waits.some((each) => timeOf(each) === at && each.holds === held)) return `This task already waits until ${dateSaid(at)}.`;
+  if (waits.some((each) => timeOf(each) === at && each.holds === held)) return `This task already waits until ${comingSaid(at)}.`;
   return null;
 }

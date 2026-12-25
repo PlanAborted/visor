@@ -302,6 +302,22 @@ test("a stopped landing tied to a fix waits off the user's list, and lands again
   assert.equal(told().length, 0);
 });
 
+test("a stopped landing lands again once its fix lands, beside a wait on a time that is open or that ends with it", async (t) => {
+  const settings = { projects: JSON.stringify({ [process.cwd()]: { landing: "main" } }) };
+  for (const [at, left, notices] of [[Date.now() + 3_600_000, 1, 0], [1, 0, 1]] as const) {
+    const time = { until: "time", at, holds: null, reason: "read the night's run", since: 1 };
+    const { harness, waiterTask, writeOther, sent } = await setUp(t, { settings, waiter: { ...OPEN, built: BUILT, landing: "main", land: STOPPED, waits: [TASK_WAIT, time], hold: { by: "user", how: "stopped", at: 1, why: "Later" } } });
+    await writeOther({ landing: "main", land: { state: "landed", tries: 1, detail: null, commits: [], at: 2 } });
+    await settled(async () => false);
+    assert.equal((await waiterTask()).waits.length, 2, "a held task keeps its waits");
+    assert.equal((await harness.runCli(["set", WAITER, JSON.stringify({ ...(await waiterTask()), interview: null, hold: null })])).exitCode, 0);
+    await settled(async () => (await waiterTask()).land?.ranBy === null);
+    const after = await waiterTask();
+    assert.deepEqual([after.land?.ranBy, after.waits.length], [null, left]);
+    assert.equal(sent.filter((each) => each.threadId === WAITER && each.text.includes("You waited until")).length, notices);
+  }
+});
+
 test("a stopped landing whose fix closes without landing is not run again, and its session is told", async (t) => {
   const settings = { projects: JSON.stringify({ [process.cwd()]: { landing: "main" } }) };
   const { waiterTask, told, close } = await setUp(t, { settings, waiter: { ...OPEN, built: BUILT, landing: "main", land: STOPPED, waits: [TASK_WAIT] } });

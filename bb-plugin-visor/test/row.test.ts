@@ -11,7 +11,7 @@ import { HOLD_OF_QUEUE, HOLD_OF_STATUS, TurnHold, turnOf } from "../read/turn.js
 import { partsOf } from "../read/parts.js";
 import { clockOf } from "../read/time.js";
 import { FACT_STATES, NOW, TASK_STATES, type TaskState, UNTIL } from "./support/states.js";
-import { dateSaid } from "../read/time.js";
+import { comingSaid } from "../read/time.js";
 
 const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
 const rowFor = ({ task, thread }: TaskState): QueueRow & { turn: TaskState["thread"]["turn"] } => ({
@@ -97,7 +97,7 @@ const SAID: Record<string, Line> = {
   "the next step waits on your word": ["needs-you", "you", "Needs your word: your yes"],
   "the next step waits on someone, linked": ["waiting", "wait", "For Leaf icons"],
   "the next step waits on someone, no link": ["needs-you", "you", "The design team: did it come?"],
-  "the next step waits for a time": ["waiting", "wait", `Until ${dateSaid(UNTIL)}`],
+  "the next step waits for a time": ["waiting", "wait", `Until ${comingSaid(UNTIL)}`],
   "the next step is yours": ["needs-you", "you", "Yours: Build the export"],
   "the next step is in doing, the session rests": ["working", "work", "Goes on by itself"],
   "the next step is to start": ["working", "work", "Goes on by itself"],

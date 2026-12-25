@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { SLOT_READ_MS } from "../domains/ranks/index.js";
 import { taskSchema, type Task } from "../model/index.js";
 import { moveOf, waitsUntil } from "../read/move.js";
+import { rowSaid } from "../read/row.js";
+import { workflowOf } from "../read/workflow.js";
 import { pageAsks } from "../read/page.js";
 import { dateSaid } from "../read/time.js";
 import { TIME_WAIT, unlinkedWaits } from "../read/waits.js";
@@ -17,6 +19,8 @@ import { call, refusal } from "./support/tools.js";
 
 const TASK = "thr_waits";
 const CHIEF = "thr_chief";
+/** A thread bb fails to list. */
+const BROKEN = "thr_unread";
 const START = new Date("2026-12-26T18:00:00").getTime();
 const HOUR = 3_600_000;
 const AT = START + 5 * HOUR;
@@ -41,7 +45,10 @@ async function setUp(t: TestContext, { task = { steps: [STEP] }, now = START }: 
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: "idle", archivedAt: null, parentThreadId: threadId === TASK ? CHIEF : null }),
         update: async () => ({}),
-        list: listedOpen,
+        list: async (args: { threadIds?: string[] }) => {
+          if (args.threadIds?.includes(BROKEN)) throw new Error("bb does not answer");
+          return listedOpen(args);
+        },
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => (sent.push({ threadId, text: input[0]?.text ?? "" }), {}),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
         context: async () => ({ usage: null }),
@@ -132,6 +139,22 @@ test("a time that is unreadable, that passed or that is tied twice is refused, a
   assert.match(await refused({ at: AT_GIVEN, holds: 1 }), /already waits until/);
 });
 
+test("a wrong year shows: in the refusal of a passed time, and in the reply and the lines of one a year ahead", async (t) => {
+  const { wait, refused, task } = await setUp(t);
+  assert.match(await refused({ at: "2026-01-02T09:00" }), /^2 Jan 2026, 09:00 already passed: it is 26 Dec 2026, 18:00/);
+  assert.match(await wait({ at: "2027-12-26T23:00", holds: 1 }), /You wait until 26 Dec 2027, 23:00/);
+  assert.equal(moveOf(await task(), rest).text, "Waits until 26 Dec 2027, 23:00");
+});
+
+test("one task whose wait cannot be ended keeps no other from its wake", async (t) => {
+  const { bb, readAt, woken } = await setUp(t, { task: { steps: [STEP], waits: [TIED] } });
+  // The first task in the order throws as its wait ends: the thread it also waits on cannot be read.
+  await bb.storage.kv.set("task:thr_broken", taskSchema.parse({ steps: [STEP], waits: [TIED, { on: BROKEN, onName: "X", until: "lands", reason: "x", since: 1 }] }));
+  await bb.storage.kv.set("index:open", ["thr_broken", TASK]);
+  await readAt(AT);
+  assert.equal(woken().length, 1);
+});
+
 test("dropping one of two waits tied in the same moment keeps the other", async (t) => {
   const { wait, harness, task } = await setUp(t);
   await wait({ at: AT_GIVEN });
@@ -157,6 +180,20 @@ test("an act held until a time sends the session on to nothing meanwhile", () =>
   assert.deepEqual([held.group, held.text, held.action], ["waiting", waitsUntil(AT), null]);
 });
 
+test("of two times that hold one step or one act, the lines name the one that comes first", () => {
+  const later = { ...TIED, at: AT + HOUR };
+  assert.equal(moveOf(parsed({ waits: [later, TIED] }), rest).text, waitsUntil(AT));
+  const act = parsed({ steps: [{ title: "Build it", owner: "claude" }], waits: [{ ...later, holds: null }, { ...TIED, holds: null }] });
+  const move = moveOf(act, rest);
+  assert.equal(move.text, waitsUntil(AT));
+  assert.equal(rowSaid({ task: act, move, thread: { id: TASK } }).say, `Until ${dateSaid(AT)}`);
+});
+
+test("the step's row on the page says until when it waits", () => {
+  const rows = workflowOf(parsed({ steps: [STEP], waits: [TIED] }), rest).flatMap((row) => row.rows ?? []);
+  assert.equal(rows.find((row) => row.title === STEP.title)?.about, `${waitsUntil(AT)}.`);
+});
+
 test("a step linked to a thread names that thread, whatever time another wait has", () => {
   const linked = { ...STEP, waitsOn: "thr_other", waitsOnName: "SHOP-1" };
   assert.equal(moveOf(parsed({ steps: [linked], waits: [TIED] }), rest).text, "Waits on SHOP-1");
@@ -173,10 +210,11 @@ test("a stopped landing stays the user's beside a wait on a time, and off their 
   const fix = { on: "thr_other", onName: "SHOP-1", until: "lands", reason: "land again", since: 1 };
   const read = (waits: object[]) => {
     const task = parsed({ ...stopped, waits });
-    return [moveOf(task, rest).group, moveOf(task, rest).text, pageAsks(task, rest).length];
+    const move = moveOf(task, rest);
+    return [move.group, move.text, pageAsks(task, rest).length, ...(move.group === "waiting" ? [rowSaid({ task, move, thread: { id: TASK } }).say] : [])];
   };
   assert.deepEqual(read([time]), ["needs-you", "Landing stopped", 1]);
-  assert.deepEqual(read([time, fix]), ["waiting", "Waits on SHOP-1", 0]);
+  assert.deepEqual(read([time, fix]), ["waiting", "Waits on SHOP-1", 0, "For SHOP-1, then it merges"]);
 });
 
 test("every tool text and refusal that speaks of waits says how a wait on a time is tied", async (t) => {

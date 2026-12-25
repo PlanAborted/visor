@@ -31,6 +31,7 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-dig
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
 const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const YEAR_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const SHORT_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 /** The time of a moment: "15:21". */
@@ -53,6 +54,12 @@ export function whenSaid(at: number, now: number): string {
 
 /** A moment that is read outside this minute, whole: "24 Dec, 15:21". */
 export const dateSaid = (at: number): string => `${SHORT_DATE.format(at)}, ${CLOCK.format(at)}`;
+
+/** The same with its year: "24 Dec 2026, 15:21". */
+export const yearSaid = (at: number): string => `${YEAR_DATE.format(at)}, ${CLOCK.format(at)}`;
+
+/** A moment to come: with its year once that is another one, so a date typed with a wrong year shows. */
+export const comingSaid = (at: number, now = Date.now()): string => (new Date(at).getFullYear() === new Date(now).getFullYear() ? dateSaid : yearSaid)(at);
 
 /** The same with the hour of an earlier day, for words that name the moment by themselves: "15:21", "Monday 15:21". */
 export const leftSaid = (at: number, now: number): string =>

@@ -4,7 +4,7 @@
 // a time ends on the clock instead (isDue).
 import { isUnlinkedWait, landsOn, ticketAt, type Step, type Task, threadWaits, UNTIL_TIME, type ThreadWait, type TicketWait, type TimeWait } from "../model/index.js";
 import { allMerged, hasLanded, isWorking } from "./move.js";
-import { dateSaid } from "./time.js";
+import { comingSaid } from "./time.js";
 
 /** The thread waited on as bb lists it, and its task; thread is null once bb no longer lists it (deleted). */
 export interface WaitTarget {
@@ -45,7 +45,7 @@ export function readWaitEnd({ until, step }: Pick<ThreadWait, "until" | "step">,
   return null;
 }
 
-/** How a wait that only a time ends is tied: the one sentence every tool text and refusal that speaks of waits gives. */
+/** How a wait that only a time ends is tied: one sentence for each text that tells a session or the chief how to tie a wait. */
 export const TIME_WAIT =
   "A wait that only a time ends is tied with visor_wait: until time, at that moment (a date with its hour, like 2026-12-26T23:00), and holds with the step's number when it holds a step. The plugin wakes the session at that time.";
 
@@ -54,7 +54,7 @@ export const isDue = (wait: Pick<TimeWait, "at">, now: number): boolean => wait.
 
 /** What a wait waits for, after "until": "it lands", "its step "Deploy" is done", or "26 Dec, 23:00". */
 export function untilText(wait: Pick<ThreadWait, "until" | "step"> | Pick<TimeWait, "until" | "at">): string {
-  if (wait.until === UNTIL_TIME) return dateSaid(wait.at);
+  if (wait.until === UNTIL_TIME) return comingSaid(wait.at);
   return wait.until === "step" ? `its step "${wait.step}" is done` : `it ${wait.until}`;
 }
 

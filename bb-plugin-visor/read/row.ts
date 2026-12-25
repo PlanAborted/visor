@@ -1,19 +1,19 @@
 // What a task's row says: one plain sentence of where the task stands, the few words of it a one-line row has room
 // for, and its mark. Every surface that names a task's state in a line reads it here, so no two tell another story.
 // Whose move it is stays moveOf's (move.ts); this file says it.
-import { CheckingState, HoldHow, LandStage, threadWaits, timeOf, type SlackColleague, type Task } from "../model/index.js";
+import { CheckingState, HoldHow, LandStage, timeOf, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, livePulls, pullsToUpdate, type AskKind } from "./asks.js";
 import { waitingDecisions } from "./held.js";
 import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
   CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf,
-  pullWaitOf, READS_CODE, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stepTimeOf, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
+  pullWaitOf, READS_CODE, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, leadWait, stepTimeOf, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
 import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
 import { countIn, partsIn, partsLeft } from "./split.js";
-import { clockOf, dateSaid } from "./time.js";
+import { clockOf, comingSaid } from "./time.js";
 import { A_REVIEWER, reviewersOf } from "./wait.js";
 import { isLimit, type TurnFacts } from "./turn.js";
 
@@ -260,16 +260,14 @@ function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (ahead && move.text.startsWith(LANDS_AFTER)) return said(RowMark.wait, `Its turn, after ${ahead}`, `after ${whoOf(ahead)}`);
   if (move.tab === "pulls") return pullSaid(task, people) ?? said(RowMark.wait, move.text);
   const next = progressOf(task.steps, hasLanded(task)).next?.step;
-  const stopped = task.land?.state === "stopped";
-  // A stopped landing waits on its fix alone: a wait on a time holds back something else.
-  const [tied] = stopped ? threadWaits(task.waits) : task.waits;
+  const tied = leadWait(task.waits);
   const ticket = next?.state === "waiting" ? next.waitsOnTicket : null;
   if (ticket) return said(RowMark.wait, `${ticket.key}: ${ticket.statuses.join(" or ")}`, ticket.key);
   const until = next?.state === "waiting" ? stepTimeOf(next, task.waits) : tied ? timeOf(tied) : null;
-  if (until !== null) return said(RowMark.wait, `Until ${dateSaid(until)}`);
+  if (until !== null) return said(RowMark.wait, `Until ${comingSaid(until)}`);
   const who = next?.state === "waiting" ? (next.waitsOnName ?? next.note) : tied ? (tied.onName ?? UNNAMED_WAIT) : null;
   if (who === null) return said(RowMark.wait, "For someone else", "someone else");
-  const after = stopped ? ", then it merges" : "";
+  const after = task.land?.state === "stopped" ? ", then it merges" : "";
   return said(RowMark.wait, `For ${whoOfNote(who) || "someone else"}${after}`, whoOf(who));
 }
 

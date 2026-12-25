@@ -539,7 +539,7 @@ again every 2 minutes, for at most an hour per head commit, so a check that ends
 run starts or stops waiting (`domains/ranks/index.ts#SLOT_READ_MS`). The same read watches each task's background commands and agents
 (`domains/sessions/background.ts#createBackgroundWatch`). bb reports no output, progress or start time of one while it
 runs, so a resting session's background task seen running past 45 minutes sends the session once to read it and stop it
-if it hangs, and one still running 30 minutes after that tells the chief once. Everything else runs on an event: the ranks on a task's write
+if it hangs, and one still running 30 minutes after that tells the chief once. It also ends each wait on a time that came (`domains/sessions/index.ts#settleDue`). Everything else runs on an event: the ranks on a task's write
 (`domains/ranks/index.ts#republish`), the chief's catch-up at the plugin's start and its values on a settings change
 (`domains/chief/index.ts#createChief`), the standing context on a settings change and the host's watch of its files
 (`domains/context/index.ts#createContext`), and a set-aside thread by one timer at its date

@@ -40,5 +40,5 @@ while IFS= read -r part; do
 done < <(sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" <<<"$cmd" | tr ';&|' '\n\n\n')
 [[ -n "$fixed" ]] || exit 0
 
-reason="This waits with a fixed \`$fixed\`: you do nothing while it runs, and the user's messages wait unread. Wait on the thing itself instead: run a long command with run_in_background: true and you are woken when it ends; watch a condition with Monitor and an until-loop; wait for another task with visor_wait. For a short settle, poll the condition: until <check>; do sleep 1; done."
+reason="This waits with a fixed \`$fixed\`: you do nothing while it runs, and the user's messages wait unread. Wait on the thing itself instead: run a long command with run_in_background: true and you are woken when it ends; watch a condition with Monitor and an until-loop; wait for another task, or for a time, with visor_wait. For a short settle, poll the condition: until <check>; do sleep 1; done."
 jq -n --arg r "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'

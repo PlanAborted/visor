@@ -13,7 +13,7 @@ import { runningGo } from "./goes.js";
 import { endsAlone, TurnHold, turnOf, type TurnFacts, type TurnThread } from "./turn.js";
 import { partsIn, partsLeft, takeBranch } from "./split.js";
 import { undoneRefusal } from "./withdraw.js";
-import { dateSaid } from "./time.js";
+import { comingSaid } from "./time.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
 export type MoveGroup = "needs-you" | "working" | "waiting" | "resting";
@@ -527,14 +527,20 @@ function shortWho(who: string, room: number): string {
   return fits ?? `${who.slice(0, room).replace(/\s+\S*$/, "")}…`;
 }
 
-/** The time a waiting step waits for, in ms: that of the open wait that holds it. Null when it waits on a thread, a ticket or the user. */
+/** The time that ends the first of these waits, in ms; null when none is on a time. */
+function soonest(waits: readonly Wait[]): number | null {
+  const times = waits.map(timeOf).filter((at) => at !== null);
+  return times.length > 0 ? Math.min(...times) : null;
+}
+/** The wait a task's line names: the first on another thread, else the one whose time comes first. */
+export const leadWait = (waits: readonly Wait[]): Wait | undefined => threadWaits(waits)[0] ?? waits.find((wait) => timeOf(wait) === soonest(waits));
+/** The time a waiting step waits for, in ms: the soonest of the open waits that hold it. Null when it waits on a thread, a ticket or the user. */
 export function stepTimeOf(step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket" | "onUser">, waits: readonly Wait[]): number | null {
   if (step.state !== "waiting" || step.waitsOn || step.waitsOnTicket || step.onUser) return null;
-  const holder = waits.find((wait) => wait.holds === step.title);
-  return holder ? timeOf(holder) : null;
+  return soonest(waits.filter((wait) => wait.holds === step.title));
 }
-/** A wait on a time, as every surface says it: "Waits until 26 Dec, 23:00". */
-export const waitsUntil = (at: number): string => `Waits until ${dateSaid(at)}`;
+/** A wait on a time, as a move and the page say it: "Waits until 26 Dec, 23:00". */
+export const waitsUntil = (at: number): string => `Waits until ${comingSaid(at)}`;
 
 /** The line of a wait and since when: on a time the line names its end, and how long it lasted says nothing. */
 type WaitLine = Pick<Move, "text" | "since">;
@@ -656,7 +662,7 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
     return move("working", backgroundText(thread.helpers ?? 0, step?.number));
   }
   // A session that holds an act with visor_wait is not sent on past it: the plugin tells it when the wait ends.
-  const [wait] = task.waits;
+  const wait = leadWait(task.waits);
   if (wait && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", ""), ...tiedWaitLine(wait) };
   }

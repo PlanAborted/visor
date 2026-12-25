@@ -3,7 +3,7 @@
 // bb is a stand-in that holds the store, the threads and what was sent.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { dateSaid } from "../read/time.js";
+import { comingSaid } from "../read/time.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, type PeerReview, type Task } from "../model/index.js";
 import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
@@ -2122,7 +2122,7 @@ test("visor_chief_tasks lists every open wait, a step's and one tied with visor_
   assert.deepEqual(read.openWaits, [
     { task: STRANGER, name: STRANGER, step: 1, on: CHILD, onName: "Notes", until: "it lands", reason: "The notes move", since: new Date(5).toISOString(), target: "held" },
     { task: STRANGER, name: STRANGER, step: null, on: CHILD, onName: "Notes", until: 'its step "Move the notes" is done', holds: "Print the notes", reason: "read the moved notes", since: new Date(6).toISOString(), target: "held" },
-    { task: STRANGER, name: STRANGER, step: null, on: null, onName: null, until: dateSaid(9), at: new Date(9).toISOString(), holds: "Read the night's run", reason: "read the night's run", since: new Date(7).toISOString(), target: null },
+    { task: STRANGER, name: STRANGER, step: null, on: null, onName: null, until: comingSaid(9), at: new Date(9).toISOString(), holds: "Read the night's run", reason: "read the night's run", since: new Date(7).toISOString(), target: null },
   ]);
 });
 

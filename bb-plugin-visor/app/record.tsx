@@ -135,12 +135,12 @@ function StepRows({ task, over, works }: { task: Task; over: boolean; works: boo
   if (task.steps.length === 0) return null;
   const inHand = task.steps.findIndex((step) => step.state !== "done");
   const said = (step: Step, index: number): string | null => {
+    const until = stepTimeOf(step, task.waits);
+    if (until !== null && (over || index !== inHand)) return `${waitsUntil(until)}.`;
     if (over && step.afterLanding && step.state !== "done") return "After the merge.";
     if (step.state === "done") return stepProofOf(step, task.kind === "answer").did;
     // What the step in hand waits on stands over the list.
     if (step.state === "waiting" && index === inHand) return null;
-    const until = stepTimeOf(step, task.waits);
-    if (until !== null) return `${waitsUntil(until)}.`;
     if (step.state === "waiting") return step.waitsOnName ?? step.note;
     return step.state === "doing" ? (works ? "Now" : "Begun, not done") : null;
   };
