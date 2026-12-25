@@ -12,7 +12,7 @@
 #   fast       the gallery on fixtures (bin/ui-gallery --fast)
 #   presses    each two-press control once (bin/ui-gallery --presses)
 #   stamped    the read of the gallery's stamp (bin/ui-gallery --stamped)
-#   nightly    the full gallery on main's plugin (bin/ui-gallery --baseline), with no message to anyone. A baseline
+#   nightly    the full gallery on main's plugin (bin/ui-gallery --baseline --cold), with no message to anyone. A baseline
 #              already rendered renders nothing: its time is then the time of a cached read.
 #   landing    not run here, as it pushes main: the task's record holds each landing's stages and times
 #
@@ -50,7 +50,7 @@ case "$loop" in
     fast) set -- bin/ui-gallery --fast "$@" ;;
     presses) set -- bin/ui-gallery --presses "$@" ;;
     stamped) set -- bin/ui-gallery --stamped "$@" ;;
-    nightly) set -- bin/ui-gallery --baseline "$@" ;;
+    nightly) set -- bin/ui-gallery --baseline --cold "$@" ;;
     landing) echo "measure: a landing pushes main, so it is not run here: read its stages in the task's record" >&2; exit 2 ;;
     run) folder=$PWD; [ $# -gt 0 ] || { usage >&2; exit 2; } ;;
     *) usage >&2; exit 2 ;;

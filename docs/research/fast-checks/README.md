@@ -11,7 +11,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 | Full gallery (`bin/ui-gallery`) | when a session asks for it | every screen in a real bb, which each lane loads once a size and then moves inside |
 | Nightly gallery (`bin/ui-gallery --baseline --cold`) | each night, on main | the same, with bb loaded anew for each pane of a task, as a user meets it who opens bb on that task |
 
-**A fault that shows only when bb first loads on one task is the nightly run's alone.** The full gallery by day can pass it. Before the build, every full run loaded bb anew for each pane, so the time that load takes moved to the night, when nobody waits. A planted mistake of this kind passes the day's form and fails the night's. Every other check looks at all it looked at before.
+**The nightly run is the one that catches every fault that shows only when bb first loads on one task.** The full gallery by day can miss it, as it catches it only on the few panes that a lane loads bb for, or with `--cold`. Before the build, every full run loaded bb anew for each pane, so the time that load takes moved to the night, when nobody waits. A planted mistake of this kind passes the day's form and fails the night's. Every other check looks at all it looked at before.
 
 ## The times
 

@@ -932,7 +932,8 @@ and its `README.md` says how a change reaches the other laptop.
   (`./ui-gallery/states.mjs#TWO_PRESS`), and `bin/check` runs it on a change of the plugin or the gallery, so a
   control the change moved, renamed or hid stops at its landing.
 - `./bin/ui-gallery-nightly`: the `ui-gallery-nightly` routine's script, the full gallery on main each
-  night, with `--cold`, so it alone sees a fault that shows only when bb first loads on one task; a failed render notifies the phone and tells the chief (`bb visor chief fault`).
+  night, with `--cold`: the one run
+  on a schedule that loads bb anew for each pane, as a day's run can miss a fault that shows only then. A failed render notifies the phone and tells the chief (`bb visor chief fault`).
 - After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,
   from the plugin's folder. In a Claude Code session, `npm test` runs only the tests the change reaches
   (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing covers them all.
