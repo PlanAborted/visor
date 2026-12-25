@@ -102,7 +102,8 @@ export const setupFailedSchema = z.object({ reason: z.string(), at: z.number(), 
 export type SetupFailed = z.infer<typeof setupFailedSchema>;
 
 /**
- * What the chief started a task on: the user's own words (null for a fault the chief found under Automatic), its ask,
+ * What the chief started a task on: the user's own words or, for their press on a card, the plugin's line of what they
+ * chose, in quote (null for a fault the chief found under Automatic), its ask,
  * and what the task does, in a sentence or two for the user; null on a task started with no summary.
  */
 export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null) });
