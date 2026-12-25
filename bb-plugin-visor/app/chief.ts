@@ -8,13 +8,14 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait } from "../model";
-import { moveOf, threadStateOf, type Move } from "../read/move";
+import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { isAside } from "../read/sidebar";
 import { createChiefCache, type ChiefCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits } from "./data";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits, useTurnWaits } from "./data";
 import { useLive } from "./live";
+import { useSettling } from "./settling";
 
 let chiefCache: ChiefCache | null = null;
 
@@ -56,15 +57,27 @@ export interface TaskRow {
   thread: PluginSidebarThread;
   task: Task | undefined;
   move: Move;
+  /** What holds its session's next turn, for the words of its row. */
+  turn: ThreadState["turn"];
+}
+
+/** What the server says of who waits, beside bb's own state of each thread. */
+export interface RowWaits {
+  slots: ReadonlyMap<string, TaskSlotWait>;
+  turns: ReadonlyMap<string, TurnWait>;
+  /** The threads that came to rest a moment ago (settling.ts). */
+  settling: ReadonlySet<string>;
 }
 
 export type QueueItem = Queued<TaskRow>;
 
-export function rowOf(thread: PluginSidebarThread, task: Task | undefined, slotWaits: ReadonlyMap<string, TaskSlotWait>): TaskRow {
+export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slots, turns, settling }: RowWaits): TaskRow {
+  const state = threadStateOf(thread, thread.isArchived, slotWaitOf(slots, thread.id), turns.get(thread.id) ?? null, settling.has(thread.id));
   return {
     thread,
     task,
-    move: moveOf(task, threadStateOf(thread, thread.isArchived, slotWaitOf(slotWaits, thread.id))),
+    move: moveOf(task, state),
+    turn: state.turn,
   };
 }
 
@@ -74,7 +87,9 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
   const { tasks, failed, retry } = useAllTasks();
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
-  const slotWaits = useSlotWaits().waits;
+  const slots = useSlotWaits().waits;
+  const turns = useTurnWaits();
+  const settling = useSettling(threads, (id) => tasks?.[id]);
   // A thread set aside asks nothing of the user until its date.
   const rows = useMemo(
     () =>
@@ -82,8 +97,8 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
         ? null
         : threads
             .filter((thread) => !thread.isHidden && !thread.isArchived && !isAside(thread, { deferrals, now }))
-            .map((thread) => rowOf(thread, tasks[thread.id], slotWaits)),
-    [threads, tasks, deferrals, now, slotWaits],
+            .map((thread) => rowOf(thread, tasks[thread.id], { slots, turns, settling })),
+    [threads, tasks, deferrals, now, slots, turns, settling],
   );
   const retryAll = useCallback(() => {
     retry();

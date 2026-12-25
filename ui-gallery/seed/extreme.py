@@ -968,3 +968,14 @@ seeds["x-merge-text"] = dict(project="shop", title="Bay timer colors", task=base
 _long = seeds["x-built-go"]["task"]
 seeds["x-go-long"] = {**seeds["x-built-go"], "title": "Backfill bays by hand", "task": {**_long, "decisions": [{
     **_long["decisions"][0], "command": "psql $STAGING_DB <<'SQL'\nBEGIN;\n" + "\n".join(f"UPDATE receipts SET bay = {n % 4 + 1} WHERE id BETWEEN {n * 80} AND {n * 80 + 79} AND bay IS NULL;" for n in range(39)) + "\nCOMMIT;\nSQL"}]}}
+
+# The command of a Go in the task's terminal, 40 seconds in: it runs, and it waits for the user to type a password.
+_go = seeds["x-built-go"]["task"]
+_pressed = {**_go["decisions"][0], "status": "answered", "answeredBy": "user", "choice": 0, "answeredAt": NOW - 40_000, "terminal": "term_gallery", "goEnd": None}
+_runs = {**_go, "built": None, "steps": [{**each, "state": "doing", "proof": None} if n == len(_go["steps"]) - 1 else each for n, each in enumerate(_go["steps"])]}
+seeds["x-go-runs"] = {**seeds["x-built-go"], "title": "Backfill bays, at work", "task": {**_runs, "decisions": [_pressed]}}
+seeds["x-go-asks"] = {**seeds["x-built-go"], "title": "Backfill bays, asked", "task": {**_runs, "decisions": [{**_pressed, "goAsks": {"text": "Password for shop-staging.internal:", "at": NOW - 20_000}}]}}
+# A session that stopped on an error, and one whose turn bb tries again.
+_doing = {**_go, "built": None, "steps": _runs["steps"], "decisions": []}
+seeds["x-turn-failed"] = {**seeds["x-built-go"], "title": "Export the bays", "task": _doing, "turn": {"status": "error", "queuedWork": "none"}}
+seeds["x-turn-again"] = {**seeds["x-built-go"], "title": "Export the receipts", "task": _doing, "turn": {"status": "error", "queuedWork": "waiting", "wait": {"kind": "retry", "reason": "Rate limited", "until": NOW + 2 * H}}}

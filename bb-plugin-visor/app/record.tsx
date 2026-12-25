@@ -131,8 +131,8 @@ function IntentCard({ over = false, ...props }: StageCard) {
 
 export const STEP_MARK: Record<Step["state"], MarkName> = { todo: "todo", doing: "work", waiting: "wait", done: "ok" };
 
-/** The task's steps, each beside what showed it works, or what will. */
-function StepRows({ task, over }: { task: Task; over: boolean }) {
+/** The task's steps, each beside what showed it works, or what will. A step in hand turns only while its task is at work. */
+function StepRows({ task, over, works }: { task: Task; over: boolean; works: boolean }) {
   const selection = useContext(RowSelector);
   if (task.steps.length === 0) return null;
   const inHand = task.steps.findIndex((step) => step.state !== "done");
@@ -142,7 +142,7 @@ function StepRows({ task, over }: { task: Task; over: boolean }) {
     // What the step in hand waits on stands over the list.
     if (step.state === "waiting" && index === inHand) return null;
     if (step.state === "waiting") return step.waitsOnName ?? step.note;
-    return step.state === "doing" ? "Now" : null;
+    return step.state === "doing" ? (works ? "Now" : "Begun, not done") : null;
   };
   return (
     <SheetPart table={over} label={task.steps.length === 1 ? "The step" : over ? "The steps" : `The ${task.steps.length} steps`} seen={over ? "What showed it works" : null}>
@@ -150,7 +150,7 @@ function StepRows({ task, over }: { task: Task; over: boolean }) {
         {task.steps.map((step, index) => (
           <ClaimRow
             key={index}
-            mark={<Mark name={STEP_MARK[step.state]} />}
+            mark={<Mark name={step.state === "doing" && !works ? "here" : STEP_MARK[step.state]} />}
             claim={over && selection ? <RowPress onClick={() => selection.select(stepKey(index))}>{step.title}</RowPress> : step.title}
             proof={said(step, index)}
           />
@@ -183,7 +183,7 @@ function BuildCard({ over = false, ...props }: StageCard) {
     <Card
       {...props}
       // Beside the sheet, the stages list the steps still to do; on a phone, where the sheet has the whole screen, it lists them.
-      proof={over ? <StepRows task={task} over /> : <div className="empty:hidden md:hidden"><StepRows task={task} over={false} /></div>}
+      proof={over ? <StepRows task={task} over works={false} /> : <div className="empty:hidden md:hidden"><StepRows task={task} over={false} works={props.sign === "work"} /></div>}
       behind={[check, ...plan, withdrawnPart(task), diff]}
     />
   );

@@ -137,7 +137,7 @@ export async function createState(deps: ChiefDeps) {
     // A held task stays held for the chief until the user's word resumes it (domains/sessions, resumeOnWord),
     // or, for a hold the chief took under Automatic, until the chief's own word does.
     const held = task?.hold?.how ?? null;
-    const state = { working, pending: false, archived: Boolean(thread.archivedAt) };
+    const state = { working, pending: false, archived: Boolean(thread.archivedAt), turn: await deps.turnOf(threadId) };
     const atRest: Move = moveOf(task, state);
     // Only a send-on waits on a background command: no other move reads it.
     const move = atRest.action && (await deps.waitsOnBackground(threadId)) ? moveOf(task, { ...state, background: true }) : atRest;

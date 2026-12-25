@@ -37,13 +37,13 @@ const CLOSED = Date.now() - 60 * 60_000;
 /** A seed's project id: proj_ and its project's name. */
 const projectOf = (name) => `proj_${name.replace(/[^a-z0-9]/g, '')}`;
 
-/** A thread as bb's sidebar lists it: read, with no work in the background, at rest or, when working, running a turn. */
-function listed(id, title, projectId, working) {
-  const status = working ? 'active' : 'idle';
+/** A thread as bb's sidebar lists it: read, with no work in the background, at rest or, when working, running a turn; `turn` is what else bb says of its session's turn (a seed's `turn`). */
+function listed(id, title, projectId, working, turn = null) {
+  const status = turn?.status ?? (working ? 'active' : 'idle');
   return {
     id, projectId, title, titleFallback: null, displayTitle: title, parentThreadId: null, lifecycleOwnerThreadId: null,
     parentNotifications: 'auto', sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null, providerId: 'acp-stub',
-    status, runtimeStatus: status, queuedWork: 'none', hasPendingInteraction: false,
+    status, runtimeStatus: status, queuedWork: turn?.queuedWork ?? 'none', hasPendingInteraction: false,
     activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 }, indicator: working ? 'runtime' : 'none', indicatorLabel: working ? 'Thread working' : null,
     isUnread: false, isPinned: false, pinnedAt: null, pinSortKey: null, isArchived: false, archivedAt: null,
     href: `/projects/${projectId}/threads/${id}`, isHidden: false, environment: null, host: null,
@@ -75,6 +75,8 @@ export async function startFixtureHost(pluginDir) {
   const landingOf = Object.fromEntries(names.filter((name) => seeds[name].task.landing).map((name) => [folderOf(projectOf(seeds[name].project)), { landing: seeds[name].task.landing }]));
   const channels = { mobileEnabled: true, webEnabled: true, desktopEnabled: true };
   const working = new Set(names.filter((name) => seeds[name].working).map(threadOf));
+  const turnOf = Object.fromEntries(names.filter((name) => seeds[name].turn).map((name) => [threadOf(name), seeds[name].turn]));
+  const turnWaits = Object.entries(turnOf).flatMap(([threadId, { wait }]) => (wait ? [{ threadId, ...wait }] : []));
   // A seed's stored thread events (a real thread's, as `bb thread log --json` gives them) up to its moment `eventsAt`,
   // moved to end now: the plugin's host folds them into what Claude does now, as it folds a live thread's.
   const eventsOf = Object.fromEntries(names.filter((name) => seeds[name].events).map((name) => {
@@ -139,11 +141,11 @@ export async function startFixtureHost(pluginDir) {
     projectOf: (threadId) => projectIdOf[threadId],
     threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
     // Three threads that hold no task stand beside them, one with words not read yet.
-    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id))), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
+    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id), turnOf[id])), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
     archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.
-    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
+    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
     dispose: () => harness.dispose(),
   };
 }

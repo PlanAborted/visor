@@ -50,7 +50,7 @@ async function goHost(t: TestContext, options: Parameters<typeof domainHost>[1],
   const host = domainHost(t, options);
   const { bb, kernel, store } = host;
   const { said, outward, notice } = kernel;
-  const decisions = createDecisions(bb, { said, outward, notice, ...store, switchToChange: async () => "", chief: () => null, gateHolds, gateUnready, gateClass: classOf, actRun, workAccounts });
+  const decisions = createDecisions(bb, { said, outward, notice, ...store, notify: () => undefined, switchToChange: async () => "", chief: () => null, gateHolds, gateUnready, gateClass: classOf, actRun, workAccounts });
   host.serve({ handlers: decisions.handlers, commands: decisions.commands });
   await host.seedTask(TASK, { brief: BRIEFED });
   return host;
@@ -167,6 +167,29 @@ test("a Go's end reaches its session once, in its running turn, for its eyes alo
   assert.equal(end?.mode, "steer-if-active");
   assert.equal(end?.visibility, "agent-only");
   assert.doesNotMatch(end?.text ?? "", /The user's Go/);
+});
+
+test("a terminal that stops at a prompt puts the prompt on its task, and the user's answer takes it off", async (t) => {
+  const chunks = ["Installing\n", "Password:", "\nInstalled\n", "[Go finished: exit 0]\n"];
+  let shown = 2;
+  const { harness, taskNow, card } = await hostWith(t, async () => ({ id: "term_go00000011" }), false, ({ sinceSeq }) => {
+    const next = sinceSeq < shown ? chunks[sinceSeq] : undefined;
+    return { chunks: next ? [{ dataBase64: Buffer.from(next).toString("base64") }] : [], nextSeq: next ? sinceSeq + 1 : sinceSeq, status: "running" };
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: card.id, choice: 0, note: null });
+  const read = async () => {
+    t.mock.timers.tick(GO_READ_MS);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    return (await taskNow()).decisions[0]!;
+  };
+  assert.equal((await read()).goAsks?.text, "Password:");
+  assert.equal((await read()).goAsks?.text, "Password:", "it waits until the user answers");
+  shown = 3;
+  assert.equal((await read()).goAsks, null);
+  shown = 4;
+  const ended = await read();
+  assert.deepEqual([ended.goEnd, ended.goAsks], [0, null]);
 });
 
 test("a Go pressed with a show ends with a notice that carries none of the show, so the user sees no card for it", async (t) => {

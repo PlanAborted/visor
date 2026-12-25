@@ -10,10 +10,9 @@ import type { ChiefState, Task } from "../../model/index.js";
 import { asksOf } from "../../read/asks.js";
 import { isWorking, moveOf, type ThreadState } from "../../read/move.js";
 import { queueOf, type QueueRow } from "../../read/queue.js";
+import { SETTLE_MS, type TurnFacts } from "../../read/turn.js";
 import { channelsOn, push, PUSH } from "../../kernel/index.js";
 
-/** A session the plugin sends on is working again by then, so its move is no longer the user's. */
-const SETTLE_MS = 2000;
 const notifiedKey = (threadId: string) => `notified:${threadId}`;
 const levelsSchema = z.object({ threads: z.record(z.string(), z.object({ own: z.string() })) });
 
@@ -35,11 +34,13 @@ export interface NotifierDeps {
   chief(): Promise<ChiefState | null>;
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
+  /** What holds a session's next turn, as bb says it (the sessions domain); null when nothing does. */
+  turnOf(threadId: string): Promise<TurnFacts | null>;
   /** Whether the user set the thread aside until a date (the deferrals domain): it asks nothing of them until then. */
   isDeferred(threadId: string): Promise<boolean>;
 }
 
-export function createNotifier({ bb, readTask, chief, waitsOnBackground, isDeferred }: NotifierDeps) {
+export function createNotifier({ bb, readTask, chief, waitsOnBackground, turnOf, isDeferred }: NotifierDeps) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   async function check(threadId: string): Promise<void> {
@@ -50,7 +51,7 @@ export function createNotifier({ bb, readTask, chief, waitsOnBackground, isDefer
     const thread = await bb.sdk.threads.get({ threadId });
     const pending = (await bb.sdk.threads.interactions.list({ threadId })).some((each) => each.status === "pending");
     const working = isWorking(thread);
-    const threadState = { working, pending, archived: Boolean(thread.archivedAt) };
+    const threadState = { working, pending, archived: Boolean(thread.archivedAt), turn: await turnOf(threadId) };
     const atRest = moveOf(task, threadState);
     // Only a send-on waits on a background command: no other move reads it.
     const move = atRest.action && (await waitsOnBackground(threadId)) ? moveOf(task, { ...threadState, background: true }) : atRest;

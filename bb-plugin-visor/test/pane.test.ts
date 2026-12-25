@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema } from "../model/index.js";
-import { homeOf, moveOf, panesOf, runningGoTerminal, taskPaneShows, terminalsToOpen, waitingKey, waitingPanes } from "../read/move.js";
+import { runningGoTerminal } from "../read/goes.js";
+import { homeOf, moveOf, panesOf, taskPaneShows, terminalsToOpen, waitingKey, waitingPanes } from "../read/move.js";
 import { createStore } from "../domains/tasks/store.js";
 import { workHost } from "./support/host.js";
 

@@ -40,7 +40,8 @@ const childOf = (row: QueueRow, chief: ChiefState | null): chief is ChiefState =
  * stopped on it again, the move is the user's, and the chief steers it or brings it.
  */
 export function chiefSendsOn(row: QueueRow, chief: ChiefState | null): boolean {
-  if (!childOf(row, chief) || !row.task) return false;
+  // The plugin sends nothing after a turn that failed for good: the session goes on once somebody says so.
+  if (!childOf(row, chief) || !row.task || row.move.fact) return false;
   return chiefMay(row.task, row.move, chief.automatic) === "press" && !alreadySent(chief.sent[row.thread.id], row.move);
 }
 

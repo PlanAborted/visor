@@ -54,7 +54,8 @@ test("while the move is Claude's, the row's line names the stage the Track marks
     for (const working of [false, true]) {
       const move = moveOf(task, { working, pending: false, archived });
       const stage = stagesOf(task)[stageInHand(task, archived)] ?? OVER;
-      if (whoseStage(move) !== "claude" || ownWords(task, stage)) continue;
+      // A command in the terminal and a turn on its way name themselves, whatever stage they stand on.
+      if (move.fact || whoseStage(move) !== "claude" || ownWords(task, stage)) continue;
       read.push(name);
       if (SHAPE_STAGES[name]) assert.equal(stage, SHAPE_STAGES[name], `${name} holds ${SHAPE_STAGES[name]} in hand`);
       assert.match(move.text, STAGE_WORDS[stage]!, `${name}${working ? " working" : ""} at ${stage}: "${move.text}"`);

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { NOW_CHANGED, taskSchema } from "../model/index.js";
-import { foldEvent, longCommandOf, nowAt, nowOf, startFold, type ThreadEvent } from "../read/now.js";
+import { foldEvent, longNowOf, nowAt, nowOf, startFold, type ThreadEvent } from "../read/now.js";
 import type { Move } from "../read/move.js";
 import { createNow } from "../domains/sessions/now.js";
 import { workHost } from "./support/host.js";
@@ -156,14 +156,14 @@ test("a working row says Claude runs a command on its step once that command has
   const task = taskSchema.parse({ steps: [{ title: "Fold each finished phase", owner: "claude", state: "doing" }, { title: "Drag the list wider", owner: "claude" }] });
   const move = { group: "working", text: "Claude works on step 1", ask: null, action: null, tab: "plan", since: null, timed: null } as Move;
   const minute = 60_000;
-  assert.equal(longCommandOf(move, task, live, started + minute), move);
-  assert.deepEqual(longCommandOf(move, task, live, started + 3 * minute), { ...move, text: "Claude runs a command on step 1", since: started, timed: null });
+  assert.equal(longNowOf(move, task, live, started + minute), move);
+  assert.deepEqual(longNowOf(move, task, live, started + 3 * minute), { ...move, text: "Claude runs a command on step 1", since: started, timed: null });
   // A row that waits, or a turn that thinks, keeps its own line.
-  assert.equal(longCommandOf({ ...move, group: "waiting" }, task, live, started + 3 * minute).text, "Claude works on step 1");
-  assert.equal(longCommandOf(move, task, nowAt(EVENTS, at("14:56:30")), at("15:06:00")), move);
+  assert.equal(longNowOf({ ...move, group: "waiting" }, task, live, started + 3 * minute).text, "Claude works on step 1");
+  assert.equal(longNowOf(move, task, nowAt(EVENTS, at("14:56:30")), at("15:06:00")), move);
   // With every step done, the line names no step.
   const done = taskSchema.parse({ steps: [{ title: "Fold each finished phase", owner: "claude", state: "done" }] });
-  assert.equal(longCommandOf(move, done, live, started + 3 * minute).text, "Claude runs a command");
+  assert.equal(longNowOf(move, done, live, started + 3 * minute).text, "Claude runs a command");
 });
 
 test("Thinks counts from the last thing the turn said or did, across reasoning items that start and end", () => {

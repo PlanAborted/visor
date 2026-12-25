@@ -2,6 +2,7 @@
 // under the names the table gives them. A test that reads each of them holds a surface to the whole shape of a task.
 import { taskSchema, type Task } from "../../model/index.js";
 import type { ThreadState } from "../../read/move.js";
+import { TurnHold, type TurnFacts } from "../../read/turn.js";
 import { BRIEF, DRAWN, GROUNDING } from "./host.js";
 import { threadsOf } from "./threads.js";
 
@@ -25,6 +26,12 @@ const openPR = (fields: object) => ({ ...acceptedPR, pulls: { ...PULLS, status: 
 const main = { ...doneBuild, built: built("approved"), landing: "main" };
 const rest = { working: false, pending: false };
 const work = { working: true, pending: false };
+
+/** A Go the user pressed whose command runs in the terminal, and what its terminal asks. */
+const running = (goAsks: object | null = null) => ({ ...q("go", "gallery update"), status: "answered", choice: 0, answeredAt: NOW - 40_000, terminal: "term_1", goEnd: null, goAsks, go: { target: { name: "the gallery", id: "gallery-1", read: "cat gallery.json", at: 1 }, changes: "It draws each picture again.", takes: "about a minute", wayBack: null, checks: [] } });
+const doing = { ...doneBuild, steps: [step({ state: "doing" })] };
+/** What bb says holds the session's turn. */
+const held = (hold: TurnHold, more: Partial<TurnFacts> = {}): ThreadState => ({ ...rest, turn: { hold, reason: null, until: null, since: NOW - 60_000, ...more } });
 
 /** A state: its name, its task's record (null for a thread with none), and what bb says of its thread. */
 export interface TaskState {
@@ -112,4 +119,32 @@ const CASES: [string, object | null, ThreadState][] = [
   ["accepted, no draft yet", { ...acceptedPR }, rest],
 ];
 
-export const TASK_STATES: readonly TaskState[] = CASES.map(([name, record, thread]) => ({ name, task: record ? taskSchema.parse(record) : undefined, thread }));
+/** The states a fact beside the stages gives: the command of a Go in its terminal, and what holds the session's turn. */
+const FACTS: [string, object | null, ThreadState][] = [
+  ["a command runs in the terminal", { ...doing, decisions: [running()] }, rest],
+  ["a command runs, the session works beside it", { ...doing, decisions: [running()] }, work],
+  ["a command runs, a question waits", { ...doing, decisions: [running(), q("a")] }, rest],
+  ["a command runs, a wait written by hand names it", { ...doneBuild, steps: [step({ state: "waiting", note: "two exit codes" })], decisions: [running()] }, rest],
+  ["a command runs, the task is paused", { ...doing, hold: { how: "paused", by: "user", why: "later", at: NOW - 5 * H }, decisions: [running()] }, rest],
+  ["the terminal asks for a password", { ...doing, decisions: [running({ text: "Password:", at: NOW - 20_000 })] }, rest],
+  ["the terminal asks, a question waits", { ...doing, decisions: [running({ text: "Password:", at: NOW - 20_000 }), q("a")] }, rest],
+  ["a command ended, the session rests", { ...doing, decisions: [{ ...running(), goEnd: 0 }] }, rest],
+  ["the session came to rest a moment ago", doing, { ...rest, settling: true }],
+  ["helper agents work after the turn", doing, { ...rest, background: true, helpers: 2 }],
+  ["the session stopped on an error", doing, held(TurnHold.failed)],
+  ["the session stopped on an error, a question waits", { ...doing, decisions: [q("a")] }, held(TurnHold.failed)],
+  ["a limit of Claude's is reached", doing, held(TurnHold.retries, { reason: "Rate limited", until: NOW + H })],
+  ["Claude's service failed, bb tries again", doing, held(TurnHold.retries, { reason: "Provider overloaded" })],
+  ["the laptop's sleep cut the turn", doing, held(TurnHold.asleep)],
+  ["a message waits for a place among the sessions", doing, held(TurnHold.queued, { reason: "3 of 3 threads run" })],
+  ["a message is about to start a turn", doing, held(TurnHold.queued)],
+  ["a message did not reach the session", doing, held(TurnHold.undelivered)],
+  ["the session stops", doing, held(TurnHold.stopping)],
+  ["bb makes the task's folder", doing, { ...held(TurnHold.setsUp), working: true }],
+  ["the task's machine does not answer", doing, { ...held(TurnHold.host), working: true }],
+  ["a thread with no task stopped on an error", null, held(TurnHold.failed)],
+];
+
+const states = (cases: typeof CASES): readonly TaskState[] => cases.map(([name, record, thread]) => ({ name, task: record ? taskSchema.parse(record) : undefined, thread }));
+export const TASK_STATES = states(CASES);
+export const FACT_STATES = states(FACTS);

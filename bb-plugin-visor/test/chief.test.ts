@@ -219,6 +219,7 @@ async function setUp({
     always: () => alwaysNow,
     keepWords: wordsKeeper(bb),
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
+    turnOf: async () => null,
     resetAsked: async () => false,
     askReset: async () => false,
     isDeferred: async (threadId) => deferred.has(threadId),
@@ -783,6 +784,10 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   assert.equal(sent[0]?.senderThreadId, CHILD);
   assert.match(sent[0]?.text ?? "", /rests on a step that waits with no waitsOn link/);
   assert.doesNotMatch(sent[0]?.text ?? "", /API task/);
+  // While the command of a Go runs, the wait is on that command, whatever its note says: the chief sleeps.
+  const go = { id: "g", question: "Run it?", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], status: "answered", choice: 0, askedAt: 1, answeredAt: 2, terminal: "term_1", goEnd: null, command: "sleep 9" };
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "two exit codes" }), decisions: [go] }));
+  assert.equal(await chief.wakeFor(CHILD), false);
   // Held by an open visor_wait, the step wakes no chief; once that wait ended with the step still waiting, it does again.
   const heldBy = { on: STRANGER, onName: "API", until: "lands", holds: "Build it", reason: "build on the API", since: 1 };
   tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task" }), waits: [heldBy] }));

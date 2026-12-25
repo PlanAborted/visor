@@ -1,6 +1,6 @@
 // What the window knows of the tasks, their order and the chief, read once and shared by every pane, probe and list: a pane
 // or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
-import type { ChiefState, Ranked, Task, TaskSlotWait } from "../model";
+import type { ChiefState, Ranked, Task } from "../model";
 import { reasonOf } from "./ui/reason.js";
 
 /**
@@ -211,14 +211,14 @@ export function createRanksCache(readRanks: () => Promise<Ranked[]>): RanksCache
   };
 }
 
-export interface SlotWaitsState {
-  /** Each task that waits for a heavy-suite slot, by its thread: the last read that landed, empty before the first. */
-  waits: ReadonlyMap<string, TaskSlotWait>;
+export interface WaitsState<Wait> {
+  /** Each thread that waits, by its id: the last read that landed, empty before the first. */
+  waits: ReadonlyMap<string, Wait>;
   failed: string | null;
 }
 
-export interface SlotWaitsCache {
-  get: () => SlotWaitsState;
+export interface WaitsCache<Wait> {
+  get: () => WaitsState<Wait>;
   subscribe: (listener: () => void) => () => void;
   /** Read the waits, once in the window's life unless `again` (a retry). */
   read: (again?: boolean) => void;
@@ -226,15 +226,15 @@ export interface SlotWaitsCache {
   changed: () => void;
 }
 
-const SLOT_WAITS = "slot-waits";
+const WAITS = "waits";
 
 /**
- * The window's one copy of the slot waits: every row and pane reads it from here. The server reads every open task's
- * folders to answer, as it does for the order: a read per reader would hold the page's other reads behind them. A read
- * that fails keeps the waits read before, and says why.
+ * The window's one copy of who waits for a heavy-suite slot, or for a turn: every row and pane reads it from here. The
+ * server reads every open task to answer, as it does for the order: a read per reader would hold the page's other reads
+ * behind them. A read that fails keeps the waits read before, and says why.
  */
-export function createSlotWaitsCache(readWaits: () => Promise<TaskSlotWait[]>): SlotWaitsCache {
-  let state: SlotWaitsState = { waits: new Map(), failed: null };
+export function createWaitsCache<Wait extends { threadId: string }>(readWaits: () => Promise<Wait[]>): WaitsCache<Wait> {
+  let state: WaitsState<Wait> = { waits: new Map(), failed: null };
   let started = false;
   const listeners = new Set<() => void>();
   const joined = joinedReads(async () => {
@@ -255,9 +255,9 @@ export function createSlotWaitsCache(readWaits: () => Promise<TaskSlotWait[]>): 
     read(again = false) {
       if (started && !again) return;
       started = true;
-      joined.read(SLOT_WAITS);
+      joined.read(WAITS);
     },
-    changed: () => joined.changed(SLOT_WAITS),
+    changed: () => joined.changed(WAITS),
   };
 }
 

@@ -7,10 +7,13 @@ import { waitingDecisions } from "./held.js";
 import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
-  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, progressOf,
-  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
+  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, progressOf,
+  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
+import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
+import { clockOf } from "./time.js";
+import { isLimit, type TurnFacts } from "./turn.js";
 
 /** The marks of a row, by the name the design system draws each under (app/ui). */
 export const RowMark = { you: "you", saw: "saw", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", none: "none" } as const;
@@ -37,6 +40,8 @@ export interface SaidRow {
   kind?: AskKind | null;
   item?: WaitingItem;
   thread?: { id: string; status?: string; archivedAt?: number | null };
+  /** What holds the session's next turn, which says why and until when (turn.ts). */
+  turn?: TurnFacts | null;
 }
 
 const said = (mark: RowMark, say: string, fact: string = lowerFirst(say), at: number | null = null): RowSaid => ({ mark, say, fact, at });
@@ -125,8 +130,28 @@ function stoppedSay(task: Task, move: Move): string {
 export const isStop = (task: Task | undefined, move: Move): boolean =>
   move.group === "needs-you" && (move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
 
+/** What a hold of the session's turn says, with why and until when where bb gives them. */
+export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSaid | null {
+  const { fact } = move;
+  if (!fact || fact === MoveFact.runs || fact === MoveFact.prompts || fact === MoveFact.quiet) return null;
+  const until = turn?.until ? ` at ${clockOf(turn.until)}` : "";
+  switch (fact) {
+    case MoveFact.failed: return said(RowMark.stop, "Stopped on an error", "stopped");
+    case MoveFact.undelivered: return said(RowMark.stop, TURN_TEXT[fact], "message not sent");
+    case MoveFact.retries: return turn && isLimit(turn)
+      ? said(RowMark.wait, `Claude's limit is reached${until ? `, goes on${until}` : ""}`, until ? `goes on${until}` : "limit reached")
+      : said(RowMark.wait, `Claude's service failed, tries again${until}`, `tries again${until}`);
+    case MoveFact.asleep: return said(RowMark.wait, "The laptop slept, goes on once it is awake", "the laptop");
+    case MoveFact.queued: return turn?.reason ? said(RowMark.wait, "For another task to end its turn", "a free place") : said(RowMark.work, "Starts its next turn");
+    case MoveFact.stopping: return said(RowMark.work, "Claude is stopping", "stopping");
+    case MoveFact.setsUp: return said(RowMark.work, "Makes the folder it works in", "getting ready");
+    case MoveFact.host: return said(RowMark.wait, "For its machine to answer", "its machine");
+  }
+}
+
 /** The user's move. */
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
+  if (move.fact === MoveFact.prompts) return said(RowMark.you, `The terminal asks: ${runningGo(task)?.goAsks?.text ?? "an answer"}`, "asks in the terminal");
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
   if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
   if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
@@ -148,6 +173,7 @@ const WORKING: Record<string, string> = {
   [CHECK_RUNS]: "Checking the finished work",
   [DEFERRED_ENDING]: "Put off by you, Claude is stopping",
   "Claude is working": "Working",
+  [GOES_ON]: "Goes on by itself",
   "Claude writes the intent back": "Writes back what you want",
   "Claude revises the plan": "Changes what you asked",
   "Claude proposes the plan again": "Writes the plan again",
@@ -156,6 +182,8 @@ const WORKING: Record<string, string> = {
 
 /** What goes on without the user. */
 function atWork({ task, move, thread }: SaidRow): RowSaid {
+  if (move.fact === MoveFact.runs) return said(RowMark.work, `${commandName(runningGo(task)!)} runs`, "a command runs");
+  if (move.fact === MoveFact.quiet) return said(RowMark.work, `${(task && stepSaid(task)) ?? "At work"}, quiet since ${clockOf(move.since!)}`, "quiet");
   const own = WORKING[move.text];
   if (own) return said(RowMark.work, own);
   if (!task) return said(RowMark.work, "Working");
@@ -168,8 +196,9 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
   if (move.text.startsWith("The plugin pushes")) return said(RowMark.work, "Pushes the fix");
   const step = stepSaid(task);
   if (step && / step \d+$/.test(move.text)) {
-    const runs = /^Claude runs (a check|a command)/.exec(move.text)?.[1];
-    return said(RowMark.work, `${hasLanded(task) ? "Merged. " : ""}${step}${runs ? `: ${runs} runs` : ""}`, lowerFirst(step));
+    const helpers = /^Claude's (?:(\d+) helpers|helper)/.exec(move.text);
+    const beside = move.text.startsWith("Claude runs a command") ? ": a command runs" : helpers ? `: ${plural(Number(helpers[1] ?? 1), "helper")} at work` : "";
+    return said(RowMark.work, `${hasLanded(task) ? "Merged. " : ""}${step}${beside}`, lowerFirst(step));
   }
   return said(RowMark.work, upperFirst(move.text.replace(/^Claude /, "")));
 }
@@ -231,4 +260,4 @@ function taken(row: SaidRow, by: TakenBy): RowSaid {
 const BY_GROUP: Record<Move["group"], (row: SaidRow) => RowSaid> = { "needs-you": yours, working: atWork, waiting, resting: over };
 
 /** What a row says. `by` is who has the move when the chief's queue leaves it to someone else (takenBy, queue.ts). */
-export const rowSaid = (row: SaidRow, by: TakenBy | null = null): RowSaid => (by ? taken(row, by) : BY_GROUP[row.move.group](row));
+export const rowSaid = (row: SaidRow, by: TakenBy | null = null): RowSaid => (by ? taken(row, by) : (turnSaid(row) ?? BY_GROUP[row.move.group](row)));

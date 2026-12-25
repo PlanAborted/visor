@@ -1,6 +1,6 @@
 // The sheet beside a task's stages: what waits on the user in the stage shown, or, when nothing does, a calm sheet that
 // says where the stage stands and what Claude does now, over the stage's own record (record.tsx).
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
@@ -9,12 +9,14 @@ import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
-import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, moveOf, progressOf, pullWaitOf, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, progressOf, pullWaitOf, SETUP_FAILED, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { reportFound, reportRows } from "../read/report";
-import { agoAt, clockOf, clockStep } from "../read/time";
+import { runningGo } from "../read/goes";
+import { turnSaid, type RowSaid } from "../read/row";
+import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
 import { landWaitOf } from "../read/wait";
@@ -160,6 +162,53 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
   );
 }
 
+/**
+ * The command of a Go while it runs in the task's terminal, or while the terminal waits for the user to type. Both have
+ * one press, to the terminal: Claude goes on by itself once the command ends.
+ */
+function CommandSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
+  const now = useClock(clockStep(true));
+  const navigate = useBbNavigate();
+  const [failed, setFailed] = useState<string | null>(null);
+  const go = runningGo(task);
+  if (!go) return null;
+  const ran = `The command runs for ${lastedFor(now - go.answeredAt)}`;
+  const open = () => void navigate.experimental_openTerminal({ terminalId: go.terminal }).then(
+    (opened) => setFailed(opened ? null : "bb did not open the terminal. It is in the task's chat."),
+    (cause: unknown) => setFailed(cause instanceof Error ? cause.message : String(cause)),
+  );
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage={stage}
+      asks={go.goAsks !== null}
+      sign={go.goAsks ? "you" : "work"}
+      quiet={go.goAsks ? ["The terminal asks you", ran] : [ran]}
+      question={go.goAsks ? go.goAsks.text : `${move.text}`}
+      why={go.question}
+      bar={<SheetBar error={failed} lines={[go.goAsks ? "The command goes on once you answer in the terminal." : "Claude goes on by itself once the command ends."]}><Button kind={go.goAsks ? "primary" : "quiet"} onClick={open}>Open the terminal</Button></SheetBar>}
+    />
+  );
+}
+
+/** A task whose session waits for its next turn, or whose turn starts or ends: bb or the plugin goes on by itself. */
+function TurnSheet({ threadId, task, move, said, stage }: { threadId: string; task: Task; move: Move; said: RowSaid; stage: StageId }) {
+  const now = useClock(clockStep(true));
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage={stage}
+      sign={said.mark === "wait" ? "wait" : "work"}
+      quiet={[`${said.mark === "wait" ? "Waits" : "Works"}${move.since ? ` for ${lastedFor(now - move.since)}` : ""}`]}
+      question={said.say}
+      why={said.mark === "wait" ? "Claude goes on by itself after that. There is nothing for you to do." : null}
+      bar={<TellFoot threadId={threadId} />}
+    />
+  );
+}
+
 /** The answer the research gave, on a change task made from it. */
 function ReplacedSheet({ threadId, task }: { threadId: string; task: Task }) {
   return <StageRecord threadId={threadId} task={task} stage="answer" over sign="past" quiet={["The research before this change"]} question={OVER.answer} why={task.replaced?.answer.body.answer} bar={<AskFoot threadId={threadId} task={task} />} />;
@@ -223,18 +272,20 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const stuck = move.text === CARD_IN_THREAD ? { kind: "Claude asks in the chat", why: "Its card waits in the chat.", foot: "Claude goes on once you answer it." }
     : move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
+  const held = turnSaid({ move, turn: null });
   // Two moves are taken outside the page, with no press here: what follows them is not Claude's going on.
   const outside = move.text === LANDING_UNSET ? "Nothing lands before that." : next?.step.state === "waiting" && next.step.onUser ? "Claude goes on once the chief has your word." : null;
-  const kind = stuck?.kind ?? (move.text === HELD ? "Paused" : yours || outside ? "Yours to do" : "Claude rests");
+  const kind = stuck?.kind ?? held?.say ?? (move.text === HELD ? "Paused" : yours || outside ? "Yours to do" : "Claude rests");
   return (
     <StageRecord
       threadId={threadId}
       task={task}
       stage={stage}
       asks
-      quiet={part.say === move.text ? [kind] : [kind, part.say]}
-      question={yours ? yours.title : move.text}
-      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
+      sign={held ? "stop" : undefined}
+      quiet={part.say === move.text || held ? [kind] : [kind, part.say]}
+      question={yours ? yours.title : held ? (next?.step.title ?? move.text) : move.text}
+      why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
   );
@@ -324,6 +375,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
   const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
   if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
+  if (part.holdsFact && (move.fact === MoveFact.runs || move.fact === MoveFact.prompts)) return <CommandSheet threadId={threadId} task={task} move={move} stage={stage as StageId} />;
   if (asked) return <AskedSheet threadId={threadId} task={task} {...asked} />;
   // A pull request whose text differs from its draft is settled before anything else of the landing is read.
   const differs = stage === "land" && !thread.archived && !isDeferredHold(task.hold) ? task.opened.find((pull) => differsToSettle(pull)) : undefined;
@@ -337,6 +389,8 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   // Nobody is asked to review it and nothing holds it: the merge is the user's to take, though no ask says so.
   const free = stage === "land" && !thread.archived && !thread.working && !task.hold ? task.opened.find((pull) => pull.state === "open" && pullWaitOf(pull) === null && mergeRefusal(pull) === null) : undefined;
   if (free) return <MergeSheet key={free.url} threadId={threadId} task={task} pull={free} />;
+  const held = turnSaid({ move, turn: thread.turn });
+  if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;

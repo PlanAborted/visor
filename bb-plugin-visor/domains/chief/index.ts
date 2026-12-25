@@ -48,6 +48,7 @@ import { createSessionSkills } from "./skills.js";
 import type { Goals } from "../goals/index.js";
 import type { Flow } from "../flow/index.js";
 import type { WaitTarget } from "../../read/waits.js";
+import type { TurnFacts } from "../../read/turn.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { claimsIn, type NamedTask } from "../../read/claims.js";
 
@@ -163,6 +164,8 @@ export interface ChiefDeps {
   notice: Kernel["notice"];
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
+  /** What holds a session's next turn, as bb says it; null when nothing does. */
+  turnOf(threadId: string): Promise<TurnFacts | null>;
   /** Clear a thread's context at the end of its turn; false when resets are off (the sessions domain). */
   askReset(threadId: string): Promise<boolean>;
   /** Whether a thread's reset is asked and not done yet (the sessions domain). */

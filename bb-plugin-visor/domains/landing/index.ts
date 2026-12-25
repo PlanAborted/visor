@@ -417,13 +417,13 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     if (task.steps.some((step) => step.state !== "done") || task.reopened) return false;
     const merged = allMerged(task);
     if (task.land?.state !== "landed" && !merged && !nothingToLand(task) && !task.finished) return false;
-    // Finished is the task's move only once nothing on it waits on the user.
-    if (moveOf(task, { working: false, pending: false }).group !== "resting") return false;
     // Closing archives the thread, which cuts a Go command still running in its bb terminal: the close waits for it.
     if ((await runningGoes(task)).length > 0) {
       recheckClose(threadId);
       return false;
     }
+    // Finished is the task's move only once nothing on it waits on the user.
+    if (moveOf(task, { working: false, pending: false }).group !== "resting") return false;
     holding.delete(threadId);
     const { closed, left } = await closeTask(threadId, false);
     if (!closed) await tellLeft(threadId, left);

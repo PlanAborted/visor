@@ -6,7 +6,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { experimental_useAppPanel as useAppPanel, experimental_usePanelTabs as usePanelTabs } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { Task } from "../model";
-import { runningGoTerminal, waitingKey, waitingPanes, type TaskTabId, type ThreadState } from "../read/move";
+import { runningGoTerminal } from "../read/goes";
+import { waitingKey, waitingPanes, type TaskTabId, type ThreadState } from "../read/move";
 import { decidedTabs, LIST_TAB_IDS, staysOnTab, workflowOf, type ListTab } from "../read/workflow";
 import { waitingTabCss } from "./strip";
 

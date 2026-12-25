@@ -5,6 +5,7 @@ import { changesSchema } from "./host-contract.js";
 import { deferralSchema } from "./deferrals.js";
 import { seenSchema } from "./seen.js";
 import { slackColleagueSchema, slackPersonSchema, slackTalkReadSchema, slackTalkRowSchema, slackTaskPostSchema, slackTaskSchema, slackThreadPostSchema } from "./slack.js";
+import { turnWaitSchema } from "./turns.js";
 import { prioritySchema, rankedSchema, taskSlotWaitSchema } from "./rank.js";
 import { nowSchema } from "./now.js";
 import { overviewSchema } from "./overview.js";
@@ -200,6 +201,8 @@ export const rpcContract = defineRpcContract({
   /** Every open task's level and place, 1 first. */
   ranks_all: { input: z.null(), output: z.array(rankedSchema) },
   /** Each task that waits for a heavy-suite slot, from a new read of the slots, which also tells the chief of a queue. */
+  /** Why the next turn of each open task's session waits: a retry, a place among the sessions that run, the laptop's sleep. */
+  turn_waits: { input: z.null(), output: z.array(turnWaitSchema) },
   slot_waits: { input: z.null(), output: z.array(taskSlotWaitSchema) },
   /** What works on each of these threads now, folded from its events by the host: a row at work's view and the sidebar draw it. */
   sessions_now: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), nowSchema) },
@@ -236,5 +239,7 @@ export const SEEN_CHANGED = "seen-changed";
 export const RANKS_CHANGED = "ranks-changed";
 /** A read of the heavy-suite slots found other waits: the sidebar reads them again. */
 export const SLOTS_CHANGED = "slots-changed";
+/** Why a session's next turn waits changed with no change of bb's own state of the thread: the app reads the waits again. */
+export const TURNS_CHANGED = "turns-changed";
 /** What works on a thread now changed (its payload names the thread): the page reads it again. */
 export const NOW_CHANGED = "now-changed";

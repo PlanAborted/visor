@@ -8,11 +8,12 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, itemKey, type DecisionRecord, type Deferral, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait } from "../model";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Deferral, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { clockStep } from "../read/time";
-import { createRanksCache, createSlotWaitsCache, createTaskCache, type RanksCache, type SlotWaitsCache, type SlotWaitsState, type TaskCache } from "./cache";
+import { createRanksCache, createTaskCache, createWaitsCache, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useLive } from "./live";
+import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
@@ -79,16 +80,17 @@ export function useAllTasks(): AllTasks {
   return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
 }
 
-let slotWaitsCache: SlotWaitsCache | null = null;
+let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;
+let turnWaitsCache: WaitsCache<TurnWait> | null = null;
 
 /** The window's one copy of the slot waits, made on the first read. */
-function slotWaitsCacheOver(rpc: Rpc): SlotWaitsCache {
-  slotWaitsCache ??= createSlotWaitsCache(() => rpc.call("slot_waits", null));
+function slotWaitsCacheOver(rpc: Rpc): WaitsCache<TaskSlotWait> {
+  slotWaitsCache ??= createWaitsCache(() => rpc.call("slot_waits", null));
   return slotWaitsCache;
 }
 
 /** Each task that waits for a heavy-suite slot, from the window's one copy, read again when the server's read finds other waits. */
-export function useSlotWaits(): SlotWaitsState & { retry: () => void } {
+export function useSlotWaits(): WaitsState<TaskSlotWait> & { retry: () => void } {
   const cache = slotWaitsCacheOver(useRpc<typeof rpcContract>());
   const state = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
@@ -96,6 +98,33 @@ export function useSlotWaits(): SlotWaitsState & { retry: () => void } {
   const retry = useCallback(() => cache.read(true), [cache]);
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
+
+/** The window's one copy of the turn waits, made on the first read. */
+function turnWaitsCacheOver(rpc: Rpc): WaitsCache<TurnWait> {
+  turnWaitsCache ??= createWaitsCache(() => rpc.call("turn_waits", null));
+  return turnWaitsCache;
+}
+
+/**
+ * Why each open task's next turn waits, by its thread. bb pushes that a turn failed or that a message waits, and says no
+ * more: the reason and the time are read again on each such push. Until they come, the row says what bb pushed.
+ */
+export function useTurnWaits(): ReadonlyMap<string, TurnWait> {
+  const cache = turnWaitsCacheOver(useRpc<typeof rpcContract>());
+  const { threads } = useSidebarThreads();
+  const held = threads
+    .filter((thread) => thread.status === FAILED || thread.queuedWork === "waiting")
+    .map((thread) => `${thread.id} ${thread.status} ${thread.queuedWork}`)
+    .join("|");
+  const { waits } = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => {
+    if (held) cache.changed();
+  }, [cache, held]);
+  useLive([TURNS_CHANGED], cache.changed);
+  return waits;
+}
+/** bb's status of a thread whose last turn failed. */
+const FAILED = "error";
 
 /** A task's slot wait as the thread's state holds it, or null. */
 export const slotWaitOf = (waits: ReadonlyMap<string, TaskSlotWait>, threadId: string): ThreadState["slotWait"] => {
@@ -107,13 +136,18 @@ export function useThreadState(threadId: string): ThreadState {
   const { threads, status } = useSidebarThreads();
   const thread = threads.find((each) => each.id === threadId);
   const slotWait = slotWaitOf(useSlotWaits().waits, threadId);
+  const turnWait = useTurnWaits().get(threadId) ?? null;
+  const tasks = useTaskCache();
+  const settling = useSettling(thread ? [thread] : [], (id) => tasks.get(id, true)).has(threadId);
   // The sidebar holds the threads that are not archived: one it does not hold is.
-  const { working, pending, archived, background, starting } = threadStateOf(thread, status === "ready" && thread === undefined);
+  const { working, pending, archived, background, helpers, starting, turn: held } = threadStateOf(thread, status === "ready" && thread === undefined, null, turnWait, settling);
+  // The same facts keep their value, so a push that says nothing new draws nothing.
+  const heldKey = JSON.stringify(held);
   const holder = slotWait?.holder;
   const since = slotWait?.since;
   return useMemo(
-    () => ({ working, pending, archived, background, starting, slotWait: holder !== undefined && since !== undefined ? { holder, since } : null }),
-    [working, pending, archived, background, starting, holder, since],
+    () => ({ working, pending, archived, background, helpers, starting, settling, turn: JSON.parse(heldKey) as ThreadState["turn"], slotWait: holder !== undefined && since !== undefined ? { holder, since } : null }),
+    [working, pending, archived, background, helpers, starting, settling, heldKey, holder, since],
   );
 }
 

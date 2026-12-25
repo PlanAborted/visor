@@ -2,7 +2,7 @@
 // --json`). The fold takes one event at a time, so the host keeps one per thread and feeds it each new page of events
 // (domains/sessions/now.ts); nowOf reads what it holds.
 import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task } from "../model/index.js";
-import { hasLanded, progressOf, type Move } from "./move.js";
+import { hasLanded, MoveFact, progressOf, type Move } from "./move.js";
 
 /** The fields of a stored thread event the fold reads. */
 export interface ThreadEvent {
@@ -150,10 +150,18 @@ export function nowAt(events: readonly ThreadEvent[], at: number): Now {
  */
 export const LONG_COMMAND_MS = 2 * 60_000;
 
-/** A working row's move, told as one command when its turn has run that command for LONG_COMMAND_MS or more. */
-export function longCommandOf(move: Move, task: Task | undefined, now: Now | undefined, at: number): Move {
+/**
+ * How long a turn stays with no word and no act of its own before its row says that it is quiet. A choice, not a measure:
+ * long past the time one answer of Claude's takes to come.
+ */
+export const QUIET_MS = 10 * 60_000;
+
+/** A working row's move, told as what its turn has done for long: one command for LONG_COMMAND_MS or more, or nothing for QUIET_MS or more. */
+export function longNowOf(move: Move, task: Task | undefined, now: Now | undefined, at: number): Move {
   const doing = now?.doing;
-  if (!task || move.group !== "working" || doing?.what !== RunningWhat.command || at - doing.since < LONG_COMMAND_MS) return move;
+  if (!task || move.group !== "working" || move.fact || !doing) return move;
+  if (doing.what === RunningWhat.thinking && at - doing.since >= QUIET_MS) return { ...move, since: doing.since, fact: MoveFact.quiet };
+  if (doing.what !== RunningWhat.command || at - doing.since < LONG_COMMAND_MS) return move;
   const { next } = progressOf(task.steps, hasLanded(task));
   return { ...move, text: next ? `Claude runs a command on step ${next.number}` : "Claude runs a command", since: doing.since, timed: null };
 }
