@@ -83,7 +83,7 @@ export function registerRelay(kit: ChiefToolKit): void {
             await deps.handlers.decision_answer({ threadId: id, id: item.id, choice, note });
           } else if (item.kind === "move") {
             // Their word to land is their asking: a stopped landing runs again, as their Try again does.
-            if (!landingStopped(task)) throw new Error(`"${each.move.text}" is the user's own press in the task's pane. You cannot relay it.`);
+            if (!landingStopped(task)) throw new Error(`"${each.move.text}" is the user's own press in On you or on the task's page. You cannot relay it.`);
             if (decision !== "approve") throw new Error("A stopped landing takes approve, which lands it again.");
             await deps.handlers.land_again({ threadId: id });
           } else {
@@ -97,11 +97,11 @@ export function registerRelay(kit: ChiefToolKit): void {
               throw new Error(
                 item.kind === "pulls"
                   ? pullsToUpdate(task).length > 0
-                    ? `Their words do not ask for all this press does (${draftsPress(task)}): it waits for their words that say so, or their press in the Land tab.`
-                    : "Their words do not ask to open the pull request: opening it waits for their words that say so (open the PR), or their Open press in the Land tab."
+                    ? `Their words do not ask for all this press does (${draftsPress(task)}): it waits for their words that say so, or their press in On you or in the Land stage of the task's page.`
+                    : "Their words do not ask to open the pull request: opening it waits for their words that say so (open the PR), or their Open press in On you or in the Land stage of the task's page."
                   : item.kind === "outgoing"
                     ? "Sending a message is the user's own press, in the task's Messages tab or On you. You cannot relay it."
-                    : "Posting replies is the user's own press in the Land tab. You cannot relay it.",
+                    : "Posting replies is the user's own press in On you or in the Land stage of the task's page. You cannot relay it.",
               );
             } else if (item.kind === "pulls") await deps.handlers.pulls_decide({ threadId: id, version: item.version, decision, note });
             else if (item.kind === "outgoing") await deps.handlers.outgoing_decide({ threadId: id, version: item.version, decision, text: "", note });

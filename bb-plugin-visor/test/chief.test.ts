@@ -1201,6 +1201,13 @@ test("the chief's instructions send it to each tool's description for the rules 
   for (const [tool, rule] of moved) assert.match(tools.get(tool)?.description ?? "", rule);
 });
 
+test("the chief reads the order of On you, and sends the user to no tab or pane that a task's page does not have", async () => {
+  const { chief, tools } = await setUp();
+  assert.match(tools.get("visor_chief_tasks")?.description ?? "", /On you holds its items in this order: what is urgent, then what stopped, then what another open task waits on, then the longest wait/);
+  const texts = [chief.instructions(), ...[...tools.values()].map((tool) => tool.description)];
+  for (const text of texts) assert.doesNotMatch(text, /\b(Intent|Build|Evaluate|Land) tab\b|\b(task's own|task's|side|your) pane\b/);
+});
+
 test("the chief's instructions start on a setup fault only with evidence of harm", async () => {
   const { chief } = await setUp();
   const rule = chief.instructions().split("## A fault in the setup")[1]?.split("\n## ")[0] ?? "";
