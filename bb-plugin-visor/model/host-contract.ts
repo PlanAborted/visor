@@ -376,6 +376,11 @@ export const hostContract = defineRpcContract({
     input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),
     output: z.object({ created: z.boolean() }),
   },
+  /** Delete a swarm's branch from a repo, merged or not, and answer the commit it was on: null where the repo has no such branch. */
+  dropSwarmBranch: {
+    input: z.object({ checkout: z.string().min(1), branch: z.string().min(1) }).strict(),
+    output: z.object({ commit: z.string().nullable() }),
+  },
   /** Each file a worktree's commits change since they left a branch, from the repo's root; a rename names both paths. */
   changedSince: {
     input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),

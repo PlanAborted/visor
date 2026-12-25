@@ -651,12 +651,19 @@ async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWai
   return { ...read, commits };
 }
 
-export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch" | "changedSince" | "neverHeld"> = {
+export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch" | "dropSwarmBranch" | "changedSince" | "neverHeld"> = {
   swarmBranch: async ({ worktree, branch }) => {
     // A branch that exists holds the parts that landed on it: a later start never moves it.
     if (await git(worktree, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false)) return { created: false };
     await git(worktree, "branch", "--no-track", branch, "HEAD");
     return { created: true };
+  },
+  dropSwarmBranch: async ({ checkout, branch }) => {
+    // for-each-ref prints nothing for a branch the repo lacks, and fails on a repo it cannot read.
+    const commit = (await git(checkout, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`)).trim() || null;
+    if (commit === null) return { commit };
+    await git(checkout, "branch", "-D", branch);
+    return { commit };
   },
   changedSince: async ({ worktree, branch }) => ({
     files: (await git(worktree, "diff", "--name-only", "--no-renames", "-z", `refs/heads/${branch}...HEAD`)).split("\0").filter(Boolean),

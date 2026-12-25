@@ -26,4 +26,4 @@ A swarm is one task. Its session is the lead, and each session under it builds o
 
 - What the user types into a part's running turn reaches the lead at the end of that turn, as bb's timeline holds it then.
 - Two parts can agree on a contract and still disagree in code: only the check at the end sees both.
-- The swarm's branch stays on the laptop after the end, and nothing deletes it.
+- The swarm's branch goes once main holds its work and its parts are closed (`domains/swarm/index.ts#dropBranch`). It stays in a repo whose work reached no main (`domains/swarm/rules.ts#reposOnMain`): a swarm closed before its landing, a pull request not merged, a repo left out of the pull requests. It stays too when a part landed on it after the lead's last report (`domains/swarm/rules.ts#handedOverWhole`), as what the lead landed lacks that part's work.

@@ -257,6 +257,7 @@ export default async function plugin(bb: BbPluginApi) {
     placeOf,
     leadPlace: repos.leadPlace,
     cutBranch: ({ hostId, worktree, branch }) => host.call("swarmBranch", { worktree, branch }, { hostId }),
+    dropBranch: async ({ hostId, checkout, branch }) => (await host.call("dropSwarmBranch", { checkout, branch }, { hostId })).commit,
     startTask: sessions.startTask,
     notice,
     changedSince: async ({ hostId, worktree, branch }) => (await host.call("changedSince", { worktree, branch }, { hostId })).files,
