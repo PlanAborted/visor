@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # check --quick runs each suite only when the change reaches its files; check alone runs every suite. Each suite
-# prints its seconds, and the first that fails ends check with its output. The next run starts at the suite that failed
-# and leaves out what passed, unless a file it reaches changed.
+# prints its seconds. Suites run side by side and print in a fixed order, and the first that fails stops the others and
+# ends check with its output. The next run starts at the suite that failed and leaves out what passed, unless a file it
+# reaches changed.
 # It runs a copy of bin/check in a temp repo with a main branch, whose suites are stubs that pass.
 # Run: bin/check.test.sh
 set -uo pipefail
@@ -24,7 +25,8 @@ for stub in bin/setup-bb bin/move-plugin-id bin/plugins-check bin/heavy-suite bi
 printf '#!/usr/bin/env bash\n[ "$1" != --presses ] || [ -z "${PRESSES_FAIL:-}" ] || { echo "moved: message task"; exit 1; }\n[ "$*" != "--stamped --whole" ] || [ -z "${PARTIAL:-}" ] || { echo "some surfaces alone"; exit 1; }\n' > "$repo/bin/ui-gallery"
 chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
 # The plugin's own check passes: bun and npm are stubs.
-mkdir -p "$tmp/tools" && printf '#!/usr/bin/env bash\n' | tee "$tmp/tools/bun" > "$tmp/tools/npm" && chmod +x "$tmp/tools/bun" "$tmp/tools/npm"
+mkdir -p "$tmp/tools" && printf '#!/usr/bin/env bash\n' > "$tmp/tools/bun" &&
+    printf '#!/usr/bin/env bash\n[ -z "${SLOW_LINT:-}" ] || { sleep 1; echo lint >> "%s"; }\n' "$tmp/ran" > "$tmp/tools/npm" && chmod +x "$tmp/tools/bun" "$tmp/tools/npm"
 export PATH="$tmp/tools:$PATH"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/bin/show-tell-test" && chmod +x "$repo/bin/show-tell-test"
 echo "0000000000000000000000000000000000000000" > "$repo/show-tell.pin"
@@ -133,7 +135,6 @@ status=$?
 git -C "$repo" checkout -q -- bin/heavy-suite bin/heavy-suite.test.sh
 expect "a failing suite exits 1" "1" "$status"
 expect "a failing suite prints its output" "1" "$(grep -c '^heavy-suite broke$' <<< "$out")"
-expect "no suite runs after the first failure" "0" "$(grep -c 'ui-gallery tests' <<< "$out")"
 
 # A two-press control the change loses ends check, and check says which.
 echo "# edit" >> "$repo/bb-plugin-visor/read/workflow.ts"
@@ -154,23 +155,76 @@ expect "a passing suite hides its other output" "0" "$(grep -c '^noise$' <<< "$o
 
 # A run after a failure starts at the suite that failed. Each suite's test logs its name to $tmp/ran.
 log_run() { printf '#!/usr/bin/env bash\necho %s >> "%s"\n%s\n' "$1" "$tmp/ran" "${2:-}" > "$repo/bin/$1.test.sh"; }
-# Run the whole check and print the logged suites it ran, in order; its output is in $tmp/out.
+# Run the whole check and print the logged suites it ran, in the order it prints them; its output is in $tmp/out.
 order() {
+    started "$@" > /dev/null
+    sed -nE 's/^  (✓|✗) (hook tests )?(.*) \([0-9]+ s\)$/\3/p' "$tmp/out" |
+        sed -e 's/^visor plugin tests a changed file reaches$/tests stale/' -e 's/^visor plugin tests$/tests due/' \
+            -e 's/^gallery node tests$/gallery/' -e 's/^show-tell tests at its pin$/show-tell/' -e 's/ tests$//' |
+        grep -Fxf "$tmp/ran" | paste -sd, -
+}
+# The same, as the suites logged their start: suites side by side log in any order.
+started() {
     : > "$tmp/ran"
     (cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check "$@") > "$tmp/out" 2>&1
     paste -sd, - < "$tmp/ran"
 }
+# A suite that logs its start and its process, then runs until it is stopped.
+hang() { printf '#!/usr/bin/env bash\necho $$ >> "%s"\necho %s >> "%s"\n%s\nsleep 60\n' "$tmp/hung" "$1" "$tmp/ran" "${2:-}" > "$repo/bin/$1.test.sh"; }
+# How many of the hung suites still run.
+hung() { xargs -n1 ps -o pid= -p < "$tmp/hung" | grep -c .; }
 commit() { git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
 
 log_run check
 commit "the stub of check's own tests"
 forget
 for name in setup-bb install plugins-check heavy-suite npm-ready papercut; do log_run "$name"; done
-log_run plugins-check "exit 1"
+# Each wait below ends after 10 s, so a fault fails its case and never holds the test.
+# It fails once the two before it passed and five others fill the six places beside it.
+beside="heavy-suite npm-ready practice-bb papercut move-plugin-id"
+for name in $beside; do hang "$name"; done
+# One of them ignores the stop signal.
+hang papercut "trap '' TERM"
+log_run name-check
+log_run plugins-check "for _ in {1..100}; do grep -q 'check/setup-bb tests' .git/passes && grep -q 'check/install tests' .git/passes && [ \$(wc -l < '$tmp/ran') -ge 8 ] && break; sleep 0.1; done; sleep 0.5; echo plugins-check broke; exit 1"
+SECONDS=0
 expect "a run stops at the suite that fails" "setup-bb,install,plugins-check" "$(order)"
-log_run plugins-check
+expect "a failure ends check while others still run" "1" "$((SECONDS < 30))"
+expect "a failure stops each suite beside it" "5,0" "$(grep -c ': stopped$' "$tmp/out"),$(hung)"
+expect "no suite runs after the first failure" "0" "$(grep -c name-check "$tmp/ran")"
+expect "check ends on the failed suite's name" "1" "$(tail -1 "$tmp/out" | grep -c 'first failure: plugins-check tests\.')"
+git -C "$repo" checkout -q -- bin/practice-bb.test.sh bin/move-plugin-id.test.sh bin/name-check.test.sh
+for name in heavy-suite npm-ready papercut plugins-check; do log_run "$name"; done
 echo "# the fix" >> "$repo/bin/setup-bb"
 expect "the next run starts there, and runs the pass the fix reaches once, last" "plugins-check,heavy-suite,npm-ready,papercut,setup-bb" "$(order)"
+forget
+log_run setup-bb "for _ in {1..100}; do grep -q 'check/install tests' .git/passes && break; sleep 0.1; done"
+expect "a slow suite prints before a later one that ended first" "setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut" "$(order)"
+log_run setup-bb
+order > /dev/null
+
+# A suite whose process is killed leaves no status: it failed.
+log_run papercut 'kill -KILL $PPID'
+order > /dev/null
+expect "a suite that is killed fails check" "1" "$(grep -c '^  ✗ papercut tests' "$tmp/out")"
+
+# A process that a suite which passed leaves running is stopped, and check says so.
+: > "$tmp/hung"
+log_run papercut "sleep 60 > /dev/null 2>&1 & echo \$! >> '$tmp/hung'"
+order > /dev/null
+expect "a process a suite leaves behind is stopped and named" "1,0" "$(grep -c '^    left running, now stopped: sleep 60$' "$tmp/out"),$(hung)"
+
+# A check that is stopped takes its suites with it.
+forget
+: > "$tmp/hung"
+hang papercut
+(cd "$repo" && exec env -u CLAUDECODE HOME="$tmp/home" bin/check) > /dev/null 2>&1 &
+stopped=$!
+for _ in {1..100}; do [ -s "$tmp/hung" ] && break; sleep 0.1; done
+kill -TERM "$stopped" && wait "$stopped" 2> /dev/null
+expect "a check that is stopped stops its suites" "0" "$(hung)"
+log_run papercut
+order > /dev/null
 expect "a pass that holds is named with the run it comes from" "1" \
     "$(grep -cE '^  ✓ npm-ready tests \(passed in the run of [0-9]{4}-[0-9-]{5} [0-9:]{5} [0-9a-f]+, on the same files\)$' <(order > /dev/null; cat "$tmp/out"))"
 expect "a run with nothing changed runs no suite again" "" "$(order)"
@@ -185,10 +239,10 @@ git -C "$repo" checkout -q task && git -C "$repo" -c user.name=t -c user.email=t
 expect "a rebase runs again the suites whose files main changed" "install" "$(order)"
 expect "--all runs every suite, whatever passed" "check,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,tests due" "$(order --all)"
 
-log_run heavy-suite "exit 1"
-echo "# stale" >> "$repo/bin/setup-bb"
+log_run heavy-suite "sleep 1; exit 1"
 order > /dev/null
-expect "the stale passes wait while a due suite fails" "heavy-suite" "$(order)"
+echo "# stale" >> "$repo/bin/setup-bb"
+expect "the stale passes wait while a due suite fails" "heavy-suite" "$(started)"
 
 log_run heavy-suite "echo '# moved' >> bin/heavy-suite"
 order > /dev/null
@@ -203,8 +257,10 @@ expect "a damaged record runs every suite" "setup-bb,install,plugins-check,heavy
 log_run heavy-suite
 echo "# a change of the plugin" >> "$repo/bb-plugin-visor/README.md"
 log_run papercut "# moved"
-expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" "$(STALE=1 order)"
+expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" "$(STALE=1 started)"
 expect "with no stale test, the plugin's tests run once" "tests due" "$(order)"
+forget
+expect "the plugin's tests start once every suite before them ended" "lint,tests due" "$(SLOW_LINT=1 started | tr , '\n' | grep -E '^(lint|tests due)$' | paste -sd, -)"
 
 # Worktrees of one repo share their passes. Two hold the same commit, whose every suite logs its run.
 printf '#!/usr/bin/env bash\necho gate-read-only >> "%s"\n' "$tmp/ran" > "$repo/claude/guards/hooks/test/gate-read-only.test.sh"
@@ -240,4 +296,11 @@ expect "a long shared file is cut" "1" "$(($(wc -l < "$repo/.git/shared-passes")
 rm "$(git -C "$tmp/third" rev-parse --absolute-git-dir)/passes"
 printf 'no line of the record' >> "$repo/.git/shared-passes"
 expect "a damaged shared file gives no pass" "gate-read-only,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,gallery,tests due,show-tell" "$(repo=$tmp/third order)"
+
+# Another version of a tool gives no pass of the version before.
+for tool in jq python3 sw_vers; do
+    printf '#!/usr/bin/env bash\necho another version\n' > "$tmp/tools/$tool" && chmod +x "$tmp/tools/$tool"
+    expect "another $tool runs the suites again" "1" "$(repo=$tmp/third order | tr , '\n' | grep -c '^npm-ready$')"
+    rm "$tmp/tools/$tool"
+done
 exit "$FAILED"
