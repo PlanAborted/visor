@@ -17,13 +17,14 @@ import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createOneCache, type ChiefCache, type OneCache } from "./cache";
 import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, usePeople, useRanks, useSlotWaits, useTurnWaits } from "./data";
 import { useLive } from "./live";
+import { outage } from "./outage";
 import { useSettling } from "./settling";
 
 let chiefCache: ChiefCache | null = null;
 
 /** The window's one copy of the chief's state, made on the first read. */
 function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
-  chiefCache ??= createOneCache(() => rpc.call("chief_get", null));
+  chiefCache ??= createOneCache(() => outage.read(() => rpc.call("chief_get", null)));
   return chiefCache;
 }
 
@@ -145,7 +146,7 @@ let besideCache: OneCache<BesideRead> | null = null;
 function besideCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OneCache<BesideRead> {
   const talksOf = async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : []);
   besideCache ??= createOneCache(async () => {
-    const [reviews, talks] = await Promise.allSettled([rpc.call("reviews_list", { refresh: false }), talksOf()]);
+    const [reviews, talks] = await Promise.allSettled([outage.read(() => rpc.call("reviews_list", { refresh: false })), outage.read(talksOf)]);
     const last = besideCache?.get();
     return {
       reviews: reviews.status === "fulfilled" ? reviews.value.reviews : (last?.reviews ?? []),

@@ -609,8 +609,9 @@ you left (`read/home.ts#daySaid`), counted on the server for every device: a vis
 usage window that is spent or runs out soon (`read/faults.ts#faultsOf`). Two pages stand behind it: what the chief
 decided for you and what is done since you left, and the last 7 days, with each task's time (`read/timeline.ts#stretchesOf`),
 the usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
-nothing waits, the Overview says so and shows the 7 days. Where bb gives no answer, it says that what needs you is not
-known (`app/live.ts#useBlindSince`), and so do the task list and the chief's pane. What the app cannot read itself comes
+nothing waits, the Overview says so and shows the 7 days. While bb reconnects, it stays as it was, with one quiet line
+that gives its time. Once bb gave no answer for 32 seconds in view, or refused the read, it says that what needs you is
+not known (`app/outage.ts#createOutage`). The task list, the chief's pane and a task's page do the same. What the app cannot read itself comes
 from one read, each part on its own (`domains/overview/index.ts#createOverview`).
 
 **A peer review** of a colleague's pull request is drafted from the Reviews page in a hidden

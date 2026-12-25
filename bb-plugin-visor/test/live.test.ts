@@ -1,6 +1,6 @@
 // How a view stays current (app/live.ts): it reads again on a signal and when the connection returns, and the lint
 // refuses a listener that skips the return.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +8,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { useBlindSince, useLive } from "../app/live.js";
+import { useLive } from "../app/live.js";
+
+// The page notes that it runs for as long as it lives (app/outage.ts): a real interval would hold this process open.
+mock.timers.enable({ apis: ["setInterval"] });
 
 type Handler = (payload: unknown) => void;
 
@@ -23,6 +26,7 @@ function bbConnection(first: string) {
   };
   Object.assign(globalThis, {
     IS_REACT_ACT_ENVIRONMENT: true,
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     window: Object.assign(globalThis, { HTMLIFrameElement: class {} }),
     __bbPluginRuntime: {
       pluginSdkApp: {
@@ -85,24 +89,6 @@ test("a view whose signal names what changed hears the signal, and reads all on 
   await bb.turn("reconnecting");
   await bb.turn("connected");
   assert.deepEqual(said, ["thr_a", "all"]);
-});
-
-test("what is shown is not known once bb gave no answer for a while, from the moment it stopped, and is known again on the return", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
-  const bb = bbConnection("connected");
-  let since: number | null = null;
-  await mounted(() => void (since = useBlindSince(false)));
-  await bb.turn("reconnecting");
-  await React.act(async () => t.mock.timers.tick(4000));
-  assert.equal(since, null);
-  await React.act(async () => t.mock.timers.tick(2000));
-  assert.equal(since, 1_000_000);
-  // A view that comes while the answer is missing names the same moment.
-  let later: number | null = null;
-  await mounted(() => void (later = useBlindSince(false)));
-  assert.equal(later, 1_000_000);
-  await bb.turn("connected");
-  assert.deepEqual([since, later], [null, null]);
 });
 
 test("the lint refuses useRealtime in every file but app/live.ts", () => {

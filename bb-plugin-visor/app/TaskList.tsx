@@ -12,6 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { isWorking, MoveFact, threadStateOf } from "../read/move";
+import { notKnownSince } from "../read/blind";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { isBeside, type Beside } from "../read/beside";
 import { heldByAsk, withBeside } from "../read/order";
@@ -24,18 +25,18 @@ import { isSeen } from "../read/seen";
 import { isSwarming, partStands, PartState, type PartStand } from "../read/swarm";
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
-import { clockOf, clockStep, lastedFor, whenShort } from "../read/time";
+import { clockStep, lastedFor, leftSaid, whenShort } from "../read/time";
 import { LIFECYCLES, rowOf, useBeside, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useBlind, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useStands, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
 import { useOpenEntry } from "./entries";
-import { ago, ReadFailed } from "./frame";
+import { ago, FirstRead, ReadFailed, WithAsOf } from "./frame";
 import { useSeen } from "./seen";
 import { useSettling } from "./settling";
 import { useShownOnHome } from "./shown";
 import { partSaid, recordRead, useClosedParts } from "./swarm";
 import { useOpenedMenu } from "./TaskMenu";
-import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
+import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, tone, type, type RowShape } from "./ui";
 
 /** The press of a row, over the whole of it. bb reads the two data attributes for its jump keys. */
 function RowLink({ thread, href, label, title, active, onClick }: { thread: PluginSidebarThread; href: string; label: string; title?: string; active: boolean; onClick: MouseEventHandler<HTMLAnchorElement> }) {
@@ -231,7 +232,8 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const { experimental_pluginPanel: page } = useBbContext();
   const onHome = useShownOnHome();
   const activeThreadId = threadOnView ?? pageThreadOf(page) ?? onHome;
-  const blind = useBlind();
+  const { stands } = useStands();
+  const lost = stands.at === "lost" ? stands : null;
   const { threads, experimental_archived: archive } = useSidebarThreads(LIFECYCLES);
   const { tasks, failed, retry, readClosed, failedOf } = useAllTasks();
   const chief = useChief();
@@ -344,12 +346,12 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   // Other, and one set aside would ask for the user.
   if (tasks === null || deferrals === null) {
     if (deferralsFailed) return <ReadFailed what="The deferred threads" why={deferralsFailed} onRetry={retryDeferrals} className={space.m[2]} />;
-    return failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} className={space.m[2]} /> : <Text as="p" role="label" ink={3} className={cn(space.px[4], space.py[2])}>Reading the tasks…</Text>;
+    return <FirstRead what="The tasks" failed={failed} onRetry={retry} className={failed ?? lost ? space.m[2] : cn(space.px[4], space.py[2])} />;
   }
   const [asks, working, taken, waits] = [places.asks.filter((key) => key !== inPage?.skip).flatMap((key): (Row | Beside)[] => { const entry = besideOfKey.get(key); return entry ? [entry] : rowsAt([key]); }), rowsAt(places.working), rowsAt(places.sentOn), rowsAt(places.waiting)];
   const [done, setAside, otherRows] = [rowsAt(places.done), rowsAt(places.later), rowsAt(places.other)];
-  // While bb gives no answer, what needs the user is not known: the rest says when it stood so.
-  const at = blind.since === null ? "" : ` at ${clockOf(blind.since)}`;
+  // Once what needs the user is not known, the rest says when it stood so.
+  const at = lost ? ` at ${leftSaid(lost.asOf, now)}` : "";
   const goesOn = (
     <>
       {working.length + taken.length > 0 ? <GroupHead label={`Working${at}`} count={working.length + taken.length} /> : null}
@@ -382,7 +384,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       ) : null}
       {chiefThread && !inPage ? <ChiefRow thread={chiefThread} last={chiefLast} crunch={chief?.crunch ?? []} active={chiefThread.id === activeThreadId} onNavigate={onNavigate} /> : null}
       {chiefThread && !inPage && chiefThread.id !== activeThreadId ? <ChiefBox threadId={chiefThread.id} /> : null}
-      {blind.since === null ? (
+      {lost === null ? (
         <>
           {asks.length > 0 ? <GroupHead label={inPage?.skip ? "Also need you" : "Needs you"} count={asks.length} /> : null}
           {asks.flatMap((row) => "beside" in row ? <BesideRow key={row.key} entry={row} active={page?.path === row.panel && page.subPath === row.subPath} onNavigate={onNavigate} /> : [
@@ -394,11 +396,11 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       ) : (
         <>
           {/* The page this list stands in says it over the list. */}
-          {inPage ? null : <><GroupHead label="Needs you" count="?" /><ListNote sign="bad">Not known since {clockOf(blind.since)}</ListNote></>}
+          {inPage ? null : <><GroupHead label="Needs you" count="?" /><ListNote sign="bad">{notKnownSince(lost.asOf, now)}</ListNote></>}
           <Stale>{goesOn}</Stale>
         </>
       )}
     </>
   );
-  return inPage ? <FlatList {...frame} end={inPage.end}>{list}</FlatList> : <DockedList {...frame}>{list}</DockedList>;
+  return inPage ? <FlatList {...frame} end={inPage.end}>{list}</FlatList> : <WithAsOf><DockedList {...frame}>{list}</DockedList></WithAsOf>;
 }

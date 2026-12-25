@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { AsOf, AsOfLine } from "./AsOf";
 import { Button, InBar, Labels } from "./Button";
 import { COLUMNS, HANG, PROOF, SIDES, SIGN } from "./columns";
 import { OnSheet } from "./Field";
@@ -121,6 +122,8 @@ export function Sheet({ sign = null, quiet, question, why = null, choice = null,
       <OnSheet.Provider value={true}>
       {/* A sheet that stands in a fold is a card of its own: its rows are drawn as on the page. */}
       <FoldDepth.Provider value={0}>
+      {/* The page's sheet says it, and no sheet inside it does again. */}
+      <AsOf.Provider value={null}>
       <ScrollBody>
         <header>
           {around?.over}
@@ -141,6 +144,8 @@ export function Sheet({ sign = null, quiet, question, why = null, choice = null,
         {behindIt.some((part) => part !== null) || around?.after ? <div><Behind parts={behindIt} />{around?.after ? <div className="-mb-3 not-first:mt-3 first:-mt-3">{around.after}</div> : null}</div> : null}
         {end ? <p className={cn("text-pretty", sheetType.aside, sheetInk[2])}>{end}</p> : null}
       </ScrollBody>
+      </AsOf.Provider>
+      <AsOfLine on="sheet" />
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
       <div className={did ? "hidden" : "contents"}>{bar}</div>
       {did?.bar}

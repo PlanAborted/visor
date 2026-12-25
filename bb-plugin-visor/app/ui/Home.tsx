@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { AsOfLine } from "./AsOf";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, frame, line, sheetInk, sheetType } from "./tokens";
 
@@ -38,7 +39,12 @@ export function DayLine({ loud, said, onOpen, side = null }: { loud: readonly st
 
 /** What a phone's Overview scrolls: the question, then the list. */
 export function HomeScroll({ children }: { children: ReactNode }) {
-  return <div data-home-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{children}</div>;
+  return (
+    <>
+      <div data-home-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{children}</div>
+      <AsOfLine on="page" />
+    </>
+  );
 }
 
 const HERO = "block w-full pt-4 pr-4 pb-5 pl-11 text-left";

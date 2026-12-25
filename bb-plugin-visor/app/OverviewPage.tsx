@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, RANKS_CHANGED, TASKS_CHANGED, type Overview } from "../model";
+import { lastRead, lostWhy, NOT_KNOWN } from "../read/blind";
 import { faultsOf, type Fault } from "../read/faults";
 import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionOf, type Day } from "../read/home";
 import { sinceOf } from "../read/overview";
@@ -18,12 +19,13 @@ import { RowMark, rowSaid } from "../read/row";
 import { isSeen } from "../read/seen";
 import { threadStateOf } from "../read/move";
 import { titleKeysOf } from "../read/tickets";
-import { agoAt, clockOf, leftSaid } from "../read/time";
+import { agoAt, leftSaid } from "../read/time";
 import { DecidedRows } from "./ChiefDecided";
 import { AttentionSwitches } from "./ChiefSwitches";
 import { useBeside, useChief, useFirstBecause, useTaskRows, useWaits, type TaskRow, type WaitsEntry } from "./chief";
-import { useBlind, useMinute, usePeople, useRecords, type Read, type RecordsRead } from "./data";
-import { ReadFailed } from "./frame";
+import { useLastRead, useMinute, usePeople, useRecords, useStands, type Read, type RecordsRead } from "./data";
+import { FirstRead, ReadFailed, WithAsOf } from "./frame";
+import type { Stands } from "./outage";
 import { useLive } from "./live";
 import { useSeen } from "./seen";
 import { keyOf, nameOf, useOpenEntry } from "./entries";
@@ -44,12 +46,13 @@ const OVERVIEW_READ_MS = 60_000;
 function useOverview(): { overview: Read<Overview>; reload: () => void } {
   const rpc = useRpc<typeof rpcContract>();
   const [read, setRead] = useState<{ at: "loading" } | { at: "failed"; why: string } | { at: "ready"; data: Overview }>({ at: "loading" });
+  const lastRead = useLastRead();
   const load = useCallback(() => {
-    rpc.call("overview_get", null).then(
+    lastRead(() => rpc.call("overview_get", null)).then(
       (data) => setRead({ at: "ready", data }),
       (cause: unknown) => setRead({ at: "failed", why: reasonOf(cause) }),
     );
-  }, [rpc]);
+  }, [rpc, lastRead]);
   useEffect(() => {
     load();
     const timer = setInterval(load, OVERVIEW_READ_MS);
@@ -105,11 +108,15 @@ function useGo(): (part: (typeof HomePart)[keyof typeof HomePart] | null) => voi
   return (part) => navigate.toPluginPanel(OVERVIEW, part === null ? undefined : { subPath: part });
 }
 
+type Lost = Extract<Stands, { at: "lost" }>;
+/** The fault that leaves the page with nothing known, null while there is none. */
+const lostOf = (stands: Stands): Lost | null => (stands.at === "lost" ? stands : null);
+
 /** The line of the day over the page, with the usage at its end at a desk. */
-function DayOf({ home, blind }: { home: Home; blind: number | null }) {
+function DayOf({ home, lost }: { home: Home; lost: Lost | null }) {
   const go = useGo();
-  // While bb gives no answer, what held work up before is not known either.
-  const loud = [...(blind === null ? [] : [`Nothing was read since ${clockOf(blind)}.`]), ...(blind === null ? home.faults.map((fault) => fault.what) : [])];
+  // Once nothing is known, what held work up before is not either.
+  const loud = lost ? [`Nothing was read since ${leftSaid(lost.asOf, home.now)}.`] : home.faults.map((fault) => fault.what);
   return (
     <DayLine
       loud={loud}
@@ -120,13 +127,14 @@ function DayOf({ home, blind }: { home: Home; blind: number | null }) {
   );
 }
 
-/** What stands where nothing waits, on both sizes: the words, and what was read when. */
-function calmSaid({ rows, unread, now }: Home): { question: string; why: string; read: string[] } {
+/** What stands where nothing waits, on both sizes: the words, and what was read when. While bb reconnects, the words are of the past: the page's quiet line gives the time. */
+function calmSaid({ rows, unread, now }: Home, stands: Stands): { question: string; why: string; read: string[] } {
+  const known = stands.at === "known";
   const github = githubReadAt(rows.flatMap((row) => (row.task ? [row.task] : [])));
   return {
-    question: unread.length > 0 ? "No task needs you" : "Nothing needs you",
+    question: `${unread.length > 0 ? "No task" : "Nothing"} ${known ? "needs" : "needed"} you`,
     why: "The next thing that needs you opens here, and on your phone.",
-    read: ["Every task is up to date", ...(github === null ? [] : [`GitHub read ${agoAt(github, now)} ago`]), ...unread],
+    read: [`Every task ${known ? "is" : "was"} up to date`, ...(github === null ? [] : [`GitHub read ${agoAt(github, now)} ago`]), ...unread],
   };
 }
 
@@ -139,32 +147,28 @@ function Next({ rows }: { rows: readonly TaskRow[] }) {
   return <NextUp after={`Next for you, after step ${next.last} of ${next.last}`} name={`Accept ${titleKeysOf(thread.displayTitle, task?.keys ?? []).rest}`} onOpen={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(thread.id) })} />;
 }
 
-/** What is said while bb gives no answer. `items` are what the window last knew to wait. */
-const blindWhy = (since: number, items: readonly WaitsEntry[]): string =>
-  `visor gets no answer from bb, so neither this page nor your phone can tell you. ${items.length === 0 ? "Nothing" : count(items.length, "thing")} needed you at ${clockOf(since)}. It tries again by itself.`;
-const BLIND = "What needs you now is not known";
-
 /** What the user picked, typed and ticked on an ask stays while the page cannot say that it still waits: the ask is hidden, never taken down. */
 const Kept = ({ shown, children }: { shown: boolean; children: ReactNode }) => <div className={shown ? "contents" : "hidden"}>{children}</div>;
 
 function DeskHome({ home }: { home: Home }) {
-  const blind = useBlind();
-  const calm = calmSaid(home);
+  const { stands, retry } = useStands();
+  const lost = lostOf(stands);
+  const calm = calmSaid(home, stands);
   return (
     <HomeFrame>
-      <DayOf home={home} blind={blind.since} />
+      <DayOf home={home} lost={lost} />
       <HomeSheet>
-        {blind.since === null ? null : (
+        {lost === null ? null : (
           <Sheet
             calm
             sign="bad"
-            quiet={[`Last read at ${clockOf(blind.since)}`]}
-            question={BLIND}
-            why={blindWhy(blind.since, home.items)}
-            bar={<SheetBar lines={[`What stands in the list is from ${clockOf(blind.since)}.`]}><Button onClick={blind.retry}>Read again</Button></SheetBar>}
+            quiet={[lastRead(lost.asOf, home.now)]}
+            question={NOT_KNOWN}
+            why={lostWhy({ ...lost, waited: home.items.length, now: home.now })}
+            bar={<SheetBar lines={[`What stands in the list is from ${leftSaid(lost.asOf, home.now)}.`]}><Button onClick={retry}>Read again</Button></SheetBar>}
           />
         )}
-        <Kept shown={blind.since === null}>
+        <Kept shown={lost === null}>
           <WaitsOnYou
             items={home.items}
             empty={
@@ -202,7 +206,7 @@ function PhoneFirst({ entry, home, end }: { entry: WaitsEntry; home: Home; end: 
   return (
     <>
       <HomeScroll>
-        <DayOf home={home} blind={null} />
+        <DayOf home={home} lost={null} />
         <Hero sign={(saw ? RowMark.saw : said.mark) as MarkName} line={[name, since === null ? null : agoAt(since, home.now)].filter(Boolean).join(", ")} question={beside ? said.say : questionOf(entry, name, people)} onOpen={open} />
         <TasksUnder skip={beside ? keyOf(entry) : entry.thread.id} end={end} />
       </HomeScroll>
@@ -213,7 +217,8 @@ function PhoneFirst({ entry, home, end }: { entry: WaitsEntry; home: Home; end: 
 
 function PhoneHome({ home }: { home: Home }) {
   const go = useGo();
-  const blind = useBlind();
+  const { stands, retry } = useStands();
+  const lost = lostOf(stands);
   const [first] = home.items;
   /** The row whose ask stands on the sheet: a more urgent one that comes meanwhile keeps its row in the list. */
   const onSheetRow = (entry: WaitsEntry) => (isBeside(entry) ? keyOf(entry) : entry.thread.id);
@@ -222,12 +227,12 @@ function PhoneHome({ home }: { home: Home }) {
   const alone = home.items.length === 1;
   if (alone && !whole) setWhole(true);
   const usage = home.used === null ? null : <PageRow label="Usage" holds={`${home.used}%`} onClick={() => go(HomePart.week)} />;
-  const calm = calmSaid(home);
+  const calm = calmSaid(home, stands);
   const calmHome = (
     <HomeScroll>
-      <DayOf home={home} blind={blind.since} />
-      {blind.since !== null ? (
-        <HeroCalm sign="bad" question={BLIND} why={blindWhy(blind.since, home.items)}><Button onClick={blind.retry}>Read again</Button></HeroCalm>
+      <DayOf home={home} lost={lost} />
+      {lost ? (
+        <HeroCalm sign="bad" question={NOT_KNOWN} why={lostWhy({ ...lost, waited: home.items.length, now: home.now })}><Button onClick={retry}>Read again</Button></HeroCalm>
       ) : (
         <HeroCalm question={calm.question} why={<>{calm.read.join(". ")}.</>}>
           <Next rows={home.rows} />
@@ -236,13 +241,13 @@ function PhoneHome({ home }: { home: Home }) {
       <TasksUnder skip={null} end={usage} />
     </HomeScroll>
   );
-  const seen = blind.since === null;
+  const seen = lost === null;
   return (
     <HomeFrame>
       {whole ? (
         <Kept shown={seen}><WaitsOnYou
           items={home.items}
-          over={<DayOver><DayOf home={home} blind={null} /></DayOver>}
+          over={<DayOver><DayOf home={home} lost={null} /></DayOver>}
           after={(entry) => <ListUnder><TasksUnder skip={onSheetRow(entry)} end={usage} /></ListUnder>}
           empty={calmHome}
           onLeave={() => setWhole(false)}
@@ -263,34 +268,34 @@ function Behind({ children }: { children: ReactNode }) {
   );
 }
 
-/** When each source was last read, or since when bb gives no answer. */
-const readLine = (home: Home, blind: number | null): string[] => (blind === null ? calmSaid(home).read : [`Last read at ${clockOf(blind)}`]);
+/** When each source was last read, or when all of it was. */
+const readLine = (home: Home, stands: Stands): string[] => (stands.at === "lost" ? [lastRead(stands.asOf, home.now)] : calmSaid(home, stands).read);
 
 /** What holds work up, what the chief decided for the user and what is done, since they left. */
 function SinceLeft({ home }: { home: Home }) {
   const navigate = useBbNavigate();
   const go = useGo();
-  const blind = useBlind();
+  const { stands } = useStands();
   const { day, faults, records, overview, now, items } = home;
   const decided = day?.decided ?? [];
-  const stands = decided.filter((record) => !record.overruled).length;
+  const kept = decided.filter((record) => !record.overruled).length;
   const done = day?.done ?? [];
   const [first] = items;
-  const read = day !== null && records.records !== null && overview.at === "ready" && blind.since === null;
+  const read = day !== null && records.records !== null && overview.at === "ready" && stands.at === "known";
   const quiet = read && decided.length + done.length === 0 && faults.length === 0;
   const doneUnread = overview.at === "failed" ? overview.why : overview.at === "ready" && !overview.data.done.ok ? overview.data.done.why : null;
   return (
     <Behind>
       <Sheet
         calm
-        quiet={readLine(home, blind.since)}
+        quiet={readLine(home, stands)}
         question={day ? `Since you left ${new Date(day.since).toDateString() === new Date(now).toDateString() ? "at " : "on "}${leftSaid(day.since, now)}` : "Since you left"}
         why={quiet && doneUnread === null && !records.failed ? "Nothing ended, and the chief decided nothing for you." : null}
         proof={
           <>
             {faults.length > 0 ? <SheetPart label="What holds work up"><Claims>{faults.map((fault) => <ClaimRow key={fault.key} state="unmet" claim={fault.what} proof={fault.detail} />)}</Claims></SheetPart> : null}
             {records.records === null && records.failed ? <ReadFailed what="What the chief decided" why={records.failed} onRetry={records.retry} /> : null}
-            {decided.length > 0 ? <SheetPart label={stands > 0 ? `The chief decided ${stands} for you` : "What the chief decided for you"}><DecidedRows records={decided} all={records.records ?? []} /></SheetPart> : null}
+            {decided.length > 0 ? <SheetPart label={kept > 0 ? `The chief decided ${kept} for you` : "What the chief decided for you"}><DecidedRows records={decided} all={records.records ?? []} /></SheetPart> : null}
             {doneUnread !== null ? <ReadFailed what="The tasks that ended" why={doneUnread} onRetry={home.reload} /> : null}
             {done.length > 0 ? (
               <SheetPart label={`${count(done.length, "task")} ${done.length === 1 ? "is" : "are"} done`}>
@@ -306,12 +311,9 @@ function SinceLeft({ home }: { home: Home }) {
 }
 
 function LastWeek({ home }: { home: Home }) {
-  const blind = useBlind();
-  return <Behind><Sheet calm quiet={readLine(home, blind.since)} question="The last 7 days" proof={<WeekParts {...home} />} behind={[donePart(home.overview, home.now)]} bar={null} /></Behind>;
+  const { stands } = useStands();
+  return <Behind><Sheet calm quiet={readLine(home, stands)} question="The last 7 days" proof={<WeekParts {...home} />} behind={[donePart(home.overview, home.now)]} bar={null} /></Behind>;
 }
-
-/** The page until its first read. */
-const Waiting = () => <Icon name="Spinner" aria-label="Loading" className={cn("size-3.5 animate-spin", space.m[6])} />;
 
 export function OverviewPage({ subPath }: PluginNavPanelProps) {
   const compact = useIsCompactViewport();
@@ -319,11 +321,10 @@ export function OverviewPage({ subPath }: PluginNavPanelProps) {
   const { status } = useSidebarThreads();
   const home = useHome(status === "ready" ? rows : null, useWaits());
   if (home === null) {
-    return <HomeFrame>{failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} /> : <Waiting />}</HomeFrame>;
+    return <HomeFrame><FirstRead what="The tasks" failed={failed} onRetry={retry} className={space.m[6]} /></HomeFrame>;
   }
-  if (subPath === HomePart.since) return <SinceLeft home={home} />;
-  if (subPath === HomePart.week) return <LastWeek home={home} />;
-  return compact ? <PhoneHome home={home} /> : <DeskHome home={home} />;
+  const page = subPath === HomePart.since ? <SinceLeft home={home} /> : subPath === HomePart.week ? <LastWeek home={home} /> : compact ? <PhoneHome home={home} /> : <DeskHome home={home} />;
+  return <WithAsOf>{page}</WithAsOf>;
 }
 
 /** The end of the Overview's title bar: the last 7 days, then on a phone the chief's chat, at a desk who decides and the bell. */

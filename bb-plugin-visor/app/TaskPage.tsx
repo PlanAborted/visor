@@ -9,15 +9,15 @@ import { experimental_useSidebarThreads as useSidebarThreads, ThreadChat, useBbN
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { notReadSince } from "../read/blind";
 import { isDeferredHold } from "../read/move";
 import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
-import { clockOf } from "../read/time";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
 import { useMarkSeen } from "./seen";
-import { useAllTasks, useBlind, useParts, useSay, useTask, useTaskClosed, useThreadState } from "./data";
-import { ReadFailed } from "./frame";
+import { useAllTasks, useMinute, useParts, useSay, useStands, useTask, useTaskClosed, useThreadState } from "./data";
+import { FirstRead, WithAsOf } from "./frame";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
@@ -75,7 +75,8 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   const { failedOf, retry, readClosed } = useAllTasks();
   const unread = failedOf(threadId);
   const readAgain = () => (retry(), readClosed(threadId, true));
-  const blind = useBlind();
+  const { stands } = useStands();
+  const now = useMinute();
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
   const holdStage = (stage: ListTabId) => {
     openOnStage(threadId, stage);
@@ -158,9 +159,8 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     watch.observe(root, { childList: true, subtree: true });
     return () => watch.disconnect();
   });
-  if (!task && unread) return <ReadFailed what="The task" why={unread} onRetry={readAgain} className={space.m[6]} />;
-  if (task === null) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
-  if (!task) return null;
+  if (task === null && !unread) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
+  if (!task) return <FirstRead what="The task" failed={unread} onRetry={readAgain} className={space.m[6]} />;
   const chat = part === PagePart.chat;
   const onChange = part === PagePart.change;
   return (
@@ -198,9 +198,9 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
                 }
               >
                 <div ref={openRef} data-task-page-shows={view} className={cn("flex min-h-0 flex-1 flex-col", mark.item)}>
-                  {blind.since === null ? null : <Failed reason={`Not read since ${clockOf(blind.since)}: visor gets no answer from bb.`} className={space.m[4]} />}
+                  {stands.at === "lost" ? <Failed reason={notReadSince(stands.asOf, stands.why, now)} className={space.m[4]} /> : null}
                   <div className="min-h-0 flex-1">
-                    <StageSheet key={`${threadId} ${view}`} threadId={threadId} task={task} stage={view} moves={moves} />
+                    <WithAsOf><StageSheet key={`${threadId} ${view}`} threadId={threadId} task={task} stage={view} moves={moves} /></WithAsOf>
                   </div>
                 </div>
               </TaskFrame>

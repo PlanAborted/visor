@@ -3,9 +3,10 @@
 import { useContext, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { Read } from "./data";
+import { useMinute, useStands, type Read } from "./data";
+import { NO_ANSWER_YET, RECONNECTING, reconnectingSaid } from "../read/blind";
 import { agoAt } from "../read/time";
-import { Button, EmptyState, ink, line, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type } from "./ui";
+import { AsOf, Button, EmptyState, ink, line, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -39,6 +40,21 @@ export function ReadFailed({ what, why, onRetry, className }: { what: string; wh
       </Button>
     </div>
   );
+}
+
+/** A view before its first read landed: that it reads, that bb reconnects, or why it cannot. */
+export function FirstRead({ what, failed, onRetry, className }: { what: string; failed: string | null; onRetry: () => void; className?: string }) {
+  const { stands, retry } = useStands();
+  if (failed !== null) return <ReadFailed what={what} why={failed} onRetry={onRetry} className={className} />;
+  if (stands.at === "lost") return <ReadFailed what={what} why={stands.why ?? NO_ANSWER_YET} onRetry={retry} className={className} />;
+  return <Text as="p" role="label" ink={3} className={className}>{stands.at === "reconnecting" ? RECONNECTING : `Reading ${what.charAt(0).toLowerCase()}${what.slice(1)}…`}</Text>;
+}
+
+/** Gives a page the quiet line it says while bb reconnects; its sheet or its list has the place for it. */
+export function WithAsOf({ children }: { children: ReactNode }) {
+  const { stands } = useStands();
+  const now = useMinute();
+  return <AsOf.Provider value={stands.at === "reconnecting" ? reconnectingSaid(stands.asOf, now) : null}>{children}</AsOf.Provider>;
 }
 
 /** How long ago, in the largest whole unit: 4 min, 3 h, 2 d. */

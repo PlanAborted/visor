@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { AsOfLine } from "./AsOf";
 import { control, corner, frame, line, sheetInk, sheetType } from "./tokens";
 
 /** A group at the foot of the list. */
@@ -49,6 +50,7 @@ export function DockedList({ groups, open, onOpen, onPointer, children }: { grou
   return (
     <div onPointerMove={onPointer} onPointerDownCapture={onPointer} className="flex min-h-0 flex-1 flex-col [container-type:size]">
       <div data-list-live className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin]"><div className="flex shrink-0 flex-col px-2 pt-2 pb-3">{children}</div></div>
+      <AsOfLine on="list" />
       {kept.length > 0 ? (
         <div data-dock className={cn("shrink-0 px-2 py-1", line.top)}>
           {kept.map((group) => <Docked {...group} key={group.key} name={group.key} open={group.key === open} onTurn={() => onOpen(group.key === open ? null : group.key)} />)}
