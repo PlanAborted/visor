@@ -549,6 +549,10 @@ async function shootParts(page, kind, name) {
     await part.click();
     await drawn(page);
     await shoot(page, kind, 'task', name, `page-part-${shot}`);
+    // Read on, its row out of view: what the user sees while they are inside it.
+    const rowTop = await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'), from = body.scrollTop; body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + 40; return from; });
+    if (await part.evaluate((el) => el.getBoundingClientRect().bottom < el.closest('[data-sheet-body]').getBoundingClientRect().top)) { await drawn(page); await shoot(page, kind, 'task', name, `page-part-${shot}-read`); }
+    await part.evaluate((el, top) => { el.closest('[data-sheet-body]').scrollTop = top; }, rowTop);
     // The first thing that folds inside it, open too: a file of the diff, what a command printed, a table. None folds in that.
     const inside = part.locator('xpath=following-sibling::*').locator('button[data-fold-row]');
     if (await inside.count()) {

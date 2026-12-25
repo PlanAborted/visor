@@ -8,6 +8,7 @@ import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { planChange, type PlanChange } from "../../read/changed";
+import { doneLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { buildSteps, upperFirst } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, partsToStart, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
@@ -183,7 +184,7 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): rea
           body: claims(plan.approach.map((change, index) => <ClaimRow key={index} mark={PLAIN} claim={change.text} proof={repos && change.repo ? `In ${change.repo}` : null} />)),
         }
       : null,
-    drawsAny(plan) ? { title: "Drawn", holds: upperFirst(drawnOf(plan)), body: <Diagrams body={plan} /> } : null,
+    drawsAny(plan) ? { title: "How it will work", holds: drawnOf(plan), body: <Diagrams body={plan} requirements={doneLines(task)} /> } : null,
     held.length > 0
       ? {
           title: "What a second agent doubted, and holds",

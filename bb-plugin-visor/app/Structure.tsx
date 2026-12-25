@@ -1,17 +1,18 @@
-// The drawings a plan makes as planned and a report as built, each named by the question it answers: Rules (a
-// decision table), Where it changes (C4, c4model.com/diagrams/notation), Code it changes (the outline, top to
+// The cases of a plan or a report, and its drawings as planned or as built, each named by the question it answers: Where it changes (C4, c4model.com/diagrams/notation), Code it changes (the outline, top to
 // bottom), Data it changes (the tables, only when the work changes stored data), the States of a field it changes,
 // and How it flows (a sequence). They fill one part behind a sheet: each is a heading with what it changes, over the
 // drawing and a legend of only the marks it uses. bb's Mermaid draws the diagrams (mermaid.ts), so each opens full
-// screen and zooms. On a phone a diagram is a row that opens that full-screen view at once; a rules table and the
-// states draw in place, as a list of cases and of transitions.
+// screen and zooms. On a phone a diagram is a row that opens that full-screen view at once; the cases and the
+// states draw in place, as lists.
 import type { ReactNode } from "react";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
 import { count, TABLE_CONDITIONS, type C4, type Change, type Er, type Flow, type Outline, type Rules, type StateMachine } from "../model";
 import { Diagram } from "./frame";
-import { change as changeInk, line, MermaidOpener, sheetInk, SheetPart, space, type, Words } from "./ui";
+import { change as changeInk, INSET, line, MermaidOpener, rhythm, sheetInk, SheetPart, space, tone, Words } from "./ui";
+import { caseGroups, decidesNothing, servesSeveral, whenSaid, type CaseGroup } from "../read/cases";
 import { c4Mermaid, COLOUR, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid, type Drawn as DrawnBody } from "../read/mermaid";
+import { lowerFirst } from "../read/move";
 import { partsOf } from "../read/plan";
 
 const LEVEL: Record<C4["level"], string> = { context: "System context", container: "Containers", component: "Components" };
@@ -134,87 +135,87 @@ function Flowing({ flow, body }: { flow: Flow; body: DrawnBody }) {
   );
 }
 
-/** A case's outcome in its change's colour, after what it was, struck. */
-function Outcome({ rule }: { rule: Rules["cases"][number] }) {
+/** What an outcome is against the one before the work: "New. Today: the branch stays". A report speaks of what was. */
+function Against({ group, built }: { group: CaseGroup; built: boolean }) {
+  if (group.change === "untouched") return built ? "As it was" : "As it is today";
+  const gone = group.change === "removed";
   return (
     <>
-      {rule.was ? <span className={cn(changeInk.removed, space.mr[2])}>{rule.was}</span> : null}
-      <span className={rule.change === "untouched" ? sheetInk[1] : changeInk[rule.change]}>{rule.outcome}</span>
+      <span className={gone ? tone.bad : changeInk.changed}>{gone ? "Removed." : "New."}</span>
+      {group.was ? ` ${built ? "Before" : "Today"}: ${lowerFirst(group.was)}` : null}
     </>
   );
 }
 
-/** A rule's summary on its row: how many cases, how many the work touches. */
-const casesSummary = (rules: Rules) => {
-  const touchedCases = rules.cases.filter((each) => each.change !== "untouched").length;
-  return [`${rules.cases.length} cases`, touchedCases > 0 ? `${touchedCases} changed` : null].filter(Boolean).join(", ");
-};
+/** The requirements a run of groups serves, in their own words, on its first group alone; one the task no longer holds is left out. */
+function servedBy(groups: readonly CaseGroup[], index: number, requirements: readonly string[]): string | null {
+  const { lines } = groups[index]!;
+  if (groups[index - 1]?.lines.join() === lines.join()) return null;
+  const words = lines.flatMap((line) => requirements[line - 1]?.replace(/\.$/, "") ?? []);
+  return words.length > 0 ? `For: ${words.join("; ")}` : null;
+}
 
 /**
- * Rules: a decision table, one row per case and one column per condition, then the outcome and the done-when line it
- * serves. A phone stacks each case, its values over its outcome. Past TABLE_CONDITIONS a table reads wider than a
- * phone, so the rule draws as a tree.
+ * The cases of a rule: what happens first, against what happens today, then when. A phone lists each outcome with its
+ * cases a step in; a desk draws a table, one cell for the outcome of all its cases. Past TABLE_CONDITIONS a table's
+ * columns are too thin to read, so a desk draws the rule as a tree.
  */
-function RulesTable({ rules }: { rules: Rules }) {
+function Cases({ rules, requirements, built }: { rules: Rules; requirements: readonly string[]; built: boolean }) {
   const phone = useIsCompactViewport();
-  const legend = (
-    <Words quiet>
-      line: the requirement a case serves, struck: what a changed case gave before
-    </Words>
+  if (!phone && rules.conditions.length > TABLE_CONDITIONS) return <Drawn label="The cases" summary="" source={rulesMermaid(rules)} />;
+  const groups = caseGroups(rules);
+  const serves = (index: number) => (servesSeveral(rules) ? servedBy(groups, index, requirements) : null);
+  const before = (was: string | null) => (was ? <span className={sheetInk[2]}> ({built ? "before" : "today"}: {lowerFirst(was)})</span> : null);
+  const about = (group: CaseGroup) => (
+    <>
+      <span className="block">{group.outcome}</span>
+      <span data-against="" className={cn("block", sheetInk[2])}><Against group={group} built={built} /></span>
+    </>
   );
-  if (rules.conditions.length > TABLE_CONDITIONS) return <Drawn label="Rules" summary={casesSummary(rules)} source={rulesMermaid(rules)} legend={legend} />;
-  const head = cn("text-left align-bottom", sheetInk[2], space.py[1], space.px[2]);
-  const cell = cn("align-top", sheetInk[1], space.py[1], space.px[2]);
+  if (phone) {
+    return (
+      <SheetPart label="The cases" side={`What decides: ${rules.conditions.map(lowerFirst).join(", ")}`}>
+        <div className={cn("flex flex-col", rhythm.inner)}>
+          {groups.map((group, index) => (
+            <div key={index} className={cn("flex flex-col", rhythm.title)}>
+              {serves(index) ? <p className={sheetInk[2]}>{serves(index)}</p> : null}
+              <div className={sheetInk[1]}>{about(group)}</div>
+              <div data-fold-inside className={INSET}>
+                <p className={sheetInk[2]}>When</p>
+                <ul className={cn("flex flex-col", rhythm.item)}>
+                  {group.cases.map(({ when, was }, at) => <li key={at}>{whenSaid(rules.conditions, when)}{before(was)}</li>)}
+                </ul>
+              </div>
+            </div>
+          ))}
+        </div>
+      </SheetPart>
+    );
+  }
+  const head = cn("text-left align-bottom font-normal", sheetInk[2], space.py[2], space.pr[4]);
+  const cell = cn("align-top", space.py[2], space.pr[4]);
   return (
-    <Drawing label="Rules" summary={casesSummary(rules)}>
-        {phone ? (
-          <ol className={cn("flex flex-col", space.gap[2])}>
-            {rules.cases.map((each, index) => (
-              <li key={index} className={cn("flex flex-col", line.bottom, space.py[2])}>
-                <span className={sheetInk[2]}>{rules.conditions.map((condition, at) => `${condition}: ${each.when[at]}`).join(", ")}</span>
-                <span>
-                  <Outcome rule={each} />
-                </span>
-                <span className={sheetInk[2]}>line {each.line}</span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className={line.bottom}>
-                {rules.conditions.map((condition) => (
-                  <th key={condition} scope="col" className={head}>
-                    {condition}
-                  </th>
-                ))}
-                <th scope="col" className={head}>
-                  Outcome
-                </th>
-                <th scope="col" className={head}>
-                  Line
-                </th>
+    <SheetPart label="The cases">
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className={line.bottom}>
+            <th scope="col" className={cn(head, "w-2/5")}>What happens</th>
+            {rules.conditions.map((condition) => <th key={condition} scope="col" className={head}>{condition}</th>)}
+          </tr>
+        </thead>
+        {groups.map((group, index) => (
+          <tbody key={index}>
+            {serves(index) ? <tr><td colSpan={rules.conditions.length + 1} className={cn(cell, line.bottom, sheetInk[2])}>{serves(index)}</td></tr> : null}
+            {group.cases.map(({ when, was }, row) => (
+              <tr key={row}>
+                {row === 0 ? <td rowSpan={group.cases.length} className={cn(cell, line.bottom, sheetInk[1])}>{about(group)}</td> : null}
+                {when.map((value, at) => <td key={at} className={cn(cell, line.bottom, decidesNothing(value) ? sheetInk[2] : sheetInk[1])}>{value}{at === when.length - 1 ? before(was) : null}</td>)}
               </tr>
-            </thead>
-            <tbody>
-              {rules.cases.map((each, index) => (
-                <tr key={index} className={line.bottom}>
-                  {each.when.map((value, at) => (
-                    <td key={at} className={cell}>
-                      {value}
-                    </td>
-                  ))}
-                  <td className={cell}>
-                    <Outcome rule={each} />
-                  </td>
-                  <td className={cn(cell, type.mono, sheetInk[2])}>{each.line}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {legend}
-    </Drawing>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </SheetPart>
   );
 }
 
@@ -254,16 +255,26 @@ function States({ machine }: { machine: StateMachine }) {
   );
 }
 
-/** The drawings, in one order everywhere: the rules, where, the code, the data, the states, then how it flows. */
-export function Diagrams({ body }: { body: DrawnBody }) {
+/**
+ * The cases, then the drawings in one order everywhere: where, the code, the data, the states, how it flows. A phone
+ * gathers the rows that open a drawing under one title. `requirements`: the task's, which the cases name by number.
+ * `built`: a report's, which says what was before the work.
+ */
+export function Diagrams({ body, requirements, built = false }: { body: DrawnBody; requirements: readonly string[]; built?: boolean }) {
+  const phone = useIsCompactViewport();
+  const drawings = [
+    ...body.structure.map((diagram) => <Where key={diagram.level} diagram={diagram} named={body.structure.length > 1} />),
+    body.outline ? <CodeChange key="code" outline={body.outline} /> : null,
+    body.er && body.changesData !== false ? <DataChange key="data" er={body.er} /> : null,
+    body.flow ? <Flowing key="flow" flow={body.flow} body={body} /> : body.diagram ? <Drawn key="flow" label="How it flows" summary="" source={body.diagram} /> : null,
+  ].filter((each) => each !== null);
+  const states = body.states.map((machine) => <States key={machine.field} machine={machine} />);
   return (
     <>
-      {body.rules ? <RulesTable rules={body.rules} /> : null}
-      {body.structure.map((diagram) => <Where key={diagram.level} diagram={diagram} named={body.structure.length > 1} />)}
-      {body.outline ? <CodeChange outline={body.outline} /> : null}
-      {body.er && body.changesData !== false ? <DataChange er={body.er} /> : null}
-      {body.states.map((machine) => <States key={machine.field} machine={machine} />)}
-      {body.flow ? <Flowing flow={body.flow} body={body} /> : body.diagram ? <Drawn label="How it flows" summary="" source={body.diagram} /> : null}
+      {body.rules ? <Cases rules={body.rules} requirements={requirements} built={built} /> : null}
+      {phone ? states : null}
+      {phone && drawings.length > 0 ? <SheetPart label={drawings.length === 1 ? "The drawing" : "The drawings"}>{drawings}</SheetPart> : drawings}
+      {phone ? null : states}
     </>
   );
 }

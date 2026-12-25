@@ -38,12 +38,14 @@
 //   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup), or that stands in bb's title bar (the task's
 //   name, which swaps a narrow page's list and sheet), is no fold.
 // - open fold: a text of an open fold's content is drawn as large and as bold as its title: its reader cannot tell a
-//   title from a line inside it. measureFold holds how it opens: the row and all above it stay, and nothing is drawn around it.
+//   title from a line inside it. measureFold holds how it opens: the row and all above it stay, nothing is drawn around it,
+//   and its title stays in view on one line while its content is read.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 75 percent of the screen (64 for a one-way act, whose bar holds the row to tick), bb's bar
 //   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // - nested: on a sheet, a fold stands in a fold: every part opens one level deep.
 // - twice: a sheet says the same words, 15 letters or more, in two places.
-// - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. A box, a
+// - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. What a fold
+//   holds has its edge FOLD_INSET further in, and nothing between the two is an edge. A box, a
 //   drawing, a table and bb's own renderers have edges of their own.
 // - sign: a sign on a sheet (a check mark, a bullet, an arrow, a radio) stands off the middle of the first line of its words.
 // - space: on a sheet, a title and what it heads are not 8 px apart, two items not 12, or two parts not 32 (24 in a fold);
@@ -56,6 +58,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const MIN_TARGET = 44;
+/** How far what a fold holds stands in from its title on a phone, in px (INSET in the plugin's app/ui/columns.ts). */
+const FOLD_INSET = 16;
 /** The iPhone zooms in on a field that gets the cursor when its text is under this size, in px. */
 export const FOCUS_ZOOM_BELOW = 16;
 /** A phone held sideways (an iPhone's long side): the zoom check reads each phone full capture again this wide. */
@@ -227,7 +231,7 @@ export function diagramText(page) {
  * an edge of its own, and a press has the padding that makes it tall.
  */
 export function craftOf(page, phone) {
-  return page.evaluate(({ phone, type }) => {
+  return page.evaluate(({ phone, type, inset }) => {
     // bb draws a window narrower than 768 px in the phone's type.
     const sizes = innerWidth < 768 ? type.phone : type.desk;
     const out = [];
@@ -261,8 +265,9 @@ export function craftOf(page, phone) {
       // The same words in two places of one sheet. A press can name what it opens.
       const blocks = new Map();
       for (const { el } of texts) {
-        // Two repos of one change can stand on a branch of the same name: each names its own.
-        if (el.closest('[data-host-component], [data-branch], svg, pre, figure, button, a, h3, h4')) continue;
+        // Two repos of one change can stand on a branch of the same name: each names its own. Two rows of a table can
+        // hold one value, and two outcomes of a rule can replace the same one.
+        if (el.closest('[data-host-component], [data-branch], [data-against], td, svg, pre, figure, button, a, h3, h4')) continue;
         let block = el; while (getComputedStyle(block).display.startsWith('inline') && block.parentElement !== body) block = block.parentElement;
         blocks.set(block, block.textContent.trim().replace(/\s+/g, ' ').replace(/[.?!]$/, ''));
       }
@@ -277,8 +282,10 @@ export function craftOf(page, phone) {
       const overlaps = (a, b) => a.top < b.bottom - 2 && a.bottom > b.top + 2;
       const cs = getComputedStyle(body);
       const words = body.getBoundingClientRect().left + parseFloat(cs.paddingLeft);
+      // Each step in, a fold's content or the cases of one outcome, moves the edge once more.
+      const edgeOf = (el) => { let at = words; for (let e = el.closest('[data-fold-inside]'); e && body.contains(e); e = e.parentElement.closest('[data-fold-inside]')) at += inset; return at; };
       const starts = texts.filter(({ el, first }) => !el.closest('[data-sign]') && !texts.some((other) => other.first !== first && !other.el.closest('[data-sign]') && other.rects.some((rect) => overlaps(rect, first) && rect.right <= first.left + 1)));
-      if (phone) for (const { el, first } of starts) if (!apart(el) && !near(first.left, words, 1.5)) add('edge', `words start ${Math.round(first.left - words)} px off the words' edge`, said(el));
+      if (phone) for (const { el, first } of starts) if (!apart(el) && !near(first.left, edgeOf(el), 1.5)) add('edge', `words start ${Math.round(first.left - edgeOf(el))} px off the words' edge`, said(el));
       // A sign is a small drawing with words after it on its line, and none before it.
       const signs = [...body.querySelectorAll('svg, span:empty')].filter((el) => shown(el) && !el.parentElement.closest('svg, [data-host-component], pre') && !apart(el) && el.getBoundingClientRect().width <= 24);
       for (const sign of signs) {
@@ -289,7 +296,7 @@ export function craftOf(page, phone) {
         const off = middle - (after.first.top + after.first.bottom) / 2;
         if (Math.abs(off) > 1.25) add('sign', `a sign stands ${Math.abs(off).toFixed(1)} px ${off < 0 ? 'over' : 'under'} the middle of its first line`, said(after.el));
         // Its middle, as a drawing that turns has another box: 19 px before the words.
-        const before = words - (box.left + box.right) / 2;
+        const before = edgeOf(sign) - (box.left + box.right) / 2;
         if (phone && !near(before, 19, 2)) add('edge', `a sign's middle is ${Math.round(before)} px before the words, not 19`, said(after.el));
       }
       // Spaces: a title and what it heads, two items, two parts.
@@ -309,7 +316,8 @@ export function craftOf(page, phone) {
         const first = head.nextElementSibling ?? head.parentElement.nextElementSibling;
         if (next && !boxedFirst && !press(next.el) && first && !apart(first.querySelector('*') ?? first)) { const gap = top(next) - Math.max(...mine.map(bottom)); if (!near(gap, 8, 1.5) && !near(gap, 4, 1.5)) add('space', `${Math.round(gap)} px between a title and what it heads, not 8`, said(head)); }
         const above = lines.filter((each) => !part.contains(each.el) && bottom(each) <= top(mine[0]) + 1).sort((a, b) => bottom(b) - bottom(a))[0];
-        if (above && !press(above.el) && part.previousElementSibling && !apart(part.previousElementSibling)) { const gap = top(mine[0]) - bottom(above); if (!near(gap, 32, 1.5) && !near(gap, 24, 1.5) && gap < 60) add('space', `${Math.round(gap)} px between two parts, not 32 or 24`, said(head)); }
+        // An open fold ends on more space than parts stand apart by.
+        if (above && !press(above.el) && above.el.closest('[data-fold-inside]') === part.closest('[data-fold-inside]') && part.previousElementSibling && !apart(part.previousElementSibling)) { const gap = top(mine[0]) - bottom(above); if (!near(gap, 32, 1.5) && !near(gap, 24, 1.5) && gap < 60) add('space', `${Math.round(gap)} px between two parts, not 32 or 24`, said(head)); }
       }
       // A question and its answers: 8 px from the question to the first answer's box, picked or not, 4 between two boxes,
       // and 40 between two questions, with the one hairline there.
@@ -329,7 +337,7 @@ export function craftOf(page, phone) {
       }
     }
     return out;
-  }, { phone, type: { phone: [22, 16, 14], desk: [20, 16, 14, 13] } });
+  }, { phone, inset: FOLD_INSET, type: { phone: [22, 16, 14], desk: [20, 16, 14, 13] } });
 }
 
 /** What the checks read from the page, in the plugin's own regions; touch says the page is a phone's. */
@@ -511,7 +519,8 @@ export async function collectSideways(page) {
  * Opens a fold on a sheet, then shuts it with its row at the top of the sheet, where the page is most ready to move, and
  * gives back what a reader would see jump. Closed, half open and open, the row and all above it stand still and keep their
  * size and words, the page does not scroll, and no edge, ground or line is drawn that the closed form lacks. Its motion
- * is stopped at half, so a slow machine reads the same frame. `leave`: it stays open.
+ * is stopped at half, so a slow machine reads the same frame. Read past its row, the fold keeps its title at the top of the
+ * sheet on one line, and a press there shuts it with the row in the title's place. `leave`: it stays open.
  */
 export function measureFold(part, leave = false) {
   return part.evaluate(async (row, leave) => {
@@ -558,6 +567,38 @@ export function measureFold(part, leave = false) {
     for (const [el, look] of looks) if (drawn(el) !== look && el !== row.firstElementChild) { wrong.add(`open, ${name(el)} is drawn with an edge, a ground or a line it did not have, or has lost one`); break; }
     // What wraps the content, down to where it holds more than one thing.
     for (let el = row.nextElementSibling; el; el = el.children.length === 1 && !el.firstElementChild.matches('[data-host-component], pre, table, ul, p') ? el.firstElementChild : null) if (drawn(el) !== nothing) { wrong.add('open, its content stands in a box'); break; }
+    // A finger's 44 px and its hairline.
+    const PIN = 45;
+    const top = () => body.getBoundingClientRect().top;
+    const settle = async () => { for (let i = 0; i < 4; i++) await frame(); };
+    const pin = row.parentElement.querySelector(':scope > [data-fold-pin]');
+    if (!pin) wrong.add('open, it has no title to keep in view');
+    else {
+      if (seen(pin)) wrong.add('its title is pinned while its row is in view');
+      const from = body.scrollTop;
+      // Past the row, with more of the content left than the pin is tall: a shorter fold has nothing to read past it.
+      body.scrollTop += row.getBoundingClientRect().top - top() + 20;
+      await settle();
+      if (row.getBoundingClientRect().top < top() - 1 && row.parentElement.getBoundingClientRect().bottom - top() > 60) {
+        const box = pin.getBoundingClientRect();
+        if (!seen(pin)) wrong.add('its title leaves the view while its content is read');
+        else if (Math.abs(box.top - top()) > 1 || Math.round(box.height) !== PIN) wrong.add(`its pinned title stands ${Math.round(box.top - top())} px from the top, ${Math.round(box.height)} px tall, not 0 and ${PIN}`);
+        if (!leave) {
+          pin.querySelector('button').click();
+          await settle();
+          const off = row.getBoundingClientRect().top - top();
+          if (Math.abs(off) > 1) wrong.add(`shut from its pinned title, its row stands ${Math.round(off)} px from the title's place`);
+          if (row.getAttribute('aria-expanded') !== 'false') wrong.add('a press on its pinned title does not shut it');
+          for (const each of row.parentElement.getAnimations({ subtree: true })) each.finish();
+          row.click();
+          await frame();
+          for (const each of row.parentElement.getAnimations({ subtree: true })) each.finish();
+          await settle();
+        }
+      }
+      body.scrollTop = from;
+      await settle();
+    }
     if (!leave) {
       body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
       await frame(); await frame();
