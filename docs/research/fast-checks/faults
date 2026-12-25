@@ -1,0 +1,286 @@
+#!/usr/bin/env node
+// faults - plant known faults in throwaway copies of visor and the dotfiles, one at a time, and show that the test which
+// must catch each one still fails. Run it before and after a change that makes the checks faster.
+//
+//   faults                 every fault
+//   faults <word> [...]    only the faults whose name starts with one of the words, such as `faults gallery`
+//   faults --list          name the faults and run nothing
+//
+// It exits 0 when every fault is caught but those marked `missed`, which no test catches today, and 1 otherwise.
+//
+// Each lane has a detached worktree of this checkout's HEAD and a clone of the dotfiles' HEAD (~/.config, or the
+// checkout DOTFILES names), in a temporary folder that goes at the end. So it tests what is committed, and it changes
+// neither checkout. FAULT_LANES is the number of lanes, 3 by default: each test keeps about one core busy.
+//
+// First each test runs with no fault, and the line of the check that must catch the fault must read as passed. Then the
+// fault goes in, and the same line must read as failed. A test that fails some other way has not caught it: it may be
+// broken by the fault, not watching for it. A fault whose code is no longer in the file is an error too, never a skip:
+// write it again for the new code.
+//
+// Only one test file, one named test or one gallery surface runs for each fault. The two gallery commands are `--presses`,
+// which takes no slot, and a fast draw of the smallest surface, which waits for the gallery slot of bin/heavy-suite.
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const ROOT = path.resolve(__dirname, "../../..");
+const DOTFILES = process.env.DOTFILES || path.join(os.homedir(), ".config");
+const LANES = Number(process.env.FAULT_LANES || 3);
+/** The longest a run may take, unless its test names another limit, before it is stopped: the slowest, practice-bb's, takes 74 s alone (checks.md). */
+const LIMIT_MS = 6 * 60_000;
+/** What a wait that never ends costs a landing test here, in place of the 300 s of test/support/until.ts: over three of its 5 s waits. */
+const HANG_MS = 20_000;
+
+// ---- The tests ----
+
+const bash = (file, repo = "visor") => ({ repo, command: ["bash", file] });
+const pluginTest = (file, name) => ({
+  repo: "visor",
+  cwd: "bb-plugin-visor",
+  command: ["node", "--import", "./test/support/ts-resolve.mjs", "--test-reporter=spec", "--test-force-exit", ...(name ? [`--test-name-pattern=${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`] : []), file],
+});
+// A fault that stretches a wait leaves its timer running past the test, so the run ends once its tests did.
+const landingTest = (file, name) => ({
+  ...pluginTest(file, name),
+  before: [{ file: "bb-plugin-visor/test/support/until.ts", from: "export const HANG_MS = 300_000;", to: `export const HANG_MS = ${HANG_MS};` }],
+});
+const CHECK = bash("bin/check.test.sh");
+const DOTFILES_CHECK = bash("bin/check.test.sh", "dotfiles");
+const PRACTICE = bash("bin/practice-bb.test.sh");
+const NPM_READY = bash("bin/npm-ready.test.sh");
+const GATE = bash("claude/guards/hooks/test/gate-real-systems.test.sh");
+const LEAK = bash("bb-layer/bin/leak-check.test.sh", "dotfiles");
+const LAND_ON_MAIN = bash("bb-layer/bin/land-on-main.test.sh", "dotfiles");
+const SELECT = pluginTest("test/select.test.ts");
+const SCENES = { repo: "visor", command: ["node", "--test", "--test-reporter=spec", "ui-gallery/scenes.test.mjs"] };
+// The gallery names a fault in its report and says nothing of what passed. Its run folders go to the lane's own cache. The
+// fast draw waits for its slot from this checkout, so it waits at the rank of the task it runs for, for up to half an hour.
+const PRESSES = { repo: "visor", command: ["env", "TMPDIR=@cache@", "bin/ui-gallery", "--presses"], report: true };
+const PANE = {
+  repo: "visor",
+  cwd: ROOT,
+  command: ["env", "HEAVY_SUITE_SLOT=gallery", "bin/heavy-suite", "env", "XDG_CACHE_HOME=@cache@", "@visor@/bin/ui-gallery", "--fast", "message"],
+  limitMs: 30 * 60_000,
+  report: true,
+};
+
+// ---- The faults ----
+// name; run: the test; in: the file; from, to: the code and the fault in its place; by: the words of the check's line, or for
+// the gallery a pattern of its report; missed: why no check catches it today.
+
+const CHANGED = `    ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]`;
+const NO_TRACKED = `    [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]`;
+const NO_UNTRACKED = `    ! git diff --quiet "$base" -- "$1"`;
+// One list of names, as git prints it: a renamed file is there by its new name alone.
+const NEW_NAME_ALONE = `    { git diff --name-only -M "$base"; git ls-files --others --exclude-standard; } | awk -v p="$1" '$0 == p || index($0, p "/") == 1 { found = 1 } END { exit !found }'`;
+const GOES_ON = (says) => ({ from: `${says}"\n        exit 1\n`, to: `${says}"\n` });
+const NO_CASE = (what) => `no case of the test ${what}`;
+
+const SPILL = `<div style={{ width: "calc(100% + 24px)" }}><SlackText>{text}</SlackText></div>`;
+const LATER = (ms, before) => [
+  { from: `import { useState } from "react";`, to: `import { useEffect, useState } from "react";` },
+  { from: `  const [editing, setEditing] = useState(false);`, to: `  const [editing, setEditing] = useState(false);\n  const [late, setLate] = useState(false);\n  useEffect(() => { const timer = setTimeout(() => setLate(true), ${ms}); return () => clearTimeout(timer); }, []);` },
+  { from: `<SlackText>{text}</SlackText>`, to: `late ? ${SPILL} : ${before}` },
+];
+const PRESS_BOX = `<span className="flex min-w-0 flex-col items-start text-left">`;
+const SHEET = "bb-plugin-visor/app/ui/Sheet.tsx";
+const LANDING = "bb-plugin-visor/host/landing.ts";
+const SEND = "bb-plugin-visor/app/asks/send.tsx";
+
+const FAULTS = [
+  // bin/check
+  { name: "check: a changed file is not seen", run: CHECK, in: "bin/check", from: CHANGED, to: NO_TRACKED, by: "--quick on an app change runs the name check and the bb-app tests alone" },
+  { name: "check: a renamed file is seen by its new name alone", run: CHECK, in: "bin/check", from: CHANGED, to: NEW_NAME_ALONE, by: "rename", missed: NO_CASE("renames a file") },
+  { name: "check: an untracked file is not seen", run: CHECK, in: "bin/check", from: CHANGED, to: NO_UNTRACKED, by: "untracked", missed: NO_CASE("adds an untracked file") },
+  { name: "check: a failed suite does not stop it", run: CHECK, in: "bin/check", ...GOES_ON("The next run starts there."), by: "no suite runs after the first failure" },
+  { name: "check: a suite is dropped from the list", run: CHECK, in: "bin/check", from: "    tests_of papercut\n", to: "", by: "check alone on an app change runs every suite" },
+  { name: "check: a pass holds though its files changed", run: CHECK, in: "bin/check", from: `            "$state"*) echo`, to: `            *) echo`, by: "a rebase runs again the suites whose files main changed" },
+  { name: "check: a pass is kept though its files moved during the run", run: CHECK, in: "bin/check", from: `    moved_since "$paths" || keep "$state" "$name"`, to: `    keep "$state" "$name"`, by: "a pass on files that changed while it ran is not kept" },
+  // bin/passes.mjs and the plugin's test run
+  { name: "passes: a pass holds though its files changed", run: SELECT, in: "bin/passes.mjs", from: "line.state === stateOf(paths) ? Case.passed : Case.stale", to: "Case.passed", by: "a pass whose file a fix reaches runs again once" },
+  { name: "passes: a pass is kept though its files moved during the run", run: SELECT, in: "bin/passes.mjs", from: "if (!paths.some((file) => blobs.has(file) && changedSince(join(top, file), since))) write", to: "write", by: "a pass on files that changed while it ran is not kept" },
+  { name: "passes: a damaged record is read as whole", run: SELECT, in: "bin/passes.mjs", from: `  if (text !== "" && !text.endsWith("\\n")) return null;`, to: "", by: "a damaged record runs everything and starts again" },
+  { name: "select: a file a test names by its path does not reach it", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: " || [...paths].some((path) => names(path, file))", to: "", by: "a pass whose file a fix reaches runs again once" },
+  { name: "select: a failed test does not stop the others", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: "    stop.abort();\n", to: "", by: "the test run stops at its first failure" },
+  { name: "select: a change picks no test", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: "changed.some((file) => reaches(test, file))", to: "false", by: "changed", missed: NO_CASE("runs select.mjs in its mode `changed`") },
+  { name: "select: an untracked file is not seen", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: `, ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)]`, to: "]", by: "untracked", missed: NO_CASE("runs select.mjs in its mode `changed`") },
+  // bin/practice-bb
+  { name: "practice-bb: a copy keeps its providers on", run: PRACTICE, in: "bin/practice-bb", from: "id like 'provider-%' or id in", to: "id in", by: "0.52: bb starts on a copy with no host id or key" },
+  { name: "practice-bb: a copy that nothing keeps off starts", run: PRACTICE, in: "bin/practice-bb", from: "keeps its plugins off\" >&2\n        return 1", to: "keeps its plugins off\" >&2", by: "a start on a copy with no user's choice fails", missed: "the test's stand-in bb crashes on that copy, so the start fails without the guard too" },
+  { name: "practice-bb: a fresh instance runs the desktop app's bb", run: PRACTICE, in: "bin/practice-bb", from: `[ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"`, to: `[ -f "$DESKTOP/dist/bb-app.js" ] && APP="$DESKTOP"`, by: "a fresh instance runs the pinned bb" },
+  { name: "practice-bb: a fresh instance starts no bb", run: PRACTICE, in: "bin/practice-bb", from: "        if ! answers; then", to: `        if [ -f "$DATA/bb.db" ] && ! answers; then`, by: "a fresh instance runs the pinned bb", missed: "the half of that check after `&&` stands outside its helper, so it is never counted" },
+  // bin/npm-ready
+  { name: "npm-ready: the dev packages stay out", run: NPM_READY, in: "bin/npm-ready", from: " --include=dev", to: "", by: "installs the dev packages when node_modules is missing" },
+  { name: "npm-ready: an old install reads as fresh", run: NPM_READY, in: "bin/npm-ready", from: ` && ! [ "$dir/package-lock.json" -nt "$installed" ]`, to: "", by: "installs when the install is older than the lock" },
+  { name: "npm-ready: it installs under a running process", run: NPM_READY, in: "bin/npm-ready", from: `if [ -n "$running" ]; then`, to: "if false; then", by: "refuses while a process runs in the folder" },
+  { name: "npm-ready: it empties the folder a link points to", run: NPM_READY, in: "bin/npm-ready", from: `    rm "$dir/node_modules"\n`, to: "", by: "keeps the files a linked node_modules points to" },
+  // gate-real-systems.sh
+  { name: "gate: a delete on the dev account passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `DEV_LOSS = re.compile(r"^(delete|`, to: `DEV_LOSS = re.compile(r"^(`, by: "aws rds delete-db-instance --profile acme-dev" },
+  { name: "gate: a command behind a wrapper passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `"npx", "bunx", "timeout"}`, to: `"npx", "bunx"}`, by: "timeout 30 aws s3 rm s3://b/k" },
+  { name: "gate: a comment on a pull request passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `GH_READS = {"view",`, to: `GH_READS = {"comment", "view",`, by: "gh pr comment 12 --body hi" },
+  { name: "gate: a grep that names a deploy waits", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `READERS = {"grep", "rg",`, to: `READERS = {"rg",`, by: "grep -rn deploy ." },
+  { name: "gate: a policy file it cannot read lets commands through", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: "print(POLICY_ERROR or classify(TEXT)", to: "print(classify(TEXT)", by: "  ls" },
+  // The landing of the plugin
+  { name: "landing: it does not wait for a command a reload left", run: landingTest("test/land.test.ts", "a land command outlives the host worker that started it"), in: LANDING, from: "    if (left.length === 0) return;", to: "    return;", by: "a land command outlives the host worker that started it" },
+  { name: "landing: a left command past its timeout runs on", run: landingTest("test/land.test.ts", "a command left past the job's timeout is stopped"), in: LANDING, from: "stopped`);\n        await stopGroup(pid);", to: "stopped`);", by: "a command left past the job's timeout is stopped" },
+  { name: "landing: it looks at a left command every 10 minutes", run: landingTest("test/land.test.ts", "a land command outlives the host worker that started it"), in: LANDING, from: "const LEFT_COMMAND_LOOK_MS = 5_000;", to: "const LEFT_COMMAND_LOOK_MS = 600_000;", by: "a land command outlives the host worker that started it" },
+  { name: "landing: the task records no stage", run: landingTest("test/landstages.test.ts", "a landing on main records its wait for rest"), in: "bb-plugin-visor/domains/landing/index.ts", from: "    if (!progress) return;", to: "    return;", by: "a landing on main records its wait for rest" },
+  { name: "landing: the task asks for its stage every 10 minutes", run: landingTest("test/landstages.test.ts", "a landing on main records its wait for rest"), in: "bb-plugin-visor/domains/landing/index.ts", from: "const LAND_WAIT_MS = 5_000;", to: "const LAND_WAIT_MS = 600_000;", by: "a landing on main records its wait for rest" },
+  // The gallery
+  { name: "gallery: a pane draws a box wider than its place", run: PANE, in: SEND, from: "<SlackText>{text}</SlackText>", to: SPILL, by: /overflow: .* spills 24 px/ },
+  { name: "gallery: a pane is not drawn yet, and says it loads", run: PANE, in: SEND, edits: LATER(400, `<span aria-label="Loading">Loading</span>`), by: /overflow: .* spills 24 px/ },
+  { name: "gallery: a pane is not drawn yet, and does not say so", run: PANE, in: SEND, edits: LATER(30, "<SlackText>{text}</SlackText>"), by: /overflow: .* spills 24 px/ },
+  { name: "gallery: a press moves at once", run: PRESSES, in: SHEET, from: PRESS_BOX, to: PRESS_BOX.replace(">", ` style={{ paddingTop: armed?.shown ? 12 : 0 }}>`), by: /moved: built built/ },
+  { name: "gallery: a press moves late", run: PRESSES, in: SHEET, edits: [
+    { from: `useContext, useRef, type KeyboardEvent`, to: `useContext, useEffect, useRef, useState, type KeyboardEvent` },
+    { from: `  const words = [label, "Confirm", "Working…"];`, to: `  const words = [label, "Confirm", "Working…"];\n  const [late, setLate] = useState(false);\n  const isArmed = armed?.shown === true;\n  useEffect(() => { if (!isArmed) return undefined; const timer = setTimeout(() => setLate(true), 150); return () => clearTimeout(timer); }, [isArmed]);` },
+    { from: PRESS_BOX, to: PRESS_BOX.replace(">", ` style={{ paddingTop: late ? 12 : 0 }}>`) },
+  ], by: /moved: built built/ },
+  { name: "gallery: a scene with a fault keeps its pass", run: SCENES, in: "ui-gallery/scenes.mjs", from: "const lines = [...own.failures, ...findings(own.captures, own.moves, seeded)];", to: "const lines = [...own.failures];", by: "a scene passes only when the checks find nothing on its captures" },
+  // The dotfiles
+  { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NO_TRACKED, by: "--quick on the leak words runs the leak-check tests" },
+  { name: "dotfiles check: a renamed file is seen by its new name alone", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NEW_NAME_ALONE, by: "rename", missed: NO_CASE("renames a file") },
+  { name: "dotfiles check: an untracked file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NO_UNTRACKED, by: "untracked", missed: NO_CASE("adds an untracked file") },
+  { name: "dotfiles check: a failed suite does not stop it", run: DOTFILES_CHECK, in: "bin/check", ...GOES_ON("no suite after $name ran."), by: "no suite runs after the first failure" },
+  { name: "leak-check: an untracked file is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "git ls-files -z --cached --others --exclude-standard", to: "git ls-files -z --cached", by: "a file that would be tracked fails" },
+  { name: "leak-check: the history is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "    --history) history=true; shift ;;", to: "    --history) shift ;;", by: "an old file's name" },
+  { name: "leak-check: another task's branch fails this one", run: LEAK, in: "bb-layer/bin/leak-check", from: "revs=(HEAD main); shift", to: "shift", by: "--branch passes a task branch while another branch holds a leak" },
+  { name: "leak-check: a broken word passes", run: LEAK, in: "bb-layer/bin/leak-check", from: `cannot be matched, so $root is not checked" >&2\n    exit 2`, to: `cannot be matched, so $root is not checked" >&2\n    exit 0`, by: "a broken word fails the check" },
+  { name: "land-on-main: it pushes by force", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: "git push origin", to: "git push --force origin", by: "origin moved during the check refuses the push, with no force" },
+  { name: "land-on-main: a failed check lands", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: ` || fail "the check failed on $(git rev-parse --short HEAD)"`, to: "", by: "a failed check stops the landing" },
+  { name: "land-on-main: a head the rebase moved is not checked again", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: `[ "$head" = "\${BB_CHECKED_HEAD:-}" ]`, to: `[ -n "\${BB_CHECKED_HEAD:-}" ]`, by: "a checked commit that the rebase moved is checked again" },
+  { name: "land-on-main: a commit made during the check is pushed", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: `"$head:refs/heads/$base"; then`, to: `"HEAD:refs/heads/$base"; then`, by: "a commit made during the check is not pushed" },
+  { name: "land-on-main: a conflict leaves its rebase running", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: "    git rebase --abort\n", to: "", by: "a conflict leaves no rebase running" },
+];
+
+// ---- The run ----
+
+const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "faults-")));
+const running = new Set();
+const worktrees = [];
+const git = (repo, ...args) => execFileSync("git", ["-C", repo, "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+const killGroup = (pid) => { try { process.kill(-pid, "SIGKILL"); } catch { /* it ended */ } };
+
+process.on("exit", () => {
+  for (const pid of running) killGroup(pid);
+  for (const tree of worktrees) try { git(ROOT, "worktree", "remove", "--force", tree); } catch { console.error(`faults: the worktree ${tree} is left: git worktree remove --force it`); }
+  fs.rmSync(work, { recursive: true, force: true });
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(130));
+
+function makeLane(number, needsDotfiles) {
+  const lane = { visor: path.join(work, `${number}`, "visor"), dotfiles: path.join(work, `${number}`, "dotfiles"), cache: path.join(work, `${number}`, "cache") };
+  fs.mkdirSync(lane.cache, { recursive: true });
+  worktrees.push(lane.visor);
+  git(ROOT, "worktree", "add", "--quiet", "--detach", lane.visor, "HEAD");
+  for (const folder of ["bb-plugin-visor", "ui-gallery"]) {
+    // A clone of the files on disk (cp -c), never a link: npm-ready would remove a link and install.
+    execFileSync("cp", ["-cR", path.join(ROOT, folder, "node_modules"), path.join(lane.visor, folder, "node_modules")]);
+    const now = new Date();
+    fs.utimesSync(path.join(lane.visor, folder, "node_modules/.package-lock.json"), now, now);
+  }
+  if (needsDotfiles) git(work, "clone", "--quiet", DOTFILES, lane.dotfiles);
+  return lane;
+}
+
+/** Runs a test in a lane with some edits in, and takes them out after. Gives back what it printed, and why it ended. */
+async function runIn(lane, test, edits) {
+  const root = lane[test.repo];
+  const kept = new Map();
+  try {
+    for (const { file, from, to } of [...(test.before ?? []), ...edits]) {
+      const at = path.join(root, file);
+      const text = fs.readFileSync(at, "utf8");
+      if (!kept.has(at)) kept.set(at, text);
+      const found = text.split(from).length - 1;
+      if (found !== 1) return { output: "", problem: `its code is ${found} times in ${file}, not once: write the fault again` };
+      fs.writeFileSync(at, text.replace(from, () => to));
+    }
+    // A pass kept of an earlier run would leave the gallery's scenes out.
+    fs.rmSync(path.join(git(lane.visor, "rev-parse", "--absolute-git-dir"), "passes"), { force: true });
+    const log = path.join(work, `log-${Math.random().toString(36).slice(2)}`);
+    // Its output goes to a file: a process the test leaves behind would hold a pipe open until it ends.
+    const out = fs.openSync(log, "w");
+    const [command, ...args] = test.command.map((word) => word.replace("@cache@", lane.cache).replace("@visor@", lane.visor));
+    const { NODE_TEST_CONTEXT: _context, CHECK_WAVE: _wave, ...env } = process.env;
+    const child = spawn(command, args, { cwd: path.resolve(root, test.cwd ?? "."), env: { ...env, NO_COLOR: "1" }, stdio: ["ignore", out, out], detached: true });
+    fs.closeSync(out);
+    running.add(child.pid);
+    let late = false;
+    const limitMs = test.limitMs ?? LIMIT_MS;
+    const timer = setTimeout(() => { late = true; killGroup(child.pid); }, limitMs);
+    const status = await new Promise((resolve) => { child.on("error", () => resolve(127)); child.on("exit", (code, signal) => resolve(code ?? signal)); });
+    clearTimeout(timer);
+    killGroup(child.pid);
+    running.delete(child.pid);
+    return { output: fs.readFileSync(log, "utf8"), status, problem: late ? `it ran past ${limitMs / 60_000} minutes and was stopped` : null };
+  } finally {
+    for (const [at, text] of kept) fs.writeFileSync(at, text);
+  }
+}
+
+const PASSED = /^\s*(ok|✔)\s/;
+const FAILED = /^\s*(FAIL|✖)\s/;
+const lineOf = (output, mark, words) => output.split("\n").find((line) => mark.test(line) && line.includes(words)) ?? null;
+/** The line in which the check that must catch a fault says it failed; null when it says no such thing. */
+const caughtBy = (fault, output) => (fault.run.report ? (output.split("\n").find((line) => fault.by.test(line)) ?? null) : lineOf(output, FAILED, fault.by));
+const failures = (output) => output.split("\n").filter((line) => FAILED.test(line) || /^- /.test(line)).slice(0, 3).map((line) => line.trim().slice(0, 160));
+const keyOf = (test) => JSON.stringify(test);
+const isMiss = (fault) => fault.missed !== undefined;
+
+const asked = process.argv.slice(2);
+if (asked.some((word) => word.startsWith("-") && word !== "--list")) {
+  console.error("usage: faults [--list] [word ...]");
+  process.exit(2);
+}
+const words = asked.filter((word) => word !== "--list");
+const faults = FAULTS.filter(({ name }) => words.length === 0 || words.some((word) => name.startsWith(word)));
+if (faults.length === 0) {
+  console.error(`faults: no fault's name starts with ${words.join(" or ")}`);
+  process.exit(2);
+}
+if (asked.includes("--list")) {
+  for (const fault of faults) console.log(`${isMiss(fault) ? "missed today" : "caught      "}  ${fault.name}`);
+  process.exit(0);
+}
+
+async function main() {
+  const started = Date.now();
+  const lanes = Array.from({ length: Math.min(LANES, faults.length) }, (_, index) => makeLane(index + 1, faults.some(({ run }) => run.repo === "dotfiles")));
+  console.log(`${faults.length} faults, on visor ${git(ROOT, "rev-parse", "--short", "HEAD")}${faults.some(({ run }) => run.repo === "dotfiles") ? ` and the dotfiles ${git(DOTFILES, "rev-parse", "--short", "HEAD")}` : ""}, ${lanes.length} at a time`);
+  const each = async (list, act) => {
+    const left = [...list];
+    await Promise.all(lanes.map(async (lane) => { for (let next = left.shift(); next; next = left.shift()) await act(lane, next); }));
+  };
+
+  // Each test once with no fault: a check that already fails, or is gone, proves nothing.
+  const sound = new Map();
+  const tests = [...new Map(faults.map(({ run }) => [keyOf(run), run])).values()];
+  await each(tests, async (lane, test) => sound.set(keyOf(test), await runIn(lane, test, [])));
+
+  let wrong = 0;
+  const say = (verdict, fault, at, why) => console.log(`${verdict.padEnd(12)}  ${fault.name} (${((Date.now() - at) / 1000).toFixed(0)} s)${why ? `\n                ${why}` : ""}`);
+  await each(faults, async (lane, fault) => {
+    const at = Date.now();
+    const bad = (why) => { wrong += 1; say("ERROR", fault, at, why); };
+    const clean = sound.get(keyOf(fault.run));
+    if (clean.problem) return bad(`with no fault: ${clean.problem}`);
+    if (clean.status !== 0) return bad(`its test fails with no fault (${clean.status}): ${failures(clean.output).join(" | ") || clean.output.trim().split("\n").at(-1)}`);
+    if (!isMiss(fault) && !fault.run.report && !lineOf(clean.output, PASSED, fault.by)) return bad(`no check of its test is named "${fault.by}"`);
+    const edits = (fault.edits ?? [{ from: fault.from, to: fault.to }]).map((edit) => ({ file: fault.in, ...edit }));
+    const { output, status, problem } = await runIn(lane, fault.run, edits);
+    if (problem) return bad(problem);
+    const line = caughtBy(fault, output);
+    if (line) return say(isMiss(fault) ? "caught now" : "caught", fault, at, isMiss(fault) ? "take its `missed` out of this script" : null);
+    if (status !== 0) return bad(`its test fails, but not at the check that must catch it: ${failures(output).join(" | ") || output.trim().split("\n").at(-1)}`);
+    if (isMiss(fault)) return say("missed today", fault, at, fault.missed);
+    wrong += 1;
+    say("MISSED", fault, at, `its test passes with the fault in: ${fault.run.command.join(" ")}`);
+  });
+  const known = faults.filter(isMiss).length;
+  console.log(`${wrong === 0 ? "Every fault but the known misses is caught" : `${wrong} of ${faults.length} faults did not end as this script says`} (${known} known misses), in ${((Date.now() - started) / 1000).toFixed(0)} s.`);
+  return wrong === 0 ? 0 : 1;
+}
+
+main().then((code) => process.exit(code), (error) => { console.error(error); process.exit(1); });
