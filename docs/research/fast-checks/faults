@@ -17,8 +17,8 @@
 // broken by the fault, not watching for it. A fault whose code is no longer in the file is an error too, never a skip:
 // write it again for the new code.
 //
-// Only one test file, one named test or one gallery surface runs for each fault. The two gallery commands are `--presses`,
-// which takes no slot, and a fast draw of the smallest surface, which waits for the gallery slot of bin/heavy-suite.
+// Only one test file, one named test or one gallery surface runs for each fault. The gallery commands are `--presses`,
+// which takes no slot, and a fast draw of one surface, which waits for the gallery slot of bin/heavy-suite.
 const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -58,13 +58,14 @@ const SCENES = { repo: "visor", command: ["node", "--test", "--test-reporter=spe
 // The gallery names a fault in its report and says nothing of what passed. Its run folders go to the lane's own cache. The
 // fast draw waits for its slot from this checkout, so it waits at the rank of the task it runs for, for up to half an hour.
 const PRESSES = { repo: "visor", command: ["env", "TMPDIR=@cache@", "bin/ui-gallery", "--presses"], report: true };
-const PANE = {
+const fastDraw = (surface) => ({
   repo: "visor",
   cwd: ROOT,
-  command: ["env", "HEAVY_SUITE_SLOT=gallery", "bin/heavy-suite", "env", "XDG_CACHE_HOME=@cache@", "@visor@/bin/ui-gallery", "--fast", "message"],
+  command: ["env", "HEAVY_SUITE_SLOT=gallery", "bin/heavy-suite", "env", "XDG_CACHE_HOME=@cache@", "@visor@/bin/ui-gallery", "--fast", surface],
   limitMs: 30 * 60_000,
   report: true,
-};
+});
+const PANE = fastDraw("message");
 
 // ---- The faults ----
 // name; run: the test; in: the file; from, to: the code and the fault in its place; by: the words of the check's line, or for
@@ -136,11 +137,16 @@ const FAULTS = [
   { name: "gallery: a pane is not drawn yet, and does not say so", run: PANE, in: SEND, edits: LATER(SILENT_MS, "<SlackText>{text}</SlackText>"), by: SPILLS, never: SPILLS_LATE },
   { name: "gallery: a press moves at once", run: PRESSES, in: SHEET, from: PRESS_BOX, to: PRESS_BOX.replace(">", ` style={{ paddingTop: armed?.shown ? 12 : 0 }}>`), by: /moved: built built/ },
   { name: "gallery: a press moves late", run: PRESSES, in: SHEET, edits: [
-    { from: `useContext, useRef, type KeyboardEvent`, to: `useContext, useEffect, useRef, useState, type KeyboardEvent` },
+    { from: `useContext, useMemo, useRef, type KeyboardEvent`, to: `useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent` },
     { from: `  const words = [label, "Confirm", "Working…"];`, to: `  const words = [label, "Confirm", "Working…"];\n  const [late, setLate] = useState(false);\n  const isArmed = armed?.shown === true;\n  useEffect(() => { if (!isArmed) return undefined; const timer = setTimeout(() => setLate(true), 150); return () => clearTimeout(timer); }, [isArmed]);` },
     { from: PRESS_BOX, to: PRESS_BOX.replace(">", ` style={{ paddingTop: late ? 12 : 0 }}>`) },
   ], by: /moved: built built/ },
   { name: "gallery: a scene with a fault keeps its pass", run: SCENES, in: "ui-gallery/scenes.mjs", from: "const lines = [...own.failures, ...findings(own.captures, own.moves, seeded)];", to: "const lines = [...own.failures];", by: "a scene passes only when the checks find nothing on its captures" },
+  { name: "gallery: the Land tab waits for a read of its own", run: fastDraw("land"), in: "bb-plugin-visor/app/ListTab.tsx", edits: [
+    { from: "import { useBbNavigate, type", to: "import { useBbNavigate, useRpc, type" },
+    { from: "import { useParts, useTask,", to: "import { useParts, useRead, useTask," },
+    { from: "  return function StageTab({ threadId }: ExperimentalThreadTabProps) {\n    const task = useTask(threadId);\n", to: `  return function StageTab({ threadId }: ExperimentalThreadTabProps) {\n    const rpc = useRpc();\n    const own = useRead(() => rpc.call("task_get", { threadId }), [rpc, threadId]);\n    const task = own.at === "ready" ? own.data as Task : null;\n` },
+  ], by: /^failed: desktop\/read-lags--land: no capture: .* does not draw while a read of its task has not landed$/ },
   { name: "gallery: what one pane leaves open reaches the next", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound) await moveTo(page, taskPageUrl(name));", to: "if (sound && page.url() === taskPageUrl(name)) await drawn(page); else if (sound) await moveTo(page, taskPageUrl(name));", by: "each pane is drawn on a page mounted anew" },
   // The dotfiles
   { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: `git diff -z --name-only --no-renames "$base" -- && `, to: "", by: "--quick on the leak words runs the leak-check tests" },
