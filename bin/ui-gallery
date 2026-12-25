@@ -60,8 +60,8 @@
 #
 # --presses is the fast path's first presses alone (TWO_PRESS of ui-gallery/states.mjs), each on the page
 # the user presses it on: it fails when a control is moved, renamed or hidden, or moves what is under the finger.
-# bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 25 at load 3, build
-# included, on 2026-12-23. It draws one page at a time and takes no slot, so it never waits for another draw.
+# bin/check runs it on a change of the plugin or the gallery, so its budget is 45 seconds: 3 at load 8, build
+# included, on 2026-12-25. It draws one page at a time and takes no slot, so it never waits for another draw.
 # Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5, and one that
 # passes deletes it. Each control is a scene of the fast path, in the same record: after a fast run on the same files
 # it has none left to press.

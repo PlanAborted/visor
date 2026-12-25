@@ -23,7 +23,7 @@
 // runtime's, an empty span with the icon's classes, so an icon's own
 // drawing is not checked.
 //
-// A plain run keeps a picture of what failed alone: of a capture the checks find something on, and of the page as any other
+// A plain run keeps a picture of what failed alone: of a capture the checks find something on or over its word budget, and of the page as any other
 // failure left it, before the page moves on (<scene>--failed-<n>.png, listed in the report). A run of --sharp or --seeds,
 // which a person looks at, keeps a picture of every capture.
 //
@@ -48,7 +48,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
-import { SOON_MS, still, watchTimers } from './fast/still.mjs';
+import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
@@ -99,8 +99,9 @@ const EVERY_PICTURE = Boolean(process.env.UI_GALLERY_SCALE || process.env.UI_GAL
 /** Pages of one viewport that draw a surface's seeds side by side. */
 const LANES = 3;
 /**
- * The units drawn side by side: three surfaces, and the sheets beside them, which start first as they take longest.
- * On 2026-12-25 three surfaces took 45.1 s one after another, and 31.8 s so.
+ * The units drawn side by side: three surfaces, and the sheets beside them, which start first as they take longest
+ * (a fourth surface follows them).
+ * In a trial on 2026-12-25 three units at once took a draw of three surfaces from 45.1 s to 31.8 s.
  */
 const UNITS_AT_ONCE = 4;
 /** bb's stylesheet and fonts, from the bb this laptop runs: the pinned install, else the desktop app, as bin/practice-bb picks. */
@@ -164,7 +165,7 @@ const { captures, moves, failures, labelOf, wants, scene, waves, rests, times } 
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
   ctx.setDefaultTimeout(DRAW_MS);
-  await ctx.addInitScript(watchTimers, SOON_MS);
+  await ctx.addInitScript(watchPage, SOON_MS);
   // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
   // the page does not depend on the moment it ran. measureFold lets them run while it reads a fold.
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
@@ -190,7 +191,7 @@ async function newPage(ctx) {
 
 /**
  * Waits until the surface drew a box (the probe draws none), no read of the plugin is in flight but the one held on
- * purpose, no soon timer waits (fast/still.mjs) and no Loading spinner of the plugin is left (unless a read is held),
+ * purpose, nothing else is on its way (fast/still.mjs) and no Loading spinner of the plugin is left (unless a read is held),
  * all of it at two reads of the page LOOK_MS apart; gives back why not when that does not happen within DRAW_MS. Node
  * polls: the page's own timers are clamped in a headless window, a 100 ms one firing after 250 ms or more.
  */
@@ -203,16 +204,15 @@ async function drawn(page, held = null) {
       failed: window.failed ?? null,
       pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
       drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
-      timers: window.soonTimers(),
-      moving: document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'),
+      coming: window.onItsWay(),
       spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]')),
     }), held);
     if (state.failed) return `the page failed: ${state.failed}`;
-    quiet = state.pending.length || !state.drew || state.spinning || state.moving || state.timers > 0 ? 0 : quiet + 1;
+    quiet = state.pending.length || !state.drew || state.spinning || state.coming.length ? 0 : quiet + 1;
     if (quiet >= 2) return null;
     await new Promise((r) => setTimeout(r, LOOK_MS));
   }
-  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : []), ...(state.timers > 0 ? ['a timer'] : [])].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
+  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : []), ...state.coming].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
 }
 
 /** The captures of an ask as the user first meets it: a pane, a task's page, a sheet. */
@@ -220,6 +220,11 @@ const FIRST_SEEN = new Set(['seen', 'page', 'sheet']);
 
 /** Shows a surface in the page: a thread's pane ('tab'), the sidebar's list ('list') or a page ('page'). */
 const show = (page, kind, id, threadId = null) => page.evaluate(([kind, id, threadId]) => window.show(kind, id, threadId), [kind, id, threadId]);
+
+/** Keeps the picture of a capture. A person who asked for every picture is told of one that is missing. */
+async function pictureCapture(page, file, whole = false) {
+  if (!(await picture(page, file, whole)) && EVERY_PICTURE) failures.push(`no picture: ${file} could not be taken`);
+}
 
 /** The pictures of failures that no capture's own picture shows, by their files. */
 const failed = [];
@@ -257,7 +262,8 @@ async function pictured(page, steps) {
 /** Keeps what a first press moved, with a picture when it is a failure. */
 async function moved(page, move) {
   moves.push(move);
-  if (findings([], [move], seeded).length > 0 && !EVERY_PICTURE) await (move.file ? picture(page, move.file, true) : pictureFailed(page));
+  if (move.problem) await pictureFailed(page);
+  else if (!EVERY_PICTURE && findings([], [move], seeded).length > 0) await picture(page, move.file, true);
 }
 
 async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
@@ -272,7 +278,7 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   const capture = { kind, surface, name, variant, file, read, rooms };
   captures.push(capture);
   // A menu on a phone stands over the whole screen.
-  if (EVERY_PICTURE || findings([capture], [], seeded).length > 0) await picture(page, file, variant.startsWith('page-menu'));
+  if (EVERY_PICTURE || read.words > BUDGET[surface] || findings([capture], [], seeded).length > 0) await pictureCapture(page, file, variant.startsWith('page-menu'));
 }
 
 /** The presses that send to a task's session, by the start of their names; a waiting decision's options and any text box join them. */
@@ -351,6 +357,8 @@ async function panes(surface, visible) {
       const page = await newPage(ctx);
       return (name) => scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), () => pictured(page, async () => {
         await show(page, 'tab', PANES[surface], threadOf(name));
+        // The pointer stands where the last scene pressed, and which scene that was changes from run to run.
+        await page.mouse.move(0, 0);
         await shoot(page, kind, surface, name);
         await shootFull(page, kind, surface, name);
         // With every fold open, a closed task's pane draws nothing that sends to its session.
@@ -1630,7 +1638,7 @@ async function tabWhileReadLags() {
     await show(page, 'tab', 'land', threadOf('pulls'));
     await page.waitForTimeout(2000);
     const file = 'desktop/read-lags--land.png';
-    if (EVERY_PICTURE) await picture(page, file);
+    if (EVERY_PICTURE) await pictureCapture(page, file);
     const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
     if (!/Open 2 pull requests/.test(pane)) await fail(page, `no capture: ${file}: the Land tab did not draw within 2 s`);
   }));
