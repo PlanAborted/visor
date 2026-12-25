@@ -981,3 +981,33 @@ seeds["x-go-asks"] = {**seeds["x-built-go"], "title": "Backfill bays, asked", "t
 _doing = {**_go, "built": None, "steps": _runs["steps"], "decisions": []}
 seeds["x-turn-failed"] = {**seeds["x-built-go"], "title": "Export the bays", "task": _doing, "turn": {"status": "error", "queuedWork": "none"}}
 seeds["x-turn-again"] = {**seeds["x-built-go"], "title": "Export the receipts", "task": _doing, "turn": {"status": "error", "queuedWork": "waiting", "wait": {"kind": "retry", "reason": "Rate limited", "until": NOW + 2 * H}}}
+
+# ── A session that writes Markdown: its messages under In this step, its step's title and its question draw no raw mark ──
+# Each message holds other shapes: a list after a lead-in, a table and code under a heading, a quote, a link, bb's own
+# lines, a first sentence longer than a line. The page keeps the last under Now and lists the three before it.
+SAID_MARKDOWN = [
+    ("The receipts were compared, and four faults stay:\n- **A missing bay** on a ticket printed before 9:00.\n- **The tip line**, with its total under the tax.\n- **One wrong date** on a refund.\n- **A bake** that prints twice.\n\n"
+     "Also seen:\n- **No refund prints twice now.** The second one told a customer of money that never moved.\n\nTwo checks still run.", 14),
+    ("## What the printer gives\n\n| Bay | Prints |\n|---|:-:|\n| **1** | yes |\n\n```ts\nconst bay = *ticket;\n```\n\n> The printer drops the ~~first~~ *last* line of a ticket that holds `src/**` or [a long name](https://example.com/names), so __the bay number__ goes over the time, where every printer the shop has bought since 2019 prints it in full.", 9),
+    ("::task{id=\"thr_gallery\"}\n\n1. **Bay 3** prints over the time.\n2. The tip prints under it.", 5),
+    ("I sent the ticket to @thread:thr_gallery and *wait* for `print.test.ts`:\n\n```\nnpm test\n```", 1),
+]
+seeds["x-said-markdown"] = dict(project="shop", title="Faults on the ticket", working=True, eventsAt=NOW,
+    events=[{"seq": 1, "type": "turn/started", "createdAt": NOW - 20 * M, "data": {}},
+            *({"seq": n + 2, "type": "item/completed", "createdAt": NOW - ago * M, "data": {"item": {"type": "agentMessage", "id": f"said-{n}", "text": text}}} for n, (text, ago) in enumerate(SAID_MARKDOWN))],
+    task=base(tier=LIGHT, intent="Every ticket prints its bay and its tip once.",
+              interview=interview("Fix the faults on the ticket", "Every ticket prints its bay and its tip once.", ["A ticket prints Bay 3 once."], asStated=True),
+              steps=[step("Read `print.ts` and **each** ticket of the day", check="Each ticket is read.", proof="Each ticket of the day was read against `print.ts`."),
+                     step("Print the **bay** from `ticket.bay`, over the time", state="doing", check="A test ticket prints `Bay 3` *once*."),
+                     step("Print the tip *once*", state="todo", check="The tip prints **once**.")],
+              # A plan that draws no part and leaves one thing out: each of its two folds holds a line.
+              plan={"kind": "plan", "version": 1, "status": "approved", "note": None, "by": "user", "choices": [], "revisions": [], "body": {
+                  "intent": "Every ticket prints its bay and its tip once.",
+                  "context": [], "approach": [], "diagram": None, "structure": [], "outline": None, "changesData": False, "er": None, "decisions": [],
+                  "steps": [{"title": "Print the tip *once*", "owner": "claude", "check": "The tip prints **once**.", "serves": [1], "repo": None, "files": []}],
+                  "risk": {"reversible": True, "undo": "A revert prints the old ticket.", "reach": "Only the tickets `print.ts` prints.", "unverified": []},
+                  "notDoing": ["No change to the **receipt**."], "renames": [], "stakes": {"approachOpen": False, "wideReach": False}, "doubts": []}}))
+_asks = seeds["x-question-one-way"]
+seeds["x-question-markdown"] = {**_asks, "title": "Tickets of old accounts", "task": {**_asks["task"], "decisions": [{
+    **_asks["task"]["decisions"][1], "question": "Does `purge_tickets` remove the **printed** tickets too?", "reason": "the shop keeps *no* paper",
+    "recommended": 0, "options": [{"label": "Remove `tickets/**` too", "effect": "Nothing of the account **stays**."}, {"label": "Keep them", "effect": "The files stay in `tickets/`."}]}]}}

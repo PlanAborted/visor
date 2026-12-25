@@ -10,7 +10,7 @@
 // are drawn only when docs is named, each also copied to <out>/docs. It writes <out>/report.md and the captures, and exits 1 when a check fails.
 //
 // The checks on what the browser drew are in checks.mjs: overflow, moved, contrast order, target, zoom, cut,
-// heading, doubled, host, folded, picture, unpressed.
+// heading, doubled, host, folded, picture, unpressed, marks, bare.
 // The gallery adds its own, on what it could capture:
 // - read failed: a page whose list read failed draws no alert saying so.
 // - still loading: a read of the plugin is still in flight, or draws a Loading spinner, 60 s on: nothing is captured.

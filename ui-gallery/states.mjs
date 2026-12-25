@@ -59,6 +59,8 @@ export const SHEETS = [
   { seed: 'question', pane: 'build', pick: /^Move them to Gold/, label: /^Answer: / },
   // An answer in the user's own words, with no option picked.
   { seed: 'question', pane: 'build', own: /^Say it in your own words/, words: 'Ask them by email which tier they want.', label: /^Answer in your words/ },
+  // Its options hold Markdown, and its press names one in plain words.
+  { seed: 'x-question-markdown', pane: 'build', pick: /^Remove tickets/, label: /^Answer: Remove tickets\/\*\* too/ },
   { seed: 'x-question-one-way', pane: 'build', pick: /^Keep the points/, label: /^Answer: /, twoPresses: true },
   { seed: 'replies', pane: 'land', tick: true, label: /^Post 3 replies/, change: 'reply' },
   { seed: 'x-replies-corrected', pane: 'land', tick: true, label: /^Post 1 reply/ },

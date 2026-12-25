@@ -24,11 +24,15 @@ const withLines = (Plain) => function GalleryDiff(props) {
  * install of the test runtime (renderSlot installs it again) gets bb's span around it, so a box that holds a title
  * fails here as it fails in bb.
  */
+/** The test runtime draws each icon as an empty box. A shut fold with no arrow reads as a heading with nothing under it, so that one icon is drawn. */
+const FOLD_ARROW = 'ChevronRight';
+const withArrow = (Bare) => ({ name, fallback, ...props }) =>
+  name === FOLD_ARROW ? <svg {...props} data-icon={name} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 5 7 7-7 7" /></svg> : <Bare name={name} fallback={fallback} {...props} />;
 const withBbTitle = new WeakMap();
 function bbTitled(sdk) {
   if (!withBbTitle.has(sdk)) {
     const Bare = sdk.ThreadTitle;
-    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), experimental_Diff: withLines(sdk.experimental_Diff), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
+    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), experimental_Diff: withLines(sdk.experimental_Diff), experimental_Icon: withArrow(sdk.experimental_Icon), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
   }
   return withBbTitle.get(sdk);
 }
@@ -42,6 +46,11 @@ function followed(useRecorded) {
       toPluginPanel: (path, options) => {
         recorded.toPluginPanel(path, options);
         if (path === FOLLOWED && options?.subPath) window.route?.(options.subPath);
+      },
+      // The chat is bb's own page: the gallery reads which message a press opens there.
+      toThread: (threadId, options) => {
+        recorded.toThread(threadId, options);
+        window.openedMessage = options?.messageSeq ?? null;
       },
     }), [recorded]);
   };

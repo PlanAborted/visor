@@ -47,6 +47,9 @@
 // - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. What a fold
 //   holds has its edge FOLD_INSET further in, and nothing between the two is an edge. A box, a
 //   drawing, a table and bb's own renderers have edges of their own.
+// - bare: the heading of a sheet's part, or the title of an open fold, has nothing under it.
+// - marks: a text outside code, a field and bb's own renderers shows raw Markdown (RAW_MARKS): stars, backticks, a link's
+//   address, a list run into one line. Its writer's words were drawn as they came (read/spoken.ts makes them plain).
 // - sign: a sign on a sheet (a check mark, a bullet, an arrow, a radio) stands off the middle of the first line of its words.
 // - space: on a sheet, a title and what it heads are not 8 px apart, two items not 12, or two parts not 32 (24 in a fold);
 //   or a question and its first answer not 8, two answers not 4, or two questions not 40.
@@ -68,6 +71,17 @@ export const FOCUS_ZOOM_BELOW = 16;
 export const SIDEWAYS_WIDTH = 844;
 /** The least contrast of a sheet's text on its ground: WCAG 2.2 AA (1.4.3) for text under 24 px, and a sheet's largest is 22. */
 export const MIN_SHEET_CONTRAST = 4.5;
+/**
+ * Markdown that a text outside code and bb's own renderers shows as written: words in backticks or in a pair of marks,
+ * a link, a tag with its end, a line of bb's own, a table's row, and a list or a heading run into the text. A file's
+ * pattern (src/**, *.md) and a sum (2 * 3) are no marks.
+ */
+export const RAW_MARKS = new RegExp([
+  /`[^`]+`|~~[^~\s][^~]*~~|<([a-z]\w*)[^<>]*>[^<>]*<\/\1>/,
+  /(?<![\p{L}\p{N}_*/}-])\*\*(?![\s,)*])[^*]*[^*\s/]\*\*(?![\p{L}\p{N}_*]|[./]\S)|(?<=[\p{L}_/-])\*\*(?=[\p{L}\p{N}])[^*]+\*\*/,
+  /(?<![\p{L}\p{N}_*/}-])\*(?![\s*./,)])[^*]*[^*\s]\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_/.-])_(?![\s_])[^_]*[^_\s]_(?![\p{L}\p{N}_])/,
+  /\[[^[\]]+\]\([^\s()]+\)|(?<![\w:])::[a-z][\w-]*[[{]|\|\s*:?-{3,}|[:.] [-*] (?=\S)|^#{1,6} \S/,
+].map((each) => each.source).join('|'), 'u');
 /** The smallest text a phone shows, in px: Apple's Human Interface Guidelines set Caption 2, their smallest, at 11 pt. */
 export const MIN_DIAGRAM_TEXT = 11;
 /** The heights a phone shows an ask at, in px: the whole screen, and Safari's with its bar drawn, as measured on the user's iPhone. */
@@ -346,7 +360,7 @@ export function craftOf(page, phone) {
 export async function collect(page, minTarget, touch = minTarget > 0) {
   // Diagram text is read on a phone held upright, where minTarget is set: sideways, a phone is as wide as a desk.
   const small = minTarget > 0 ? await diagramText(page) : [];
-  const read = await page.evaluate(({ minTarget, touch, zoomBelow, leastContrast, titleBar }) => {
+  const read = await page.evaluate(({ minTarget, touch, zoomBelow, leastContrast, titleBar, rawMarks }) => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
     const g = canvas.getContext('2d', { willReadFrequently: true });
     const rgba = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const [r, gg, b, a] = g.getImageData(0, 0, 1, 1).data; return [r, gg, b, a / 255]; };
@@ -401,7 +415,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], marks: [], bare: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
     for (const root of roots) {
       // A region drawn off screen (the phone's closed sidebar) is read where it opens, not here.
       // A region can be display: contents, with no box of its own: its children's boxes say where it is.
@@ -428,13 +442,26 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
           && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && weight(el) >= weight(title));
         out.opened.push({ title: label(title), like: like ? label(like) : null });
       }
+      // A heading of a sheet's part, or an open fold's title, says that something stands under it.
+      const HOLDS = 'img, svg, video, input, textarea, button, [data-picture], [data-host-component]';
+      const isBare = (body) => !body.textContent.trim() && !body.querySelector(HOLDS);
+      for (const part of root.querySelectorAll('[data-sheet] section')) {
+        const headed = part.querySelector(':scope > h4:first-child, :scope > div:first-child > h4:first-child');
+        if (headed && visible(part) && [...part.children].slice(1).every(isBare)) out.bare.push({ label: label(part) });
+      }
+      for (const row of root.querySelectorAll('button[data-fold-row][aria-expanded="true"]')) if (visible(row) && isBare(row.nextElementSibling)) out.bare.push({ label: label(row) });
       for (const li of root.querySelectorAll('li')) {
         if (visible(li) && pictured(li) && ![...li.querySelectorAll('[data-picture], [data-picture-elsewhere]')].some(visible)) out.unpictured.push({ label: label(li) });
       }
       for (const th of root.querySelectorAll('th')) if (visible(th) && th.textContent.trim() === ANSWERS_HEAD) out.unpressed.push({ label: label(th.closest('table')) });
       const texts = [];
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && !n.parentElement.closest('[data-host-component], svg, pre, .sr-only') && visible(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
-      while (walk.nextNode()) texts.push(walk.currentNode.parentElement);
+      while (walk.nextNode()) {
+        const { parentElement: el, textContent: words } = walk.currentNode;
+        texts.push(el);
+        const mark = el.closest('code, textarea') ? null : words.match(new RegExp(rawMarks, 'mu'));
+        if (mark) out.marks.push({ what: where(el), label: words.trim().slice(0, 60), mark: mark[0].trim() });
+      }
       // A dot between two words is a mark and says nothing.
       const WORDS = /[\p{L}\p{N}]/u;
       // A press that is off is exempt, as WCAG exempts it, and a text in an animation (the blink of a pressed row's item) is read at rest only.
@@ -503,7 +530,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       }
     }
     return out;
-  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST, titleBar: TITLE_BAR });
+  }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST, titleBar: TITLE_BAR, rawMarks: RAW_MARKS.source });
   return { ...read, diagramText: small, craft: await craftOf(page, minTarget > 0) };
 }
 
@@ -673,6 +700,8 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);
     for (const { rule, says, label } of c.read.craft ?? []) lines.push(`${rule}: ${says}: "${label}" (${at})`);
+    for (const m of c.read.marks ?? []) lines.push(`marks: ${m.what} "${m.label}" shows raw Markdown, ${m.mark} (${at})`);
+    for (const b of c.read.bare ?? []) lines.push(`bare: the heading "${b.label}" has nothing under it (${at})`);
     for (const h of c.read.order) lines.push(`order: the heading "${h.label}" at ${h.size} px, weight ${h.weight} (${h.contrast}:1) reads quieter than "${h.body}" under it at ${h.bodySize} px, weight ${h.bodyWeight} (${h.bodyContrast}:1) (${at})`);
     for (const d of c.read.diagramText ?? []) lines.push(`diagram text: "${d.label}" draws at ${d.px} px, under ${MIN_DIAGRAM_TEXT} px (${at})`);
     for (const h of c.read.heading) lines.push(`heading: "${h.label}" is ${h.size}, larger than its document's body at ${h.body} (${at})`);
