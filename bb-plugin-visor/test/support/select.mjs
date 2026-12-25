@@ -11,7 +11,7 @@
 // CHECK_WAVE=due or stale runs one of the two waves: bin/check runs its other suites of a wave beside each. A run that
 // leaves the stale ones names them on a line that starts "wait for the rest:", which bin/check reads.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "node:test";
@@ -124,7 +124,10 @@ const known = passes.files.map((file) => ({ file, at: placed(relative(ROOT, join
 const pathsOf = new Map(picked.map((test) => [test, known.filter(({ at }) => reaches(test, at)).map(({ file }) => file)]));
 const nameOf = (test) => test.replace(/\.test\.ts$/, "");
 const short = (list) => list.map((test) => test.slice(5, -8)).join(" ");
-const cases = Object.groupBy(picked, (test) => passes.caseOf(nameOf(test), pathsOf.get(test)));
+const sizeOf = once((test) => statSync(join(ROOT, test)).size);
+// The largest file starts first, as size tells well which file runs long: in the order of their names a long one started
+// last and ran alone for the last 6 s of 37 (2026-12-25).
+const cases = Object.groupBy(picked.toSorted((a, b) => sizeOf(b) - sizeOf(a)), (test) => passes.caseOf(nameOf(test), pathsOf.get(test)));
 const due = (cases.due ?? []).sort((a, b) => passes.failedLast(nameOf(b)) - passes.failedLast(nameOf(a)));
 const stale = cases.stale ?? [];
 const wave = process.env.CHECK_WAVE;
@@ -148,6 +151,11 @@ function dropOtherVersions() {
 /** How many of the slowest tests a run names: the few that cost the most, where a slow run is fixed at its cause. */
 const SLOWEST_SHOWN = 5;
 const MS_PER_SECOND = 1000;
+/**
+ * How many files run at once. Other sessions share the Mac, and more bring nothing: a whole run took 37.4 s and 169 s of
+ * processor time with 6, 37.1 s and 204 s with 11 (2026-12-25, 12 cores).
+ */
+const WORKERS = 6;
 /** Each test that passed, with its milliseconds: a file's own entry (nesting 0 with no test of that name) included. */
 const timed = [];
 
@@ -155,11 +163,10 @@ const timed = [];
 async function runFiles(files) {
   const stop = new AbortController();
   let failed = null;
-  // concurrency true runs files side by side, as `node --test` does; run() alone runs one at a time.
   const stream = run({
     files: files.map((test) => join(ROOT, test)),
     cwd: ROOT,
-    concurrency: true,
+    concurrency: WORKERS,
     execArgv: ["--import", "./test/support/ts-resolve.mjs"],
     env: { ...process.env, NODE_COMPILE_CACHE: join(COMPILED, process.version) },
     signal: stop.signal,

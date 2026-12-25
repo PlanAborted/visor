@@ -127,6 +127,11 @@ test("a pass whose file a fix reaches runs again once, after the file that faile
   assert.deepEqual(fixed.names.slice(ended + 1).sort(), ["a", "b"], "the import and the path a test names both reach it");
 });
 
+test("the largest test file starts first", (t) => {
+  const { ran } = checkoutOf(t, { "test/a.test.ts": logs("a"), "test/b.test.ts": logs("b", "", "// a longer file\n"), "test/c.test.ts": logs("c") });
+  assert.match(ran().output, /first, with no pass yet: b a c\n/);
+});
+
 test("a run that is killed keeps the passes it had", async (t) => {
   const { ran, plugin, log, record } = checkoutOf(t, { "test/a.test.ts": logs("a"), "test/b.test.ts": logs("b", SLOW) });
   const child = spawn(process.execPath, SELECT, { cwd: plugin, env: { ...env, RAN: log, SLOW: "1" }, stdio: "ignore", detached: true });
