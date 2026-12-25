@@ -1,10 +1,10 @@
-// The last 7 days, as parts of a sheet: the usage of each provider, each task's time over one axis, and what landed each
+// The last 7 days, as parts of a sheet: the usage of each account, each task's time over one axis, and what landed each
 // day. The Overview draws them where nothing waits, and one press away where something does.
 import type { ReactNode } from "react";
 import { experimental_useProviders as useProviders, experimental_useSidebarThreads as useSidebarThreads, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
-import type { DoneTask, Overview } from "../model";
+import type { DoneTask, Overview, Usage, UsageAccount, UsageWindow } from "../model";
 import { chipOf, landedDays, medianToLanding, todayWords, usualDayOf } from "../read/landed";
 import { hasLanded } from "../read/move";
 import { shownMoveOf } from "../read/queue";
@@ -12,7 +12,7 @@ import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { lastedFor } from "../read/time";
 import { factsOf, lateOf, nightsOf, packed, sharesOf, spansOf, stretchesOf, ticksOf, timeScale, WEEK_MS, type Stretch, type TapeWho } from "../read/timeline";
-import { unreadProviders, windowLine, windowReadOf, type WindowRead } from "../read/usage";
+import { accountSaid, unreadSaid, windowLine, windowReadOf, type WindowRead } from "../read/usage";
 import { useChief, type TaskRow } from "./chief";
 import type { Read } from "./data";
 import { Reading, ReadFailed } from "./frame";
@@ -37,55 +37,74 @@ function usageTone(read: WindowRead): UsageTone {
   return (read.paceEnd ?? read.usedPercent) > HALF ? "warn" : "ok";
 }
 
-export function UsagePart({ overview, reload, now }: WeekReads) {
+/** One window: its name and its use over its bar, or that it reset since it was read. */
+function UsageWindowRow({ window, now }: { window: UsageWindow; now: number }) {
+  const read = windowReadOf(window, now);
+  const line = windowLine(read, now);
+  const used = `${Math.round(window.usedPercent)}%`;
+  return (
+    <div className={cn("flex min-w-0 flex-col", rhythm.detail)}>
+      <div className={cn("flex items-baseline justify-between", space.gap[2], sheetType.aside, sheetInk[1])}>
+        <span className="min-w-0 truncate">{window.label}</span>
+        {read.reset ? null : <span className="shrink-0 tabular-nums">{used}</span>}
+      </div>
+      {read.reset ? null : <UsageBar used={window.usedPercent} passed={read.passed} paceEnd={read.paceEnd} tone={usageTone(read)} label={`${window.label}: ${used} used${line ? `, ${line}` : ""}`} />}
+      {line ? <p className={cn(sheetType.aside, read.runsOutAt !== null ? tone.bad : sheetInk[2])}>{line}</p> : null}
+    </div>
+  );
+}
+
+/** An account the work can use, or could: its name, what stands beside it, and its windows. */
+function AccountUsage({ account, provider, now }: { account: UsageAccount; provider: string; now: number }) {
+  const { name, about } = accountSaid(account, provider, now);
+  return (
+    <div className={cn("flex min-w-0 flex-col", rhythm.item)}>
+      <div className="min-w-0">
+        <p className={cn("[overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{name}</p>
+        {about ? <p className={cn(sheetType.aside, sheetInk[2])}>{about}</p> : null}
+      </div>
+      {account.windows.map((window) => <UsageWindowRow key={`${window.label}:${window.model ?? ""}`} window={window} now={now} />)}
+    </div>
+  );
+}
+
+function UsageDrawing({ usage: { accounts, failed }, now }: { usage: Usage; now: number }) {
   const { providers } = useProviders();
   const nameOf = (id: string) => providers.find((provider) => provider.id === id)?.displayName ?? id;
+  const each = accounts.map((account) => ({ account, provider: nameOf(account.provider), unread: unreadSaid(account, nameOf(account.provider)) }));
+  const read = each.filter(({ unread }) => unread === null);
+  if (each.length + failed.length === 0) return <Words quiet>No account reports its usage here.</Words>;
+  return (
+    <div className={cn("flex min-w-0 flex-col", rhythm.inner)}>
+      {read.length > 0 ? (
+        <Drawing>
+          <div className={cn("flex min-w-0 flex-col", rhythm.inner)}>
+            {read.map(({ account, provider }) => <AccountUsage key={account.id} account={account} provider={provider} now={now} />)}
+          </div>
+          <Legend
+            items={[
+              { mark: <UsageMarks mark="used" />, label: "used" },
+              { mark: <UsageMarks mark="passed" />, label: "time passed" },
+              { mark: <UsageMarks mark="pace" />, label: "where this pace ends" },
+            ]}
+          />
+        </Drawing>
+      ) : null}
+      {read.length < each.length || failed.length > 0 ? (
+        <Claims>
+          {each.map(({ account, unread }) => (unread === null ? null : <ClaimRow key={account.id} state={unread.fails ? "unmet" : "known"} claim={unread.claim} proof={unread.proof} />))}
+          {failed.map(({ source, why }) => <ClaimRow key={`${source}:${why}`} state="unmet" claim={`${source} did not answer in full`} proof={why} />)}
+        </Claims>
+      ) : null}
+    </div>
+  );
+}
+
+export function UsagePart({ overview, reload, now }: WeekReads) {
   return (
     <SheetPart label="Usage">
       <Reading read={overview} what="The usage limits">
-        {(data) => (
-          <PartRead part={data.usage} what="The usage limits" reload={reload}>
-            {(usage) => {
-              const read = usage.filter((provider) => provider.status === "ok" && provider.windows.length > 0);
-              const unread = unreadProviders(usage);
-              return (
-                <Drawing>
-                  {read.length === 0 && unread.length === 0 ? <Words quiet>No provider reports a usage window here.</Words> : null}
-                  {read.map((provider) => (
-                    <div key={provider.provider} className={cn("flex min-w-0 flex-col", rhythm.item)}>
-                      <p className={cn(sheetType.aside, sheetInk[2])}>{[nameOf(provider.provider), provider.plan].filter(Boolean).join(", ")}</p>
-                      {provider.windows.map((window) => {
-                        const each = windowReadOf(window, now);
-                        const line = windowLine(each, now);
-                        const used = `${Math.round(window.usedPercent)}%`;
-                        return (
-                          <div key={`${window.label}:${window.model ?? ""}`} className={cn("flex min-w-0 flex-col", rhythm.detail)}>
-                            <div className={cn("flex items-baseline justify-between", space.gap[2], sheetType.aside, sheetInk[1])}>
-                              <span className="min-w-0 truncate">{window.label}</span>
-                              <span className="shrink-0 tabular-nums">{used}</span>
-                            </div>
-                            <UsageBar used={window.usedPercent} passed={each.passed} paceEnd={each.paceEnd} tone={usageTone(each)} label={`${window.label}: ${used} used${line ? `, ${line}` : ""}`} />
-                            {line ? <p className={cn(sheetType.aside, each.runsOutAt !== null ? tone.bad : sheetInk[2])}>{line}</p> : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
-                  {unread.length > 0 ? <Claims>{unread.map((provider) => <ClaimRow key={provider.provider} state="unmet" claim={`${nameOf(provider.provider)}: its usage is not read`} proof={`bb says: ${provider.status}`} />)}</Claims> : null}
-                  {read.length > 0 ? (
-                    <Legend
-                      items={[
-                        { mark: <UsageMarks mark="used" />, label: "used" },
-                        { mark: <UsageMarks mark="passed" />, label: "time passed" },
-                        { mark: <UsageMarks mark="pace" />, label: "where this pace ends" },
-                      ]}
-                    />
-                  ) : null}
-                </Drawing>
-              );
-            }}
-          </PartRead>
-        )}
+        {(data) => <PartRead part={data.usage} what="The usage limits" reload={reload}>{(usage) => <UsageDrawing usage={usage} now={now} />}</PartRead>}
       </Reading>
     </SheetPart>
   );

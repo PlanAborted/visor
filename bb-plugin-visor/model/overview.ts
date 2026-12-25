@@ -1,32 +1,12 @@
 import { z } from "zod";
 import { mainHealthSchema } from "./mainhealth.js";
 import { phaseSchema } from "./task.js";
+import { usageSchema } from "./usage.js";
 
 // ── The Overview page ────────────────────────────────────────────────────
 
 /** A part of the Overview that the server reads: what it read, or why it could not, so the tile says so. */
 const partOf = <T extends z.ZodType>(value: T) => z.union([z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), why: z.string() })]);
-
-/** One usage window of a provider: how much is used, when it resets, and how long it lasts when bb says. */
-export const usageWindowSchema = z.object({
-  label: z.string(),
-  usedPercent: z.number(),
-  resetsAt: z.number().nullable(),
-  /** The window's length in ms; null when bb names no length the plugin knows. */
-  lengthMs: z.number().nullable(),
-  /** The model a per-model window counts. */
-  model: z.string().nullable(),
-});
-export type UsageWindow = z.infer<typeof usageWindowSchema>;
-
-/** One provider's usage, as bb reads it: ok with its windows, or why not (unauthenticated, expired, error). */
-export const providerUsageSchema = z.object({
-  provider: z.string(),
-  status: z.string(),
-  plan: z.string().nullable(),
-  windows: z.array(usageWindowSchema),
-});
-export type ProviderUsage = z.infer<typeof providerUsageSchema>;
 
 /** A task that landed or closed in the last 7 days, open or archived: the timeline draws its tape in its project's lanes. */
 export const doneTaskSchema = z.object({
@@ -49,7 +29,7 @@ export const projectFlowSchema = z.object({ projectId: z.string(), tasks: z.numb
 /** What the Overview reads past what the app reads itself: main's health per repo, the usage, and the week. */
 export const overviewSchema = z.object({
   mains: partOf(z.array(mainHealthSchema)),
-  usage: partOf(z.array(providerUsageSchema)),
+  usage: partOf(usageSchema),
   done: partOf(z.array(doneTaskSchema)),
   flow: partOf(z.array(projectFlowSchema)),
 });

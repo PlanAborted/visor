@@ -20,6 +20,7 @@ import { isSeen } from "../read/seen";
 import { threadStateOf } from "../read/move";
 import { titleKeysOf } from "../read/tickets";
 import { agoAt, leftSaid } from "../read/time";
+import { usedOf } from "../read/usage";
 import { DecidedRows } from "./ChiefDecided";
 import { AttentionSwitches } from "./ChiefSwitches";
 import { useBeside, useChief, useFirstBecause, useTaskRows, useWaits, type TaskRow, type WaitsEntry } from "./chief";
@@ -71,7 +72,7 @@ interface Home {
   records: RecordsRead;
   day: Day | null;
   faults: Fault[];
-  /** The use of the window that is used the most, in percent; null when none is read. */
+  /** How much is used of the account with the most room, in percent; null when none is read. */
   used: number | null;
   /** What of the reviews and Slack could not be read now, each as a line says it. */
   unread: string[];
@@ -87,8 +88,7 @@ function useHome(rows: TaskRow[] | null, items: WaitsEntry[] | null): Home | nul
   const { providers } = useProviders();
   if (rows === null || items === null) return null;
   const data = overview.at === "ready" ? overview.data : null;
-  const usage = data?.usage.ok ? data.usage.value : [];
-  const windows = usage.flatMap((provider) => provider.windows.map((window) => window.usedPercent));
+  const usage = data?.usage.ok ? data.usage.value.accounts : [];
   return {
     rows,
     items,
@@ -97,7 +97,7 @@ function useHome(rows: TaskRow[] | null, items: WaitsEntry[] | null): Home | nul
     records,
     day: left === null ? null : dayOf(left, data?.done.ok ? data.done.value : [], records.records ?? []),
     faults: faultsOf({ mains: data?.mains.ok ? data.mains.value : [], usage, open: new Set(rows.map((row) => row.thread.id)), nameOf: (id) => providers.find((provider) => provider.id === id)?.displayName ?? id, now }),
-    used: windows.length > 0 ? Math.round(Math.max(...windows)) : null,
+    used: usedOf(usage, now),
     unread,
     now,
   };

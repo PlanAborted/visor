@@ -37,6 +37,7 @@ import { createGoals } from "./domains/goals/index.js";
 import { createRoutines } from "./domains/routines/index.js";
 import { createFlow } from "./domains/flow/index.js";
 import { createOverview } from "./domains/overview/index.js";
+import { createUsage } from "./domains/usage/index.js";
 import { createSlack } from "./domains/slack/index.js";
 import { createKernel, installedFolder, registerCli, serveRpc, type Notice } from "./kernel/index.js";
 
@@ -332,10 +333,13 @@ export default async function plugin(bb: BbPluginApi) {
   const goals = createGoals(bb);
   // Where each project's task time went over the last 14 days, for the chief's picture (domains/flow/).
   const flow = createFlow(bb, { host, readTask, allThreads: tasks.allThreads });
+  // How much of each account the work has used, from the pool or the machine's own logins (domains/usage/).
+  const usage = createUsage(bb, { localHostId: context.localHostId });
   // What the Overview page reads past the tasks: main's health, the usage limits and the week (domains/overview/).
   const overview = createOverview(bb, {
     mains: () => mainHealth.all(),
     flow: async () => (await flow.read()).projects,
+    usage: usage.read,
     readTask,
     allThreads: tasks.allThreads,
     openThreads,

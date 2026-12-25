@@ -617,10 +617,12 @@ link still opens its thread (`app/OverviewPage.tsx#OverviewPage`, `read/start.ts
 on what needs you first, on its whole sheet, answered in place (`app/WaitsOnYou.tsx#WaitsOnYou`); a phone shows the
 first question over the task list, or the whole sheet when only one thing waits. The line over it says what went on since
 you left (`read/home.ts#daySaid`), counted on the server for every device: a visit ends after 30 minutes with no touch
-(`model/visit.ts#touched`). It says in bold what no row of the list does: a main that fails with nobody on it, and a
-usage window that is spent or runs out soon (`read/faults.ts#faultsOf`). Two pages stand behind it: what the chief
+(`model/visit.ts#touched`). It says in bold what no row of the list does: a main that fails with nobody on it, and
+accounts that are all spent or soon will be (`read/faults.ts#faultsOf`). The usage is read from every account the work
+can use, bb's account pool or the machine's own logins (`domains/usage/index.ts#createUsage`): one spent account is no
+stop while another of its provider has room (`read/usage.ts#stopsOf`). Two pages stand behind it: what the chief
 decided for you and what is done since you left, and the last 7 days, with each task's time (`read/timeline.ts#stretchesOf`),
-the usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
+each account's usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
 nothing waits, the Overview says so, with what needs you next. At a desk it shows the 7 days under it, and on a phone the task list, with the
 7 days a press away. While bb reconnects, it stays as it was, with one quiet line
 that gives its time. Once bb gave no answer for 32 seconds in view, or refused the read, it says that what needs you is
