@@ -1,6 +1,6 @@
 # How long each check takes, before and after
 
-Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. [`faults`](faults) plants 69 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
+Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. [`faults`](faults) plants 70 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
 
 ## Which run sees what
 

@@ -5,7 +5,7 @@ Tried on 25 December 2026, on visor `e793a48` and the dotfiles `0db5b329`, in th
 
 ## The answer
 
-- **The script [`faults`](faults) plants 69 faults, one at a time.** Before the build the tests caught 43 of its first 51 and missed 8. They catch every one now. Run it before and after each change that makes a check faster.
+- **The script [`faults`](faults) plants 70 faults, one at a time.** Before the build the tests caught 43 of its first 51 and missed 8. They catch every one now. Run it before and after each change that makes a check faster.
 - **Two merges take three tests out**, and cut `landstages.test.ts` from 39.8 to 28.0 s today. A third takes one run of the whole script out of each `check.test.sh`.
 - **Four tests can go.** For each one, the code it covers was broken, and another named test failed.
 - **The 8 misses are repaired.** Six of them were in the code that finds what changed, which decides what a quick check leaves out.
