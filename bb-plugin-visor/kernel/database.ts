@@ -38,6 +38,15 @@ const MIGRATIONS = [
     used_percent REAL NOT NULL,
     PRIMARY KEY (at, length_ms, resets_at)
   )`,
+  // One total per thread, as of counted_at, takes the place of the replies, their sessions and files, and the limits.
+  "CREATE TABLE thread_tokens (thread_id TEXT PRIMARY KEY, tokens INTEGER NOT NULL, counted_at INTEGER NOT NULL)",
+  `INSERT INTO thread_tokens (thread_id, tokens, counted_at)
+    SELECT thread_id, SUM(input + write_5m + write_1h + cached_read + output), MAX(at)
+    FROM token_replies JOIN token_sessions USING (session) WHERE thread_id IS NOT NULL GROUP BY thread_id`,
+  "DROP TABLE token_replies",
+  "DROP TABLE token_sessions",
+  "DROP TABLE token_files",
+  "DROP TABLE limit_readings",
 ];
 
 export type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;

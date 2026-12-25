@@ -31,7 +31,7 @@
 // each thread the tools of its part: the chief's in the chief's thread, a task session's everywhere else.
 import type { Acts } from "../acts/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHIEF_CHANGED, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task, type TokenUse } from "../../model/index.js";
+import { CHIEF_CHANGED, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task } from "../../model/index.js";
 import { messageOf, RETRY_MS, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
@@ -48,7 +48,6 @@ import { createEvents, TaskEvent } from "./events.js";
 import { createSessionSkills } from "./skills.js";
 import type { Goals } from "../goals/index.js";
 import type { Flow } from "../flow/index.js";
-import type { WeekSplit } from "../tokens/index.js";
 import type { WaitTarget } from "../../read/waits.js";
 import type { TurnFacts } from "../../read/turn.js";
 import { isAutomationRun } from "../../read/sidebar.js";
@@ -185,9 +184,8 @@ export interface ChiefDeps {
   goals: Goals;
   /** Where each project's task time went over the last 14 days (the flow domain). */
   flow(): Promise<Flow>;
-  /** What each of these threads used, and where the use of the last 7 days went (the tokens domain). */
-  usesOf(threadIds: readonly string[]): Record<string, TokenUse | null>;
-  weekUse(): Promise<WeekSplit | null>;
+  /** The tokens each of these threads used, null for one whose use is not known (the tokens domain). */
+  usesOf(threadIds: readonly string[]): Promise<Record<string, number | null>>;
 }
 
 export async function createChief(deps: ChiefDeps) {

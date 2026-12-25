@@ -336,8 +336,8 @@ export default async function plugin(bb: BbPluginApi) {
   const flow = createFlow(bb, { host, readTask, allThreads: tasks.allThreads });
   // How much of each account the work has used, from the pool or the machine's own logins (domains/usage/).
   const usage = createUsage(bb, { localHostId: context.localHostId });
-  // What each thread's work used, from Claude Code's transcripts (domains/tokens/).
-  const tokens = createTokens(bb, { host, localHostId: context.localHostId, usage: usage.read });
+  // The tokens each thread's work used, from Claude Code's transcripts (domains/tokens/).
+  const tokens = createTokens(bb, { host, localHostId: context.localHostId, readTask });
   // What the Overview page reads past the tasks: main's health, the usage limits and the week (domains/overview/).
   const overview = createOverview(bb, {
     mains: () => mainHealth.all(),
@@ -476,10 +476,6 @@ export default async function plugin(bb: BbPluginApi) {
     goals,
     flow: () => flow.read(),
     usesOf: tokens.usesOf,
-    weekUse: async () => {
-      const known = new Set(await tasks.allThreads());
-      return tokens.weekSplit((threadId) => known.has(threadId), chief?.id() ?? null);
-    },
     session: {
       tools: [
         "visor_show",
