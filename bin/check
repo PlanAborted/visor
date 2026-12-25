@@ -359,6 +359,7 @@ hook_tests() {
         hook=$(basename "$test" .test.sh)
         case "$hook" in
             gate-chief-status) more="bb-plugin-visor/read/claims.ts bb-plugin-visor/test/support/ts-resolve.mjs" ;;
+            gate-real-systems) more="claude/guards/hooks/varlock_stores.py" ;;
             worktree-install) more="bin/npm-ready" ;;
             *) more="" ;;
         esac

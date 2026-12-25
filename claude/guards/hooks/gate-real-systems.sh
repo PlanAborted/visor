@@ -80,8 +80,10 @@
 # What the laptop is not ready for, refused first, in and outside bb, with the one command that fixes it:
 #   aws, cdk       an SSO profile whose login is gone: no cached token, or an expired one that sts cannot
 #                  renew (aws sso login --profile <p>); a token with time left passes with no network call
-#   varlock run,   the 1Password app is not running, or its CLI cannot reach it (op account list fails):
-#   op but reads   open or restart 1Password at the Mac
+#   op but reads,  the 1Password app is not running, or its CLI cannot reach it (op account list fails):
+#   varlock run    open or restart 1Password at the Mac. A varlock run needs it only when the env files varlock loads
+#                  from its folder name 1Password in every environment (varlock_stores.py reads them). Any other
+#                  store, no store, and files that cannot be read refuse nothing here: the card names them instead
 #
 # The user's own standing yeses come from the policy file, ~/.claude/bb-policy.json (awsDevProfiles,
 # accountSetupScripts, deployWorkflows): with no file none passes, and a file that cannot be read refuses every
@@ -93,8 +95,11 @@
 set -uo pipefail
 
 # --asked: print the class of the command, for the visor plugin's runner of an act the user's typed words asked for.
+# --stores: print the password stores the whole command needs, as JSON, for the words of the plugin's Go card.
 mode=hook
 [[ "${1:-}" == --asked ]] && mode=asked
+[[ "${1:-}" == --stores ]] && mode=stores
+hooks="$(cd "$(dirname "$0")" && pwd -P)"
 input=$(cat)
 [[ "$(jq -r '.tool_name // ""' <<<"$input")" == Bash ]] || exit 0
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
@@ -107,7 +112,7 @@ decide() {
 
 # Heredoc bodies are text, not commands. What is left goes to the classifier, which prints what waits,
 # as go:<what> (a yes runs it) or press:<what> (the user's button), or nothing.
-what=$(perl -0pe 's/<<-?[ \t]*([\x27"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(\n|$)/\n/gs' <<<"$cmd" | GATE_RAW="$cmd" GATE_CWD="$cwd" GATE_MODE="$mode" python3 -I -c '
+what=$(perl -0pe 's/<<-?[ \t]*([\x27"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(\n|$)/\n/gs' <<<"$cmd" | GATE_RAW="$cmd" GATE_CWD="$cwd" GATE_MODE="$mode" GATE_HOOKS="$hooks" python3 -I -c '
 import configparser, datetime, hashlib, json, os, re, shlex, subprocess, sys, time
 
 ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
@@ -241,6 +246,13 @@ DEV_PROFILES, ACCOUNT_SETUP, DEPLOYS, POLICY_ERROR = load_policy()
 # it, it loses data, it holds a secret or a sign-in, or it forges the record. Each site that knows the shape of a command
 # says so; for a session the kind waits for the Go as go does.
 ASKED = os.environ.get("GATE_MODE") == "asked"
+# The plugin asks which password stores the whole command needs. No app is looked for: the press asks for that.
+STORES = os.environ.get("GATE_MODE") == "stores"
+# A command that names op or varlock anywhere, a command substitution and a heredoc body included.
+NAMES_OP = re.compile(r"(^|[\s;&|(])op\s")
+NAMES_VARLOCK = re.compile(r"(^|[\s;&|(])varlock\s")
+# The options of a package runner that run the command in another folder, which this hook does not look for.
+MOVES = {"--filter", "-F", "-C", "--dir", "--prefix", "--cwd", "-w", "--workspace", "-r", "--recursive"}
 # The verbs of acli, gh and trelly that lose what they act on.
 LOSS = re.compile(r"^(delete|remove|rm|archive|close|destroy|purge|transfer|terminate)(-|$)")
 # What signs in to GitHub or holds a secret there.
@@ -297,6 +309,8 @@ def on_dev(args):
 def onepassword_gone():
     """state:<fix> when the 1Password app is closed, or its CLI cannot reach it, else None. A Go of such a command
     otherwise fails late, in the terminal the user pressed Go for."""
+    if STORES:
+        return None
     if subprocess.run(["pgrep", "-x", "1Password"], capture_output=True).returncode != 0:
         return "state:the 1Password app is not running. Fix: open 1Password at the Mac"
     try:
@@ -304,6 +318,23 @@ def onepassword_gone():
     except (OSError, subprocess.TimeoutExpired):
         reached = False
     return None if reached else "state:the 1Password CLI cannot reach the 1Password app. Fix: quit and open 1Password at the Mac"
+
+def varlock_needs(args):
+    """The password stores a varlock command needs, by the env files of its folder. This never raises: a crash of this
+    hook prints nothing, which passes the command, so a reader that is missing or fails answers unread, which the card
+    says."""
+    try:
+        sys.path.insert(0, os.environ["GATE_HOOKS"])
+        import varlock_stores
+        return varlock_stores.stores(args, CWD)
+    except Exception:
+        return [{"store": "unread", "name": None, "sure": True}]
+
+def note_needs(needs):
+    """Keep each need once for --stores: one that a command always has wins over one it has in some environments."""
+    for need in needs:
+        key = (need["store"], need["name"])
+        NEEDS[key] = NEEDS.get(key, False) or need["sure"]
 
 def sso_gone(args):
     """state:<fix> when the SSO login of the profile the command uses is gone, else None.
@@ -579,6 +610,7 @@ def parse(text):
         return []
 
 def check(words, practice):
+    global CWD
     full = words
     while words and ASSIGN.match(words[0]):
         if words[0] == "BB_THREAD_ID=":
@@ -605,6 +637,8 @@ def check(words, practice):
                 practice = True
             if name == "env" and ASSIGN.match(rest[0]):
                 ASSIGNED.update([rest[0].split("=", 1)])
+            if name == "env" and rest[0].split("=")[0] in ("-C", "--chdir"):
+                CWD = UNKNOWN
             if name == "env" and rest[0] == "-S" and len(rest) > 1:
                 return classify(rest[1])
             rest = rest[2:] if rest[0] in valued else rest[1:]
@@ -684,14 +718,21 @@ def check(words, practice):
             return None
         return onepassword_gone() or "oneway:op " + " ".join(pos[:2])
     if name == "varlock":
+        needs = varlock_needs(rest)
+        VARLOCK_READ.append(needs)
+        note_needs(needs)
         if pos[:1] != ["run"]:
             return None
-        return onepassword_gone() or "oneway:varlock run"
+        needs_app = any(need["store"] == "1password" and need["sure"] for need in needs)
+        return (onepassword_gone() if needs_app else None) or "oneway:varlock run"
     if name in READERS:
         return None
     if name in RUNNERS:
         # pnpm runs a binary it finds by name too: pnpm --filter infra cdk deploy.
-        inner = check(rest[rest.index(pos[0]):], practice) if pos and pos[0] not in ("run", "run-script") else None
+        start = rest.index(pos[0]) if pos else 0
+        if any(a.split("=")[0] in MOVES for a in rest[:start]):
+            CWD = UNKNOWN
+        inner = check(rest[start:], practice) if pos and pos[0] not in ("run", "run-script") else None
         if inner:
             return inner
         script = pos[1] if pos[:1] in (["run"], ["run-script"]) and len(pos) > 1 else (pos[0] if pos else "")
@@ -735,11 +776,14 @@ def classify(text):
         if words[0] in ("cd", "pushd") and len(words) > 1:
             CWD = os.path.join(CWD, os.path.expanduser(words[1]))
         ASSIGNED.clear()
+        here = CWD
         found = check(words, False)
+        # What a wrapper or a shell of its own moved is over once its command ends.
+        CWD = here
         # The runner of an asked act runs in a bb terminal, which carries no thread, so no guard on git sees a git write there.
         if ASKED and not found and git_write(words):
             found = "oneway:a git write, which only the shell of a session runs under the guards on git"
-        if found and not ASKED:
+        if found and not (ASKED or STORES):
             return found
         held += [found] if found else []
     # An asked act runs whole, so its class is the class of its worst command.
@@ -747,10 +791,31 @@ def classify(text):
 
 TEXT = sys.stdin.read()
 CWD = os.environ.get("GATE_CWD") or os.getcwd()
+# The folder of a command an option moved: this hook does not work out where, so nothing is read there.
+UNKNOWN = ""
+# The password stores the commands read so far need, each (store, name) with whether every environment needs it.
+NEEDS = {}
+# The needs of each varlock command read so far.
+VARLOCK_READ = []
 # The VAR=value words of the command being checked, before it and its wrappers.
 ASSIGNED = {}
-print(POLICY_ERROR or classify(TEXT) or "")
+if STORES:
+    raw = os.environ.get("GATE_RAW", TEXT)
+    if NAMES_VARLOCK.search(raw):
+        classify(TEXT)
+        # varlock stands where this hook does not walk (a heredoc body, a loop): its folder is not known.
+        if not VARLOCK_READ:
+            note_needs([{"store": "unread", "name": None, "sure": True}])
+    if NAMES_OP.search(raw):
+        note_needs([{"store": "1password", "name": None, "sure": True}])
+    print(json.dumps([{"store": store, "name": name, "sure": sure} for (store, name), sure in NEEDS.items()]))
+else:
+    print(POLICY_ERROR or classify(TEXT) or "")
 ')
+if [[ "$mode" == stores ]]; then
+    echo "$what"
+    exit 0
+fi
 if [[ "$mode" == asked ]]; then
     # pass: a session runs it itself. asked: the typed words of the user can be its yes. press: only a press is its
     # yes, whatever the words say. state: the laptop is not ready for it.

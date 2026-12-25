@@ -481,9 +481,19 @@ change rm "$HOME/.aws/sso/cache/"*
 
 # A varlock run loads an environment this hook cannot read: it waits for the Go.
 says 'waits for the user.s yes: varlock run' 'npx varlock run -- npx ts-node src/x.ts'
-# With the 1Password app closed, or its CLI unable to reach it, a varlock run or an op write is refused first, naming the
-# fix; an op read and help still pass, and --asked gives the state to the runner of a Go.
+# With the 1Password app closed, or its CLI unable to reach it, an op write and a varlock run whose folder names 1Password
+# are refused first, naming the fix; an op read and help still pass, and --asked gives the state to the runner of a Go.
+# Each folder below holds the env files varlock loads for one case.
+env_file() { # env_file <path under the env folder> <line...>
+    mkdir -p "$(dirname "$stub/env/$1")"
+    printf '%s\n' "${@:2}" > "$stub/env/$1"
+}
+OP='# @plugin(@varlock/1password-plugin@1.2.0)'
+BWP='# @plugin(@varlock/bitwarden-plugin@2.0.1)'
+env_file op/.env.schema "$OP" '# @initOp(allowAppAuth=true)' '# ---' 'KEY=op(op://vault/item/field)'
+env_file bitwarden/.env.schema "$BWP" '# @initBwp(sessionTtl="1h")' '# ---' '# @sensitive' 'KEY=bwp("id")'
 change touch "$stub/op-closed"
+export GATE_TEST_CWD="$stub/env/op"
 for c in 'npx varlock run -- npx ts-node src/x.ts' 'op item delete abc' 'op run -- node x.js'; do
     says 'cannot work yet: the 1Password app is not running. Fix: open 1Password at the Mac' "$c"
 done
@@ -491,12 +501,115 @@ for c in 'op read op://vault/item/field' 'varlock load' 'op --help'; do
     expect pass "$c"
 done
 settle
-asked=$(jq -n '{tool_name: "Bash", tool_input: {command: "varlock run -- node x.js"}, cwd: ""}' | "$hook" --asked)
+asked=$(jq -n --arg d "$GATE_TEST_CWD" '{tool_name: "Bash", tool_input: {command: "varlock run -- node x.js"}, cwd: $d}' | "$hook" --asked)
 [[ "$asked" == "state:the 1Password app is not running. Fix: open 1Password at the Mac" ]] && echo "ok    --asked names the closed 1Password app" || { echo "FAIL  --asked on a closed 1Password app printed: $asked"; failed=1; }
+# Any other store, no store and files that cannot be read go on to the Go: a closed 1Password holds none of them.
+WAITS='waits for the user.s yes: varlock run'
+change export GATE_TEST_CWD="$stub/env/bitwarden"
+says "$WAITS" 'varlock run -- node x.js'
+says 'the 1Password app is not running' "cd ../op && varlock run -- node x.js"
+says 'the 1Password app is not running' 'varlock run --path ../op -- node x.js'
+says 'the 1Password app is not running' 'varlock run -- op item list'
+change export GATE_TEST_CWD="$stub/env/missing"
+says "$WAITS" 'varlock run -- node x.js'
+# A hook with no reader beside it still holds the command: a crash of its python would pass it.
+settle
+mkdir "$stub/alone" && cp "$hook" "$stub/alone/"
+alone=$(jq -n '{tool_name: "Bash", tool_input: {command: "varlock run -- node x.js"}, cwd: "/"}' | "$stub/alone/gate-real-systems.sh" --asked)
+[[ "$alone" == "press:varlock run" ]] && echo "ok    a hook with no reader holds varlock run" || { echo "FAIL  a hook with no reader printed: $alone"; failed=1; }
 change rm "$stub/op-closed"
 change touch "$stub/op-unreachable"
+change export GATE_TEST_CWD="$stub/env/op"
 says 'the 1Password CLI cannot reach the 1Password app. Fix: quit and open 1Password at the Mac' 'varlock run -- node x.js'
 change rm "$stub/op-unreachable"
+change unset GATE_TEST_CWD
+
+# --stores names each store the command needs, as "<store>", "<store>?" when only some environments load it, and
+# "<store>=<name>" for a plugin, in the order they are found.
+needs() { queue names_stores "$@"; } # needs <stores> <folder under the env folder> <command>
+names_stores() {
+    local got
+    # The hook runs beside the folders, so a path it wrongly takes from its own folder finds one.
+    cd "$stub/env/none" || return 1
+    got=$(jq -n --arg c "$3" --arg d "$stub/env/$2" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' | "$hook" --stores |
+        jq -r '[.[] | .store + (if .name then "=" + .name else "" end) + (if .sure then "" else "?" end)] | join(" ")')
+    if [[ "$got" == "$1" ]]; then echo "ok    needs [$1]  $2: $3"; else echo "FAIL  want needs [$1], got [$got]  $2: $3"; return 1; fi
+}
+RUN='varlock run -- node x.js'
+SKIP='varlock run --skip-cache -- node x.js'
+settle
+env_file token/.env.schema "$BWP" '# @initBwp(sessionToken=$BWP_SESSION)' '# ---' 'KEY=bwp("id")'
+env_file machine/.env.schema "$BWP" '# @initBitwarden(' '#   accessToken=$TOKEN,' '#   cacheTtl="5m"' '# )'
+env_file uninit/.env.schema "$BWP"
+env_file none/.env.schema '# Uses exec("op read x") one day, says @plugin(@varlock/1password-plugin).' '# ---' "NOTE=it's local # not keychain()" 'KEY="varlock(x)"'
+env_file keychain/.env.schema 'KEY=keychain(service="a")'
+env_file local/.env.local 'KEY=varlock("local:abc")'
+env_file exec/.env.schema 'KEY=exec(`./secret.sh a`)'
+env_file execop/.env.schema 'KEY=exec("op read op://a/b/c")'
+env_file shell/.env.schema 'KEY="$(bw get password x)"'
+env_file cached/.env.schema 'KEY=cache(randomHex(32))'
+env_file other/.env.schema '# @plugin(@varlock/dashlane-plugin) @plugin(@varlock/effect-plugin@1)' '# @plugin(./plugins/mine.js)' '# @plugin(@acme/vault-plugin@1.0.0)'
+env_file several/.env.schema "$OP" 'KEY=keychain(service="a")'
+env_file bytes/.env.schema 'KEY=1'
+printf '\xff\xfe' > "$stub/env/bytes/.env.schema"
+env_file envs/.env.schema '# @currentEnv=$APP_ENV' '# ---' 'APP_ENV=dev'
+env_file envs/.env.production "$OP"
+env_file envs/.env.example 'KEY=keychain(service="a")'
+env_file noenvs/.env.schema 'KEY=1'
+env_file noenvs/.env.production "$OP"
+env_file off/.env.schema '# @disable' "$OP"
+env_file off/.env 'KEY=1'
+env_file maybe/.env.schema '# @disable=forEnv(test)' "$OP"
+env_file import/.env.schema '# @import(../op/)' '# @import(../keychain/, enabled=false)' '# @import(../gone/, allowMissing=true)'
+env_file importif/.env.schema '# @import(../op/.env.schema, enabled=eq($A, "b"))'
+env_file importsome/.env.schema '# @import(../op/, pick=[KEY])'
+env_file importgone/.env.schema '# @import(../gone/)' "$OP" 'KEY=keychain(service="a")'
+env_file cycle/.env.schema '# @import(./.env.a)' "$OP"
+env_file cycle/.env.a '# @import(./.env.schema)'
+env_file package/package.json '{"varlock": {"loadPath": ["./env/", "../keychain/"]}}'
+env_file package/env/.env.schema "$OP"
+env_file broken/package.json '{'
+env_file broken/.env.schema "$OP"
+needs '1password' op "$RUN"
+needs 'bitwarden mac' bitwarden "$RUN"
+needs 'bitwarden' bitwarden "$SKIP"
+needs 'bitwarden-token' token "$RUN"
+needs 'bitwarden-token mac' machine "$RUN"
+needs 'bitwarden' uninit "$RUN"
+needs '' none "$RUN"
+needs 'mac' keychain "$SKIP"
+needs 'mac' local "$RUN"
+needs 'command' exec "$RUN"
+needs '1password' execop "$RUN"
+needs 'bitwarden' shell "$RUN"
+needs 'mac' cached "$RUN"
+needs '' cached "$SKIP"
+needs 'other=the dashlane plugin other=a plugin of this repo other=the acme/vault plugin' other "$RUN"
+needs 'mac 1password' several "$RUN"
+needs 'unread' bytes "$RUN"
+needs 'unread' missing "$RUN"
+needs '1password unread' missing 'varlock run -- op item list'
+needs '1password?' envs "$RUN"
+needs '' noenvs "$RUN"
+needs '1password?' noenvs 'varlock load --env production'
+needs '' off "$RUN"
+needs '1password?' maybe "$RUN"
+needs '1password' import "$RUN"
+needs '1password?' importif "$RUN"
+needs '1password?' importsome "$RUN"
+needs 'mac unread 1password' importgone "$RUN"
+needs '1password' cycle "$RUN"
+needs '1password mac' package "$RUN"
+needs '1password' broken "$RUN"
+needs '1password?' op 'varlock run --filter KEY -- node x.js'
+# The whole command is read: each varlock command in its own folder, and op anywhere in it.
+needs 'mac 1password' none 'cd ../keychain && varlock run -- a; cd ../op && npx varlock run -- b'
+needs '1password mac' keychain 'sh -c "cd ../op && varlock run -- a"; varlock run -- b'
+needs '1password' none 'KEY=$(op read op://a/b/c) node x.js'
+needs '' op 'node x.js'
+for c in 'pnpm --filter app exec varlock run -- a' 'env -C ../none varlock run -- a' 'env -C / sh -c "cd ../op && varlock run -- a"' $'bash <<X\nvarlock run -- a\nX'; do
+    needs 'unread' op "$c"
+done
 
 # With no policy file no standing yes passes; a file that cannot be read, or holds another shape, refuses every command.
 change mv "$HOME/.claude/bb-policy.json" "$HOME/.claude/policy.saved"
