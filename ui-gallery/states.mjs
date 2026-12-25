@@ -104,14 +104,14 @@ const pressesOf = (pane) => (pane === 'task' ? '[data-bb-plugin="visor"] button:
 
 /**
  * The control of a TWO_PRESS act on its task's page, whose pane is open: { button }, its option picked first, or
- * { problem } when the pane does not draw it.
+ * { problem } when the pane does not draw it. settle waits until the pick is drawn, given the ms a fixed wait takes.
  */
-export async function findPress(page, act) {
+export async function findPress(page, act, settle = (ms) => page.waitForTimeout(ms)) {
   const presses = page.locator(pressesOf(act.pane)).filter({ visible: true });
   if (act.pick) {
     const option = presses.filter({ hasText: act.pick }).first();
     if (!(await option.count())) return { problem: 'the option to pick is not on the pane' };
-    await option.click(); await page.waitForTimeout(300);
+    await option.click(); await settle(300);
   }
   const button = presses.filter({ hasText: act.label }).first();
   return (await button.count()) ? { button } : { problem: 'the control is not on the pane' };

@@ -48,7 +48,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
-import { SOON_MS, watchTimers } from './fast/still.mjs';
+import { SOON_MS, still, watchTimers } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
@@ -383,7 +383,7 @@ async function pressRow(page, kind, name, selector, text = null) {
   if (!(await row.count())) return false;
   await row.click();
   await page.locator(`${SHOWN_VIEW} [data-sheet]`).first().waitFor({ timeout: ANCHOR_WAIT_MS }).catch(() => {});
-  await page.waitForTimeout(300);
+  await still(page);
   return true;
 }
 
@@ -459,7 +459,7 @@ async function taskPage(page, kind, name) {
     if (pick.change) {
       const item = page.locator(`${PLUGIN} [data-selected]`);
       await item.getByRole('button', { name: /^Change/ }).click();
-      await item.getByRole('textbox').fill(pick.change); await page.waitForTimeout(200);
+      await item.getByRole('textbox').fill(pick.change); await still(page);
       await shoot(page, kind, 'task', name, `${shot}-change`);
     }
   }
@@ -470,7 +470,7 @@ async function taskPage(page, kind, name) {
   if (name === FOLD_SEED && !(await folds.count())) await fail(page, `no capture: ${kind}/${name}--page-fold: no fold row to press`);
   while (await folds.count()) {
     const before = await rows.count();
-    await folds.first().click(); await page.waitForTimeout(100);
+    await folds.first().click(); await still(page);
     if ((await rows.count()) <= before) { await fail(page, `${kind}/${name}--page-fold: a fold showed no rows (${before} before)`); break; }
   }
   if (name === FOLD_SEED) await shoot(page, kind, 'task', name, 'page-fold');
@@ -506,7 +506,7 @@ async function taskPage(page, kind, name) {
     if (!words.includes('When I say so')) await fail(page, `${at}: For later offers no "When I say so"`);
     await page.keyboard.press('Escape');
     if (await page.getByRole('menu').count()) await fail(page, `${at}: Escape leaves the menu open`);
-    await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await page.waitForTimeout(300);
+    await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await still(page);
     await shoot(page, kind, 'task', name, 'page-chat');
   }
 }
@@ -540,7 +540,7 @@ async function sendBack(page, kind, name) {
   });
   const hear = async () => {
     await page.evaluate(async (threadId) => { await window.signal('tasks-changed', { threadId }); await window.signal('records-changed', {}); }, id);
-    await page.waitForTimeout(300);
+    await still(page);
   };
   const sheet = page.locator(`${SHOWN_VIEW} [data-sheet]`);
   const stands = async (how, words) => {
@@ -1197,7 +1197,7 @@ async function talkScenes(kind) {
       const button = page.locator(`${W} button:visible`).filter({ hasText: words }).or(page.locator(`${W} li:visible`).filter({ hasText: words }).locator('[data-task-row] > button')).first();
       await button.waitFor({ timeout: DRAW_MS }).catch(() => {});
       if (!(await button.count())) { await fail(page, `no press: ${kind}/${name}--${surface} offers no "${words}"`); return false; }
-      await button.click(); await page.waitForTimeout(300);
+      await button.click(); await still(page);
       return true;
     };
     const says = async (words) => { await page.locator(W).getByText(words).first().waitFor({ timeout: DRAW_MS }).catch(() => {}); if (!(await page.locator(W).getByText(words).count())) await fail(page, `not said: ${kind}/${name}--${surface} says no "${words}"`); };
@@ -1248,14 +1248,14 @@ async function talkScenes(kind) {
 
 /** A pane that narrows after it drew wraps its text again: every note field still shows all it holds, up to its own max-height, past which it scrolls. */
 async function noteCut(page, kind) {
-  // 360 px is a phone's narrowest width; 400 ms lets the resize observers run and the layout settle.
-  const NARROWED = 360, SETTLE_MS = 400;
+  // A phone's narrowest width.
+  const NARROWED = 360;
   /** Each note field with text, and whether it hides part of it below its own max-height. */
   const notesCut = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] textarea')]
     .filter((field) => field.value)
     .map((field) => ({ label: field.getAttribute('aria-label'), cut: field.offsetHeight < parseFloat(getComputedStyle(field).maxHeight) && field.scrollHeight > field.clientHeight + 1 })));
   for (const when of ['as drawn', `narrowed to ${NARROWED} px`]) {
-    if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await page.waitForTimeout(SETTLE_MS); }
+    if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await still(page); }
     const notes = await notesCut();
     // Nothing measured is a failure: the check never passes on a draft that did not draw.
     if (notes.length === 0) await fail(page, `note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
@@ -1406,7 +1406,7 @@ async function sheets(surfaces) {
           if (act.tick) await page.locator('[data-sheet] [data-target]').first().click();
         }
         if (act.twoPresses) {
-          await moved(page, await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, EVERY_PICTURE ? OUT : null, `press-sheet-${act.seed}-${kind}.png`));
+          await moved(page, await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, EVERY_PICTURE ? OUT : null, `press-sheet-${act.seed}-${kind}.png`, () => still(page)));
           await shoot(page, kind, act.pane, act.seed, `${state}-armed`);
         }
         for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
@@ -1472,7 +1472,7 @@ async function sendsOnce(page, button, { rpc, holds }, at, arm = null) {
     await arm();
     if (sent.length > 0) await fail(page, `${at}: the first of two presses already sent ${rpc}`);
   }
-  await button.click(); await page.waitForTimeout(300);
+  await button.click(); await still(page);
   await page.unroute(url);
   const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => (typeof value === 'function' ? value(sent[0][field]) : JSON.stringify(sent[0][field]) === JSON.stringify(value)));
   if (!held) await fail(page, `${at}: one press sent ${JSON.stringify(sent)}, not one ${rpc} with ${JSON.stringify(holds)}`);
@@ -1499,9 +1499,9 @@ async function firstPresses(surfaces) {
       await show(page, 'page', 'task', threadOf(act.seed));
       if (await drawn(page)) return moved(page, { at, problem: "the task's page did not draw" });
       if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) return moved(page, { at, problem: `the ${act.pane} pane did not draw` });
-      const { button, problem } = await findPress(page, act);
+      const { button, problem } = await findPress(page, act, () => still(page));
       if (problem) return moved(page, { at, problem });
-      await moved(page, await measurePress(page, button, at, EVERY_PICTURE ? OUT : null, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
+      await moved(page, await measurePress(page, button, at, EVERY_PICTURE ? OUT : null, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`, () => still(page)));
     }));
   });
 }
