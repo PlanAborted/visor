@@ -37,7 +37,7 @@ test("with several accounts, a stop is said only once none has room", () => {
   assert.deepEqual(read({ usage: [first!, room!] }), []);
   assert.deepEqual(read({ usage: [first!, second!] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code are spent until 17:42.", "No turn starts before that."]]);
   const [soon] = usage(50, 4 * HOUR);
-  assert.deepEqual(read({ usage: [first!, soon!] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code run out in 1 h.", "At this pace. The first resets at 17:42."]]);
+  assert.deepEqual(read({ usage: [first!, soon!] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code run out in 1 h.", "At this pace. No turn starts from then until 17:42."]]);
   assert.deepEqual(read({ usage: [first!, second!, soon!] }).map((each) => each.what), ["All 3 accounts of Claude Code run out in 1 h."]);
   const fable = (account: UsageAccount): UsageAccount => ({ ...account, windows: account.windows.map((window) => ({ ...window, model: "fable" })) });
   assert.deepEqual(read({ usage: [fable(first!), fable(second!)] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code, for fable, are spent until 17:42.", "No turn on fable starts before that."]]);

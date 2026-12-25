@@ -40,11 +40,10 @@ function stopFault(stop: Stop, provider: string, now: number): Fault {
   const of = stopped(stop, provider);
   const over = at <= now;
   const none = model === null ? "No turn starts" : `No turn on ${model} starts`;
-  const reset = accounts === 1 ? "It resets" : "The first resets";
   return {
     key: `usage:${stop.provider}:${model ?? "all"}`,
     what: over ? `${of} ${accounts === 1 ? "is" : "are"} spent${until === null ? "" : ` until ${resetSaid(until, now)}`}.` : `${of} ${accounts === 1 ? "runs" : "run"} out in ${lastedFor(at - now)}.`,
-    detail: until === null ? "Nothing says when it has room again." : over ? `${none} before that.` : `At this pace. ${reset} at ${resetSaid(until, now)}.`,
+    detail: until === null ? "Nothing says when it has room again." : over ? `${none} before that.` : `At this pace. ${none} from then until ${resetSaid(until, now)}.`,
   };
 }
 

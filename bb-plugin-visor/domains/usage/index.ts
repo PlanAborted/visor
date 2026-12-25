@@ -69,7 +69,7 @@ const poolSchema = z.object({
       active: z.boolean(),
       // Held is a short pause after a burst: the account counts as having room.
       status: z.enum(["disabled", "ready", "held", "exhausted", "error"]),
-      limitWindows: z.array(poolWindowSchema.extend({ slot: z.string() })),
+      limitWindows: z.array(poolWindowSchema.extend({ slot: z.string(), utilization: z.number().nullable() })),
       familyWeekly: z.record(z.string(), poolWindowSchema.nullable()),
       extraUsage: z.object({ status: z.string() }).nullable(),
       usageRestriction: z.object({ resetAt: z.number().nullable() }).nullable(),
@@ -98,11 +98,14 @@ function percentOf(percent: number, status: string | null | undefined): number {
   return status === REFUSED ? Math.max(WHOLE, percent) : Math.min(NEARLY_WHOLE, percent);
 }
 
-/** The pool's word that a provider refuses an account now, with the last moment it names for the end; null when it does not. */
+/** The pool's word that a provider refuses an account now, until its restriction ends or else its last refused window resets; null when it does not. */
 function refusedOf(account: PoolAccount | undefined): UsageAccount["refused"] {
   if (account?.status !== "exhausted") return null;
-  const ends = [account.usageRestriction?.resetAt, ...account.limitWindows.map((window) => (window.status === REFUSED ? window.resetAt : null))].filter((end) => end != null);
-  return { until: ends.length > 0 ? Math.max(...ends) : null };
+  if (account.usageRestriction) return { until: account.usageRestriction.resetAt };
+  // As the pool reads a window: refused by its status, or full where it has none.
+  const refused = account.limitWindows.filter(({ status, utilization }) => (status === null ? utilization !== null && utilization >= 1 : status === REFUSED));
+  const ends = refused.flatMap((window) => window.resetAt ?? []);
+  return { until: ends.length > 0 && ends.length === refused.length ? Math.max(...ends) : null };
 }
 
 /** Whether an account goes on past a spent window: extra usage is on, and nothing else restricts it. */
@@ -134,7 +137,7 @@ type Found = { resource: Resource; read: ResourceRead | { failed: string } };
 interface PoolRead {
   /** Null when there is no pool, or when it did not answer. */
   pool: Pool | null;
-  /** Whether the pool runs a provider's work; one that did not answer is taken to run each provider it lists an account of. */
+  /** Whether the pool runs a provider's work; one that did not answer is taken to run each provider it lists an account of, and every one when it lists none. */
   runs(provider: string): boolean;
 }
 
@@ -246,9 +249,10 @@ export function createUsage(bb: BbPluginApi, deps: UsageDeps) {
       ...sources.map((source) => orFailed(source.displayName, "It did not list its accounts", resourcesOf(source.pluginId, hostId))),
     ]);
     const found = lists.flatMap((list) => list ?? []);
+    const silent = poolSource !== undefined && lists[sources.indexOf(poolSource)] === null;
     const pooled: PoolRead = {
       pool,
-      runs: (provider) => (pool ? carries(pool, provider) : found.some(({ resource }) => resource.scope.kind === "shared" && resource.providerId === provider)),
+      runs: (provider) => (pool ? carries(pool, provider) : silent || found.some(({ resource }) => resource.scope.kind === "shared" && resource.providerId === provider)),
     };
     const accounts = once(found, pooled).flatMap((each) => accountOf(each, pooled) ?? []);
     // The contract lists every sign-in account: one it leaves out is left out here too.

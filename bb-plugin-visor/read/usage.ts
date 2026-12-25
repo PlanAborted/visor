@@ -136,10 +136,7 @@ function shutsOf(account: UsageAccount, model: string | null, now: number): Shut
     .filter((window) => window.model === null || window.model === model)
     .map((window) => windowReadOf(window, now))
     .flatMap((read) => (read.runsOutAt === null ? [] : [{ window: read.label, from: read.runsOutAt, to: read.resetsAt ?? Infinity }]));
-  if (!account.refused) return shuts;
-  const { until } = account.refused;
-  const shown = until === null && shuts.some((shut) => shut.from <= now);
-  return shown ? shuts : [...shuts, { window: null, from: now, to: until ?? Infinity }];
+  return account.refused ? [...shuts, { window: null, from: now, to: account.refused.until ?? Infinity }] : shuts;
 }
 
 /** The end of the last of an account's spans that hold it from a moment on; null when it has room at that moment. */
