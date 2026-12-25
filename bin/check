@@ -378,6 +378,8 @@ plugin_tests() {
 
 # What reads and writes the record: the tests of check, of the gallery and of the plugin each load it.
 RECORD="bin/imports.mjs bin/passes.mjs bin/worktree-files"
+# What the longest shell tests run their parts with.
+PARTS="bin/side-by-side"
 
 touches_any() {
     local path
@@ -389,13 +391,14 @@ suites() {
     suite "script syntax" "bin .githooks .bb-env-setup.sh claude/guards/hooks" syntax
     hook_tests
     # shellcheck disable=SC2086 # the paths hold no space
-    if touches_any bin/check bin/check.test.sh $RECORD; then
-        suite "check tests" "bin/check bin/check.test.sh $RECORD" bash bin/check.test.sh
+    if touches_any bin/check bin/check.test.sh $PARTS $RECORD; then
+        suite "check tests" "bin/check bin/check.test.sh $PARTS $RECORD" bash bin/check.test.sh
     fi
     tests_of setup-bb
     tests_of install bin/plugins-check
     tests_of plugins-check
-    tests_of heavy-suite
+    tests_of side-by-side
+    tests_of heavy-suite "$PARTS"
     tests_of npm-ready
     tests_of practice-bb bin/npm-ready
     tests_of papercut
@@ -404,7 +407,7 @@ suites() {
     tests_of move-plugin-id bin/npm-ready
     tests_of name-check
     tests_of settings-check
-    tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery
+    tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery "$PARTS"
     reached "gallery node tests" "ui-gallery bin/npm-ready $RECORD" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
     tests_of ui-gallery-nightly
     reached "bb-app tests" bb-app node --test bb-app/patch-page.test.mjs
