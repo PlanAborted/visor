@@ -13,12 +13,16 @@ workflow with diagrams and the why of each part.
 > read [what it changes](docs/install.md#what-it-changes-on-your-mac) and the install script before you run it.
 > visor is not made by Anthropic.
 
-![A task's Built report: what was built, each done-when line, and the chief's answer for you](docs/img/built-report.png)
+![Eleven tasks need the user, in a list on the left. The open one is finished: it shows each thing the user asked for, one of them not met, with a picture of the fault, and two answers to press](docs/img/built-report.png)
+
+*Every task in one list, and the open one asks for one decision: accept the work, or send it back. The shop is made up.*
 
 <p>
-  <img src="docs/img/task-list.png" width="40%" alt="The task list: each task with whose move it is">
-  <img src="docs/img/go-card-phone.png" width="40%" alt="A Go card on the phone: a staging backfill waits for its tick and its press">
+  <img src="docs/img/overview-phone.png" width="380" alt="The Overview on a phone: the first decision at the top, the others under it, and a button to read the plan">
+  <img src="docs/img/go-card-phone.png" width="380" alt="A command on a phone: what it does, where it runs, ticked, and the button that runs it on the staging database">
 </p>
+
+*On your phone: what needs you, the most pressing first, and the exact command that waits for your press.*
 
 ## The life of a task
 

@@ -128,7 +128,7 @@ request to open, a post and a merge stay yours either way. In a project you mark
 > stops it brought back, and the first cause was questions at the wrong level. So each decision now goes to the lowest level that can take it.
 > Only a closed list of asks reaches you, and the rest goes on without you.
 
-![The chief's On you list, with a message that waits for your press](img/chief-on-you.png)
+![The Decisions page: your last answers on the left, and on the right who decides each kind of decision](img/decisions.png)
 
 ## 5. The life of a task
 
@@ -152,9 +152,9 @@ The session first opens what the work touches: the ticket, the code, the designs
 only what is yours, one question at a time, with its own answer marked. At the end it writes the intent back to
 you, as a list of "done when" lines, and you agree or correct it.
 
-![A question in the intent interview, with the session's answer marked](img/interview.png)
+![A question in the intent interview: three answers, the session's own marked as recommended, and what is already settled](img/interview.png)
 
-![The intent written back for your yes](img/intent-written-back.png)
+![The intent written back: what changes, when it is done, and the button that says yes](img/intent-written-back.png)
 
 > **Why it works this way** (principles 1 and 3).
 > - *Open the sources first.* A ticket's text alone is often wrong about the code. A question built on it spends
@@ -171,7 +171,7 @@ you, as a list of "done when" lines, and you agree or correct it.
 The session plans the work as thin steps. Each step changes something you can test, and carries the check that
 proves it. A heavy plan waits for your yes. A lighter plan waits only when it holds a choice of yours.
 
-![A heavy plan: two choices of yours, then the plan for your approval](img/plan-approval.png)
+![A heavy plan: what cannot be undone, then two choices of yours, each with the recommended answer](img/plan-approval.png)
 
 > **Why it works this way** (principle 5).
 > - *Thin steps.* A task built as one step passes or fails as a whole, and nobody can see where it went wrong.
@@ -188,14 +188,14 @@ A change of more than 5 files has a page of its own. It tells the change in chap
 a time. Press a line to leave a note, and send all your notes at once: Claude makes the changes and asks you again. Once the
 task closed, which most do as they land, the notes go to the chief, who starts a new task for them.
 
-![A Built report: what was built, each done-when line, and one departure from the plan](img/built-report.png)
+![A Built report: each line you asked for, one of them not met with a picture of the fault, and your two answers](img/built-report.png)
 
 ### Land
 
 Once you accept, the plugin lands the work (section 10). A step that can run only after the landing, such as a
 check on the live system, comes last.
 
-![A landing, stage by stage](img/landing.png)
+![A landing: the output of the check that runs now, and the stages done and to come](img/landing.png)
 
 ## 6. Kinds of task, and how big a task is
 
@@ -207,7 +207,7 @@ check on the live system, comes last.
 | **Answer** | Changes no repo: research, a question, a draft, a review. It ends on an answer you agree to. | The check, the review agents, the Built report and the landing. |
 | **Mechanic** | Your words name every act: move this ticket, post this comment. | The intent, the plan and the steps. It runs at once. |
 
-![An answer task: the research steps, then the answer for you to agree](img/answer-task.png)
+![An answer task: the answer, what the session could not find out, and where each fact comes from](img/answer-task.png)
 
 **What decides the tier.** The plugin sets it by a fixed rule, in this order:
 
@@ -273,7 +273,7 @@ sequenceDiagram
   P-->>S: the output, for its proof
 ```
 
-![A Go card on the phone: tick where it runs, then press Run it](img/go-card-phone.png)
+<img src="img/go-card-phone.png" width="380" alt="A Go card on a phone: the command, what it does, the ticked row that says where it runs, and the button that runs it">
 
 Your typed words also count as a yes, when they name the act and fix its command: "post this comment on the
 pull request". The plugin then runs it with no card, and shows you the command and what it read back. A one-way act
@@ -310,8 +310,6 @@ sequenceDiagram
   end
   Y->>T: your answer goes on to the session
 ```
-
-![The task list: each task with whose move it is](img/task-list.png)
 
 > **Why it works this way** (principles 2 and 7). With many tasks running, a notice for each step buries the few
 > that need you. One wake per item, only when the chief can act, keeps your list short and true.
@@ -383,6 +381,8 @@ Automatic on, or to you with it off.
 
 Every pane works at phone width: the task list, a task's page, the chief and its On you. As only your decisions
 reach you, you can take them wherever bb is reachable, and the work goes on meanwhile.
+
+<img src="img/overview-phone.png" width="380" alt="The Overview on a phone: the first decision at the top, and the others under it">
 
 ## 12. When something goes wrong
 
