@@ -417,6 +417,34 @@ test("the chief's own card waits in its state, and the user's press on it reache
   assert.equal(sent.length, 1 + sent.slice(1).filter((each) => each.threadId !== CHIEF).length);
 });
 
+test("a press whose notice bb refuses is kept: the chief reads the answer in its tasks until it was told", async () => {
+  const { call, chief, onSend } = await setUp();
+  await call("visor_chief_ask", CARD);
+  await call("visor_chief_ask", { ...CARD, question: "Is the phase over?" });
+  const [card, open] = (await chief.state()).asks;
+  onSend(async () => { throw new Error("bb is busy"); });
+  await chief.handlers.chief_answer({ id: card!.id, choice: 1, note: null });
+  const read = JSON.parse((await call("visor_chief_tasks", {})).text) as { yourCards: { id: string; answer: string | null }[]; onYou: { first: { name: string; asks: string } } };
+  assert.deepEqual(read.yourCards.map((each) => [each.id, each.answer]), [[card!.id, "Later"], [open!.id, null]]);
+  assert.deepEqual([read.onYou.first.name, read.onYou.first.asks], ["The chief", "decide"]);
+  onSend(async () => undefined);
+  await chief.handlers.chief_answer({ id: open!.id, choice: 0, note: null });
+  assert.deepEqual((await chief.state()).asks.map((each) => each.told), [false, true]);
+});
+
+test("the user's press on the chief's card sets a project's goal, and no press of another kind does", async () => {
+  const { call, chief, goals } = await setUp();
+  await call("visor_chief_ask", { ...CARD, question: "What is Orbit for now?", options: [{ label: "Ship the port", effect: "The goal changes to it." }, { label: "Keep the goal", effect: "Nothing changes." }] });
+  const [card] = (await chief.state()).asks;
+  const goal = { project: "Orbit", purpose: "Ship the port", measure: "Screens ported", endSign: "Every screen runs" };
+  assert.match((await call("visor_chief_goal", { ...goal, press: card!.id })).text, /No decision/);
+  await chief.handlers.chief_answer({ id: card!.id, choice: 0, note: null });
+  assert.match((await call("visor_chief_goal", { ...goal, press: card!.id, quote: NOTE })).text, /not both/);
+  const set = await call("visor_chief_goal", { ...goal, press: card!.id });
+  assert.equal(set.ok, true, set.text);
+  assert.match(Object.values(await goals.all())[0]?.quote ?? "", /the user chose "Ship the port"/);
+});
+
 test("the user answers the chief's card in their own words, and one the chief closed takes no answer", async () => {
   const { call, chief, sent } = await setUp();
   await call("visor_chief_ask", CARD);

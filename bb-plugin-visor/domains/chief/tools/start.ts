@@ -255,7 +255,7 @@ export function registerStart(kit: ChiefToolKit): void {
     if (peerReview) return refuse(peerReview);
     if (!word && found) {
       if (!(await automaticOf(bb))) {
-        return refuse("The user's Automatic switch is Off: start a task only on their quoted ask or their press. Bring the fault to them in one line.");
+        return refuse("The user's Automatic switch is Off: start a task only on their quoted ask or their press. Ask them with visor_chief_ask whether to start it.");
       }
       if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask or their press.`);
       let open: string | null;

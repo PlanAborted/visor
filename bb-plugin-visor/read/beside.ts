@@ -1,5 +1,6 @@
 // What waits on the user beside the tasks: a colleague's review, a Slack conversation to answer, and a card of the
 // chief's own. Each stands in the one list of what needs them, in its order, and opens where it is answered. Nothing here is sent or posted.
+import { CHIEF_NAME } from "../model/index.js";
 import type { ChiefState, ListedReview, SlackColleague, SlackTalkRow } from "../model/index.js";
 import { nameOf } from "./people.js";
 import type { Queued, QueueRow } from "./queue.js";
@@ -32,7 +33,7 @@ export const chiefAsksOf = (chief: Pick<ChiefState, "threadId" | "asks"> | null)
   (chief?.asks ?? []).filter((ask) => ask.status === "waiting").map((ask): Beside => ({
     key: askKey(ask.id),
     beside: BesideKind.ask,
-    name: "The chief",
+    name: CHIEF_NAME,
     said: { mark: RowMark.you, say: ask.short, fact: "", at: null },
     since: ask.askedAt,
     panel: "chat",

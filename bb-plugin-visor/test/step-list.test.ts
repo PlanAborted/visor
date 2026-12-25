@@ -28,11 +28,11 @@ test("the gallery holds the seeds these tests name", () => {
   for (const name of ["interview", "understanding", "heavy-plan", "question", "working", "built", "replies", "merged", "pulls", "land-stopped", "answer", "mechanic", "x-steps-40q"]) assert.ok(SEEDS[name], name);
 });
 
-test("a task's list is its four stages in order, an answer task's three, a mechanic task's acts then its report", () => {
+test("a task's list is its four stages in order, an answer task's three, a mechanic task's acts then its report and what it left undone", () => {
   for (const name of Object.keys(SEEDS)) {
     const { task } = seeded(name);
     const titles = rowsOf(name).map((row) => row.title);
-    if (task.kind === "mechanic") assert.equal(titles.at(-1), "Report", name);
+    if (task.kind === "mechanic") assert.equal(titles.at(-1 - (task.finished?.left.length ?? 0)), "Report", name);
     else assert.deepEqual(titles, task.kind === "answer" ? ["Intent", "Research", "Answer"] : ["Intent", "Build", "Evaluate", "Land"], name);
   }
 });

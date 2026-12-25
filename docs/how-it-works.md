@@ -318,10 +318,11 @@ pull request". The plugin then runs it with no card, and shows you the command a
 keeps its card whatever your words say: a merge, a deploy, a delete, a message.
 
 No one asks you to type a word so that work goes on. What a task or the chief needs of you, even a look at a
-screen, is a card with options, and a field if you prefer your own words.
+screen, is a card with options, and a field if you prefer your own words. Two things have no card: a command that asks
+for a password in its terminal, and a project whose settings do not say how its work lands.
 
-A press counts as your words too, for two things. Once you pick an answer on a card, the chief can start the
-work that answer names, or pass the choice on to a session, with nothing typed. The plugin checks that you pressed that card
+A press counts as your words too, for three things. Once you pick an answer on a card, the chief can start the
+work that answer names, pass the choice on to a session, or set a project's goal, with nothing typed. The plugin checks that you pressed that card
 yourself, and that your choice still stands. Every other act still needs its own press or your typed words.
 
 *Held by* `domains/chief/tools/kit.ts#pressedByUser`, `domains/acts/index.ts#runAsked`.

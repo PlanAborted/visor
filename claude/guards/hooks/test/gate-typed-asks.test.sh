@@ -53,7 +53,8 @@ for reply in 'The fix can reach main only if you reopen the task. I recommend th
     'Once you reply, I record your answers.' \
     'Reply yes and I start SHOP-121.' 'Reply `yes` and I start SHOP-121.' "Type 'go' and I run it." \
     "Answer 'yes' to continue." 'Let me know if you want me to start it.' 'Say the word and I deploy it.' \
-    'Once he has saved them, tell me and I check again.' 'Let me know once the key is there.' 'Close it, then tell the chief.' 'Let me know what you think.'; do
+    'Once he has saved them, tell me and I check again.' 'Let me know once the key is there.' 'Close it, then tell the chief.' 'Let me know what you think.' \
+    'Message me when it is done.' "Ping me when it's closed." 'Please confirm that the page reads right.' 'Open it and report back what you see.' 'Send me what you see.' 'Let me know.' 'What do you see on the page?'; do
     expect block "$reply"
 done
 # Replies that ask the user to type nothing pass.
@@ -61,11 +62,12 @@ for reply in 'Next, type `/clear`, then tell me what you want on Acme.' \
     'The deploy waits on its Go card: press Go in On you.' \
     'The Intent pane says "Agreed by the chief" and the plan is approved.' \
     'You wrote "Reopen" at 17:06, and the task opened again.' \
+    'The label says "Do you want to delete it?" on the page.' \
     '> Should I start it?
 That was the old offer.' \
     'Step 2 is done. Next: step 3.' \
     "The role's reply says 'no access' on prod, so it lacks s3:GetObject." 'The logs say no more after 12:04.' \
-    'The logs say when it ran.' 'The old page asked the user to tell the chief.' 'The page tells you when it is done.' \
+    'The logs say when it ran.' 'The old page asked the user to tell the chief.' 'The page tells you when it is done.' 'The tests confirm that the page reads right.' \
     '```
 read -p "Should I start it?" answer
 ```
@@ -83,6 +85,10 @@ BB_THREAD_ID=thr_chief expect block 'Look at it and tell me what you see.
 ::ask{id="ab12cd34"}'
 BB_THREAD_ID=thr_chief expect pass 'The task asks "Which rate holds?" on its page.
 ::task{id="thr_task" decision="q1"}'
+BB_THREAD_ID=thr_chief expect pass 'The task asks: which rate holds? Its card is below.
+::task{id="thr_task" decision="q1"}'
+BB_THREAD_ID=thr_chief expect block 'Which of these two moves first?
+::task{id="thr_task"}'
 BB_THREAD_ID=thr_chief expect pass 'I steered it: the test was missing.'
 # A task's session that explains a question asks none.
 expect pass 'Which rate holds on a refund? The code says Gold.'

@@ -23,10 +23,16 @@ export const broughtSchema = z.object({
   automatic: z.boolean().optional(),
 });
 export type Brought = z.infer<typeof broughtSchema>;
+/** The chief's name on what it puts to the user: its notification, its row, and its card's record, which carries no task. */
+export const CHIEF_NAME = "The chief";
 /** A question of the chief's own to the user (visor_chief_ask): the fields of a task's question that a card with no task holds. */
 export const chiefAskSchema = decisionSchema.pick({
   id: true, question: true, short: true, options: true, whyNow: true, reason: true, reversible: true, status: true, choice: true, note: true, why: true, askedAt: true, answeredAt: true,
-}).extend({ short: line });
+}).extend({
+  short: line,
+  /** Whether the chief was told of the answer: one it was not is listed to it until it is. */
+  told: z.boolean().default(false),
+});
 export type ChiefAsk = z.infer<typeof chiefAskSchema>;
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);

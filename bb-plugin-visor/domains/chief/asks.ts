@@ -3,18 +3,17 @@
 // does, so the chief can start or tell work on it (tools/kit.ts, pressedByUser).
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
-import { CHIEF_CHANGED, chiefAskSchema, itemKey, type ChiefAsk, type RpcInput } from "../../model/index.js";
+import { CHIEF_CHANGED, CHIEF_NAME, chiefAskSchema, itemKey, type ChiefAsk, type RpcInput } from "../../model/index.js";
 import { channelsOn, messageOf, push, serial, USER_ANSWERED, type Notice } from "../../kernel/index.js";
 import type { Records } from "../decisions/index.js";
 
 const ASKS_KEY = "chief-asks";
 /** How many settled cards are kept, newest last, so a message of the chief still draws the answer of its card. Our choice, not measured. */
 const SETTLED_KEPT = 50;
+/** How much of what cannot be read the log shows, as the task store's own warning. */
+const LOGGED = 300;
 /** How long a card's id is, as a task's question's: short enough to stand in a line of the chief's message. */
 const ID_LENGTH = 8;
-/** The chief's name on the notification and in the decision record. */
-export const CHIEF_NAME = "The chief";
 
 /** What the chief gives of a card. */
 export type Asked = Pick<ChiefAsk, "question" | "short" | "options" | "whyNow" | "reason" | "reversible">;
@@ -29,38 +28,45 @@ export interface AsksDeps {
 export function createAsks({ bb, records, chiefId }: AsksDeps) {
   // One turn at a time: two presses on one card, from two devices, answer it once.
   const turn = serial();
-  /** Every card kept. One that cannot be read is said in the log and left out: it never takes the rest of On you with it. */
-  async function all(): Promise<ChiefAsk[]> {
-    const stored = z.array(z.unknown()).parse((await bb.storage.kv.get<unknown>(ASKS_KEY)) ?? []);
-    return stored.flatMap((each) => {
-      const read = chiefAskSchema.safeParse(each);
-      if (!read.success) bb.log.warn(`a card of the chief's cannot be read and is left out: ${read.error.message}`);
-      return read.success ? [read.data] : [];
+  /** What is kept: each card, and the values no card can be read from, which a write keeps as they are. */
+  async function read(): Promise<{ asks: ChiefAsk[]; unread: unknown[] }> {
+    const stored = (await bb.storage.kv.get<unknown>(ASKS_KEY)) ?? [];
+    const each = (Array.isArray(stored) ? stored : [stored]).map((value: unknown) => ({ value, card: chiefAskSchema.safeParse(value) }));
+    const unread = each.filter(({ card }) => !card.success).map(({ value }) => value);
+    if (unread.length > 0) bb.log.warn(`${unread.length} of the chief's cards cannot be read; the stored values stay: ${JSON.stringify(unread).slice(0, LOGGED)}`);
+    return { asks: each.flatMap(({ card }) => (card.success ? [card.data] : [])), unread };
+  }
+  /** Every card that can be read. One that cannot never takes the rest of On you with it. */
+  const all = async (): Promise<ChiefAsk[]> => (await read()).asks;
+  /** Change the cards kept, one change at a time. */
+  function change(next: (asks: ChiefAsk[]) => Promise<ChiefAsk[]> | ChiefAsk[]): Promise<void> {
+    return turn(ASKS_KEY, async () => {
+      const { asks, unread } = await read();
+      const kept = await next(asks);
+      const settled = kept.filter((each) => each.status !== "waiting").slice(-SETTLED_KEPT);
+      await bb.storage.kv.set(ASKS_KEY, [...unread, ...kept.filter((each) => each.status === "waiting" || settled.includes(each))]);
+      bb.realtime.publish(CHIEF_CHANGED, {});
     });
   }
-  async function keep(asks: readonly ChiefAsk[]): Promise<void> {
-    const settled = asks.filter((each) => each.status !== "waiting").slice(-SETTLED_KEPT);
-    await bb.storage.kv.set(ASKS_KEY, asks.filter((each) => each.status === "waiting" || settled.includes(each)));
-    bb.realtime.publish(CHIEF_CHANGED, {});
-  }
   /** Change one waiting card, or throw why it takes no change. */
-  async function settle(id: string, change: (ask: ChiefAsk) => Promise<ChiefAsk>): Promise<ChiefAsk> {
-    return turn(ASKS_KEY, async () => {
-      const asks = await all();
+  async function settle(id: string, to: (ask: ChiefAsk) => Promise<ChiefAsk>): Promise<ChiefAsk> {
+    let settled: ChiefAsk | null = null;
+    await change(async (asks) => {
       const ask = asks.find((each) => each.id === id);
       if (!ask) throw new Error(`No card ${id} of the chief's.`);
       if (ask.status === "answered") throw new Error("That question is already answered");
       if (ask.status === "withdrawn") throw new Error(`The chief closed that question: ${ask.why ?? "no reason kept"}`);
-      const next = await change(ask);
-      await keep(asks.map((each) => (each.id === id ? next : each)));
-      return next;
+      const next = await to(ask);
+      settled = next;
+      return asks.map((each) => (each.id === id ? next : each));
     });
+    return settled!;
   }
 
   /** Put a card in the user's On you, and notify them once. bb's own notices of the chief are muted. */
   async function ask(asked: Asked): Promise<ChiefAsk> {
     const put = chiefAskSchema.parse({ ...asked, id: randomUUID().slice(0, ID_LENGTH), status: "waiting", askedAt: Date.now() });
-    await turn(ASKS_KEY, async () => keep([...(await all()), put]));
+    await change((asks) => [...asks, put]);
     const threadId = chiefId();
     // The card stands in On you whatever the notification does.
     void (async () => {
@@ -71,6 +77,7 @@ export function createAsks({ bb, records, chiefId }: AsksDeps) {
 
   /** The user's press on a card, and what the chief is told of it. The record comes first: the chief acts on it by the card's id. */
   async function answer({ id, choice, note }: RpcInput<"chief_answer">): Promise<Notice> {
+    if (!chiefId()) throw new Error("There is no chief to take the answer yet");
     const answered = await settle(id, async (ask) => {
       const option = choice === null ? null : ask.options[choice];
       if (choice !== null && !option) throw new Error(`No option ${choice + 1}`);
@@ -107,6 +114,9 @@ export function createAsks({ bb, records, chiefId }: AsksDeps) {
   /** The chief takes back a card the user answered in the chat, or that no longer applies. */
   const close = (id: string, why: string) => settle(id, async (ask) => ({ ...ask, status: "withdrawn" as const, why }));
 
-  return { all, ask, answer, close };
+  /** The chief was told of a card's answer. */
+  const told = (id: string) => change((asks) => asks.map((each) => (each.id === id ? { ...each, told: true } : each)));
+
+  return { all, ask, answer, close, told };
 }
 export type ChiefAsks = ReturnType<typeof createAsks>;

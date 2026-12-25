@@ -192,8 +192,8 @@ export const chiefStateList = (kind) => [
   { name: 'on-you-keyed', only: CHIEF_KEYED },
   { name: 'on-you-gos', only: CHIEF_GOS, acts: true },
   { name: 'on-you-acts', only: CHIEF_ACTS, acts: true },
-  { name: 'chief-asks', only: CHIEF_ONE, asks: ['waits'] },
-  { name: 'chief-asks-one-way', only: CHIEF_ONE, asks: ['one-way'] },
+  { name: 'chief-asks', only: [], asks: ['waits'] },
+  { name: 'chief-asks-one-way', only: [], asks: ['one-way'] },
   { name: 'automatic-on', automatic: true },
   { name: 'chief-decided', records: true },
   ...(kind.startsWith('light') ? [{ name: 'on-you-all' }, { name: 'state-empty', read: 'empty' }, { name: 'state-failed', read: 'failed' }, { name: 'state-loading', read: 'loading' }] : []),
@@ -271,8 +271,12 @@ function chiefRecords(threads) {
  */
 export function stubChief(ctx, state, threads, failures) {
   const kept = new Set((state.only ?? []).map((n) => threads[n]));
-  return ctx.route(RPC(['tasks_all', 'task_get', 'chief_get', 'records_all', 'chief_overrule']), async (route) => {
+  // The chief's own card alone: no review and no message stands before it.
+  const alone = state.only?.length === 0;
+  return ctx.route(RPC(['tasks_all', 'task_get', 'chief_get', 'records_all', 'chief_overrule', ...(alone ? ['reviews_list', 'slack_talks'] : [])]), async (route) => {
     const name = nameOf(route);
+    const none = { reviews_list: { reviews: [], problems: [] }, slack_talks: [] }[name];
+    if (none) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: none }) });
     if (name === 'chief_overrule') return route.fulfill(REFUSED);
     if (name === 'task_get') return state.only && !kept.has(route.request().postDataJSON().threadId) ? route.fulfill(NO_TASK) : route.continue();
     const res = await fetchFresh(route, failures); if (!res) return;

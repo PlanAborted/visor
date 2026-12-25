@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
-import { count, type DecisionRecord, type Ticket } from "../model";
+import { CHIEF_NAME, count, type DecisionRecord, type Ticket } from "../model";
 import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
 import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
@@ -35,7 +35,7 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
   const navigate = useBbNavigate();
   const { threadId } = record;
   // The chief's own card: its thread carries no task, so the name opens its chat.
-  const chiefs = useChief()?.threadId === threadId;
+  const chiefs = record.task === CHIEF_NAME && record.keys.length === 0;
   const chief = record.by === "chief";
   const guess = missed(record);
   return (

@@ -47,6 +47,11 @@ test("a card that waits is never dropped for the settled ones, and one that cann
   assert.deepEqual([kept[0]?.id, kept.length], [first.id, 51]);
   kv.set("chief-asks", [{ id: "broken" }, ...kept]);
   assert.equal((await asks.all()).length, 51);
+  // The next write keeps the value it could not read.
+  await asks.close(first.id, "It no longer applies.");
+  assert.deepEqual((kv.get("chief-asks") as unknown[])[0], { id: "broken" });
+  kv.set("chief-asks", "no list");
+  assert.deepEqual(await asks.all(), []);
 });
 
 test("two presses on one card at once answer it once, and the record holds one", async () => {

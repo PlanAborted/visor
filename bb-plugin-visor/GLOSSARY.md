@@ -188,7 +188,7 @@ the panes use these words and define none of them again. Each term serves one li
 - **Press**: your click in a pane. A one-way act takes two presses: the second within eight seconds of the
   first, or, on the sheet, its target ticked and then its verb, where any change of what goes out takes the tick away. A
   message you typed takes one.
-- **Your word**: words you typed, which the plugin finds in what you wrote (`said.ts`). For a start or a tell of the chief, your
+- **Your word**: words you typed, which the plugin finds in what you wrote (`said.ts`). For a start, a tell or a project's goal, your
   press on a card stands in their place, named by its decision. The chief
   can carry them out as a press, except to merge, post or send a message. Words that ask to open a
   task's pull request open it, and words that ask to update it write its new draft on it.

@@ -291,7 +291,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const here = all.filter((row) => !isAside(row.thread, aside) && (!row.thread.isArchived || closedInReach(row.thread, chiefId, closedSince)));
   const queue = queueOf(here, chief, ranks);
   const asking = byTask(queue);
-  // The reviews and the Slack conversations that wait stand among the tasks, each where its wait puts it.
+  // The chief's own cards, the reviews and the Slack conversations that wait stand among the tasks, each where its wait puts it.
   const allWaits = withBeside(asking, besideRead?.beside ?? [], here, ranks);
   const besideOfKey = new Map((besideRead?.beside ?? []).map((entry) => [entry.key, entry]));
   const queued = new Set(queue.map((each) => each.thread.id));

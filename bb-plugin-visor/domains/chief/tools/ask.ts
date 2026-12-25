@@ -23,7 +23,7 @@ ${WRITING_RULES}
 - reason: why the first option is the recommended one, in a few words.
 - reversible: false when nothing undoes the choice, which then takes two presses; true when it can be undone; null when it changes nothing by itself.
 
-It answers with the card's line: put that line alone in your reply, where the card goes, and end your turn. The press arrives as the plugin's notice with the card's id: give that id as press to visor_chief_start or visor_chief_tell. A press covers what the question and the option say, and no other act: it never stands for a Go, a merge, a post, a landing or a delete, each of which has its own press or needs their words.
+It answers with the card's line: put that line alone in your reply, where the card goes, and end your turn. The press arrives as the plugin's notice with the card's id: give that id as press to visor_chief_start, visor_chief_tell or visor_chief_goal. A press covers what the question and the option say, and no other act: it never stands for a Go, a merge, a post, a landing, an archive or a delete, each of which has its own press or needs their words: to end a task, point them to End the task in the menu on its page.
 
 close, alone, takes a card back: id, and why in one sentence. Close each card the user answered in the chat, or that no longer applies.`,
     presentation: { label: { pending: "Asking the user", completed: "Asked the user" } },

@@ -32,7 +32,7 @@
 import type { Acts } from "../acts/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { CHIEF_CHANGED, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task, type TokenUse } from "../../model/index.js";
-import { messageOf, type Command, type Kernel } from "../../kernel/index.js";
+import { messageOf, RETRY_MS, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
 import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
@@ -254,6 +254,29 @@ export async function createChief(deps: ChiefDeps) {
     else await store.handHoldsToUser();
   }
 
+  /**
+   * Tell the chief of the user's answer. bb can refuse the notice while it is busy: it is then sent again in the
+   * background, and until it arrives visor_chief_tasks lists the answer, so no press is lost.
+   */
+  async function tellAnswer(id: string, answer: Notice): Promise<void> {
+    const send = async () => {
+      await wake.inbox(answer);
+      await store.asks.told(id);
+    };
+    const again = async () => {
+      for (const wait of RETRY_MS) {
+        await new Promise((resolve) => setTimeout(resolve, wait).unref());
+        const failed = await send().then(() => null, (cause: unknown) => messageOf(cause));
+        if (failed === null) return;
+        bb.log.warn(`the chief not told of the answer to its card ${id}: ${failed}`);
+      }
+    };
+    await send().catch((cause) => {
+      bb.log.warn(`the chief not told of the answer to its card ${id}, tried again: ${messageOf(cause)}`);
+      void again();
+    });
+  }
+
   /** Why a task the user held from its menu is held, as its session and the panes read it. */
   const USER_HELD = "the user held it from its menu";
 
@@ -270,7 +293,7 @@ export async function createChief(deps: ChiefDeps) {
     },
     /** The user's press on a card of the chief's own: kept and recorded, then the chief is told. */
     chief_answer: async (input: RpcInput<"chief_answer">) => {
-      await wake.inbox(await store.asks.answer(input));
+      await tellAnswer(input.id, await store.asks.answer(input));
       return { ok: true };
     },
     chief_automatic: async ({ on }: RpcInput<"chief_automatic">) => {

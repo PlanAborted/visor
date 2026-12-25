@@ -807,6 +807,10 @@ seeds["x-message-mechanic"] = ("shop", "SHOP-73 Block the sync ticket, a DM", ba
 ))
 
 # ── Done: a finished mechanic task, done an hour ago, listed by bb after the older merged seed ──
+# One that stopped short: what is left undone waits on the user, who ends it.
+seeds["x-mechanic-short"] = ("shop", "SHOP-75 Tell the partner and move the ticket", base(
+    kind="mechanic", keys=["SHOP-75"], finished={"report": "Moved SHOP-75 to In review.", "left": ["The comment for the partner: their portal was down."], "at": NOW - 1 * H},
+))
 seeds["done-mechanic"] = ("shop", "SHOP-74 Move sync ticket to Done", base(
     kind="mechanic", keys=["SHOP-74"], finished={"report": "Moved SHOP-74 to Done.", "at": NOW - 1 * H},
 ))

@@ -21,8 +21,8 @@ const LANDING = /\b(lands?|landing(?! page)|landed|merges?(?! conflict)|merged|m
 /** Another target a landing or a merge note can name: a pull request (owner/repo#12, #12, its link), or a fix upstream. Another task is namedTask. */
 const OTHER_TARGET = /(\b[\w.-]+\/[\w.-]+#\d+|(^|\s)#\d+\b|https?:\/\/\S+|\bupstream\b)/i;
 
-/** A wait note that names the user as who the step waits on, by name or as "your word". */
-const NAMES_USER = /\bthe user\b|\byour\b/i;
+/** A wait note that names the user as who the step waits on, "the user", "the user's yes", "the user to look" or "your word"; "the user table" names none. */
+const NAMES_USER = /\bthe user(?=[.,;:]?\s*$|['’]s\b|\s+to\b)|\byour\b/i;
 
 /** One visor_step call, with the task's own thread and whether the user wrote the quote. */
 export interface StepMove {

@@ -44,6 +44,9 @@ test("a stored step that waited on a typed word reads as a question the user pre
   assert.equal(withoutTypedWaits(read), read);
   // Only the user can say what they saw: the chief answers it neither way.
   for (const automatic of [false, true]) assert.match(chiefMayNot(asked!, automatic) ?? "", /Only the user can see or do/);
+  // With no start kept, the wait counts from the task's last phase, and with no note the question still reads.
+  const bare = withoutTypedWaits(taskSchema.parse({ steps: [{ title: "Land it", owner: "claude", state: "waiting", onUser: true }], phases: [{ phase: "user", at: 7_000 }] }));
+  assert.deepEqual([bare.decisions[0]?.askedAt, bare.decisions[0]?.short], [7_000, "Go on with step 1?"]);
   // A step of the user's own has its press already.
   const own = withoutTypedWaits(taskSchema.parse({ steps: [{ title: "Say which copy", owner: "you", state: "waiting", onUser: true }] }));
   assert.deepEqual([own.steps[0]?.state, own.decisions.length, moveOf(own, idle).text], ["todo", 0, "Do your step 1"]);
@@ -376,7 +379,7 @@ test("visor_step refuses a step that waits on the user, by its flag or its note,
   assert.equal(stored().steps[0]?.state, "todo");
   assert.equal((await call({ number: 1, state: "waiting", note: "Stefan", onUser: false })).refused, false);
   // A name that only holds the word is someone else.
-  assert.equal((await call({ number: 1, state: "waiting", note: "the users team" })).refused, false);
+  assert.equal((await call({ number: 1, state: "waiting", note: "the user table" })).refused, false);
 });
 
 test("visor_step keeps when a wait began across a new note, and forgets it when the step goes on", async () => {
@@ -407,7 +410,7 @@ test("visor_step waits on a resting thread that holds a task, refuses one that h
 
 test("visor_step never marks a step of the user's as waiting on the user", async () => {
   const { call, stored } = await workStep(taskSchema.parse({ steps: [{ title: "Run two git commands", owner: "you" }] }));
-  const refused = await call({ number: 1, state: "waiting", note: "the user runs them" });
+  const refused = await call({ number: 1, state: "waiting", note: "the user to run them" });
   assert.equal(refused.refused, true);
   assert.match(refused.text, /theirs to do/);
   assert.equal(stored().steps[0]?.state, "todo");
