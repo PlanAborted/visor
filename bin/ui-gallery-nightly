@@ -4,8 +4,8 @@
 # The ui-gallery-nightly routine (settings/routines.json) runs it as a bb script automation, with no model
 # turn. It runs bin/ui-gallery --baseline --cold: every surface of main's plugin on a practice bb, with bb loaded anew
 # for each pane of a task, rendered once per main plugin and cached, the baseline a task's run is compared with. A task
-# checks its change on the fast path (bin/ui-gallery --fast); this run keeps the full gallery on main, and alone sees a
-# fault that shows only when bb first loads on one task.
+# checks its change on the fast path (bin/ui-gallery --fast); this run keeps the full gallery on main. It is
+# the one run on a schedule that loads bb anew for each pane: a day's run can miss a fault that shows only then.
 #
 # A baseline it rendered that fails is said two ways: a bb push notification, which reaches the phone, and a notice
 # to the chief, with the report's failures. A cached baseline renders nothing and says nothing again.

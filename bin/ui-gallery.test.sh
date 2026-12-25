@@ -37,7 +37,11 @@ setup() {
     export XDG_CACHE_HOME="$tmp/cache"
     unset HEAVY_SUITE_HELD HEAVY_SUITE_LOCK BB_THREAD_ID BB_CHECK_BASE BB_CHECK_SWARM
     mkdir -p "$repo/bin" "$repo/bb-plugin-visor/app" "$repo/ui-gallery"
-    echo "// checks" > "$repo/ui-gallery/gallery.mjs"
+    # The full draw's stand-in: a report that says whether bb is loaded anew for each pane.
+    cat > "$repo/ui-gallery/gallery.mjs" <<'STUB'
+import fs from 'node:fs';
+fs.writeFileSync(`${process.argv[5]}/report.md`, `# UI gallery\n\n${process.env.UI_GALLERY_COLD ? 'cold' : 'plain'}\n`);
+STUB
     mkdir -p "$repo/bb-plugin-visor/test/support" "$repo/bb-plugin-visor/node_modules" "$repo/ui-gallery/node_modules"
     for folder in "$repo/bb-plugin-visor" "$repo/ui-gallery"; do
         echo '{}' > "$folder/package-lock.json" && touch "$folder/node_modules/.package-lock.json"
@@ -54,10 +58,10 @@ if (process.env.FAST_RESTS) fs.writeFileSync(`${out}/rests`, process.env.FAST_RE
 process.exit(Number(process.env.FAST_STATUS ?? 0));
 STUB
     # A full run's setup: a practice bb that starts and stops, and a template whose seed pass fails as bb's
-    # CLI does when bb gives no answer.
+    # CLI does when bb gives no answer, or passes under SEED_PASSES.
     mkdir -p "$repo/ui-gallery/seed"
     printf 'def load():\n    return {}\n' > "$repo/ui-gallery/seed/seeds.py"
-    touch "$repo/ui-gallery/seed/template.py" "$repo/ui-gallery/seed/strips.py"
+    touch "$repo/ui-gallery/seed/template.py" "$repo/ui-gallery/seed/strips.py" "$repo/ui-gallery/seed/age.py"
     cp "$(dirname "$src")/../ui-gallery/seed/write-path.py" "$repo/ui-gallery/seed/"
     # The plugin's writers of what a seed sets, and the model one of them imports.
     mkdir -p "$repo/bb-plugin-visor/domains/tasks" "$repo/bb-plugin-visor/domains/ranks" \
@@ -67,12 +71,15 @@ STUB
     echo 'export const ranks = 1;' > "$repo/bb-plugin-visor/domains/ranks/index.ts"
     echo 'export const records = 1;' > "$repo/bb-plugin-visor/domains/decisions/records.ts"
     cat > "$repo/ui-gallery/seed/seed.py" <<'STUB'
-import sys
+import os, sys
+if os.environ.get("SEED_PASSES"):
+    open(sys.argv[2], "w").write("{}")
+    sys.exit(0)
 sys.exit("seed: bb visor set thr_x failed: bb did not respond after 3 attempts")
 STUB
     cat > "$repo/bin/practice-bb" <<STUB
 #!/usr/bin/env bash
-case "\$1" in claim) echo 39990 ;; data) echo "$tmp/practice" ;; start) mkdir -p "\${PRACTICE_DATA:-$tmp/practice}" ;; esac
+case "\$1" in claim) echo 39990 ;; data) mkdir -p "$tmp/practice" && echo "$tmp/practice" ;; start) mkdir -p "\${PRACTICE_DATA:-$tmp/practice}" ;; esac
 STUB
     chmod +x "$repo/bin/practice-bb"
     cp "$src" "$repo/bin/ui-gallery"
@@ -232,11 +239,10 @@ passes_and_baseline() {
     expect 1 "a fast run with a crashed capture stamps nothing, even where main's baseline crashed too"
     # The nightly's baseline loads bb anew for each pane: one that did not is rendered again for it, and it serves both.
     echo 0 > "$baseline/status"
-    cached() { "$repo/bin/ui-gallery" --baseline "$@" 2> /dev/null | grep -c '^Cached baseline'; }
+    cached() { SEED_PASSES=1 "$repo/bin/ui-gallery" --baseline "$@" 2> /dev/null | grep -c '^Cached baseline'; }
     says_cached() { if [[ "$2" == "$1" ]]; then echo "ok    $3"; else echo "FAIL  got $2, want $1  $3"; failed=1; fi; }
     says_cached 1 "$(cached)" "a baseline already rendered is not rendered again"
-    says_cached 0 "$(cached --cold)" "a cold baseline is rendered over one that was not cold"
-    touch "$baseline/cold"
+    says_cached "0 cold" "$(cached --cold) $(tail -1 "$baseline/report.md")" "a cold baseline is rendered in place of one that was not cold"
     says_cached "1 1" "$(cached --cold) $(cached)" "a cold baseline is not rendered again, for a cold call or a plain one"
 }
 
