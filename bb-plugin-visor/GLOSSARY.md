@@ -6,7 +6,7 @@ the panes use these words and define none of them again. Each term serves one li
 1. You say what you want.
 2. A session finds the intent, plans, builds and proves it.
 3. The chief keeps the tasks moving and brings you only your decisions.
-4. Nothing leaves the laptop without your press, your word or a standing yes.
+4. A command the guards know waits for your press, your word or a standing yes.
 
 ## 1. You say what you want
 
@@ -105,7 +105,8 @@ the panes use these words and define none of them again. Each term serves one li
 - **Built report**: a change task's hand-over: each done-when line, met or not, with its proof,
   what the session did not see work, and work for later. Its **Not done** list holds only the
   real-system changes the plan proposed in no step, which the plugin writes, and a report with
-  anything on that list is yours to accept, Automatic or not.
+  anything on that list is yours to accept, Automatic or not. On a project that lands by pull request, a report with
+  every line met, no drift and nothing unchecked goes on to the drafts with no Accept.
 - **Answer**: an answer task's hand-over: what it found, with its sources.
 - **Reset**: the plugin clears a session's context when it reaches the share the `resetAt` setting
   names (40% by default), the chief's also at the tokens `chiefResetTokens` names (400k by
@@ -179,7 +180,7 @@ the panes use these words and define none of them again. Each term serves one li
 - **Reopen**: a task that landed on main or changed no repo, opened again for a change or a fix.
 - **Show**: a recording of your screen and your voice that says what to change, sent to a session in place of typing.
 
-## 4. Nothing leaves the laptop without your press, your word or a standing yes
+## 4. A command the guards know waits for your press, your word or a standing yes
 
 - **Press**: your click in a pane. A one-way act takes two presses: the second within eight seconds of the
   first, or, on the sheet, its target ticked and then its verb, where any change of what goes out takes the tick away. A

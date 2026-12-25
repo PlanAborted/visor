@@ -34,7 +34,7 @@ stateDiagram-v2
   Plan --> Plan: you ask for changes
   Build --> Evaluate: every step done, with proof
   Evaluate --> Build: you send it back with a note
-  Evaluate --> Land: you accept the Built report
+  Evaluate --> Land: you accept the Built report, when it waits for you
   Land --> [*]: on main, or pull requests merged
 ```
 

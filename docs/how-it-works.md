@@ -40,8 +40,7 @@ Everything else goes on without you, and shows in a pane when you want to look.
 5. **Proof decides when work is done.** Agent output is not deterministic, so a step is done only when its check
    ran and its proof was seen, never on the agent's word (`./claude/ENGINEERING.md#Run it before you claim it`).
    The project's check gates every report and landing, unless the project names none or you turn its checks off for a
-   while (crunch mode, section 10). Then you, or the chief under Automatic, accept the result.
-6. **Ceremony matches stakes.** The care a task gets follows what a revert can undo and how far a mistake reaches,
+   while (crunch mode, section 10). Then you, or the chief under Automatic, accept the result, or it goes on to pull requests that you open. 6. **Ceremony matches stakes.** The care a task gets follows what a revert can undo and how far a mistake reaches,
    never its size alone (`./claude/ENGINEERING.md#Ceremony matches stakes`).
 7. **A failure reaches a person.** A task that stops, fails or waits never waits unseen.
 8. **The setup learns.** Each friction gets one line in a log, and what recurs becomes a check
@@ -160,7 +159,7 @@ stateDiagram-v2
   Plan --> Plan: you ask for changes
   Build --> Evaluate: every step done, with proof
   Evaluate --> Build: you send it back with a note
-  Evaluate --> Land: you accept the Built report
+  Evaluate --> Land: you accept the Built report, when it waits for you
   Land --> [*]: on main, or pull requests merged
 ```
 
@@ -203,6 +202,12 @@ Before you see anything, review agents read the diff (section 9) and the project
 hands you the Built report: what changed, each "done when" line with its proof, and what departs from the plan.
 You accept it, or send it back with a note.
 
+A report on work that lands on `main` always waits for that answer. Work that lands through pull requests goes straight on to
+its drafts when the report meets every line, departs from nothing and names nothing unchecked: your first press is then
+the one that opens them.
+
+*Held by* `read/asks.ts#builtWaits`.
+
 A change of more than 5 files has a page of its own. It tells the change in chapters, the core first, and opens one file at
 a time. Press a line to leave a note, and send all your notes at once: Claude makes the changes and asks you again. Once the
 task closed, which most do as they land, the notes go to the chief, who starts a new task for them.
@@ -211,7 +216,7 @@ task closed, which most do as they land, the notes go to the chief, who starts a
 
 ### Land
 
-Once you accept, the plugin lands the work (section 10). A step that can run only after the landing, such as a
+Once you accept, or the report needed no answer, the plugin lands the work (section 10). A step that can run only after the landing, such as a
 check on the live system, comes last.
 
 ![A landing: the output of the check that runs now, and the stages done and to come](img/landing.png)

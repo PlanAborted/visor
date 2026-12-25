@@ -31,7 +31,7 @@ It also covers the ticket trackers, your projects in bb and the settings of each
 | The visor plugin | installed in bb from [bb-plugin-visor/](../bb-plugin-visor/), built with `npm ci` from its lockfile, with the install scripts npm allows | tasks, the chief, the panes |
 | The plugin's settings | in bb, from [settings/default.json](../settings/default.json), your layer and `settings/local.json` | set at the first install, and again when one of those files changes |
 | show-tell, only on a Mac with the bb desktop app | cloned from [PlanAborted/show-tell](https://github.com/PlanAborted/show-tell) into `~/.local/share/show-tell` at the commit [show-tell.pin](../show-tell.pin) names, built with `swift build` | the plugin's Show press: it records the Mac's screen |
-| The guards | a Claude Code plugin, user scope, from the marketplace in [claude/](../claude/) | hooks in **every** Claude Code session on the Mac, in bb or not. They hold real-system and outward commands for your yes (a card in bb, a prompt in a terminal). They refuse a few outright, such as `gh pr create`, `gh pr merge`, `pkill` and a fixed `sleep` over 2 seconds. In auto mode they let most edits inside `~/.claude` through with no prompt |
+| The guards | a Claude Code plugin, user scope, from the marketplace in [claude/](../claude/) | hooks in **every** Claude Code session on the Mac, in bb or not. They hold real-system and outward commands for your yes (a card in bb, a prompt in a terminal). They refuse a few outright, such as `gh pr create`, `gh pr merge`, `pkill` and a fixed `sleep` over 2 seconds. They let most edits inside `~/.claude` through with no prompt, but not of your settings files, hooks and plugins |
 | Working rules, reviewer agents, `ENGINEERING.md`, `STANDARDS.md`, `CONTEXT-FORMAT.md` | links in `~/.claude/` | **every** Claude Code session on the Mac reads them, in bb or not. A file of yours there is left alone, and a link of yours with the same name is replaced |
 | The shared skills | links in `~/.bb/skills` | bb's sessions can use them. A skill of yours with the same name is left alone, and the install fails until you rename one |
 | One key in `~/.claude/settings.json` | `env.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` | a command past 15 seconds moves to the background. Set only when you have no value there. Claude Code records the guards plugin in this file too |
@@ -50,7 +50,8 @@ To undo it, in this order:
 2. In this repo, run `git config --unset core.hooksPath`. Without this, the next merge on `main` installs visor again.
    With a layer that has a `bin/pre-push`, run `git config --remove-section hook.layer-pre-push` too.
 3. `claude plugin uninstall guards@visor`, then `claude plugin marketplace remove visor`.
-4. Delete each bb automation named `routine: ...` (`bb automation list`, then `bb automation delete`), then
+4. Delete each bb automation named `routine: ...` (for each project of `bb project list --include-personal`, `bb automation list --project <id>`, then
+   `bb automation delete <automation id> --project <id> --yes`), then
    `bb plugin uninstall visor`.
 5. Remove the links visor made in `~/.claude/rules`, `~/.claude/agents`, `~/.bb/skills` and bb's theme folder, the three
    `.md` links in `~/.claude`, and `~/.claude/bb-policy.json` if you linked one. Remove the key above from

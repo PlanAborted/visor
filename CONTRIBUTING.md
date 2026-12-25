@@ -46,20 +46,14 @@ The smaller scripts in `bin/`, most of which the ones above call:
 | `worktree-files`, `imports.mjs`, `passes.mjs` | Tell `check` and the gallery what a change reaches and what passed already |
 | `side-by-side` | Runs the parts of a shell test at once |
 
-Two routines come with the repo ([settings/routines.json](settings/routines.json)): `retro`, on Fridays at 15:00, which finds what reviews keep
-repeating, and `ui-gallery-nightly`, at 22:00 each day. A Mac runs one only when its own `settings/local.json` names it.
-
-The shared skills: `draft-copy` writes a message in your voice, `explain` says a thing again in plain words, `grill-me`
-questions you about a plan, and `retro` is the Friday routine's.
-
 ## What is in this repo
 
 | Part | Folder |
 |---|---|
 | The visor plugin, with its skills `run-task` and `grilling` | [bb-plugin-visor/](bb-plugin-visor/) |
 | The guards | [claude/guards/](claude/guards/) |
-| Working rules, reviewer agents, the shared skills `draft-copy`, `explain`, `grill-me` and `retro` | [claude/](claude/) |
-| Settings profile and shared routines | [settings/](settings/) |
+| Working rules, reviewer agents, and the shared skills: `draft-copy` (writes a message in your voice), `explain` (says a thing again in plain words), `grill-me` (questions you about a plan) and `retro` (finds what reviews keep repeating) | [claude/](claude/) |
+| Settings profile, and the shared routines `retro` and `ui-gallery-nightly`, which a Mac runs only when its own profile names them | [settings/](settings/) |
 | The UI gallery, which draws every pane in every state | [ui-gallery/](ui-gallery/) |
 | The installer | [bin/install](bin/install), [bin/setup-bb](bin/setup-bb) |
 
