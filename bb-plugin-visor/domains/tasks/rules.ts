@@ -80,7 +80,7 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
   if (unserved) return `The agreed intent changed since plan v${task.plan?.version}: ${unserved} Propose the plan again with revision.`;
   const theirs = isTheirs(step, state);
   if (theirs && !quote) {
-    return `Step ${number} is the user's: it is done when they say so. Mark it done with their words as quote, or wait for them.`;
+    return `Step ${number} is the user's: it is done on their press on its page (I did it), or when they write so. Mark it done with their words as quote, or end your turn.`;
   }
   if (theirs && !heard) {
     return "That quote is not in what the user wrote to you, to the chief or on a card they answered. Quote their own words exactly, or wait for them.";

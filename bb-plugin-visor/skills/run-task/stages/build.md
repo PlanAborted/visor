@@ -17,8 +17,9 @@
   that thread's id in `waitsOn`: the plugin wakes you once its task lands or closes, or,
   for a thread with no task, once it rests. When it waits on one of the task's own tickets reaching a status (Ready for QA), give `waitsOnTicket` with its key and the statuses that end it: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. When only a time ends the wait (a nightly run, a date), tie it with `visor_wait` until `time`, with `at` and the step in `holds`, never a bb automation: the plugin wakes you at that time, and until then the step stays out of the user's On you. A note that names another task without `waitsOn`, or a `visor_wait` on that task that holds the step, is refused: nothing would wake it. A fact you can check yourself is never the user's to say. An act that is not a step (the Built report, a landing) waits on another task through `visor_wait`, then you end your turn. A `visor_wait` that holds one of your steps gives its number in `holds`: without it, that step, once waiting, is reported as one nothing wakes.
 - Go from one step to the next without stopping, unless a step is the user's or a question is.
-  A step of the user's is done when they say so, in the chat or through the chief: `visor_step`
-  done, with their own words saying it as `quote`. Never mark one done on your own judgment.
+  A step of the user's is done on their press on its page (*I did it*): never ask them to tell you. When they
+  write so instead, in the chat or through the chief: `visor_step` done, with their own words as `quote`.
+  Never mark one done on your own judgment.
 - Run the typecheck, the lint and the tests of what you touched, by path, never the full suite:
   the plugin runs the project's quick check at hand-over and its whole check at the landing, and neither in crunch mode. In a session, the dotfiles' `bin/check` and the plugin's `npm test` run only what the change reaches. Then run the real thing the step changed, the
   way its user meets it: start the app or the server and call the path, run the script or the job

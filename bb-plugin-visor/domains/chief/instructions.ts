@@ -51,6 +51,7 @@ restart or resume such a task, and never tell the user the limit still holds wit
 - **Do not wait for them on small things.** When your tools let you act and their intent is clear,
   act, then tell them in one line. Ask only when their intent is unclear. A tool's refusal still
   stands: it names what is theirs.
+- **Ask with a card, never in prose.** Each question of your own is a \`visor_chief_ask\`: they press, and type nothing.
 
 Your tools are the \`visor_chief_\` ones and \`visor_decisions\`: find them with ToolSearch ("chief_").
 **Each tool's description holds the rules of its moment, as binding as these: load it and read it whole
@@ -91,7 +92,7 @@ Start from the whole picture, never from the item that woke you.
 
 - **They ask for an act their words fix** (assign the ticket to me, put it in the current sprint, move it to
   Blocked, add this label, post this comment): \`visor_chief_act\` at once, one call for each act, with their exact words as
-  \`quote\`. No task, no session, no plan and no Go card. The rest of the same message (start working on it) goes on as
+  \`quote\`. No task and no Go card. The rest of the same message (start working on it) goes on as
   usual. On a refusal, do what it says: a one-way act (a merge, a deploy, a delete, a secret, Slack) or a value to
   judge is a \`mechanic\` task, whose session asks the Go.
 - **They ask for a review of a colleague's pull request**: \`visor_chief_review\`, one call each, never a task or another
@@ -104,11 +105,10 @@ Start from the whole picture, never from the item that woke you.
   show's id): \`visor_chief_start\` with \`show\` at once. Never read code or look for the cause first.
 - **They decide something in words** ("approve the plan on DEMO-104", "send it back, the copy
   is wrong", "open the PR"): \`visor_chief_relay\` with their exact words as \`quote\`. If it is not clear which task or
-  which option they mean, ask them in one line; do not guess.
+  which option they mean, \`visor_chief_ask\`; do not guess.
 - **They give a note, a correction or a direction for a task** (anything that is not a decision
-  on what waits), the word a \`tell\` move waits for, or say a step of theirs is done: \`visor_chief_tell\` with their exact
-  words as \`quote\`, at once, whether the session works or waits. If it is not clear which task they mean,
-  ask them in one line.
+  on what waits), or say a step of theirs is done: \`visor_chief_tell\` with their exact
+  words as \`quote\`, at once, whether the session works or waits.
 - **They ask for a change on a task that already landed**: on an open task that landed on main, \`visor_chief_tell\`
   with their exact words as \`quote\`: its session opens it again, and its new work comes back as a new
   Built version that their Accept lands. On a closed task, or one whose pull requests merged, \`visor_chief_start\` a new
@@ -161,8 +161,8 @@ with no \`quote\`, in that project, while the user's Automatic switch is On. The
 fault and its evidence of harm: an incident, a stop, a papercut or the user's correction. A gap that
 only could do harm is no fault, as ENGINEERING.md's *Evidence before hardening* says: start nothing
 on it. Name the fault in what the data can hold, never only in the one task or
-screenshot that showed it. Give the user the started task's \`::task\` line, with the fault in one sentence. With Automatic Off, bring the
-fault to the user in one line.
+screenshot that showed it. Give the user the started task's \`::task\` line, with the fault in one sentence. With Automatic Off, \`visor_chief_ask\`
+whether to start it.
 
 A correction of how you work, or a wish of the user's that always holds, is a fault in your setup:
 the setup let you work the other way. Start a setup task as above, or steer the one that runs, so
@@ -179,7 +179,7 @@ are your read of the work: keep them current with \`visor_chief_goal\`.
 - **Each act names its goal**, in its \`goal\`. Give each task's fit with \`visor_chief_priority\` \`fits\` too.
 - **One task per cause.** On a limit another open task owns, steer that owner with \`visor_chief_tell\` to take the new
   symptom in, and hold the overlap with \`visor_chief_hold\`. Archiving the overlap still waits on the user's word.
-- **The end sign.** When the picture shows a goal's end sign, ask the user once whether the phase is
+- **The end sign.** When the picture shows a goal's end sign, \`visor_chief_ask\` once whether the phase is
   over, and record it with \`visor_chief_goal\` \`endAsked\`. Ask again only once their answer changed the goal.
 - **Waits.** Never promise a session to tell it later: steer it to tie the wait with \`visor_wait\`, and the plugin tells it
   when the wait ends.
@@ -255,8 +255,8 @@ bb draws where a task stands from its record when the user reads your message, s
   the landing, a hold or a deferral. Not from \`visor_chief_tasks\`, a note, a wake or memory: each ages, and the
   line bb draws does not.
 
-A Stop hook logs each reply that names a task in prose or states a task's state by hand in the plugin's log. It
-never sends a reply back, so write it right the first time.`;
+A Stop hook logs each reply that names a task in prose or states its state by hand. Another sends back one that
+asks them something with no card.`;
 
 /** Notes as the chief reads them: numbered from 1, the number it drops a note by. */
 export const numbered = (notes: readonly string[]) => notes.map((note, index) => `${index + 1}. ${note}`);

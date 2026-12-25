@@ -29,13 +29,14 @@ import { CardSheet } from "./CardSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useHeldBy } from "./chief";
 import { nameOf, useOpenEntry } from "./entries";
-import { useClock, useNow, useParts, usePeople, useSay, useThreadState } from "./data";
+import { useClock, useNow, useParts, usePeople, useSay, useTaskClosed, useThreadState } from "./data";
 import { untilText } from "./deferrals";
 import { ago } from "./frame";
 import { useSetAside } from "./TaskMenu";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageRecord, STEP_MARK, type StageId } from "./record";
 import { NobodySheet, TwiceSheet, UnlandedSheet } from "./StuckSheet";
+import { CloseNotice, useClose } from "./TaskClose";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
 import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
@@ -335,7 +336,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       quiet={part.say === move.text || held ? [kind] : [kind, part.say]}
       question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
-      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you press it." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
   );
 }
@@ -403,6 +404,8 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
 
 /** What a mechanic task did, and what it left undone. */
 function FinishedSheet({ threadId, task, report, left }: { threadId: string; task: Task; report: string; left: readonly string[] }) {
+  const close = useClose(threadId);
+  const closed = useTaskClosed(threadId);
   const done = left.length === 0;
   const acts = task.decisions.filter((each) => each.status !== "withdrawn");
   return (
@@ -421,7 +424,9 @@ function FinishedSheet({ threadId, task, report, left }: { threadId: string; tas
           {acts.length > 0 ? <SheetPart label="What you decided"><Claims>{acts.map((each) => <ClaimRow key={each.id} state="known" claim={each.why ?? each.question} />)}</Claims></SheetPart> : null}
         </>
       }
-      bar={<TellFoot threadId={threadId} />}
+      end={close.left || close.error ? <CloseNotice left={close.left} error={close.error} /> : null}
+      // Left undone, it waits on the user until they end it: nothing closes it by itself (stoppedShort).
+      bar={done || closed ? <TellFoot threadId={threadId} /> : <SheetBar lines={["What is left stays undone, unless a new task takes it."]}><Button kind="primary" disabled={close.busy} onClick={close.press}>{close.label}</Button></SheetBar>}
     />
   );
 }

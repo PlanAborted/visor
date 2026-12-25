@@ -19,7 +19,7 @@ export function registerBring(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_bring",
     description:
-      "Bring what waits on a task to the user: it joins their On you, and they decide it there or on the task's page. why says in one line why it is theirs or what to look at. guess is what you would choose (the option's label for a question; Approved for a plan, Accepted for a Built report, Opened for pull request drafts, Posted for replies, or Sent back), said now and shown to them only after they answer: it measures how well you know their mind. why is your reason only: bb draws where the task stands beside it, so a why that states a step, a decision or a hold is refused. Then write the task's ::task line to the user, one item at a time.",
+      "Bring what waits on a task to the user: it joins their On you, and they decide it there or on the task's page. why says in one line why it is theirs or what to look at. guess is what you would choose (the option's label for a question; Approved for a plan, Accepted for a Built report, Opened for pull request drafts, Posted for replies, or Sent back), said now and shown to them only after they answer: it measures how well you know their mind. why is your reason only: bb draws where the task stands beside it, so a why that states a step, a decision or a hold is refused. It never asks for a typed word: the item has its press. Then write the task's ::task line to the user, one item at a time.",
     presentation: { label: { pending: "Bringing it to the user", completed: "Brought it to the user" } },
     parameters: z.object({ task: z.string().min(1), why: line, guess: z.string().trim().nullable().default(null) }),
     async execute({ task: id, why, guess }, { threadId }) {

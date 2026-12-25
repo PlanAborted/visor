@@ -78,8 +78,8 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
         sign="you"
         quiet={quiet}
         question={`${upperFirst(who)}: did it come?`}
-        why="Nothing tells Claude when it does: only you can say so."
-        bar={<SheetBar lines={["Claude goes on with the step once you say so."]} error={press.error}>{tell(`What step ${next?.number} waited on has come: ${who}. Check it, then go on with the step.`, "It came, go on")}</SheetBar>}
+        why="Nothing tells Claude when it does: only you can see it."
+        bar={<SheetBar lines={["Claude checks it, then goes on with the step."]} error={press.error}>{tell(`What step ${next?.number} waited on has come: ${who}. Check it, then go on with the step.`, "It came, go on")}</SheetBar>}
       />
     );
   }

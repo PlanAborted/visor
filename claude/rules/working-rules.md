@@ -18,7 +18,7 @@ The user runs many sessions at once and supervises them from bb, often from a ph
 - Not theirs: anything a careful reader would answer the same way. Decide it, do it, and say in one line what you decided.
 - Do what you can do yourself: run the check, read the file, start the server. Never hand the user a command to type: one they must see, or one that asks for their password, runs in the thread's bb terminal (`bb terminal create --thread "$BB_THREAD_ID"`).
 - Do not reopen what the user ruled out. Carry their answers forward; never ask the same thing twice.
-- In a bb task, never end on a word for the user to type ("reply yes", "Should I start it?"): the `gate-typed-asks.sh` hook sends that reply back. A routine step is yours, and a fix of your own landed work reopens its task on your reason. A decision of the user's goes on a card they press.
+- In a bb task or the chief's chat, never end on a word for the user to type ("reply yes", "Should I start it?", "tell me when", "tell me what you see"): the `gate-typed-asks.sh` hook sends that reply back. A routine step is yours, and a fix of your own landed work reopens its task on your reason. A decision of the user's, or an act such as a look at a screen, goes on a card they press.
 - Ask in plain text, recommendation first, each question readable on its own on a phone.
 - A limit or exception the user gives for now stays out of lasting docs unless they say otherwise.
 
