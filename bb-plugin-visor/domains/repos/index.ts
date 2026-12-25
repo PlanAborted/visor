@@ -7,6 +7,7 @@ import { z } from "zod";
 import { basename } from "node:path";
 import { repoSchema, rpcContract, runsNoCheck, type DiffRepo, type HostClient, type Landing, type Left, type SplitPart, type Task } from "../../model/index.js";
 import { messageOf, refuse, short, type Command } from "../../kernel/index.js";
+import type { Changed } from "../../read/chapters.js";
 import type { Hits } from "../../read/plan.js";
 import { raised } from "../../read/tier.js";
 import { allMerged } from "../../read/move.js";
@@ -161,6 +162,15 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     if (!repo) throw new Error("That repo is not one of this task's");
     return { hostId, repo };
   }
+
+  /** Every file the task changed, in each of its repos. */
+  async function changedFiles(threadId: string): Promise<Changed[]> {
+    const { hostId, repos } = await diffRepos(threadId);
+    const read = repos.filter((repo) => repo.missing === null).map(async (repo) => (await changesOf(hostId, repo)).files.map((file) => ({ repo: repo.name, ...file })));
+    return (await Promise.all(read)).flat();
+  }
+  const changesOf = (hostId: string, { path, base, head }: DiffRepo) =>
+    head ? host.call("landedChanges", { path, base, head }, { hostId }) : host.call("repoChanges", { path, base }, { hostId });
 
   /** The files of the task's repos that hold each name, on their base branch: a linked repo's start with its name. */
   async function namesIn(threadId: string, names: readonly string[]): Promise<Hits[]> {
@@ -395,8 +405,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
   const handlers = {
     repo_changes: async ({ threadId, path }: z.output<(typeof rpcContract)["repo_changes"]["input"]>) => {
       const { hostId, repo } = await diffRepoAt(threadId, path);
-      if (!repo.head) return host.call("repoChanges", { path, base: repo.base }, { hostId });
-      const changes = await host.call("landedChanges", { path, base: repo.base, head: repo.head }, { hostId });
+      const changes = await changesOf(hostId, repo);
       return { ...changes, link: repo.link ?? changes.link };
     },
     file_sides: async ({ threadId, path, was, now }: z.output<(typeof rpcContract)["file_sides"]["input"]>) => {
@@ -437,7 +446,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     },
   ];
 
-  return { placeOf, checkouts, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
+  return { placeOf, checkouts, checkoutOf, inCheckout, reposOf, aheadOf, changedFiles, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

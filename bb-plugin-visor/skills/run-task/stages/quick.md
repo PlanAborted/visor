@@ -20,7 +20,7 @@ takes over. A plan above quick with no brief is refused.
 4. Unless every repo of the task is in crunch mode, spawn `verification-skeptic` alone, briefed as `stages/handover.md` says. Fix each unambiguous
    blocker; copy each drift into the report's `drifts` and each internal choice into `internals`.
 5. `visor_report_built` with a short report: the intent as line 1, its proof, the capture when the
-   change shows on a screen. End your turn. The plugin lands the change once the report is accepted.
+   change shows on a screen, and `chapters` when it changes more than 5 files beside tests and small edits. End your turn. The plugin lands the change once the report is accepted.
 
 When the edit grows past the change the ask names (a second repo, a decision of the user's, an
 approach to find), propose the plan again with `named` false: the task rises to light, and its

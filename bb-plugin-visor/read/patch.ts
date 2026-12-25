@@ -16,3 +16,30 @@ export function bothSides(patch: string): { was: string; now: string } | null {
   const now = nameOf(patch, NOW);
   return was && now ? { was, now } : null;
 }
+
+/** Lines added and removed in one file's patch. */
+export function countsOf(patch: string): { added: number; removed: number } {
+  const lines = changedLines(patch);
+  const added = lines.filter((line) => line.startsWith("+")).length;
+  return { added, removed: lines.length - added };
+}
+
+/** The lines a patch adds and removes, each with its sign, without the file names over them. */
+const changedLines = (patch: string): string[] => patch.split("\n").filter((line) => /^(\+(?!\+\+)|-(?!--))/.test(line));
+
+/** How many lines a patch adds and removes. */
+export const sizeOf = (patch: string): number => changedLines(patch).length;
+
+// FNV-1a over 32 bits, by its published constants.
+const FNV_START = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+const HEX = 16;
+/**
+ * What a patch changes, in a few letters: another one once a line of the change is another. The lines around it and
+ * their numbers do not count, so a branch brought up to date with main keeps the marks of what was read.
+ */
+export function patchMark(patch: string): string {
+  let mark = FNV_START;
+  for (const letter of changedLines(patch).join("\n")) mark = Math.imul(mark ^ letter.codePointAt(0)!, FNV_PRIME);
+  return (mark >>> 0).toString(HEX);
+}

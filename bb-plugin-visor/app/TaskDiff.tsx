@@ -5,15 +5,13 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type DiffRepo, type RepoChanges } from "../model";
-import { isRemoved } from "../read/patch";
+import { FILES_IN_VIEW } from "../read/chapters";
+import { countsOf, isRemoved } from "../read/patch";
 import { changePath, TASK_PAGE_PATH } from "../read/page";
-import { countsOf, useRead, useThreadHost, type Read } from "./data";
+import { useRead, useThreadHost, type Read } from "./data";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
 import { Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
-
-/** The most files a sheet holds: past them, the task's change has a page of its own, and a step's other files wait behind one press. */
-export const FILES_IN_VIEW = 5;
 
 /** A file by its name, its folder quiet after it: the name is what a reader looks for. */
 function FileName({ path }: { path: string }) {
