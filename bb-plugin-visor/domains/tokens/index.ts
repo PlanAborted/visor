@@ -6,7 +6,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { warnAwake, type HostClient, type LimitWindow, type RpcInput, type TokenUse, type Usage } from "../../model/index.js";
 import { openDatabase } from "../../kernel/index.js";
-import { FIVE_HOUR_MS, LEARN_MS, pointWorth, useOf, WEEK_MS, worthOf, type PointWorths } from "../../read/tokens.js";
+import { FIVE_HOUR_MS, LEARN_MS, pointWorth, useOf, worthOfAll, type PointWorths } from "../../read/tokens.js";
+import { WEEK_MS } from "../../read/timeline.js";
 import { createTokenStore } from "./store.js";
 
 export interface TokensDeps {
@@ -32,7 +33,9 @@ const LATELY_MS = LATELY_MINUTES * MS_PER_MINUTE;
 /** All of a use, in percent. */
 const WHOLE = 100;
 const IDENTITY = "thread/identity";
-const identitySchema = z.object({ data: z.object({ providerThreadId: z.string() }) });
+/** bb's states of a thread whose turn runs or starts. */
+const AT_WORK = new Set(["active", "starting"]);
+const identitySchema = z.object({ seq: z.number(), data: z.object({ providerThreadId: z.string() }) });
 
 /** The parts of a week's use, in percent. */
 export type WeekSplit = Record<"tasks" | "chief" | "otherThreads" | "outsideBb", number>;
@@ -44,57 +47,67 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
   /** The windows kept last, as text. */
   let kept = JSON.stringify(store.readings(Date.now() - LEARN_MS).at(-1)?.windows ?? null);
 
-  /** Every thread bb holds, archived or not, that changed since a time. */
+  /** Every thread that can run a session which replied since a time: one at work, whose `updatedAt` stands still through a turn, and one that changed since. */
   async function threadsSince(since: number): Promise<string[]> {
     const found: string[] = [];
     for (const archived of [false, true]) {
       for (let offset = 0; ; offset += PAGE) {
         const page = await bb.sdk.threads.list({ archived, includeHidden: true, limit: PAGE, offset });
-        found.push(...page.filter((thread) => thread.updatedAt >= since).map((thread) => thread.id));
+        found.push(...page.filter((thread) => AT_WORK.has(thread.status) || thread.updatedAt >= since).map((thread) => thread.id));
         if (page.length < PAGE) break;
       }
     }
     return found;
   }
 
-  /** Finds the thread of each session that has none and replied since a time. One that runs outside bb keeps none. */
-  async function findThreads(since: number): Promise<void> {
-    const homeless = store.homeless(since);
-    if (homeless.length === 0) return;
-    const wanted = new Set(homeless.map((each) => each.session));
-    for (const threadId of await threadsSince(Math.min(...homeless.map((each) => each.at)))) {
-      const events = await bb.sdk.threads.events.list({ threadId, limit: PAGE, order: "desc", types: [IDENTITY] });
-      for (const event of events) {
-        const session = identitySchema.parse(event).data.providerThreadId;
-        if (wanted.delete(session)) store.setThread(session, threadId);
-      }
-      if (wanted.size === 0) return;
+  /** The sessions a thread ran, the latest first, a page of its events at a time. */
+  async function* sessionsOf(threadId: string): AsyncGenerator<string> {
+    for (let beforeSeq: number | undefined; ; ) {
+      const events = z.array(identitySchema).parse(await bb.sdk.threads.events.list({ threadId, limit: PAGE, order: "desc", types: [IDENTITY], ...(beforeSeq === undefined ? {} : { beforeSeq }) }));
+      for (const event of events) yield event.data.providerThreadId;
+      if (events.length < PAGE) return;
+      beforeSeq = events.at(-1)!.seq;
     }
+  }
+
+  /** Finds the thread of each session that has none. A search that fails is made again at the next look, and one that finds none once the session replies again. */
+  async function findThreads(): Promise<void> {
+    const homeless = new Map(store.homeless().map((each) => [each.session, each]));
+    if (homeless.size === 0) return;
+    for (const threadId of await threadsSince(Math.min(...[...homeless.values()].map((each) => each.first)))) {
+      for await (const session of sessionsOf(threadId)) {
+        const found = homeless.get(session);
+        if (found) store.setThread(session, threadId, found.last);
+        homeless.delete(session);
+        if (homeless.size === 0) return;
+      }
+    }
+    for (const { session, last } of homeless.values()) store.setThread(session, null, last);
   }
 
   async function readOn(): Promise<void> {
     const hostId = await deps.localHostId();
-    let first = Infinity;
     for (let more = true; more; ) {
       const read = await deps.host.call("repliesSince", { files: store.files() }, { hostId });
       store.add(read.replies, read.files);
-      first = read.replies.reduce((least, reply) => Math.min(least, reply.at), first);
       more = read.more;
     }
-    if (first < Infinity) await findThreads(first);
+    await findThreads();
   }
 
-  /** The windows the limits are learned from: open ones that count every model, on the accounts that were read. */
+  /**
+   * The windows the limits are learned from: open ones that count every model, on the accounts that were read. Those of
+   * two accounts that reset together are one with the points of both, as only the points all accounts moved count.
+   */
   function windowsOf({ accounts }: Usage, now: number): LimitWindow[] {
-    return accounts
-      .filter((account) => account.provider === CLAUDE)
-      .flatMap((account) => account.windows)
-      .flatMap(({ lengthMs, resetsAt, usedPercent, model }) =>
-        model === null && resetsAt !== null && resetsAt > now && (lengthMs === FIVE_HOUR_MS || lengthMs === WEEK_MS)
-          ? [{ lengthMs, resetsAt: Math.round(resetsAt / SAME_RESET_MS) * SAME_RESET_MS, usedPercent }]
-          : [],
-      )
-      .sort((a, b) => a.resetsAt - b.resetsAt || a.lengthMs - b.lengthMs);
+    const windows = new Map<string, LimitWindow>();
+    for (const { lengthMs, resetsAt, usedPercent, model } of accounts.filter((account) => account.provider === CLAUDE).flatMap((account) => account.windows)) {
+      if (model !== null || resetsAt === null || resetsAt <= now || (lengthMs !== FIVE_HOUR_MS && lengthMs !== WEEK_MS)) continue;
+      const reset = Math.round(resetsAt / SAME_RESET_MS) * SAME_RESET_MS;
+      const key = `${lengthMs} ${reset}`;
+      windows.set(key, { lengthMs, resetsAt: reset, usedPercent: usedPercent + (windows.get(key)?.usedPercent ?? 0) });
+    }
+    return [...windows.values()].sort((a, b) => a.resetsAt - b.resetsAt || a.lengthMs - b.lengthMs);
   }
 
   /** Keeps the limits when one of them moved since they were kept last. */
@@ -109,8 +122,7 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
 
   function learned(): PointWorths {
     const readings = store.readings(Date.now() - LEARN_MS);
-    // A model with no price is left out of the sum, and makes the use of the threads that ran on it unknown.
-    const usedBetween = (from: number, to: number) => store.usedBetween(from, to).reduce((sum, counted) => sum + (worthOf(counted) ?? 0), 0);
+    const usedBetween = (from: number, to: number) => worthOfAll(store.usedBetween(from, to));
     return { fiveHour: pointWorth(readings, FIVE_HOUR_MS, usedBetween), week: pointWorth(readings, WEEK_MS, usedBetween) };
   }
 
@@ -133,16 +145,14 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
     return Object.fromEntries(threadIds.map((threadId) => [threadId, useOf(of(all, threadId), of(lately, threadId), worths)]));
   }
 
-  /** Where the use of the last 7 days went, each part in percent of all of it: the chief's turns and the rest belong to no task. */
+  /** Where the use of the last 7 days went, each part in percent of all of it: the chief's turns and the rest belong to no task. Null when some of it ran on a model with no price. */
   function weekSplit(isTask: (threadId: string) => boolean, chiefId: string | null): WeekSplit | null {
-    const worth = { tasks: 0, chief: 0, otherThreads: 0, outsideBb: 0 };
-    for (const row of store.usedByAll(Date.now() - WEEK_MS)) {
-      const part = row.threadId === null ? "outsideBb" : row.threadId === chiefId ? "chief" : isTask(row.threadId) ? "tasks" : "otherThreads";
-      worth[part] += worthOf(row) ?? 0;
-    }
-    const all = Object.values(worth).reduce((sum, each) => sum + each, 0);
-    const percent = (part: number) => Math.round((part / all) * WHOLE);
-    return all === 0 ? null : { tasks: percent(worth.tasks), chief: percent(worth.chief), otherThreads: percent(worth.otherThreads), outsideBb: percent(worth.outsideBb) };
+    const rows = store.usedByAll(Date.now() - WEEK_MS);
+    const partOf = (threadId: string | null): keyof WeekSplit => (threadId === null ? "outsideBb" : threadId === chiefId ? "chief" : isTask(threadId) ? "tasks" : "otherThreads");
+    const all = worthOfAll(rows);
+    if (!all) return null;
+    const percent = (part: keyof WeekSplit) => Math.round((worthOfAll(rows.filter((row) => partOf(row.threadId) === part))! / all) * WHOLE);
+    return { tasks: percent("tasks"), chief: percent("chief"), otherThreads: percent("otherThreads"), outsideBb: percent("outsideBb") };
   }
 
   const handlers = { token_uses: async ({ threadIds }: RpcInput<"token_uses">) => usesOf(threadIds) };

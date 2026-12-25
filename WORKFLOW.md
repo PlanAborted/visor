@@ -635,7 +635,7 @@ Each minute the plugin counts what every session used, from Claude Code's own tr
 share of a 5 hour and of a weekly limit they were (`app/TaskUse.tsx#TaskUse`). A swarm's lead adds up its sessions, and each part
 that is in shows its own. The share is an estimate, as Anthropic does not say how tokens count against its limits: it is learned
 from list prices and how the limits moved (`read/tokens.ts#pointWorth`), and is not given while too little is known. The list
-shows nothing of it, but for a session that used 15% of a 5 hour limit in half an hour, which says so under its row
+shows nothing of it, but for a task at work whose session, or a part's, used 15% of a 5 hour limit in half an hour, which says so under its row
 (`read/tokens.ts#farOutSaid`). `visor_chief_tasks` gives the chief the same. No word of a session and nothing of an account is
 kept. What this rests on is in `docs/research/tokens-per-task.md`.
 

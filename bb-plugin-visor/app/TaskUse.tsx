@@ -3,13 +3,13 @@
 import { useId, useState } from "react";
 import type { Task } from "../model";
 import { USE_EXPLAINED, useLine } from "../read/tokens";
-import { useMove, useUses } from "./data";
+import { useMinute, useMove, useUses } from "./data";
 import { PartLine, QuietPress } from "./ui";
 
 export function TaskUse({ threadId, task, closed }: { threadId: string; task: Task; closed: boolean }) {
   const done = useMove(threadId, task).group === "resting" || closed;
   const sessions = [threadId, ...Object.values(task.swarm?.threads ?? {})];
-  const uses = useUses(done ? sessions : []);
+  const uses = useUses(done ? sessions : [], useMinute());
   const [open, setOpen] = useState(false);
   const how = useId();
   if (!done || uses[threadId] === undefined) return null;

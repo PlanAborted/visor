@@ -10,7 +10,7 @@ import type { HostHandlers, TokenReply } from "../model/index.js";
 
 const MEGABYTE = 1_048_576;
 const CALL_MEGABYTES = 32;
-/** The most one call reads: transcripts read at 380 to 680 MB a second (2026-12-25), so a call holds the host well under a second. */
+/** About the most one call reads, and at most twice it: transcripts read at 380 to 680 MB a second (2026-12-25), so a call holds the host well under a second. */
 const CALL_BYTES = CALL_MEGABYTES * MEGABYTE;
 const NEWLINE = 10;
 const TRANSCRIPT = ".jsonl";
@@ -36,10 +36,19 @@ const lineSchema = z.object({
   }),
 });
 
+/** A line's JSON; one that is none stops the look, so no count is short in silence, and the log names its file. */
+function parsed(line: string, path: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch (cause) {
+    throw new Error(`a line of ${path} is not JSON`, { cause });
+  }
+}
+
 /** The reply a transcript's line gives, or null for a line that gives none. */
-function replyOf(line: string, session: string): TokenReply | null {
+function replyOf(line: string, session: string, path: string): TokenReply | null {
   if (!line.includes('"assistant"')) return null;
-  const read = lineSchema.safeParse(JSON.parse(line));
+  const read = lineSchema.safeParse(parsed(line, path));
   if (!read.success || read.data.message.model === NO_MODEL) return null;
   const { timestamp, message } = read.data;
   const { usage } = message;
@@ -57,8 +66,8 @@ function replyOf(line: string, session: string): TokenReply | null {
   };
 }
 
-/** The whole lines a file holds from a place, up to about `most` bytes, and the place after the last of them. */
-async function linesFrom(path: string, from: number, size: number, most: number): Promise<{ lines: string[]; to: number }> {
+/** The whole lines a file holds from a place, up to about `most` bytes, the place after the last of them, and whether the file holds more past what was read. */
+async function linesFrom(path: string, from: number, size: number, most: number): Promise<{ lines: string[]; to: number; cut: boolean }> {
   const file = await open(path, "r");
   try {
     for (let length = Math.min(size - from, most); ; length = Math.min(size - from, length + most)) {
@@ -66,7 +75,7 @@ async function linesFrom(path: string, from: number, size: number, most: number)
       const end = buffer.subarray(0, bytesRead).lastIndexOf(NEWLINE) + 1;
       // A line still being written has no end yet, and one longer than the part read needs a longer part.
       if (end === 0 && from + length < size) continue;
-      return { lines: buffer.toString("utf8", 0, end).split("\n").filter((line) => line !== ""), to: from + end };
+      return { lines: buffer.toString("utf8", 0, end).split("\n").filter((line) => line !== ""), to: from + end, cut: from + length < size };
     }
   } finally {
     await file.close();
@@ -96,16 +105,16 @@ export const tokenHandlers: Pick<HostHandlers, "repliesSince"> = {
       const known = files[path] ?? 0;
       const from = known > size ? 0 : known;
       if (from === size) continue;
-      if (left <= 0) return { replies: [...replies.values()], files: read, more: true };
       const session = relative(root, path).split(sep)[1]!.replace(TRANSCRIPT, "");
-      const { lines, to } = await linesFrom(path, from, size, left);
+      const { lines, to, cut } = await linesFrom(path, from, size, CALL_BYTES);
       left -= to - from;
       if (to !== known) read[path] = to;
       for (const line of lines) {
-        const reply = replyOf(line, session);
+        const reply = replyOf(line, session, path);
         // One reply stands on several lines, and the last ones can count more output.
         if (reply && reply.output >= (replies.get(reply.id)?.output ?? 0)) replies.set(reply.id, { ...reply, session: replies.get(reply.id)?.session ?? session });
       }
+      if (cut || left <= 0) return { replies: [...replies.values()], files: read, more: true };
     }
     return { replies: [...replies.values()], files: read, more: false };
   },
