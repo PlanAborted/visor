@@ -33,7 +33,7 @@ import { ago, ReadFailed } from "./frame";
 import { useSeen } from "./seen";
 import { useSettling } from "./settling";
 import { useShownOnHome } from "./shown";
-import { partSaid, useClosedParts } from "./swarm";
+import { partSaid, recordRead, useClosedParts } from "./swarm";
 import { useOpenedMenu } from "./TaskMenu";
 import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
 
@@ -142,7 +142,7 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
   );
 }
 
-/** A swarm's part with no open session: one to come, whose row opens the swarm's page, or one that is in, whose row opens its own. */
+/** A swarm's part with no open session: one to come, whose row opens the swarm's page, or one that closed, its work in or not, whose row opens its own. */
 function PartRow({ part, lead, active, onNavigate }: { part: PartStand; lead: string; active: boolean; onNavigate: () => void }) {
   const navigate = useBbNavigate();
   return (
@@ -261,9 +261,9 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   useEffect(() => {
     for (const threadId of closed.split(" ").filter(Boolean)) readClosed(threadId);
   }, [closed, readClosed]);
-  useClosedParts(shown.filter((thread) => !thread.isArchived).map((thread) => tasks?.[thread.id]).filter(isSwarming), tasks, readClosed);
+  const closedParts = useClosedParts(shown.filter((thread) => !thread.isArchived).map((thread) => tasks?.[thread.id]).filter(isSwarming), tasks, readClosed);
   // A closed task whose read failed is said, never left out of Done unseen.
-  const unread = closed.split(" ").filter((threadId) => threadId !== "" && failedOf(threadId) !== null);
+  const unread = [...new Set([...closed.split(" "), ...closedParts])].filter((threadId) => threadId !== "" && failedOf(threadId) !== null);
   const chiefThread = shown.find((thread) => thread.id === chief?.threadId && !thread.isArchived);
   // Tasks go in On you, Working, Waiting or Done by their move; a /run-task thread before its record in Working; any other thread with no task in Other threads; a closed task in Done.
   // A working row whose turn has run one command for long says so, with that command's time.
@@ -320,7 +320,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
   /** A swarm's parts, each on its own row under its lead until the swarm lands. One with a card of bb's own is among what needs the user. */
   const partsUnder = (lead: Row) =>
-    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief), (id) => Boolean(tasks?.[id])).filter((part) => !queued.has(part.thread ?? ""));
+    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief), (id) => recordRead(id, { tasks, failedOf })).filter((part) => !queued.has(part.thread ?? ""));
   const partRow = (lead: Row, part: PartStand) => {
     const session = part.state === PartState.open || part.state === PartState.asks ? rowById.get(part.thread ?? "") : undefined;
     return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" part={part.name} /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;

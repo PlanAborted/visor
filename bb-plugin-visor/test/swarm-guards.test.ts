@@ -117,6 +117,12 @@ test("the last part of a swarm comes in while its lead is not sent on, and anoth
   await started(1);
   assert.equal(spawned[0]!.title, "page");
   assert.deepEqual((await taskOf(LEAD_2)).swarm?.landed, ["cart"]);
+
+  // The first swarm's own queue went on too: a part its lead adds starts.
+  const { swarm } = await taskOf(LEAD);
+  await change(LEAD, { swarm: { ...swarm, split: [STORE, SEARCH, part("export")] } });
+  await started(2);
+  assert.equal(spawned[1]!.title, "export");
 });
 
 test("the chief reads a part that landed as in, before its lead's record holds it", async (t) => {

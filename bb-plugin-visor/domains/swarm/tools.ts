@@ -4,7 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { messageOf, refuse } from "../../kernel/index.js";
 import { count, line, type Decision, type RpcInput, type Task } from "../../model/index.js";
-import { isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
+import { hasLanded, isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmHolds } from "./holds.js";
@@ -77,7 +77,8 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     const thread = swarm.threads[name];
     if (!thread) return { part: name, thread: null, state: "not started" };
     const { thread: listed, task } = await deps.waitTarget(thread);
-    if (swarm.landed.includes(name)) return { part: name, thread, state: "in" };
+    // It can land between the read of its lead and this one.
+    if (swarm.landed.includes(name) || (task && hasLanded(task))) return { part: name, thread, state: "in" };
     if (!listed || listed.archivedAt != null) return { part: name, thread, state: "closed, not in" };
     if (!task) return { part: name, thread, state: "its record cannot be read" };
     const working = isWorking({ status: listed.status ?? "" });

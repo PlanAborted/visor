@@ -7,7 +7,7 @@ import { partsOf } from "../read/parts.js";
 import { partsToStart, planLabel, planQuestion } from "../read/presses.js";
 import { questionFollows } from "../read/follows.js";
 import { rowSaid, type RowSaid } from "../read/row.js";
-import { isSwarming, partStands, withPartsIn } from "../read/swarm.js";
+import { isSwarming, partStands, RecordRead, withPartsIn } from "../read/swarm.js";
 
 const idle = { working: false, pending: false };
 const part = (name: string, needs: string[] = []) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: needs.map((other) => ({ part: other, step: "Serve it" })) });
@@ -18,7 +18,7 @@ function leadWith(swarm: object, more: object = {}): Task & { swarm: NonNullable
   assert.ok(isSwarming(task));
   return task;
 }
-const READ = () => true;
+const READ = () => RecordRead.read;
 const WORKS: RowSaid = { mark: "work", say: "Step 2 of 3", fact: "step 2 of 3", at: null };
 
 test("a part that is in keeps its row, below those that work and those to come, whether its thread closed or not", () => {
@@ -44,13 +44,15 @@ test("a part that closed before its work was in says so", () => {
 test("a closed part whose own record says it landed is in, before its lead's record holds it, and one not read yet is no fault", () => {
   const landed = taskSchema.parse({ land: { state: "landed", tries: 1, detail: null, at: 9 } });
   const lead = (task: Task | undefined) => withPartsIn(leadWith({}), (id) => (id === "thr_2" ? task : taskSchema.parse({}))) as ReturnType<typeof leadWith>;
-  const rows = (task: Task | undefined) => partStands(lead(task), (id) => (id === "thr_2" ? null : WORKS), () => task !== undefined);
+  const rows = (task: Task | undefined) => partStands(lead(task), (id) => (id === "thr_2" ? null : WORKS), () => (task ? RecordRead.read : RecordRead.reading));
   const page = (task: Task | undefined) => rows(task).find((row) => row.name === "page")!.said;
   assert.deepEqual([page(landed).mark, page(landed).fact], ["past", "done"]);
   assert.equal(moveOf(lead(landed), idle).text, "2 of 4 parts are done", "the lead's count says what its rows do");
   assert.equal(rows(landed).find((row) => row.name === "till")!.said.fact, "starts soon", "the part after it waits for it no more");
   assert.equal(page(taskSchema.parse({})).mark, "stop");
   assert.notEqual(page(undefined).mark, "stop");
+  const failed = partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), () => RecordRead.failed).find((row) => row.name === "page")!;
+  assert.equal(failed.said.fact, "not read", "a read that failed says so");
 });
 
 test("a lead whose parts build goes on without the user, and its row counts the parts that are in", () => {

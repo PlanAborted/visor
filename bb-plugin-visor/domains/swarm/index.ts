@@ -182,14 +182,8 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
       if (task && hasLanded(task)) landed.push(name);
     }
     if (landed.length === 0) return false;
-    // Decided inside the write: of two reads of one landing, one alone sends the lead on.
-    let last = false;
-    await deps.updateTask(leadId, (latest) => {
-      const next = { ...latest, swarm: latest.swarm && { ...latest.swarm, landed: [...new Set([...latest.swarm.landed, ...landed])] } };
-      last = partsLeft(latest).length > 0 && partsLeft(next).length === 0;
-      return next;
-    });
-    return last;
+    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, landed: [...new Set([...latest.swarm.landed, ...landed])] } }));
+    return partsLeft(written).length === 0;
   }
 
   /** Bring each open part's record in step with the split in force, and tell its session what changed for it. A held part hears it once its hold ends. */
@@ -293,16 +287,13 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
 
   /** What changed while the plugin was not loaded sent no event: each open lead is read once. */
   async function startAll(threadIds: readonly string[]): Promise<void> {
-    for (const threadId of threadIds) {
-      await deps
-        .readTask(threadId)
-        .then(async (task) => {
-          if (!task?.swarm) return;
-          await startReady(threadId);
-          await wake.wake(threadId);
-        })
-        .catch((cause: unknown) => bb.log.warn(`the swarm of ${threadId} not read at load: ${messageOf(cause)}`));
-    }
+    const startOne = async (threadId: string) => {
+      if (!(await deps.readTask(threadId))?.swarm) return;
+      await startReady(threadId);
+      await wake.wake(threadId);
+    };
+    // All at once: a slow start in one swarm holds up no other.
+    await Promise.all(threadIds.map((threadId) => startOne(threadId).catch((cause: unknown) => bb.log.warn(`the swarm of ${threadId} not read at load: ${messageOf(cause)}`))));
   }
 
   /** End the branch of each swarm that landed: a closed lead sends no event, so a delete that failed, or that a reload cut off, is tried again here. */
