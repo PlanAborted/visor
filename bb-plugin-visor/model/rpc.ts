@@ -198,6 +198,10 @@ export const rpcContract = defineRpcContract({
   seen_all: { input: z.null(), output: z.record(z.string(), seenSchema) },
   /** The user looks at these asks of a task; `waits` names every ask it has now. */
   seen_set: { input: z.object({ threadId: z.string(), keys: z.array(z.string()), waits: z.array(z.string()) }), output: z.null() },
+  /** When the user left before this visit, on any device; null in their first one. */
+  visit_left: { input: z.null(), output: z.number().nullable() },
+  /** The user touches a window that is in view. */
+  visit_touch: { input: z.null(), output: z.null() },
   /** Every open task's level and place, 1 first. */
   ranks_all: { input: z.null(), output: z.array(rankedSchema) },
   /** Each task that waits for a heavy-suite slot, from a new read of the slots, which also tells the chief of a queue. */
@@ -206,7 +210,7 @@ export const rpcContract = defineRpcContract({
   slot_waits: { input: z.null(), output: z.array(taskSlotWaitSchema) },
   /** What works on each of these threads now, folded from its events by the host: a row at work's view and the sidebar draw it. */
   sessions_now: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), nowSchema) },
-  /** What the Overview page reads past the tasks: main's health per repo, the heavy-suite slots, the providers' usage. */
+  /** What the Overview page reads past the tasks: main's health per repo, the providers' usage, the tasks of the week. */
   overview_get: { input: z.null(), output: overviewSchema },
   /** Start a show on the Mac for a thread: show-tell's pill shows, and it records into the thread's storage. */
   show_start: { input: z.object({ threadId: z.string() }), output: z.object({ showId: z.string() }) },
@@ -236,6 +240,8 @@ export const SLACK_CHANGED = "slack-changed";
 export const DEFERRALS_CHANGED = "deferrals-changed";
 /** The user looked at an ask: every device draws its mark quiet. */
 export const SEEN_CHANGED = "seen-changed";
+/** The user came back after a while: "since you left" counts from another moment. */
+export const VISIT_CHANGED = "visit-changed";
 export const RANKS_CHANGED = "ranks-changed";
 /** A read of the heavy-suite slots found other waits: the sidebar reads them again. */
 export const SLOTS_CHANGED = "slots-changed";

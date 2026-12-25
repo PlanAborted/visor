@@ -11,6 +11,7 @@ import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { queueOf, shownMoveOf, type Queued } from "../read/queue";
+import { whyFirst, whyFirstText } from "../read/order";
 import { isAside } from "../read/sidebar";
 import { createChiefCache, type ChiefCache } from "./cache";
 import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits, useTurnWaits } from "./data";
@@ -107,12 +108,13 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
   return { rows, failed: failed ?? deferralsFailed, retry: retryAll };
 }
 
-/** What waits on the user across tasks, in the order they take it; null until the tasks are read. */
+/** What waits on the user across tasks, in the order they take it; null until the tasks and their order are read, so a page never opens on an item that is not the first. */
 export function useQueue(): QueueItem[] | null {
   const chief = useChief();
   const { rows } = useTaskRows();
-  const { ranks } = useRanks();
-  return useMemo(() => (rows ? queueOf(rows, chief, ranks) : null), [rows, chief, ranks]);
+  const { ranks, failed } = useRanks();
+  const ordered = ranks !== null || failed !== null;
+  return useMemo(() => (rows && ordered ? queueOf(rows, chief, ranks) : null), [rows, ordered, chief, ranks]);
 }
 
 /** The task that waits on this one, by its title: a wait its session tied, or a step of its that waits. Null when none does. */
@@ -120,4 +122,19 @@ export function useBlocks(threadId: string): string | null {
   const { rows } = useTaskRows();
   const waiting = (rows ?? []).find(({ thread, task }) => thread.id !== threadId && task && [...task.waits.map((wait) => wait.on), ...task.steps.filter((step) => step.state === "waiting").map((step) => step.waitsOn)].includes(threadId));
   return waiting ? titleKeysOf(waiting.thread.displayTitle, waiting.task?.keys ?? []).rest : null;
+}
+
+/** Why this task's ask is the first of those that wait, when a reason puts it there; null when it is not first, or alone. */
+export function useFirstBecause(threadId: string): string | null {
+  const queue = useQueue();
+  const { rows } = useTaskRows();
+  const { ranks } = useRanks();
+  if (!rows || !queue) return null;
+  if (queue[0]?.thread.id !== threadId) return null;
+  const first = whyFirst(queue, rows, ranks);
+  const nameOf = (id: string) => {
+    const row = rows.find((each) => each.thread.id === id);
+    return row ? titleKeysOf(row.thread.displayTitle, row.task?.keys ?? []).rest : "another task";
+  };
+  return first ? whyFirstText(first, nameOf) : null;
 }

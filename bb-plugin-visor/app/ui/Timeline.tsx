@@ -3,7 +3,7 @@
 // tape shows its facts, and its project's band opens a list of them as rows.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { control, ink, radius, space, surface, type } from "./tokens";
+import { control, corner, frame, rhythm, sheetInk, sheetType, space } from "./tokens";
 
 export type TapeTone = "claude" | "you" | "other" | "stop";
 export type LiveTone = "you" | "claude" | "other" | "bad" | "warn";
@@ -124,7 +124,7 @@ export function LaneTapes({ width, lanes, pitch, bar, tapes, nights }: { width: 
               <circle cx={tape.endX} cy={mid} r={Math.max(DONE_R, bar / HALF)} className="fill-background stroke-subtle-foreground" />
             )}
             {tape.label ? (
-              <text x={tape.endX + LANE.labelGap} y={mid + LANE.baseline} className={cn("fill-muted-foreground", "text-[10px]")}>
+              <text x={tape.endX + LANE.labelGap} y={mid + LANE.baseline} className={cn("fill-muted-foreground", "text-[11px]")}>
                 {tape.label}
               </text>
             ) : null}
@@ -143,48 +143,52 @@ export function TimeAxis({ width, ticks }: { width: number; ticks: readonly { x:
       {ticks.map((tick) => (
         <g key={`${tick.x}:${tick.label}`}>
           <line x1={tick.x} x2={tick.x} y1={0} y2={AXIS.tick} className="stroke-border" />
-          <text x={tick.x + AXIS.pad} y={AXIS.baseline} className="fill-subtle-foreground font-mono text-[10px]">
+          <text x={tick.x + AXIS.pad} y={AXIS.baseline} className="fill-subtle-foreground font-mono text-[11px]">
             {tick.label}
           </text>
         </g>
       ))}
-      <text x={width - AXIS.pad} y={AXIS.baseline} textAnchor="end" className="fill-foreground font-mono text-[10px]">
+      <text x={width - AXIS.pad} y={AXIS.baseline} textAnchor="end" className="fill-foreground font-mono text-[11px]">
         now
       </text>
     </svg>
   );
 }
 
-/**
- * The deck's grid: a name, the tape and what the task does now, side by side at a desk; under a finger the name and
- * its state on one line over the tape. `tapeRef` is set on the axis row's tape cell, whose width every tape takes.
- */
-export function TapeRow({ name, tape, state, tapeRef }: { name: ReactNode; tape: ReactNode; state?: ReactNode; tapeRef?: React.RefObject<HTMLDivElement | null> }) {
+/** The timeline's grid: a name beside its tape, or over it where the sheet is narrow. */
+export function TapeRow({ name, tape }: { name: ReactNode; tape: ReactNode }) {
   return (
-    <div className={cn("grid min-w-0 grid-cols-[minmax(0,13.5rem)_minmax(0,1fr)_minmax(0,16rem)] items-center max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1", space.gap[3])}>
-      <div className="min-w-0">{name}</div>
-      <div ref={tapeRef} className="min-w-0 max-md:order-last max-md:col-span-2">
-        {tape}
-      </div>
-      <div className="min-w-0 max-md:max-w-[48vw]">{state}</div>
+    <div className="grid min-w-0 grid-cols-1 items-center gap-x-5 gap-y-1 @xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)] [&>*]:min-w-0">
+      <div className={name ? undefined : "hidden @xl:block"}>{name}</div>
+      <div>{tape}</div>
     </div>
   );
 }
 
-/** A section of the deck: In flight, Done, with its count. */
-export function TapeSection({ label, count }: { label: string; count: number }) {
+/** A name in the timeline that opens the task it names. */
+export function TapeName({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   return (
-    <div className={cn("uppercase tracking-wide", type.label, ink[3])}>
-      {label} <span className={cn(type.mono, "normal-case")}>{count}</span>
-    </div>
-  );
-}
-
-/** A name in the deck that opens what it names (a task), or folds a list open (`expanded`): 44 px tall under a finger. */
-export function TapeName({ onOpen, expanded, children }: { onOpen: () => void; expanded?: boolean; children: ReactNode }) {
-  return (
-    <button type="button" aria-expanded={expanded} onClick={onOpen} className={cn("flex w-full min-w-0 cursor-pointer items-center text-left", space.gap[2], radius.box, control.minHeight, control.focus, surface.hover, type.body)}>
+    <button type="button" onClick={onOpen} className={cn("-ml-2 flex w-[calc(100%+8px)] min-w-0 cursor-pointer items-center gap-2 px-2 text-left", corner.row, control.minHeight, control.focus, frame.hover, sheetType.aside, sheetInk[1])}>
       {children}
     </button>
   );
+}
+
+/** What the marks of a drawing mean, in a row that wraps. */
+export function Legend({ items }: { items: readonly { mark: ReactNode; label: string }[] }) {
+  return (
+    <figcaption className={cn("flex flex-wrap items-center", space.gapX[5], space.gapY[1], sheetType.aside, sheetInk[2])}>
+      {items.map(({ mark, label }) => (
+        <span key={label} className={cn("inline-flex items-center", space.gap[2])}>
+          {mark}
+          {label}
+        </span>
+      ))}
+    </figcaption>
+  );
+}
+
+/** A drawing and what its marks mean. */
+export function Drawing({ children }: { children: ReactNode }) {
+  return <figure className={cn("flex min-w-0 flex-col", rhythm.item)}>{children}</figure>;
 }

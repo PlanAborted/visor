@@ -29,7 +29,7 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, TWO_PRESS, scrollToTile, unfoldTop, withPhases, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, HOME_PARTS, PAGE_READ, PAGES, TWO_PRESS, withPhases, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -532,16 +532,11 @@ async function fixturePages(kind) {
   await scenesOn(kind, async (ctx) => { await withFixtures(ctx, seeded.threads); if (shown.includes('overview')) await withPhases(ctx, failures); }, shown.map((p) => ({ label: `${kind}/many--${p}`, from: [p], draw: async (page) => {
     await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page);
     await shoot(page, kind, p, 'many');
-    // Before the full capture, which opens every fold, the top card's press among them.
-    if (p === 'overview' && kind !== 'light') {
-      const why = await unfoldTop(page, () => shoot(page, kind, p, 'top-open'), () => settle(page), false);
-      if (why) failures.push(`${why} (${kind})`);
-      for (const [file, title] of Object.entries(LOWER_TILES)) {
-        const lower = await scrollToTile(page, title, () => shoot(page, kind, p, file), () => settle(page));
-        if (lower) failures.push(`${lower} (${kind})`);
-      }
-    }
     await shootFull(page, kind, p, 'many');
+    if (p === 'overview' && kind !== 'light') for (const part of HOME_PARTS) {
+      await page.goto(`${BASE}/plugins/visor/${p}/${part}`); await settle(page);
+      await shoot(page, kind, p, part);
+    }
   } })));
 }
 

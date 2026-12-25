@@ -1,15 +1,13 @@
 // The overview domain: what the Overview page reads past the tasks, each part on its own, so a part that cannot be
-// read is said in its tile while the others draw. The page's sums are read/overview.ts and read/faults.ts.
+// read is said in its place while the others draw. The page's sums are read/overview.ts and read/faults.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type OverviewSlot, type ProviderUsage, type Task } from "../../model/index.js";
+import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type ProviderUsage, type Task } from "../../model/index.js";
 import type { ProjectFlow } from "../../read/flow.js";
 
 export interface OverviewDeps {
   /** Main's health per repo (the main health domain). */
   mains(): Promise<MainHealth[]>;
-  /** Each slot's holder and waiters, by task (the ranks domain). */
-  slots(): Promise<OverviewSlot[]>;
   /** Each project's flow over 14 days (the flow domain). */
   flow(): Promise<ProjectFlow[]>;
   readTask(threadId: string): Promise<Task | null>;
@@ -18,7 +16,7 @@ export interface OverviewDeps {
   openThreads(): Promise<string[]>;
 }
 
-/** How far back the timeline and Recently landed read: a week. */
+/** How far back the timeline reads: a week. */
 const DAY_HOURS = 24;
 const WEEK_DAYS = 7;
 
@@ -112,14 +110,13 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
 
   async function overview_get(): Promise<Overview> {
     const now = Date.now();
-    const [mains, slots, usage, done, flow] = await Promise.all([
+    const [mains, usage, done, flow] = await Promise.all([
       part("main checks", deps.mains),
-      part("slots", deps.slots),
       part("usage limits", async () => usageOf(await bb.sdk.system.usageLimits())),
       part("tasks of the week", () => doneTasks(now)),
       part("flow", deps.flow),
     ]);
-    return { mains, slots, usage, done, flow };
+    return { mains, usage, done, flow };
   }
 
   return { handlers: { overview_get } };

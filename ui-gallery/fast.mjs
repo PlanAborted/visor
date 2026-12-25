@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, LOWER_TILES, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, scrollToTile, unfoldTop, withFirst, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, PAGE_PRESS, HOME_PARTS, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -214,8 +214,8 @@ async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
   // A menu on a phone stands over the whole screen.
   await (variant.startsWith('page-menu') ? page : page.locator('#frame')).screenshot({ path: path.join(OUT, file) });
-  // The Overview and the Messages tab take their room in the steps that draw them from the mockup.
-  const rooms = kind === 'phone' && !['overview', 'messages-tab'].includes(surface) && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
+  // The Messages tab takes its room in the step that draws it from the mockup.
+  const rooms = kind === 'phone' && surface !== 'messages-tab' && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
   captures.push({ kind, surface, name, variant, file, read, rooms });
 }
 
@@ -811,6 +811,37 @@ async function sidebarList() {
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
 }
 
+/** The Overview past its first ask: the two pages behind it, one ask alone, none at all with work under way, and with bb giving no answer. */
+async function homeScenes(kind) {
+  const p = 'overview';
+  const busy = (ctx) => Promise.all([withFixtures(ctx, THREADS), withPhases(ctx, failures)]);
+  await Promise.all(HOME_PARTS.map((part) => scene(`${kind}/${part}--${p}`, [p], () => withPage(kind, busy, async (page) => {
+    await show(page, 'page', p, part);
+    await shoot(page, kind, p, part);
+    await shootFull(page, kind, p, part);
+  }))));
+  const alone = { one: ['question'], calm: ['working', 'waiting-review'] };
+  await Promise.all(Object.entries(alone).map(([name, seeds]) => scene(`${kind}/${name}--${p}`, [p], () => withPage(kind, async (ctx) => { await busy(ctx); await withOnly(ctx, seeds.map(threadOf), failures); }, async (page) => {
+    await show(page, 'page', p);
+    await shoot(page, kind, p, name);
+    await shootFull(page, kind, p, name);
+  }))));
+  // What needs the user is not known while bb gives no answer, though nothing waited before: no view says that nothing does.
+  await scene(`${kind}/blind--${p}`, [p, 'sidebar', 'chief'], () => withPage(kind, async (ctx) => { await busy(ctx); await withOnly(ctx, [threadOf('working')], failures); }, async (page) => {
+    for (const [slot, id, thread] of [['page', p, null], ['list', 'tasks', null], ['tab', 'chief', CHIEF]]) {
+      if (slot === 'list' && kind === 'phone') continue;
+      await show(page, slot, id, thread);
+      await drawn(page);
+      await page.evaluate(() => window.connection('reconnecting'));
+      const said = await page.locator('[data-bb-plugin="visor"]').getByText(/not known/i).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
+      const words = await page.locator('#frame').innerText();
+      if (!said) failures.push(`no answer: ${kind}/blind--${p}: the ${id} view does not say that what needs the user is not known`);
+      if (/nothing (needs|waits on) you/i.test(words)) failures.push(`no answer: ${kind}/blind--${p}: the ${id} view says that nothing needs the user`);
+      if (slot === 'page') await shoot(page, kind, p, 'blind');
+    }
+  }));
+}
+
 /**
  * A page (overview, reviews, messages, decisions): on the host's reads, on the fixtures (in light too), failed, empty, and while its list
  * read is held.
@@ -828,17 +859,9 @@ async function navPage(p) {
     await scene(`${kind}/many--${p}`, [p], () => withPage(kind, (ctx) => Promise.all([withFixtures(ctx, THREADS), ...(p === 'overview' ? [withPhases(ctx, failures), withFirst(ctx, threadOf('replies'), failures)] : [])]), async (page) => {
       await show(page, 'page', p);
       await shoot(page, kind, p, 'many');
-      // Before the full capture, which opens every fold, the top card's press among them.
-      if (p === 'overview' && kind !== 'light') {
-        const why = await unfoldTop(page, () => shoot(page, kind, p, 'top-open'), () => drawn(page));
-        if (why) failures.push(`${why} (${kind})`);
-        for (const [file, title] of Object.entries(LOWER_TILES)) {
-          const lower = await scrollToTile(page, title, () => shoot(page, kind, p, file), () => drawn(page));
-          if (lower) failures.push(`${lower} (${kind})`);
-        }
-      }
       await shootFull(page, kind, p, 'many');
     }));
+    if (p === 'overview') await homeScenes(kind);
     // The people list's add: a search of the workspace typed, one colleague chosen, the field for their role shown.
     if (p === 'messages') {
       const W = '[data-bb-plugin="visor"]';

@@ -48,8 +48,8 @@ export function GoRow({ title, holds = null, onClick }: { title: string; holds?:
 /** The way back from a page inside a pane, over it. */
 export function BackRow({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("-ml-1 inline-flex min-h-7 cursor-pointer items-center gap-1 self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>
-      <Icon name="ChevronLeft" aria-hidden="true" className="size-4" />
+    <button type="button" onClick={onClick} className={cn("-ml-7 inline-flex min-h-7 cursor-pointer items-center self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>
+      <span className="w-7 shrink-0"><Icon name="ChevronLeft" aria-hidden="true" className="size-4 max-md:size-[18px]" /></span>
       {children}
     </button>
   );

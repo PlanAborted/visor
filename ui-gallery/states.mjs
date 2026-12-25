@@ -133,20 +133,6 @@ export const PAGE_READ = { overview: 'tasks_all', reviews: 'reviews_list', messa
 /** The pages on bb's rail, as surfaces. */
 export const PAGES = Object.keys(PAGE_READ);
 
-/**
- * The Overview's next decision, its one-way act unfolded in place by the top card's press, which only shows the act's
- * sheet: nothing leaves the laptop. Gives back a failure line, or null. shot() captures; settle waits for the page.
- * The fast path's seeds always put an act on top (required); a practice bb's queue may put a read there, with no act.
- */
-export async function unfoldTop(page, shot, settle = async () => {}, required = true) {
-  const press = page.locator('[data-bb-plugin="visor"] button[data-deck-press][aria-expanded="false"]').first();
-  if (!(await press.count())) return required ? 'no capture: top-open--overview: the top card holds no act to unfold' : null;
-  await press.click(); await settle();
-  await shot();
-  const sheets = await page.locator('[data-bb-plugin="visor"] [data-sheet]').count();
-  return sheets === 1 ? null : `on you: top-open--overview draws ${sheets} sheets, not one`;
-}
-
 /** Answers the plugin's list reads in the browser: slow, failed, or empty; quiet: every notification channel off; crunch: a project in crunch mode. A read of the server that fails goes in `failures`. */
 export function stub(ctx, how, failures) {
   return ctx.route(RPC(['tasks_all', 'chief_get', 'reviews_list', 'slack_talks', 'people_list', 'records_all', 'notifications_get', 'overview_get']), async (route) => {
@@ -286,21 +272,8 @@ export function stubChief(ctx, state, threads, failures) {
   });
 }
 
-/** The Overview's tiles below its first screen, each scrolled into view for a capture of its own, by its file name. */
-export const LOWER_TILES = { timeline: 'Timeline', landed: 'Recently landed' };
-
-/**
- * The Overview scrolled to one of its tiles, by its title, so a capture holds a tile below the first screen. Gives back
- * a failure line, or null. shot() captures; settle waits for the page.
- */
-export async function scrollToTile(page, title, shot, settle = async () => {}) {
-  const tile = page.locator(`[data-bb-plugin="visor"] section[aria-label="${title}"]`).first();
-  if (!(await tile.count())) return `no capture: the overview draws no ${title} tile`;
-  await tile.evaluate((element) => element.scrollIntoView({ block: 'start' })); await settle();
-  await shot();
-  await tile.evaluate((element) => element.closest('.overflow-y-auto')?.scrollTo({ top: 0 }));
-  return null;
-}
+/** The pages behind the Overview, by their address under it. */
+export const HOME_PARTS = ['since', 'week'];
 
 /**
  * The seeded tasks with a history: the store stamps each seed's first phase as the fixture host writes it, so every
@@ -329,7 +302,7 @@ export function withPhases(ctx, failures) {
   });
 }
 
-/** Marks one task alone urgent, so it is the first of those that wait: the Overview's top card is its ask. */
+/** Marks one task alone urgent, so it is the first of those that wait: the Overview shows its ask. */
 export function withFirst(ctx, threadId, failures) {
   return ctx.route(RPC(['ranks_all']), async (route) => {
     const res = await fetchFresh(route, failures); if (!res) return;
@@ -339,10 +312,20 @@ export function withFirst(ctx, threadId, failures) {
   });
 }
 
+/** Leaves the tasks of `threads` alone, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
+export function withOnly(ctx, threads, failures) {
+  return ctx.route(RPC(['tasks_all']), async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    json.result = Object.fromEntries(Object.entries(json.result).filter(([threadId]) => threads.includes(threadId)));
+    return route.fulfill({ response: res, json });
+  });
+}
+
 /** Answers the pages' reads with the fixtures, an opened conversation's mark as seen and a message sent, which reaches no Slack: every review state, many conversations, a long people list, the workspace a search reads, every record kind and a busy day's faults and usage. */
 export function withFixtures(ctx, threads) {
   const ids = Object.values(threads);
-  const fixtures = { reviews_list: () => reviewsFixture(ids), people_list: peopleFixture, slack_people: workspaceFixture, slack_task_conversation: taskTalkFixture, slack_talks: () => talksFixture(ids), slack_conversation: (input) => talkFixture(ids, input.channel), slack_seen: () => ({}), slack_write: () => ({ to: 'Alex Tran' }), slack_thread: threadFixture, records_all: () => recordsFixture(ids, threads['heavy-plan']), overview_get: () => overviewFixture(ids) };
+  const fixtures = { reviews_list: () => reviewsFixture(ids), people_list: peopleFixture, slack_people: workspaceFixture, slack_task_conversation: taskTalkFixture, slack_talks: () => talksFixture(ids), slack_conversation: (input) => talkFixture(ids, input.channel), slack_seen: () => ({}), slack_write: () => ({ to: 'Alex Tran' }), slack_thread: threadFixture, records_all: () => recordsFixture(ids, threads['heavy-plan']), overview_get: () => overviewFixture(ids), visit_left: () => Date.now() - 5 * 3600_000 };
   return ctx.route(RPC(Object.keys(fixtures)), (route) => {
     const result = fixtures[nameOf(route)](route.request().postDataJSON());
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });

@@ -525,13 +525,17 @@ Otherwise the plugin closes it once its session rests and the plugin recorded th
 thread, cuts a command still running and refuses the end's notice (`domains/landing/index.ts#closeFinished`).
 
 **The Overview page** shows the state of the work at a glance, and bb opens on it at a fresh start, while a thread's
-link still opens its thread (`app/OverviewPage.tsx#OverviewPage`, `read/start.ts#opensOverview`). Its top line says
-what waits on you and the fault that holds the most tasks; On you is the queue as a deck (`read/overview.ts#deckOf`);
-Stuck or at risk lists each fault with the tasks it holds and what ends it (`read/faults.ts#faultsOf`); the usage
-windows show their pace (`read/usage.ts#windowReadOf`); the timeline draws each task's phases over 7 days
-(`read/timeline.ts#stretchesOf`); Waiting on others is a ledger per person (`read/ledger.ts#ledgerOf`); and Recently
-landed counts the week's landings by day (`read/landed.ts#landedDays`). What the app cannot read itself comes from
-one read, each part on its own (`domains/overview/index.ts#createOverview`). Each row opens its task.
+link still opens its thread (`app/OverviewPage.tsx#OverviewPage`, `read/start.ts#opensOverview`). It opens
+on what needs you first, on its whole sheet, answered in place (`app/WaitsOnYou.tsx#WaitsOnYou`); a phone shows the
+first question over the task list, or the whole sheet when only one thing waits. The line over it says what went on since
+you left (`read/home.ts#daySaid`), counted on the server for every device: a visit ends after 30 minutes with no touch
+(`model/visit.ts#touched`). It says in bold what no row of the list does: a main that fails with nobody on it, and a
+usage window that is spent or runs out soon (`read/faults.ts#faultsOf`). Two pages stand behind it: what the chief
+decided for you and what is done since you left, and the last 7 days, with each task's time (`read/timeline.ts#stretchesOf`),
+the usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
+nothing waits, the Overview says so and shows the 7 days. Where bb gives no answer, it says that what needs you is not
+known (`app/live.ts#useBlindSince`), and so do the task list and the chief's pane. What the app cannot read itself comes
+from one read, each part on its own (`domains/overview/index.ts#createOverview`).
 
 **A peer review** of a colleague's pull request is drafted from the Reviews page in a hidden
 session (`domains/reviews/index.ts#draft`). The session reads its own worktree of the repo, on a local
