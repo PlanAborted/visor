@@ -78,6 +78,14 @@ expect_in() { # expect_in <decision> <cwd> <command>
     got=$(in_folder "$2" "$3")
     if [[ "$got" == "$1" ]]; then echo "ok    $1  in $2: $3"; else echo "FAIL  want $1, got $got  in $2: $3"; failed=1; fi
 }
+# A command after a shell keyword is held as one at the start of a line, and its words as text pass.
+for c in 'pkill node' 'for p in a b; do pkill $p; done' 'if true; then sudo ls; fi' '{ killall node; }' 'while ! pkill node; do sleep 1; done' \
+    $'for p in a\ndo\n  X=1 pkill $p\ndone' 'if false; then :; else sudo ls; fi'; do
+    expect_in deny /tmp "$c"
+done
+for c in 'echo do pkill node' 'git commit -m "if x; then sudo ls; fi"' 'for p in a b; do echo $p; done' 'if true; then sudo -n ls; fi'; do
+    expect_in pass /tmp "$c"
+done
 pro="$HOME/code/work/app"
 # A gh write on a work repo needs the work login's token: by folder, or by the org in the command.
 expect_in deny "$pro" "gh pr comment 12 --body-file /tmp/none.md"

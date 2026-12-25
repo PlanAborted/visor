@@ -86,8 +86,8 @@ Bash)
     bare=$(perl -0pe 's/<<-?[ \t]*([\x27"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(\n|$)/\n/gs; s/\x27[^\x27]*\x27//g; s/"(?:\\.|[^"\\])*"//g' <<<"$cmd")
     cwd=$(jq -r '.cwd // ""' <<<"$input")
 
-    # Command position: line start or after ; & | ( $( , then optional VAR=value prefixes.
-    at_cmd='(^|[;&|(]|\$\()[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+    # Command position: line start or after ; & | ( $( , then optional shell keywords and VAR=value prefixes.
+    at_cmd='(^|[;&|(]|\$\()[[:space:]]*((do|then|else|elif|if|while|until|!|\{|time)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
     if grep -qE '(^|[^[:alnum:]_-])kitt(y|en)[[:space:]]+@[[:space:]]+send-(text|key)([[:space:]]|$)|(^|[^[:alnum:]_-])claude([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+(--resume|-r|--continue|-c)([[:space:]]|$)' <<<"$bare"; then
         deny "A session never types into another session. Message a bb thread with bb thread tell <thread id>, only on the user's ask or to answer a thread that messaged this one."
     fi
