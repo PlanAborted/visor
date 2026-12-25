@@ -66,14 +66,15 @@ installTestPluginRuntime();
 
 /**
  * Every rpc of the plugin, at bb's own URL, answered by the fixture host as bb's server answers it: a refusal rejects
- * with its message. window.reads counts the reads in flight by method.
+ * with its message, and a call that reached no server carries bb's code for it. window.reads counts the reads in flight by method.
  */
 window.reads = {};
+const noTransport = (error) => { throw Object.assign(error, { code: 'transport_error' }); };
 const rpc = new Proxy({}, {
   get: (_, method) => async (input) => {
     window.reads[method] = (window.reads[method] ?? 0) + 1;
     try {
-      const answer = await (await fetch(`/api/v1/plugins/visor/rpc/${String(method)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input ?? null) })).json();
+      const answer = await (await fetch(`/api/v1/plugins/visor/rpc/${String(method)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input ?? null) }).catch(noTransport)).json();
       if (!answer.ok) throw new Error(answer.error?.message ?? `${String(method)} failed`);
       return answer.result;
     } finally {

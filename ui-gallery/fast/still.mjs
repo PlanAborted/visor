@@ -13,8 +13,11 @@ const STILL_MS = 15000;
  * In the page, before its own scripts: window.onItsWay() names what can still change what is drawn, within `soon` ms or
  * as it lands: a timer or an interval's first tick (each until the frame after it ran), a fetch past the plugin's own
  * reads (window.reads counts those), an image, and an animation. A lazy image out of view never lands, so none counts.
+ * window.passSeconds(n) runs what the page does each second n times at once, for a scene that needs a long wait.
  */
 export function watchPage(soon) {
+  const SECOND_MS = 1000;
+  const eachSecond = new Map();
   const waiting = new Set();
   let fetches = 0;
   const { setTimeout: set, clearTimeout: clear, setInterval: every, clearInterval: stop, fetch: read } = window;
@@ -27,9 +30,14 @@ export function watchPage(soon) {
     return id;
   };
   window.setTimeout = counted(set);
-  window.setInterval = counted(every);
+  window.setInterval = (run, ms, ...args) => {
+    const id = counted(every)(run, ms, ...args);
+    if (ms === SECOND_MS) eachSecond.set(id, () => run(...args));
+    return id;
+  };
+  window.passSeconds = (count) => { for (let each = 0; each < count; each++) for (const run of [...eachSecond.values()]) run(); };
   window.clearTimeout = (id) => { waiting.delete(id); clear(id); };
-  window.clearInterval = (id) => { waiting.delete(id); stop(id); };
+  window.clearInterval = (id) => { waiting.delete(id); eachSecond.delete(id); stop(id); };
   window.fetch = (...asked) => {
     const answer = read(...asked);
     if (String(asked[0]?.url ?? asked[0]).includes('/rpc/')) return answer;

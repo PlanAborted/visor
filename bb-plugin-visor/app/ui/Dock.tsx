@@ -49,7 +49,7 @@ export function DockedList({ groups, open, onOpen, onPointer, children }: { grou
   const kept = groups.filter((group) => group.count > 0);
   return (
     <div onPointerMove={onPointer} onPointerDownCapture={onPointer} className="flex min-h-0 flex-1 flex-col [container-type:size]">
-      <div data-list-live className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin]"><div className="flex shrink-0 flex-col px-2 pt-2 pb-3">{children}</div></div>
+      <div data-list-live className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin]"><div className="flex shrink-0 flex-col px-2 pt-2 pb-8">{children}</div></div>
       <AsOfLine on="list" />
       {kept.length > 0 ? (
         <div data-dock className={cn("shrink-0 px-2 py-1", line.top)}>
@@ -63,7 +63,7 @@ export function DockedList({ groups, open, onOpen, onPointer, children }: { grou
 /** The same list inside a page that scrolls: no group stands at the foot, which belongs to the page's press. */
 export function FlatList({ groups, open, onOpen, onPointer, end = null, children }: { groups: readonly DockGroup[]; open: string | null; onOpen: (key: string | null) => void; onPointer: () => void; end?: ReactNode; children: ReactNode }) {
   return (
-    <div onPointerMove={onPointer} onPointerDownCapture={onPointer} data-list-flat className="flex flex-col px-2 pb-4">
+    <div onPointerMove={onPointer} onPointerDownCapture={onPointer} data-list-flat className="flex flex-col px-2 pb-8">
       {children}
       <div className="mt-3">
         {groups.filter((group) => group.count > 0).map((group) => <Docked {...group} key={group.key} name={group.key} down open={group.key === open} onTurn={() => onOpen(group.key === open ? null : group.key)} />)}

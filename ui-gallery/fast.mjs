@@ -50,7 +50,7 @@ import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -1179,7 +1179,7 @@ async function answerScenes(kind) {
   }));
 }
 
-/** The Overview past its first ask: the two pages behind it, one ask alone, none at all with work under way, and with bb giving no answer. */
+/** The Overview past its first ask: the two pages behind it, one ask alone, and none at all with work under way. */
 async function homeScenes(kind) {
   const p = 'overview';
   const busy = (ctx) => Promise.all([withFixtures(ctx, THREADS), withPhases(ctx, failures)]);
@@ -1190,19 +1190,82 @@ async function homeScenes(kind) {
     await shoot(page, kind, p, name);
     await shootFull(page, kind, p, name);
   }))));
-  // What needs the user is not known while bb gives no answer, though nothing waited before: no view says that nothing does.
-  await scene(`${kind}/blind--${p}`, [p, 'sidebar', 'chief'], () => withPage(kind, async (ctx) => { await busy(ctx); await withOnly(ctx, [threadOf('working')], failures); }, async (page) => {
-    for (const [slot, id, thread] of [['page', p, null], ['list', 'tasks', null], ['tab', 'chief', CHIEF]]) {
-      if (slot === 'list' && kind === 'phone') continue;
-      await show(page, slot, id, thread);
-      await drawn(page);
-      await page.evaluate(() => window.connection('reconnecting'));
-      const said = await page.locator('[data-bb-plugin="visor"]').getByText(/not known/i).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
-      const words = await page.locator('#frame').innerText();
-      if (!said) await fail(page, `no answer: ${kind}/blind--${p}: the ${id} view does not say that what needs the user is not known`);
-      if (/nothing (needs|waits on) you/i.test(words)) await fail(page, `no answer: ${kind}/blind--${p}: the ${id} view says that nothing needs the user`);
-      if (slot === 'page') await shoot(page, kind, p, 'blind');
-    }
+}
+
+/** The views that say how what they show stands while bb gives no answer: on tasks that ask nothing, and on one that asks. */
+const OUTAGE_VIEWS = [
+  { name: 'calm', surface: 'overview', slot: ['page', 'overview'], seeds: ['working'] },
+  { name: 'asks', surface: 'overview', slot: ['page', 'overview'], seeds: ['question', 'working', 'pulls'] },
+  { name: 'asks', surface: 'sidebar', slot: ['list', 'tasks'], seeds: ['question', 'working', 'pulls'] },
+  { name: 'calm', surface: 'chief', slot: ['tab', 'chief', CHIEF], seeds: ['working'] },
+  { name: 'asks', surface: 'chief', slot: ['tab', 'chief', CHIEF], seeds: ['question', 'pulls'] },
+  { name: 'asks', surface: 'task', slot: ['page', 'task', threadOf('question')], seeds: ['question'] },
+];
+/** Past the moment an outage is not said, and past the time in view that makes it a fault (app/outage.ts: 2 s and 32 s). */
+const RECONNECTS_S = 6, LOST_S = 33;
+const pass = (page, seconds) => page.evaluate((count) => window.passSeconds(count), seconds);
+/** That nothing waits, said as a fact of now. */
+const CALM_NOW = /(nothing|no task) (needs|waits on) you|is up to date/i;
+
+/** How high each element of the view stands, and how tall: a word that turns to the past may be wider. The quiet line is left out, as its place has no height. */
+const standing = (page) => page.evaluate(() => [...document.querySelectorAll('#frame [data-bb-plugin="visor"] *')].filter((el) => !el.closest('[data-as-of]')).map((el) => { const { y, height } = el.getBoundingClientRect(); return `${el.tagName} ${Math.round(y)},${Math.round(height)}`; }));
+
+/**
+ * Each view through an outage, its seconds passed at once: it stays as it was while bb reconnects, with one quiet
+ * line and no word that nothing waits as a fact of now, and is a fault once that lasts or bb refuses the read (variant fault, which is no first look). A view
+ * opened in an outage says that bb reconnects, never a failure.
+ */
+async function outageScenes(kind) {
+  await Promise.all(OUTAGE_VIEWS.map(({ name, surface, slot, seeds }) => {
+    let answer = 'given';
+    const reads = async (ctx) => {
+      await withFixtures(ctx, THREADS);
+      await withOnly(ctx, seeds.map(threadOf), failures);
+      await ctx.route(/\/rpc\//, (route) => (answer === 'none' ? route.abort() : answer === 'refused' && route.request().url().endsWith('tasks_all') ? route.fulfill(REFUSED) : route.fallback()));
+    };
+    const label = (at) => `outage-${name}-${at}`;
+    const says = async (page, at, words) => { if (!(await page.locator('#frame').getByText(words).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) await fail(page, `outage: ${kind}/${label(at)}--${surface} does not say ${words}`); };
+    const calmNow = async (page, at) => { const said = CALM_NOW.exec(await page.locator('#frame').innerText()); if (said) await fail(page, `outage: ${kind}/${label(at)}--${surface} says as a fact of now: ${said[0]}`); };
+    return scene(`${kind}/outage-${name}--${surface}`, [surface], async () => {
+      await withPage(kind, reads, async (page) => {
+        await show(page, ...slot);
+        await drawn(page);
+        await shoot(page, kind, surface, label('known'));
+        const before = await standing(page);
+        const unmoved = async (at) => { const now = await standing(page); const moved = now.findIndex((each, index) => each !== before[index]); if (now.length !== before.length || moved >= 0) await fail(page, `outage: ${kind}/${label(at)}--${surface} moves what was shown: ${before[moved]} is ${now[moved]} (${before.length} elements, now ${now.length})`); };
+        await page.evaluate(() => window.connection('reconnecting'));
+        await pass(page, RECONNECTS_S);
+        await says(page, 'reconnecting', /^Reconnecting, as of \d\d:\d\d$/);
+        await calmNow(page, 'reconnecting');
+        await unmoved('reconnecting');
+        await shoot(page, kind, surface, label('reconnecting'));
+        await page.evaluate(() => window.connection('connected'));
+        await drawn(page);
+        await unmoved('back');
+        if (await page.locator('[data-as-of] p').count()) await fail(page, `outage: ${kind}/${label('back')}--${surface} still says that bb reconnects`);
+        await page.evaluate(() => window.connection('reconnecting'));
+        await pass(page, LOST_S);
+        await says(page, 'lost', /not known|not read since/i);
+        await calmNow(page, 'lost');
+        await shoot(page, kind, surface, label('lost'), 'fault');
+        answer = 'refused';
+        await page.evaluate(() => window.connection('connected'));
+        await says(page, 'refused', surface === 'sidebar' ? /not known since/i : /did not answer/i);
+        await calmNow(page, 'refused');
+        await shoot(page, kind, surface, label('refused'), 'fault');
+      });
+      if (name !== 'asks') return;
+      answer = 'none';
+      await withPage(kind, reads, async (page) => {
+        await show(page, ...slot);
+        // The outage begins as the first read finds no server.
+        await drawn(page);
+        await pass(page, RECONNECTS_S);
+        await says(page, 'first', /^Reconnecting…$/);
+        if (await page.locator('#frame [role="alert"]').count()) await fail(page, `outage: ${kind}/${label('first')}--${surface} draws a failure while bb reconnects`);
+        await shoot(page, kind, surface, label('first'));
+      });
+    });
   }));
 }
 
@@ -1674,6 +1737,8 @@ if (!PRESSES_ONLY) {
 }
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
+  // They stand on the gallery's own seeds.
+  if (!process.env.UI_GALLERY_SEEDS) await timed('outage', () => Promise.all(PAGE_KINDS.map(outageScenes)));
   await timed('lead taken back', () => leadTakenBack(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
