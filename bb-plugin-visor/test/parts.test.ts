@@ -57,6 +57,22 @@ test("a stage that waits on a drafted message says whom it is for, and lists the
   assert.equal(stage.subs[0]!.opens, "message");
 });
 
+test("a mechanic task, which has no stages, lists its drafted message as a row of its own, before its report", () => {
+  const { task, thread } = seeded("x-message-mechanic");
+  const listed = (hold: Task["hold"], archived = false) => partsOf({ ...task, hold }, { ...thread, archived }, NOW);
+  const parts = listed(null);
+  const at = parts.findIndex((part) => part.opens === "message");
+  assert.deepEqual([parts[at]?.mark, parts[at]?.name, parts[at + 1]?.name], ["you", "The message", "Report"]);
+  assert.match(parts[at]!.say ?? "", /^A message for /);
+  assert.equal(parts.filter((part) => part.opens === "message").length, 1);
+  // The other rows stand as they do on the same task with no message, on a closed one too.
+  const bare = (archived: boolean) => partsOf({ ...task, outgoing: null }, { ...thread, archived }, NOW).map((part) => part.key);
+  assert.deepEqual(parts.filter((part) => part.opens !== "message").map((part) => part.key), bare(false));
+  assert.deepEqual(listed(null, true).map((part) => part.key), bare(true));
+  const deferred = listed({ how: "deferred", by: "user", why: "Later.", at: NOW, resumes: "user", quote: null });
+  assert.ok(deferred.every((part) => part.opens !== "message"));
+});
+
 test("an accepted report says when, once the decision record gives it", () => {
   const { task, thread } = seeded("x-merge-ready");
   const said = (acceptedAt: number | null) => partsOf({ ...task, built: { ...seeded("built").task.built!, status: "approved", by: "user" } }, thread, NOW, acceptedAt).find((part) => part.key === "built")!.say;

@@ -86,12 +86,12 @@ def panes(name):
     its folds open, shows another number of pictures. Every task has its list (task). A stage's row opens its sheet
     before the stage holds anything, so a task reaches every stage of its kind; a mechanic task has the one sheet of its
     work. A task switched from research also reaches the research's Answer, from the link under its list. Message shows
-    while a drafted one waits, on a task that is neither closed nor deferred; a mechanic task's list has no row for it."""
+    while a drafted one waits, on a task that is neither closed nor deferred."""
     task = json.loads(bb("visor", "show", ids[name]))
     shown = ["task", *STAGES[task["kind"]]]
     if task["kind"] != "answer" and task.get("replaced"):
         shown.append("answer")
-    if task["kind"] != "mechanic" and (task.get("outgoing") or {}).get("status") == "waiting" and (task.get("hold") or {}).get("how") != "deferred" and not SEEDS[name].get("archive"):
+    if (task.get("outgoing") or {}).get("status") == "waiting" and (task.get("hold") or {}).get("how") != "deferred" and not SEEDS[name].get("archive"):
         shown.append("message")
     return shown, len(task["steps"]), len(task["built"]["body"]["media"]) if task["built"] else 0
 
