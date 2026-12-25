@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
 import { FOLD_ROW, FOLD_SIGN, FoldDepth, FoldWords } from "./Fold";
 import { line, radius, sheetType, space, surface, tone, type } from "./tokens";
+import { slackMarkdown } from "../../read/slackmark";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
 
@@ -58,6 +59,11 @@ export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
  */
 export function Written({ children }: { children: string }) {
   return <Markdown content={asWritten(children)} />;
+}
+
+/** Words in Slack's own markup, a post or a draft of one, drawn as Slack draws them (read/slackmark.ts). */
+export function SlackText({ children }: { children: string }) {
+  return <Markdown content={slackMarkdown(children)} />;
 }
 
 /** A recording plays in place; anything else draws as a picture. */

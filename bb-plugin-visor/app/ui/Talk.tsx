@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { COLUMNS, HANG, PROOF } from "./columns";
+import { SlackText } from "./Host";
 import { rhythm, sheetInk, sheetType } from "./tokens";
 
 export function Posts({ children }: { children: ReactNode }) {
@@ -10,13 +11,14 @@ export function Posts({ children }: { children: ReactNode }) {
 }
 
 /** One post. `quiet`: it stands around the posts that matter. `under` is what hangs under its text: its thread, and the press that adds its author. */
-export function Post({ who, went = null, quiet = false, under = null, children }: { who: ReactNode; went?: ReactNode; quiet?: boolean; under?: ReactNode; children: ReactNode }) {
+export function Post({ who, went = null, quiet = false, under = null, children }: { who: ReactNode; went?: ReactNode; quiet?: boolean; under?: ReactNode; children: string }) {
   return (
     <li className={cn(HANG, COLUMNS, sheetType.body)}>
       <span aria-hidden="true" />
-      <div className="min-w-0 [overflow-wrap:anywhere]">
+      {/* With nothing beside it, a post takes the whole row, as an answer in a thread does. */}
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", !went && "@xl:col-span-2")}>
         <p className={cn(sheetType.aside, sheetInk[2])}>{who}</p>
-        <p className={cn("whitespace-pre-wrap", quiet ? sheetInk[2] : sheetInk[1])}>{children}</p>
+        <div className={quiet ? sheetInk[2] : sheetInk[1]}><SlackText>{children}</SlackText></div>
         {under}
       </div>
       {went ? <div data-proof className={cn(PROOF, sheetType.aside, sheetInk[2])}>{went}</div> : null}

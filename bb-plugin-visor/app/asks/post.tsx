@@ -3,7 +3,6 @@
 // presses. Anything that changes what goes out takes the tick away.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import type { RepliesArtifact, Reply, SlackColleague, Task } from "../../model";
@@ -34,13 +33,13 @@ export function repliesPart(artifact: RepliesArtifact, people: readonly SlackCol
     body: (
       <Letters>
         {replies.map((reply, index) => (
-          <Letter key={reply.thread} head={headSaid(reply, people)} answers={reply.comment} out={!kept[index]} side={reply.asks ? "It asks back" : null} shows={reply.change}>
+          <Letter key={reply.thread} head={headSaid(reply, people)} answers={<Markdown content={reply.comment} />} out={!kept[index]} side={reply.asks ? "It asks back" : null} shows={reply.change}>
             <Markdown content={reply.reply} />
           </Letter>
         ))}
         {description.map(({ was, now }) => (
-          <Letter key={was} head={artifact.described ? "Corrected in the description" : "To correct in the description"} answers={<span className={change.removed}>{was.trim()}</span>}>
-            {now.trim() === "" ? "Taken out" : <span className={cn("whitespace-pre-wrap", change.added)}>{now.trim()}</span>}
+          <Letter key={was} head={artifact.described ? "Corrected in the description" : "To correct in the description"} answers={<div className={change.removed}><Markdown content={was.trim()} /></div>}>
+            {now.trim() === "" ? "Taken out" : <div className={change.added}><Markdown content={now.trim()} /></div>}
           </Letter>
         ))}
       </Letters>
@@ -87,7 +86,7 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               <Letter
                 key={reply.thread}
                 head={headSaid(reply, people)}
-                answers={reply.comment}
+                answers={<Markdown content={reply.comment} />}
                 out={!kept[index]}
                 side={reply.change === null ? "Nothing changed" : "Fixed in the code"}
                 shows={[reply.change, reply.asks ? "It asks back." : null].filter((each) => each !== null).join(" ") || null}
@@ -109,8 +108,8 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           <SheetPart label={artifact.described ? "Corrected in the description" : "To correct in the description"}>
             <Letters>
               {description.map(({ was, now }) => (
-                <Letter key={was} answers={<span className={change.removed}>{was.trim()}</span>}>
-                  {now.trim() === "" ? "Taken out" : <span className={cn("whitespace-pre-wrap", change.added)}>{now.trim()}</span>}
+                <Letter key={was} answers={<div className={change.removed}><Markdown content={was.trim()} /></div>}>
+                  {now.trim() === "" ? "Taken out" : <div className={change.added}><Markdown content={now.trim()} /></div>}
                 </Letter>
               ))}
             </Letters>

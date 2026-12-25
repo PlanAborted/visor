@@ -6,7 +6,8 @@ import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient, recipientInFull, UNNAMED } from "../../read/going";
-import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, TickFirst, useAct } from "../ui";
+import { slackPlain } from "../../read/slackmark";
+import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, SlackText, TickFirst, useAct } from "../ui";
 import { othersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
 import { useTick } from "./ticked";
@@ -39,7 +40,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   };
   const sending = press.pendingOn();
   const why = [
-    answered ? `${answered.author} ${answered.since ? "wrote after this was drafted" : answered.text.trimEnd().endsWith("?") ? "asked" : "wrote"}: ${answered.text}` : null,
+    answered ? `${answered.author} ${answered.since ? "wrote after this was drafted" : answered.text.trimEnd().endsWith("?") ? "asked" : "wrote"}: ${slackPlain(answered.text)}` : null,
     artifact.adds ? `You already wrote there. This adds: ${artifact.adds}` : null,
   ].filter((each) => each !== null);
   return (
@@ -60,7 +61,7 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
                 aria-label="The message"
               />
             ) : (
-              <p className="whitespace-pre-wrap">{text}</p>
+              <SlackText>{text}</SlackText>
             )}
             <OwnWordsPress disabled={press.pending} onClick={() => setEditing(!editing)} icon={editing ? "Check" : "Edit"}>{editing ? "Keep this text" : "Edit the text"}</OwnWordsPress>
           </Letter>

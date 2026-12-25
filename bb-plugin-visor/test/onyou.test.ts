@@ -717,7 +717,7 @@ test("Done lists every task by the moment it became done, newest first, open and
     rest("thr_no_moment", null, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }] })),
     // Stored before phases, it got its one phase at a later write: that write is not when it became done.
     rest("thr_stamped", null, taskSchema.parse({ phases: [{ phase: "building", at: 2000 }] })),
-    // Merged days ago and closed after the newest landing: the close is when it became done.
+    // Merged long ago and closed after the newest landing: its merge is when it became done, as its page says.
     rest("thr_merged", 1100, taskSchema.parse({ opened: [pull(200), pull(300)] })),
     rest("thr_closed", 600, taskSchema.parse({ phases: [{ phase: "building", at: 100 }] })),
     rest("thr_finished", 950, taskSchema.parse({ kind: "mechanic", finished: { report: "Moved", at: 700 } })),
@@ -728,11 +728,11 @@ test("Done lists every task by the moment it became done, newest first, open and
   const groups = sidebarGroupsOf(rows, "thr_chief");
   assert.deepEqual(
     groups.done.map((row) => row.thread.id),
-    ["thr_merged", "thr_landed_closed", "thr_finished", "thr_landed_open", "thr_agreed", "thr_closed", "thr_no_moment", "thr_stamped"],
+    ["thr_landed_closed", "thr_finished", "thr_landed_open", "thr_agreed", "thr_closed", "thr_merged", "thr_no_moment", "thr_stamped"],
   );
 });
 
-test("Done lists a task by the last moment it came to rest: an after-landing step done after its merge or landing puts it above a task that rested between", () => {
+test("Done lists a landed task by its landing: a step done after it puts the task above one that landed between, and a late close does not", () => {
   const thread = (id: string, archivedAt: number | null) => ({ id, parentThreadId: "thr_chief", archivedAt, hasPendingInteraction: false, status: "idle" });
   const rest = (id: string, archivedAt: number | null, task: Task) => ({ thread: thread(id, archivedAt), task, move: { ...moveOf(task, idle), group: "resting" as const } });
   const built = { kind: "built", version: 1, status: "approved", body: {}, ran: [], drifts: [] };
@@ -747,12 +747,12 @@ test("Done lists a task by the last moment it came to rest: an after-landing ste
     rest("thr_merged_late_step", null, merged(100, lateStep)),
     rest("thr_landed_between", null, landed(300)),
     rest("thr_landed_late_step", null, landed(100, lateStep)),
-    // Its last step closed it at 600, with no change of phase.
+    // Closed at 600, long after its landing.
     rest("thr_landed_closed_late", 600, landed(100)),
   ];
   assert.deepEqual(
     sidebarGroupsOf(rows, "thr_chief").done.map((row) => row.thread.id),
-    ["thr_landed_closed_late", "thr_merged_late_step", "thr_landed_late_step", "thr_merged_between", "thr_landed_between"],
+    ["thr_merged_late_step", "thr_landed_late_step", "thr_merged_between", "thr_landed_between", "thr_landed_closed_late"],
   );
 });
 

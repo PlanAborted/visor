@@ -104,7 +104,7 @@ export function nextForYou<Row extends { task?: Task | undefined; move: Move }>(
   const building = rows.flatMap((row) => {
     const { task } = row;
     if (!task || task.kind !== "change" || task.built || task.hold || row.move.group !== "working" || task.steps.length === 0) return [];
-    const { next, total } = progressOf(task.steps.filter((step) => !step.afterLanding), false);
+    const { next, total } = progressOf(task.steps, false);
     // A step of the user's comes first: that is what needs them, and their list says so.
     return next && next.step.owner === "claude" ? [{ row, last: total, left: total - next.number }] : [];
   });

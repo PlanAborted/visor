@@ -40,7 +40,7 @@ export function Letter({ head = null, title = null, answers = null, side = null,
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", folded ? sheetType.aside : sheetType.body, out ? cn("line-through", sheetInk[2]) : sheetInk[1])}>
         {head ? <p className={cn("mb-1", sheetType.aside, sheetInk[2])}>{head}</p> : null}
         {title ? <h4 className="mb-1 font-semibold">{title}</h4> : null}
-        {answers ? <div className={cn("mb-1 whitespace-pre-wrap", sheetInk[2])}>{answers}</div> : null}
+        {answers ? <div className={cn("mb-1", sheetInk[2])}>{answers}</div> : null}
         <div className={cn(large && "text-[16px] leading-[24px]")}>{children}</div>
       </div>
       {beside ? (

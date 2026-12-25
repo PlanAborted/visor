@@ -13,7 +13,8 @@ const SHARE = replay("thr_a5wuziqwwd");
 const GALLERY = replay("thr_yjh2bvm89w");
 const RESTING = { working: false, pending: false };
 const DELETE_STEP = 16;
-const STEPS = 18;
+/** The steps before its landing: one more runs after it, and is not counted until then. */
+const STEPS = 17;
 /** The Go on deleting the old repo, which the user pressed before the chief's message. */
 const DELETE_GO = "615eda94";
 /** The question of where the rename goes, which the user answered before the chief tried to. */
@@ -26,7 +27,7 @@ test("case 1: the share task's line shows step 16, the step it stands on, and it
   const line = statusLine(SHARE, DELETE_GO);
   assert.deepEqual(line.step && [line.step.number, line.step.total, line.step.state], [DELETE_STEP, STEPS, "doing"]);
   assert.deepEqual(line.decision, { id: DELETE_GO, question: SHARE.decisions[0]!.question, status: "answered", answeredBy: "user", choice: "Go" });
-  assert.deepEqual(statusWords(line, day), [`Step 16 of 18: ${SHARE.steps[DELETE_STEP - 1]!.title}`, `Answered by you, Go: ${SHARE.decisions[0]!.question}`]);
+  assert.deepEqual(statusWords(line, day), [`Step 16 of 17: ${SHARE.steps[DELETE_STEP - 1]!.title}`, `Answered by you, Go: ${SHARE.decisions[0]!.question}`]);
 });
 
 test("case 2: the rename question's line shows the user's own answer, which the chief tried to give from an older read", () => {

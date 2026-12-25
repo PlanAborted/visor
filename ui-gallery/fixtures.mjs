@@ -94,7 +94,7 @@ export function talkFixture(threads, channel) {
     return {
       posts: [
         post(300, { user: 'U0HANNAH', author: 'Hannah (designer)', name: 'Hannah', text: '@you the earned and spent columns: one table or two?', replies: 3, route: { how: 'key', task: ledger } }),
-        post(45, { user: 'U0MARIE', author: 'Marie (PO)', name: 'Marie', text: '@you can the ledger split wait for next week?', route: { how: 'chief', task: null } }),
+        post(45, { user: 'U0MARIE', author: 'Marie (PO)', name: 'Marie', text: '@you can the *ledger split* wait for next week?\n• `points_ledger` holds _earned_ and spent in one table\n• nothing reads it before Friday\n> one table or two?', route: { how: 'chief', task: null } }),
       ],
       tasks: [gift, ledger],
     };

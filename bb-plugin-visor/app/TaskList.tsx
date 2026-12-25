@@ -23,7 +23,7 @@ import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } fr
 import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
-import { clockOf, clockStep, lastedFor } from "../read/time";
+import { clockOf, clockStep, lastedFor, whenShort } from "../read/time";
 import { LIFECYCLES, rowOf, useBeside, useChief, type TaskRow as Row } from "./chief";
 import { useAllTasks, useBlind, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
@@ -83,12 +83,6 @@ function ChiefBox({ threadId }: { threadId: string }) {
   return <TellLine small placeholder="Start or ask anything..." send={say} />;
 }
 
-/** The hour a task ended, as the user's clock writes it; the day in its place once it is another day's. */
-function endedAt(at: number, now: number): string {
-  const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
-  return new Date(at).toLocaleString(undefined, sameDay ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" });
-}
-
 function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   row: Row;
   said: RowSaid;
@@ -107,7 +101,7 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   const since = row.move.fact === MoveFact.runs ? row.move.since : null;
   const clock = useClock(clockStep(since !== null));
   // A row of two lines says who has it in its sentence, and since when at its right.
-  const fact = since !== null ? lastedFor(clock - since) : shape === "goes" ? (row.move.since === null ? "" : ago(row.move.since)) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
+  const fact = since !== null ? lastedFor(clock - since) : shape === "goes" ? (row.move.since === null ? "" : ago(row.move.since)) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : whenShort(said.at, now);
   return (
     <ThreadActionsContextMenu thread={thread}>
       <TaskRow

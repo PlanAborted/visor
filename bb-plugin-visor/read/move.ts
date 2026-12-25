@@ -179,21 +179,24 @@ export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean
 
 export interface Progress {
   done: number;
+  /** The steps counted: every surface that says "step 2 of 5" reads this one. */
   total: number;
   /** The first step that is not done; null when every step is. */
   next: { step: Step; number: number } | null;
 }
 
 /**
- * Where the steps stand. Before the task landed, a step marked afterLanding is never next: the session hands
- * the Built report over while it waits, and the plugin sends the session on to it once the task landed.
+ * Where the steps stand. Before the task landed, a step marked afterLanding is never next and is not counted: the
+ * session hands the Built report over while it waits, and the plugin sends the session on to it once the task landed.
+ * Such a step comes last in a plan (read/plan.ts), so a step's number is its place in either count.
  */
 export function progressOf(steps: readonly Step[], landed: boolean): Progress {
-  const at = steps.findIndex((step) => step.state !== "done" && (landed || !step.afterLanding));
-  const next = at < 0 ? null : steps[at];
+  const counted = landed ? steps : buildSteps({ steps });
+  const at = counted.findIndex((step) => step.state !== "done");
+  const next = at < 0 ? null : counted[at];
   return {
-    done: steps.filter((step) => step.state === "done").length,
-    total: steps.length,
+    done: counted.filter((step) => step.state === "done").length,
+    total: counted.length,
     next: next ? { step: next, number: at + 1 } : null,
   };
 }
@@ -210,6 +213,21 @@ export function whoseStage(move: Pick<Move, "group">): "you" | "claude" | "other
 /** Whether the task opened pull requests and every one of them is merged. */
 export function allMerged(task: Pick<Task, "opened">): boolean {
   return task.opened.length > 0 && task.opened.every((pull) => pull.state === "merged");
+}
+
+/**
+ * When the task's work landed, in ms: its last change to the landed phase, which a step done after the landing moves on,
+ * else the landing's own time, else the read that first saw its last pull request merged, as a merged one is never read
+ * again. Null when it did not land, or when no record says when.
+ */
+export function landedAt(task: Pick<Task, "land" | "opened" | "phases">): number | null {
+  const onMain = task.land?.state === "landed";
+  if (!onMain && !allMerged(task)) return null;
+  const changed = [...task.phases].reverse().find((each) => each.phase === "landed")?.at;
+  if (changed !== undefined) return changed;
+  if (onMain) return task.land!.at;
+  const reads = task.opened.map((pull) => pull.readAt).filter((at) => at !== null);
+  return reads.length > 0 ? Math.max(...reads) : null;
 }
 
 /** Whether the task is merged and its one move after the merge ran: nothing about it is read again. */
@@ -284,7 +302,7 @@ const sentBack = (artifact: { status: string } | null) => artifact?.status === "
 const withdrawn = (artifact: { status: string } | null) => artifact?.status === "withdrawn";
 const OVER_STAGE = STAGES.length;
 /** The steps of the build: a step that runs only after the landing belongs to Land. */
-export const buildSteps = (task: Pick<Task, "steps">) => task.steps.filter((step) => !step.afterLanding);
+export const buildSteps = (task: { steps: readonly Step[] }) => task.steps.filter((step) => !step.afterLanding);
 
 /**
  * The stage the task's list holds in hand, as the sidebar's Track draws it: an index into STAGES (an answer task's

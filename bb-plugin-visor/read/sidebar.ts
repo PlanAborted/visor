@@ -1,6 +1,6 @@
 // The sidebar's groups of threads, by each task's move.
 import type { Deferral, Task } from "../model/index.js";
-import { allMerged, isDeferredHold, pausedByUser, startsTask, type Move, type MoveGroup } from "./move.js";
+import { isDeferredHold, landedAt, pausedByUser, startsTask, type Move, type MoveGroup } from "./move.js";
 
 /** How far back Done reaches: a task closed within the last seven days. Older ones stay in bb's own archive. */
 export const DONE_REACH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -26,23 +26,15 @@ export const closedInReach = (thread: ListedThread, chiefId: string | null, clos
   topLevelOf(thread, chiefId) && Boolean(thread.archivedAt) && (thread.archivedAt ?? 0) >= closedSince;
 
 /**
- * The moment a task became done, in ms: the latest moment it came to rest, as a task can outlive each signal (a step
- * after its landing or merge, a reply, a close days later). Its signals: a landing's own time; a merged pull request's
- * read that first saw it merged, as a merged pull request is never read again; a finished mechanic task's report; the
- * task's last change of phase; and its close. A step records no time it was done: the last one done shows as a change
- * of phase or as the close it brings. A task's first phase is no change: a task stored before phases gets its first
- * one at its next write, whenever that is. Null when no signal holds.
+ * The moment a task became done, in ms. One that landed: when it did, as its page says it (landedAt), so a close days
+ * later moves neither its time nor its place. Any other: the latest of a finished mechanic task's report, its last
+ * change of phase and its close. A task's first phase is no change: a task stored before phases gets its first one at
+ * its next write, whenever that is. Null when no signal holds.
  */
 export function doneAt(task: Task, thread: ListedThread): number | null {
-  const reads = task.opened.map((pull) => pull.readAt);
-  const merged = allMerged(task) && reads.every((at) => at !== null) ? (reads as number[]) : [];
-  const signals = [
-    task.land?.state === "landed" ? task.land.at : null,
-    ...merged,
-    task.finished?.at ?? null,
-    task.phases.length > 1 ? task.phases.at(-1)!.at : null,
-    thread.archivedAt ?? null,
-  ].filter((at): at is number => Boolean(at));
+  const landed = landedAt(task);
+  if (landed !== null) return landed;
+  const signals = [task.finished?.at ?? null, task.phases.length > 1 ? task.phases.at(-1)!.at : null, thread.archivedAt ?? null].filter((at): at is number => Boolean(at));
   return signals.length > 0 ? Math.max(...signals) : null;
 }
 
