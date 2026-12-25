@@ -78,10 +78,10 @@ export const PART_ACTS_NONE =
 export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
   task.plan?.status === "approved" ? (task.swarm?.split ?? []).filter((part) => !task.swarm!.landed.includes(part.name)) : [];
 
-/** How many parts of a split are on the swarm's branch, in the few words of a row: "2 of 4 in". */
-export const countIn = ({ split, landed }: Swarm): string => `${split.filter((part) => landed.includes(part.name)).length} of ${split.length} in`;
+/** How many parts of a split are on the swarm's branch, in the few words of a row: "2 of 4 done". */
+export const countIn = ({ split, landed }: Swarm): string => `${split.filter((part) => landed.includes(part.name)).length} of ${split.length} done`;
 /** The same as a sentence, which is a lead's move while its parts build. */
-export const partsIn = (swarm: Swarm): string => countIn(swarm).replace(/ in$/, swarm.split.length === 1 ? " part is in" : " parts are in");
+export const partsIn = (swarm: Swarm): string => countIn(swarm).replace(/ done$/, swarm.split.length === 1 ? " part is done" : " parts are done");
 
 /** Why a swarm's lead cannot hand its work over yet, or null: half of a swarm never reaches main or a pull request. */
 export function leadRefusal(task: Pick<Task, "swarm" | "plan">): string | null {

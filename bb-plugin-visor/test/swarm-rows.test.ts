@@ -27,7 +27,7 @@ test("a part that is in keeps its row, below those that work and those to come, 
     ["page", "work", "step 2 of 3", "thr_2"],
     ["receipt", "work", "step 2 of 3", "thr_3"],
     ["till", "todo", "after page", null],
-    ["prices", "past", "in", "thr_1"],
+    ["prices", "past", "done", "thr_1"],
   ]);
 });
 
@@ -38,14 +38,14 @@ test("the question a lead asks for a part marks that part's row, first in the li
 });
 
 test("a part that closed before its work was in says so", () => {
-  assert.deepEqual(partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), NOT_IN).map((row) => row.said.fact), ["closed", "step 2 of 3", "after page", "in"]);
+  assert.deepEqual(partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), NOT_IN).map((row) => row.said.fact), ["closed", "step 2 of 3", "after page", "done"]);
 });
 
 test("a closed part whose own record says it landed is in, before its lead's record holds it, and one not read yet is no fault", () => {
   const landed = taskSchema.parse({ land: { state: "landed", tries: 1, detail: null, at: 9 } });
   const rows = (task: Task | undefined) => partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), (id) => (id === "thr_2" ? task : NOT_IN()));
   const page = (task: Task | undefined) => rows(task).find((row) => row.name === "page")!.said;
-  assert.deepEqual([page(landed).mark, page(landed).fact], ["past", "in"]);
+  assert.deepEqual([page(landed).mark, page(landed).fact], ["past", "done"]);
   assert.equal(rows(landed).find((row) => row.name === "till")!.said.fact, "starts soon", "the part after it waits for it no more");
   assert.equal(page(NOT_IN()).mark, "stop");
   assert.notEqual(page(undefined).mark, "stop");
@@ -54,8 +54,8 @@ test("a closed part whose own record says it landed is in, before its lead's rec
 test("a lead whose parts build goes on without the user, and its row counts the parts that are in", () => {
   const lead = leadWith({ startedAt: 5 });
   const move = moveOf(lead, idle);
-  assert.deepEqual([move.group, move.text, move.since], ["working", "1 of 4 parts are in", 5]);
-  assert.equal(rowSaid({ task: lead, move }).fact, "1 of 4 in");
+  assert.deepEqual([move.group, move.text, move.since], ["working", "1 of 4 parts are done", 5]);
+  assert.equal(rowSaid({ task: lead, move }).fact, "1 of 4 done");
   const all = moveOf(leadWith({ landed: SPLIT.map((each) => each.name) }), idle);
   assert.equal(all.group, "needs-you", "once all are in, the plugin sends the lead on");
   assert.match(all.action!.message, /Every part is in/);
@@ -63,19 +63,19 @@ test("a lead whose parts build goes on without the user, and its row counts the 
 
 test("a part's own row says that its work is in, and never that it is on main", () => {
   const task = taskSchema.parse({ part: { lead: "thr_lead", branch: "swarm/x", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] }, land: { state: "landed", tries: 1, detail: null, at: 9 } });
-  assert.deepEqual(rowSaid({ task, move: moveOf(task, { ...idle, archived: true }) }), { mark: "past", say: "In the swarm's branch", fact: "in", at: null });
+  assert.deepEqual(rowSaid({ task, move: moveOf(task, { ...idle, archived: true }) }), { mark: "past", say: "Done, in the swarm's branch", fact: "done", at: null });
 });
 
 test("the lead's page lists its parts under Build, and its own steps after them until all are in", () => {
   const lead = leadWith({});
   const build = (task: Task) => partsOf(task, idle, 10, null, [], partStands(leadWith({}), () => WORKS, NOT_IN)).find((part) => part.key === "build")!;
   const part = build(lead);
-  assert.equal(part.say, "1 of 4 in");
+  assert.equal(part.say, "1 of 4 done");
   assert.deepEqual(part.subs.map((row) => [row.key, row.mark, row.text]), [
     ["part-page", "work", "page, step 2 of 3"],
     ["part-receipt", "work", "receipt, step 2 of 3"],
     ["part-till", "todo", "till, after page"],
-    ["part-prices", "past", "prices, in"],
+    ["part-prices", "past", "prices, done"],
     ["to-come-lead", "todo", "1 step after them"],
   ]);
   assert.deepEqual(part.subs.at(-1)?.folded?.map((row) => [row.mark, row.text]), [["todo", "Bring the parts together"]]);
