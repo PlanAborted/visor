@@ -612,14 +612,15 @@ export function measureFold(part, leave = false) {
 /**
  * Presses a control once, captures the page to <out>/<file> (with out null, takes no picture), and returns whether
  * it, or any other control of the plugin, moved, and the presses drawn off centre once it is armed: { at, shifted, offCentre, file }.
+ * settle waits until what the scroll or the press moved is drawn, given the ms a fixed wait takes.
  */
-export async function measurePress(page, button, at, out, file) {
-  await button.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+export async function measurePress(page, button, at, out, file, settle = (ms) => page.waitForTimeout(ms)) {
+  await button.scrollIntoViewIfNeeded(); await settle(300);
   const boxes = () => page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"] button, [data-bb-plugin="visor"] textarea, [data-bb-plugin="visor"] input')]
     .map((el) => { const r = el.getBoundingClientRect(); return { label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40), box: [r.x, r.y, r.width, r.height].map(Math.round) }; }));
   const before = await boxes();
   const pressed = await button.boundingBox();
-  await button.click(); await page.waitForTimeout(450);
+  await button.click(); await settle(450);
   const after = await boxes();
   const pressedAfter = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getBoundingClientRect().toJSON() ?? null, { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 });
   const shifted = [];
