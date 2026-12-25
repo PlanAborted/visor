@@ -38,6 +38,16 @@ sheet that says where the stage stands. Under the stages you leave the task for 
 (`app/TaskEnds.tsx#TaskEnds`). bb's side panel on the page holds the task's terminals, Info,
 Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
 
+A change of more than 5 files (`read/chapters.ts#FILES_IN_VIEW`) has a page of its own, which the last row of its report and the
+Diff tab open (`app/ChangePage.tsx#ChangePage`). Its files stand in chapters: the ones the report names, a swarm's
+parts, or the folders where there are none, with tests and edits of 6 lines or fewer apart (`read/chapters.ts#groupsOf`). A
+report of a change with more than 5 files beside those is refused without chapters (`read/chapters.ts#chaptersRefusal`), unless its
+change cannot be read. A file you open is marked as read on every device until its change is another one
+(`read/patch.ts#patchMark`). A press on a line keeps a note, and one press sends every note to the task's session: a report
+that waits is sent back with them, a landed task opens again, and a session at work reads them as it goes
+(`read/notes.ts#notesWay`). A closed task, or one whose pull requests merged, takes none. Nothing of it goes to GitHub.
+The press on a line rests on names inside bb's diff viewer (`app/ui/lines.ts#VIEWER`), which a test reads from the installed bb.
+
 The sidebar lists your tasks (`app/TaskList.tsx#TaskList`). Under the chief's row, which says what it did last
 (`read/chief-last.ts#chiefLastOf`), a line writes to it. Needs you, Working and Waiting scroll above. Done, For later and
 Other threads keep their names at the foot, and one of them opens upward at a time (`app/ui/Dock.tsx#DockedList`). A
