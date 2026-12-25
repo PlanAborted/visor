@@ -26,6 +26,8 @@ import { useTitle } from "./asks/parts";
 import { AskedSheet, useAsked } from "./AskedSheet";
 import { CardSheet } from "./CardSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
+import { useHeldBy } from "./chief";
+import { nameOf, useOpenEntry } from "./entries";
 import { useClock, useNow, useParts, usePeople, useSay, useThreadState } from "./data";
 import { untilText } from "./deferrals";
 import { ago } from "./frame";
@@ -239,10 +241,25 @@ function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; t
   );
 }
 
-/** A stage that waits on someone or something else. */
+/** A stage that waits on someone or something else. One an ask of the user's in another task holds back leads to that ask. */
 function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
   const { people } = usePeople();
+  const heldBy = useHeldBy(threadId);
+  const open = useOpenEntry();
   const { next } = progressOf(task.steps, hasLanded(task));
+  if (heldBy)
+    return (
+      <StageRecord
+        threadId={threadId}
+        task={task}
+        stage={stage}
+        sign="wait"
+        quiet={[`Waits on you${move.since ? ` for ${ago(move.since)}` : ""}`]}
+        question={next?.step.title ?? move.text}
+        why={`${nameOf(heldBy)} comes first, and it needs you.`}
+        bar={<SheetBar lines={["Claude goes on by itself after that."]}><Button kind="quiet" onClick={() => open(heldBy)}>Open {nameOf(heldBy)}</Button></SheetBar>}
+      />
+    );
   const waits = stage === "land" && !task.hold ? landWaitOf(task, people) : null;
   const stopped = stage === "land" && task.land?.state === "stopped";
   const step = stage === "build" && !waits ? next?.step : undefined;

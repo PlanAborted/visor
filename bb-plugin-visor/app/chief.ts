@@ -12,7 +12,7 @@ import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type Chie
 import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
-import { whyFirst, whyFirstText, withBeside } from "../read/order";
+import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createOneCache, type ChiefCache, type OneCache } from "./cache";
 import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, usePeople, useRanks, useSlotWaits, useTurnWaits } from "./data";
@@ -121,6 +121,16 @@ export function useQueue(): QueueItem[] | null {
   const { ranks, failed } = useRanks();
   const ordered = ranks !== null || failed !== null;
   return useMemo(() => (rows && ordered ? queueOf(rows, chief, ranks) : null), [rows, ordered, chief, ranks]);
+}
+
+/** The ask of the user's in another task that holds this waiting one back, as the list's row names it; null when none does. */
+export function useHeldBy(threadId: string): QueueItem | null {
+  const queue = useQueue();
+  const { rows } = useTaskRows();
+  return useMemo(() => {
+    const ask = queue && rows ? heldByAsk(queue, rows).get(threadId) : undefined;
+    return queue?.find((item) => item.thread.id === ask) ?? null;
+  }, [queue, rows, threadId]);
 }
 
 /** The reviews and the Slack conversations as last read, and what could not be read now, each as a line says it. */

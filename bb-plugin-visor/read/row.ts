@@ -222,6 +222,9 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
   return said(RowMark.work, upperFirst(move.text.replace(/^Claude /, "")));
 }
 
+/** A task that waits on an ask of the user's in another task, by that task's name: who has it is the user, and where. */
+export const heldByYou = (name: string): RowSaid => said(RowMark.wait, `You, in ${name}`, "you");
+
 /** What a pull request waits on, by who has it. */
 function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null {
   const live = livePulls(task);

@@ -46,7 +46,8 @@ too, on the Overview and the chief's page as in the list, each where its wait pu
 `read/order.ts#withBeside`). A card is answered on its sheet, and the session goes on (`app/CardSheet.tsx#CardSheet`).
 Nothing of them is sent or posted without your press, and the chief takes none of them. A
 row that needs you has a filled mark, and a ring once you looked at its ask on any device, until the ask changes or a
-day passes (`read/seen.ts#isSeen`). While your pointer is on the list, no row changes its place. A long press on a row opens the menu of its
+day passes (`read/seen.ts#isSeen`). A task that waits on an ask of another task stands in
+Waiting, and its row names that ask (`read/order.ts#heldByAsk`): Needs you holds only what you can answer. While your pointer is on the list, no row changes its place. A long press on a row opens the menu of its
 task's page (`app/ui/useLongPress.ts#useLongPress`).
 
 1. **Intent.**
