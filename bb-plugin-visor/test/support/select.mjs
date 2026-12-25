@@ -97,8 +97,9 @@ if (mode === "all") {
   const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
   const top = git("rev-parse", "--show-toplevel")[0];
   const since = git("merge-base", "HEAD", base)[0];
-  // Paths relative to the plugin, so a file beside it, as ../settings/default.json, keeps its place.
-  const changed = [...git("diff", "--name-only", since, "--", top), ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)].map((file) => relative(ROOT, join(top, file)));
+  // Paths relative to the plugin, so a file beside it, as ../settings/default.json, keeps its place. With no renames,
+  // git lists a moved file by its old path too: a test that reaches that path is the one the move breaks.
+  const changed = [...git("diff", "--name-only", "--no-renames", since, "--", top), ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)].map((file) => relative(ROOT, join(top, file)));
   picked = tests.filter((test) => changed.some((file) => reaches(test, file)));
   console.log(`changed since ${base}: ${changed.length} file(s)`);
 }

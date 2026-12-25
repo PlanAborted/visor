@@ -14,6 +14,8 @@ import { until } from "./support/until.js";
 const { NODE_TEST_CONTEXT: _runner, CHECK_WAVE: _wave, ...inherited } = process.env;
 const env = { ...inherited, CLAUDECODE: "" };
 const SELECT = ["test/support/select.mjs", "all"];
+/** The tests a change since main reaches. */
+const SELECT_CHANGED = ["test/support/select.mjs", "changed", "main"];
 
 /** A plugin folder with a copy of select.mjs and what it loads, and the given files. */
 function pluginOf(t: TestContext, files: Record<string, string>) {
@@ -28,7 +30,7 @@ function pluginOf(t: TestContext, files: Record<string, string>) {
   mkdirSync(join(root, "bin"));
   for (const file of ["imports.mjs", "passes.mjs", "worktree-files"]) copyFileSync(join("..", "bin", file), join(root, "bin", file));
   for (const [path, text] of Object.entries(files)) write(path, text);
-  const run = (extra: Record<string, string> = {}) => spawnSync(process.execPath, SELECT, { cwd: plugin, encoding: "utf8", env: { ...env, ...extra } });
+  const run = (extra: Record<string, string> = {}, select = SELECT) => spawnSync(process.execPath, select, { cwd: plugin, encoding: "utf8", env: { ...env, ...extra } });
   return { root, plugin, write, run };
 }
 
@@ -40,9 +42,9 @@ function checkoutOf(t: TestContext, files: Record<string, string>) {
   git(made.root, "add", "-A");
   git(made.root, "commit", "-q", "-m", "base");
   const logged = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
-  const ran = (extra: Record<string, string> = {}) => {
+  const ran = (extra: Record<string, string> = {}, select = SELECT) => {
     rmSync(log, { force: true });
-    const { status, stdout, stderr } = made.run({ RAN: log, ...extra });
+    const { status, stdout, stderr } = made.run({ RAN: log, ...extra }, select);
     return { names: logged(), status, output: stdout + stderr };
   };
   return { ...made, log, logged, ran, record: join(made.root, ".git", "passes") };
@@ -161,4 +163,48 @@ test("one wave runs alone when the check asks for it", (t) => {
   write("test/c.test.ts", logs("c"));
   assert.deepEqual(ran({ CHECK_WAVE: "due" }).names, ["c"]);
   assert.deepEqual(ran({ CHECK_WAVE: "stale" }).names, ["a"]);
+});
+
+/** Three tests: one imports a file, one names a file by its path, one names a folder. */
+const REACHING = {
+  "lib/value.ts": "export const value = 1;\n",
+  "data/words.txt": "one\n",
+  "docs/notes/first.md": "first\n",
+  "test/imports.test.ts": logs("imports", "", `import "../lib/value.js";`),
+  "test/names.test.ts": logs("names", "", `const WORDS = "data/words.txt";`),
+  "test/folder.test.ts": logs("folder", "", `const NOTES = "../docs/notes";`),
+};
+const picks = (t: TestContext, change: (made: ReturnType<typeof checkoutOf>) => void) => {
+  const made = checkoutOf(t, REACHING);
+  change(made);
+  const { names, status, output } = made.ran({}, SELECT_CHANGED);
+  assert.equal(status, 0, output);
+  return names.sort();
+};
+
+test("with no change since main, no test runs", (t) => {
+  assert.deepEqual(picks(t, () => {}), []);
+});
+
+test("an edit runs the tests that reach the file, committed or not", (t) => {
+  assert.deepEqual(picks(t, ({ write }) => write("lib/value.ts", "export const value = 2;\n")), ["imports"]);
+  const committed = picks(t, ({ root, write }) => {
+    git(root, "checkout", "-q", "-b", "task");
+    write("data/words.txt", "two\n");
+    git(root, "commit", "-qam", "edit");
+  });
+  assert.deepEqual(committed, ["names"]);
+});
+
+test("a new file that git does not track yet runs the tests that reach it", (t) => {
+  const made = ({ write }: ReturnType<typeof checkoutOf>) => {
+    write("docs/notes/second.md", "second\n");
+    write("test/new.test.ts", logs("new"));
+  };
+  assert.deepEqual(picks(t, made), ["folder", "new"]);
+});
+
+test("a renamed or deleted file runs the tests that reach its old path", (t) => {
+  assert.deepEqual(picks(t, ({ root }) => git(root, "mv", "plugin/data/words.txt", "plugin/data/list.txt")), ["names"]);
+  assert.deepEqual(picks(t, ({ root }) => git(root, "rm", "-q", "plugin/data/words.txt")), ["names"]);
 });
