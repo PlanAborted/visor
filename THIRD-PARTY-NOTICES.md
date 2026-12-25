@@ -14,9 +14,9 @@ Source: <https://github.com/mattpocock/skills>, MIT licence, Copyright (c) 2026 
 | [claude/skills/grill-me/SKILL.md](claude/skills/grill-me/SKILL.md) | The `grill-me` skill, with a closing section of visor's own |
 | [claude/CONTEXT-FORMAT.md](claude/CONTEXT-FORMAT.md) | The format of a `CONTEXT.md` file, adapted |
 
-## forrestchang/andrej-karpathy-skills
+## multica-ai/andrej-karpathy-skills
 
-Source: <https://github.com/forrestchang/andrej-karpathy-skills>, by forrestchang, MIT licence (its README and its
+Source: <https://github.com/multica-ai/andrej-karpathy-skills> (forrestchang/andrej-karpathy-skills until it moved), by forrestchang, MIT licence (its README and its
 plugin manifest, at commit 2c60614).
 
 | File in visor | What it takes |

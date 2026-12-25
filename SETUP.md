@@ -15,6 +15,9 @@ bin/install
   Claude Code in with `/login`, sign GitHub in with `gh auth login`). **Ask** them to do it, in the words it printed.
   Then run `bin/install` again. Repeat until it exits 0.
 - Exit 1: a step failed, and the line with ✗ names it. Fix that cause, then run it again.
+- Exit 4: visor is in place, but `~/.claude/settings.json` turns on a Claude Code plugin that is not installed. The lines
+  above name it. Install it or turn it off, then run it again.
+- Exit 75: visor waits for running threads to end before it moves its old records. Run it again once they rest.
 
 `bin/install --dry-run` says what it would do and changes nothing.
 
@@ -102,7 +105,20 @@ bin/setup-bb --settings
 
 **Check:** `bin/settings-check` prints nothing, and `bb plugin config visor | grep ^projects` shows each folder.
 
-## 5. A first task
+## 5. The chief
+
+The chief is the one thread that starts and steers the tasks, and brings the person only their decisions. Start it once,
+in the project they work in most:
+
+```bash
+bb visor chief start <project>
+```
+
+From a session, the guards hold this command: **Ask** the person to approve it, on the prompt or the card.
+
+**Check:** `bb visor chief` prints the chief's thread.
+
+## 6. A first task
 
 **Ask** the person to open the bb app, open one of their projects, and start a thread with `/run-task` and what they
 want done. Tell them that the visor plugin then walks them through it: it asks what they mean, plans, builds, and

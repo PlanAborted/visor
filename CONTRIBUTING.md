@@ -32,6 +32,26 @@ moves `main` applies itself (`.githooks/post-merge` runs `bin/install --apply`).
 
 The visor plugin's UI rules (its design system and the gallery a UI change runs) are in [.claude/rules/plugin-ui.md](.claude/rules/plugin-ui.md), which Claude Code loads only when a session reads or edits a file of the plugin's `app/` or `components/`.
 
+The smaller scripts in `bin/`, most of which the ones above call:
+
+| Script | What it does |
+|---|---|
+| `npm-ready` | Installs a folder's packages when they are not those of its lockfile |
+| `settings-check` | Reads the settings profiles against the settings the plugin declares |
+| `plugins-check` | Fails when your Claude settings turn on a plugin that is not installed |
+| `name-check` | Fails when a file calls visor or its plugin by an old name |
+| `move-plugin-id` | Moves the records of a laptop set up under the plugin's old id, once |
+| `papercut` | Adds a line to the log of tool trouble, `~/.claude/papercuts.md` |
+| `show-tell-test` | Runs show-tell's own tests at a commit, when its pin moves |
+| `worktree-files`, `imports.mjs`, `passes.mjs` | Tell `check` and the gallery what a change reaches and what passed already |
+| `side-by-side` | Runs the parts of a shell test at once |
+
+Two routines come with the repo ([settings/routines.json](settings/routines.json)): `retro`, on Fridays at 15:00, which finds what reviews keep
+repeating, and `ui-gallery-nightly`, at 22:00 each day. A Mac runs one only when its own `settings/local.json` names it.
+
+The shared skills: `draft-copy` writes a message in your voice, `explain` says a thing again in plain words, `grill-me`
+questions you about a plan, and `retro` is the Friday routine's.
+
 ## What is in this repo
 
 | Part | Folder |
