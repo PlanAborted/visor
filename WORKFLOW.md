@@ -3,7 +3,7 @@
 1. You say what you want.
 2. A session finds the intent, plans, builds and proves it.
 3. The chief keeps the tasks moving and brings you only your decisions.
-4. Nothing leaves the laptop without your press, your word or a standing yes.
+4. A command the guards know, on a real system or posted in your name, waits for your press, your word or a standing yes.
 
 Each part of the visor plugin (`bb-plugin-visor/`) serves one of these lines, and each of its words
 is defined once, in [GLOSSARY.md](bb-plugin-visor/GLOSSARY.md). Each laptop runs its own bb, with
@@ -241,7 +241,7 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`domains/tickets/index.ts#afterMerge`). A ticket moves only from a status the plugin knows comes
      before the target, so one moved on by hand stays (`domains/tickets/index.ts#moveTickets`). After that one
      move, the plugin reads the task's pull requests and tickets no more (`read/move.ts#mergeOver`).
-   - *main*: your Accept lands it. A project's land command may push its own main, never by force. A project whose `landTitle` rule names the squash title's types and
+   - *main*: your Accept lands it, or the chief's under Automatic. A project's land command may push its own main, never by force. A project whose `landTitle` rule names the squash title's types and
      length takes that title from the Built report's `landTitle`: the plugin refuses a broken one
      when the session reports (`read/title.ts#landTitleBreaks`), and the host sets it as git config
      `branch.<branch>.landTitle` in the worktree before the land command runs (`host/landing.ts#landingHandlers`). A conflict or a failing check goes to the session, three tries
@@ -648,9 +648,9 @@ It is not a task. Approve is off while a *Must change* comment is kept (`read/re
 The page lists what GitHub asks you to review, and each pull request you name to the chief, whoever GitHub asks: on your
 quoted words the chief puts it there and starts this same review (`domains/chief/tools/review.ts#visor_chief_review`,
 `domains/reviews/index.ts#start`). Your own pull request, a merged or closed one, and one whose repo no bb project holds
-are refused. One you named stays until it is merged or closed, and naming one again drafts it afresh. The pr-triage
-skill fills in what a revert undoes, who would notice a mistake, the problem and the solution, one call per pull request
-(`domains/reviews/index.ts#review_triage`).
+are refused. One you named stays until it is merged or closed, and naming one again drafts it afresh. A skill or a routine
+of your own can fill in each one's triage (what a revert undoes, who would notice a mistake, the problem and the solution)
+through `review_triage` (`domains/reviews/index.ts#review_triage`); this repo ships none.
 
 ## What the chief may do, and what stops it
 
@@ -776,7 +776,7 @@ change to the plugin's settings (`bb plugin config visor`), which no hook reads.
 | `gate-sleep-waits.sh` | A fixed `sleep` over 2 seconds outside a loop, in the foreground and the background alike. A sleep inside a while, until or for loop, and a settle of 2 seconds or less, pass. The reason names run_in_background, Monitor and visor_wait | `./claude/guards/hooks/gate-sleep-waits.sh#a session never waits by sleeping a fixed time` |
 | `worktree-install.sh` | A command in a worktree bb made whose packages fail to install. Before its first command there, it installs them with `bin/npm-ready` | `./claude/guards/hooks/worktree-install.sh#bb_worktrees` |
 | `gate-rules.sh` | `gh pr create` and `gh pr merge` from a session or the chief, and in bb a Jira, Confluence, Slack or Notion connector write, and the other habits its header lists | `./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge` |
-| `allow-claude-config.sh` | Nothing by itself. In auto mode it lets an edit inside `~/.claude` through with no prompt, but for the settings files, the hooks, the policy file and the plugin records. In every mode it asks you before an edit of the guards' own files or the policy file | `./claude/guards/hooks/allow-claude-config.sh#Asked first, in every mode` |
+| `allow-claude-config.sh` | Nothing by itself. It lets an edit inside `~/.claude` through with no prompt, but for the settings files, the hooks, the policy file and the plugin records. It asks you before an edit of the guards' own files or the policy file | `./claude/guards/hooks/allow-claude-config.sh#Asked first, in every mode` |
 | `gate-chief-status.sh` | Nothing: it logs a reply of the chief that states by hand where a task stands | `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back` |
 | `check-reply.sh` | Nothing: it logs where a reply breaks the style rules, in `~/.claude/reply-checks.jsonl` | `./claude/guards/hooks/check-reply.sh#Log only` |
 | `reference-transaction` | A move of this repo's main from a shell that carries `BB_THREAD_ID` | `./.githooks/reference-transaction#takes no move from a bb session's shell` |
