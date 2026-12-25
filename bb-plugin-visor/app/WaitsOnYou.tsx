@@ -5,12 +5,12 @@ import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { TAKEN_BACK, type Task } from "../model";
 import type { AskKind } from "../read/asks";
 import { awaitsAgreement, provenLines } from "../read/interview";
+import { notReadSince } from "../read/blind";
 import { BesideKind, isBeside, type Beside } from "../read/beside";
 import { CARD_IN_THREAD, threadStateOf } from "../read/move";
 import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
 import { reviewPath } from "../read/reviewsheets";
-import { clockOf } from "../read/time";
 import { tabOfPane } from "../read/workflow";
 import { homePane } from "./acts";
 import { keyOf, nameOf, useOpenEntry } from "./entries";
@@ -19,7 +19,7 @@ import { briefPart } from "./Brief";
 import { BesideSheet } from "./BesideSheet";
 import { CardSheet } from "./CardSheet";
 import { useBeside, useBlocks, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
-import { useBlind, useParts, useTask } from "./data";
+import { useMinute, useParts, useStands, useTask } from "./data";
 import { StageOpener } from "./panel";
 import { useMarkSeen } from "./seen";
 import { useShowOnHome } from "./shown";
@@ -106,7 +106,8 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
 /** The first line of a page that steps through all that waits: the place, the task, and the ways to step. */
 function PagerOf({ entry, live, place, onStep }: { entry: WaitsEntry; live: boolean; place: string; onStep: ((by: 1 | -1) => void) | null }) {
   const open = useOpenEntry();
-  const { since } = useBlind();
+  const { stands } = useStands();
+  const now = useMinute();
   const chiefs = isBeside(entry) ? undefined : entry.brought;
   const brought = chiefs?.why === TAKEN_BACK ? `${TAKEN_BACK}.` : `Chief: ${chiefs?.why}`;
   return (
@@ -115,7 +116,7 @@ function PagerOf({ entry, live, place, onStep }: { entry: WaitsEntry; live: bool
       name={nameOf(entry)}
       onName={() => open(entry)}
       onStep={onStep}
-      stale={since === null ? null : `Not read since ${clockOf(since)}: visor gets no answer from bb.`}
+      stale={stands.at === "lost" ? notReadSince(stands.asOf, stands.why, now) : null}
       why={live && chiefs ? brought : null}
     />
   );

@@ -6,13 +6,14 @@ import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
 import { count, type DecisionRecord, type Ticket } from "../model";
+import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
 import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
-import { clockOf, leftSaid } from "../read/time";
+import { leftSaid } from "../read/time";
 import { TakeBack } from "./ChiefDecided";
 import { useChief } from "./chief";
-import { useAllTasks, useBlind, useMinute, useRecords } from "./data";
+import { useAllTasks, useMinute, useRecords, useStands } from "./data";
 import { ReadFailed } from "./frame";
 import { KeyedTitle } from "./KeyedTitle";
 import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
@@ -118,7 +119,7 @@ function KindsSheet({ records, compact }: { records: readonly DecisionRecord[]; 
   const navigate = useBbNavigate();
   const chief = useChief();
   const now = useMinute();
-  const { since } = useBlind();
+  const { stands } = useStands();
   const automatic = chief?.automatic ?? false;
   const answers = records.filter(standsAlone).length;
   const open = (path: string) => navigate.toPluginPanel(DECISIONS_PATH, { subPath: path });
@@ -126,8 +127,8 @@ function KindsSheet({ records, compact }: { records: readonly DecisionRecord[]; 
     <SheetAround.Provider value={{ after: compact ? <GoRow title={EVERY} onClick={() => open(recordPath())} /> : null }}>
     <Sheet
       calm
-      sign={since === null ? null : "bad"}
-      quiet={[...(since === null ? [] : [`Last read at ${clockOf(since)}`]), ...(answers > 0 ? [`The last ${count(daysOf(records, now), "day")}`] : []), count(answers, "answer")]}
+      sign={stands.at === "lost" ? "bad" : null}
+      quiet={[...(stands.at === "lost" ? [lastRead(stands.asOf, now)] : []), ...(answers > 0 ? [`The last ${count(daysOf(records, now), "day")}`] : []), count(answers, "answer")]}
       question="What the chief decides, and what stays yours"
       why="The chief can write down its guess before you answer. What it decides for you, you can take back. A task in a work folder stays yours whatever its kind."
       proof={

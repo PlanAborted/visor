@@ -1,7 +1,7 @@
 // What the app reads and sends: each thread's task, kept current by the
 // server's signal; the thread's own state; the decision record; and the user's word to a thread.
 import { partsOf, type Part } from "../read/parts";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
   useRpc,
@@ -13,7 +13,8 @@ import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move
 import { sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
-import { useBlindSince, useLive } from "./live";
+import { useLive } from "./live";
+import { outage, type Stands } from "./outage";
 import { useChief } from "./chief";
 import { useSwarmParts } from "./swarm";
 import { useSettling } from "./settling";
@@ -24,7 +25,10 @@ let taskCache: TaskCache | null = null;
 
 /** The window's one copy of the tasks, made on the first read: every pane, probe and list draws from it. */
 function taskCacheOver(rpc: Rpc): TaskCache {
-  taskCache ??= createTaskCache({ one: (threadId) => rpc.call("task_get", { threadId }), all: () => rpc.call("tasks_all", null) });
+  if (taskCache === null) {
+    taskCache = createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null), reasonOf) });
+    outage.onReturn(taskCache.returned);
+  }
   return taskCache;
 }
 
@@ -32,9 +36,11 @@ function useTaskCache(): TaskCache {
   return taskCacheOver(useRpc<typeof rpcContract>());
 }
 
-/** A task changed on the server: its thread's copy is read again. The connection returned: every copy is. */
+/** On the return of the connection the cache reads every copy again by itself (outage.onReturn). */
+const readByCache = () => {};
+/** A task changed on the server: its thread's copy is read again. */
 function useTaskChanges(cache: TaskCache): void {
-  useLive([TASKS_CHANGED], cache.returned, (payload) => cache.changed((payload as { threadId: string }).threadId));
+  useLive([TASKS_CHANGED], readByCache, (payload) => cache.changed((payload as { threadId: string }).threadId));
 }
 
 /**
@@ -83,11 +89,29 @@ export function useAllTasks(): AllTasks {
   return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
 }
 
-/** Since when the tasks shown are not known to stand so, in ms, and the press that reads them again; since is null while they are. */
-export function useBlind(): { since: number | null; retry: () => void } {
+/** How the tasks shown stand (outage.ts), and the press that reads them again. */
+export function useStands(): { stands: Stands; retry: () => void } {
   const cache = useTaskCache();
-  const failed = useSyncExternalStore(cache.subscribe, cache.allFailed) !== null;
-  return { since: useBlindSince(failed), retry: () => cache.readAll(true) };
+  useTaskChanges(cache);
+  const stands = useSyncExternalStore(outage.subscribe, outage.get);
+  const retry = useCallback(() => {
+    outage.askAgain();
+    cache.readAll(true);
+  }, [cache]);
+  return { stands, retry };
+}
+
+/**
+ * Reads for one reader that asks more than once: while bb gives no answer, only the last read goes on asking, and none
+ * does once the reader is gone.
+ */
+export function useLastRead(): <T>(call: () => Promise<T>) => Promise<T> {
+  const last = useRef(0);
+  useEffect(() => () => void (last.current += 1), []);
+  return useCallback((call) => {
+    const mine = ++last.current;
+    return outage.read(call, () => mine === last.current);
+  }, []);
 }
 
 let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;
@@ -95,7 +119,7 @@ let turnWaitsCache: WaitsCache<TurnWait> | null = null;
 
 /** The window's one copy of the slot waits, made on the first read. */
 function slotWaitsCacheOver(rpc: Rpc): WaitsCache<TaskSlotWait> {
-  slotWaitsCache ??= createWaitsCache(() => rpc.call("slot_waits", null));
+  slotWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("slot_waits", null)));
   return slotWaitsCache;
 }
 
@@ -111,7 +135,7 @@ export function useSlotWaits(): WaitsState<TaskSlotWait> & { retry: () => void }
 
 /** The window's one copy of the turn waits, made on the first read. */
 function turnWaitsCacheOver(rpc: Rpc): WaitsCache<TurnWait> {
-  turnWaitsCache ??= createWaitsCache(() => rpc.call("turn_waits", null));
+  turnWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("turn_waits", null)));
   return turnWaitsCache;
 }
 
@@ -199,7 +223,7 @@ export function useReadAgain<T>(call: () => Promise<T>, deps: DependencyList): [
   const [read, setRead] = useState<{ at: "loading" } | { at: "failed"; why: string } | { at: "ready"; data: T }>({ at: "loading" });
   useEffect(() => {
     let live = true;
-    read$().then(
+    outage.read(read$, () => live).then(
       (data) => live && setRead({ at: "ready", data }),
       (cause: unknown) => live && setRead({ at: "failed", why: reasonOf(cause) }),
     );
@@ -285,15 +309,16 @@ export function useRecords(): RecordsRead {
   const rpc = useRpc<typeof rpcContract>();
   const [records, setRecords] = useState<DecisionRecord[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const lastRead = useLastRead();
   const refetch = useCallback(() => {
-    rpc.call("records_all", null).then(
+    lastRead(() => rpc.call("records_all", null)).then(
       (result) => {
         setRecords(result);
         setFailed(null);
       },
       (cause) => setFailed(reasonOf(cause)),
     );
-  }, [rpc]);
+  }, [rpc, lastRead]);
   useEffect(refetch, [refetch]);
   useLive([RECORDS_CHANGED], refetch);
   return useMemo(() => ({ records, failed, retry: refetch }), [records, failed, refetch]);
@@ -309,13 +334,14 @@ export interface NowRead {
 export function useNow(threadId: string, reads: boolean): NowRead {
   const rpc = useRpc<typeof rpcContract>();
   const [read, setRead] = useState<NowRead>({ now: null, failed: null });
+  const lastRead = useLastRead();
   const load = useCallback(() => {
     if (!reads) return;
-    rpc.call("sessions_now", { threadIds: [threadId] }).then(
+    lastRead(() => rpc.call("sessions_now", { threadIds: [threadId] })).then(
       (nows) => setRead({ now: nows[threadId] ?? null, failed: null }),
       (cause: unknown) => setRead((before) => ({ now: before.now, failed: reasonOf(cause) })),
     );
-  }, [rpc, threadId, reads]);
+  }, [rpc, threadId, reads, lastRead]);
   useEffect(load, [load]);
   useLive([NOW_CHANGED], load, (payload) => {
     if ((payload as { threadId?: string } | null)?.threadId === threadId) load();
@@ -344,7 +370,7 @@ export type DeferralsRead = DeferralsState & { retry: () => void };
 
 let deferralsCache: DeferralsCache | null = null;
 function deferralsCacheOver(rpc: Rpc): DeferralsCache {
-  deferralsCache ??= createDeferralsCache(() => rpc.call("deferrals_all", null));
+  deferralsCache ??= createDeferralsCache(() => outage.read(() => rpc.call("deferrals_all", null)));
   return deferralsCache;
 }
 
@@ -369,7 +395,7 @@ let ranksCache: RanksCache | null = null;
 
 /** The window's one copy of the order, made on the first read: the task list and each priority action draw from it. */
 function ranksCacheOver(rpc: Rpc): RanksCache {
-  ranksCache ??= createRanksCache(() => rpc.call("ranks_all", null));
+  ranksCache ??= createRanksCache(() => outage.read(() => rpc.call("ranks_all", null)));
   return ranksCache;
 }
 
