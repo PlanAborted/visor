@@ -1,207 +1,172 @@
-// The Decisions page: every answer the user gave in a pane, across tasks,
-// newest first. One line says what was asked; the next says what was chosen,
-// by whom, and on which task.
+// The Decisions page: what the chief decides and what stays the user's, kind by kind, with how often its guess was the
+// user's answer; beside it every answer the user and the chief gave, newest first, with a search. A kind's name lists its
+// answers. The address opens the answers where the place is narrow (/record), and one part of them (/record/<kind>).
 import { useEffect, useMemo, useState } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
-import { cn } from "@/lib/utils";
-import type { DecisionRecord, RecordKind, Ticket } from "../model";
-import { useAllTasks, useRecords } from "./data";
-import { KeyedTitle } from "./KeyedTitle";
+import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
+import type { rpcContract } from "../server";
+import { count, type DecisionRecord, type Ticket } from "../model";
+import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
+import { pagePath, TASK_PAGE_PATH } from "../read/page";
+import { clockOf, leftSaid } from "../read/time";
+import { TakeBack } from "./ChiefDecided";
+import { useChief } from "./chief";
+import { useAllTasks, useBlind, useMinute, useRecords } from "./data";
 import { ReadFailed } from "./frame";
-import { Box, EmptyState, Field, ink, line, radius, Section, space, surface, Text, TextLink, Toggle, tone, type } from "./ui";
+import { KeyedTitle } from "./KeyedTitle";
+import { Answer, Answers, AnswersHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
 
-const GROUPS: { id: string; label: string; kinds: RecordKind[] }[] = [
-  { id: "all", label: "All", kinds: [] },
-  { id: "questions", label: "Questions", kinds: ["question", "intent", "plan-choice"] },
-  { id: "plans", label: "Plans", kinds: ["plan"] },
-  { id: "built", label: "Evaluate", kinds: ["built", "drift"] },
-  { id: "answers", label: "Answers", kinds: ["answer"] },
-  { id: "pulls", label: "Pull requests", kinds: ["pulls"] },
-  { id: "replies", label: "Replies", kinds: ["replies", "reply"] },
-  { id: "messages", label: "Messages", kinds: ["outgoing"] },
-];
+export const DECISIONS_PATH = "decisions";
+const RECORD = "record";
+/** The page's address that lists one part of the answers, or all of them. */
+export const recordPath = (part: string | null = null): string => (part ? `${RECORD}/${part}` : RECORD);
 
-export const KIND_WORD: Record<RecordKind, string> = {
-  question: "Question",
-  intent: "Intent",
-  "plan-choice": "Plan choice",
-  plan: "Plan",
-  built: "Evaluate",
-  answer: "Answer",
-  drift: "Departure",
-  pulls: "Land",
-  replies: "Replies",
-  reply: "Reply",
-  outgoing: "Message",
-};
+const EVERY = "Your last answers, and the chief's";
+const MARK_OF = { chief: "chief", you: "me", always: "lock" } as const satisfies Record<Decides, MarkName>;
 
-const dayOf = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+/** How many answers are drawn before the user asks for more: about three screens of a phone. Our choice, not measured. */
+const DRAWN_AT_ONCE = 40;
 
-/** How often the chief's guess was the user's answer, per kind: the evidence for letting it decide. */
-export function matchRates(records: readonly DecisionRecord[]) {
-  const rates = new Map<RecordKind, { guessed: number; matched: number }>();
-  for (const record of records) {
-    if (record.by !== "user" || record.guess === null) continue;
-    const rate = rates.get(record.kind) ?? { guessed: 0, matched: 0 };
-    rate.guessed += 1;
-    if (record.guess.trim().toLowerCase() === record.choice.trim().toLowerCase()) rate.matched += 1;
-    rates.set(record.kind, rate);
-  }
-  return [...rates.entries()].map(([kind, rate]) => ({ kind, ...rate }));
-}
+const nameOfPart = (part: string | null): string | null => (part === BY_CHIEF ? "What the chief decided" : (KINDS_OF_ASK.find((kind) => kind.id === part)?.name ?? null));
 
-export function RecordRow({ record, tickets }: { record: DecisionRecord; tickets: readonly Ticket[] }) {
+function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord; precedent: DecisionRecord | undefined; tickets: readonly Ticket[]; now: number }) {
   const navigate = useBbNavigate();
+  const { threadId } = record;
+  const chief = record.by === "chief";
+  const guess = missed(record);
   return (
-    <li className={cn("flex flex-col last:border-b-0", space.py[3], space.gap[1], line.bottom)}>
-      <div className={cn("flex items-start", space.gap[2])}>
-        <p className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", type.ask, ink[1], record.overruled && "line-through opacity-60")}>
-          {record.question}
-        </p>
-        <Text role="label" ink={3} className="shrink-0">
-          {KIND_WORD[record.kind]}
-        </Text>
-      </div>
-      <div className={cn("flex flex-wrap items-center", space.gapX[2], space.gapY[1], type.body)}>
-        <span className={cn("font-medium [overflow-wrap:anywhere]", space.px[2], radius.box, surface.raised, line.all, ink[1])}>{record.choice}</span>
-        {record.recommended === false ? (
-          <span className={tone.warn}>not the recommended option</span>
-        ) : record.recommended === true && record.options.length > 0 ? (
-          <span className={ink[2]}>the recommended option</span>
-        ) : null}
-        <span className={record.by === "chief" ? tone.you : ink[2]}>
-          {record.by === "chief" ? (record.overruled ? "Chief, taken back by you" : "Chief, in your place") : "You"}
-        </span>
-        {record.threadId ? (
-          <span className="[overflow-wrap:anywhere]">
-            <KeyedTitle
-              title={record.task}
-              keys={record.keys}
-              tickets={tickets}
-              rest={(text) => <TextLink onClick={() => navigate.toThread(record.threadId ?? "")}>{text || "Open the task"}</TextLink>}
-            />
-          </span>
-        ) : record.task ? (
-          <span className={ink[2]}>{record.task}</span>
-        ) : null}
-      </div>
-      {record.options.length > 0 ? <Fact ink={3}>Offered: {record.options.join(" · ")}</Fact> : null}
-      {record.note ? <Fact ink={2}>Your note: {record.note}</Fact> : null}
-      {record.reason ? <Fact ink={2}>Why: {record.reason}</Fact> : null}
-      {record.guess !== null && record.by === "user" ? (
-        <Fact ink={3}>
-          The chief would have chosen: {record.guess}
-          {record.guess === record.choice ? " (same)" : " (different)"}
-        </Fact>
-      ) : null}
-      {record.source ? <Fact ink={4}>From {record.source}</Fact> : null}
-    </li>
-  );
-}
-
-/** One fact under a record: wrapped whole, never cut, as a path or a long note must read in full. */
-function Fact({ ink: level, children }: { ink: 2 | 3 | 4; children: React.ReactNode }) {
-  return (
-    <Text as="p" role="label" ink={level} className="[overflow-wrap:anywhere]">
-      {children}
-    </Text>
-  );
-}
-
-export function DecisionsPage() {
-  const { records, failed, retry } = useRecords();
-  const { tasks, readClosed } = useAllTasks();
-  // A record's task may be closed: its tickets, which give its keys their links, come from a read of its own.
-  const recordThreads = [...new Set((records ?? []).flatMap((record) => record.threadId ?? []))].join(" ");
-  useEffect(() => {
-    for (const threadId of recordThreads.split(" ").filter(Boolean)) readClosed(threadId);
-  }, [recordThreads, readClosed]);
-  const [group, setGroup] = useState("all");
-  const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const kinds = GROUPS.find((each) => each.id === group)?.kinds ?? [];
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return (records ?? []).filter((record) => {
-      if (kinds.length > 0 && !kinds.includes(record.kind)) return false;
-      const text = [record.question, record.choice, record.note ?? "", record.task, record.options.join(" ")]
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
-  }, [records, group, query]);
-  const days = useMemo(() => {
-    const byDay = new Map<string, DecisionRecord[]>();
-    for (const record of shown) {
-      const day = dayOf(record.at);
-      byDay.set(day, [...(byDay.get(day) ?? []), record]);
-    }
-    return [...byDay.entries()];
-  }, [shown]);
-  const rates = useMemo(() => matchRates(records ?? []), [records]);
-  if (records === null) {
-    return failed ? (
-      <ReadFailed what="The decisions" why={failed} onRetry={retry} className={space.m[6]} />
-    ) : (
-      <EmptyState className={space.m[6]}>Reading the decisions…</EmptyState>
-    );
-  }
-  const yours = records.filter((record) => record.by === "user").length;
-  const chiefs = records.length - yours;
-  return (
-    <div className={cn("mx-auto flex h-full w-full max-w-3xl flex-col overflow-y-auto", space.page, space.gap[4])}>
-      <header className={cn("flex flex-col", space.gap[1])}>
-        <h1 className={cn(type.goal, ink[1])}>Decisions</h1>
-        <Text as="p" ink={2}>
-          {yours} taken by you{chiefs > 0 ? `, ${chiefs} by the chief in your place` : ""}. Sessions and the chief search
-          this before they ask you again.
-        </Text>
-      </header>
-      {failed ? <ReadFailed what="The latest decisions" why={failed} onRetry={retry} /> : null}
-      {rates.length > 0 ? (
-        <Box title="How often the chief guessed your answer" padded>
-          <ul className={cn("flex flex-wrap", space.gapX[5], space.gapY[1])}>
-            {rates.map((rate) => (
-              <li key={rate.kind} className={cn(type.body, ink[1])}>
-                {KIND_WORD[rate.kind]}{" "}
-                <span className={cn(type.mono, ink[2])}>
-                  {rate.matched} of {rate.guessed}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Box>
-      ) : null}
-      <div className={cn("flex flex-col", space.gap[2])}>
-        <Field
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search what you decided"
-          aria-label="Search the decisions"
+    <Answer
+      from={
+        <KeyedTitle
+          title={record.task}
+          keys={record.keys}
+          tickets={tickets}
+          rest={(text) => {
+            const said = [text || (threadId ? "The task" : ""), leftSaid(record.at, now)].filter(Boolean).join(", ");
+            return threadId ? <NameLink onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>{said}</NameLink> : said;
+          }}
         />
-        <div role="radiogroup" aria-label="Kind" className={cn("flex flex-wrap", space.gap[1])}>
-          {GROUPS.map((each) => (
-            <Toggle key={each.id} chosen={group === each.id} onClick={() => setGroup(each.id)}>
-              {each.label}
-            </Toggle>
-          ))}
-        </div>
+      }
+      question={askedSaid(record)}
+      offered={record.options.length > 0 ? `Offered: ${record.options.join(", or ")}` : null}
+      by={chief ? "The chief" : "You"}
+      answer={record.choice}
+      note={record.note}
+      after={
+        <>
+          {record.recommended === false ? <p>Not the recommended option.</p> : null}
+          {record.reason ? <p>{record.reason}</p> : null}
+          {precedent ? <p>From your decision: {askedSaid(precedent)} {precedent.choice}</p> : null}
+          {guess ? <p>The chief's guess was: {guess}</p> : null}
+          {record.source ? <p>From {record.source}</p> : null}
+          {chief ? <TakeBack record={record} /> : null}
+        </>
+      }
+    />
+  );
+}
+
+/** The column of the answers: `part` alone when one is chosen. */
+function AnswersColumn({ records, part, compact }: { records: readonly DecisionRecord[]; part: string | null; compact: boolean }) {
+  const navigate = useBbNavigate();
+  const now = useMinute();
+  const { tasks, readClosed } = useAllTasks();
+  const [query, setQuery] = useState("");
+  const [most, setMost] = useState(DRAWN_AT_ONCE);
+  const found = useMemo(() => answersOf(records, part, query), [records, part, query]);
+  const all = useMemo(() => answersOf(records, part, "").length, [records, part]);
+  const shown = found.slice(0, most);
+  // An answer's task may be closed: its tickets, which give its keys their links, come from a read of its own.
+  const threads = [...new Set(shown.flatMap((record) => record.threadId ?? []))].join(" ");
+  useEffect(() => {
+    for (const threadId of threads.split(" ").filter(Boolean)) readClosed(threadId);
+  }, [threads, readClosed]);
+  const open = (path?: string) => navigate.toPluginPanel(DECISIONS_PATH, path === undefined ? undefined : { subPath: path });
+  const name = nameOfPart(part);
+  const searched = query.trim() !== "";
+  return (
+    <>
+      <ColumnBody key={part ?? ""}>
+        {compact ? <Hung><BackRow onClick={() => open()}>What the chief decides</BackRow></Hung> : null}
+        <AnswersHead side={name ? <SheetLink onClick={() => open(compact ? recordPath() : undefined)}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</AnswersHead>
+        {found.length === 0 ? (
+          <EmptyState>{searched ? "Nothing matches." : "No answer yet. Each one you or the chief gives lands here."}</EmptyState>
+        ) : (
+          <Answers>{shown.map((record) => <AnswerRow key={record.id} record={record} precedent={records.find((each) => each.id === record.precedent)} tickets={tasks?.[record.threadId ?? ""]?.tickets ?? []} now={now} />)}</Answers>
+        )}
+        {found.length > most ? <QuietPress onClick={() => setMost(most + DRAWN_AT_ONCE)}>Show {Math.min(DRAWN_AT_ONCE, found.length - most)} more</QuietPress> : null}
+      </ColumnBody>
+      <SearchBox label={`Search ${count(all, "answer")}...`} value={query} onType={(value) => { setQuery(value); setMost(DRAWN_AT_ONCE); }} />
+    </>
+  );
+}
+
+/** Who decides, in one line, and the press that turns it: the chief's Automatic switch. Nothing where no chief runs. */
+function WhoBar({ automatic }: { automatic: boolean }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const press = useAct();
+  const many = KINDS_OF_ASK.filter((kind) => whoDecides(kind, true) === "chief").length;
+  return (
+    <SheetSays error={press.error} says={automatic ? `The chief decides ${count(many, "kind")}.` : "You decide everything."}>
+      <SheetLink disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_automatic", { on: !automatic }))}>{automatic ? "Decide everything myself" : "Let the chief decide"}</SheetLink>
+    </SheetSays>
+  );
+}
+
+function KindsSheet({ records, compact }: { records: readonly DecisionRecord[]; compact: boolean }) {
+  const navigate = useBbNavigate();
+  const chief = useChief();
+  const now = useMinute();
+  const { since } = useBlind();
+  const automatic = chief?.automatic ?? false;
+  const answers = records.filter(standsAlone).length;
+  const open = (path: string) => navigate.toPluginPanel(DECISIONS_PATH, { subPath: path });
+  return (
+    <SheetAround.Provider value={{ after: compact ? <GoRow title={EVERY} onClick={() => open(recordPath())} /> : null }}>
+    <Sheet
+      calm
+      sign={since === null ? null : "bad"}
+      quiet={[...(since === null ? [] : [`Last read at ${clockOf(since)}`]), ...(answers > 0 ? [`The last ${count(daysOf(records, now), "day")}`] : []), count(answers, "answer")]}
+      question="What the chief decides, and what stays yours"
+      why="The chief can write down its guess before you answer. What it decides for you, you can take back. A task in a work folder stays yours whatever its kind."
+      proof={
+        <SheetPart table label="Kind of ask" seen="The chief guessed right">
+          <Claims>
+            {KINDS_OF_ASK.map((kind) => {
+              const guessed = guessedOf(records, kind);
+              return (
+                <ClaimRow
+                  key={kind.id}
+                  mark={<Mark name={MARK_OF[whoDecides(kind, automatic)]} />}
+                  claim={<KindName name={<SheetLink onClick={() => open(recordPath(kind.id))}>{kind.name}</SheetLink>} said={decidesSaid(kind, automatic)} />}
+                  proof={guessed.of > 0 ? <><NarrowWords>The chief guessed right</NarrowWords>{guessed.right} of {guessed.of}</> : "No guess yet"}
+                />
+              );
+            })}
+          </Claims>
+        </SheetPart>
+      }
+      bar={chief?.threadId ? <WhoBar automatic={automatic} /> : null}
+    />
+    </SheetAround.Provider>
+  );
+}
+
+export function DecisionsPage({ subPath }: PluginNavPanelProps) {
+  const compact = useIsCompactViewport();
+  const navigate = useBbNavigate();
+  const { records, failed, retry } = useRecords();
+  const [page, part = null] = (subPath ?? "").split("/");
+  const side = page === RECORD;
+  if (records === null) return <PageRoom>{failed ? <ReadFailed what="The decisions" why={failed} onRetry={retry} className={space.m[4]} /> : <EmptyState className={space.m[4]}>Reading the decisions…</EmptyState>}</PageRoom>;
+  return (
+    <PageRoom>
+      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => navigate.toPluginPanel(DECISIONS_PATH, side ? undefined : { subPath: recordPath() })}>{EVERY}</TellPress></PageWord>}
+      <div className="min-h-0 flex-1">
+        <TaskFrame label="The answers" side={side} wide={false} column={<AnswersColumn records={records} part={part} compact={compact} />}>
+          <KindsSheet records={records} compact={compact} />
+        </TaskFrame>
       </div>
-      {days.length === 0 ? (
-        <EmptyState className={space.py[6]}>
-          {records.length === 0 ? "No decision yet. Each answer you give in a pane lands here." : "Nothing matches."}
-        </EmptyState>
-      ) : (
-        days.map(([day, list]) => (
-          <Section key={day} label={day} trailing={list.length}>
-            <ul className="flex flex-col">
-              {list.map((record) => (
-                <RecordRow key={record.id} record={record} tickets={record.threadId ? (tasks?.[record.threadId]?.tickets ?? []) : []} />
-              ))}
-            </ul>
-          </Section>
-        ))
-      )}
-    </div>
+    </PageRoom>
   );
 }

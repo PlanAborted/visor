@@ -42,3 +42,7 @@ export function whenSaid(at: number, now: number): string {
   const days = Math.round((midnight - then) / (DAY_HOURS * HOUR_MINUTES * MINUTE_MS));
   return `on ${(days < WEEK_DAYS ? WEEKDAY : DATE).format(at)}`;
 }
+
+/** The same with the hour of an earlier day, for words that name the moment by themselves: "15:21", "Monday 15:21". */
+export const leftSaid = (at: number, now: number): string =>
+  new Date(at).toDateString() === new Date(now).toDateString() ? clockOf(at) : `${whenSaid(at, now).replace(/^on /, "")} ${clockOf(at)}`;

@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, HOME_PARTS, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_PRESS, PAGE_READ, PAGES, PENDING, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -671,7 +671,7 @@ async function unreadLines(page, kind) {
   if (unread > 0) failures.push(`still loading: ${kind}/message--chief: ${unread} status lines still read their task`);
 }
 
-/** The chief pane: its queue, each Next, Decided for you; the states the seed does not hold; the read states. */
+/** The chief pane: its queue, each Next; the states the seed does not hold; the read states. */
 async function chief() {
   await Promise.all(['desktop', 'phone'].map((kind) => scene(`${kind}/on-you--chief`, ['chief'], () => withPage(kind, null, async (page) => {
     await show(page, 'tab', 'chief', CHIEF);
@@ -684,8 +684,6 @@ async function chief() {
     }
     const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'));
     if (answer) failures.push(`${answer} (${kind})`);
-    const decided = decidedRow(page);
-    if (await decided.count()) { await decided.click(); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');
     await unreadLines(page, kind);
@@ -704,15 +702,7 @@ async function chief() {
         const held = state.read === 'loading' ? 'tasks_all' : null;
         if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
         if (state.acts) return shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures);
-        if (!state.records) return shoot(page, kind, 'chief', state.name, 'seen', held);
-        await drawn(page);
-        await decidedRow(page).click();
-        await shoot(page, kind, 'chief', state.name);
-        const back = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: /^Take it back/ }).first();
-        if (!(await back.count())) return failures.push(`no capture: ${kind}/${state.name}-failed--chief: no Take it back on the pane`);
-        const refused = page.waitForResponse(/rpc\/chief_overrule/, { timeout: DRAW_MS }).catch(() => null);
-        await back.click(); await refused;
-        await shoot(page, kind, 'chief', `${state.name}-failed`);
+        await shoot(page, kind, 'chief', state.name, 'seen', held);
       }));
     }
   }));
@@ -811,15 +801,31 @@ async function sidebarList() {
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
 }
 
+/** The pages behind a page, on the reads `route` answers. */
+async function pageParts(kind, p, route) {
+  await Promise.all(Object.entries(PAGE_PARTS[p]).map(([at, name]) => scene(`${kind}/${name}--${p}`, [p], () => withPage(kind, route, async (page) => {
+    await show(page, 'page', p, at);
+    await shoot(page, kind, p, name);
+    await shootFull(page, kind, p, name);
+  }))));
+}
+
+/** The answers behind the Decisions page, and a Take it back that fails. */
+async function answerScenes(kind) {
+  const p = 'decisions';
+  await pageParts(kind, p, (ctx) => withFixtures(ctx, THREADS));
+  await scene(`${kind}/take-it-back--${p}`, [p], () => withPage(kind, (ctx) => stubChief(ctx, { records: true, automatic: true }, THREADS, failures), async (page) => {
+    await show(page, 'page', p, CHIEF_ANSWERS);
+    const wrong = await shootTakeBack(page, (suffix) => shoot(page, kind, p, `take-it-back${suffix}`));
+    if (wrong) failures.push(`${wrong} (${kind})`);
+  }));
+}
+
 /** The Overview past its first ask: the two pages behind it, one ask alone, none at all with work under way, and with bb giving no answer. */
 async function homeScenes(kind) {
   const p = 'overview';
   const busy = (ctx) => Promise.all([withFixtures(ctx, THREADS), withPhases(ctx, failures)]);
-  await Promise.all(HOME_PARTS.map((part) => scene(`${kind}/${part}--${p}`, [p], () => withPage(kind, busy, async (page) => {
-    await show(page, 'page', p, part);
-    await shoot(page, kind, p, part);
-    await shootFull(page, kind, p, part);
-  }))));
+  await pageParts(kind, p, busy);
   const alone = { one: ['question'], calm: ['working', 'waiting-review'] };
   await Promise.all(Object.entries(alone).map(([name, seeds]) => scene(`${kind}/${name}--${p}`, [p], () => withPage(kind, async (ctx) => { await busy(ctx); await withOnly(ctx, seeds.map(threadOf), failures); }, async (page) => {
     await show(page, 'page', p);
@@ -862,6 +868,7 @@ async function navPage(p) {
       await shootFull(page, kind, p, 'many');
     }));
     if (p === 'overview') await homeScenes(kind);
+    if (p === 'decisions') await answerScenes(kind);
     // The people list's add: a search of the workspace typed, one colleague chosen, the field for their role shown.
     if (p === 'messages') {
       const W = '[data-bb-plugin="visor"]';

@@ -2,10 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { doneTaskSchema, recordSchema, taskSchema, type ChiefState, type SlackTalkRow, type Task } from "../model/index.js";
-import { byKind, dayOf, daySaid, endSaid, githubReadAt, leftSaid, nextForYou, opensSaid, questionOf } from "../read/home.js";
+import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionOf } from "../read/home.js";
 import { moveOf } from "../read/move.js";
 import { repliesOwed } from "../read/overview.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
+import { leftSaid } from "../read/time.js";
 import { DRAWN } from "./support/host.js";
 
 const HOUR = 3_600_000;
@@ -32,12 +33,6 @@ test("each done task says how it ended", () => {
   assert.equal(endSaid(done(1), NOW), "Merged at 14:42");
   assert.equal(endSaid(done(1, { how: "main" }), NOW), "On main at 14:42");
   assert.equal(endSaid(done(1, { ended: "closed" }), NOW), "Ended at 14:42");
-});
-
-test("every kind the chief decides has a heading", () => {
-  const kinds = recordSchema.shape.kind.options.filter((kind) => kind !== "plan-choice" && kind !== "drift");
-  const records = kinds.map((kind, index) => decided(index, { kind }));
-  assert.equal(byKind(records).flatMap((each) => each.records).length, records.length);
 });
 
 const PLAN = {

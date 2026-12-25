@@ -118,7 +118,7 @@ flowchart LR
 
 **The Automatic switch.** With Automatic off, the chief answers only a question that a revert undoes, and only from
 a decision you already took. With Automatic on, it decides every decision that a revert undoes, on its own tasks.
-It shows each one in *Decided for you*, with its reason, and you can take it back. A Go, a one-way question, a pull
+The Decisions page lists each one, with its reason, and you can take it back. A Go, a one-way question, a pull
 request to open, a post and a merge stay yours either way. In a project you mark as work, everything stays yours.
 
 *Held by* `read/chief.ts#chiefMay`, `read/asks.ts#automaticTakes`.
@@ -300,7 +300,7 @@ sequenceDiagram
   P->>C: wakes it once for this item
   alt Automatic on, and the chief may decide it
     C->>T: decides, with its reason
-    C->>Y: shows it in Decided for you
+    C->>Y: shows it on the Decisions page
   else It is yours
     C->>Y: puts it in On you
   end

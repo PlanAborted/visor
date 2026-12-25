@@ -68,6 +68,16 @@ const MARK = {
     ink: sheetInk[2],
     draw: <path d="M8 2.4l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11.2l-3.5 1.9.8-3.9L2.4 6.5l3.9-.5z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />,
   },
+  me: {
+    label: "Yours to decide",
+    ink: sheetInk[2],
+    draw: (
+      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+        <circle cx="8" cy="5.4" r="2.5" />
+        <path d="M3.4 13.2a4.6 4.6 0 0 1 9.2 0" />
+      </g>
+    ),
+  },
   aside: { label: "Left for later", ink: sheetInk[2], draw: <path d="M6 4.6v6.8M10 4.6v6.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /> },
 } as const satisfies Record<string, { label: string; ink: string; draw: ReactNode }>;
 export type MarkName = keyof typeof MARK;

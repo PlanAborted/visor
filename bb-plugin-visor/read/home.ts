@@ -4,6 +4,7 @@ import type { DecisionRecord, DoneTask, SlackColleague, Task } from "../model/in
 import type { AskKind } from "./asks.js";
 import { livePulls } from "./asks.js";
 import { postWords } from "./going.js";
+import { standsAlone } from "./decided.js";
 import { waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, provenLines } from "./interview.js";
 import { progressOf, type Move } from "./move.js";
@@ -12,7 +13,7 @@ import { mergeWords, openWords } from "./pullsheets.js";
 import type { Queued, QueueRow } from "./queue.js";
 import { reportQuestion, reportRows } from "./report.js";
 import { rowSaid } from "./row.js";
-import { clockOf, whenSaid } from "./time.js";
+import { leftSaid, whenSaid } from "./time.js";
 
 /** What went on while the user was away. */
 export interface Day {
@@ -25,7 +26,7 @@ export interface Day {
 
 /** The chief's decisions in the user's place. A plan's choices and a report's departures go with the plan or the report: Take it back reopens the whole. */
 export const chiefDecided = (records: readonly DecisionRecord[]): DecisionRecord[] =>
-  records.filter((record) => record.by === "chief" && record.threadId !== null && record.kind !== "plan-choice" && record.kind !== "drift");
+  records.filter((record) => record.by === "chief" && record.threadId !== null && standsAlone(record));
 
 export function dayOf(since: number, done: readonly DoneTask[], records: readonly DecisionRecord[]): Day {
   return {
@@ -34,10 +35,6 @@ export function dayOf(since: number, done: readonly DoneTask[], records: readonl
     decided: chiefDecided(records).filter((record) => record.at >= since).sort((a, b) => b.at - a.at),
   };
 }
-
-/** When the user left, after "Since" or "Since you left at": the hour today, the day and the hour before that. */
-export const leftSaid = (since: number, now: number): string =>
-  new Date(since).toDateString() === new Date(now).toDateString() ? clockOf(since) : `${whenSaid(since, now).replace(/^on /, "")} ${clockOf(since)}`;
 
 /** The day in one sentence; null when nothing went on. */
 export function daySaid({ since, done, decided }: Day, now: number): string | null {
@@ -49,25 +46,6 @@ export function daySaid({ since, done, decided }: Day, now: number): string | nu
 /** How a task of the week ended, and when: "Merged at 14:58". */
 export function endSaid(task: Pick<DoneTask, "ended" | "how" | "end">, now: number): string {
   return `${task.ended === "closed" ? "Ended" : task.how === "main" ? "On main" : "Merged"} ${whenSaid(task.end, now)}`;
-}
-
-/** The kinds of the chief's decisions, as headings over them, in the order they are listed. */
-const KIND_SAID: Partial<Record<DecisionRecord["kind"], string>> = {
-  question: "Questions of a task",
-  intent: "What a task is for",
-  plan: "Plans",
-  built: "Finished work",
-  answer: "Answers",
-  pulls: "Pull requests",
-  replies: "Replies to reviews",
-  reply: "Replies to reviews",
-  outgoing: "Messages",
-};
-
-/** The chief's decisions under their kinds, each kind once. */
-export function byKind(records: readonly DecisionRecord[]): { kind: string; records: DecisionRecord[] }[] {
-  const kinds = [...new Set(Object.values(KIND_SAID))];
-  return kinds.map((kind) => ({ kind, records: records.filter((record) => KIND_SAID[record.kind] === kind) })).filter((each) => each.records.length > 0);
 }
 
 /** When GitHub was last read for the open tasks: the oldest read of an open pull request, as that one can be stale. Null with none open. */

@@ -160,8 +160,8 @@ export function stub(ctx, how, failures) {
 /**
  * The chief pane's states the seed does not hold, drawn by answering the chief's reads in the browser: 1 and 5 items
  * on the user (the task list holds only those seeds' tasks), the one item whose four ticket keys make the longest keys
- * line, Automatic On, and decisions the chief took in the user's
- * place, one still open and one taken back, with a Take it back that fails. The light passes add the whole seeded
+ * line, Automatic On, and the row to what the chief
+ * decided in the user's place. The light passes add the whole seeded
  * queue and the empty, failed and loading reads. No seeded task is the chief's child, so Automatic On changes only
  * the switch, never the queue.
  */
@@ -182,7 +182,7 @@ export const chiefStateList = (kind) => [
   { name: 'on-you-gos', only: CHIEF_GOS, acts: true },
   { name: 'on-you-acts', only: CHIEF_ACTS, acts: true },
   { name: 'automatic-on', automatic: true },
-  { name: 'take-it-back', records: true },
+  { name: 'chief-decided', records: true },
   ...(kind.startsWith('light') ? [{ name: 'on-you-all' }, { name: 'state-empty', read: 'empty' }, { name: 'state-failed', read: 'failed' }, { name: 'state-loading', read: 'loading' }] : []),
 ];
 
@@ -222,9 +222,6 @@ export async function shootActs(page, name, shot, failures, settle = async () =>
   if (asked.size !== items) failures.push(`on you: the ${items} items of ${name} draw ${asked.size} questions on the chief pane`);
 }
 
-/** The row under the chief's page that opens what the chief decided. */
-export const decidedRow = (page) => page.locator('[data-bb-plugin="visor"] [data-sheet-body] button').filter({ hasText: /^The chief decided/ }).first();
-
 /**
  * The chief's page on its first interview question, reached by Next. shot() captures; settle waits for the page. Gives
  * back a failure line, or null.
@@ -245,7 +242,8 @@ function chiefRecords(threads) {
     reason: 'You chose the same for the email receipt last week.', guess: null, overruled, item: 'question:gallery', source: null,
   });
   return [
-    record('gallery-chief-open', 'question', 'Which names do the loyalty tiers take on the receipt?', 'Bake, Shine, Detail', false),
+    // The report the seed's own task holds as accepted by the chief: the one that can be taken back.
+    { ...record('gallery-chief-open', 'x-chief-kept', 'Built v1: The booking email names the bay.', 'Accepted', false), kind: 'built', options: [], item: 'built:1' },
     record('gallery-chief-back', 'go', 'Does the backfill skip bookings older than two years?', 'Skip them', true),
     // A title that starts with its keys, as visor_begin writes it, and too long for one line at phone width.
     { ...record('gallery-chief-keyed', 'x-long', 'Does the account page list partner bookings first?', 'Yes, first', false),
@@ -272,8 +270,25 @@ export function stubChief(ctx, state, threads, failures) {
   });
 }
 
-/** The pages behind the Overview, by their address under it. */
-export const HOME_PARTS = ['since', 'week'];
+/** The pages behind a page, by their address under it, and the name each is captured under. */
+export const PAGE_PARTS = {
+  overview: { since: 'since', week: 'week' },
+  // The answers, of every kind and of one, which a desk shows beside the sheet.
+  decisions: { record: 'record', 'record/work': 'record-work' },
+};
+/** The chief's answers on the Decisions page: one that can be taken back, and one that was. */
+export const CHIEF_ANSWERS = 'record/chief';
+
+/** Presses Take it back on the Decisions page, which the stub refuses. shot(suffix) captures; settle waits for the page. Gives back a failure line, or null. */
+export async function shootTakeBack(page, shot, settle = async () => {}) {
+  await shot('');
+  const back = page.locator('[data-bb-plugin="visor"] [data-answer] button').filter({ hasText: /^Take it back/ });
+  if ((await back.count()) === 0) return 'take it back: no answer of the chief offers it on the Decisions page';
+  const refused = page.waitForResponse(/rpc\/chief_overrule/).catch(() => null);
+  await back.first().click(); await refused; await settle();
+  await shot('-failed');
+  return null;
+}
 
 /**
  * The seeded tasks with a history: the store stamps each seed's first phase as the fixture host writes it, so every

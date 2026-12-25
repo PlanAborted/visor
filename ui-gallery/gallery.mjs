@@ -29,7 +29,7 @@ import { chromium } from 'playwright-core';
 import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
-import { LIGHT_SEEDS, PAGE_PRESS, HOME_PARTS, PAGE_READ, PAGES, TWO_PRESS, withPhases, chiefStateList, decidedRow, closeBrowser, shootActs, shootAnswer, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_PRESS, PAGE_READ, PAGES, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
@@ -415,16 +415,7 @@ async function chiefStates(kind) {
       const page = await newPage(ctx);
       await page.goto(chiefUrl); await settle(page, state.read === 'loading' ? 'tasks_all' : null); await openPanel(page, kind);
       if (!(await chiefShown(page))) { failures.push(`no capture: ${kind}/${state.name}--chief: bb did not show the chief pane`); await ctx.unrouteAll({ behavior: 'ignoreErrors' }); await ctx.close(); return; }
-      if (state.records) {
-        await decidedRow(page).click(); await frames(page);
-        await shoot(page, kind, 'chief', state.name);
-        const back = page.locator('[data-bb-plugin="visor"] button').filter({ hasText: /^Take it back/ }).first();
-        if (await back.count()) {
-          const refused = page.waitForResponse(/rpc\/chief_overrule/, { timeout: DRAW_MS }).catch(() => null);
-          await back.click(); await refused; await frames(page);
-          await shoot(page, kind, 'chief', `${state.name}-failed`); }
-        else failures.push(`no capture: ${kind}/${state.name}-failed--chief: no Take it back on the pane`);
-      } else if (state.acts) {
+      if (state.acts) {
         await shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures, () => frames(page));
       } else {
         await shoot(page, kind, 'chief', state.name);
@@ -467,8 +458,6 @@ async function drawChief(page, kind) {
   }
   const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'), () => frames(page));
   if (answer) failures.push(`${answer} (${kind})`);
-  const decided = decidedRow(page);
-  if (await decided.count()) { await decided.click(); await frames(page); await shoot(page, kind, 'chief', 'decided'); await shootFull(page, kind, 'chief', 'decided'); }
 }
 
 /** The scenes of one read state: every surface that shows it, on reads the context's stub answers. */
@@ -533,11 +522,16 @@ async function fixturePages(kind) {
     await page.goto(`${BASE}/plugins/visor/${p}`); await settle(page);
     await shoot(page, kind, p, 'many');
     await shootFull(page, kind, p, 'many');
-    if (p === 'overview' && kind !== 'light') for (const part of HOME_PARTS) {
-      await page.goto(`${BASE}/plugins/visor/${p}/${part}`); await settle(page);
-      await shoot(page, kind, p, part);
+    if (kind !== 'light') for (const [at, name] of Object.entries(PAGE_PARTS[p] ?? {})) {
+      await page.goto(`${BASE}/plugins/visor/${p}/${at}`); await settle(page);
+      await shoot(page, kind, p, name);
     }
   } })));
+  if (shown.includes('decisions')) await scenesOn(kind, (ctx) => stubChief(ctx, { records: true, automatic: true }, seeded.threads, failures), [{ label: `${kind}/take-it-back--decisions`, from: ['decisions'], draw: async (page) => {
+    await page.goto(`${BASE}/plugins/visor/decisions/${CHIEF_ANSWERS}`); await settle(page);
+    const wrong = await shootTakeBack(page, (suffix) => shoot(page, kind, 'decisions', `take-it-back${suffix}`), () => frames(page));
+    if (wrong) failures.push(`${wrong} (${kind})`);
+  } }]);
 }
 
 /**
