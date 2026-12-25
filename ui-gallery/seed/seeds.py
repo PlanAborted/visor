@@ -1,7 +1,7 @@
 """The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?}}, from base.py, extreme.py
 and the real-size records in real.json, anonymized and committed as they are. seed.py sets them on the practice bb;
 run as a script, it prints them, the decision records and the chief's own, as JSON, {seeds, records, chiefRecords},
-for the fast path, which sets them on a fake host. VISOR_SEEDS=gate, or kinds, loads the samples of gate.py alone, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
+for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
 thread as active, and the practice bb, which cannot hold a thread busy, shows it at rest.
 
     python3 -I seeds.py
@@ -18,6 +18,8 @@ def load():
     sys.dont_write_bytecode = True
     seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
     samples = os.environ.get("VISOR_SEEDS")
+    if samples == "day":
+        return runpy.run_path(os.path.join(HERE, "day.py"))["day"](seeds)
     if samples in ("gate", "kinds"):
         return runpy.run_path(os.path.join(HERE, "gate.py"))[samples](seeds)
     return {**seeds, **held(seeds), **redrafted(seeds), **returned(seeds), **closed(seeds)}

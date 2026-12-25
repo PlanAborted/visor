@@ -1,14 +1,58 @@
-// stub-agent.mjs - an ACP agent that runs no model: every prompt gets the one reply "ready".
+// stub-agent.mjs - an ACP agent that runs no model: every prompt gets the one reply "ready", and the first one of a sample none.
 //
 // The gallery's bb registers it as provider acp-stub (bbcli.py), so its seeded threads and its chief reach rest
 // without a model turn. It speaks ACP's JSON-RPC over stdio, one message per line, and answers a method it does
 // not know with a JSON-RPC error, so a bb that needs more than this fails loudly instead of waiting.
+//
+// On the second visor's sample day (day.py) a message that holds the line of a scene in scenes.json plays the scene instead: lines
+// said, commands that only seem to run, a card that asks, or a turn that ends on an error. It still runs nothing.
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
+import { setTimeout as after } from "node:timers/promises";
+import { readFileSync } from "node:fs";
 
+/** The scenes a session can play, each with the line of the message that starts it. */
+const SCENES = Object.values(JSON.parse(readFileSync(new URL("./scenes.json", import.meta.url), "utf8")));
 const MODEL = { modelId: "stub", name: "Stub" };
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+
+const say = (sessionId, text) => send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
+
+/** The turn that plays now, and how to end it: bb's Stop sends session/cancel. */
+let playing = new AbortController();
+/** What waits for bb's answer to a request of ours, by the request's id. */
+const asked = new Map();
+
+/** One act of a scene: a line, a command shown for its seconds, a card, or a pause. */
+async function act(sessionId, { say: line, command, seconds, asks }, signal) {
+  if (line) say(sessionId, `${line}\n\n`);
+  const toolCallId = `call-${randomUUID()}`;
+  const call = (update) => send({ method: "session/update", params: { sessionId, update: { toolCallId, ...update } } });
+  if (command) call({ sessionUpdate: "tool_call", title: command, kind: "execute", status: "in_progress", rawInput: { command } });
+  if (asks) {
+    const id = randomUUID();
+    const answered = new Promise((resolve) => asked.set(id, resolve));
+    send({ id, method: "session/request_permission", params: { sessionId, toolCall: { toolCallId, title: asks, kind: "execute", status: "pending", rawInput: { command: asks } }, options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Do not", kind: "reject_once" }] } });
+    await Promise.race([answered, new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }))]);
+  }
+  if (seconds) await after(seconds * 1000, undefined, { signal });
+  if (command) call({ sessionUpdate: "tool_call_update", status: "completed", rawOutput: { exitCode: 0 } });
+}
+
+async function play(sessionId, { acts, loops = false, error = null }) {
+  playing = new AbortController();
+  const { signal } = playing;
+  try {
+    do for (const each of acts) await act(sessionId, each, signal);
+    while (loops);
+  } catch (cause) {
+    if (cause.name === "AbortError") return { stopReason: "cancelled" };
+    throw cause;
+  }
+  if (error) throw new Error(error);
+  return { stopReason: signal.aborted ? "cancelled" : "end_turn" };
+}
 
 // Each thread has an agent process of its own, and bb refuses a session id that another thread holds.
 const answers = {
@@ -16,8 +60,12 @@ const answers = {
   "session/new": () => ({ sessionId: `stub-${randomUUID()}`, models: { availableModels: [MODEL], currentModelId: MODEL.modelId } }),
   "session/set_model": () => ({}),
   "session/set_mode": () => ({}),
-  "session/prompt": ({ sessionId }) => {
-    send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ready" } } } });
+  "session/prompt": ({ sessionId, prompt }) => {
+    const text = (prompt ?? []).map((part) => part.text ?? "").join("\n");
+    const scene = SCENES.find(({ line }) => text.includes(line));
+    if (scene) return play(sessionId, scene);
+    // The first prompt of a sample only makes its thread: no line of it stands in the task's own work.
+    if (text.trim() !== "Reply ready.") say(sessionId, "ready");
     return { stopReason: "end_turn" };
   },
 };
@@ -25,8 +73,11 @@ const answers = {
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   const { id, method, params } = JSON.parse(line);
-  if (id === undefined || method === undefined) return; // a notification (session/cancel) or a reply: nothing to answer
+  if (method === "session/cancel") return playing.abort();
+  // A reply to a card of ours lets its scene go on; any other notification or reply has nothing to answer.
+  if (method === undefined) return asked.get(id)?.();
+  if (id === undefined) return;
   const answer = answers[method];
-  if (answer) send({ id, result: answer(params ?? {}) });
+  if (answer) Promise.resolve().then(() => answer(params ?? {})).then((result) => send({ id, result }), (cause) => send({ id, error: { code: -32000, message: cause.message } }));
   else send({ id, error: { code: -32601, message: `stub agent: no method ${method}` } });
 });

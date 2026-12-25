@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # gate-bb - the second visor a gate is walked on: a practice bb (bin/practice-bb) with the visor plugin of a worktree and
-# five sample tasks, one per journey: approve a plan, judge work with a gap, answer a question, run a command, merge a
-# pull request.
+# a sample day of 27 tasks (ui-gallery/seed/day.py): the five journeys a gate walks (approve a plan, judge work with a gap,
+# answer a question, run a command, merge a pull request), and tasks at work, waiting, set aside, over and stopped.
 #
 #   gate-bb start [<worktree>]     start it from nothing on that worktree (this checkout when none is given): the last one,
 #                                  with every press made on it, goes first
-#                                  GATE_SAMPLES=kinds adds the other kinds of ask and the calm tasks, to look at and
-#                                  never to press: a message pressed there would go to Slack
+#                                  GATE_SAMPLES=gate holds the five journeys alone; GATE_SAMPLES=kinds adds the other
+#                                  kinds of ask, to look at and never to press: a message there would go to Slack
+#   gate-bb reset                  put the sample day back as it began, with every press on it undone; each task keeps
+#                                  its address
 #   gate-bb stop                   stop it; its data stays
 #   gate-bb remove                 stop it, and delete all it made
 #   gate-bb bb <args>              run bb <args> against it
 #
-# No press on it reaches a real system. The samples (ui-gallery/seed/gate.py) sit in practice repos with no remote, their
-# sessions run on the gallery's stub agent, the sample command prints a line, ui-gallery/seed/stub-gh.mjs stands in for gh,
+# No press on it reaches a real system. The samples sit in practice repos with no remote, their
+# sessions run on the gallery's stub agent, which plays a written scene for a task at work and runs no model, the sample
+# command prints a line, ui-gallery/seed/stub-gh.mjs stands in for gh, a script play.py writes stands in for heavy-suite,
 # and the plugin reads no review request of the user's.
 # It listens on 127.0.0.1 alone, so sharing its address is an act of its own.
 set -uo pipefail
@@ -35,14 +38,28 @@ wear_theme() {
     "$practice" bb theme set "$id" > /dev/null
 }
 
+data="$("$practice" data)"
+repos="$data-repos"
+
+# Sets the samples as they begin, and plays the scenes of the sample day.
+set_samples() {
+    local samples="$1"
+    VISOR_SEEDS="$samples" python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
+    [ "$samples" != day ] || VISOR_SEEDS=day python3 -I "$seed/play.py" play "$PRACTICE_PORT" "$data/seeded.json" "$repos"
+}
+
+# The sample day, cleared of every press on it, then set again.
+reset() {
+    VISOR_SEEDS=day python3 -I "$seed/play.py" clear "$PRACTICE_PORT" "$data/seeded.json" "$repos" && set_samples day
+}
+
 start() {
-    local worktree="$1" data repos tools samples="${GATE_SAMPLES:-gate}"
+    local worktree="$1" tools suite="$here/bin/heavy-suite" samples="${GATE_SAMPLES:-day}"
+    [ "$samples" != day ] || suite="$repos/heavy-suite"
     "$practice" remove
-    data="$("$practice" data)"
-    repos="$data-repos"
     "$practice" start "$worktree" || return 1
     # A Go press asks the real-system hook first, and the plugin's default names it under ~/visor.
-    tools="{\"realSystemHook\":\"$here/claude/guards/hooks/gate-real-systems.sh\",\"heavySuite\":\"$here/bin/heavy-suite\",\"showTell\":\"~/.local/share/show-tell/.build/release/show-tell\"}"
+    tools="{\"realSystemHook\":\"$here/claude/guards/hooks/gate-real-systems.sh\",\"heavySuite\":\"$suite\",\"showTell\":\"~/.local/share/show-tell/.build/release/show-tell\"}"
     # Before template.py sets the sample pull request, so no read of it runs the real gh.
     "$practice" bb plugin config visor set ghCommands "{\"$repos\":\"$seed/stub-gh.mjs\"}" > /dev/null &&
         "$practice" bb plugin config visor set projects "{\"$repos/kit\":{\"landing\":\"main\",\"check\":\"true\"},\"$repos/shop\":{\"landing\":\"pull-request\",\"check\":\"true\"}}" > /dev/null &&
@@ -50,12 +67,13 @@ start() {
         "$practice" bb plugin config visor set tools "$tools" > /dev/null || return 1
     wear_theme || return 1
     VISOR_SEEDS="$samples" python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
-    VISOR_SEEDS="$samples" python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
+    set_samples "$samples" || return 1
     echo "The second visor is at http://127.0.0.1:$PRACTICE_PORT, with the plugin of $worktree"
 }
 
 case "${1:-}" in
     start) start "$(cd "${2:-$here}" && pwd)" || { echo "gate-bb: the second visor did not start" >&2; exit 1; } ;;
+    reset) reset || { echo "gate-bb: the sample day was not put back" >&2; exit 1; } ;;
     stop | remove) "$practice" "$1" ;;
     bb) "$practice" "$@" ;;
     *) sed -n '/^#   gate-bb/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //' >&2; exit 2 ;;
