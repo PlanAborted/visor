@@ -518,7 +518,7 @@ async function sendBack(page, kind, name) {
 }
 
 /** The seeds whose sheet's parts are opened on the task's page, each alone: between them, every kind of content a fold holds. */
-const PART_SEEDS = ['heavy-plan', 'built', 'merged', 'answer', 'question', 'x-long'];
+const PART_SEEDS = ['heavy-plan', 'built', 'answer', 'question', 'x-long'];
 /** The report's change, in two repos: the seeds' repos hold none, and a diff no one sees open is one no one judges. */
 const patchOf = (path, lines) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, '@@ -8,4 +8,5 @@', ...lines, ''].join('\n');
 const CHANGED = {

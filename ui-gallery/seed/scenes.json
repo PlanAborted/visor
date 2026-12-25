@@ -1,0 +1,74 @@
+{
+  "builds": {
+    "line": "Go on with the tips at checkout.",
+    "loops": true,
+    "acts": [
+      {"say":"I read how the checkout draws a price."},
+      {"command":"sed -n 1,80p src/checkout/Total.tsx","seconds":9},
+      {"seconds":6},
+      {"say":"The total takes one more line, so the four choices fit under it."},
+      {"command":"git diff --stat","seconds":5},
+      {"seconds":9},
+      {"say":"The choices are drawn. I check them at phone width."},
+      {"command":"npm test -- src/checkout/tips.test.ts","seconds":21},
+      {"seconds":7},
+      {"say":"The third choice wraps on a small phone. I shorten its words."},
+      {"command":"npm run typecheck","seconds":12},
+      {"seconds":8}
+    ]
+  },
+  "tests": {
+    "line": "Run the whole suite before the flag goes on.",
+    "loops": true,
+    "acts": [
+      {"say":"Every screen is on the new grid. I run the whole suite behind the flag."},
+      {"command":"npm run test:booking -- --all","seconds":900},
+      {"say":"All booking tests passed. I look at the flag once more."},
+      {"seconds":20}
+    ]
+  },
+  "reads": {
+    "line": "Only the email receipt: the printer goes away in March.",
+    "loops": true,
+    "acts": [
+      {"say":"I read your last answer beside the receipt's code."},
+      {"command":"grep -rn creditsLeft src","seconds":7},
+      {"seconds":12},
+      {"say":"The printer goes away in March, so one question falls away."},
+      {"command":"sed -n 1,60p src/receipt/credits.ts","seconds":8},
+      {"seconds":15}
+    ]
+  },
+  "thinks": {
+    "line": "Keep a partner booking findable after a new phone number.",
+    "loops": true,
+    "acts": [
+      {"say":"The partner sends the customer's number in its own field. I compare both ways to keep it."},
+      {"seconds":3600}
+    ]
+  },
+  "waits": {
+    "line": "Run the browser tests of the receipt.",
+    "loops": true,
+    "acts": [
+      {"say":"The receipt has its tip line. The browser tests wait for their turn."},
+      {"command":"bin/heavy-suite npm run test:e2e","seconds":1800}
+    ]
+  },
+  "asks": {
+    "line": "Clean the test bookings out of the report.",
+    "acts": [
+      {"say":"I found 31 test bookings made by staff."},
+      {"asks":"Remove 31 test bookings from the report"},
+      {"say":"Done: the report counts no test booking."}
+    ]
+  },
+  "fails": {
+    "line": "Go on where you stopped.",
+    "error": "The connection to Claude was lost.",
+    "acts": [
+      {"say":"I open the page that shows the count."},
+      {"seconds":1}
+    ]
+  }
+}
