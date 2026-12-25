@@ -1,8 +1,17 @@
 # How long each check takes, before and after
 
-Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. [`faults`](faults) plants 67 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
+Every check of visor and of the dotfiles was measured, researched and made faster on 25 December 2026, on the Mac with 12 cores. [`faults`](faults) plants 69 mistakes one at a time, and the checks catch every one. Before the build they missed 8 of the first 51.
 
-**One check sees a little less, on purpose.** The full gallery loaded bb anew for each of its panes. Now each of its four lanes loads it once a size, and once more after a scene that failed, and moves inside it for the rest. So a fault that shows only on a first load, and only for one task, can pass. Every other check looks at all it looked at before.
+## Which run sees what
+
+| Run | When | What it sees |
+|---|---|---|
+| Two-press controls (`bin/ui-gallery --presses`) | each check of a change to the plugin or the gallery | each listed two-press control, pressed once |
+| Fast gallery (`bin/ui-gallery --fast`) | before a hand-over | every screen on fixtures, with no bb around it |
+| Full gallery (`bin/ui-gallery`) | when a session asks for it | every screen in a real bb, which each lane loads once a size and then moves inside |
+| Nightly gallery (`bin/ui-gallery --baseline --cold`) | each night, on main | the same, with bb loaded anew for each pane of a task, as a user meets it who opens bb on that task |
+
+**A fault that shows only when bb first loads on one task is the nightly run's alone.** The full gallery by day can pass it. Before the build, every full run loaded bb anew for each pane, so the time that load takes moved to the night, when nobody waits. A planted mistake of this kind passes the day's form and fails the night's. Every other check looks at all it looked at before.
 
 ## The times
 
@@ -18,6 +27,8 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 | Two-press controls | 3.4 s | 2.3 s | 31% |
 | Landing | 298 s | about 48 s (derived) | 84% |
 | **One usual round** (a fast draw and a check) | about 100 s (derived) | about 44 s (derived) | about 56% |
+
+**While other sessions work,** the checks take longer: the plugin's own run on 25 December took 55 s for visor and 24 s for the dotfiles, side by side.
 
 - **Quick check.** The after run edits the tests of `bin/check`, of `bin/ui-gallery` and of the gallery, and the landing code of the plugin. That edit reaches 18 s of plugin tests, where the 70 s run reached 5 s. So the gain is at least what the table says.
 - **Dotfiles.** The run of 5.5 s holds the suites the 22 s run held. With a change of `bin/check` itself, its own tests run too: 11.7 s.
@@ -65,7 +76,7 @@ The dotfiles' check and the two-press controls had no last trial: the longest te
 ## What was not measured
 
 - A landing, as it pushes main.
-- The nightly gallery, which draws as the full one does.
+- The nightly gallery. It loads bb anew for each pane, as the full one did before, so its time stays near the full one's before.
 - A fast run of every surface before the build: none was kept.
 
 ## The pages

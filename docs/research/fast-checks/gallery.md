@@ -100,7 +100,7 @@ The seeds have grown since. On today's code:
 
 - **Trial, run E:** 38 panes of 10 tasks at 700 px, 24.6 and 28.3 s before, 9.6 s after. Same reads. **Run H:** 22 panes of 6 tasks on a phone, 22.0 s before, 12.1 s after. Same reads.
 - **Alternative tried:** one load per task, with its panes opened in turn: 10.3 s, same reads. It is as fast, but a fold or a kept state can pass from one pane to the next. Take the first one.
-- **Risk:** a state the app keeps in memory can reach the next task. Load the page anew for the first task of each lane, and after a scene that failed. Desktop was not tried.
+- **Risk:** a fault that shows only when bb first loads on one task passes. The nightly run keeps the old form for it (`bin/ui-gallery --cold`). And a state the app keeps in memory can reach the next task. Load the page anew for the first task of each lane, and after a scene that failed. Desktop was not tried.
 
 ### 2. Draw surfaces side by side (fast)
 

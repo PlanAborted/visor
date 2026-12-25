@@ -69,11 +69,14 @@ const fastDraw = (surface) => ({
   report: true,
 });
 const PANE = fastDraw("message");
+// The full gallery on a practice bb, plain and as the nightly runs it, on one surface. It keeps the user's own cache, as
+// that holds the seeded template, and takes its slot by itself.
+const fullDraw = (...asked) => ({ repo: "visor", cwd: ROOT, command: ["@visor@/bin/ui-gallery", ...asked], limitMs: 30 * 60_000, report: true, keepsAll: true });
 
 // ---- The faults ----
 // name; run: the test; in: the file; from, to: the code and the fault in its place; by: the words of the check's line, or for
 // the gallery a pattern of a line it prints; missed: why no check catches it today, in place of `by`;
-// never: a pattern of a line the gallery must not print.
+// never: a pattern of a line the gallery must not print; unseenBy: a run that must pass with the fault in, as it cannot see it.
 
 const SPILL = `<div style={{ width: "calc(100% + 24px)" }}><SlackText>{text}</SlackText></div>`;
 const LATER = (ms, before) => [
@@ -166,7 +169,13 @@ const FAULTS = [
     { from: "import { useContext, type FunctionComponent }", to: "import { useContext, useEffect, useState, type FunctionComponent }" },
     { from: "    const task = useTask(threadId);\n    return task ? <SheetRoom>", to: `    const task = useTask(threadId);\n    const [late, setLate] = useState(threadId !== "thr_pulls");\n    useEffect(() => { const timer = setTimeout(() => setLate(true), 3000); return () => clearTimeout(timer); }, []);\n    return task && late ? <SheetRoom>` },
   ], by: LAND_LAGS },
-  { name: "gallery: what one pane leaves open reaches the next", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound) await moveTo(page, taskPageUrl(name));", to: "if (sound && page.url() === taskPageUrl(name)) await drawn(page); else if (sound) await moveTo(page, taskPageUrl(name));", by: "each pane is drawn on a page mounted anew" },
+  // The seventh of the seven seeds that hold a message, so the second of its lane.
+  { name: "gallery: a fault that shows only when bb first loads on one task", run: fullDraw("--cold", "message"), unseenBy: fullDraw("message"), in: SEND, edits: [
+    { from: `const DROP = "drop";`, to: `const DROP = "drop";\nconst LOADED_ON = location.pathname;` },
+    { from: "<SlackText>{text}</SlackText>", to: `location.pathname === LOADED_ON && text.includes("SHOP-73 is Blocked") ? ${SPILL} : <SlackText>{text}</SlackText>` },
+  ], by: /^- overflow: .* spills 24 px \(\w+\/x-message-mechanic--message\.png\)$/ },
+  { name: "gallery: the nightly form moves inside the app too", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound && !COLD) await moveTo(", to: "if (sound) await moveTo(", by: "a fault that shows only when bb first loads on one task fails the nightly form alone" },
+  { name: "gallery: what one pane leaves open reaches the next", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound && !COLD) await moveTo(page, taskPageUrl(name));", to: "if (sound && page.url() === taskPageUrl(name)) await drawn(page); else if (sound && !COLD) await moveTo(page, taskPageUrl(name));", by: "each pane is drawn on a page mounted anew" },
   // The dotfiles
   { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: `git diff -z --name-only --no-renames "$base" -- && `, to: "", by: "--quick on the leak words runs the leak-check tests" },
   { name: "dotfiles check: a renamed file is seen by its new name alone", run: DOTFILES_CHECK, in: "bin/check", from: "--name-only --no-renames", to: "--name-only -M", by: "a file moved out of a suite's folder runs that suite" },
@@ -312,7 +321,11 @@ async function main() {
     }
     if (caughtBy(fault, output)) {
       // A gallery run that fails keeps a picture of the failure: a person reads the fault there.
-      if (fault.run.report && !keptPicture(lane, at)) return bad("the check catches it, but the run kept no picture of the failure");
+      if (fault.run.report && !fault.run.keepsAll && !keptPicture(lane, at)) return bad("the check catches it, but the run kept no picture of the failure");
+      if (fault.unseenBy) {
+        const other = await runIn(lane, fault.unseenBy, edits);
+        if (other.problem || other.status !== 0) return bad(`${fault.unseenBy.command.join(" ")} must pass with the fault in: ${other.problem ?? failures(other.output).join(" | ")}`);
+      }
       return say("caught", fault, at, null);
     }
     if (status !== 0) return bad(`its test fails, but not at the check that must catch it: ${failures(output).join(" | ") || output.trim().split("\n").at(-1)}`);

@@ -2,9 +2,10 @@
 # ui-gallery-nightly - render the full gallery on main's plugin once a night, and say when it fails.
 #
 # The ui-gallery-nightly routine (settings/routines.json) runs it as a bb script automation, with no model
-# turn. It runs bin/ui-gallery --baseline: every surface of main's plugin on a practice bb, rendered once per main
-# plugin and cached, the baseline a task's run is compared with. A task checks its change on the fast path
-# (bin/ui-gallery --fast); this run keeps the full gallery on main.
+# turn. It runs bin/ui-gallery --baseline --cold: every surface of main's plugin on a practice bb, with bb loaded anew
+# for each pane of a task, rendered once per main plugin and cached, the baseline a task's run is compared with. A task
+# checks its change on the fast path (bin/ui-gallery --fast); this run keeps the full gallery on main, and alone sees a
+# fault that shows only when bb first loads on one task.
 #
 # A baseline it rendered that fails is said two ways: a bb push notification, which reaches the phone, and a notice
 # to the chief, with the report's failures. A cached baseline renders nothing and says nothing again.
@@ -35,7 +36,7 @@ if [ "${1:-}" = "--detach" ]; then
 fi
 
 echo "$(date '+%F %T') rendering the gallery on main's plugin"
-output="$("$here/bin/ui-gallery" --baseline 2>&1)"
+output="$("$here/bin/ui-gallery" --baseline --cold 2>&1)"
 status=$?
 printf '%s\n' "$output"
 if [ "$status" = 0 ] || grep -q '^Cached baseline' <<< "$output"; then

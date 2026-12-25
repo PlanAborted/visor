@@ -35,6 +35,11 @@ const [BASE, pluginDir, seededFile, OUT, ...only] = process.argv.slice(2);
 const seeded = JSON.parse(fs.readFileSync(seededFile, 'utf8'));
 // The checks read the page, never the pictures: scale 1 is enough for them, and bin/ui-gallery --sharp asks for 2.
 const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
+/**
+ * Whether each pane is drawn on a page loaded anew, as a user meets it who opens bb on one task (bin/ui-gallery --cold).
+ * The nightly run asks for it. A run someone waits for moves inside the open app instead, in half the time.
+ */
+const COLD = Boolean(process.env.UI_GALLERY_COLD);
 const SURFACES = ['intent', 'task', 'build', 'built', 'answer', 'land', 'message', 'chief', 'sidebar', ...PAGES];
 const unknown = only.filter((name) => !SURFACES.includes(name));
 if (unknown.length > 0) {
@@ -334,7 +339,8 @@ async function threads(kind, names) {
   const toDraw = names.flatMap((name) => threadScenes(kind, name)).filter(({ label, from }) => wants(label, from));
   if (toDraw.length === 0) return;
   const ctx = await context(kind); const page = await newPage(ctx);
-  // The app is loaded for the lane's first pane, and again after a scene that failed, which can leave it in any state.
+  // The app is loaded for the lane's first pane, and again after a scene that failed, which can leave it in any state;
+  // for every pane under COLD.
   let sound = false;
   for (const { name, surface, label, from } of toDraw) {
     const failedBefore = failures.length;
@@ -342,7 +348,7 @@ async function threads(kind, names) {
       await page.setViewportSize(VIEWPORTS[kind].viewport);
       // The full capture opens every fold of the page, so each pane is read on the task's page drawn anew, as a closable
       // tab of bb's strip was read on its own mount.
-      if (sound) await moveTo(page, taskPageUrl(name));
+      if (sound && !COLD) await moveTo(page, taskPageUrl(name));
       else { await page.goto(taskPageUrl(name)); await settle(page); }
       const shown = await panes(page, kind);
       // Every seeded task shows at least its list: none means the page did not draw, and the gallery reads nothing.

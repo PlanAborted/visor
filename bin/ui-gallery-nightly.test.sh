@@ -18,6 +18,7 @@ command git -C "$repo" -c user.name=test -c user.email=test@example.com -c commi
 command git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q --allow-empty -m base
 cat > "$repo/bin/ui-gallery" <<'STUB'
 #!/usr/bin/env bash
+printf '%s\n' "$*" > "$HOME/gallery-args"
 [ -n "${UI_SLEEP:-}" ] && sleep "$UI_SLEEP"
 printf '%s\n' "$UI_OUTPUT"
 [ -n "${UI_DONE:-}" ] && touch "$UI_DONE"
@@ -54,6 +55,7 @@ check "a cached failing baseline tells nobody again" silent
 
 UI_STATUS=0 UI_OUTPUT="Captures and report: $report" night
 check "a passing render tells nobody" silent
+check "the nightly render loads bb anew for each pane" test "$(cat "$HOME/gallery-args")" = "--baseline --cold"
 
 UI_STATUS=1 UI_OUTPUT="ui-gallery: npm-ready failed in /tmp/gallery" night
 check "a render that wrote no report says so" called 'the render wrote no report (exit 1)'
