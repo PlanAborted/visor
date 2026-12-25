@@ -549,28 +549,29 @@ async function fixturePages(kind) {
 }
 
 /**
- * A task's pane and its bar read the task: the pane draws on its bar, never without it, even while a later read of
- * the task lags. Once the thread has loaded, each read of the task after the first waits 6 s; the pane is read 2 s
- * after it opens.
+ * A task's page draws from what the window holds, while its own read of the task lags. A press on the task's row in the
+ * list, from another task's page, starts that read; it waits 6 s, and the page is read 2 s after the press.
  */
 async function tabWhileReadLags() {
   const ctx = await context('desktop'); const page = await newPage(ctx);
-  let reads = null;
+  let lag = false; let held = 0;
   await ctx.route(/\/api\/v1\/plugins\/visor\/rpc\/task_get/, async (route) => {
-    if (reads !== null && ++reads > 1) await new Promise((r) => setTimeout(r, 6000));
+    if (lag) { held += 1; await new Promise((r) => setTimeout(r, 6000)); }
     return route.continue().catch(() => {});
   });
-  await page.goto(taskPageUrl('pulls')); await settle(page);
-  // The page opens on Land, which asks: another stage first, so the press on Land's row draws the pane anew.
+  await page.goto(taskPageUrl('built')); await settle(page);
   await hidePanel(page);
-  const away = (await openPane(page, 'intent')) && (await drawn(page));
-  reads = 0;
-  const shown = away && (await openPane(page, 'land'));
+  const ready = await drawn(page);
+  const row = page.locator(`[data-bb-plugin="visor"] a[href$="/plugins/visor/task/${seeded.threads.pulls}"]`).first();
+  const listed = ready && (await attached(row));
+  lag = true;
+  if (listed) await row.evaluate((link) => link.click());
   await page.waitForTimeout(2000);
   const file = 'desktop/read-lags--land.png';
   await page.screenshot({ path: path.join(OUT, file) });
-  const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
-  if (!shown) failures.push(`no capture: ${file}: the page did not show the ${away ? 'Land' : 'Intent'} stage`);
+  const pane = await page.evaluate(() => document.querySelector('[data-task-page-shows="land"]')?.textContent ?? '');
+  if (!listed) failures.push(`no capture: ${file}: ${ready ? 'the list holds no row of the task' : 'the page before it did not draw'}`);
+  else if (held === 0) failures.push(`no capture: ${file}: the page read no task, so no read lagged`);
   else if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
   await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.close();

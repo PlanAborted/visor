@@ -82,8 +82,8 @@ STAGES = {"change": ["intent", "build", "built", "land"], "answer": ["intent", "
 def panes(name):
     """What a seed's task page reaches, by the plugin's rules (partsOf in read/parts.ts, and the stages of TaskPage.tsx), its
     step count and its Built report's picture count: the gallery visits only the seeds that reach a pane it asks for,
-    fails a visit whose panes differ, and fails an Evaluate pane that, with
-    its folds open, shows another number of pictures. Every task has its list (task). A stage's row opens its sheet
+    fails a visit whose panes differ, a Build pane that draws fewer steps than the seed holds, and an Evaluate pane that,
+    with its folds open, shows another number of pictures. Every task has its list (task). A stage's row opens its sheet
     before the stage holds anything, so a task reaches every stage of its kind; a mechanic task has the one sheet of its
     work. A task switched from research also reaches the research's Answer, from the link under its list. Message shows
     while a drafted one waits, on a task that is neither closed nor deferred."""

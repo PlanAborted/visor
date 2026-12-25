@@ -66,9 +66,9 @@ test("a mechanic task, which has no stages, lists its drafted message as a row o
   assert.match(parts[at]!.say ?? "", /^A message for /);
   assert.equal(parts.filter((part) => part.opens === "message").length, 1);
   // The other rows stand as they do on the same task with no message, on a closed one too.
-  const bare = (archived: boolean) => partsOf({ ...task, outgoing: null }, { ...thread, archived }, NOW).map((part) => part.key);
-  assert.deepEqual(parts.filter((part) => part.opens !== "message").map((part) => part.key), bare(false));
-  assert.deepEqual(listed(null, true).map((part) => part.key), bare(true));
+  const bare = (archived: boolean) => partsOf({ ...task, outgoing: null }, { ...thread, archived }, NOW);
+  assert.deepEqual(parts.filter((part) => part.opens !== "message"), bare(false));
+  assert.deepEqual(listed(null, true), bare(true));
   const deferred = listed({ how: "deferred", by: "user", why: "Later.", at: NOW, resumes: "user", quote: null });
   assert.ok(deferred.every((part) => part.opens !== "message"));
 });
