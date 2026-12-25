@@ -102,6 +102,7 @@ export function SplitRows({ split }: { split: readonly SplitPart[] }) {
               <>
                 <p>Changes {part.owns.join(", ")}{part.repo ? ` in ${part.repo}` : ""}.</p>
                 <p>{after.length > 0 ? `Starts after ${after.join(" and ")}.` : "Waits for no other part."}</p>
+                {part.wholeRuns ? <p>Runs its whole gallery or suite itself, until it passes once.</p> : null}
               </>
             }
           />
@@ -115,7 +116,7 @@ export function SplitRows({ split }: { split: readonly SplitPart[] }) {
 export function HowItRuns({ split }: { split: readonly SplitPart[] }) {
   const lines = [
     split.length > SWARM_PARTS_MAX ? `Up to ${SWARM_PARTS_MAX} parts at once, each in a session of its own.` : "Each part in a session of its own, at the same time where none waits for another.",
-    "The whole test run, once at the end.",
+    split.some((part) => part.wholeRuns) ? "The whole test run at the end, and before it only in a part whose own work it is." : "The whole test run, once at the end.",
     "One report to you, on all of it.",
   ];
   return <SheetPart label="How it runs"><Claims>{lines.map((line) => <ClaimRow key={line} state="said" claim={line} />)}</Claims></SheetPart>;

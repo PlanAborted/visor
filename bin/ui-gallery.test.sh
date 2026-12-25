@@ -145,13 +145,19 @@ echo 'export const p = 1' > "$repo/bb-plugin-visor/app/part.tsx"
 runs_before=$(drawn)
 says 2 "--fast <the surfaces your part changed>" "a part is refused a fast run of every surface" swarm/thr_lead --fast
 says 2 "--fast <the surfaces your part changed>" "a part is refused a full gallery" swarm/thr_lead
-says 2 "gave no answer" "a thread bb says nothing of is refused" "" --fast task
+says 2 "--fast <the surfaces your part changed>" "a part is refused a kept bb with every surface" swarm/thr_lead --keep
+says 2 "--fast <the surfaces your part changed>" "a part is refused every surface on a kept bb" swarm/thr_lead --reuse
+says 2 "a part renders no baseline" "a part is refused the baseline, which draws every surface" $'swarm/thr_lead\nwhole' --baseline
+says 2 "name the surfaces" "a thread bb says nothing of is refused a run of every surface" "" --fast
+says 2 "is not in" "a part whose swarm's branch is gone is refused before it draws" visor-unread-part --fast task
 if [[ "$(drawn)" == "$runs_before" ]]; then echo "ok    a refused run leaves no run folder"; else echo "FAIL  a refused run left a run folder"; failed=1; fi
 says 0 "Captures and report" "a part draws the surfaces it names" swarm/thr_lead --fast task
 says 0 "Captures and report" "a part draws every surface of a file of seeds" swarm/thr_lead --fast --seeds "$tmp/seeds.json"
 BB_CHECK_BASE=swarm/thr_lead expect 0 "a part's run stamps its change since the swarm's branch"
 expect 1 "and not the change since main, which holds the other parts"
+says 0 "gave no answer" "a thread bb says nothing of draws the surfaces it names" "" --fast task
 says 0 "Captures and report" "a task that is no part draws every surface" no --fast
+FAST_STATUS=1 FAST_FAILURE='target: button "Go" is 30 px tall' says 1 "the lead's to settle" "a part's failed run of every surface points it to no baseline" $'swarm/thr_lead\nwhole' --fast
 says 0 "Stamped" "a part whose split says so draws every surface" $'swarm/thr_lead\nwhole' --fast
 says 2 "passed already" "and only until one such run passed" $'swarm/thr_lead\nwhole' --fast
 whole() { # whole <exit code> <label>

@@ -20,8 +20,8 @@ for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.s
     printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/$stub"
 done
 for stub in bin/setup-bb bin/move-plugin-id bin/plugins-check bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/ui-gallery-nightly; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
-# The gallery's stub fails its presses when PRESSES_FAIL is set.
-printf '#!/usr/bin/env bash\n[ "$1" != --presses ] || [ -z "${PRESSES_FAIL:-}" ] || { echo "moved: message task"; exit 1; }\n' > "$repo/bin/ui-gallery"
+# The gallery's stub fails its presses when PRESSES_FAIL is set, and holds a run of some surfaces alone when PARTIAL is.
+printf '#!/usr/bin/env bash\n[ "$1" != --presses ] || [ -z "${PRESSES_FAIL:-}" ] || { echo "moved: message task"; exit 1; }\n[ "$*" != "--stamped --whole" ] || [ -z "${PARTIAL:-}" ] || { echo "some surfaces alone"; exit 1; }\n' > "$repo/bin/ui-gallery"
 chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
 # The plugin's own check passes: bun and npm are stubs.
 mkdir -p "$tmp/tools" && printf '#!/usr/bin/env bash\n' | tee "$tmp/tools/bun" > "$tmp/tools/npm" && chmod +x "$tmp/tools/bun" "$tmp/tools/npm"
@@ -94,6 +94,12 @@ git -C "$repo" checkout -q main
 # The check of a whole swarm asks for a gallery run of every surface, and any other for a run that stamped the change.
 expect "a UI change asks for a gallery run" "a gallery run passed on this UI" "$(ran bb-plugin-visor/app/row.tsx | grep "gallery run")"
 expect "a whole swarm's UI change asks for a run of every surface" "a gallery run of every surface passed on this UI" "$(BB_CHECK_SWARM=1 ran bb-plugin-visor/app/row.tsx | grep "gallery run")"
+
+echo "// edit" >> "$repo/bb-plugin-visor/app/row.tsx"
+partial() { (cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" PARTIAL=1 "$@" bin/check --quick > /dev/null 2>&1); echo $?; }
+expect "a run of some surfaces fails the check of a whole swarm" "1" "$(partial BB_CHECK_SWARM=1)"
+expect "and passes any other" "0" "$(partial)"
+git -C "$repo" checkout -q -- bb-plugin-visor/app/row.tsx
 
 # Each suite prints its seconds.
 rm -f "$repo/.git/passes"

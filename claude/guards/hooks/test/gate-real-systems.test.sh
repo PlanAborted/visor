@@ -316,7 +316,7 @@ for c in 'bb terminal run --thread thr_x -- git status' "bb terminal create --th
 done
 # Its reads pass, and card, describe-card and card-steps: the user's standing yes creates a new card where
 # createTicket is set, and writes the description and the Steps checklist of the task's own card.
-for c in 'bb visor card thr_x' 'bb visor describe-card thr_x' 'bb visor card-steps thr_x' 'bb plugin run visor card-steps thr_x' 'bb plugin run visor describe-card thr_x' "bb visor card thr_x --new 'Build the cart' --list Later --desc 'The cart holds items.'" 'bb visor show thr_x' 'bb visor edits thr_x' 'bb visor records plan' 'bb visor reviews 2026-11-01' 'bb visor typed 2026-11-23' 'bb visor chief' \
+for c in 'bb visor card thr_x' 'bb visor part thr_x' 'bb visor describe-card thr_x' 'bb visor card-steps thr_x' 'bb plugin run visor card-steps thr_x' 'bb plugin run visor describe-card thr_x' "bb visor card thr_x --new 'Build the cart' --list Later --desc 'The cart holds items.'" 'bb visor show thr_x' 'bb visor edits thr_x' 'bb visor records plan' 'bb visor reviews 2026-11-01' 'bb visor typed 2026-11-23' 'bb visor chief' \
     'bb visor chief words' 'bb visor chief claims thr_x "reply"' 'bb visor context thr_x' 'bb visor' 'bb plugin run visor show thr_x'; do
     expect pass "$c"
 done

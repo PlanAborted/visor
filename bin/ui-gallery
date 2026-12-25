@@ -21,7 +21,7 @@
 # A run visits only the seeded threads that show a pane it asks for.
 # The repo's rule .claude/rules/plugin-ui.md has a task run it before hand-over when the change touches the plugin's
 # app/ or components/, and bin/check holds that rule: a fresh run, fast or full, that passes, or fails only where
-# main's cached baseline fails, writes a stamp named by the hash of the checkout's change since main to the plugin
+# main's cached baseline fails, writes a stamp named by the hash of the checkout's change since main (stamp_key) to the plugin
 # (but its docs, skills and tests) and to ui-gallery, and bin/check fails a change of app/ or components/ that no
 # stamp matches. A hand-over run also holds no failure on a surface the task moved onto the design system (app/ui).
 # A fast run's budget is a minute for one surface and five for all thirteen, counted from the end of its wait for the
@@ -136,17 +136,25 @@ draw() { "$here/bin/heavy-suite" "$@"; }
 
 # A thread that builds a part of a swarm draws only the surfaces it changed: every surface is drawn once, at the swarm's
 # end, by its lead. A part whose own work is the gallery runs every surface when its split says wholeRuns, until one
-# such run passes. The visor plugin says which thread is a part (bb visor part): the swarm's branch, then whole when the
-# split allows it, or no. No answer refuses the run, as nothing then says what the thread builds.
+# such run passes. --baseline draws every surface too, so a part never renders it. The seeds of a file (--seeds) are few,
+# so a part draws them with no surface named. The visor plugin says which thread is a part (bb visor part): the swarm's
+# branch, then whole when the split allows it, or no. No answer refuses a run of every surface, as nothing then says what
+# the thread builds, and lets one of named surfaces go on, counted from main.
 part_branch=""
 whole_run="$cache/whole-runs/${BB_THREAD_ID:-}"
 hold_part() { # hold_part [surface ...]
     local answer
     [ -n "${BB_THREAD_ID:-}" ] || return 0
-    answer="$(bb visor part "$BB_THREAD_ID" 2> /dev/null)" && [ -n "$answer" ] ||
-        { echo "ui-gallery: bb visor part gave no answer for this thread, so nothing says whether it builds a part of a swarm: run it again once bb answers" >&2; return 1; }
+    if ! answer="$(bb visor part "$BB_THREAD_ID" 2> /dev/null)" || [ -z "$answer" ]; then
+        echo "ui-gallery: bb visor part gave no answer for this thread, so nothing says whether it builds a part of a swarm" >&2
+        [ $# -gt 0 ] && return 0
+        echo "ui-gallery: name the surfaces your change touches, or run this again once bb answers" >&2
+        return 1
+    fi
     [ "$answer" = no ] && return 0
     part_branch="$(head -1 <<< "$answer")"
+    git -C "$worktree" rev-parse --verify --quiet "$part_branch^{commit}" > /dev/null ||
+        { echo "ui-gallery: this thread's swarm branch, $part_branch, is not in $worktree, so nothing says what the part changed" >&2; return 1; }
     [ $# -gt 0 ] || [ -n "${UI_GALLERY_SEEDS:-}" ] && return 0
     if [ "$(sed -n 2p <<< "$answer")" != whole ]; then
         echo "ui-gallery: this thread builds one part of a swarm, and the swarm's lead draws every surface once, at its end. Run bin/ui-gallery --fast <the surfaces your part changed>" >&2
@@ -283,8 +291,10 @@ stamp() {
             mkdir -p "$cache/stamps" && echo "$said" > "$cache/stamps/$rendered" &&
                 echo "Stamped: bin/check takes this run for this change's UI."
         else
-            echo "Not stamped: the change moved during the run, or its diff since main cannot be read." >&2
+            echo "Not stamped: the change moved during the run, or its diff since ${BB_CHECK_BASE:-${part_branch:-main}} cannot be read." >&2
         fi
+    elif [ ! -f "$main_holds" ] && [ -n "$part_branch" ]; then
+        echo "Not stamped: the run failed. Fix what it names. A failure main has too is the lead's to settle: a part renders no baseline of main." >&2
     elif [ ! -f "$main_holds" ]; then
         echo "Not stamped: the run failed and main's baseline is not rendered (ui-gallery --baseline) to compare." >&2
     else
@@ -313,7 +323,7 @@ if [ "$mode" = prune ]; then
     prune_kept
     exit 0
 elif [ "$mode" = stamped ]; then
-    key="$(stamp_key "$here")" || { echo "ui-gallery: cannot read this checkout's change since main" >&2; exit 1; }
+    key="$(stamp_key "$here")" || { echo "ui-gallery: cannot read this checkout's change since ${BB_CHECK_BASE:-main}" >&2; exit 1; }
     if [ "$whole" = true ]; then
         [ -f "$cache/stamps/$key.whole" ] && { echo "A gallery run of every surface passed on this UI: $(cat "$cache/stamps/$key.whole")"; exit 0; }
         echo "No gallery run of every surface passed on this UI (stamp $key): this check judges a whole swarm, whose parts drew only what each changed. Run bin/ui-gallery --fast, with no surface named" >&2
@@ -330,6 +340,8 @@ elif [ "$mode" = baseline ]; then
         echo "Cached baseline of main's plugin: $baseline"
         exit "$(cat "$baseline/status")"
     fi
+    hold_part --baseline || exit 2
+    [ -z "$part_branch" ] || { echo "ui-gallery: this thread builds one part of a swarm, and a part renders no baseline of main: its lead does" >&2; exit 2; }
     worktree="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-main.XXXXXX")"
     git -C "$here" archive "$sha" bb-plugin-visor ui-gallery | tar -x -C "$worktree" || exit 1
 else
