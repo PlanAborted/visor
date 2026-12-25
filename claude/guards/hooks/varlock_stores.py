@@ -12,6 +12,8 @@ import os
 import re
 
 ONE_PASSWORD = "1password"
+# 1Password with a service account token: it needs no app and asks the user nothing.
+ONE_PASSWORD_TOKEN = "1password-token"
 # The password manager of Bitwarden, which asks for the master password.
 BITWARDEN = "bitwarden"
 # Bitwarden with a token or a password varlock is given: it asks the user nothing.
@@ -27,6 +29,8 @@ UNREAD = "unread"
 ALWAYS_LOADED = (".env.schema", ".env", ".env.local")
 # Files beside the env files that document them: varlock loads none unless an environment has this name.
 SAMPLES = {".env.example", ".env.sample", ".env.template"}
+# The plugins that read one store in several ways: which one, the line that starts the plugin says.
+STARTED = {"1password": {ONE_PASSWORD, ONE_PASSWORD_TOKEN}, "bitwarden": {BITWARDEN, BITWARDEN_TOKEN}}
 # The plugins of varlock that hold no secret: one writes types, one signs requests with keys that come from elsewhere.
 NOT_STORES = {"effect", "aws-sigv4"}
 PLUGIN = re.compile(r"^@([\w.-]+)/([\w.-]+?)(?:-plugin)?(?:@[^@]*)?$")
@@ -64,14 +68,16 @@ class Stores:
         self.seen = {}
         self.folders = {}
         self.names_environment = False
-        self.bitwarden_plugin = None
+        # The plugins of STARTED that are loaded, each with whether every environment loads it.
+        self.plugins = {}
 
     def add(self, store, sure, name=None):
         self.needs[(store, name)] = self.needs.get((store, name), False) or sure
 
     def listed(self):
-        if self.bitwarden_plugin is not None and not {BITWARDEN, BITWARDEN_TOKEN} & {store for store, _ in self.needs}:
-            self.add(BITWARDEN, self.bitwarden_plugin)
+        for plugin, sure in self.plugins.items():
+            if not STARTED[plugin] & {store for store, _ in self.needs}:
+                self.add(plugin, sure)
         return [{"store": store, "name": name, "sure": sure} for (store, name), sure in self.needs.items()]
 
     def load(self, options, cwd):
@@ -123,6 +129,8 @@ class Stores:
             self.read_plugin(listed[0] if listed else "", sure)
         elif name == "import":
             self.read_import(listed, options, sure, path)
+        elif name == "initOp":
+            self.read_one_password(options, sure)
         elif name == "initBitwarden":
             self.add(BITWARDEN_TOKEN, sure)
         elif name == "initBwp" and {"sessionToken", "masterPassword"} & set(options):
@@ -132,6 +140,16 @@ class Stores:
             self.add_cached(sure)
         if options.get("cacheTtl", "false") not in ("false", ""):
             self.add_cached(sure)
+
+    def read_one_password(self, options, sure):
+        """The app answers when allowAppAuth lets it and no token is given; a token can be empty in some environments."""
+        app = options.get("allowAppAuth", "false")
+        if "token" not in options:
+            self.add(ONE_PASSWORD, sure and app in ("true", "false"))
+        elif app == "false":
+            self.add(ONE_PASSWORD_TOKEN, sure)
+        else:
+            self.add(ONE_PASSWORD, False)
 
     def add_cached(self, sure):
         if not self.skip_cache:
@@ -148,10 +166,8 @@ class Stores:
         scope, plugin = match.groups()
         if scope != "varlock":
             self.add(OTHER, sure, f"the {scope}/{plugin} plugin")
-        elif plugin == "1password":
-            self.add(ONE_PASSWORD, sure)
-        elif plugin == "bitwarden":
-            self.bitwarden_plugin = self.bitwarden_plugin or sure
+        elif plugin in STARTED:
+            self.plugins[plugin] = self.plugins.get(plugin, False) or sure
         elif plugin not in NOT_STORES:
             self.add(OTHER, sure, f"the {plugin} plugin")
 

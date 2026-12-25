@@ -538,6 +538,9 @@ names_stores() {
 RUN='varlock run -- node x.js'
 SKIP='varlock run --skip-cache -- node x.js'
 settle
+env_file optoken/.env.schema "$OP" '# @initOp(token=$OP_TOKEN)'
+env_file opeither/.env.schema "$OP" '# @initOp(token=$OP_TOKEN, allowAppAuth=forEnv(dev))'
+env_file opsome/.env.schema "$OP" '# @initOp(allowAppAuth=forEnv(dev))'
 env_file token/.env.schema "$BWP" '# @initBwp(sessionToken=$BWP_SESSION)' '# ---' 'KEY=bwp("id")'
 env_file machine/.env.schema "$BWP" '# @initBitwarden(' '#   accessToken=$TOKEN,' '#   cacheTtl="5m"' '# )'
 env_file uninit/.env.schema "$BWP"
@@ -571,6 +574,9 @@ env_file package/env/.env.schema "$OP"
 env_file broken/package.json '{'
 env_file broken/.env.schema "$OP"
 needs '1password' op "$RUN"
+needs '1password-token' optoken "$RUN"
+needs '1password?' opeither "$RUN"
+needs '1password?' opsome "$RUN"
 needs 'bitwarden mac' bitwarden "$RUN"
 needs 'bitwarden' bitwarden "$SKIP"
 needs 'bitwarden-token' token "$RUN"
@@ -599,7 +605,7 @@ needs '1password?' importif "$RUN"
 needs '1password?' importsome "$RUN"
 needs 'mac unread 1password' importgone "$RUN"
 needs '1password' cycle "$RUN"
-needs '1password mac' package "$RUN"
+needs 'mac 1password' package "$RUN"
 needs '1password' broken "$RUN"
 needs '1password?' op 'varlock run --filter KEY -- node x.js'
 # The whole command is read: each varlock command in its own folder, and op anywhere in it.
@@ -607,6 +613,17 @@ needs 'mac 1password' none 'cd ../keychain && varlock run -- a; cd ../op && npx 
 needs '1password mac' keychain 'sh -c "cd ../op && varlock run -- a"; varlock run -- b'
 needs '1password' none 'KEY=$(op read op://a/b/c) node x.js'
 needs '' op 'node x.js'
+needs '1password' op './node_modules/.bin/varlock run -- a'
+needs '1password' op "sh -c 'varlock run -- a'"
+needs '1password' none '/opt/homebrew/bin/op item list'
+needs '' none 'ls ../op/varlock ; varlock run -- a'
+needs 'mac' keychain '(cd ../op && ls); varlock run -- a'
+needs '1password' keychain '(cd ../op && varlock run -- a)'
+needs 'unread' op 'cd && varlock run -- a'
+needs 'unread' op 'cd - && varlock run -- a'
+needs 'mac 1password' keychain 'varlock load; for i in 1 2; do cd ../op; varlock run -- a; done'
+needs 'mac unread' keychain 'varlock load; for i in 1 2; do varlock run -- a; done'
+needs 'unread' op 'node --import varlock/auto-load x.js'
 for c in 'pnpm --filter app exec varlock run -- a' 'env -C ../none varlock run -- a' 'env -C / sh -c "cd ../op && varlock run -- a"' $'bash <<X\nvarlock run -- a\nX'; do
     needs 'unread' op "$c"
 done

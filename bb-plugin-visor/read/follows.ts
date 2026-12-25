@@ -8,6 +8,7 @@ import { partsLeft } from "./split.js";
 /** What each password store asks of the user, and where, in words that also follow "Depending on the environment it loads, ". */
 const STORE_ASKS: Record<StoreNeed["store"], (name: string | null) => string> = {
   [StoreKind.onePassword]: () => "press it at the Mac, where 1Password asks you to allow it.",
+  [StoreKind.onePasswordToken]: () => "its secrets come from 1Password with a service account, which asks you nothing.",
   [StoreKind.bitwarden]: () => "Bitwarden can ask for your master password in the terminal.",
   [StoreKind.bitwardenToken]: () => "its secrets come from Bitwarden with an access token, which asks you nothing.",
   [StoreKind.mac]: () => "the Mac can ask for Touch ID or your password, to open what varlock keeps encrypted there.",

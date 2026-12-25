@@ -36,6 +36,7 @@ test("a command's bar says how long it takes and where", () => {
 test("each password store has its own words, which name no other store", () => {
   const words = (store: StoreNeed["store"], name: string | null = null, sure = true) => storeWords([{ store, name, sure }]).join(" ");
   assert.equal(words("1password"), "Press it at the Mac, where 1Password asks you to allow it.");
+  assert.equal(words("1password-token"), "Its secrets come from 1Password with a service account, which asks you nothing.");
   assert.equal(words("bitwarden"), "Bitwarden can ask for your master password in the terminal.");
   assert.equal(words("bitwarden-token"), "Its secrets come from Bitwarden with an access token, which asks you nothing.");
   assert.equal(words("mac"), "The Mac can ask for Touch ID or your password, to open what varlock keeps encrypted there.");
