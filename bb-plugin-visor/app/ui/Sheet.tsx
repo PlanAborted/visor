@@ -300,7 +300,42 @@ export function walkRadios(event: KeyboardEvent<HTMLElement>): void {
   to.click();
 }
 
-/** The options of an ask, one effect each. None is picked until the user picks it: the recommended one carries the word, and why. */
+/** Several questions of one ask, one under the other: the one hairline of a list of questions stands between two of them, in twice the space of any inside one. */
+export function SheetQuestions({ children }: { children: ReactNode }) {
+  return <div data-questions className={cn("flex min-w-0 flex-col [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-[19px]", rhythm.question)}>{children}</div>;
+}
+
+/**
+ * One question with its answers: every ask that offers answers is drawn here. `label` is the question, as the heading of
+ * its answers; none where the sheet's own question is it. The answers are a SheetChoice, then what else answers it: a
+ * field, or the press that opens one.
+ */
+export function SheetQuestion({ label = null, children }: { label?: string | null; children: ReactNode }) {
+  return (
+    <section data-question className={cn("flex min-w-0 flex-col", rhythm.title, label === null && "-mt-2")}>
+      {label === null ? null : <h4 className={cn("text-pretty [overflow-wrap:anywhere]", sheetType.part, sheetInk[1])}>{label}</h4>}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * An answer's name: in the body's weight, so the question over it reads as its heading, and bold once picked. The bold
+ * form holds its room from the start, unseen, so a pick wraps no name and moves no row.
+ */
+function OptionName({ name, chosen }: { name: string; chosen: boolean }) {
+  return (
+    <span data-name={name} className={cn("grid *:[grid-area:1/1] after:invisible after:[grid-area:1/1] after:font-semibold after:content-[attr(data-name)]", sheetType.body, sheetInk[1])}>
+      <span className={chosen ? "font-semibold" : "font-normal"}>{name}</span>
+    </span>
+  );
+}
+
+/**
+ * The answers of a question, one effect each, inside a SheetQuestion. None is picked until the user picks it: the
+ * recommended one carries the word, and why. An answer's box has its room before it is picked, so the picked one only
+ * fills it.
+ */
 export function SheetChoice({ label, options, recommended = null, reason = null, choice, locked = false, onChoose }: {
   label: string;
   options: readonly { label: string; effect?: string }[];
@@ -315,7 +350,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   const many = typeof choice === "object" && choice !== null;
   const isChosen = (index: number) => (many ? choice.includes(index) : index === choice);
   return (
-    <div role={many ? "group" : "radiogroup"} aria-label={label} onKeyDown={many ? undefined : walkRadios} className="-my-2 flex flex-col gap-2.5">
+    <div role={many ? "group" : "radiogroup"} aria-label={label} onKeyDown={many ? undefined : walkRadios} className={cn("flex flex-col", rhythm.detail)}>
       {options.map((option, index) => {
         const chosen = isChosen(index);
         return (
@@ -333,10 +368,8 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             }}
             className={cn(
               COLUMNS,
-              "relative -mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:min-h-11", sheetType.body,
-              // The hairline over an option stops at its text, and gives way around the chosen one.
-              "before:absolute before:-top-[5.5px] before:right-3 before:left-10 before:h-px before:bg-border first:before:hidden",
-              (chosen || (index > 0 && isChosen(index - 1))) && "before:bg-transparent",
+              // Its words stand on the sheet's edge, and on a phone its box keeps 8 px off the screen's.
+              "-mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:-mr-2 max-md:-ml-9 max-md:min-h-11 max-md:w-[calc(100%+44px)] max-md:px-2", sheetType.body,
               corner.row,
               control.focus,
               chosen && frame.chosen,
@@ -345,12 +378,12 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
           >
             <span data-sign className={SIGN}><RadioDot chosen={chosen} /></span>
             <span className={cn("flex min-w-0 flex-col [overflow-wrap:anywhere]", rhythm.detail, index !== recommended && "@xl:max-w-none")}>
-              <span className={cn(sheetType.part, sheetInk[1])}>{option.label}</span>
+              <OptionName name={option.label} chosen={chosen} />
               {option.effect ? <span className={cn(sheetType.aside, sheetInk[2])}>{option.effect}</span> : null}
             </span>
             {index === recommended ? (
               <span className={cn(PROOF, sheetType.aside, sheetInk[2])}>
-                <span className={cn("font-semibold", sheetInk[1])}>Recommended</span>
+                <span className={sheetInk[1]}>Recommended</span>
                 {reason ? `: ${reason}` : null}
               </span>
             ) : null}

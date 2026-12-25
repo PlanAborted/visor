@@ -17,7 +17,7 @@ import { spansRepos } from "../glyphs";
 import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../sections";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
-import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
+import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
 import { undone, useHoldsRow, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -302,8 +302,8 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         </div>
       }
       unchecked={uncheckedLabel(artifact) ? <SheetPart label={uncheckedLabel(artifact)!}><Unchecked artifact={artifact} /></SheetPart> : null}
-      choice={plan.decisions.length > 0 ? plan.decisions.map((decision, index) => (
-        <SheetPart key={index} label={decision.plain ?? decision.question}>
+      choice={plan.decisions.length > 0 ? <SheetQuestions>{plan.decisions.map((decision, index) => (
+        <SheetQuestion key={index} label={decision.plain ?? decision.question}>
           <SheetChoice
             label={decision.plain ?? decision.question}
             options={decision.options}
@@ -313,8 +313,8 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
             locked={press.pending}
             onChoose={(option) => setPicks((now) => now.map((pick, at) => (at === index ? option : pick)))}
           />
-        </SheetPart>
-      )) : null}
+        </SheetQuestion>
+      ))}</SheetQuestions> : null}
       proof={
         change ? (
           <ChangedPlan plan={plan} task={task} roots={roots} change={change} />
