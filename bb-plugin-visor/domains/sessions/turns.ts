@@ -25,11 +25,12 @@ export function createTurns(bb: BbPluginApi, deps: TurnsDeps) {
     if (thread.status === "error" && (await deps.isCut(thread.id))) return { threadId: thread.id, kind: TurnWaitKind.asleep, reason: null, until: null };
     if (thread.queuedWork !== "waiting") return null;
     const queued = await bb.sdk.threads.queuedMessages.list({ threadId: thread.id });
-    const retry = queued.find((each) => each.payload.kind === RETRY);
-    const first = retry ?? queued[0];
+    const first = queued.find((each) => each.payload.kind === RETRY) ?? queued[0];
     if (!first) return null;
-    const reason = first.waitingOn?.kind === HELD_BY_PLUGIN ? first.waitingOn.reason : null;
-    return { threadId: thread.id, kind: retry ? TurnWaitKind.retry : TurnWaitKind.place, reason, until: first.sendAt };
+    const { payload, waitingOn } = first;
+    // A retry says itself why its turn failed; what holds any other message says why it waits.
+    const reason = payload.kind === RETRY ? payload.reason : waitingOn?.kind === HELD_BY_PLUGIN ? waitingOn.reason : null;
+    return { threadId: thread.id, kind: payload.kind === RETRY ? TurnWaitKind.retry : TurnWaitKind.place, reason, until: first.sendAt };
   }
 
   /** The threads as bb lists them, with their queue; one bb no longer lists is left out. */

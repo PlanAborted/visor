@@ -19,10 +19,13 @@ export interface LandWait {
 
 const checksSaid: Record<Pull["checks"], string> = { passing: " The checks passed.", running: " The checks run.", failing: " Its checks fail.", none: "" };
 
+/** A reviewer no draft names. */
+export const A_REVIEWER = "the reviewer";
+
 /** Who a review of this pull request waits on: those its draft asked who did not approve yet. */
-function reviewersOf(task: Pick<Task, "pulls">, pull: Pull, people: readonly SlackColleague[]): string {
+export function reviewersOf(task: Pick<Task, "pulls">, pull: Pull, people: readonly SlackColleague[]): string {
   const asked = (approvedDraft(task, pull.repo)?.reviewers ?? []).filter((login) => !pull.approvedBy.includes(login));
-  return asked.length > 0 ? NAMES.format(asked.map((login) => nameOf(people, login))) : "the reviewer";
+  return asked.length > 0 ? NAMES.format(asked.map((login) => nameOf(people, login))) : A_REVIEWER;
 }
 
 /** What the first pull request that waits, waits on; null when none waits on its checks or on a review. */

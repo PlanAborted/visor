@@ -250,7 +250,8 @@ export function craftOf(page, phone) {
       // The same words in two places of one sheet. A press can name what it opens.
       const blocks = new Map();
       for (const { el } of texts) {
-        if (el.closest('[data-host-component], svg, pre, figure, button, a, h3, h4')) continue;
+        // Two repos of one change can stand on a branch of the same name: each names its own.
+        if (el.closest('[data-host-component], [data-branch], svg, pre, figure, button, a, h3, h4')) continue;
         let block = el; while (getComputedStyle(block).display.startsWith('inline') && block.parentElement !== body) block = block.parentElement;
         blocks.set(block, block.textContent.trim().replace(/\s+/g, ' ').replace(/[.?!]$/, ''));
       }

@@ -62,7 +62,8 @@ export function Fold({ title, holds = null, defaultOpen = false, ahead = false, 
       </button>
       {/* The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
       <div data-fold-body className={cn("-mr-2 -ml-9 grid transition-[grid-template-rows,opacity,visibility] duration-[180ms] ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
-        <div className="min-h-0 min-w-0 overflow-hidden pr-2 pl-9">
+        {/* Clipped, not hidden: a hidden box still scrolls sideways when a row in it is brought into view, and shifts every row. */}
+        <div className="min-h-0 min-w-0 overflow-clip pr-2 pl-9">
           {drawn ? (
             <FoldDepth.Provider value={depth + 1}>
               <div className={cn("flex min-w-0 flex-col pb-3", rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>

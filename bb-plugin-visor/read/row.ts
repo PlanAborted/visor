@@ -1,7 +1,7 @@
 // What a task's row says: one plain sentence of where the task stands, the few words of it a one-line row has room
 // for, and its mark. Every surface that names a task's state in a line reads it here, so no two tell another story.
 // Whose move it is stays moveOf's (move.ts); this file says it.
-import { CheckingState, HoldHow, LandStage, type Task } from "../model/index.js";
+import { CheckingState, HoldHow, LandStage, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, livePulls, pullsToUpdate, type AskKind } from "./asks.js";
 import { waitingDecisions } from "./held.js";
 import { currentOf } from "./interview.js";
@@ -13,6 +13,7 @@ import {
 import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
 import { clockOf } from "./time.js";
+import { A_REVIEWER, reviewersOf } from "./wait.js";
 import { isLimit, type TurnFacts } from "./turn.js";
 
 /** The marks of a row, by the name the design system draws each under (app/ui). */
@@ -40,6 +41,8 @@ export interface SaidRow {
   kind?: AskKind | null;
   item?: WaitingItem;
   thread?: { id: string; status?: string; archivedAt?: number | null };
+  /** The people list, which names a reviewer by more than their login. */
+  people?: readonly SlackColleague[];
   /** What holds the session's next turn, which says why and until when (turn.ts). */
   turn?: TurnFacts | null;
 }
@@ -126,9 +129,9 @@ function stoppedSay(task: Task, move: Move): string {
   return pullBroken(task)?.stands ?? `Claude stopped. Next: ${move.action!.next}`;
 }
 
-/** Whether a move of the user's is a stop: a workspace bb could not make, or a landing that stopped. */
+/** Whether a move of the user's is a stop: a session that stopped on an error, a workspace bb could not make, or a landing that stopped. */
 export const isStop = (task: Task | undefined, move: Move): boolean =>
-  move.group === "needs-you" && (move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
+  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
 
 /** What a hold of the session's turn says, with why and until when where bb gives them. */
 export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSaid | null {
@@ -139,8 +142,8 @@ export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSai
     case MoveFact.failed: return said(RowMark.stop, "Stopped on an error", "stopped");
     case MoveFact.undelivered: return said(RowMark.stop, TURN_TEXT[fact], "message not sent");
     case MoveFact.retries: return turn && isLimit(turn)
-      ? said(RowMark.wait, `Claude's limit is reached${until ? `, goes on${until}` : ""}`, until ? `goes on${until}` : "limit reached")
-      : said(RowMark.wait, `Claude's service failed, tries again${until}`, `tries again${until}`);
+      ? said(RowMark.wait, until ? `At Claude's limit, goes on${until}` : "Claude's limit is reached", until ? `goes on${until}` : "limit reached")
+      : said(RowMark.wait, `Tries again${until}, after an error`, `tries again${until}`);
     case MoveFact.asleep: return said(RowMark.wait, "The laptop slept, goes on once it is awake", "the laptop");
     case MoveFact.queued: return turn?.reason ? said(RowMark.wait, "For another task to end its turn", "a free place") : said(RowMark.work, "Starts its next turn");
     case MoveFact.stopping: return said(RowMark.work, "Claude is stopping", "stopping");
@@ -204,7 +207,7 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
 }
 
 /** What a pull request waits on, by who has it. */
-function pullSaid(task: Task): RowSaid | null {
+function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null {
   const live = livePulls(task);
   const waits = live.map((pull) => ({ pull, wait: pullWaitOf(pull) }));
   const has = (kind: ReturnType<typeof pullWaitOf>) => waits.find(({ wait }) => wait === kind)?.pull;
@@ -212,24 +215,31 @@ function pullSaid(task: Task): RowSaid | null {
   if (outside) return said(RowMark.wait, `${upperFirst(whoOfNote(outside.who))}: failed checks`, whoOf(outside.who));
   if (has("blocked")) return said(RowMark.wait, "GitHub blocks the merge", "GitHub");
   if (has("checks")) return said(RowMark.wait, "GitHub: the checks", "GitHub checks");
-  if (has("again")) return said(RowMark.wait, "The reviewer: a second look", "second look");
-  if (has("review")) return said(RowMark.wait, "The review", "the review");
+  const again = has("again");
+  const reviewed = again ?? has("review");
+  if (reviewed) {
+    const who = reviewersOf(task, reviewed, people);
+    if (who === A_REVIEWER) return again ? said(RowMark.wait, "The reviewer: a second look", "second look") : said(RowMark.wait, "The review", "the review");
+    return said(RowMark.wait, `${upperFirst(who)}: ${again ? "a second look" : "the review"}`, who);
+  }
   if (live.length === 0) return null;
   return live.some((pull) => pull.review === "approved") ? said(RowMark.wait, "Approved, not ready to merge", "approved") : said(RowMark.wait, "No review asked");
 }
 
 /** What someone or something else has. */
-function waiting({ task, move }: SaidRow): RowSaid {
+function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (!task) return said(RowMark.wait, move.text);
   if (task.hold?.how === HoldHow.deferred) return said(RowMark.aside, "Put off by you", "by you");
   if (task.hold) return said(RowMark.wait, `Paused by the chief: ${task.hold.why}`, "the chief");
   if (move.text === TICKET_READS_WAIT) return said(RowMark.work, "Reads the tickets");
-  if (move.text.startsWith(SLOT_WAIT)) return said(RowMark.wait, `For ${move.text.slice(SLOT_WAIT.length + 1)} to end its test run`, "a test run");
+  if (move.text.startsWith(SLOT_WAIT)) return said(RowMark.wait, `Its turn to test, after ${move.text.slice(SLOT_WAIT.length + 1)}`, "a test run");
   const ahead = task.land?.ahead?.title;
   if (ahead && move.text.startsWith(LANDS_AFTER)) return said(RowMark.wait, `Its turn, after ${ahead}`, `after ${whoOf(ahead)}`);
-  if (move.tab === "pulls") return pullSaid(task) ?? said(RowMark.wait, move.text);
+  if (move.tab === "pulls") return pullSaid(task, people) ?? said(RowMark.wait, move.text);
   const next = progressOf(task.steps, hasLanded(task)).next?.step;
   const [tied] = task.waits;
+  const ticket = next?.state === "waiting" ? next.waitsOnTicket : null;
+  if (ticket) return said(RowMark.wait, `${ticket.key}: ${ticket.statuses.join(" or ")}`, ticket.key);
   const who = next?.state === "waiting" ? (next.waitsOnName ?? next.note) : tied ? (tied.onName ?? UNNAMED_WAIT) : null;
   if (who === null) return said(RowMark.wait, "For someone else", "someone else");
   const after = task.land?.state === "stopped" ? ", then it merges" : "";

@@ -591,7 +591,7 @@ test("a task with no step and no plan never reads done: it is sent on to find it
   }
 });
 
-test("a held task reads Held in On you, stopped or paused, asks the user's word to the chief, and has no button to send it on", () => {
+test("a task the user stopped or paused stands in For later, asks nothing in On you, and has no button to send it on", () => {
   const steps = [{ title: "Build it", owner: "claude" }];
   for (const how of ["stopped", "paused"] as const) {
     const held = taskSchema.parse({ steps, hold: { how, by: "chief", why: "Wrong repo", at: 1 } });
@@ -599,7 +599,9 @@ test("a held task reads Held in On you, stopped or paused, asks the user's word 
     assert.deepEqual([idleMove.group, idleMove.ask, idleMove.action, idleMove.text], ["needs-you", "do", null, HELD]);
     // A session the user's word resumed works, whatever the record says yet.
     assert.equal(moveOf(held, { working: true, pending: false }).group, "working");
-    assert.equal(queueOf([row("thr_held", held)], chief)[0]?.may, "bring");
+    assert.deepEqual(queueOf([row("thr_held", held)], chief), []);
+    const groups = sidebarGroupsOf([row("thr_held", held)], "thr_chief");
+    assert.deepEqual([groups.deferred.length, groups.onYou.length], [1, 0]);
   }
   // A hold the chief took under Automatic is the chief's to resume: it waits, and never reaches the user's On you.
   const queued = taskSchema.parse({ steps, hold: { how: "paused", by: "chief", why: "Queued behind the tasks move", at: 1, resumes: "chief" } });
