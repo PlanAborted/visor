@@ -1,4 +1,4 @@
-// What a task's row says, state by state: the 76 states of the redesign's table, through the plugin's own reads.
+// What a task's row says, state by state: the 77 states of the redesign's table, through the plugin's own reads.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,8 @@ import { MoveFact } from "../read/move.js";
 import { HOLD_OF_QUEUE, HOLD_OF_STATUS, TurnHold, turnOf } from "../read/turn.js";
 import { partsOf } from "../read/parts.js";
 import { clockOf } from "../read/time.js";
-import { FACT_STATES, NOW, TASK_STATES, type TaskState } from "./support/states.js";
+import { FACT_STATES, NOW, TASK_STATES, type TaskState, UNTIL } from "./support/states.js";
+import { dateSaid } from "../read/time.js";
 
 const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
 const rowFor = ({ task, thread }: TaskState): QueueRow & { turn: TaskState["thread"]["turn"] } => ({
@@ -96,6 +97,7 @@ const SAID: Record<string, Line> = {
   "the next step waits on your word": ["needs-you", "you", "Needs your word: your yes"],
   "the next step waits on someone, linked": ["waiting", "wait", "For Leaf icons"],
   "the next step waits on someone, no link": ["needs-you", "you", "The design team: did it come?"],
+  "the next step waits for a time": ["waiting", "wait", `Until ${dateSaid(UNTIL)}`],
   "the next step is yours": ["needs-you", "you", "Yours: Build the export"],
   "the next step is in doing, the session rests": ["working", "work", "Goes on by itself"],
   "the next step is to start": ["working", "work", "Goes on by itself"],
@@ -118,8 +120,8 @@ const LATER_RULE: Record<string, string> = {
   "the plugin reads tickets for it": "Working",
 };
 
-test("each of the 76 states is said in one plain sentence, in the group it stands in", () => {
-  assert.equal(TASK_STATES.length, 76);
+test("each of the 77 states is said in one plain sentence, in the group it stands in", () => {
+  assert.equal(TASK_STATES.length, 77);
   assert.deepEqual(
     Object.fromEntries(TASK_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])),
     SAID,

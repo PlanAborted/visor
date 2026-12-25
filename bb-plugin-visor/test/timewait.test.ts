@@ -5,7 +5,10 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { SLOT_READ_MS } from "../domains/ranks/index.js";
 import { taskSchema, type Task } from "../model/index.js";
+import { moveOf, waitsUntil } from "../read/move.js";
+import { pageAsks } from "../read/page.js";
 import { dateSaid } from "../read/time.js";
+import { unlinkedWaits } from "../read/waits.js";
 import plugin from "../server.js";
 import { listedOpen, workHost } from "./support/host.js";
 import { call, refusal } from "./support/tools.js";
@@ -133,4 +136,43 @@ test("dropping one of two waits tied in the same moment keeps the other", async 
   await wait({ at: "2026-12-27T23:00" });
   assert.match(await call(harness, "visor_wait", { drop: 1 }, { threadId: TASK } as never), new RegExp(`until ${dateSaid(AT)} is dropped`));
   assert.deepEqual((await task()).waits.map((each) => each.until === "time" && each.at), [AT + 24 * HOUR]);
+});
+
+const rest = { working: false, pending: false };
+const parsed = (fields: object): Task => taskSchema.parse({ steps: [STEP], ...fields });
+
+test("a step held until a time waits off the user's list with its time, and is theirs again once the time passed", () => {
+  const held = parsed({ waits: [TIME_WAIT] });
+  assert.deepEqual([moveOf(held, rest).group, moveOf(held, rest).text, unlinkedWaits(held).length], ["waiting", waitsUntil(AT), 0]);
+  const passed = parsed({ waits: [] });
+  assert.deepEqual([moveOf(passed, rest).group, moveOf(passed, rest).text, unlinkedWaits(passed).length], ["needs-you", "Waits on tonight's run", 1]);
+});
+
+test("an act held until a time sends the session on to nothing meanwhile", () => {
+  const todo = { title: "Build it", owner: "claude" };
+  assert.equal(moveOf(parsed({ steps: [todo] }), rest).group, "needs-you");
+  const held = moveOf(parsed({ steps: [todo], waits: [{ ...TIME_WAIT, holds: null }] }), rest);
+  assert.deepEqual([held.group, held.text, held.action], ["waiting", waitsUntil(AT), null]);
+});
+
+test("a step linked to a thread names that thread, whatever time another wait has", () => {
+  const linked = { ...STEP, waitsOn: "thr_other", waitsOnName: "SHOP-1" };
+  assert.equal(moveOf(parsed({ steps: [linked], waits: [TIME_WAIT] }), rest).text, "Waits on SHOP-1");
+});
+
+test("a stopped landing stays the user's beside a wait on a time, and off their list beside a wait on its fix", () => {
+  const stopped = {
+    steps: [{ ...STEP, state: "done", proof: "ran", note: null }],
+    landing: "main",
+    built: { kind: "built", version: 1, status: "approved", body: { outcome: "The api lists prices.", visible: false } },
+    land: { state: "stopped", tries: 1, detail: "its land command failed", commits: [], at: 1 },
+  };
+  const time = { ...TIME_WAIT, holds: null };
+  const fix = { on: "thr_other", onName: "SHOP-1", until: "lands", reason: "land again", since: 1 };
+  const read = (waits: object[]) => {
+    const task = parsed({ ...stopped, waits });
+    return [moveOf(task, rest).group, moveOf(task, rest).text, pageAsks(task, rest).length];
+  };
+  assert.deepEqual(read([time]), ["needs-you", "Landing stopped", 1]);
+  assert.deepEqual(read([time, fix]), ["waiting", "Waits on SHOP-1", 0]);
 });

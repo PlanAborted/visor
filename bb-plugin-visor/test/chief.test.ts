@@ -3,6 +3,7 @@
 // bb is a stand-in that holds the store, the threads and what was sent.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { dateSaid } from "../read/time.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, type PeerReview, type Task } from "../model/index.js";
 import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
@@ -940,6 +941,9 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   tasks.set(CHILD, waitingOn({ note: "the API task" }));
   assert.equal(await chief.wakeFor(CHILD), true);
   sent.pop();
+  // Held by a wait on a time, it wakes no chief either.
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "tonight's run" }), waits: [{ until: "time", at: 9, holds: "Build it", reason: "read the run", since: 1 }] }));
+  assert.equal(await chief.wakeFor(CHILD), false);
   // A wait that names no step covers none.
   tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing" }), waits: [{ ...heldBy, holds: null }] }));
   assert.equal(await chief.wakeFor(CHILD), true);
@@ -2111,12 +2115,14 @@ test("visor_chief_tasks lists every open wait, a step's and one tied with visor_
   const { call, tasks } = await setUp({ working: false });
   const stepWait = { title: "Bake from the cards", owner: "claude", state: "waiting", note: "The cards are sorted", onUser: false, waitsOn: CHILD, waitsOnName: "Cards", since: 5 };
   const tied = { on: CHILD, onName: "Cards", until: "step", step: "Sort the cards", holds: "Print the labels", reason: "read the sorted cards", since: 6 };
-  tasks.set(STRANGER, taskSchema.parse({ steps: [stepWait], waits: [tied] }));
+  const timed = { until: "time", at: 9, holds: "Read the night's run", reason: "read the night's run", since: 7 };
+  tasks.set(STRANGER, taskSchema.parse({ steps: [stepWait], waits: [tied, timed] }));
   tasks.set(CHILD, taskSchema.parse({ intent: "One drawer for the recipe cards", hold: { how: "paused", by: "chief", why: "Slot is busy", at: 1, resumes: "chief" } }));
   const read = JSON.parse((await call("visor_chief_tasks", {})).text) as { openWaits: unknown[] };
   assert.deepEqual(read.openWaits, [
     { task: STRANGER, name: STRANGER, step: 1, on: CHILD, onName: "Cards", until: "it lands", reason: "The cards are sorted", since: new Date(5).toISOString(), target: "held" },
     { task: STRANGER, name: STRANGER, step: null, on: CHILD, onName: "Cards", until: 'its step "Sort the cards" is done', holds: "Print the labels", reason: "read the sorted cards", since: new Date(6).toISOString(), target: "held" },
+    { task: STRANGER, name: STRANGER, step: null, on: null, onName: null, until: dateSaid(9), at: new Date(9).toISOString(), holds: "Read the night's run", reason: "read the night's run", since: new Date(7).toISOString(), target: null },
   ]);
 });
 
@@ -2128,6 +2134,8 @@ test("visor_chief_tasks lists as stale only the step no open wait holds", async 
   const stale = async () => (JSON.parse((await call("visor_chief_tasks", {})).text) as { staleWaits: { step: number }[] }).staleWaits.map((each) => each.step);
   tasks.set(STRANGER, taskSchema.parse({ steps: [step("Read the cards"), step("Print the labels")], waits: [held] }));
   assert.deepEqual(await stale(), [2]);
+  tasks.set(STRANGER, taskSchema.parse({ steps: [step("Read the cards"), step("Print the labels")], waits: [{ until: "time", at: 9, holds: "Print the labels", reason: "print them on the good paper", since: 6 }] }));
+  assert.deepEqual(await stale(), [1]);
   tasks.set(STRANGER, taskSchema.parse({ steps: [step("Read the cards"), step("Print the labels")] }));
   assert.deepEqual(await stale(), [1, 2]);
 });

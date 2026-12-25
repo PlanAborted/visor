@@ -11,14 +11,14 @@
 // When the work goes back (a report sent back, an intent that changed, a landed task opened again), no row is added:
 // the stage in hand moves back, and each later stage keeps one line that says what it holds from before. A later ask
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
-import { count, landsOn, noCheckSaid, runsNoCheck, type Pull, type Step, type Task } from "../model/index.js";
+import { count, landsOn, noCheckSaid, runsNoCheck, type Pull, type Step, type Task, type Wait } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
 import { textDiffers } from "./merge.js";
 import { DECIDER } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, stepTimeOf, taskPaneShows, waitsUntil, type Move, type TaskTabId, type ThreadState } from "./move.js";
 import { runningGo } from "./goes.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
@@ -193,9 +193,10 @@ function intentRow(on: On): StepRow {
  * A build step as a row: its mark says where it stands, and a line only what the mark cannot: who it waits on. Its key
  * is its place in the task's steps, `first` being the place of the first step in the list it is read from.
  */
-function stepRow(step: Step, index: number, next: number | null, thread: ThreadState, showRepo: boolean, opens: ListTab | undefined, first = 0): StepRow {
+function stepRow(step: Step, waits: readonly Wait[], index: number, next: number | null, thread: ThreadState, showRepo: boolean, opens: ListTab | undefined, first = 0): StepRow {
   const isNext = next === index + 1;
   const yours = step.owner === "you" && step.state !== "done";
+  const until = stepTimeOf(step, waits);
   const state: RowState =
     step.state === "done" ? "done" : yours && isNext ? "you" : step.state === "waiting" ? (step.onUser ? "you" : "other") : step.state === "doing" || (isNext && thread.working) ? "working" : "todo";
   return {
@@ -207,7 +208,7 @@ function stepRow(step: Step, index: number, next: number | null, thread: ThreadS
     repo: showRepo && step.repo ? step.repo : undefined,
     trailing: yours && !isNext ? "yours" : undefined,
     lead: yours && isNext ? "Yours to do." : step.state === "waiting" && step.onUser ? "Waits on your word to the chief." : undefined,
-    about: step.state !== "waiting" ? undefined : step.waitsOnName ? sentence(`Waits on ${step.waitsOnName}`) : step.note ? sentence(step.onUser ? step.note : `Waits on ${step.note.replace(/^waits on\s+/i, "")}`) : undefined,
+    about: step.state !== "waiting" ? undefined : until !== null ? sentence(waitsUntil(until)) : step.waitsOnName ? sentence(`Waits on ${step.waitsOnName}`) : step.note ? sentence(step.onUser ? step.note : `Waits on ${step.note.replace(/^waits on\s+/i, "")}`) : undefined,
     cta: yours && isNext ? "See the step" : undefined,
   };
 }
@@ -216,10 +217,10 @@ function stepRow(step: Step, index: number, next: number | null, thread: ThreadS
  * The steps as rows: all of them while they are few, else the one done last, those in hand, the next ones, and a row
  * for each fold. `first` is the place of the first of them in the task's steps, which their keys count from.
  */
-function stepRows(steps: readonly Step[], thread: ThreadState, landed: boolean, opens: ListTab | undefined, first = 0): StepRow[] {
+function stepRows(steps: readonly Step[], waits: readonly Wait[], thread: ThreadState, landed: boolean, opens: ListTab | undefined, first = 0): StepRow[] {
   const next = progressOf(steps, landed).next?.number ?? null;
   const showRepo = new Set(steps.map((step) => step.repo).filter(Boolean)).size > 1;
-  const rows = steps.map((step, index) => stepRow(step, index, next, thread, showRepo, opens, first));
+  const rows = steps.map((step, index) => stepRow(step, waits, index, next, thread, showRepo, opens, first));
   if (rows.length <= STEPS_SHOWN) return rows;
   const firstOpen = rows.findIndex((row) => row.state !== "done");
   const doneBefore = firstOpen < 0 ? rows.length : firstOpen;
@@ -253,7 +254,7 @@ function buildRow(on: On): StepRow {
   if (on.at > BUILD) {
     const later = afterSteps(task).filter((step) => step.state !== "done").length;
     const about = steps.length > 0 ? `${done < steps.length ? `${done} of ${count(steps.length, "step")}` : count(steps.length, "step")} done${later > 0 ? `, ${later} more after the landing` : ""}.` : undefined;
-    return { ...base, state: "done", about, rows: steps.length > 0 ? stepRows(steps, thread, hasLanded(task), opens) : undefined };
+    return { ...base, state: "done", about, rows: steps.length > 0 ? stepRows(steps, task.waits, thread, hasLanded(task), opens) : undefined };
   }
   if (on.at < BUILD) {
     // It holds work from before the intent changed: one line says so, and nothing runs until the intent is agreed.
@@ -270,7 +271,7 @@ function buildRow(on: On): StepRow {
   const drafted = (): StepRow[] =>
     (plan?.body.steps ?? []).map((planned, index) => {
       const kept = keptOf(steps, planned.title);
-      return kept < 0 ? { key: planStepKey(steps, planned.title, index), state: "todo" as const, title: planned.title, opens } : stepRow(steps[kept]!, kept, null, thread, false, opens);
+      return kept < 0 ? { key: planStepKey(steps, planned.title, index), state: "todo" as const, title: planned.title, opens } : stepRow(steps[kept]!, task.waits, kept, null, thread, false, opens);
     });
   if (plan?.status === "waiting") {
     const choices = plan.body.decisions.length;
@@ -300,7 +301,7 @@ function buildRow(on: On): StepRow {
     const said = fromMove(on, "");
     return { ...base, ...said, about: move.group === "working" ? sentence(claudeDoes(task, BUILD)) : said.about };
   }
-  const rows = steps.length > 0 ? stepRows(steps, thread, hasLanded(task), opens) : drafted();
+  const rows = steps.length > 0 ? stepRows(steps, task.waits, thread, hasLanded(task), opens) : drafted();
   const counted = { ...base, trailing: `${done} of ${steps.length > 0 ? steps.length : rows.length}`, rows };
   if (rows.some((row) => row.state === "you")) return { ...counted, state: "you" };
   const sentBack = task.built?.status === "sent-back" || task.answer?.status === "sent-back";
@@ -455,7 +456,7 @@ function landRow(on: On): StepRow {
   const after = afterSteps(task);
   const opens: ListTab | undefined = task.pulls || task.opened.length > 0 || task.land ? "land" : undefined;
   // The steps after the landing come last in the task's steps (read/plan.ts): their keys count on from the build's.
-  const afterRows = after.length > 0 ? stepRows(after, thread, true, taskPaneShows(task) ? "build" : undefined, task.steps.length - after.length) : [];
+  const afterRows = after.length > 0 ? stepRows(after, task.waits, thread, true, taskPaneShows(task) ? "build" : undefined, task.steps.length - after.length) : [];
   const base = { key: "land", title: "Land", opens };
   const left = () => count(after.filter((step) => step.state !== "done").length, "step");
   if (on.at < LAND) {

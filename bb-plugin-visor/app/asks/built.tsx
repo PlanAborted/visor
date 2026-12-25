@@ -6,7 +6,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
-import { count, itemKey, recordKindSchema, runsNoCheck, type BuiltArtifact, type Swarm, type Land, type Task } from "../../model";
+import { count, itemKey, recordKindSchema, runsNoCheck, threadWaits, type BuiltArtifact, type Swarm, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { headOf } from "../../read/asked";
 import { didFor } from "../../read/decider";
@@ -383,7 +383,7 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
   const { ways, recommended } = waysOut(land);
   const chosen = choice === null ? null : ways[choice]!;
   // Tied to another task's fix, the landing runs again by itself once that fix landed.
-  const [fix] = task.waits;
+  const [fix] = threadWaits(task.waits);
   const waits = fix ? `It tries again by itself once ${fix.onName ?? "the task it waits on"} lands.` : null;
   const armed = press.armedOn();
   // Once the landing runs again, the press stays at work until the task says where it stands.

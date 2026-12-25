@@ -1,5 +1,5 @@
 // The task page's address, /plugins/visor/task/<thread id>, and the view it shows.
-import { itemKey, type DecidedKind, type Task } from "../model/index.js";
+import { itemKey, threadWaits, type DecidedKind, type Task } from "../model/index.js";
 import { asksOf, mergeable, type AskKind } from "./asks.js";
 import { runningGo } from "./goes.js";
 import { waitingDecisions } from "./held.js";
@@ -110,7 +110,7 @@ export function pageAsks(task: Task, thread: ThreadState): PageAsk[] {
   });
   const beside: PageAsk[] = [];
   // A second stop says the same words: the time it stopped tells the two apart. One that waits on another task's fix lands again by itself.
-  if (task.land?.state === "stopped" && task.waits.length === 0) beside.push({ key: itemKey("move", `land-stopped@${task.land.at}`), opens: "land", row: "land" });
+  if (task.land?.state === "stopped" && threadWaits(task.waits).length === 0) beside.push({ key: itemKey("move", `land-stopped@${task.land.at}`), opens: "land", row: "land" });
   const { next } = progressOf(task.steps, hasLanded(task));
   // A question on the Build stage takes the stage's own row: the step keeps its row under it.
   const step = waitingRow(rows.find((row) => row.key === "build")?.rows ?? [], "build")?.key;

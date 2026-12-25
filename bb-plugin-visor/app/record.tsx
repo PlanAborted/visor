@@ -12,7 +12,7 @@ import { DECIDER } from "../read/decider";
 import { provenLines } from "../read/interview";
 import { partsLeft } from "../read/split";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
-import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
+import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, stepTimeOf, THREAD_TURN_TEXT, threadTurnOf, waitsUntil } from "../read/move";
 import { nameOf } from "../read/people";
 import { stepProofOf } from "../read/proof";
 import { pullRowSaid } from "../read/wait";
@@ -139,6 +139,8 @@ function StepRows({ task, over, works }: { task: Task; over: boolean; works: boo
     if (step.state === "done") return stepProofOf(step, task.kind === "answer").did;
     // What the step in hand waits on stands over the list.
     if (step.state === "waiting" && index === inHand) return null;
+    const until = stepTimeOf(step, task.waits);
+    if (until !== null) return `${waitsUntil(until)}.`;
     if (step.state === "waiting") return step.waitsOnName ?? step.note;
     return step.state === "doing" ? (works ? "Now" : "Begun, not done") : null;
   };

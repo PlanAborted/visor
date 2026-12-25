@@ -4,12 +4,12 @@ import { useContext, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
-import { CheckingState, count, type Branch, type Now, type Step, type Swarm, type Task } from "../model";
+import { CheckingState, count, threadWaits, timeOf, type Branch, type Now, type Step, type Swarm, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
-import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, Nobody, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, Nobody, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, stepTimeOf, timedText, waitsUntil, type Move, type ThreadState } from "../read/move";
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
@@ -63,7 +63,7 @@ function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null 
   const ask = asksOf(task, thread.working).find(({ entry }) => stageOfAsk(task, entry) === stage);
   if (ask) return ask.entry.kind;
   // A landing that stopped is no ask of the closed list, and is the user's all the same, unless it waits on another task's fix.
-  return stage === "land" && task.land?.state === "stopped" && task.waits.length === 0 ? "built" : null;
+  return stage === "land" && task.land?.state === "stopped" && threadWaits(task.waits).length === 0 ? "built" : null;
 }
 
 /** The foot of a sheet that asks nothing: the way to what waits on the user in another stage; nothing when nothing does. */
@@ -95,7 +95,8 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
   const proof = stepProofOf(step, task.kind === "answer");
   const files = task.plan?.body.steps.find((planned) => planned.title === step.title)?.files ?? [];
   const how = { todo: "not begun", doing: "now", waiting: "waits", done: "done" }[step.state];
-  const said = step.state === "done" ? proof.did : step.state === "waiting" ? step.note : step.check ? `It is done when: ${step.check}` : null;
+  const until = stepTimeOf(step, task.waits);
+  const said = step.state === "done" ? proof.did : until !== null ? `${waitsUntil(until)}.` : step.state === "waiting" ? step.note : step.check ? `It is done when: ${step.check}` : null;
   const holds = count(files.length, "file");
   const { total } = progressOf(task.steps, hasLanded(task));
   return (
@@ -284,6 +285,11 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
   const step = stage === "build" && !waits ? next?.step : undefined;
   const ticket = step?.state === "waiting" ? step.waitsOnTicket : null;
   const reads = ticket ? task.tickets.find((each) => each.key === ticket.key)?.status : null;
+  // What waits for a time: the step in hand, or an act the session holds back before it goes on.
+  const timed = task.waits.some((wait) => {
+    const at = timeOf(wait);
+    return at !== null && move.text === waitsUntil(at);
+  });
   const slot = move.text.startsWith(SLOT_WAIT) ? rowSaid({ task, move }).say : null;
   const ahead = stage === "land" && move.text.startsWith(LANDS_AFTER) ? (task.land?.ahead?.title ?? null) : null;
   const question = waits ? waits.question : step ? step.title : ahead ? `It lands after ${ahead}` : move.text;
@@ -301,7 +307,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       sign={task.hold ? "aside" : "wait"}
       quiet={[line, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
       question={question}
-      why={waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : (next?.step.note ?? headOf(task))}
+      why={waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : timed ? "Claude goes on by itself at that time." : (next?.step.note ?? headOf(task))}
       bar={<TellFoot threadId={threadId} />}
     />
   );
