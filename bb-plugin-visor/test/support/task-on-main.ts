@@ -20,10 +20,11 @@ const shop = fixture("landing-", (dir) => {
 });
 
 /**
- * The longest a landing's wait lasts here. The plugin asks for 5 s, and the host answers at the landing's end or after
- * that time, so a test of a middle stage would sit out the 5 s. It looks again after each answer, as the plugin does.
+ * The longest a wait on the host lasts here, by its method. The plugin asks again after each answer that finds the work
+ * still running, so a short wait changes no outcome. A landing's wait answers at its end or after the 5 s the plugin asks
+ * for, which a test of a middle stage would sit out. A check's wait looks every 250 ms, which each report would sit out.
  */
-const LAND_LOOK_MS = 100;
+const LOOK_MS: Partial<Record<string, number>> = { landWait: 100, checkWait: 25 };
 
 /** Whether bb lists the task's thread, as it does for every thread; off, the plugin reads no open task when it loads. */
 let listsThreads = false;
@@ -51,7 +52,7 @@ export async function taskOnMain(
 ) {
   /** What the plugin sent the session, each message as one text. */
   const sent: string[] = [];
-  /** How long each of the plugin's waits on a landing asked the host to take, before LAND_LOOK_MS cut it. */
+  /** How long each of the plugin's waits on a landing asked the host to take, before LOOK_MS cut it. */
   const landWaits: number[] = [];
   const session: Session = { status: "idle", background: 0 };
   const threadOf = (threadId: string) => ({ id: threadId, projectId: "proj_shop", environmentId: "env_1", title: threadId, status: threadId === TASK ? session.status : ("idle" as const) });
@@ -71,9 +72,10 @@ export async function taskOnMain(
     settings: { projects: JSON.stringify({ [dir]: { landing: "main", ...checks }, ...Object.fromEntries(Object.entries(beside).map(([name, setup]) => [join(dir, name), setup])) }), resetAt: 0 },
     experimental_callHostRpc: ({ method, input: asked }: { method: string; input: { job?: string; waitMs?: number } }) => {
       const answer = (input: typeof asked) => (hostCall ? hostCall(method, input, handlers[method]!) : handlers[method]!(input));
-      if (method !== "landWait") return answer(asked);
-      landWaits.push(asked.waitMs!);
-      return answer({ ...asked, waitMs: Math.min(asked.waitMs!, LAND_LOOK_MS) });
+      const look = LOOK_MS[method];
+      if (look === undefined) return answer(asked);
+      if (method === "landWait") landWaits.push(asked.waitMs!);
+      return answer({ ...asked, waitMs: Math.min(asked.waitMs!, look) });
     },
     sdk: {
       threads: {
