@@ -611,30 +611,39 @@ async function fixturePages(kind) {
 }
 
 /**
- * A task's page draws from what the window holds, while its own read of the task lags. A press on the task's row in the
- * list, from another task's page, starts that read; it waits 6 s, and the page is read 2 s after the press.
+ * A task's page draws from what the window holds, while a read of a task has not landed. A press on the task's row in the
+ * list, from another task's page, starts that read. It is held until the page drew, or did not within DRAW_MS.
  */
 async function tabWhileReadLags() {
   const ctx = await context('desktop'); const page = await newPage(ctx);
-  let lag = false; let held = 0;
-  await ctx.route(/\/api\/v1\/plugins\/visor\/rpc\/task_get/, async (route) => {
-    if (lag) { held += 1; await new Promise((r) => setTimeout(r, 6000)); }
+  const file = 'desktop/read-lags--land.png';
+  const read = /\/api\/v1\/plugins\/visor\/rpc\/task_get/;
+  let holds = false;
+  let release; const held = new Promise((r) => (release = r));
+  await ctx.route(read, async (route) => {
+    if (holds) await held;
     return route.continue().catch(() => {});
   });
-  await page.goto(taskPageUrl('built')); await settle(page);
-  await hidePanel(page);
-  const ready = await drawn(page);
-  const row = page.locator(`[data-bb-plugin="visor"] a[href$="/plugins/visor/task/${seeded.threads.pulls}"]`).first();
-  const listed = ready && (await attached(row));
-  lag = true;
-  if (listed) await row.evaluate((link) => link.click());
-  await page.waitForTimeout(2000);
-  const file = 'desktop/read-lags--land.png';
-  await page.screenshot({ path: path.join(OUT, file) });
-  const pane = await page.evaluate(() => document.querySelector('[data-task-page-shows="land"]')?.textContent ?? '');
-  if (!listed) failures.push(`no capture: ${file}: ${ready ? 'the list holds no row of the task' : 'the page before it did not draw'}`);
-  else if (held === 0) failures.push(`no capture: ${file}: the page read no task, so no read lagged`);
-  else if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
+  const drew = async () => {
+    await page.goto(taskPageUrl('built')); await settle(page);
+    await hidePanel(page);
+    if (!(await drawn(page))) return 'the page before it did not draw';
+    const row = page.locator(`[data-bb-plugin="visor"] a[href$="/plugins/visor/task/${seeded.threads.pulls}"]`).first();
+    if (!(await attached(row))) return 'the list holds no row of the task';
+    holds = true;
+    const asked = page.waitForRequest(read, { timeout: DRAW_MS }).then(() => true, () => false);
+    await row.evaluate((link) => link.click());
+    if (!(await asked)) return 'the page read no task, so no read was held';
+    const land = page.locator('[data-task-page-shows="land"]').filter({ hasText: 'Open 2 pull requests' }).first();
+    return (await land.waitFor({ state: 'attached', timeout: DRAW_MS }).then(() => null, () => 'the Land tab does not draw while a read of a task has not landed'));
+  };
+  try {
+    const wrong = await drew();
+    await page.screenshot({ path: path.join(OUT, file) });
+    if (wrong) failures.push(`no capture: ${file}: ${wrong}`);
+  } finally {
+    release();
+  }
   await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.close();
 }
