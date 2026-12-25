@@ -8,6 +8,8 @@ import { threadsOf } from "./threads.js";
 
 /** The moment the states are read at. */
 export const NOW = 100 * 3600_000;
+/** The time a step waits for. */
+export const UNTIL = NOW + 5 * 3600_000;
 const H = 3600_000;
 const q = (id: string, command: string | null = null) => ({ id, question: `Which rate holds on a refund?`, options: [{ label: "Yes", effect: "It goes." }, { label: "No", effect: "It stays." }], reversible: true, status: "waiting", askedAt: 1, command });
 const PLAN = { intent: "The shop exports its entries.", context: [{ text: "No export exists." }], approach: [{ text: "Add an export." }], steps: [{ title: "Build the export", owner: "claude" }], ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "The shop only." } };
@@ -107,6 +109,7 @@ const CASES: [string, object | null, ThreadState][] = [
   ["the next step waits on your word", { ...doneBuild, steps: [step({ state: "waiting", note: "your yes", onUser: true })] }, rest],
   ["the next step waits on someone, linked", { ...doneBuild, steps: [step({ state: "waiting", note: "Leaf icons", waitsOn: "thr_y", waitsOnName: "Leaf icons", since: NOW - 26 * H })] }, rest],
   ["the next step waits on someone, no link", { ...doneBuild, steps: [step({ state: "waiting", note: "the design team", since: NOW - 26 * H })] }, rest],
+  ["the next step waits for a time", { ...doneBuild, steps: [step({ state: "waiting", note: "tonight's run", since: NOW - 4 * H })], waits: [{ until: "time", at: UNTIL, holds: step().title, reason: "read the night's run", since: NOW - 4 * H }] }, rest],
   ["the next step is yours", { ...doneBuild, steps: [step({ owner: "you" })] }, rest],
   ["the next step is in doing, the session rests", { ...doneBuild, steps: [step({ state: "doing" })] }, rest],
   ["the next step is to start", { ...doneBuild, steps: [step()] }, rest],

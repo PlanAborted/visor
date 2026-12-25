@@ -3,7 +3,7 @@
 // steps, the decisions and the pull requests say where the task stands. What
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
-import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
+import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
@@ -13,6 +13,7 @@ import { runningGo } from "./goes.js";
 import { endsAlone, TurnHold, turnOf, type TurnFacts, type TurnThread } from "./turn.js";
 import { partsIn, partsLeft, takeBranch } from "./split.js";
 import { undoneRefusal } from "./withdraw.js";
+import { dateSaid } from "./time.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
 export type MoveGroup = "needs-you" | "working" | "waiting" | "resting";
@@ -526,8 +527,28 @@ function shortWho(who: string, room: number): string {
   return fits ?? `${who.slice(0, room).replace(/\s+\S*$/, "")}…`;
 }
 
-/** The move's line of a step that waits on others: who it waits on. */
-const stepWaitText = (step: Pick<Step, "waitsOnName" | "note">): string => `${STEP_WAIT} ${whoOf(step.waitsOnName ?? step.note)}`;
+/** The time a waiting step waits for, in ms: that of the open wait that holds it. Null when it waits on a thread, a ticket or the user. */
+export function stepTimeOf(step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket" | "onUser">, waits: readonly Wait[]): number | null {
+  if (step.state !== "waiting" || step.waitsOn || step.waitsOnTicket || step.onUser) return null;
+  const holder = waits.find((wait) => wait.holds === step.title);
+  return holder ? timeOf(holder) : null;
+}
+/** A wait on a time, as every surface says it: "Waits until 26 Dec, 23:00". */
+export const waitsUntil = (at: number): string => `Waits until ${dateSaid(at)}`;
+
+/** The line of a wait and since when: on a time the line names its end, and how long it lasted says nothing. */
+type WaitLine = Pick<Move, "text" | "since">;
+const untilLine = (at: number): WaitLine => ({ text: waitsUntil(at), since: null });
+/** The move's line of a step that waits on others: who it waits on, or until when. */
+function stepWaitLine(step: Step, waits: readonly Wait[]): WaitLine {
+  const at = stepTimeOf(step, waits);
+  return at === null ? { text: `${STEP_WAIT} ${whoOf(step.waitsOnName ?? step.note)}`, since: step.since } : untilLine(at);
+}
+/** The move's line of a wait tied with visor_wait: who it waits on, or until when. */
+function tiedWaitLine(wait: Wait): WaitLine {
+  const at = timeOf(wait);
+  return at === null ? { text: `${STEP_WAIT} ${whoOf(wait.onName ?? UNNAMED_WAIT)}`, since: wait.since } : untilLine(at);
+}
 
 /**
  * The step a task rests on when it waits on others with no waitsOn link: nothing wakes the session when what it waits
@@ -637,7 +658,7 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   // A session that holds an act with visor_wait is not sent on past it: the plugin tells it when the wait ends.
   const [wait] = task.waits;
   if (wait && !thread.working && next.group === "needs-you" && next.action) {
-    return { ...move("waiting", `${STEP_WAIT} ${whoOf(wait.onName ?? UNNAMED_WAIT)}`), since: wait.since };
+    return { ...move("waiting", ""), ...tiedWaitLine(wait) };
   }
   // A session told to wait on the plugin's background ticket reads is not sent on: the reads-ended notice wakes it.
   if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
@@ -746,8 +767,8 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     // What stopped it is the Evaluate tab's notice: the move points there and does not say it again.
     if (land.state === "blocked") return move("working", BLOCKED_FIX, "built");
     // A stopped landing tied to a fix waits on that fix, off the user's list: the plugin lands it again once the fix lands.
-    const [fix] = task.waits;
-    if (land.state === "stopped" && fix) return { ...move("waiting", `${STEP_WAIT} ${whoOf(fix.onName ?? UNNAMED_WAIT)}`, "built"), since: fix.since };
+    const [fix] = threadWaits(task.waits);
+    if (land.state === "stopped" && fix) return { ...move("waiting", "", "built"), ...tiedWaitLine(fix) };
     if (land.state === "stopped") return { ...move("needs-you", "", "built"), ...stoppedLine(task), since: land.at };
     // A landed task with after-landing steps left goes on with them, below.
     if (afterLandingLeft(task).length === 0) {
@@ -856,8 +877,8 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
       return next.step.onUser
         ? move("needs-you", `Tell the chief the word step ${next.number} waits on`)
         : isUnlinkedWait(next.step, task.waits)
-        ? { ...move("needs-you", stepWaitText(next.step)), since: next.step.since, nobody: Nobody.noLink }
-        : { ...move("waiting", stepWaitText(next.step)), since: next.step.since };
+        ? { ...move("needs-you", ""), ...stepWaitLine(next.step, task.waits), nobody: Nobody.noLink }
+        : { ...move("waiting", ""), ...stepWaitLine(next.step, task.waits) };
     }
     if (next.step.owner === "you") return move("needs-you", `Do your step ${next.number}`);
     // A step already in doing is gone on with, never started again.
