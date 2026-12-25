@@ -35,6 +35,18 @@ value by hand, from that notification.
   `bb thread spawn --visibility hidden`: a visible one lands in Other threads (in Working while it runs, when its prompt starts with `/run-task`). `routines` is `setup-bb`'s own key,
   never a plugin setting, and so is `pinnedLabel`, the launchd label of the pinned bb's service.
 
+`bb plugin config visor` prints every setting, and with `--json` each one's description, which is its reference. The
+rest of this page explains the keys that need more than that. A few that are easy to miss:
+
+- `projects`, per folder: `permissionMode` (`full`, or `auto`, where Claude Code's own checker rules on each act),
+  `connectors` (`false` loads no claude.ai connector), `timeoutMinutes` (how long a check or a land command may run),
+  `figmaEpics` (the epics whose tasks must cite each linked Figma frame) and `command` inside `tracker` (a stand-in
+  for the tracker's CLI, for practice tickets).
+- `ghCommands`: another command than `gh` for a folder, for practice too.
+- `ticketStatuses`: the status a ticket moves to when its pull requests open, and when the last one merges.
+- `tools`: where this setup's own tools are on the Mac.
+- `slack`: turns the link to your Slack app on, on one laptop only.
+
 A project's `quickCheck` names the part of its check that a Built report runs, such as
 `bin/check --quick` for this repo; the landing runs the whole `check`, and a project with
 no `quickCheck` runs its whole `check` at both.
