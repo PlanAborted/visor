@@ -44,10 +44,12 @@ def day(seeds):
     queue = seeds["waiting-review"]["task"]
     [shown] = queue["opened"]
     drafted = {**seeds["pulls"]["task"]["pulls"], "status": "approved"}
-    asked = {**drafted["body"]["pulls"][0], "repo": "shop", "title": "[SHOP-33] feat(tv): the queue on the TV page", "reviewers": ["Julia"]}
+    # A repo of their own, which no folder holds: the plugin reads GitHub every half hour, and the stand-in for gh answers
+    # for the one sample pull request of shop, whose approval would else reach these.
+    asked = {**drafted["body"]["pulls"][0], "repo": "store", "title": "[SHOP-33] feat(tv): the queue on the TV page", "reviewers": ["Julia"]}
 
     def reviewed(number, stage, since, **pull):
-        return {"pulls": {**drafted, "body": {"pulls": [asked]}}, "opened": [{**shown, "number": number, "url": f"https://github.com/demo/shop/pull/{number}", "readAt": NOW - 4 * M, **pull}],
+        return {"pulls": {**drafted, "body": {"pulls": [asked]}}, "opened": [{**shown, "repo": "store", "number": number, "url": f"https://github.com/demo/store/pull/{number}", "readAt": NOW - 4 * M, **pull}],
                 "landTrail": [{"stage": stage, "at": NOW - since}], "phases": [{"phase": "building", "at": NOW - since - D}, {"phase": "building", "at": NOW - since, "on": "others"}]}
 
     add("day-review", "waiting-review", "Bake queue on the TV", reviewed(371, "review", 3 * H))

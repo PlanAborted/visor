@@ -54,6 +54,9 @@ async function play(sessionId, { acts, loops = false, error = null }) {
   return { stopReason: signal.aborted ? "cancelled" : "end_turn" };
 }
 
+/** The error of the scene this thread played, null while it played none that ends on one. */
+let broken = null;
+
 // Each thread has an agent process of its own, and bb refuses a session id that another thread holds.
 const answers = {
   initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [] }),
@@ -63,7 +66,10 @@ const answers = {
   "session/prompt": ({ sessionId, prompt }) => {
     const text = (prompt ?? []).map((part) => part.text ?? "").join("\n");
     const scene = SCENES.find(({ line }) => text.includes(line));
+    if (scene?.error) broken = scene.error;
     if (scene) return play(sessionId, scene);
+    // A session that stopped on an error stops again on what is sent after, so its sample keeps its place in the day.
+    if (broken) throw new Error(broken);
     // The first prompt of a sample only makes its thread: no line of it stands in the task's own work.
     if (text.trim() !== "Reply ready.") say(sessionId, "ready");
     return { stopReason: "end_turn" };
