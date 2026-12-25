@@ -119,7 +119,7 @@ export const slotRunSchema = z.object({
   /** The bb thread that started the run, or empty: one started outside bb, or by a heavy-suite from before the field. */
   thread: z.string(),
   /** The lead's thread of the swarm whose own slots it is in, or empty: one in the slots every other task shares. */
-  swarm: z.string().default(""),
+  swarm: z.string(),
 });
 export type SlotRun = z.infer<typeof slotRunSchema>;
 export type Template = z.infer<typeof templateSchema>;

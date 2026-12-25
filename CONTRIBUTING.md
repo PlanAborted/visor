@@ -1,18 +1,20 @@
 # Working on this repo
 
-`bin/heavy-suite <command>` runs a test suite in the machine's one heavy-suite slot, waiting while
-another holds it: a project's long checks and each full `bin/ui-gallery` draw take it, so
+`bin/heavy-suite <command>` runs a test suite in a heavy-suite slot, waiting while
+another run holds it. Each swarm has slots of its own, which its lead and its parts use, and every other task shares
+one set. What takes the slot: a project's long checks and each full `bin/ui-gallery` draw take it, so
 parallel sessions' suites queue instead of slowing each other past their timeouts. A server the run
 starts that may outlive it opens `HEAVY_SUITE_LOCK` and keeps the slot until it has stopped. A
 waiter of an urgent task goes first, then a run an urgent one stopped, then the rest, each by the rank of
-the task whose worktree it runs in, which the visor plugin writes with its level; at one rank a waiter with
-`HEAVY_SUITE_PRIORITY=landing` goes before the others, which go in the order they came. When an urgent quick
+its task, which the visor plugin writes with its level: the task whose thread started the run, else the one whose
+worktree it runs in. At one rank a waiter with `HEAVY_SUITE_PRIORITY=landing` goes before the others, which go in the
+order they came. In a swarm's own slots no rank counts. When an urgent quick
 or light task's run is first in line, the visor plugin sends SIGUSR1 to a holder that is not urgent: it stops,
 queues again, runs again from its start, and logs what the stop cost it in `heavy-suite.stops`.
 `bin/heavy-suite --queue` prints each slot's holder and its waiters in that order. What the command started
 is stopped once it ends, so no check runs on outside the slot.
 `HEAVY_SUITE_SLOT=commit` takes a second slot, for a project's commit gates: a commit waits only
-for other commits, never for a landing's recheck or a session's suite. `HEAVY_SUITE_SLOT=gallery` takes a
+for other commits of its set, never for a landing's recheck or a session's suite. `HEAVY_SUITE_SLOT=gallery` takes a
 third, for a fast `bin/ui-gallery` draw: it waits only for another fast draw, never for a full one or a suite.
 
 `bin/practice-bb start <worktree>` runs a second bb beside the daily one, on port 38990 with its

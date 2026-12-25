@@ -208,8 +208,18 @@ check "a run of one swarm starts while another swarm's holds its slot" waitFor t
 in_ out thr_out sh -c "$(until_ out)"; out=$!
 check "and so does a run of a task outside them" waitFor test -e "$tmp/out-held"
 lock="$XDG_CACHE_HOME/heavy-suite@thr_a.lock"
+# Each of a swarm's slots is its own: swarm a's commit and gallery slots are held, and swarm b's runs take theirs.
+for slot in commit gallery; do
+    HEAVY_SUITE_SLOT=$slot in_ a1 thr_a1 sh -c "$(until_ "a-$slot")"; eval "a_$slot=$!"
+    waitFor test -e "$tmp/a-$slot-held"
+    HEAVY_SUITE_SLOT=$slot in_ b1 thr_b1 touch "$tmp/b-$slot-ran"; other=$!
+    check "a $slot run of one swarm runs while another swarm's holds its $slot slot" waitFor test -e "$tmp/b-$slot-ran"
+    touch "$tmp/a-$slot-free"
+    wait "$other"; eval "wait \$a_$slot"
+done
 # The lower-ranked part's run comes first, from its thread's storage folder, which no task's worktree holds.
-in_ storage thr_a2 sh -c "echo a2 >> $order"; first=$!
+in_ storage thr_a2 sh -c "echo a2 \\
+    >> $order"; first=$!
 waitFor ticketsAre 1
 check "a run from a thread's storage folder waits in its swarm's slots, with its task's rank" \
     test "$("$suite" --queue | awk -F '\t' '$2 == "waits" { print $5, $9 }')" = "2 thr_a"
@@ -229,7 +239,16 @@ wait "$b" "$out"
 check "a swarm's slots leave no file behind" test -z "$(ls "$XDG_CACHE_HOME" | grep @)"
 sh -c 'exit 0' & gone=$!
 wait "$gone"
+in_ b1 thr_a2 sh -c "$(until_ thread)"; run=$!
+waitFor test -e "$tmp/thread-held"
+check "a run's thread names its swarm before its folder does" test -e "$lock"
+touch "$tmp/thread-free"
+wait "$run"
 printf '%s\t%s\t%s\t\n' "$gone" "$tmp/a1" "a killed run" > "$lock"
-check "--queue drops the lock a killed run left in a swarm's slot" test -z "$("$suite" --queue | grep "^heavy")" -a ! -e "$lock"
+sleep 300 3< "$lock" & server=$!
+check "--queue keeps a dead run's lock while a server it started holds it open" test "$("$suite" --queue | awk -F '\t' '{ print $2, $9 }' | grep thr_a)" = "holds thr_a"
+kill "$server"; wait "$server" 2> /dev/null
+touch "$lock.$gone"
+check "--queue drops what a killed run left in a swarm's slot" test -z "$("$suite" --queue | grep "^heavy")" -a ! -e "$lock" -a ! -e "$lock.$gone"
 
 exit $failed

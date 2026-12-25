@@ -70,7 +70,8 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   });
   const lock = join(cache, "heavy-suite.lock");
   writeFileSync(lock, `${holding.pid}\t${worktrees[HOLDER]}\tvitest run\n`);
-  writeFileSync(`${lock}.q.0.${Math.floor(Date.now() / 1000)}.${String(waiting.pid).padStart(10, "0")}`, `${worktrees[WAITER]}/apps\tplaywright test\n`);
+  const ticketAt = Math.floor(Date.now() / 1000);
+  writeFileSync(`${lock}.q.0.${ticketAt}.${String(waiting.pid).padStart(10, "0")}`, `${worktrees[WAITER]}/apps\tplaywright test\n`);
 
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
   const { bb, harness } = workHost(t, {
@@ -100,7 +101,7 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   await until(() => readIfAny(ranksFile), (text) => text === `${worktrees[HOLDER]}\t1\turgent\t${HOLDER}\t\n${worktrees[WAITER]}\t2\tnormal\t${WAITER}\t\n`, "the ranks written again on the task's write");
 
   const listed = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as {
-    slots: { slot: string; state: string; task: string | null; rank: number | null; runs: string }[];
+    slots: { slot: string; swarm: string | null; state: string; task: string | null; rank: number | null; runs: string }[];
   };
   assert.deepEqual(
     listed.slots.map((run) => [run.slot, run.state, run.task, run.rank, run.runs]),
@@ -109,6 +110,17 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
       ["heavy", "waits", WAITER, 2, "playwright test"],
     ],
   );
+  assert.deepEqual(listed.slots.map((run) => run.swarm), [null, null]);
+
+  // The same two runs in a swarm's own slot: its waiter waits there, and the shared slot's holder is not its holder.
+  const own = join(cache, `heavy-suite@${WAITER}.lock`);
+  rmSync(`${lock}.q.0.${ticketAt}.${String(waiting.pid).padStart(10, "0")}`);
+  writeFileSync(`${own}.q.0.${ticketAt}.${String(waiting.pid).padStart(10, "0")}`, `${worktrees[WAITER]}\tplaywright test\t${WAITER}\n`);
+  assert.deepEqual(await harness.callRpc("slot_waits", null), []);
+  writeFileSync(own, `${holding.pid}\t${worktrees[HOLDER]}\tvitest run\t${HOLDER}\n`);
+  assert.deepEqual(((await harness.callRpc("slot_waits", null)) as { threadId: string }[]).map((each) => each.threadId), [WAITER]);
+  const again = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as typeof listed;
+  assert.deepEqual(again.slots.map((run) => [run.state, run.swarm]), [["holds", null], ["holds", WAITER], ["waits", WAITER]]);
 });
 
 test("a task that waits for a slot reads its holder and since, and a queue wakes the chief once, only when a wait is long", async (t) => {

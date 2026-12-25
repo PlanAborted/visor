@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# heavy-suite - run a test suite while no other heavy suite runs on this machine.
+# heavy-suite - run a test suite while no other heavy suite of its set runs on this machine: a set is one swarm's, or
+# the one every other task shares.
 #
 #   heavy-suite <command> [args...]
 #   heavy-suite --queue      print each slot's holder, then its waiters in the order they take it, the shared slots
 #                            first, then each swarm's
 #
 # Parallel sessions' suites (a project's commit gate and browser tests among them) slowed each
-# other past their tests' timeouts on one laptop, so they take turns: one heavy slot per machine, held
+# other past their tests' timeouts on one laptop, so they take turns: one heavy slot per set, held
 # for as long as the command runs. A command started inside a held slot runs at once, since its
 # parent already holds it. The slot also stays held while anything holds its lock open: a server
 # the run starts that may outlive it, such as a project's e2e stack (Playwright starts it in a
@@ -23,8 +24,8 @@
 #
 # Each swarm (one task several sessions build at once) has a set of these three slots of its own, which its lead and its
 # parts use: a run of one swarm waits for no run of another, nor of a task outside it. Every other run takes the shared
-# set. A swarm's set is its locks and tickets, named <slot's lock>@<the lead's thread>, so it is gone once nothing runs
-# in it: --queue drops a lock there whose run is gone, as no later run of the swarm may come to take it over.
+# set. A swarm's set is its locks and tickets, their names holding @<the lead's thread>, so it is gone once nothing runs
+# in it: --queue drops what a killed run left there, as no later run of the swarm may come to take it over.
 #
 # Waiters take a shared slot in turn: first a waiter of an urgent task, then a run an urgent one stopped,
 # then the rest, each group by the rank of the task whose worktree they run in. The visor plugin writes
@@ -132,13 +133,25 @@ swarmsNow() {
     done | sort -u
 }
 
+# Drop what a killed run left of a swarm's slot: its file beside the lock, and the lock itself. A waiter takes a dead lock
+# over by itself, so the lock goes only with no waiter, and only while it still names the run that is gone.
+dropLeft() { # dropLeft <lock>
+    local file pid now
+    for file in "$1".[0-9]*; do
+        [[ -e $file ]] && ! kill -0 "${file##*.}" 2>/dev/null && rm -f "$file"
+    done
+    IFS=$'\t' read -r pid _ 2>/dev/null < "$1" || return 0
+    kill -0 "$pid" 2>/dev/null || heldOpen "$1" || [[ -n "$(waitersOf "$1")" ]] && return 0
+    IFS=$'\t' read -r now _ 2>/dev/null < "$1" && [[ $now == "$pid" ]] && rm -f "$1"
+}
+
 # printSlots <swarm, or empty>: one line per run, tab-separated: slot, holds or waits, pid, since (epoch seconds), rank,
 # folder, command, thread, swarm.
 printSlots() {
     local swarm="$1" slot lock pid folder command thread ticket rest since
     for slot in "${SLOTS[@]}"; do
         lock="$(lockOf "$slot" "$swarm")"
-        if [[ -n $swarm ]] && IFS=$'\t' read -r pid _ 2>/dev/null < "$lock" && ! kill -0 "$pid" 2>/dev/null && ! heldOpen "$lock"; then rm -f "$lock"; fi
+        [[ -z $swarm ]] || dropLeft "$lock"
         if IFS=$'\t' read -r pid folder command thread 2>/dev/null < "$lock"; then
             printf '%s\tholds\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$pid" "$(stat -f %m "$lock")" "$(rankOf "$folder" "$thread")" "$folder" "$command" "$thread" "$swarm"
         fi
@@ -165,6 +178,8 @@ MINE="$LOCK.$$"
 priority=1
 [[ ${HEAVY_SUITE_PRIORITY:-} == landing ]] && priority=0
 arrival=$(date +%s)
+# On one line, as each file here holds one: a command of several lines would push its thread off the first.
+COMMAND="${*//[$'\n\t']/ }"
 TICKET=
 child=
 watchdog=
@@ -197,10 +212,10 @@ firstInLine() {
 took=
 while :; do
     # Written beside the lock, then linked to its name: the lock appears whole, or not at all.
-    printf '%s\t%s\t%s\t%s\n' "$$" "$PWD" "$*" "${BB_THREAD_ID:-}" > "$MINE"
+    printf '%s\t%s\t%s\t%s\n' "$$" "$PWD" "$COMMAND" "${BB_THREAD_ID:-}" > "$MINE"
     TICKET="$LOCK.q.$priority.$arrival.$(printf %010d $$)"
     # Written beside it, then moved to its name: a waiter that reads it finds its folder, never an empty ticket.
-    printf '%s\t%s\t%s\n' "$PWD" "$*" "${BB_THREAD_ID:-}" > "$TICKET.new" && mv "$TICKET.new" "$TICKET"
+    printf '%s\t%s\t%s\n' "$PWD" "$COMMAND" "${BB_THREAD_ID:-}" > "$TICKET.new" && mv "$TICKET.new" "$TICKET"
     announced=
     waitStart=$(date +%s)
     until firstInLine && ln "$MINE" "$LOCK" 2>/dev/null; do

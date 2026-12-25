@@ -291,8 +291,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      each part under the lead, on a worktree of that branch, with no turn of the lead (`domains/swarm/index.ts#createSwarm`): at
      most five open at once (`model/split.ts#SWARM_PARTS_MAX`), and a part that needs another's step once that step is done. Each swarm
      starts its parts in a turn of its own (`domains/swarm/index.ts#startReady`), so one never holds up another. Each
-     part takes its lead's place in the order (`read/rank.ts#rankTasks`), and none under the session cap, where the lead counts as
-     one task (`read/supervisor.ts#countsUnderCap`). A swarm runs its tests in slots of its own (`./bin/heavy-suite#lockOf`). A
+     part takes its lead's place in the order (`read/rank.ts#rankTasks`), and none under the session cap, where the lead holds
+     the swarm's one place while its parts build (`domains/chief/cap.ts#partsOut`). A swarm runs its tests in slots of its own (`./bin/heavy-suite#lockOf`). A
      part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`), and its report until each part it needs landed,
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
