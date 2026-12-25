@@ -223,6 +223,8 @@ settle() {
 left_by() {
     # The shell that started the suite is of the group too, and ends just after it wrote the status.
     while kill -0 "${PID[$1]}" 2> /dev/null; do :; done
+    # Nearly every suite leaves nothing, and a signal to its group says so with no process started.
+    kill -0 -- "-${PID[$1]}" 2> /dev/null || return 0
     pgrep -g "${PID[$1]}" | xargs -n1 ps -o command= -p | paste -sd, -
 }
 
