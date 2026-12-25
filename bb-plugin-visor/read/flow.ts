@@ -6,8 +6,8 @@ import { asksOf } from "./asks.js";
 import { hasLanded, moveOf, Nobody } from "./move.js";
 
 /**
- * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, a step
- * that waits on their word, or a hold only their word resumes), or else building.
+ * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, or a hold
+ * only they resume), or else building.
  */
 export function phaseOf(task: Task): Phase["phase"] {
   if (hasLanded(task)) return "landed";
@@ -17,7 +17,7 @@ export function phaseOf(task: Task): Phase["phase"] {
 }
 
 function waitsOnUser(task: Task): boolean {
-  return asksOf(task).length > 0 || task.steps.some((step) => step.state === "waiting" && step.onUser === true) || task.hold?.resumes === "user";
+  return asksOf(task).length > 0 || task.hold?.resumes === "user";
 }
 
 /**

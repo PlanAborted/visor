@@ -32,7 +32,7 @@ test("a step that starts or is done waits for the intent to be agreed again once
   for (const state of ["doing", "done"] as const) {
     assert.match(stepRefusal(changed, claudes(changed), move({ state, proof: "seen" })) ?? "", /intent changed and is not agreed again/);
   }
-  assert.equal(stepRefusal(changed, claudes(changed), move({ state: "waiting", note: "the user", onUser: false })), null);
+  assert.equal(stepRefusal(changed, claudes(changed), move({ state: "waiting", note: "Marie" })), null);
 });
 
 test("a step starts only on a plan in force at the task's tier", () => {
@@ -56,22 +56,20 @@ test("a step of Claude's is done only with its proof", () => {
   assert.equal(stepRefusal(current, claudes(current), move({ state: "done", proof: "npm test passed" })), null);
 });
 
-test("a waiting step names what it waits on, and says whether the user's word is it", () => {
+test("a waiting step names what it waits on", () => {
   const current = task();
-  assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", onUser: false })) ?? "", /names who or what it waits on/);
-  assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note: "the deploy" })) ?? "", /says in onUser/);
-  assert.match(stepRefusal(current, claudes(current), move({ onUser: false })) ?? "", /onUser goes only with state waiting/);
+  assert.match(stepRefusal(current, claudes(current), move({ state: "waiting" })) ?? "", /names who or what it waits on/);
+  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: "the deploy" })), null);
 });
 
-test("a step that waits on another thread waits on that thread, never on the user's word", () => {
+test("a step that waits on another thread waits on that thread", () => {
   const current = task();
   const waiting = move({ state: "waiting", note: "the other task" });
-  assert.match(stepRefusal(current, claudes(current), { ...waiting, waitsOn: OTHER, onUser: true }) ?? "", /onUser is false/);
   assert.match(
-    stepRefusal(current, claudes(current), { ...waiting, note: `the merge of ${OTHER}`, onUser: true }) ?? "",
-    new RegExp(`names thread ${OTHER}: .* Give waitsOn ${OTHER} with onUser false`),
+    stepRefusal(current, claudes(current), { ...waiting, note: `the merge of ${OTHER}` }) ?? "",
+    new RegExp(`names thread ${OTHER}: .* Give waitsOn ${OTHER}`),
   );
-  assert.equal(stepRefusal(current, claudes(current), { ...waiting, waitsOn: OTHER, onUser: false }), null);
+  assert.equal(stepRefusal(current, claudes(current), { ...waiting, waitsOn: OTHER }), null);
 });
 
 // The waits that stalled thr_7rmjvh9nxh, thr_m894bfd5rz and thr_bivqmcmbnn named the other task only in their note.
@@ -79,28 +77,28 @@ test("a waiting note that names another task, by its thread or its ticket key, i
   const current = task();
   for (const note of [`Waits on ${OTHER} landing its fix.`, "Waits on CS-126's landing."]) {
     assert.match(
-      stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false })) ?? "",
-      new RegExp(`Give waitsOn ${OTHER} with onUser false`),
+      stepRefusal(current, claudes(current), move({ state: "waiting", note })) ?? "",
+      new RegExp(`Give waitsOn ${OTHER}`),
       note,
     );
-    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false, waitsOn: OTHER })), null, note);
+    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note, waitsOn: OTHER })), null, note);
   }
   // A key no open task carries names no task: the step waits on someone or something else.
   for (const note of ["Waits on SHOP-412 (backend).", "Waits on UTF-8 fix.", `Waits on ${THREAD} itself.`]) {
-    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false })), null, note);
+    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note })), null, note);
   }
 });
 
 test("a step of the user's never waits on the user's word", () => {
   const current = task();
-  assert.match(stepRefusal(current, users(current), move({ number: 2, state: "waiting", note: "their yes", onUser: true })) ?? "", /^Step 2 is the user's: while it waits on them/);
+  assert.match(stepRefusal(current, users(current), move({ number: 2, state: "waiting", note: "the user's yes" })) ?? "", /^Step 2 is the user's: while it waits on them/);
 });
 
 test("waitsOn goes only with a waiting step, and names another thread", () => {
   const current = task();
   assert.match(stepRefusal(current, claudes(current), move({ waitsOn: OTHER })) ?? "", /waitsOn goes with state waiting/);
   assert.match(
-    stepRefusal(current, claudes(current), move({ state: "waiting", note: "itself", onUser: false, waitsOn: THREAD })) ?? "",
+    stepRefusal(current, claudes(current), move({ state: "waiting", note: "itself", waitsOn: THREAD })) ?? "",
     /names another thread/,
   );
 });
@@ -113,41 +111,41 @@ test("a step never waits on its own task's landing, and an after-landing step st
     "Its Nov 23 check runs on the daily bb once this task lands (step 5), per the chief's answer.",
   ];
   for (const note of notes) {
-    assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false })) ?? "", /would wait on this task's own landing/);
+    assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note })) ?? "", /would wait on this task's own landing/);
     // Another task's landing is a wait the plugin wakes the session from.
-    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false, waitsOn: OTHER })), null);
+    assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note, waitsOn: OTHER })), null);
   }
   for (const note of ["Waits for the PR to merge.", "Waits until it lands.", "Waits for the merge.", "Waits on the user to merge the pull request."]) {
-    assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false })) ?? "", /would wait on this task's own landing/, note);
+    assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note })) ?? "", /would wait on this task's own landing/, note);
   }
   // Someone else's merge or landing names it, and is a wait like any other.
   for (const note of ["Waits on the user to merge acme/infra#12.", "The SDK fix landing upstream.", "Waits on https://github.com/acme/infra/pull/12 to merge.", "Waits on the landing page copy from design.", "The merge conflict in their checkout."]) {
-    assert.doesNotMatch(stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false })) ?? "", /own landing/, note);
+    assert.doesNotMatch(stepRefusal(current, claudes(current), move({ state: "waiting", note })) ?? "", /own landing/, note);
   }
   // A note that names the other thread is no wait on the task's own landing: it waits on that thread, through waitsOn.
-  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: `Waits on this branch landing after ${OTHER}.`, onUser: false, waitsOn: OTHER })), null);
+  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: `Waits on this branch landing after ${OTHER}.`, waitsOn: OTHER })), null);
   const later = task({ steps: [{ title: "Apply on the daily bb", owner: "claude", afterLanding: true }] });
   assert.match(stepRefusal(later, claudes(later), move({})) ?? "", /^Step 1 runs after this task lands: leave it todo/);
   const landed = task({ steps: later.steps, land: { state: "landed", tries: 1, detail: null, at: 1 } });
   assert.equal(stepRefusal(landed, claudes(landed), move({})), null);
   // Once landed, an after-landing step may wait on what follows the landing.
-  assert.equal(stepRefusal(landed, claudes(landed), move({ state: "waiting", note: "Waits on landing on bb.", onUser: false })), null);
+  assert.equal(stepRefusal(landed, claudes(landed), move({ state: "waiting", note: "Waits on landing on bb." })), null);
 });
 
 test("a wait note names only who or what, in a few words, unless the step links the thread it waits on", () => {
   const current = task();
   const long = "Waits on SHOP-3026 and SHOP-3027 reaching production, then the first revamp purchase.";
-  assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note: long, onUser: false })) ?? "", /names only who or what the step waits on/);
-  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: "Waits on SHOP-3026.", onUser: false })), null);
+  assert.match(stepRefusal(current, claudes(current), move({ state: "waiting", note: long })) ?? "", /names only who or what the step waits on/);
+  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: "Waits on SHOP-3026." })), null);
   // The sidebar names a linked thread by its own task, so the note there is the record alone.
-  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: long, onUser: false, waitsOn: OTHER })), null);
+  assert.equal(stepRefusal(current, claudes(current), move({ state: "waiting", note: long, waitsOn: OTHER })), null);
 });
 
 test("a step an open visor_wait holds may name in its note the task it waits on, or that task's landing, in a few words", () => {
   const held = { on: OTHER, onName: "CS-126", until: "lands", holds: "Add the list", reason: "add it", since: 1 };
   const wait = (note: string, waits: object[]) => {
     const current = task({ waits });
-    return stepRefusal(current, claudes(current), move({ state: "waiting", note, onUser: false }));
+    return stepRefusal(current, claudes(current), move({ state: "waiting", note }));
   };
   assert.equal(wait("CS-126", [held]), null);
   assert.equal(wait("the API landing", [held]), null);

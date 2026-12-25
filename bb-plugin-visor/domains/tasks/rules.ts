@@ -21,6 +21,9 @@ const LANDING = /\b(lands?|landing(?! page)|landed|merges?(?! conflict)|merged|m
 /** Another target a landing or a merge note can name: a pull request (owner/repo#12, #12, its link), or a fix upstream. Another task is namedTask. */
 const OTHER_TARGET = /(\b[\w.-]+\/[\w.-]+#\d+|(^|\s)#\d+\b|https?:\/\/\S+|\bupstream\b)/i;
 
+/** A wait note that names the user as who the step waits on, by name or as "your word". */
+const NAMES_USER = /\bthe user\b|\byour\b/i;
+
 /** One visor_step call, with the task's own thread and whether the user wrote the quote. */
 export interface StepMove {
   threadId: string;
@@ -34,6 +37,7 @@ export interface StepMove {
   /** The task's own ticket and the statuses whose read ends the wait. */
   waitsOnTicket?: TicketWait | null;
   quote: string | null;
+  /** A session that kept an older visor_step may still give it: true is refused, as a step never waits on the user. */
   onUser: boolean | null;
   /** The quote is in what the user wrote; true when the call needs no quote checked. */
   heard: boolean;
@@ -87,34 +91,30 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
   if (log) return `proof holds ${log}: say in one short plain sentence what the step did and what showed it, and put the commands, totals, commit ids and paths in detail.`;
   if (move.detail && state !== "done") return "detail goes only with state done: leave it out.";
   if (state === "waiting" && !note) return "A waiting step names who or what it waits on, in note.";
-  if (state === "waiting" && onUser === null) {
-    return "A waiting step says in onUser whether it waits on a word the user gives the chief (true) or on anyone or anything else (false).";
-  }
-  if (onUser !== null && state !== "waiting") return "onUser goes only with state waiting: leave it out.";
-  if (waitsOn && onUser) return "A step that waits on another thread waits on others: onUser is false.";
-  const ticketRefusal = waitsOnTicket ? ticketWaitRefusal(task, state, waitsOn, onUser, waitsOnTicket) : null;
+  const ticketRefusal = waitsOnTicket ? ticketWaitRefusal(task, state, waitsOn, waitsOnTicket) : null;
   if (ticketRefusal) return ticketRefusal;
   // The plugin wakes a step only through waitsOn or a visor_wait on that task that holds it: a wait on another task named in the note alone is never woken.
   const named = state === "waiting" && !linked && note ? namedTask(note, move.openKeys, threadId) : null;
   if (named && !isHeldByWait(step, task.waits.filter((wait) => wait.on === named.threadId))) {
-    return `The note names ${named.label}: a step that waits on another task waits on it through waitsOn, never through its note. Give waitsOn ${named.threadId} with onUser false, and the plugin wakes you once its task lands or closes.`;
+    return `The note names ${named.label}: a step that waits on another task waits on it through waitsOn, never through its note. Give waitsOn ${named.threadId}, and the plugin wakes you once its task lands or closes.`;
   }
-  if (onUser && step.owner === "you") {
-    return `Step ${number} is the user's: while it waits on them it is theirs to do, so leave it as it is. Mark it waiting only on someone or something else, with onUser false.`;
+  if (onUser || (state === "waiting" && !linked && note && NAMES_USER.test(note))) {
+    return step.owner === "you"
+      ? `Step ${number} is the user's: while it waits on them it is theirs to do, and its page has a press that says it is done, so leave it as it is. Mark it waiting only on someone or something else.`
+      : `A step never waits on the user: what it needs of them is a card they press, never a word they type. Ask it with visor_ask, with each answer as an option (for a look at a screen "It reads right" and "Something is off", with inPerson true), and leave step ${number} doing: the open question holds the task.`;
   }
   if (waitsOn && (state !== "waiting" || waitsOn === threadId)) return "waitsOn goes with state waiting, and names another thread.";
   // The sidebar says who a wait is on, on one line: from the linked thread when there is one, else from the note.
-  if (state === "waiting" && !onUser && !linked && note && whoOfNote(note).length > WHO_MAX) {
+  if (state === "waiting" && !linked && note && whoOfNote(note).length > WHO_MAX) {
     return `A wait note names only who or what the step waits on, in at most ${WHO_MAX} characters ("Marie", "SHOP-3026", "the partner's key"): the sidebar shows it on one line. Say what happens after the wait in the step's title or check.`;
   }
   return null;
 }
 
 /** Why a step may not wait on this ticket, or null: the plugin reads only the task's own tickets, and a ticket already there ends nothing. */
-function ticketWaitRefusal(task: Task, state: StepState, waitsOn: string | null, onUser: boolean | null, wait: TicketWait): string | null {
+function ticketWaitRefusal(task: Task, state: StepState, waitsOn: string | null, wait: TicketWait): string | null {
   if (state !== "waiting") return "waitsOnTicket goes with state waiting.";
   if (waitsOn) return "A step waits on one thing: a thread in waitsOn, or a ticket in waitsOnTicket.";
-  if (onUser) return "A step that waits on a ticket waits on others: onUser is false.";
   if (!task.keys.includes(wait.key)) {
     return `${wait.key} is not a ticket of this task (${task.keys.join(", ") || "it has none"}): the plugin reads only the task's own tickets. Wait on the task that carries it, in waitsOn.`;
   }

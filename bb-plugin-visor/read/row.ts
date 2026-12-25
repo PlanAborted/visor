@@ -181,10 +181,7 @@ function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.text === LANDING_UNSET) return said(RowMark.you, "How does it reach main?");
   if (stoppedShort(task)) return said(RowMark.you, `Left undone: ${task.finished!.left[0]}`);
   const next = progressOf(task.steps, hasLanded(task)).next;
-  if (!next) return said(RowMark.you, move.text);
-  if (next.step.state !== "waiting") return said(RowMark.you, `Yours: ${next.step.title}`);
-  const word = whoOfNote(next.step.note);
-  return said(RowMark.you, word ? `Needs your word: ${word}` : `Needs your word for step ${next.number}`);
+  return said(RowMark.you, next ? `Yours: ${next.step.title}` : move.text);
 }
 
 /** The lines of a working move whose own words would name the machine: every other one is said without its "Claude". */

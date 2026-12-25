@@ -9,6 +9,7 @@ import { withLandTrail } from "../../read/landing.js";
 import { settlingOf } from "../../read/held.js";
 import { withdrawLater } from "../../read/withdraw.js";
 import { waitFacts } from "../../read/waits.js";
+import { withoutTypedWaits } from "../../read/typedwait.js";
 import type { SessionKind } from "../sessions/index.js";
 import { sessionKindOf } from "../../read/tier.js";
 import type { Settings } from "../settings/index.js";
@@ -130,7 +131,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     const interview = await readInterview(threadId, stored);
     // The intent the user agreed is the task's intent: a plan's or a step list's own line never replaces it.
     const intent = isAgreed(interview) ? (interview?.understanding?.purpose ?? parsed.data.intent) : parsed.data.intent;
-    return { ...parsed.data, landing, work, interview, intent };
+    return withoutTypedWaits({ ...parsed.data, landing, work, interview, intent });
   }
   /** Write a thread's task. Runs inside the thread's turn. */
   async function putTask(threadId: string, given: Task): Promise<Task> {
@@ -139,7 +140,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     const before = await bb.storage.kv.get<Pick<Task, "kind" | "tier" | "swarm">>(taskKey(threadId));
     const factsBefore = before ? storedTaskSchema.safeParse(before) : null;
     // A question that stops waiting, however it was answered, holds what was handed over before it until the session rests.
-    const task = factsBefore?.success ? { ...phased, settling: settlingOf({ ...factsBefore.data, landing: null, work: null }, phased, Date.now()) } : phased;
+    const task = factsBefore?.success ? { ...phased, settling: settlingOf({ ...withoutTypedWaits(factsBefore.data), landing: null, work: null }, phased, Date.now()) } : phased;
     // A part read as its fallback and written back unchanged keeps its stored value, so a write never erases what a read could not parse.
     const kept: Record<string, unknown> = {};
     for (const [part, raw] of droppedParts(before)) {

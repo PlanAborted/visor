@@ -342,7 +342,7 @@ test("a landed task opens again on the user's words, hands its new work over as 
   assert.equal(await accept(await report()), "landed");
   await until(() => sent, (texts) => texts.some((text) => text.startsWith("**This task landed**")), "the after-landing message");
   // As the Messages page task (thr_qba2i944v7) stood: its after-landing step waits, and a new round of commits cannot report.
-  await call(harness, "visor_step", { number: 2, state: "waiting", note: "the user's presses", onUser: false }, { threadId: TASK });
+  await call(harness, "visor_step", { number: 2, state: "waiting", note: "the partner's key" }, { threadId: TASK });
   commit(worktree, "PRICES.md", "a price CAD\n");
   await assert.rejects(report(), /Step 2 is not done: Check the list on the running shop\. Finish it first\./);
 

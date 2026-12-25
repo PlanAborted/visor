@@ -80,6 +80,8 @@ export const decisionSchema = z.object({
   reason: line.nullable().default(null),
   /** Whether a revert undoes the choice; null when it changes no code. */
   reversible: z.boolean().nullable().default(null),
+  /** Whether only the user can see or do what it asks, such as a look at a screen: neither the chief nor a swarm's lead answers it for them. */
+  inPerson: z.boolean().default(false),
   /** waiting: on the Build sheet. answered: the user or the chief answered it. withdrawn: the session took it back, and why says why. */
   status: z.enum(["waiting", "answered", "withdrawn"]),
   /** The ids of the grounding's facts, consumers or sources the question rests on; empty on a go card. */

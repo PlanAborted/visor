@@ -2,6 +2,7 @@
 // under the names the table gives them. A test that reads each of them holds a surface to the whole shape of a task.
 import { taskSchema, type Task } from "../../model/index.js";
 import type { ThreadState } from "../../read/move.js";
+import { withoutTypedWaits } from "../../read/typedwait.js";
 import { TurnHold, type TurnFacts } from "../../read/turn.js";
 import { BRIEF, DRAWN, GROUNDING } from "./host.js";
 import { threadsOf } from "./threads.js";
@@ -106,7 +107,7 @@ const CASES: [string, object | null, ThreadState][] = [
   ["PR: closed without a merge", openPR({ state: "closed", review: "waiting" }), rest],
   ["PR: merged", { ...openPR({ state: "merged" }), mergeHandled: true }, rest],
   ["a tier above light with no plan in force", { ...base, tier: { level: "heavy", why: "x" }, steps: [step()] }, rest],
-  ["the next step waits on your word", { ...doneBuild, steps: [step({ state: "waiting", note: "your yes", onUser: true })] }, rest],
+  ["a stored step waited on your word", withoutTypedWaits(taskSchema.parse({ ...doneBuild, steps: [step({ state: "waiting", note: "your yes", onUser: true })] })), rest],
   ["the next step waits on someone, linked", { ...doneBuild, steps: [step({ state: "waiting", note: "Leaf icons", waitsOn: "thr_y", waitsOnName: "Leaf icons", since: NOW - 26 * H })] }, rest],
   ["the next step waits on someone, no link", { ...doneBuild, steps: [step({ state: "waiting", note: "the design team", since: NOW - 26 * H })] }, rest],
   ["the next step waits for a time", { ...doneBuild, steps: [step({ state: "waiting", note: "tonight's run", since: NOW - 4 * H })], waits: [{ until: "time", at: UNTIL, holds: step().title, reason: "read the night's run", since: NOW - 4 * H }] }, rest],

@@ -918,14 +918,11 @@ test("a session that stopped again on a move the plugin sent wakes the chief; a 
   assert.equal(await working.chief.wakeFor(CHILD), false);
 });
 
-test("a resting child whose step waits with no waitsOn link wakes the chief once, and a linked step or the user's word does not", async () => {
+test("a resting child whose step waits with no waitsOn link wakes the chief once, and a linked step does not", async () => {
   const { sent, tasks, chief } = await setUp({ working: false });
   const waitingOn = (step: Record<string, unknown>) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "waiting", since: 1, ...step }] });
   // A step linked to the thread that makes its fact true is woken by that thread: the chief sleeps.
   tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER }));
-  assert.equal(await chief.wakeFor(CHILD), false);
-  // A step that waits on the user's word is on their On you: the chief sleeps.
-  tasks.set(CHILD, waitingOn({ note: "the user's go", onUser: true }));
   assert.equal(await chief.wakeFor(CHILD), false);
   assert.equal(sent.length, 0);
   // A step that waits on something no link names: nothing wakes it, so the chief is woken once.

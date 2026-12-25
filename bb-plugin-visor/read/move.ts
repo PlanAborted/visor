@@ -534,9 +534,9 @@ function soonest(waits: readonly Wait[]): number | null {
 }
 /** The wait a task's line names: the first on another thread, else the one whose time comes first. */
 export const leadWait = (waits: readonly Wait[]): Wait | undefined => threadWaits(waits)[0] ?? waits.find((wait) => timeOf(wait) === soonest(waits));
-/** The time a waiting step waits for, in ms: the soonest of the open waits that hold it. Null when it waits on a thread, a ticket or the user. */
-export function stepTimeOf(step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket" | "onUser">, waits: readonly Wait[]): number | null {
-  if (step.state !== "waiting" || step.waitsOn || step.waitsOnTicket || step.onUser) return null;
+/** The time a waiting step waits for, in ms: the soonest of the open waits that hold it. Null when it waits on a thread or a ticket. */
+export function stepTimeOf(step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket">, waits: readonly Wait[]): number | null {
+  if (step.state !== "waiting" || step.waitsOn || step.waitsOnTicket) return null;
   return soonest(waits.filter((wait) => wait.holds === step.title));
 }
 /** A wait on a time, as a move and the page say it: "Waits until 26 Dec, 23:00". */
@@ -558,7 +558,7 @@ function tiedWaitLine(wait: Wait): WaitLine {
 
 /**
  * The step a task rests on when it waits on others with no waitsOn link: nothing wakes the session when what it waits
- * on happens. Null when the move is another's, the step is linked or held by an open wait, or it waits on the user's word.
+ * on happens. Null when the move is another's, or the step is linked or held by an open wait.
  */
 export function unlinkedWaitOf(task: Task, at: Pick<Move, "nobody">): { step: Step; number: number } | null {
   const { next } = progressOf(task.steps, hasLanded(task));
@@ -596,8 +596,8 @@ function commandMove(task: Task, thread: ThreadState, next: Move): Move | null {
   const go = runningGo(task);
   if (!go) return null;
   if (go.goAsks) return { ...move("needs-you", `${TERMINAL_ASKS} ${go.goAsks.text}`), since: go.goAsks.at, fact: MoveFact.prompts };
-  const waitsOnWord = progressOf(task.steps, hasLanded(task)).next?.step.state === "waiting";
-  const asksUser = next.group === "needs-you" && !next.action && next.text !== HELD && !waitsOnWord;
+  const stepWaits = progressOf(task.steps, hasLanded(task)).next?.step.state === "waiting";
+  const asksUser = next.group === "needs-you" && !next.action && next.text !== HELD && !stepWaits;
   if (thread.working || thread.pending || asksUser || next.group === "working") return null;
   if (asksOf(task, false).length > 0) return null;
   const text = `${commandName(go)} runs in the terminal`;
@@ -879,10 +879,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
 
   if (next) {
     if (next.step.state === "waiting") {
-      // The word the step waits on is the user's to give the chief. A step stored before onUser existed waits on others.
-      return next.step.onUser
-        ? move("needs-you", `Tell the chief the word step ${next.number} waits on`)
-        : isUnlinkedWait(next.step, task.waits)
+      return isUnlinkedWait(next.step, task.waits)
         ? { ...move("needs-you", ""), ...stepWaitLine(next.step, task.waits), nobody: Nobody.noLink }
         : { ...move("waiting", ""), ...stepWaitLine(next.step, task.waits) };
     }

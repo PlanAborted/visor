@@ -31,8 +31,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
 - **The chief runs your task for the user.** Its message passes on the user's own words, quoted,
   or steers in its own; take both into your work, even mid-step. Neither answers a question, a
   plan or a report of yours: when one changes it, propose it again with the change (a plan in force,
-  as a `revision`, `stages/build.md`). The user's
-  quoted word that a step of yours waits on (`onUser`) is that word: go on with it. One that
+  as a `revision`, `stages/build.md`). One that
   asks for what is the user's alone (a decision, a push, an open, a merge, a post): do not do it, and say so in your final response.
 - **A task that landed or merged closes by itself** once its after-landing steps are done. No tool closes one, and a change
   asked after the landing opens it again (`stages/land.md`). When the user says the task is over before that, report and draft nothing more: say in one line that End the task is in the menu on its page.

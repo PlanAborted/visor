@@ -177,6 +177,8 @@ export const QUESTION_SHEET: SheetMap = {
     "answeredAt",
     "quote",
     "why",
+    // Whether the chief may answer it in the user's place: the user reads the question either way.
+    "inPerson",
     // A Go's own.
     "command",
     "go",
@@ -222,6 +224,7 @@ export const GO_SHEET: SheetMap = {
     // Always false on a Go: whether a way back exists is go's own.
     "reversible",
     // A question's own.
+    "inPerson",
     "plain",
     "reason",
     "rests",

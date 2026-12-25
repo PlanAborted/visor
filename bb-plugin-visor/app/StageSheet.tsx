@@ -322,8 +322,8 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   const stuck = move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
   const held = turnSaid({ move, turn: null });
-  // Two moves are taken outside the page, with no press here: what follows them is not Claude's going on.
-  const outside = move.text === LANDING_UNSET ? "Nothing lands before that." : next?.step.state === "waiting" && next.step.onUser ? "Claude goes on once the chief has your word." : null;
+  // This move is taken outside the page, with no press here: what follows it is not Claude's going on.
+  const outside = move.text === LANDING_UNSET ? "Nothing lands before that." : null;
   const kind = stuck?.kind ?? held?.say ?? (paused ? "Paused by you" : yours || outside ? "Yours to do" : "Claude rests");
   return (
     <StageRecord

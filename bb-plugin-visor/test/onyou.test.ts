@@ -10,6 +10,8 @@ import { draftsEffect, draftsPress } from "../read/asks.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
 import { pageAsks } from "../read/page.js";
 import { rowSaid } from "../read/row.js";
+import { chiefMayNot } from "../read/chief.js";
+import { withoutTypedWaits } from "../read/typedwait.js";
 import { isAside, sidebarGroupsOf } from "../read/sidebar.js";
 import plugin from "../server.js";
 import { askNaming } from "./support/host.js";
@@ -17,44 +19,60 @@ import { askNaming } from "./support/host.js";
 const idle = { working: false, pending: false };
 const THREAD = "thr_task";
 
-const waitingOn = (onUser: boolean | null, note: string | null = "whether to start the orbit task") =>
+const waitingOn = (note: string | null = "whether to start the orbit task") =>
   taskSchema.parse({
     steps: [
       { title: "Plan the move", owner: "claude", state: "done", proof: "seen" },
-      { title: "Land a orbit branch", owner: "claude", state: "waiting", note, onUser, since: 1_000 },
+      { title: "Land a orbit branch", owner: "claude", state: "waiting", note, since: 1_000 },
     ],
   });
 
-test("a step that waits on the user's word is the user's to do: tell the chief", () => {
-  const move = moveOf(waitingOn(true), idle);
-  assert.deepEqual([move.group, move.ask, move.text], ["needs-you", "do", "Tell the chief the word step 2 waits on"]);
+/** A step an older plugin stored as waiting on a word the user types to the chief, as the store reads it now. */
+const typedWait = () => {
+  const { steps } = waitingOn("the list reads right");
+  return withoutTypedWaits(taskSchema.parse({ steps: [steps[0], { ...steps[1], onUser: true }] }));
+};
+
+test("a stored step that waited on a typed word reads as a question the user presses, the same one on every read", () => {
+  const read = typedWait();
+  assert.deepEqual([read.steps[1]?.state, read.steps[1]?.note, read.steps[1]?.onUser], ["doing", null, null]);
+  const [asked] = read.decisions;
+  assert.deepEqual([asked?.status, asked?.question, asked?.options.map((each) => each.label), asked?.askedAt], ["waiting", "Step 2 waits on you: the list reads right. Does Claude go on?", ["Go on", "Not yet"], 1_000]);
+  const move = moveOf(read, idle);
+  assert.deepEqual([move.group, move.ask], ["needs-you", "decide"]);
+  assert.deepEqual(typedWait().decisions, read.decisions);
+  assert.equal(withoutTypedWaits(read), read);
+  // Only the user can say what they saw: the chief answers it neither way.
+  for (const automatic of [false, true]) assert.match(chiefMayNot(asked!, automatic) ?? "", /Only the user can see or do/);
+  // A step of the user's own has its press already.
+  const own = withoutTypedWaits(taskSchema.parse({ steps: [{ title: "Say which copy", owner: "you", state: "waiting", onUser: true }] }));
+  assert.deepEqual([own.steps[0]?.state, own.decisions.length, moveOf(own, idle).text], ["todo", 0, "Do your step 1"]);
 });
 
 test("a step that waits on a person says on whom and since when, and is the user's while no link ends it", () => {
-  const move = moveOf(waitingOn(false, "Stefan"), idle);
+  const move = moveOf(waitingOn("Stefan"), idle);
   assert.deepEqual([move.group, move.text, move.since], ["needs-you", "Waits on Stefan", 1_000]);
   // A step with no note, or a blank one, waits on someone else.
-  assert.equal(moveOf(waitingOn(false, null), idle).text, "Waits on someone else");
-  assert.equal(moveOf(waitingOn(false, "  "), idle).text, "Waits on someone else");
+  assert.equal(moveOf(waitingOn(null), idle).text, "Waits on someone else");
+  assert.equal(moveOf(waitingOn("  "), idle).text, "Waits on someone else");
   // A note that starts with the words itself says them once.
-  assert.equal(moveOf(waitingOn(false, "Waits on Marie."), idle).text, "Waits on Marie");
+  assert.equal(moveOf(waitingOn("Waits on Marie."), idle).text, "Waits on Marie");
   // A long note stored before notes were held short says only who: the keys it names, else its first clause, else its first words.
   const shop = "Waits on SHOP-3026 and SHOP-3027 reaching production, then the first revamp purchase through POST /bakery/purchase.";
-  assert.equal(moveOf(waitingOn(false, shop), idle).text, "Waits on SHOP-3026 +1");
-  assert.equal(moveOf(waitingOn(false, "Waits on Marie for the reviewed French copy."), idle).text, "Waits on Marie");
-  assert.equal(moveOf(waitingOn(false, "the partner's security team signing off the new key rotation"), idle).text, "Waits on partner's…");
+  assert.equal(moveOf(waitingOn(shop), idle).text, "Waits on SHOP-3026 +1");
+  assert.equal(moveOf(waitingOn("Waits on Marie for the reviewed French copy."), idle).text, "Waits on Marie");
+  assert.equal(moveOf(waitingOn("the partner's security team signing off the new key rotation"), idle).text, "Waits on partner's…");
   // A step linked to another thread names it by that thread's task keys or title, not by the note's prose.
-  const linked = taskSchema.parse({ steps: [{ title: "A", owner: "claude", state: "done", proof: "p" }, { title: "B", owner: "claude", state: "waiting", note: "its fix on main, then a rerun", onUser: false, waitsOn: "thr_other", waitsOnName: "SHOP-3026" }] });
+  const linked = taskSchema.parse({ steps: [{ title: "A", owner: "claude", state: "done", proof: "p" }, { title: "B", owner: "claude", state: "waiting", note: "its fix on main, then a rerun", waitsOn: "thr_other", waitsOnName: "SHOP-3026" }] });
   assert.deepEqual([moveOf(linked, idle).group, moveOf(linked, idle).text], ["waiting", "Waits on SHOP-3026"]);
-  // A step stored before onUser existed reads as waiting on others: every such step in the live store did.
-  assert.equal(moveOf(waitingOn(null, "AWS"), idle).nobody, "no-link");
+  assert.equal(moveOf(waitingOn("AWS"), idle).nobody, "no-link");
 });
 
 test("a step of the user's is theirs to do, and waits once it is on someone else", () => {
   const step = { title: "Run the bootstrap on prod", owner: "you" };
   const todo = moveOf(taskSchema.parse({ steps: [step] }), idle);
   assert.deepEqual([todo.group, todo.ask, todo.text], ["needs-you", "do", "Do your step 1"]);
-  const blocked = moveOf(taskSchema.parse({ steps: [{ ...step, state: "waiting", note: "prod's deploy", onUser: false }] }), idle);
+  const blocked = moveOf(taskSchema.parse({ steps: [{ ...step, state: "waiting", note: "prod's deploy" }] }), idle);
   assert.deepEqual([blocked.nobody, blocked.text], ["no-link", "Waits on prod's deploy"]);
 });
 
@@ -95,22 +113,21 @@ test("a decision names its press, and asks a decide", () => {
     ],
   );
   assert.equal(moveOf(yourStep(), idle).ask, "do");
-  assert.equal(moveOf(waitingOn(true), idle).ask, "do");
-  assert.equal(moveOf(waitingOn(false), idle).ask, "do");
+  assert.equal(moveOf(waitingOn(), idle).ask, "do");
 });
 
-test("On you holds each ask and each act of the user's, a word for the chief among them, and last what the chief may still answer", () => {
+test("On you holds each ask and each act of the user's, and last what the chief may still answer", () => {
   const rows = [
     row("thr_step", yourStep()),
-    row("thr_word", waitingOn(true)),
+    row("thr_word", typedWait()),
     row("thr_may", question(true)),
     row("thr_built", built()),
-    row("thr_stefan", waitingOn(false, "Stefan")),
+    row("thr_stefan", waitingOn("Stefan")),
   ];
   const order = queueOf(rows, chief).map((each) => each.thread.id);
-  // A task that waits on Stefan with no link is the user's, as nothing else ends that wait, and it waits the longest. The others have no date, so each keeps the order bb lists it in.
-  assert.deepEqual(order, ["thr_stefan", "thr_step", "thr_word", "thr_built", "thr_may"]);
-  // On you groups what it holds as Decide, Answer and Do: no word for the chief forms a group of its own.
+  // A task that waits on Stefan with no link is the user's, as nothing else ends that wait, and it waits the longest, with the stored typed wait. The others have no date, so each keeps the order bb lists it in.
+  assert.deepEqual(order, ["thr_word", "thr_stefan", "thr_step", "thr_built", "thr_may"]);
+  // On you groups what it holds as Decide, Answer and Do.
   assert.deepEqual([...ASKS], ["decide", "answer", "do"]);
 });
 
@@ -226,7 +243,7 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
 
 test("a task that waits on another thread or on the checks is not in On you", () => {
   const checks = taskSchema.parse({ opened: [{ repo: "visor", url: "u", number: 1, state: "open", checks: "running", review: "none", comments: [] }] });
-  const linked = taskSchema.parse({ steps: [{ title: "B", owner: "claude", state: "waiting", note: "its fix", onUser: false, waitsOn: "thr_other", waitsOnName: "Leaf icons" }] });
+  const linked = taskSchema.parse({ steps: [{ title: "B", owner: "claude", state: "waiting", note: "its fix", waitsOn: "thr_other", waitsOnName: "Leaf icons" }] });
   const rows = [row("thr_linked", linked), row("thr_checks", checks)];
   assert.deepEqual(rows.map((each) => each.move.group), ["waiting", "waiting"]);
   assert.deepEqual(queueOf(rows, chief), []);
@@ -349,75 +366,52 @@ async function workStep(task: Task, parent: string | null = "thr_chief") {
 const twoSteps = () =>
   taskSchema.parse({ steps: [{ title: "Plan the move", owner: "claude" }, { title: "Land it", owner: "claude" }] });
 
-test("visor_step refuses a waiting step that does not say whether it waits on the user's word", async () => {
+test("visor_step refuses a step that waits on the user, by its flag or its note, and names the card to ask with", async () => {
   const { call, stored } = await workStep(twoSteps());
-  const refused = await call({ number: 1, state: "waiting", note: "the user's go" });
-  assert.equal(refused.refused, true);
-  assert.match(refused.text, /onUser/);
+  for (const given of [{ note: "whether to start", onUser: true }, { note: "the user's go" }, { note: "your word" }]) {
+    const refused = await call({ number: 1, state: "waiting", ...given });
+    assert.equal(refused.refused, true, given.note);
+    assert.match(refused.text, /visor_ask/, given.note);
+  }
   assert.equal(stored().steps[0]?.state, "todo");
-});
-
-test("visor_step keeps onUser on a waiting step, and clears it when the step goes on", async () => {
-  const { call, stored } = await workStep(twoSteps());
-  assert.equal((await call({ number: 1, state: "waiting", note: "whether to start the task", onUser: true })).refused, false);
-  assert.equal(stored().steps[0]?.onUser, true);
-  assert.equal(moveOf(stored(), idle).text, "Tell the chief the word step 1 waits on");
-  assert.equal((await call({ number: 1, state: "todo" })).refused, false);
-  assert.equal(stored().steps[0]?.onUser, null);
+  assert.equal((await call({ number: 1, state: "waiting", note: "Stefan", onUser: false })).refused, false);
+  // A name that only holds the word is someone else.
+  assert.equal((await call({ number: 1, state: "waiting", note: "the users team" })).refused, false);
 });
 
 test("visor_step keeps when a wait began across a new note, and forgets it when the step goes on", async () => {
   const { call, stored } = await workStep(twoSteps());
   const before = Date.now();
-  await call({ number: 1, state: "waiting", note: "Marie's review", onUser: false });
+  await call({ number: 1, state: "waiting", note: "Marie's review" });
   const since = stored().steps[0]?.since ?? 0;
   assert.ok(since >= before, `since ${since} is not the moment the wait began`);
   await new Promise((resolve) => setTimeout(resolve, 5));
-  await call({ number: 1, state: "waiting", note: "Marie's second review", onUser: false });
+  await call({ number: 1, state: "waiting", note: "Marie's second review" });
   assert.equal(stored().steps[0]?.since, since);
   await call({ number: 1, state: "doing" });
   assert.equal(stored().steps[0]?.since, null);
 });
 
-test("visor_step refuses onUser on a step that does not wait, or that waits on another thread", async () => {
-  const { call } = await workStep(twoSteps());
-  assert.equal((await call({ number: 1, state: "todo", onUser: true })).refused, true);
-  const thread = await call({ number: 1, state: "waiting", note: "the other task", waitsOn: "thr_other", onUser: true });
-  assert.equal(thread.refused, true);
-  assert.match(thread.text, /waits on others/);
-});
-
-test("visor_step waits on a resting thread that holds a task, refuses one that holds none, and refuses the user's word for a named thread", async () => {
+test("visor_step waits on a resting thread that holds a task, refuses one that holds none, and refuses a thread its note alone names", async () => {
   const { call, stored, kv } = await workStep(twoSteps());
   // Every thread of the fake rests. One with no task has nothing left to wait for.
-  assert.match((await call({ number: 1, state: "waiting", note: "the tasks move", waitsOn: "thr_other", onUser: false })).text, /already moved: it now rests/);
+  assert.match((await call({ number: 1, state: "waiting", note: "the tasks move", waitsOn: "thr_other" })).text, /already moved: it now rests/);
   // One whose task waits on the user's accept has not landed: the step waits on it.
   kv.set("task:thr_other", twoSteps());
-  assert.equal((await call({ number: 1, state: "waiting", note: "the tasks move", waitsOn: "thr_other", onUser: false })).refused, false);
+  assert.equal((await call({ number: 1, state: "waiting", note: "the tasks move", waitsOn: "thr_other" })).refused, false);
   assert.deepEqual([stored().steps[0]?.waitsOn, moveOf(stored(), idle).group], ["thr_other", "waiting"]);
-  // A note that names the thread is that thread's wait, never the user's word.
-  const refused = await call({ number: 1, state: "waiting", note: "The tasks move (thr_other) is not on master yet", onUser: true });
+  const refused = await call({ number: 1, state: "waiting", note: "The tasks move (thr_other) is not on master yet" });
   assert.equal(refused.refused, true);
   assert.match(refused.text, /waitsOn thr_other/);
 });
 
 test("visor_step never marks a step of the user's as waiting on the user", async () => {
   const { call, stored } = await workStep(taskSchema.parse({ steps: [{ title: "Run two git commands", owner: "you" }] }));
-  const refused = await call({ number: 1, state: "waiting", note: "the user runs them", onUser: true });
+  const refused = await call({ number: 1, state: "waiting", note: "the user runs them" });
   assert.equal(refused.refused, true);
   assert.match(refused.text, /theirs to do/);
   assert.equal(stored().steps[0]?.state, "todo");
-  assert.equal((await call({ number: 1, state: "waiting", note: "prod's deploy", onUser: false })).refused, false);
-});
-
-test("visor_step refuses a word to the chief on a task that is not the chief's", async () => {
-  const { call, stored } = await workStep(twoSteps(), null);
-  const refused = await call({ number: 1, state: "waiting", note: "whether to start the task", onUser: true });
-  assert.equal(refused.refused, true);
-  assert.match(refused.text, /visor_ask/);
-  assert.equal(stored().steps[0]?.state, "todo");
-  // Waiting on anyone else needs no chief.
-  assert.equal((await call({ number: 1, state: "waiting", note: "Stefan", onUser: false })).refused, false);
+  assert.equal((await call({ number: 1, state: "waiting", note: "prod's deploy" })).refused, false);
 });
 
 test("visor_begin puts a task with no parent under the chief, so the chief is woken when it can act on it", async () => {
@@ -570,9 +564,9 @@ test("an intent written back waits on the user's yes, and an agreed one does not
 });
 
 test("On you lists a question of the interview, and the chief neither brings nor answers it", () => {
-  const rows = [row("thr_step", yourStep()), row("thr_word", waitingOn(true)), row("thr_asking", interviewWith(branchOf("format"))), row("thr_built", built())];
+  const rows = [row("thr_step", yourStep()), row("thr_word", typedWait()), row("thr_asking", interviewWith(branchOf("format"))), row("thr_built", built())];
   const queue = queueOf(rows, chief);
-  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_step", "thr_word", "thr_asking", "thr_built"]);
+  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_word", "thr_step", "thr_asking", "thr_built"]);
   assert.equal(queue[2]?.may, null);
   // Its item opens the Intent sheet, where the question is answered.
   assert.equal(queue[2]?.move.tab, "intent");

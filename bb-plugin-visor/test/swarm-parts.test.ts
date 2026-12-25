@@ -184,6 +184,8 @@ test("the lead answers a part, and a one-way question only with the user's own a
   assert.deepEqual([record?.by, record?.reason], ["lead", "The shop sells in Canada."]);
 
   const oneWay = { part: "search", decision: "answer", choice: 1, reason: "It follows the store." };
+  await kept("thr_new2", asks("q2", { inPerson: true }));
+  assert.match(await refused("visor_swarm_decide", oneWay), /Only the user can see or do what this asks\.[^]*visor_ask/);
   await kept("thr_new2", asks("q2", { reversible: false }));
   assert.match(await refused("visor_swarm_decide", oneWay), /A revert does not undo this choice\.[^]*visor_ask/);
   await kept(LEAD, asks("mine", { status: "answered", answeredBy: "chief", choice: 1, askedAt: 6 }));
