@@ -1,14 +1,14 @@
 // What the app reads and sends: each thread's task, kept current by the
 // server's signal; the thread's own state; the decision record; and the user's word to a thread.
 import { partsOf, type Part } from "../read/parts";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DependencyList } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TokenUse, type TurnWait } from "../model";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
@@ -353,19 +353,14 @@ export function useNows(threadIds: readonly string[], at: number): Record<string
 }
 
 /**
- * What each of these threads used, read when the set changes and again at each `at`. A thread is missing until its read
- * answers, and null when its use is not known or the read failed: never nothing used.
+ * The tokens each of these threads used, read once per set of threads and again when the task closes. A thread is missing
+ * until its read answers, and null when its use is not known or the read failed: never nothing used.
  */
-export function useUses(threadIds: readonly string[], at: number): Record<string, TokenUse | null> {
+export function useUses(threadIds: readonly string[], closed: boolean): Record<string, number | null> {
   const rpc = useRpc<typeof rpcContract>();
   const key = threadIds.join(" ");
-  const [read, again] = useReadAgain(() => (key === "" ? Promise.resolve({}) : rpc.call("token_uses", { threadIds: key.split(" ") })), [rpc, key]);
-  const readAt = useRef(at);
-  useEffect(() => {
-    if (readAt.current === at) return;
-    readAt.current = at;
-    again();
-  }, [at, again]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- closed is no input of the read: its change makes the read again
+  const read = useRead(() => (key === "" ? Promise.resolve({}) : rpc.call("token_uses", { threadIds: key.split(" ") })), [rpc, key, closed]);
   return useMemo(() => (read.at === "ready" ? read.data : read.at === "loading" ? {} : Object.fromEntries(key.split(" ").map((threadId) => [threadId, null]))), [read, key]);
 }
 

@@ -34,12 +34,10 @@ const NAME: Record<RowShape, string> = {
 const FACT = cn("shrink-0 text-right whitespace-nowrap tabular-nums", sheetInk[2]);
 
 /** One row. `link` is what the press opens, laid over the whole row; `say` is the sentence of a row of two lines. */
-export function TaskRow({ mark, name, say, note = null, fact, shape, chosen, strong = false, link, onHold = null }: {
+export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, link, onHold = null }: {
   mark: MarkName;
   name: ReactNode;
   say?: string;
-  /** What is out of the ordinary about it, on a line of its own under a row of two lines. */
-  note?: string | null;
   fact: string;
   shape: RowShape;
   chosen: boolean;
@@ -60,7 +58,6 @@ export function TaskRow({ mark, name, say, note = null, fact, shape, chosen, str
           <span data-row-name="" className={cn("pointer-events-none relative", NAME[shape])}>{name}</span>
           <span data-row-fact="" className={cn("pointer-events-none relative", FACT, sheetType.small, "leading-[20px] max-md:leading-[22px]")}>{fact}</span>
           <span data-row-say="" className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", sheetType.small, shape === "asks" ? sheetInk[1] : sheetInk[2])}>{say}</span>
-          {note ? <span data-row-note="" className={cn("pointer-events-none relative col-span-2 col-start-2 text-pretty", sheetType.small, sheetInk[1])}>{note}</span> : null}
         </>
       ) : (
         <>
