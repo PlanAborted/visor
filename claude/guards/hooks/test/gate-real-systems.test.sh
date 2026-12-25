@@ -129,6 +129,40 @@ EOF" 'npm test' 'command -v aws varlock pnpm' 'bb terminal wait term_x --from-st
     'bb terminal send term_x --text apply --enter'; do
     expect pass "$c"
 done
+# A held command is held wherever the shell can run it. W stands for the command.
+held='aws s3 rm s3://b/k --profile acme-prod'
+for c in 'for i in 1 2; do W; done' 'while read -r k; do W; done < keys' 'until W; do :; done' 'if true; then W; fi' \
+    'if W; then :; fi' 'if false; then :; elif W; then :; fi' 'if false; then :; else W; fi' \
+    $'for i in 1\ndo\nif true\nthen\n\tW\nfi\ndone' 'for ((i = 0; i < 2; i++)); do W; done' 'select x in a; do W; done' \
+    'case a in a) W;; esac' 'case a in (a) if true; then W; fi;; esac' '{ W; }' '( W )' '! W' '! { ! W; }' 'f() { W; }; f' \
+    'function f { W; }; f' 'f() { for x do W; done; }' 'coproc W' 'coproc NAME { W; }' 'time -p W' 'time { W; }' \
+    'x=$(W)' 'x=`W`' 'echo "$(W)"' 'echo "`W`"' 'echo "x $(for i in 1; do W; done) y"' 'echo "$(case a in a) W;; esac)"' \
+    'echo "${x:-$(W)}"' 'echo ${x:-$(W)}' 'cat <(W)' 'echo x > >(W)' 'echo $(date) && W' \
+    "sh -c 'for i in 1; do W; done'" "bash -c \$'for i in 1; do\\nW\\ndone'" "eval 'if true; then W; fi'" "trap 'W' EXIT" \
+    "sudo sh -c 'if true; then W; fi'" 'bb terminal run --thread thr_x -- sh -c "for i in 1; do W; done"' \
+    "bb terminal create --thread thr_x --command 'for i in 1; do W; done'" 'echo x | xargs W' \
+    $'true && \\\n  W' $'aws s3 \\\n  rm s3://b/k' '>/dev/null W' '> log 2>&1 W' '< keys W' 'X=1 2>/dev/null W' \
+    $'cat <<EOF | W\nbody\nEOF' $'cat <<\'EOF\' && W\nbody\nEOF' $'cat <<EOF\n$(W)\nEOF' $'cat <<EOF\n`W`\nEOF' \
+    $'cat <<A <<\'B\'\n$(W)\nA\nbody\nB' $'cat <<EOF\nEOF\nW\ncat <<EOF\nx\nEOF' $'# don\'t\nW # can\'t' \
+    'noglob W' 'builtin eval "W"' 'repeat 3 W' 'repeat 3 { W }' 'if [[ a ]] { W }' 'if [[ a && b ]] W' \
+    'if [[ a ]] { echo x } else { W }' '{ echo a } always { W }' 'for i (a b) W' \
+    'aws --profile $(echo acme-dev) s3 rm s3://b/k' 'for p in a b; do aws s3 rm s3://b/k --profile $p; done' \
+    'for i in 1 2; do gh pr merge $i -R a/b; done' 'while true; do trelly cards archive x; done'; do
+    expect deny "${c//W/$held}"
+done
+# A read passes in the same places, and the words of a held command pass where they are text.
+for c in 'for r in a b; do aws s3 ls --profile acme-prod; done' 'if aws s3 ls --profile acme-prod; then echo ok; fi' \
+    'x=$(gh pr view 1) && echo "$x"' 'while ! gh pr checks 1; do sleep 5; done' '{ gh pr list; } > out 2>&1' \
+    'until ! pgrep -f deploy-prod.sh; do sleep 5; done' $'aws s3 \\\n  ls --profile acme-prod' 'echo do W' 'echo then if else' \
+    'grep -rn "do W" .' "grep -E 'then (aws|gh) pr merge' x" 'git commit -m "if x; then W; fi"' \
+    "git commit -m 'stop \$(W) and \`gh pr merge 1\`'" $'cat <<\'EOF\'\nfor i in 1; do W; done\n$(W)\nEOF' \
+    $'cat <<EOF\nif true; then W; fi\nEOF' $'cat <<EOF\n\\$(W)\nEOF' $'git commit -m "$(cat <<\'EOF\'\ndo W; `W`\nEOF\n)"' \
+    "grep -n '{' infra/seed-prod.json" 'grep -n "]]" infra/seed-prod.json' "awk '{ print \"aws s3 rm\" }' x" $'# W\nls' \
+    "find . -name '*.sh' -exec grep -n deploy {} \\;" 'if true; then echo migrate prod; fi' 'echo "$((1 + 2))" $((3 << 1))'; do
+    expect pass "${c//W/$held}"
+done
+# A command this hook cannot read fails closed.
+expect deny 'echo "$(aws s3 ls'
 # A script writes only with --apply: one that names a real environment waits for the Go, its dry run and dev pass.
 for c in 'infra/accounts/deploy-prod.sh --apply' 'infra/accounts/app-keys.sh prod --apply' 'bash infra/accounts/deploy-prod.sh --no-rollback --apply' \
     'cd infra && ./accounts/deploy-prod.sh --apply' 'TARGET=prod infra/accounts/03-root-access.sh --apply' \
@@ -622,7 +656,7 @@ needs '1password' keychain '(cd ../op && varlock run -- a)'
 needs 'unread' op 'cd && varlock run -- a'
 needs 'unread' op 'cd - && varlock run -- a'
 needs 'mac 1password' keychain 'varlock load; for i in 1 2; do cd ../op; varlock run -- a; done'
-needs 'mac unread' keychain 'varlock load; for i in 1 2; do varlock run -- a; done'
+needs 'mac' keychain 'varlock load; for i in 1 2; do varlock run -- a; done'
 needs 'unread' op 'node --import varlock/auto-load x.js'
 for c in 'pnpm --filter app exec varlock run -- a' 'env -C ../none varlock run -- a' 'env -C / sh -c "cd ../op && varlock run -- a"' $'bash <<X\nvarlock run -- a\nX'; do
     needs 'unread' op "$c"
@@ -679,6 +713,11 @@ for c in 'gh pr merge 12' 'gh api -X PUT repos/o/r/pulls/1/merge' 'gh api -X PAT
     'gh pr comment 1 --body x; gh pr merge 1' 'acli jira workitem assign --key SHOP-1 --assignee @me && git push'; do
     classed press "$c"
 done
+# An asked act has the same class in a loop, a condition or a substitution.
+for c in 'for i in 1 2; do aws s3 rm s3://b/$i; done' 'if true; then gh pr comment 1 --body x; gh pr merge 1; fi' 'echo "$(gh issue close 3)"'; do
+    classed press "$c"
+done
+classed asked 'for i in 1 2; do gh pr comment $i --body x; done'
 # A one-way act still asks visor_go from a session's shell.
 says 'Call visor_go' 'gh issue close 3'
 for c in 'gh pr view 12' 'jira-sprint --key SHOP-1' "jira-field --key SHOP-1 --field 'Story Points'" \
