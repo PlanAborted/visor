@@ -10,6 +10,15 @@ import { landedBase } from "../host/landing.js";
 import { commit, EXIT_WITH_TEST, fixture, git, whileGate } from "./support/repo.js";
 import { HANG_MS, until } from "./support/until.js";
 
+/** The pause between the host's looks at a command an earlier landing left: LEFT_COMMAND_LOOK_MS in host/landing.ts. */
+const LEFT_COMMAND_LOOK_MS = 5_000;
+/** What that pause lasts here: long enough for the look before it to end, and short enough that no test sits it out. */
+const QUICK_LOOK_MS = 100;
+// The host's other timers keep their length. A test that mocks the clock replaces this timer, and gets it back at its end.
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = ((run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+  realSetTimeout(run, ms === LEFT_COMMAND_LOOK_MS ? QUICK_LOOK_MS : ms, ...args)) as typeof setTimeout;
+
 /** A main checkout on `branch` with one commit. */
 const checkoutOn = (branch: string) =>
   fixture("land-", (dir) => {

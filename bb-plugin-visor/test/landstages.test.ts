@@ -12,11 +12,13 @@ import { commit, git, tempDir, whileGate } from "./support/repo.js";
 import { taskOnMain, until } from "./support/task-on-main.js";
 
 const AT_REST = { working: false, pending: false };
+/** The most a stage on the row may lag behind the landing: the wait the plugin asks of the host, LAND_WAIT_MS in domains/landing/index.ts. */
+const LATEST_STAGE_MS = 5_000;
 
 test("a landing on main records its wait for rest, its turn, rebase, check and fast-forward with times, and the row names the stage it is in", async (t) => {
   // The landing's check runs until the test removes its gate, so the test reads the task while the check runs.
   const gate = join(tempDir(t, "gate-"), "gate");
-  const { checkout, worktree, harness, taskNow, report } = await taskOnMain(t, undefined, undefined, {
+  const { checkout, worktree, harness, taskNow, report, landWaits } = await taskOnMain(t, undefined, undefined, {
     check: `${whileGate(gate)}`,
     quickCheck: "true",
   });
@@ -44,6 +46,7 @@ test("a landing on main records its wait for rest, its turn, rebase, check and f
   assert.deepEqual(landed.land?.stages, ["turn", "rebase", "check", "fast-forward"]);
   const rows = landingStages(landed);
   assert.ok(rows.every((row) => row.state === "done" && row.ms !== null && row.ms >= 0), JSON.stringify(rows));
+  assert.ok(landWaits.length > 0 && landWaits.every((ms) => ms <= LATEST_STAGE_MS), `the plugin asked for waits of ${landWaits.join(", ")} ms`);
 });
 
 test("a landing that waits its turn behind another task's landing on its repo names that task on the row and in the Evaluate tab", async (t) => {
