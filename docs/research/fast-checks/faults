@@ -53,6 +53,7 @@ const GATE = bash("claude/guards/hooks/test/gate-real-systems.test.sh");
 const LEAK = bash("bb-layer/bin/leak-check.test.sh", "dotfiles");
 const LAND_ON_MAIN = bash("bb-layer/bin/land-on-main.test.sh", "dotfiles");
 const SELECT = pluginTest("test/select.test.ts");
+const FULL = { repo: "visor", command: ["node", "--test", "--test-reporter=spec", "ui-gallery/gallery.test.mjs"] };
 const SCENES = { repo: "visor", command: ["node", "--test", "--test-reporter=spec", "ui-gallery/scenes.test.mjs"] };
 // The gallery names a fault in its report and says nothing of what passed. Its run folders go to the lane's own cache. The
 // fast draw waits for its slot from this checkout, so it waits at the rank of the task it runs for, for up to half an hour.
@@ -69,14 +70,6 @@ const PANE = {
 // name; run: the test; in: the file; from, to: the code and the fault in its place; by: the words of the check's line, or for
 // the gallery a pattern of a line it prints; missed: why no check catches it today, in place of `by`;
 // never: a pattern of a line the gallery must not print.
-
-const CHANGED = `    ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]`;
-const NO_TRACKED = `    [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]`;
-const NO_UNTRACKED = `    ! git diff --quiet "$base" -- "$1"`;
-// One list of names, as git prints it: a renamed file is there by its new name alone.
-const NEW_NAME_ALONE = `    { git diff --name-only -M "$base"; git ls-files --others --exclude-standard; } | awk -v p="$1" '$0 == p || index($0, p "/") == 1 { found = 1 } END { exit !found }'`;
-const GOES_ON = (says) => ({ from: `${says}"\n        exit 1\n`, to: `${says}"\n` });
-const NO_CASE = (what) => `no case of the test ${what}`;
 
 const SPILL = `<div style={{ width: "calc(100% + 24px)" }}><SlackText>{text}</SlackText></div>`;
 const LATER = (ms, before) => [
@@ -98,24 +91,26 @@ const SEND = "bb-plugin-visor/app/asks/send.tsx";
 
 const FAULTS = [
   // bin/check
-  { name: "check: a changed file is not seen", run: CHECK, in: "bin/check", from: CHANGED, to: NO_TRACKED, by: "--quick on an app change runs the name check and the bb-app tests alone" },
-  { name: "check: a renamed file is seen by its new name alone", run: CHECK, in: "bin/check", from: CHANGED, to: NEW_NAME_ALONE, missed: NO_CASE("renames a file") },
-  { name: "check: an untracked file is not seen", run: CHECK, in: "bin/check", from: CHANGED, to: NO_UNTRACKED, missed: NO_CASE("adds an untracked file") },
-  { name: "check: a failed suite does not stop it", run: CHECK, in: "bin/check", ...GOES_ON("The next run starts there."), by: "no suite runs after the first failure" },
+  { name: "check: a changed file is not seen", run: CHECK, in: "bin/check", from: `git diff --name-only --no-renames -z "$base" && `, to: "", by: "--quick on an app change runs the name check and the bb-app tests alone" },
+  { name: "check: a renamed file is seen by its new name alone", run: CHECK, in: "bin/check", from: "--name-only --no-renames", to: "--name-only -M", by: "a renamed file counts for its old path" },
+  { name: "check: an untracked file is not seen", run: CHECK, in: "bin/check", from: " && git ls-files --others --exclude-standard -z", to: "", by: "an untracked file counts" },
+  { name: "check: a failed suite does not stop it", run: CHECK, in: "bin/check", from: `    [ -z "$failed" ] || stop_at "$failed"\n`, to: "", by: "no suite runs after the first failure" },
+  { name: "check: a failed suite leaves the ones beside it running", run: CHECK, in: "bin/check", from: "stop_active() {\n", to: "stop_active() {\n    return\n", by: "a failure stops each suite beside it" },
   { name: "check: a suite is dropped from the list", run: CHECK, in: "bin/check", from: "    tests_of papercut\n", to: "", by: "check alone on an app change runs every suite" },
-  { name: "check: a pass holds though its files changed", run: CHECK, in: "bin/check", from: `            "$state"*) echo`, to: `            *) echo`, by: "a rebase runs again the suites whose files main changed" },
-  { name: "check: a pass is kept though its files moved during the run", run: CHECK, in: "bin/check", from: `    moved_since "$paths" || keep "$state" "$name"`, to: `    keep "$state" "$name"`, by: "a pass on files that changed while it ran is not kept" },
+  { name: "check: a pass holds though its files changed", run: CHECK, in: "bin/check", from: `"$state"*) say`, to: `?*) say`, by: "a rebase runs again the suites whose files main changed" },
+  { name: "check: a pass is kept though its files moved during the run", run: CHECK, in: "bin/check", from: `moved_since "\${REACHED[n]}" || keep_pass`, to: "keep_pass", by: "a pass on files that changed while it ran is not kept" },
+  { name: "check: a pass of another worktree is taken on other files", run: CHECK, in: "bin/check", from: "$1 == state && $3 == name", to: "$3 == name", by: "a shared pass on other files is not taken" },
   // bin/passes.mjs and the plugin's test run
   { name: "passes: a pass holds though its files changed", run: SELECT, in: "bin/passes.mjs", from: "line.state === stateOf(paths) ? Case.passed : Case.stale", to: "Case.passed", by: "a pass whose file a fix reaches runs again once" },
   { name: "passes: a pass is kept though its files moved during the run", run: SELECT, in: "bin/passes.mjs", from: "if (!paths.some((file) => blobs.has(file) && changedSince(join(top, file), since))) write", to: "write", by: "a pass on files that changed while it ran is not kept" },
   { name: "passes: a damaged record is read as whole", run: SELECT, in: "bin/passes.mjs", from: `  if (text !== "" && !text.endsWith("\\n")) return null;`, to: "", by: "a damaged record runs everything and starts again" },
-  { name: "select: a file a test names by its path does not reach it", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: " || [...paths].some((path) => names(path, file))", to: "", by: "a pass whose file a fix reaches runs again once" },
+  { name: "select: a file a test names by its path does not reach it", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: " || paths.has(path)", to: "", by: "a pass whose file a fix reaches runs again once" },
   { name: "select: a failed test does not stop the others", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: "    stop.abort();\n", to: "", by: "the test run stops at its first failure" },
-  { name: "select: a change picks no test", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: "changed.some((file) => reaches(test, file))", to: "false", missed: NO_CASE("runs select.mjs in its mode `changed`") },
-  { name: "select: an untracked file is not seen", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: `, ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)]`, to: "]", missed: NO_CASE("runs select.mjs in its mode `changed`") },
+  { name: "select: a change picks no test", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: "changed.some((file) => reaches(test, file))", to: "false", by: "an edit runs the tests that reach the file" },
+  { name: "select: an untracked file is not seen", run: SELECT, in: "bb-plugin-visor/test/support/select.mjs", from: `, ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)]`, to: "]", by: "a new file that git does not track yet runs the tests that reach it" },
   // bin/practice-bb
   { name: "practice-bb: a copy keeps its providers on", run: PRACTICE, in: "bin/practice-bb", from: "id like 'provider-%' or id in", to: "id in", by: "0.52: bb starts on a copy with no host id or key" },
-  { name: "practice-bb: a copy that nothing keeps off starts", run: PRACTICE, in: "bin/practice-bb", from: "keeps its plugins off\" >&2\n        return 1", to: "keeps its plugins off\" >&2", missed: "the test's stand-in bb crashes on that copy, so the start fails without the guard too" },
+  { name: "practice-bb: a copy that nothing keeps off starts", run: PRACTICE, in: "bin/practice-bb", from: "keeps its plugins off\" >&2\n        return 1", to: "keeps its plugins off\" >&2", by: "a start on a copy with no user's choice fails" },
   { name: "practice-bb: a fresh instance runs the desktop app's bb", run: PRACTICE, in: "bin/practice-bb", from: `[ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"`, to: `[ -f "$DESKTOP/dist/bb-app.js" ] && APP="$DESKTOP"`, by: "a fresh instance runs the pinned bb" },
   { name: "practice-bb: a fresh instance starts no bb", run: PRACTICE, in: "bin/practice-bb", from: "        if ! answers; then", to: `        if [ -f "$DATA/bb.db" ] && ! answers; then`, by: "a fresh instance runs the pinned bb" },
   // bin/npm-ready
@@ -146,15 +141,17 @@ const FAULTS = [
     { from: PRESS_BOX, to: PRESS_BOX.replace(">", ` style={{ paddingTop: late ? 12 : 0 }}>`) },
   ], by: /moved: built built/ },
   { name: "gallery: a scene with a fault keeps its pass", run: SCENES, in: "ui-gallery/scenes.mjs", from: "const lines = [...own.failures, ...findings(own.captures, own.moves, seeded)];", to: "const lines = [...own.failures];", by: "a scene passes only when the checks find nothing on its captures" },
+  { name: "gallery: what one pane leaves open reaches the next", run: FULL, in: "ui-gallery/gallery.mjs", from: "if (sound) await moveTo(page, taskPageUrl(name));", to: "if (sound && page.url() === taskPageUrl(name)) await drawn(page); else if (sound) await moveTo(page, taskPageUrl(name));", by: "each pane is drawn on a page mounted anew" },
   // The dotfiles
-  { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NO_TRACKED, by: "--quick on the leak words runs the leak-check tests" },
-  { name: "dotfiles check: a renamed file is seen by its new name alone", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NEW_NAME_ALONE, missed: NO_CASE("renames a file") },
-  { name: "dotfiles check: an untracked file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: CHANGED, to: NO_UNTRACKED, missed: NO_CASE("adds an untracked file") },
-  { name: "dotfiles check: a failed suite does not stop it", run: DOTFILES_CHECK, in: "bin/check", ...GOES_ON("no suite after $name ran."), by: "no suite runs after the first failure" },
+  { name: "dotfiles check: a changed file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: `git diff -z --name-only --no-renames "$base" -- && `, to: "", by: "--quick on the leak words runs the leak-check tests" },
+  { name: "dotfiles check: a renamed file is seen by its new name alone", run: DOTFILES_CHECK, in: "bin/check", from: "--name-only --no-renames", to: "--name-only -M", by: "a file moved out of a suite's folder runs that suite" },
+  { name: "dotfiles check: an untracked file is not seen", run: DOTFILES_CHECK, in: "bin/check", from: " && git ls-files -z --others --exclude-standard; } |", to: "; } |", by: "a file git does not track yet runs its suite" },
+  { name: "dotfiles check: a failed suite does not stop it", run: DOTFILES_CHECK, in: "bin/check", from: `if [ "$code" != 0 ]; then`, to: "if false; then", by: "a failing suite exits 1" },
   { name: "leak-check: an untracked file is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "git ls-files -z --cached --others --exclude-standard", to: "git ls-files -z --cached", by: "a file that would be tracked fails" },
   { name: "leak-check: the history is not read", run: LEAK, in: "bb-layer/bin/leak-check", from: "    --history) history=true; shift ;;", to: "    --history) shift ;;", by: "an old file's name" },
   { name: "leak-check: another task's branch fails this one", run: LEAK, in: "bb-layer/bin/leak-check", from: "revs=(HEAD main); shift", to: "shift", by: "--branch passes a task branch while another branch holds a leak" },
   { name: "leak-check: a broken word passes", run: LEAK, in: "bb-layer/bin/leak-check", from: `cannot be matched, so $root is not checked" >&2\n    exit 2`, to: `cannot be matched, so $root is not checked" >&2\n    exit 0`, by: "a broken word fails the check" },
+  { name: "leak-check: a word added after a clean run is not looked for", run: LEAK, in: "bb-layer/bin/leak-check", from: `printf '%s\\0%s\\0' "$patterns" "$allows" && `, to: "", by: "a word added after a clean run is found in a version the list names" },
   { name: "land-on-main: it pushes by force", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: "git push origin", to: "git push --force origin", by: "origin moved during the check refuses the push, with no force" },
   { name: "land-on-main: a failed check lands", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: ` || fail "the check failed on $(git rev-parse --short HEAD)"`, to: "", by: "a failed check stops the landing" },
   { name: "land-on-main: a head the rebase moved is not checked again", run: LAND_ON_MAIN, in: "bb-layer/bin/land-on-main", from: `[ "$head" = "\${BB_CHECKED_HEAD:-}" ]`, to: `[ -n "\${BB_CHECKED_HEAD:-}" ]`, by: "a checked commit that the rebase moved is checked again" },
