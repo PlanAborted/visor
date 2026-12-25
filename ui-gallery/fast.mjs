@@ -48,6 +48,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
+import { SOON_MS, watchTimers } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
@@ -78,6 +79,8 @@ const TALL = { desktop: 2600, phone: 2400, light: 2600, 'light-phone': 2400, mid
 /** A thread pane is also drawn mid: a window under 768 px wide (bb's phone layout and text) that is not a phone. */
 const PANE_KINDS = [...KINDS, 'mid'];
 const DRAW_MS = 15000;
+/** Between two looks at a page that draws: what is still on its way is counted in the page, so the gap itself catches nothing. */
+const LOOK_MS = 10;
 /**
  * The words a pane may show open, as first seen at a desk, on a seed of real size: the user's budget (2026-11-30), 150
  * for a question on Intent and 300 for a plan or a Built report. A pane over it is reported, never failed.
@@ -156,6 +159,7 @@ const { captures, moves, failures, labelOf, wants, scene, waves, rests } = openS
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
   ctx.setDefaultTimeout(DRAW_MS);
+  await ctx.addInitScript(watchTimers, SOON_MS);
   // A spinner's box grows with its angle, and a transition moves a box until it ends: with both stopped, a read of
   // the page does not depend on the moment it ran. measureFold lets them run while it reads a fold.
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
@@ -181,9 +185,9 @@ async function newPage(ctx) {
 
 /**
  * Waits until the surface drew a box (the probe draws none), no read of the plugin is in flight but the one held on
- * purpose, and no Loading spinner of the plugin is left (unless a read is held), all of it at two reads of the page
- * 50 ms apart; gives back why not when that does not happen within DRAW_MS. Node polls: the page's own timers are
- * clamped in a headless window, a 100 ms one firing after 250 ms or more.
+ * purpose, no soon timer waits (fast/still.mjs) and no Loading spinner of the plugin is left (unless a read is held),
+ * all of it at two reads of the page LOOK_MS apart; gives back why not when that does not happen within DRAW_MS. Node
+ * polls: the page's own timers are clamped in a headless window, a 100 ms one firing after 250 ms or more.
  */
 async function drawn(page, held = null) {
   const until = Date.now() + DRAW_MS;
@@ -194,15 +198,16 @@ async function drawn(page, held = null) {
       failed: window.failed ?? null,
       pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
       drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
+      timers: window.soonTimers(),
       moving: document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'),
       spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]')),
     }), held);
     if (state.failed) return `the page failed: ${state.failed}`;
-    quiet = state.pending.length || !state.drew || state.spinning || state.moving ? 0 : quiet + 1;
+    quiet = state.pending.length || !state.drew || state.spinning || state.moving || state.timers > 0 ? 0 : quiet + 1;
     if (quiet >= 2) return null;
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, LOOK_MS));
   }
-  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : [])].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
+  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : []), ...(state.timers > 0 ? ['a timer'] : [])].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
 }
 
 /** The captures of an ask as the user first meets it: a pane, a task's page, a sheet. */
