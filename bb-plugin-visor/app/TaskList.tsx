@@ -11,7 +11,7 @@ import {
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { isWorking, MoveFact, threadStateOf } from "../read/move";
+import { isWorking, lowerFirst, MoveFact, threadStateOf } from "../read/move";
 import { notKnownSince } from "../read/blind";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { isBeside, type Beside } from "../read/beside";
@@ -26,8 +26,9 @@ import { isSwarming, partStands, PartState, type PartStand } from "../read/swarm
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockStep, lastedFor, leftSaid, whenShort } from "../read/time";
+import { farOutSaid } from "../read/tokens";
 import { LIFECYCLES, rowOf, useBeside, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useStands, useTurnWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useStands, useTurnWaits, useUses } from "./data";
 import { untilText } from "./deferrals";
 import { useOpenEntry } from "./entries";
 import { ago, FirstRead, ReadFailed, WithAsOf } from "./frame";
@@ -86,7 +87,7 @@ function ChiefBox({ threadId }: { threadId: string }) {
   return <TellLine small placeholder="Start or ask anything..." send={say} />;
 }
 
-function ListedRow({ row, said, shape, part = null, age = null, now, active, onNavigate }: {
+function ListedRow({ row, said, shape, part = null, age = null, note = null, now, active, onNavigate }: {
   row: Row;
   said: RowSaid;
   shape: RowShape;
@@ -94,6 +95,8 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
   part?: string | null;
   /** Since when a row that asks waits on the user; null when no record says. */
   age?: number | null;
+  /** What is out of the ordinary about its session, or about one of its parts'. */
+  note?: string | null;
   now: number;
   active: boolean;
   onNavigate: () => void;
@@ -115,6 +118,7 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
         // bb's title draws a mention as its chip; a task's name is drawn past its keys, which the row's title holds.
         name={task ? rest : <ThreadTitle threadId={thread.id} />}
         say={said.say}
+        note={note}
         fact={fact}
         shape={shape}
         chosen={active}
@@ -125,7 +129,7 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
           <RowLink
             thread={thread}
             href={task ? taskPageHref(thread.id) : thread.href}
-            label={`${title}: ${said.say}`}
+            label={[`${title}: ${said.say}`, note].filter(Boolean).join(". ")}
             title={shape === "asks" ? [rest, ...keys].join(", ") : `${title}: ${said.say}`}
             active={active}
             onClick={(event) => {
@@ -311,6 +315,15 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     const said = rowSaid(row);
     return said.mark === RowMark.you && row.task && isSeen(row.task, threadStateOf(row.thread, row.thread.isArchived), seen?.[row.thread.id], now) ? { ...said, mark: RowMark.saw } : said;
   };
+  // A session at work that uses far more than usual says so under its row, and a swarm's part under its lead's.
+  const sessionsOf = (row: Row) => [row.thread.id, ...(isSwarming(row.task) ? Object.values(row.task.swarm.threads) : [])];
+  const uses = useUses([...elsewhere, ...sentOn].flatMap(sessionsOf), now);
+  const farOut = (row: Row): string | null => {
+    const own = farOutSaid(uses[row.thread.id]);
+    if (own || !isSwarming(row.task)) return own;
+    const part = Object.entries(row.task.swarm.threads).find(([, threadId]) => farOutSaid(uses[threadId]));
+    return part ? `${part[0]}: ${lowerFirst(farOutSaid(uses[part[1]])!)}` : null;
+  };
   const since = new Map(asking.map((row) => [row.thread.id, sinceOf(row)]));
   const rowById = new Map(all.map((row) => [row.thread.id, row]));
   /** A row that waits: one an ask of the user's holds back names that ask. */
@@ -336,7 +349,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       // A helper whose move is the user's is drawn among what needs them, its own row there.
       .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id) && !drawn.has(helper.thread.id))
       .map((helper) => <ListedRow key={helper.thread.id} {...rowProps(helper)} said={rowSaid(helper)} shape="under" />);
-  const line = (row: Row, said: RowSaid = rowSaid(row), shape: RowShape = "line") => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape={shape} />, ...helpersOf(row)];
+  const line = (row: Row, said: RowSaid = rowSaid(row), shape: RowShape = "line") => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape={shape} note={shape === "goes" ? farOut(row) : null} />, ...helpersOf(row)];
   /** A row set aside: until when, where it has a date. */
   const later = (row: Row) => {
     const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;

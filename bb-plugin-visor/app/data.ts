@@ -8,7 +8,7 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TokenUse, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
@@ -350,6 +350,20 @@ export function useNows(threadIds: readonly string[], at: number): Record<string
     rpc.call("sessions_now", { threadIds: asked }).then(setNows, () => undefined);
   }, [rpc, key, at]);
   return nows;
+}
+
+/**
+ * What each of these threads used, read when the set changes and again at each `at`. A thread is missing until its read
+ * answers, and null when its use is not known or the read failed: never nothing used.
+ */
+export function useUses(threadIds: readonly string[], at = 0): Record<string, TokenUse | null> {
+  const rpc = useRpc<typeof rpcContract>();
+  const key = threadIds.join(" ");
+  const [read, again] = useReadAgain(() => (key === "" ? Promise.resolve({}) : rpc.call("token_uses", { threadIds: key.split(" ") })), [rpc, key]);
+  useEffect(() => {
+    if (at > 0) again();
+  }, [at, again]);
+  return useMemo(() => (read.at === "ready" ? read.data : read.at === "loading" ? {} : Object.fromEntries(key.split(" ").map((threadId) => [threadId, null]))), [read, key]);
 }
 
 /** Every deferral, null until the first read answers; a read that fails says why, and is never read as none. */

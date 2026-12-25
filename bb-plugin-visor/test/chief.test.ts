@@ -231,6 +231,8 @@ async function setUp({
     sessionCap: async () => 0,
     goals: createGoals(bb),
     flow: async () => flowNow,
+    usesOf: () => ({}),
+    weekUse: async () => null,
     // GitHub's read of the task's pull requests at the wake: what each test sets in github, by url.
     refreshPulls: async (threadId) => {
       refreshed.push(threadId);

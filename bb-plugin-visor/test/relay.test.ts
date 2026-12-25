@@ -118,6 +118,8 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     sessionCap: async () => 0,
     goals: createGoals(bb),
     flow: async () => ({ projects: [], unreadHosts: [] }),
+    usesOf: () => ({}),
+    weekUse: async () => null,
   });
   const start = async (quote: string, ask = "Ring the oven bell every day of the week", goal: object = { fit: "none" }, otherCause: string | null = null) => {
     const tool = tools.get("visor_chief_start");

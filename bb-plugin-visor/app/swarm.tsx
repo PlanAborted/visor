@@ -9,8 +9,9 @@ import { takenBy } from "../read/queue";
 import { RowMark, rowSaid, type RowSaid } from "../read/row";
 import { partKey, partStands, PartState, RecordRead, type PartStand } from "../read/swarm";
 import { agoAt, clockOf } from "../read/time";
+import { tokensSaid } from "../read/tokens";
 import { LIFECYCLES, rowOf, useChief, type TaskRow } from "./chief";
-import { useAllTasks, useMinute, useSlotWaits, useTurnWaits, type AllTasks } from "./data";
+import { useAllTasks, useMinute, useSlotWaits, useTurnWaits, useUses, type AllTasks } from "./data";
 import { useSettling } from "./settling";
 import { ClaimRow, Claims, Mark, RowNumber, RowPress, SheetPart, type FoldPart } from "./ui";
 
@@ -64,10 +65,15 @@ function standSaid({ state, said, since }: PartNow, now: number): string {
   return since === null ? said.say : `${said.say}, for ${agoAt(since, now)}`;
 }
 
-/** A row for each part given: its name opens its page, and beside it stands where it is. */
+/** A row for each part given: its name opens its page, and beside it stands where it is, and once it is in what it used. */
 export function PartRows({ parts }: { parts: readonly PartNow[] }) {
   const navigate = useBbNavigate();
   const now = useMinute();
+  const uses = useUses(parts.flatMap((part) => (part.state === PartState.in && part.thread ? [part.thread] : [])));
+  const usedSaid = ({ thread }: PartNow) => {
+    const use = thread ? uses[thread] : null;
+    return use ? `, ${tokensSaid(use.tokens)}` : "";
+  };
   return (
     <Claims>
       {parts.map((part) => (
@@ -76,7 +82,7 @@ export function PartRows({ parts }: { parts: readonly PartNow[] }) {
           item={partKey(part.name)}
           mark={<Mark name={part.said.mark} />}
           claim={part.thread ? <RowPress onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(part.thread!) })}>{part.name}</RowPress> : part.name}
-          proof={standSaid(part, now)}
+          proof={`${standSaid(part, now)}${usedSaid(part)}`}
         />
       ))}
     </Claims>
