@@ -71,6 +71,7 @@ const WAIT = { key: KEY, statuses: ["Ready for QA"] };
 
 test("a step waiting on its ticket's status stays waiting on another status, and ends with a notice once the schedule's read finds it", async (t) => {
   const { harness, tracker, sent, read } = await setUp(t);
+  await until(() => sent, (each) => each.length > 0, "the load's own send-on");
   await call(harness, "visor_step", { number: AFTER, state: "waiting", note: "Jira: Ready for QA", onUser: false, waitsOnTicket: WAIT }, { threadId: TASK });
   assert.deepEqual((await read()).steps[AFTER - 1]?.waitsOnTicket, WAIT);
   // The plugin's load sent the session on to the step before it waited: only what comes after counts.

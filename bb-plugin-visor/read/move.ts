@@ -3,12 +3,14 @@
 // steps, the decisions and the pull requests say where the task stands. What
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
-import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
+import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
 import { planCovers } from "./tier.js";
+import { runningGo } from "./goes.js";
+import { endsAlone, TurnHold, turnOf, type TurnFacts, type TurnThread } from "./turn.js";
 import { undoneRefusal } from "./withdraw.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
@@ -66,7 +68,16 @@ export interface Move {
    * pull request's failing run, its conflicting head, its open comments, its change request. Absent: the text.
    */
   key?: string;
+  /** What a move read from a fact outside the task's stages is, for the surfaces that say it in words of their own; absent on every other move. */
+  fact?: MoveFact;
 }
+
+/**
+ * The facts a move is read from beside the task's stages: the command of a Go that runs or asks for input, what holds the
+ * session's turn, or a turn that said and did nothing for long (longNowOf, now.ts).
+ */
+export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", ...TurnHold } as const;
+export type MoveFact = (typeof MoveFact)[keyof typeof MoveFact];
 
 /** A move's line, with the place of its time when it says one. */
 export type MoveLine = Pick<Move, "text" | "timed">;
@@ -92,15 +103,20 @@ export interface ThreadState {
   archived?: boolean;
   /** A background command or agent of the session still runs after its turn ended: the plugin sends it on no sooner. */
   background?: boolean;
+  /** How many of those are helper agents: with no command beside them, the row says that helpers work. */
+  helpers?: number;
   /** The task's run waits for a heavy-suite slot (bin/heavy-suite): who holds it, and since when it waits, in ms. */
   slotWait?: { holder: string; since: number } | null;
   /** The thread was started with /run-task, has no task record yet, and its session waits for a turn or runs one (startsTask). */
   starting?: boolean;
+  /** The session came to rest a moment ago, or its command ended: the plugin sends it on now, if its move does (SETTLE_MS). */
+  settling?: boolean;
+  /** What holds the session's next turn, as bb says it (turn.ts): a failure, a retry, a place, its machine. */
+  turn?: TurnFacts | null;
 }
 
 /** What bb's sidebar says of a thread, as threadStateOf reads it. */
-export interface ThreadFacts {
-  status: string;
+export interface ThreadFacts extends TurnThread {
   /** The thread's first message, as bb stores it. */
   titleFallback?: string | null;
   hasPendingInteraction: boolean;
@@ -127,14 +143,17 @@ export const startsTask = (thread: { titleFallback?: string | null; status?: str
   thread?.titleFallback?.split(/\s/, 1)[0] === TASK_COMMAND && inATurn(thread);
 
 /** A thread's state from what the sidebar says of it; a thread it does not hold reads as idle. */
-export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null): Required<ThreadState> {
+export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<ThreadState> {
   return {
     working: isWorking(thread),
     pending: thread?.hasPendingInteraction === true,
     archived,
     background: (thread?.activity.backgroundCommands ?? 0) + (thread?.activity.backgroundAgents ?? 0) > 0,
+    helpers: (thread?.activity.backgroundCommands ?? 0) > 0 ? 0 : (thread?.activity.backgroundAgents ?? 0),
     slotWait,
     starting: startsTask(thread),
+    settling,
+    turn: turnOf(thread, turnWait),
   };
 }
 
@@ -385,6 +404,8 @@ export const FIND_INTENT = "Send Claude on to find the intent";
 export const SIZE_TASK = "Send Claude on to size the task";
 export const FINISH_ASK = "Send Claude on to finish the ask";
 export const STOPPED_SHORT = "Stopped short of its ask: start a task for what is left, or close it";
+/** The move of a landing its session has to unblock. */
+const BLOCKED_FIX = "Claude fixes what stopped the landing";
 export const LANDING_UNSET = "Name how this project lands in the visor plugin's projects setting: until then nothing is drafted or landed";
 
 const START_STEP = "Start step ";
@@ -483,25 +504,93 @@ export function moveOf(task: Task | null | undefined, thread: ThreadState): Move
   return { ...placed, tab: shownPane(task, placed.tab) };
 }
 
+/** How the line of a command that waits for the user's input starts: what its terminal asks follows. */
+export const TERMINAL_ASKS = "Answer the terminal:";
+/** What a Go's command is called on every surface: by the system it runs on, which the user ticked. */
+export const commandName = (go: Pick<Decision, "go">): string => (go.go ? `The command for ${go.go.target.name}` : "The command");
+
+/**
+ * The move of a task while the command of a Go runs in its terminal, or null when what the task's stages say comes
+ * first. A command that asks for input stops until it has it, so it comes before every other ask. One that only runs
+ * takes the place of a send-on, of a pause and of a wait a session wrote by hand: nothing is sent on, and no wait is
+ * called stale, before it ends. What the user has to decide, and what Claude or the plugin does beside it, stay.
+ */
+function commandMove(task: Task, thread: ThreadState, next: Move): Move | null {
+  const go = runningGo(task);
+  if (!go) return null;
+  if (go.goAsks) return { ...move("needs-you", `${TERMINAL_ASKS} ${go.goAsks.text}`), since: go.goAsks.at, fact: MoveFact.prompts };
+  const waitsOnWord = progressOf(task.steps, hasLanded(task)).next?.step.state === "waiting";
+  const asksUser = next.group === "needs-you" && !next.action && next.text !== HELD && !waitsOnWord;
+  if (thread.working || thread.pending || asksUser || next.group === "working") return null;
+  if (asksOf(task, false).length > 0) return null;
+  const text = `${commandName(go)} runs in the terminal`;
+  return { ...move("working", text), ...timedAtEnd(text), since: go.answeredAt, fact: MoveFact.runs };
+}
+
+/** The line of each hold of a session's turn. A retry and a place say more on a row, which has their time and reason (row.ts). */
+export const TURN_TEXT: Record<TurnHold, string> = {
+  [TurnHold.failed]: "Claude stopped on an error",
+  [TurnHold.retries]: "Waits to try Claude's turn again",
+  [TurnHold.asleep]: "Waits for the laptop to wake up",
+  [TurnHold.queued]: "Claude's turn starts soon",
+  [TurnHold.undelivered]: "A message did not reach Claude",
+  [TurnHold.stopping]: "Claude is stopping",
+  [TurnHold.setsUp]: "bb sets up the task's folder",
+  [TurnHold.host]: "Waits for the machine the task runs on",
+};
+const TURN_WAITS: ReadonlySet<TurnHold> = new Set([TurnHold.retries, TurnHold.asleep, TurnHold.host]);
+
+/**
+ * The move of a task whose session's turn is held, or null when the hold changes nothing: the user has something to
+ * take, or the task waits on someone else anyway. A turn that failed for good keeps the act that sends Claude on.
+ */
+function turnMove(turn: TurnFacts, thread: ThreadState, next: Move): Move | null {
+  const text = TURN_TEXT[turn.hold];
+  const claudes = thread.working || next.action !== null || next.text === BLOCKED_FIX;
+  if (!claudes || (next.group === "needs-you" && !next.action)) return null;
+  if (!endsAlone(turn.hold)) return thread.working ? null : { ...move("needs-you", text, next.tab, next.action), since: turn.since, fact: turn.hold };
+  // A message bb holds with a reason waits for that; one it holds with none starts its turn in a moment.
+  const waits = TURN_WAITS.has(turn.hold) || (turn.hold === TurnHold.queued && turn.reason !== null);
+  return { ...move(waits ? "waiting" : "working", text, next.tab), since: turn.since, fact: turn.hold };
+}
+
+/** The move of a session that came to rest a moment ago with work left: the plugin sends it on now. */
+export const GOES_ON = "Claude goes on";
+
+/** What Claude's own work after its turn is, on a row and in the task's list. */
+function backgroundText(helpers: number, step: number | undefined): string {
+  const what = helpers === 0 ? "Claude runs a command" : helpers === 1 ? "Claude's helper works" : `Claude's ${helpers} helpers work`;
+  return step === undefined ? what : `${what} on step ${step}`;
+}
+
 function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   const next = moveAtRest(task, thread);
+  if (thread.archived || isDeferredHold(task?.hold)) return next;
+  // A thread with no task asks nothing of anyone here: it says that it failed, and stays where it is.
+  if (!task) return thread.turn && !thread.working && !thread.pending && !thread.starting && !endsAlone(thread.turn.hold) ? { ...next, text: TURN_TEXT[thread.turn.hold], fact: thread.turn.hold } : next;
+  if (next.text === SETUP_FAILED) return next;
+  const command = commandMove(task, thread, next);
+  if (command) return command;
+  const turned = thread.turn ? turnMove(thread.turn, thread, next) : null;
+  if (turned) return turned;
+  if (thread.settling && !thread.working && next.action) return move("working", GOES_ON);
   // A session whose run only waits for a heavy-suite slot waits on its holder, unless the user has something to take.
   const asksUser = next.group === "needs-you" && !next.action;
-  if (task && thread.slotWait && (thread.working || thread.background) && !asksUser) {
+  if (thread.slotWait && (thread.working || thread.background) && !asksUser) {
     return { ...move("waiting", `${SLOT_WAIT} ${whoOf(thread.slotWait.holder, SLOT_WHO_MAX)}`), since: thread.slotWait.since };
   }
   // A session whose background command runs is still at work: the move it would be sent on with is Claude's.
-  if (task && thread.background && next.group === "needs-you" && next.action) {
+  if (thread.background && next.group === "needs-you" && next.action) {
     const step = progressOf(task.steps, hasLanded(task)).next;
-    return move("working", step ? `Claude runs a check on step ${step.number}` : "Claude runs a check");
+    return move("working", backgroundText(thread.helpers ?? 0, step?.number));
   }
   // A session that holds an act with visor_wait is not sent on past it: the plugin tells it when the wait ends.
-  const [wait] = task?.waits ?? [];
+  const [wait] = task.waits;
   if (wait && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", `${STEP_WAIT} ${whoOf(wait.onName ?? UNNAMED_WAIT)}`), since: wait.since };
   }
   // A session told to wait on the plugin's background ticket reads is not sent on: the reads-ended notice wakes it.
-  if (task?.reads && !thread.working && next.group === "needs-you" && next.action) {
+  if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", TICKET_READS_WAIT), since: task.reads.since };
   }
   return next;
@@ -596,7 +685,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     const land = task.land;
     if (land.state === "landing") return landingMove();
     // What stopped it is the Evaluate tab's notice: the move points there and does not say it again.
-    if (land.state === "blocked") return move("working", "Claude fixes what stopped the landing", "built");
+    if (land.state === "blocked") return move("working", BLOCKED_FIX, "built");
     // A stopped landing tied to a fix waits on that fix, off the user's list: the plugin lands it again once the fix lands.
     const [fix] = task.waits;
     if (land.state === "stopped" && fix) return { ...move("waiting", `${STEP_WAIT} ${whoOf(fix.onName ?? UNNAMED_WAIT)}`, "built"), since: fix.since };
@@ -939,14 +1028,6 @@ export function waitingArtifacts(task: Task | null | undefined): { kind: Decided
     const artifact = task[kind];
     return artifact?.status === "waiting" && !isHeld(task, kind) ? [{ kind, version: artifact.version }] : [];
   });
-}
-
-/** The terminal of the last Go the user pressed whose command still runs: the plugin has recorded no end for it. */
-export function runningGoTerminal(task: Task | null | undefined): string | null {
-  const latest = (task?.decisions ?? [])
-    .filter((each) => each.terminal !== null && each.answeredAt !== null && each.goEnd === null)
-    .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
-  return latest?.terminal ?? null;
 }
 
 /**

@@ -83,6 +83,8 @@ export const decisionSchema = z.object({
    * it after a restart would wake its session for a command that ended long before.
    */
   goEnd: z.union([z.number().int(), z.literal("closed")]).nullable().default("closed"),
+  /** What the running Go's terminal waits for the user to type (a password, a yes), and since when; null while it asks nothing. */
+  goAsks: z.object({ text: z.string(), at: z.number() }).nullable().default(null),
   /** On a switch card (visor_switch), the change its first option makes the answer task into; null on every other card. */
   toChange: line.nullable().default(null),
 });

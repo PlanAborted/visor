@@ -17,7 +17,8 @@ import { textDiffers } from "./merge.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, moveOf, nothingToLand, progressOf, pullName, pullStateOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, nothingToLand, progressOf, pullName, pullStateOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
+import { runningGo } from "./goes.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
 
@@ -552,8 +553,18 @@ function draftsSaid(drafts: readonly StepRow[]): Said {
   return { state, live: live ?? false, lead, cta: state === "you" && !acts ? "See the drafts" : cta, acts };
 }
 
-/** What sets the whole task aside, on the row of the stage in hand: a hold, a deferral, a workspace bb could not set up, a card in the thread. */
-function setAside({ task, thread, now }: On): Said | null {
+/** The state of the stage in hand while a fact outside the stages places the task: a command in the terminal, or what holds the session's turn. */
+function factState(move: Move): RowState {
+  if (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered) return "stopped";
+  return move.group === "needs-you" ? "you" : move.group === "working" ? "working" : "other";
+}
+
+/**
+ * What sets the whole task aside, on the row of the stage in hand: a hold, a deferral, a workspace bb could not set up,
+ * a card in the thread, a command that runs in the terminal, or what holds the session's turn.
+ */
+function setAside({ task, thread, move, now }: On): Said | null {
+  if (move.fact) return { state: factState(move), live: move.group === "working", lead: sentence(move.text) };
   const hold = task.hold;
   const deferred = isDeferredHold(hold) ? hold : null;
   if (deferred) return { state: "held", lead: `Deferred ${agoAt(deferred.at, now)} ago.`, about: deferred.quote ? `“${deferred.quote}”` : "It asks nothing of you until you bring it back.", cta: "Bring it back", acts: "bring-back" };
@@ -612,11 +623,13 @@ const stageIndex = (at: number, count: number) => Math.min(at, count - 1);
 
 /** A mechanic task has no stages: its acts, each a Go of the user's, and its report. */
 function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
+  const move = moveOf(task, thread);
+  const running = move.fact === MoveFact.runs || move.fact === MoveFact.prompts ? runningGo(task) : null;
   const acts = task.decisions.map((decision, index): StepRow => ({
     key: `act-${index}`,
-    state: decision.status === "waiting" ? "you" : decision.status === "withdrawn" ? "skipped" : "done",
+    state: decision.id === running?.id ? factState(move) : decision.status === "waiting" ? "you" : decision.status === "withdrawn" ? "skipped" : "done",
     title: decision.why ?? decision.question,
-    lead: decision.status !== "waiting" ? undefined : decision.command === null ? "Question, for you to decide." : "Needs your Go.",
+    lead: decision.id === running?.id ? sentence(move.text) : decision.status !== "waiting" ? undefined : decision.command === null ? "Question, for you to decide." : "Needs your Go.",
     cta: decision.status !== "waiting" ? undefined : decision.command === null ? "See the question" : "See the command",
     opens: "build",
   }));
@@ -666,7 +679,7 @@ function stageRows(task: Task, thread: ThreadState, now: number): StepRow[] {
   const on: On = { task, thread, move: moveOf(task, thread), at, now };
   const homeAt = STAGE_TABS.indexOf(home);
   const drawn = draw(question && homeAt !== inHand ? { ...on, move: moveBeside(task, thread, names[homeAt]!) } : on);
-  const aside = at < OVER ? setAside(on) : null;
+  const aside = at < OVER || on.move.fact ? setAside(on) : null;
   const asks = silent ? [] : asksOf(task, thread.working);
   const message = thread.archived ? null : messageRow(task);
   return drawn.map((own, index) => {

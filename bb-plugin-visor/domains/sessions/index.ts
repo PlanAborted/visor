@@ -23,6 +23,8 @@ export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
 export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
+import { createTurns } from "./turns.js";
+import { endsAlone } from "../../read/turn.js";
 import { restartForToolNames } from "./tool-names.js";
 
 /** Where bb starts a new thread, in the words of its spawn field. */
@@ -229,7 +231,8 @@ const setupFailedOn = (thread: SetupThread): boolean => (thread.runtime as { fai
 
 export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   const { notice, readTask, updateTask } = deps;
-  createSleepCuts(bb, deps);
+  const cuts = createSleepCuts(bb, deps);
+  const turns = createTurns(bb, { openThreads: deps.openThreads, isCut: cuts.isCut });
 
   /** The sessions setting, read. */
   async function read(): Promise<Sessions> {
@@ -539,9 +542,12 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     if (await syncSetup(thread, null)) return false;
     if ((await bb.storage.kv.get<string>(resetKey(threadId))) === "asked") return false;
     if (await waitsOnBackground(bb, threadId)) return false;
+    // A turn on its way already (a retry, a message in bb's queue, a sleep the plugin resumes from) goes on by itself. The
+    // task is read last: it can change while bb answers.
+    const turn = await turns.turnOf(threadId);
     const task = await readTask(threadId);
     if (!task) return false;
-    const next = moveOf(task, { working: false, pending: false });
+    const next = moveOf(task, { working: false, pending: false, turn: turn && endsAlone(turn.hold) ? turn : null });
     if (next.group !== "needs-you" || !next.action) return false;
     if (alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next)) return false;
     await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
@@ -691,5 +697,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     }
   }
 
-  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

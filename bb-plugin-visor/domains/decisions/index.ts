@@ -14,6 +14,7 @@ import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { asksAtMac } from "../../read/follows.js";
+import { openLine, promptOf } from "../../read/goes.js";
 import { GO_LABEL } from "../../read/presses.js";
 import { heldFrom, waitingOf } from "../../read/held.js";
 import { phaseInHand } from "../../read/withdraw.js";
@@ -30,10 +31,13 @@ const GO_END = "[Go finished: exit";
 const GO_ENDED = /\[Go finished: exit (\d+)\]/;
 /** The statuses of a bb terminal that has not exited. */
 const LIVE_TERMINAL = new Set(["running", "starting"]);
-/** How often the plugin reads a Go terminal for its end: a Go runs a deploy or a write, and a few seconds late costs nothing. */
-export const GO_READ_MS = 5_000;
-/** The end of a Go terminal's output kept between reads, for an end line that two chunks split: longer than that line. */
-const GO_TAIL_KEPT = 64;
+/**
+ * How often the plugin reads a running Go's terminal, for its end and for a prompt: each shows on the task within a
+ * second or two. One read is a local call that answers with what was printed since the last one, most often nothing.
+ */
+export const GO_READ_MS = 1_000;
+/** The end of a Go terminal's output kept between reads, for an end line or a prompt that two chunks split: longer than either line. */
+const GO_TAIL_KEPT = 400;
 /** The bb service that follows, after a restart, each Go whose end no session was told: bb allows calls once the factory ends. */
 export const GO_WATCH_SERVICE = "go-watch";
 
@@ -44,6 +48,8 @@ export interface DecisionsDeps {
   readTask: Tasks["readTask"];
   updateTask: Tasks["updateTask"];
   requireTask: Tasks["requireTask"];
+  /** Look at a task's On you again: its terminal asks the user something, or no longer does. */
+  notify: (threadId: string) => void;
   openThreads: Tasks["openThreads"];
   switchToChange: Tasks["switchToChange"];
   /** What the chief brought to the user, and how a fault reaches it (the chief domain), or null before it loads. */
@@ -234,6 +240,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           answeredAt: null,
           terminal: null,
           goEnd: null,
+          goAsks: null,
         },
       ],
     }));
@@ -324,9 +331,18 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
    * Follow a Go's terminal until its end line, or its close with none, and tell the session once, with the exit code:
    * no event says when a command in an open terminal ends. A read that fails is tried again at the next tick.
    */
-  function watchGo(threadId: string, id: string, terminalId: string): void {
+  function watchGo(threadId: string, id: string, terminalId: string, asked: string | null = null): void {
     let since = 0;
     let tail = "";
+    /** The prompt the terminal stands at, as the record holds it. */
+    let asks = asked;
+    const setAsks = async (text: string | null): Promise<void> => {
+      if (text === asks) return;
+      const goAsks = text === null ? null : { text, at: Date.now() };
+      await updateTask(threadId, (task) => ({ ...task, decisions: task.decisions.map((each) => (each.id === id && each.goEnd === null ? { ...each, goAsks } : each)) }));
+      asks = text;
+      deps.notify(threadId);
+    };
     const tick = async (): Promise<boolean> => {
       for (;;) {
         const read = await bb.sdk.terminals.output({ terminalId, sinceSeq: since });
@@ -335,8 +351,15 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
         if (exit !== undefined) return goEnded(threadId, id, terminalId, Number(exit)).then(() => true);
         tail = text.slice(-GO_TAIL_KEPT);
         const open = LIVE_TERMINAL.has(read.status);
-        if (read.chunks.length === 0 || read.nextSeq <= since) return open ? false : goEnded(threadId, id, terminalId, "closed").then(() => true);
+        if (read.chunks.length === 0 || read.nextSeq <= since) {
+          if (!open) return goEnded(threadId, id, terminalId, "closed").then(() => true);
+          // Nothing more came since the last read: the line the cursor stands on is a prompt, or no question at all.
+          if (asks === null) await setAsks(promptOf(tail));
+          return false;
+        }
         since = read.nextSeq;
+        // What the user types at a prompt shows on its own line until they press Enter: the prompt still waits.
+        if (asks !== null && !openLine(tail).includes(asks)) await setAsks(null);
       }
     };
     const next = () => {
@@ -356,7 +379,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     let held = false;
     await updateTask(threadId, (task) => ({
       ...task,
-      decisions: task.decisions.map((each) => (each.id === id && each.goEnd === null ? ((first = true), (held = task.hold !== null), { ...each, goEnd: end }) : each)),
+      decisions: task.decisions.map((each) => (each.id === id && each.goEnd === null ? ((first = true), (held = task.hold !== null), { ...each, goEnd: end, goAsks: null }) : each)),
     }));
     // A held task is sent nothing: the end stays on its Go, which the session reads once the user resumes it.
     if (!first || held) return;
@@ -382,7 +405,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       if (!resumed) {
         void (async () => {
           for (const threadId of await deps.openThreads()) {
-            for (const each of (await readTask(threadId))?.decisions ?? []) if (each.terminal && each.goEnd === null) watchGo(threadId, each.id, each.terminal);
+            for (const each of (await readTask(threadId))?.decisions ?? []) if (each.terminal && each.goEnd === null) watchGo(threadId, each.id, each.terminal, each.goAsks?.text ?? null);
           }
         })().catch((cause) => bb.log.warn(`Go terminals not followed again: ${messageOf(cause)}`));
       }

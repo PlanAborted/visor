@@ -110,6 +110,7 @@ export default async function plugin(bb: BbPluginApi) {
     notice,
     isReviewing: (threadId) => reviews.isReviewing(threadId),
     waitsOnBackground: (threadId) => sessions.waitsOnBackground(threadId),
+    turnOf: (threadId) => sessions.turnOf(threadId),
     // The deferrals domain is made below: the notifier reads it only once a task's On you is looked at.
     isDeferred: (threadId) => deferrals.isDeferred(threadId),
     // The sessions domain is made below: a task's first write that can end a wait comes once the plugin runs.
@@ -143,7 +144,7 @@ export default async function plugin(bb: BbPluginApi) {
   const { refreshTickets, moveTickets, afterMerge, statusesToMoveTo } = tickets;
   // The questions put to the user, their answers, a Go's command, and the decision record (domains/decisions/).
   const onHost = onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook);
-  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host), ...onHost });
+  const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, notify: (threadId) => notifier.schedule(threadId), openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host), ...onHost });
   const { records, remember } = decisions;
   // An act the user's typed words asked for, run with no press and read back (domains/acts/).
   const acts = createActs(bb, { outward, readTask, ...onHost });
@@ -359,6 +360,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...slack.handlers,
     ...overview.handlers,
     ...now.handlers,
+    ...sessions.turnHandlers,
     ...show.handlers,
     // An ask sent back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.
     built_decide: show.withShow(build.handlers.built_decide, "note"),
@@ -462,6 +464,7 @@ export default async function plugin(bb: BbPluginApi) {
     keepWords: kernel.keepWords,
     notice,
     waitsOnBackground: sessions.waitsOnBackground,
+    turnOf: sessions.turnOf,
     askReset: sessions.askReset,
     resetAsked: sessions.resetAsked,
     refreshPulls: async (threadId) => void (await pulls.refreshPulls(threadId, await requireTask(threadId))),

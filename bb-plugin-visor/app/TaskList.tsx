@@ -11,7 +11,7 @@ import {
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { isWorking, threadStateOf } from "../read/move";
+import { isWorking, MoveFact, threadStateOf } from "../read/move";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { blockedUnder } from "../read/order";
 import { sinceOf } from "../read/overview";
@@ -21,12 +21,14 @@ import { RowMark, rowSaid, type RowSaid } from "../read/row";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } from "../read/sidebar";
 import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
-import { longCommandOf } from "../read/now";
+import { longNowOf } from "../read/now";
+import { clockStep, lastedFor } from "../read/time";
 import { rowOf, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useRecords, useSay, useSlotWaits } from "./data";
+import { useAllTasks, useDeferrals, useMinute, useNows, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
 import { ago, ReadFailed } from "./frame";
 import { useSeen } from "./seen";
+import { useSettling } from "./settling";
 import { useOpenedMenu } from "./TaskMenu";
 import { ChiefLine, control, corner, DockedList, GroupHead, space, TaskRow, TellLine, Text, tone, type, type RowShape } from "./ui";
 
@@ -98,7 +100,10 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   const [, openMenu] = useOpenedMenu();
   const { thread, task } = row;
   const { keys, rest } = titleKeysOf(thread.displayTitle, task?.keys ?? []);
-  const fact = shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
+  // A command in the terminal counts its own seconds: it ends in moments, and the list reads the time each minute.
+  const since = row.move.fact === MoveFact.runs ? row.move.since : null;
+  const clock = useClock(clockStep(since !== null));
+  const fact = since !== null ? lastedFor(clock - since) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : endedAt(said.at, now);
   return (
     <ThreadActionsContextMenu thread={thread}>
       <TaskRow
@@ -194,6 +199,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
   const { waits: slotWaits, failed: slotsFailed, retry: retrySlots } = useSlotWaits();
+  const turnWaits = useTurnWaits();
   // Read once when the list mounts: a list left open longer shows a few older closed tasks, never fewer.
   const [closedSince] = useState(() => Date.now() - DONE_REACH_MS);
   // The archive comes newest first, a page at a time: the next page is read while the oldest one read is within Done's reach.
@@ -221,9 +227,10 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
     shown.filter((thread) => thread.status === "active" && tasks?.[thread.id]).map((thread) => thread.id),
     now,
   );
+  const settling = useSettling(shown, (id) => tasks?.[id]);
   const all = shown.map((thread) => {
-    const row = rowOf(thread, tasks?.[thread.id], slotWaits);
-    return { ...row, move: longCommandOf(row.move, row.task, nows[thread.id], now) };
+    const row = rowOf(thread, tasks?.[thread.id], { slots: slotWaits, turns: turnWaits, settling });
+    return { ...row, move: longNowOf(row.move, row.task, nows[thread.id], now) };
   });
   const chiefLast = chiefLastOf(all, records ?? [], chiefId);
   const aside = { deferrals: deferrals ?? {}, now };
@@ -288,7 +295,7 @@ export function TaskList({ activeThreadId: threadOnView, onNavigate }: PluginThr
         { key: "done", label: "Done", count: done.length, rows: () => done.flatMap((row) => line(row)) },
         { key: "later", label: "For later", count: setAside.length, rows: () => setAside.flatMap(later) },
         // bb gives no time for a thread with no task, so a rested one says only that it holds words not read yet.
-        { key: "other", label: "Other threads", count: otherRows.length, rows: () => otherRows.flatMap((row) => line(row, row.move.group === "resting" ? { ...rowSaid(row), fact: row.thread.isUnread ? "new reply" : "" } : rowSaid(row))) },
+        { key: "other", label: "Other threads", count: otherRows.length, rows: () => otherRows.flatMap((row) => line(row, row.move.group === "resting" && !row.move.fact ? { ...rowSaid(row), fact: row.thread.isUnread ? "new reply" : "" } : rowSaid(row))) },
       ]}
     >
       {slotsFailed ? <ReadFailed what="Who waits for a test slot" why={slotsFailed} onRetry={retrySlots} /> : null}

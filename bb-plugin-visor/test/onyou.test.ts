@@ -498,12 +498,12 @@ test("a move said in other words drops the time its old line placed, wherever th
 test("a session whose background command still runs is Claude's at work, never a send-on or the user's", () => {
   const start = taskSchema.parse({ steps: [{ title: "Build the thing", owner: "claude" }] });
   const running = moveOf(start, { ...idle, background: true });
-  assert.deepEqual([running.group, running.text, running.ask, running.action], ["working", "Claude runs a check on step 1", null, null]);
+  assert.deepEqual([running.group, running.text, running.ask, running.action], ["working", "Claude runs a command on step 1", null, null]);
   assert.equal(moveOf(start, idle).text, "Start step 1");
   // A decision stays the user's while a check runs: only a send-on waits on it.
   assert.equal(moveOf(built(), { ...idle, background: true }).group, "needs-you");
   // With no step yet, the move names no step.
-  assert.equal(moveOf(taskSchema.parse({}), { ...idle, background: true }).text, "Claude runs a check");
+  assert.equal(moveOf(taskSchema.parse({}), { ...idle, background: true }).text, "Claude runs a command");
 });
 
 test("a session whose run waits for a heavy-suite slot waits on the slot's holder, with the wait's clock, unless the user has something to take", () => {

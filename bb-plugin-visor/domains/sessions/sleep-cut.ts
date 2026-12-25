@@ -4,7 +4,7 @@
 // when the resumed turn is cut again. While the resume waits, the chief's steer is refused: it would start a turn
 // that a DarkWake can cut too.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { awakeWithNetwork, type HostClient, type Task } from "../../model/index.js";
+import { TURNS_CHANGED, awakeWithNetwork, type HostClient, type Task } from "../../model/index.js";
 import { code, serial, type Notice, type SendRule } from "../../kernel/index.js";
 
 /** What Claude Code's turn ends with when the machine slept mid-response ("API Error: Your computer went to sleep mid-response. ..."). */
@@ -37,7 +37,7 @@ export interface SleepCutDeps {
   gateSends(rule: SendRule): void;
 }
 
-export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): void {
+export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): { isCut(threadId: string): Promise<boolean> } {
   const read = async (): Promise<Cuts> => (await bb.storage.kv.get<Cuts>(CUTS_KEY)) ?? {};
   const turn = serial();
   /**
@@ -51,6 +51,7 @@ export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): void {
       if (cut === undefined) return;
       const { [threadId]: _dropped, ...rest } = cuts;
       await bb.storage.kv.set(CUTS_KEY, cut ? { ...rest, [threadId]: cut } : rest);
+      bb.realtime.publish(TURNS_CHANGED, {});
     });
   }
   const waiting = (cuts: Cuts) => Object.entries(cuts).filter(([, cut]) => cut.resumedAt === null);
@@ -129,4 +130,5 @@ export function createSleepCuts(bb: BbPluginApi, deps: SleepCutDeps): void {
   void read()
     .then((cuts) => waiting(cuts).length > 0 && arm())
     .catch((cause) => bb.log.warn(`sleep-cut turns not read at load: ${String(cause)}`));
+  return { isCut: async (threadId) => (await read())[threadId]?.resumedAt === null };
 }

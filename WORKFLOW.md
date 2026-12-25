@@ -182,6 +182,9 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
    back, both logged as outward acts (`domains/acts/index.ts#runAsked`). A one-way act keeps its card. Your Go
    runs a card's command in the task's bb terminal (`domains/decisions/index.ts#runGo`), and the
    plugin records its end on the card and tells the session, with its exit code, unless the task is held or closed (`domains/decisions/index.ts#watchGo`).
+   While the command runs, the plugin reads its terminal each second. The task says that the command runs, or, once the
+   terminal stops at a password or a question, that it asks you, with the press that opens it (`read/goes.ts#promptOf`,
+   `read/move.ts#commandMove`). Until its end the plugin sends no session on, and calls no wait stale.
    The terminal then waits for your Enter, and your next Go in the thread closes it (`domains/decisions/index.ts#closeFinishedGoes`).
    While its command runs, no session closes, restarts or types into it (`./claude/guards/hooks/gate-real-systems.sh#def go_running`). A
    step that waits on another thread wakes when that thread's task lands or closes, or its thread rests
@@ -370,6 +373,20 @@ When that message never arrives, the retry goes within 5 minutes of the release
 (`domains/sessions/index.ts#HELD_RETRY_RECHECK_MS`). Your own message to a held task goes as before, but one queued
 while bb's `resumeThreadsAfterRestart` is on (off by default) waits behind the retry. A thread deferred until a date
 is not held: its retry goes.
+
+**One read says where a task stands**: `read/move.ts#moveOf`, for the list, the task's page, the chief and what the
+plugin does by itself. Beside the task's record it takes what bb says of the session's turn (`read/turn.ts#turnOf`): it
+failed, bb tries it again and when, it waits for a place, the Mac slept, its machine does not answer. The plugin reads why
+from bb's queue (`domains/sessions/turns.ts#createTurns`). How soon a change shows on an open page:
+
+| Source | It shows within |
+|---|---|
+| The task's record, a session's turn, a card of bb's (bb pushes each) | about a second |
+| A command in the terminal: its end, its prompt (`domains/decisions/index.ts#GO_READ_MS`) | 1 to 2 seconds |
+| A wait for a test slot (`domains/ranks/index.ts#SLOT_READ_MS`) | 20 seconds |
+| A ticket's status, GitHub's checks and reviews (`kernel/index.ts#SLOW_READ_CRON`) | 30 minutes, or your press on Read again |
+
+A command typed into a terminal by hand, with no Go, shows nowhere: bb does not tell it from an idle shell.
 
 A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
 sidebar draws it in For later (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and

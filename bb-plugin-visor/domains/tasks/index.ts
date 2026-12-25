@@ -11,7 +11,7 @@ import type { SessionKind } from "../sessions/index.js";
 import type { Context } from "../context/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
 import { createNameCheck, NAME_RULE } from "./name.js";
-import { createNotifier } from "./notify.js";
+import { createNotifier, type NotifierDeps } from "./notify.js";
 import { isTheirs, stepRefusal, waitRefusal } from "./rules.js";
 import { REOPENED, reopenRefusal, reopened } from "./reopen.js";
 import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.js";
@@ -121,6 +121,8 @@ export interface TasksDeps {
   isReviewing: (threadId: string) => Promise<boolean>;
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
+  /** What holds a session's next turn, as bb says it; null when nothing does. */
+  turnOf: NotifierDeps["turnOf"];
   /** Whether the user set the thread aside until a date (the deferrals domain). */
   isDeferred(threadId: string): Promise<boolean>;
   /** A task's landing, a step's state or its hold changed: end the waits this ends (the sessions domain). */
@@ -185,9 +187,11 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     }
   }
   // What notifies the user: a task's item as it enters their On you (notify.ts).
-  const notifier = createNotifier({ bb, readTask, chief: deps.chiefState, waitsOnBackground: deps.waitsOnBackground, isDeferred: deps.isDeferred });
+  const notifier = createNotifier({ bb, readTask, chief: deps.chiefState, waitsOnBackground: deps.waitsOnBackground, turnOf: deps.turnOf, isDeferred: deps.isDeferred });
   // A card of bb's own in a task's thread is a move on the user.
   bb.events.on("interaction.pending", ({ thread }) => notifier.schedule(thread.id));
+  // A turn that failed for good is the user's: a retry that bb queues in the meantime keeps it quiet.
+  bb.events.on("thread.failed", ({ thread }) => notifier.schedule(thread.id));
   // A run of bb's automations stays quiet: the plugin notifies for it only once its task asks the user something.
   bb.events.on("thread.created", ({ thread }) => {
     if (!isAutomationRun(thread)) return;

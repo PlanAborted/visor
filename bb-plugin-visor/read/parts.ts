@@ -25,6 +25,8 @@ export interface Part {
   /** What a press on it shows; null when it holds nothing yet. */
   opens: ListTab;
   subs: PartRow[];
+  /** Set on the stage a fact beside the stages stands on: a command in the terminal, or what holds the session's turn (MoveFact). */
+  holdsFact?: true;
 }
 
 export interface PartRow {
@@ -157,7 +159,8 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
   const move = moveOf(task, thread);
   const at = stageInHand(task, thread.archived ?? false);
   const stopped = task.land?.state === "stopped" && !thread.archived;
-  return rows.map((row) => {
+  const handAt = Math.min(at, rows.length - 1);
+  return rows.map((row, index) => {
     const own =
       row.key === "intent" ? intentSays(task, row.state, now)
       : row.key === "build" ? buildSays(task, row.state)
@@ -167,7 +170,8 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
       : null;
     const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
     // A stage in hand that has no word of its own says the move: who it waits on, what the plugin runs.
-    const say = own ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
+    const holdsFact = move.fact !== undefined && inHand && (task.kind === "mechanic" || index === handAt);
+    const say = (holdsFact ? move.text : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
     const planned = row.key === "build" && task.plan?.status === "waiting";
     const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
@@ -183,6 +187,7 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     return {
       key: row.key,
       name: row.title,
+      ...(holdsFact ? { holdsFact } : {}),
       mark: stopped && row.key === "land" ? "stop" : closedShort ? "aside" : sends || settles ? "you" : MARKS[row.state],
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.

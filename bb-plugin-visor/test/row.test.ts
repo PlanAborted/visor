@@ -1,17 +1,23 @@
 // What a task's row says, state by state: the 76 states of the redesign's table, through the plugin's own reads.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { taskSchema, type ChiefState } from "../model/index.js";
 import { moveOf, type MoveGroup } from "../read/move.js";
 import { byTask, queueOf, takenBy, type QueueRow } from "../read/queue.js";
 import { rowSaid, type RowSaid } from "../read/row.js";
-import { TASK_STATES, type TaskState } from "./support/states.js";
+import { MoveFact } from "../read/move.js";
+import { HOLD_OF_QUEUE, HOLD_OF_STATUS, TurnHold, turnOf } from "../read/turn.js";
+import { partsOf } from "../read/parts.js";
+import { clockOf } from "../read/time.js";
+import { FACT_STATES, NOW, TASK_STATES, type TaskState } from "./support/states.js";
 
 const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
-const rowFor = ({ task, thread }: TaskState): QueueRow => ({
+const rowFor = ({ task, thread }: TaskState): QueueRow & { turn: TaskState["thread"]["turn"] } => ({
   thread: { id: "thr_t", parentThreadId: "thr_chief", hasPendingInteraction: thread.pending, status: thread.working ? "active" : "idle" },
   task: task && { ...task, work: false },
   move: moveOf(task, thread),
+  turn: thread.turn,
 });
 /** The row as the sidebar reads it: what the plugin sends on by itself is said as going on. */
 function saidOf(state: TaskState): RowSaid & { group: MoveGroup } {
@@ -70,7 +76,7 @@ const SAID: Record<string, Line> = {
   "on main: stopped, waits on a fix": ["waiting", "wait", "For Leaf icons, then it merges"],
   "on main: landed": ["resting", "past", "Merged"],
   "at work on step 1": ["working", "work", "Step 1 of 1"],
-  "a background command runs after the turn": ["working", "work", "Step 1 of 1: a check runs"],
+  "a background command runs after the turn": ["working", "work", "Step 1 of 1: a command runs"],
   "the run waits for a slot": ["waiting", "wait", "For Staff… to end its test run"],
   "the session told the plugin what it waits on": ["waiting", "wait", "For Leaf icons"],
   "the plugin reads tickets for it": ["waiting", "work", "Reads the tickets"],
@@ -125,8 +131,72 @@ test("each of the 76 states is said in one plain sentence, in the group it stand
   for (const name of Object.keys(LATER_RULE)) assert.ok(SAID[name], `${name} is no state`);
 });
 
+const FACT_SAID: Record<string, Line> = {
+  "a command runs in the terminal": ["working", "work", "The command for the gallery runs"],
+  "a command runs, the session works beside it": ["working", "work", "Step 1 of 1"],
+  "a command runs, a question waits": ["needs-you", "you", "Which rate holds on a refund?"],
+  "a command runs, a wait written by hand names it": ["working", "work", "The command for the gallery runs"],
+  "a command runs, the task is paused": ["working", "work", "The command for the gallery runs"],
+  "the terminal asks for a password": ["needs-you", "you", "The terminal asks: Password:"],
+  "the terminal asks, a question waits": ["needs-you", "you", "The terminal asks: Password:"],
+  "a command ended, the session rests": ["working", "work", "Goes on by itself"],
+  "the session came to rest a moment ago": ["working", "work", "Goes on by itself"],
+  "helper agents work after the turn": ["working", "work", "Step 1 of 1: 2 helpers at work"],
+  "the session stopped on an error": ["needs-you", "stop", "Stopped on an error"],
+  "the session stopped on an error, a question waits": ["needs-you", "you", "Which rate holds on a refund?"],
+  "a limit of Claude's is reached": ["waiting", "wait", `Claude's limit is reached, goes on at ${clockOf(NOW + 3600_000)}`],
+  "Claude's service failed, bb tries again": ["waiting", "wait", "Claude's service failed, tries again"],
+  "the laptop's sleep cut the turn": ["waiting", "wait", "The laptop slept, goes on once it is awake"],
+  "a message waits for a place among the sessions": ["waiting", "wait", "For another task to end its turn"],
+  "a message is about to start a turn": ["working", "work", "Starts its next turn"],
+  "a message did not reach the session": ["needs-you", "stop", "A message did not reach Claude"],
+  "the session stops": ["working", "work", "Claude is stopping"],
+  "bb makes the task's folder": ["working", "work", "Makes the folder it works in"],
+  "the task's machine does not answer": ["waiting", "wait", "For its machine to answer"],
+  "a thread with no task stopped on an error": ["resting", "stop", "Stopped on an error"],
+};
+
+test("a command in the terminal and what holds a session's turn are said as they are, and none reads as Claude at rest", () => {
+  assert.deepEqual(Object.fromEntries(FACT_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])), FACT_SAID);
+  // Each fact a move can be read from has a state here, so a new one fails until its row is written.
+  const facts = new Set(FACT_STATES.map((state) => moveOf(state.task, state.thread).fact));
+  assert.deepEqual(Object.values(MoveFact).filter((fact) => fact !== MoveFact.quiet && !facts.has(fact)), []);
+});
+
+test("while a command runs or its terminal asks, nothing offers to send Claude on, and the stage in hand says so", () => {
+  for (const state of FACT_STATES.filter(({ task }) => task?.decisions.some((each) => each.terminal && each.goEnd === null))) {
+    const move = moveOf(state.task, state.thread);
+    assert.equal(move.action, null, state.name);
+    if (!move.fact) continue;
+    const [placed, ...more] = partsOf(state.task!, state.thread, NOW).filter((part) => part.holdsFact);
+    assert.deepEqual([placed?.say, more.length], [move.text, 0], state.name);
+  }
+});
+
+/** The values of an enum in bb's own types, by the name bb gives it. */
+function bbValues(name: string): string[] {
+  const types = readFileSync(new URL("../node_modules/@get-bb/plugin-sdk/bundled-types/bb-plugin-sdk-app.d.ts", import.meta.url), "utf8");
+  const body = new RegExp(`${name}: z\\$?1?\\.ZodEnum<\\{([^}]*)\\}>`).exec(types)?.[1];
+  assert.ok(body, `bb's types hold no ${name}`);
+  return [...body.matchAll(/"?([\w-]+)"?:/g)].map((found) => found[1]!).sort();
+}
+test("every status and queue bb can give a thread has its meaning here", () => {
+  assert.deepEqual(Object.keys(HOLD_OF_STATUS).sort(), bbValues("displayStatus"));
+  assert.deepEqual(Object.keys(HOLD_OF_QUEUE).sort(), bbValues("queuedWork"));
+});
+
+test("a failed turn is Claude's again once bb queues its retry, and a queue behind a running turn holds nothing", () => {
+  const retry = { threadId: "t", kind: "retry" as const, reason: "Rate limited", until: 5 };
+  assert.equal(turnOf({ status: "error", queuedWork: "none" })?.hold, TurnHold.failed);
+  assert.equal(turnOf({ status: "error", queuedWork: "waiting" })?.hold, TurnHold.retries);
+  assert.deepEqual(turnOf({ status: "error", queuedWork: "waiting" }, retry), { hold: TurnHold.retries, reason: "Rate limited", until: 5, since: null });
+  assert.equal(turnOf({ status: "error", queuedWork: "none" }, { ...retry, kind: "asleep" })?.hold, TurnHold.asleep);
+  assert.equal(turnOf({ status: "active", queuedWork: "waiting" }), null);
+  assert.equal(turnOf({ status: "idle", queuedWork: "none" }), null);
+});
+
 test("no sentence names the machine, and each fits its row", () => {
-  for (const state of TASK_STATES) {
+  for (const state of [...TASK_STATES, ...FACT_STATES]) {
     const { say, fact } = saidOf(state);
     // What the chief gave as its reason stands in its own words.
     const ours = state.task?.hold ? say.replace(state.task.hold.why, "") : say;

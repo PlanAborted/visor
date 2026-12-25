@@ -223,6 +223,7 @@ export const QUESTION_SHEET: SheetMap = {
     "text",
     "terminal",
     "goEnd",
+    "goAsks",
     // The plugin's: what a step back withdraws, what the chief may answer from, and what a switch's answer starts.
     "phase",
     "precedent",
@@ -254,6 +255,7 @@ export const GO_SHEET: SheetMap = {
     "why",
     "terminal",
     "goEnd",
+    "goAsks",
     // Always false on a Go: whether a way back exists is go's own.
     "reversible",
     // A question's own.

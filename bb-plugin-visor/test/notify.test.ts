@@ -96,7 +96,7 @@ function notifierOn(t: TestContext) {
     },
     log: { info: () => undefined, warn: (line: string) => assert.fail(line) },
   } as unknown as BbPluginApi;
-  const notifier = createNotifier({ bb, readTask: async () => (state.reads++, state.task), chief: async () => state.chief, waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), isDeferred: async () => state.deferred });
+  const notifier = createNotifier({ bb, readTask: async () => (state.reads++, state.task), chief: async () => state.chief, waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), turnOf: async () => null, isDeferred: async () => state.deferred });
   /** Schedule a look, let it settle, and let the check it starts run to its end. */
   const settle = async () => {
     notifier.schedule(TASK);
@@ -241,7 +241,7 @@ test("the mute skips a deleted thread and a level the user set, and mutes the re
       },
     },
   } as unknown as BbPluginApi;
-  await createNotifier({ bb, readTask: async () => null, chief: async () => null, waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), isDeferred: async () => false }).mute(["thr_a", "thr_gone", "thr_mine", "thr_child"]);
+  await createNotifier({ bb, readTask: async () => null, chief: async () => null, waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), turnOf: async () => null, isDeferred: async () => false }).mute(["thr_a", "thr_gone", "thr_mine", "thr_child"]);
   assert.deepEqual(set, [{ threadId: "thr_a", level: "muted" }, { threadId: "thr_child", level: "muted" }]);
 });
 
@@ -276,7 +276,7 @@ test("a push that fails leaves its item unnotified, and the next check sends it"
     },
     log: { info: () => undefined, warn: (line: string) => void warned.push(line) },
   } as unknown as BbPluginApi;
-  const notifier = createNotifier({ bb, readTask: async () => asking(false), chief: async () => chief(), waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), isDeferred: async () => false });
+  const notifier = createNotifier({ bb, readTask: async () => asking(false), chief: async () => chief(), waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId), turnOf: async () => null, isDeferred: async () => false });
   const settle = async () => {
     notifier.schedule(TASK);
     context.mock.timers.tick(2000);
