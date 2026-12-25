@@ -1,6 +1,7 @@
 // The chief's visor_chief_tell: a message to a task's session, the user's words or the chief's steer.
 import { z } from "zod";
 import { code, messageOf, reachedWith, refuse, RETRY_MS, type Notice } from "../../../kernel/index.js";
+import { TIME_WAIT } from "../../../read/waits.js";
 import type { Task } from "../../../model/index.js";
 import { automaticOf } from "../state.js";
 import { isDeferredHold } from "../../../read/move.js";
@@ -81,7 +82,7 @@ export function registerTell(kit: ChiefToolKit): void {
       if (quote && press) return refuse(PRESS_OR_QUOTE);
       if (given && !goal) return refuse("A steer names the goal it serves: give goal.");
       if (given && PROMISE_TO_TELL.test(given)) {
-        return refuse("A steer never promises to tell the session later: nothing keeps that promise. Steer it to tie the wait itself with visor_wait (on, until lands, closes, rests or step, reason, and holds for a step of its own), and the plugin tells it when the wait ends.");
+        return refuse(`A steer never promises to tell the session later: nothing keeps that promise. Steer it to tie the wait itself with visor_wait (on, until lands, closes, rests or step, reason, and holds for a step of its own), and the plugin tells it when the wait ends. ${TIME_WAIT}`);
       }
       const served = given && goal ? await readGoal(goal) : null;
       if (typeof served === "string") return refuse(served);

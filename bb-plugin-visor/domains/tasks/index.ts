@@ -16,7 +16,7 @@ import { isTheirs, momentOf, noMoment, stepRefusal, timeWaitRefusal, waitRefusal
 import { REOPENED, reopenRefusal, reopened } from "./reopen.js";
 import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.js";
 import { createStore } from "./store.js";
-import { readWaitEnd, stepWaits, unheldLine, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
+import { readWaitEnd, stepWaits, TIME_WAIT, unheldLine, unlinkedLine, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
@@ -352,7 +352,9 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   bb.agents.registerTool({
     name: "visor_step",
     description:
-      "Change one step's state, by its number. doing: when you start it. waiting: when it waits on someone or something, with a note naming only who or what, in a few words (the sidebar shows it on one line), and onUser: true when it waits on a word the user gives the chief (the note says which word), false when it waits on anyone or anything else. A step of the user's waits only on someone or something else. A choice between options is a visor_ask instead. When it waits on another task, or on a fact that another bb thread makes true (its commits on main), give that thread's id in waitsOn, with onUser false: the plugin wakes you once its task lands (on main or merged) or closes, or, for a thread with no task, once it rests. When it waits on one of this task's own tickets reaching a status (Ready for QA), give waitsOnTicket with its key and the statuses that end the wait, with onUser false: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. A fact you can check yourself is never the user's word: check it, or wait on the thread that makes it true. done: only once you saw it work, with proof: what the step did and what showed it, in one short plain sentence the user reads on the task page (no commit ids, paths, test totals or runner flags: those go in detail, the raw commands and what they printed, which the page shows a press away). In an answer task, proof is the evidence: the source read (a path, a link, a ticket) or the file written in its thread storage. A step of the user's is done only when the user said so: quote is their own words saying it, exactly as they wrote them, and the plugin checks them and keeps them as its proof. Never on your own judgment.",
+      "Change one step's state, by its number. doing: when you start it. waiting: when it waits on someone or something, with a note naming only who or what, in a few words (the sidebar shows it on one line), and onUser: true when it waits on a word the user gives the chief (the note says which word), false when it waits on anyone or anything else. A step of the user's waits only on someone or something else. A choice between options is a visor_ask instead. When it waits on another task, or on a fact that another bb thread makes true (its commits on main), give that thread's id in waitsOn, with onUser false: the plugin wakes you once its task lands (on main or merged) or closes, or, for a thread with no task, once it rests. When it waits on one of this task's own tickets reaching a status (Ready for QA), give waitsOnTicket with its key and the statuses that end the wait, with onUser false: the plugin reads the task's tickets every 30 minutes, also after its pull requests merged, and wakes you once the ticket reads one of them. " +
+      TIME_WAIT +
+      " A fact you can check yourself is never the user's word: check it, or wait on the thread that makes it true. done: only once you saw it work, with proof: what the step did and what showed it, in one short plain sentence the user reads on the task page (no commit ids, paths, test totals or runner flags: those go in detail, the raw commands and what they printed, which the page shows a press away). In an answer task, proof is the evidence: the source read (a path, a link, a ticket) or the file written in its thread storage. A step of the user's is done only when the user said so: quote is their own words saying it, exactly as they wrote them, and the plugin checks them and keeps them as its proof. Never on your own judgment.",
     presentation: { label: { pending: "Updating a step", completed: "Updated a step" } },
     parameters: z.object({
       number: z.number().int().min(1),
@@ -426,14 +428,16 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       if (state === "doing") await deps.takeStale(threadId);
       const unmirrored = await deps.mirrorSteps(threadId);
       // A step opened again withdraws what handed the build over.
-      return [stepReply(task.kind, number, state, written), writeAgain(written, task), unheldLine(written), unmirrored].filter(Boolean).join("\n");
+      return [stepReply(task.kind, number, state, written), writeAgain(written, task), unheldLine(written), unlinkedLine(written, number), unmirrored].filter(Boolean).join("\n");
     },
   });
 
   bb.agents.registerTool({
     name: "visor_wait",
     description:
-      "Hold an act of yours (a Built report, a landing, a step you have not started) until another thread moves, and be told when it does: on is that thread's id, until is lands (its task landed on main or its pull requests merged), closes (its task is closed), rests (a thread with no task ended its turn), or step (one step of its task, by its number there in step, is done; you are told too if a revision drops it), and reason is what you hold back, in a few words. When what you hold back is a step of your own, todo or waiting, give its number in holds: while the wait is open that step reads as one the plugin wakes, and with no holds a waiting step is reported as one nothing wakes. The plugin tells you once the wait ends, and also when the thread closes or is deleted first, saying whether it landed. A step that waits gives waitsOn in visor_step instead. drop, by number from visor_show's waits, removes a wait that no longer holds. Never promise yourself to look later: tie the wait, then end your turn.",
+      "Hold an act of yours (a Built report, a landing, a step you have not started) until another thread moves or a time comes, and be told when it does: on is that thread's id, until is lands (its task landed on main or its pull requests merged), closes (its task is closed), rests (a thread with no task ended its turn), or step (one step of its task, by its number there in step, is done; you are told too if a revision drops it), and reason is what you hold back, in a few words. When what you hold back is a step of your own, todo or waiting, give its number in holds: while the wait is open that step reads as one the plugin wakes, and with no holds a waiting step is reported as one nothing wakes. The plugin tells you once the wait ends, and also when the thread closes or is deleted first, saying whether it landed. A step that waits on a thread gives waitsOn in visor_step instead. " +
+      TIME_WAIT +
+      " drop, by number from visor_show's waits, removes a wait that no longer holds. Never promise yourself to look later: tie the wait, then end your turn.",
     presentation: { label: { pending: "Tying a wait", completed: "Tied a wait" } },
     parameters: z.object({
       on: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null),

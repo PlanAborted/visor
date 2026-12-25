@@ -45,6 +45,10 @@ export function readWaitEnd({ until, step }: Pick<ThreadWait, "until" | "step">,
   return null;
 }
 
+/** How a wait that only a time ends is tied: the one sentence every tool text and refusal that speaks of waits gives. */
+export const TIME_WAIT =
+  "A wait that only a time ends is tied with visor_wait: until time, at that moment (a date with its hour, like 2026-12-26T23:00), and holds with the step's number when it holds a step. The plugin wakes the session at that time.";
+
 /** Whether a wait on a time ended. */
 export const isDue = (wait: Pick<TimeWait, "at">, now: number): boolean => wait.at <= now;
 
@@ -78,7 +82,13 @@ export function unlinkedWaits(task: Pick<Task, "steps" | "waits">): { number: nu
 export function unheldLine(task: Pick<Task, "steps" | "waits">): string | null {
   const [unheld] = task.waits.length > 0 ? unlinkedWaits(task) : [];
   if (!unheld) return null;
-  return `Step ${unheld.number} waits and no open wait of yours holds it, so it reads as a wait that nothing wakes. If a thread you wait on ends it, tie a wait on that thread with holds ${unheld.number}, and drop the wait it replaces only when that one holds no step.`;
+  return `Step ${unheld.number} waits and no open wait of yours holds it, so it reads as a wait that nothing wakes. If a thread you wait on ends it, tie a wait on that thread with holds ${unheld.number}, and drop the wait it replaces only when that one holds no step. ${TIME_WAIT}`;
+}
+
+/** What a session is told of the step it just set waiting with no link: unheldLine says it where the task has open waits. Null for any other step. */
+export function unlinkedLine(task: Pick<Task, "steps" | "waits">, number: number): string | null {
+  if (task.waits.length > 0 || !unlinkedWaits(task).some((each) => each.number === number)) return null;
+  return `No link ends step ${number}'s wait, so nothing wakes you when it ends, and the step stands in the user's On you. ${TIME_WAIT}`;
 }
 
 /** The steps of a task that wait on one of its tickets, with their number. */

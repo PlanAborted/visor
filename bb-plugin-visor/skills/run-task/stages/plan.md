@@ -5,8 +5,8 @@
 - **Slice vertically.** Each step is a change you test end to end, in one commit per repo, with a
   check you run. A one-layer step is re-sliced. Every command is yours: a user step needs them in person.
 - **A step that can run only once the task landed is an after-landing step.** Give it `afterLanding` true, put it last, and say in `ends` what ends it:
-  `now` (what you run, open or watch at once), `thread` or `ticket` (tie it with `visor_step`'s waits), or `date`, at most a week ahead: nothing wakes you on it,
-  so once landed run `bb automation create --project <id> --name <name> --at <ISO datetime> --prompt <text> --target-thread "$BB_THREAD_ID"`.
+  `now` (what you run, open or watch at once), `thread` or `ticket` (tie it with `visor_step`'s waits), or `date`, at most a week ahead: once landed,
+  tie it with `visor_wait` until `time`, with the step in `holds`, and the plugin wakes you then.
   A step that waits on the user's next ask, or on an event nobody scheduled, is not a step, and its plan is refused: prove it before the report on a real or practice case, or name it in the report's `unverified`. Never set a step waiting on its own task's landing, which needs the Built report:
   `visor_step` refuses it. Propose the plan again as a `revision` with that step after the landing, then hand the Built report over.
 - **Name what a revert does not undo.** Set `oneWay` on each step whose effect stays after a revert, and give `purpose`, the words that complete "Approve the plan to ...?".
