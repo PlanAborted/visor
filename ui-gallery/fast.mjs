@@ -1624,23 +1624,30 @@ async function deferDialog() {
 }
 
 /**
- * A task's tab draws even while a later read of the task lags. Once the task's list drew, each read of the task waits
- * 6 s; the Land tab is read 2 s after it shows.
+ * A task's tab draws while a read of its task has not landed. Once the task's list drew, each read of a task is held:
+ * the Land tab must ask one, and draw from what the window read before while that one is held. The reads go as the check ends.
  */
 async function tabWhileReadLags() {
-  let lag = false;
+  const id = threadOf('pulls');
+  const file = 'desktop/read-lags--land.png';
+  let holds = false;
+  let release; const held = new Promise((r) => (release = r));
   await scene('desktop/read-lags--land', ['task', 'land'], () => withPage('desktop', (ctx) => ctx.route(new RegExp(`${RPC}task_get`), async (route) => {
-    if (lag) await new Promise((r) => setTimeout(r, 6000));
+    if (holds) await held;
     return route.continue().catch(() => {});
   }), async (page) => {
-    await show(page, 'tab', 'task', threadOf('pulls')); await drawn(page);
-    lag = true;
-    await show(page, 'tab', 'land', threadOf('pulls'));
-    await page.waitForTimeout(2000);
-    const file = 'desktop/read-lags--land.png';
-    if (EVERY_PICTURE) await pictureCapture(page, file);
-    const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
-    if (!/Open 2 pull requests/.test(pane)) await fail(page, `no capture: ${file}: the Land tab did not draw within 2 s`);
+    try {
+      await show(page, 'tab', 'task', id); await drawn(page);
+      holds = true;
+      const asked = page.waitForRequest((request) => request.url().includes(`${RPC}task_get`) && request.postDataJSON().threadId === id, { timeout: DRAW_MS }).catch(() => null);
+      await show(page, 'tab', 'land', id);
+      if (!(await asked)) return fail(page, `no capture: ${file}: the Land tab asked no read of its task as it showed, so none was held and nothing was checked`);
+      const drew = await page.locator(PLUGIN).filter({ hasText: 'Open 2 pull requests' }).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
+      if (EVERY_PICTURE) await pictureCapture(page, file);
+      if (!drew) await fail(page, `no capture: ${file}: the Land tab does not draw while a read of its task has not landed`);
+    } finally {
+      release();
+    }
   }));
 }
 
