@@ -85,6 +85,8 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     return reached.get(key);
   };
 
+  /** Each scene this run drew, with the time it took, in the order they ended. */
+  const times = [];
   const current = new AsyncLocalStorage();
   const drawing = new Set();
   /** The scenes this run kept a pass of. */
@@ -120,7 +122,9 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     drawn.add(label);
     const own = { label, captures: [], moves: [], failures: [] };
     drawing.add(own);
+    const at = Date.now();
     await current.run(own, () => guarded(failures, label, draw));
+    times.push({ label, ms: Date.now() - at });
     drawing.delete(own);
     const lines = [...own.failures, ...findings(own.captures, own.moves, seeded)];
     if (lines.length === 0) {
@@ -168,5 +172,5 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     return lines.length ? ['## Not drawn', '', ...lines.map((line) => `${line}.`), ''] : [];
   }
 
-  return { captures, moves, failures, labelOf, wants, scene, waves, rests };
+  return { captures, moves, failures, labelOf, wants, scene, waves, rests, times };
 }
