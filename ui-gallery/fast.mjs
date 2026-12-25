@@ -1367,9 +1367,12 @@ if (!PRESSES_ONLY) {
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
-  if (wanted.includes('task')) await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
-  if (wanted.includes('task')) await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
-  if (wanted.includes('task')) await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
+  // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
+  if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
+    await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
+    await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
+    await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
+  }
 }
 await waves(async () => { for (const unit of units) await unit(); });
 await closeBrowser(browser);
