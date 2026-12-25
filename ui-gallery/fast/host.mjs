@@ -100,6 +100,8 @@ export async function startFixtureHost(pluginDir) {
   const channels = { mobileEnabled: true, webEnabled: true, desktopEnabled: true };
   const working = new Set(names.filter((name) => seeds[name].working).map(threadOf));
   const turnOf = Object.fromEntries(names.filter((name) => seeds[name].turn).map((name) => [threadOf(name), seeds[name].turn]));
+  // What a seed says its task used, as a file of real records gives it; the fixture answers for the rest.
+  const ownUses = ({ threadIds }) => Object.fromEntries(names.filter((name) => seeds[name].use && threadIds.includes(threadOf(name))).map((name) => [threadOf(name), seeds[name].use]));
   const turnWaits = Object.entries(turnOf).flatMap(([threadId, { wait }]) => (wait ? [{ threadId, ...wait }] : []));
   // A seed's stored thread events (a real thread's, as `bb thread log --json` gives them) up to its moment `eventsAt`,
   // moved to end now: the plugin's host folds them into what Claude does now, as it folds a live thread's.
@@ -169,7 +171,7 @@ export async function startFixtureHost(pluginDir) {
     archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false, null, parentOf[id]), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.
-    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'token_uses' ? Promise.resolve(usesFixture(Object.fromEntries(names.map((name) => [name, threadOf(name)])), input)) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
+    rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'token_uses' ? Promise.resolve({ ...usesFixture(Object.fromEntries(names.map((name) => [name, threadOf(name)])), input), ...ownUses(input) }) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),
     dispose: () => harness.dispose(),
   };
 }
