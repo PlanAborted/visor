@@ -942,8 +942,8 @@ and its `README.md` says how a change reaches the other laptop.
   rest by name. The landing runs in the task's worktree, so it covers every suite and test, and leaves out one whose
   pass still holds. The gallery's stamp rests on its scenes' passes (`./ui-gallery/scenes.mjs#openScenes`).
   `bin/check --all` drops the record.
-- `bin/check` runs its suites side by side, six at once, and the first that fails stops the others
-  (`./bin/check#stop_at`). The worktrees of the repo share their passes, never a failure: a suite takes the pass of
+- `bin/check` runs its suites side by side, six at once, the plugin's tests first and printed last, and the first that
+  fails stops the others (`./bin/check#stop_at`). The worktrees of the repo share their passes, never a failure: a suite takes the pass of
   another worktree on the very same files and tool versions (`./bin/check#shared_run`). A suite that reads something
   else, such as the user's home or the installed Chrome, keeps its pass in its worktree, and so do the plugin's tests.
   `--all` neither reads nor writes the shared passes.

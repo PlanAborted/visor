@@ -5,7 +5,9 @@ Read and tried on 25 December 2026, on the Mac with 12 cores. Every trial went t
 
 ## The answer
 
-Three faults cost the most, and each has a small fix: a leak check that starts one git process per old file (about 40 s at the latest landing, after every check), and two tests that wait 60 s for nothing. Four more changes also remove work or waiting. Only two, 4 and 7, spread the same work over more cores, so they come last.
+**Every change below is built**, and the times after the build are in [README.md](README.md). This page keeps the trials, and the code before the build, as they were read.
+
+Three faults cost the most, and each had a small fix: a leak check that starts one git process per old file (about 40 s at the latest landing, after every check), and two tests that wait 60 s for nothing. Four more changes also remove work or waiting. Only two, 4 and 7, spread the same work over more cores, so they come last.
 
 | # | Change | Before | After | What was timed |
 |---|---|---|---|---|
@@ -42,9 +44,7 @@ Processor time is what `time` printed in the trials above, user and system toget
 | 7 | `check.test.sh` | 24.6 s, then 22.1 s | 2.3 | spreads work |
 | 4 | Suites side by side | not measured: 3.6 suites ran at once on average in visor, 3.5 in the dotfiles | at most 6 suites, each often on more than one process | spreads work |
 
-**Build order:** 2 and 3, then 1, 6 and 5. Then 8, once its gaps are closed. Then the gallery part of 7, the rest of 7, and 4. The file that the line of `practice-bb` misses is worth adding now, with 2.
-
-## Where the time goes today
+## Where the time went before the build
 
 From 134 check outputs that bb kept in the last 10 days, read and not run again:
 
@@ -95,7 +95,7 @@ Two costs do not show in these totals:
 - **A check in this shape.** A trial `check` for the dotfiles, with six at once and change 5 inside, took 13 s against the fixed 22 s.
 - **Risk.** Medium.
   - A failure showed only once the longest running suite had ended, 13 s later. The runner must stop the others at the first failure.
-  - Not tried side by side: the plugin's tests (45 s, they already use many cores), the gallery's presses, and the `heavy-suite`, `practice-bb` and `gate-real-systems` tests. Keep the plugin's tests and the presses out of the group until a trial.
+  - The plugin's tests (6 processes) and the gallery's presses joined the group last, after a trial of their own: the whole check went from 59 to 46 s, and each suite in it took about a third longer.
   - Suites print in the order they end. `check.test.sh` expects a fixed order, so the runner must print in the queue's order.
   - More work at once slows the other sessions: see *What bounds the load*. The count is one named constant.
 - **Files.** `bin/check`, `bin/check.test.sh`, `~/.config/bin/check`, `~/.config/bin/check.test.sh`.
@@ -172,8 +172,7 @@ Today nothing does: a landing's `bin/check` takes no slot of `bin/heavy-suite`, 
 - **Incremental types and lint.** `bun check` took 0.2 s on 827 files, `oxlint` 0.3 s and the magic-numbers gate 0.4 s. A kept state saves nothing.
 - **Faster hashing.** `bin/worktree-files` lists and hashes visor's 887 files in 0.11 s, and the states of the suites cost under 0.1 s in the small repo of `check.test.sh`.
 - **More heavy slots.** From 19 December until these trials began, `heavy-suite.waits` holds 7 waits, 261 s in all. Today's trials of several parts made the queue long, which says nothing about a normal day. A waiter looks every 2 s, so a shorter look saves about 1 s a wait: an idea for after that task, too small to propose.
-- **The `heavy-suite` test, 32 s.** Its time is real waiting: 6.5 s to stop a process that ignores the stop signal, and fixed sleeps of 3 s that prove one run waits for another. Shorter sleeps would weaken the proof. It fits in the side-by-side group, once tried there.
-- **The `ui-gallery` test, 10 s.** It is about 20 short runs of the script, none slow alone. No split was tried.
+- **Shorter waits in the `heavy-suite` test.** Its time is real waiting: 6.5 s to stop a process that ignores the stop signal, and fixed sleeps of 3 s that prove one run waits for another. Shorter sleeps would weaken the proof. Its parts now run side by side instead (`bin/side-by-side`): 43.5 s, then 11 s. The same split took the `ui-gallery` test from 17 to 5 s and `check.test.sh` from 36 to 11 s.
 
 ## What a landing repeats
 
@@ -233,7 +232,3 @@ For the Time profile page. **Record** is the whole seconds that `bin/check` prin
 | the nightly end-to-end script, the `bin` node tests, `apply-visor`, foreground budget | 0, 0, 1, 0 | 0.4, 0.3, 0.2, 0.1 |
 | script syntax, old names | 0 to 1 | 1 each, inside a check |
 | the settings profile | not in the 22 s run, as it runs only when the profile changes | not run |
-
-## What to expect
-
-An estimate, not a run: with changes 1 to 7, visor's quick check goes from about 110 s, its leak check included, to about 20 s. A landing's check goes from about 265 s to about 60 s, as the plugin's tests alone take 45 s. The dotfiles' check goes from 22 s to under 10 s.

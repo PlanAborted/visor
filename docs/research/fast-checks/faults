@@ -101,6 +101,7 @@ const FAULTS = [
   { name: "check: a failed suite does not stop it", run: CHECK, in: "bin/check", from: `    [ -z "$failed" ] || stop_at "$failed"\n`, to: "", by: "no suite runs after the first failure" },
   { name: "check: a failed suite leaves the ones beside it running", run: CHECK, in: "bin/check", from: "stop_active() {\n", to: "stop_active() {\n    return\n", by: "a failure stops each suite beside it" },
   { name: "check: a suite is dropped from the list", run: CHECK, in: "bin/check", from: "    tests_of papercut\n", to: "", by: "check alone on an app change runs every suite" },
+  { name: "check: the plugin's stale tests are forgotten", run: CHECK, in: "bin/check", from: "then STALE_TESTS=true; fi", to: "then :; fi", by: "the plugin's stale tests run after every due suite" },
   { name: "check: a pass holds though its files changed", run: CHECK, in: "bin/check", from: `"$state"*) say`, to: `?*) say`, by: "a rebase runs again the suites whose files main changed" },
   { name: "check: a pass is kept though its files moved during the run", run: CHECK, in: "bin/check", from: `moved_since "\${REACHED[n]}" || keep_pass`, to: "keep_pass", by: "a pass on files that changed while it ran is not kept" },
   { name: "check: a pass of another worktree is taken on other files", run: CHECK, in: "bin/check", from: "$1 == state && $3 == name", to: "$3 == name", by: "a shared pass on other files is not taken" },

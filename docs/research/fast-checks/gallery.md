@@ -2,7 +2,7 @@
 
 **The full gallery loads bb's page anew for each pane of each task, and that load takes about 80% of a pane's time at 700 px and 60% on a phone.** A move inside the open app, in place of a new load, drew the same panes in 39% of the time at 700 px and 55% on a phone. **The fast gallery draws its surfaces one after another, and takes a picture of each capture.** Without these two costs it drew three surfaces in 21.8 s, not 45.1 s. No check read anything different.
 
-Build these, in this order:
+**All five changes below are built**, on the same day as the trials. The times after the build are in [README.md](README.md). This page keeps the trials, and the code before the build, as they were read.
 
 | # | Change | Loop | Trial: before, after | Risk | Files |
 |---|---|---|---|---|---|
@@ -12,9 +12,7 @@ Build these, in this order:
 | 4 | Look for a drawn page every 10 ms, not every 50 ms | Fast | 45.1 to 35.7 s alone, 21.8 to 18.1 s on top of 2 and 3 | Low to medium | `ui-gallery/fast.mjs` |
 | 5 | Wait for a still layout after a press, not 300 and 450 ms | `--presses`, fast | 1.5 to 0.9 s of drawing | Medium | `ui-gallery/checks.mjs`, `ui-gallery/fast.mjs` |
 
-**What this gives, as an estimate and not a measure.** Change 1 cuts the phone and 700 px waves from 817 to about 390 s, so a full run from 21 to about 14 minutes. If the desktop wave shrinks as the 700 px one did, it is about 11. That wave was not tried, and its pages and chief states can hold it back. Changes 2 to 4 take a fast run of the size of 2026-12-20 from 102 s to about 45 s.
-
-**Start from the branch of Swarm leftovers.** On main at `7990abf` the full gallery fails every phone pane, each after its full 60 s wait: `listPress` in `ui-gallery/gallery.mjs` looks for a press that `d2b40fe` removed. In run A, 12 phone panes took 187 s that way. Commit `8171565`, on `swarm/thr_v9whnkdvve`, changes how the gallery reads a task's page, and changes 1 and 3 edit the same file.
+**What the build gave.** The full run went from 1,279 s to 650 s for the same 5,246 captures, with a template build inside the 650 s. Answer, message and land, 858 captures, went from 43.4 to 20.1 s on fixtures. Every surface now takes 106.8 s for 5,416 captures, against 101.7 s for 2,811 on 2026-12-20.
 
 ## How it was measured
 
@@ -24,7 +22,7 @@ Build these, in this order:
 - The full-path trials drew part of the tasks on a practice bb left up by `--keep`. Main's known faults (stage lists that no longer match the seeds, and a fold check) failed the same way in every variant. For the phone fault above, both phone variants held a patch: `openPane` opened the task's `/about` address first.
 - The switches were edits of this worktree, never committed. No full gallery ran.
 
-## Where the time goes today
+## Where the time went before the build
 
 ### Full gallery: 21.3 minutes, 5,246 captures
 
@@ -92,7 +90,7 @@ The seeds have grown since. On today's code:
 
 ### First presses (`--presses`)
 
-3.4 s in all, twice (run P): 1.5 s to build, 0.5 s to open the browser, 1.4 s to press. The header of `bin/ui-gallery` still says 25 s, of 2026-12-23, when the list held more presses. Today the list holds one, so there is little left to win.
+3.4 s in all, twice (run P): 1.5 s to build, 0.5 s to open the browser, 1.4 s to press. It took 25 s on 2026-12-23, when the list held more presses. Today the list holds one, so there is little left to win.
 
 ## The changes, one by one
 
@@ -141,16 +139,18 @@ The checks read the page, never the picture.
 
 ## Every fixed wait
 
-| Wait | Where | What to do |
+The waits of the fast gallery are now one function, `still` in `ui-gallery/fast/still.mjs`: it asks the page what is still on its way (a read, a timer, an animation) and looks until every box rests.
+
+| Wait before the build | Where | Now |
 |---|---|---|
-| 500 ms of quiet after each load | `QUIET_MS`, `gallery.mjs` | Keep. Change 1 removes most of the loads |
-| 50 ms between two looks | `drawn`, `fast.mjs` | Change 4 |
-| 300 and 450 ms around a press | `measurePress`, `checks.mjs` | Change 5 |
-| 300 ms after a press, 5 places | `fast.mjs` | Change 5 |
-| 100 ms after a fold, 200 ms after typed words | `taskPage`, `fast.mjs` | The same wait as change 5. Not tried here |
-| 400 ms after the pane narrows | `SETTLE_MS`, `fast.mjs` | The same. Not tried here |
-| 300 ms after a review's option | `ui-gallery/states.mjs` | The same. Not tried here |
-| 2 s, while a read is held for 6 s | `tabWhileReadLags`, both paths | Keep: the 2 s are the check. It is most of the 2.4 s of read lags, so run it beside other units |
+| 500 ms of quiet after each load | `QUIET_MS`, `gallery.mjs` | Kept. A move inside the app replaced most of the loads |
+| 50 ms between two looks | `drawn`, `fast.mjs` | `LOOK_MS`, and the page must have nothing on its way |
+| 300 and 450 ms around a press | `measurePress`, `checks.mjs` | `still` in the fast gallery and in `--presses` |
+| 300 ms after a press, 5 places | `fast.mjs` | `still` |
+| 100 ms after a fold, 200 ms after typed words | `taskPage`, `fast.mjs` | `still` |
+| 400 ms after the pane narrows | `fast.mjs` | `still` |
+| 300 ms after a review's option | `ui-gallery/states.mjs` | `still` in the fast gallery |
+| 2 s, while a read is held for 6 s | `tabWhileReadLags`, both paths | Kept: the 2 s are the check. It runs beside other units |
 
 ## Tried, and not worth its own change
 
@@ -158,12 +158,15 @@ The checks read the page, never the picture.
 - **8 lanes in the full run:** 21.0 s, but all loads together took 93 s, not 63 to 71 s (run E). The practice bb answers slower under more pages.
 - **Change 1 with one queue and no pictures:** 5.2 s for 22 panes (run H). Per pane that is no better than change 1 alone.
 
+## Tried during the build
+
+- **The practice bb's failed reads.** A move inside the app took them from 6,596 to 1,598. Answering the rest too saved nothing.
+- **The pages and the chief's states in the full run.** They take 47 to 72 s a size beside the panes, so they are not the longest part of a wave.
+
 ## Not tried
 
-- **The practice bb's own work.** Run F's logs hold 28 MB, with 3,816 failed `notifications_get` lines and 2,743 failed `task_repos` lines. Stopping these reads can make room for more lanes.
 - **One page resized for two sizes.** Change 1 leaves less to win, and a resize keeps state between sizes.
 - **The phone wave beside the wide ones.** bb keeps one layout on its server, so it needs a second practice bb.
-- **The pages and the chief's states in the full run.** They open a context per state. Measure them after change 1, as they can then be the longest part of the first wave.
 
 One server and one seeding already serve a whole run, and the template already saves about 105 s a run.
 

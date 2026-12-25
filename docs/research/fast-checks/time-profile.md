@@ -1,6 +1,6 @@
 # Where the time of each loop goes
 
-Written 2026-12-25, on visor at `7990abf`. The numbers are read from runs that already happened: the check outputs and task records in bb's database, the gallery's run folders and the log of slot waits. A number marked **Checks** comes from that part's trials, in [checks.md](checks.md), and one marked **Gallery** from [gallery.md](gallery.md). The Plugin tests part owns the trials of its loop, whose numbers are to come. Only one suite was timed for this page, to prove [measure](measure).
+Written 2026-12-25, on visor at `7990abf`, before the build. The times after it are in [README.md](README.md). The numbers are read from runs that already happened: the check outputs and task records in bb's database, the gallery's run folders and the log of slot waits. A number marked **Checks** comes from that part's trials, in [checks.md](checks.md), and one marked **Gallery** from [gallery.md](gallery.md). The trials of the plugin's tests are in [plugin-tests.md](plugin-tests.md). Only one suite was timed for this page, to prove [measure](measure).
 
 ## The loops
 

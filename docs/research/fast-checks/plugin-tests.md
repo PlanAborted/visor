@@ -1,8 +1,10 @@
 # How the plugin's tests get faster
 
-**Two test files take about 40 s each, and they wait, they do not compute.** They set the length of the whole run: 45.3 to 47.0 s in past checks. With ideas 1, 3, 4 and 5 below in, one whole run took 27.5 s, and no test failed.
+**Two test files took about 40 s each, and they waited, they did not compute.** They set the length of the whole run: 45.3 to 47.0 s before the build, and 30.8 to 33.1 s after it (the lower one with Node's compiled code already on disk).
 
-The ideas are in the order to build them. One that takes work or waiting away comes before one that spreads the same work over more cores. "Cores" is processor time divided by run time.
+**Ideas 1, 2 and 3 are built.** `landstages.test.ts` went from 40.1 to 6.3 s, `land.test.ts` from 38.2 to 14.7 s, `landing.test.ts` from 24.5 to 12.2 s, and the choice of the tests from 3.1 to 0.4 s. This page keeps the trials, and the times before the build, as they were read.
+
+The ideas are in the order they were ranked. One that takes work or waiting away comes before one that spreads the same work over more cores. "Cores" is processor time divided by run time.
 
 | # | Idea | Run time, without and with it | Processor time and cores | Risk | Files |
 |---|---|---|---|---|---|
@@ -12,9 +14,9 @@ The ideas are in the order to build them. One that takes work or waiting away co
 | 4 | Ask git once in `repoRoot`, not three times | `landing.test.ts`: 20.7 s, then 20.8 s. No saving | A little less work: 11.9 s, then 10.6 s, and about 1,300 fewer processes | Low | `bb-plugin-visor/host/repos.ts` |
 | 5 | Split the three longest files | Four files: 24.0 s, then 10.1 s, on top of idea 1 | More cores, no less work: 39.3 s on 1.6 cores, then 43.3 s on 4.3 cores | Low, but costly on a shared Mac | `bb-plugin-visor/test/landing.test.ts`, `land.test.ts`, `tickets.test.ts` |
 
-No idea runs fewer tests. Start with idea 1: it gives the largest saving and asks for no more work. Idea 5 is last because it only spreads work. Build it if the run is still too long after the others.
+No idea runs fewer tests. Idea 5 is last because it only spreads work.
 
-## Where the time goes
+## Where the time went before the build
 
 Each test file has its own process, and the tests inside one file run one after the other. So more cores do not shorten a long file.
 
