@@ -6,7 +6,8 @@
 // - Resets: a full context is cleared, and the task's record is the session's memory.
 // - Send-on: a resting session whose move decides nothing is sent on (sendOn).
 // - Waits: a step that waits on another thread, or a wait tied with visor_wait, ends once that thread's state ends it
-//   (read/waits.ts), read when that state changes: its task written, its thread resting, closed or deleted.
+//   (read/waits.ts), read when that state changes: its task written, its thread resting, closed or deleted. A wait tied
+//   to a time ends on the plugin's 20-second clock (settleDue).
 // - The user's stop holds a task, and their next word releases it.
 // - A turn the machine's sleep cut is resumed once after a full wake (sleep-cut.ts).
 // - A new task starts under the chief, running /run-task with its ask (startTask).
@@ -599,6 +600,8 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     return Object.fromEntries(sent.filter(([, text]) => text !== ""));
   }
 
+  /** A wait that ended. on: the thread whose output tells what happened, or null for a ticket's status or a time. landed: its target landed. */
+  type EndedWait = { on: string | null; step: boolean; landed: boolean; line: string };
   /**
    * End each wait of a task that its target's state ends, and tell the session: a waiting step goes back to todo,
    * a wait tied with visor_wait is dropped, one on a time once that time came. A step's wait on a ticket ends on the task's tickets as last read. A
@@ -624,8 +627,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     // A task none of whose waits ended is not written: a write moves its On you and the chief's queue.
     const anyStepEnds = task.steps.some((step) => threadEnd(step) || readTicketWaitEnd(step, task.tickets));
     if (!anyStepEnds && !task.waits.some((wait) => waitEnd(wait))) return;
-    // on: the thread whose output tells what happened, or null for a ticket's status or a time. landed: its target landed.
-    const ended: { on: string | null; step: boolean; landed: boolean; line: string }[] = [];
+    const ended: EndedWait[] = [];
     const settled = await updateTask(waiterId, (latest) => {
       if (latest.hold) return latest;
       ended.length = 0;
@@ -653,8 +655,17 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     if (ended.length === 0) return;
     await forgetSent(waiterId);
     // A stopped landing tied to a fix lands again by itself once every fix it waited on landed. The landing is what the
-    // session held back, so the session is not sent on: it stays at rest while the landing runs in its worktree.
-    if (landingStopped(settled) && threadWaits(settled.waits).length === 0 && ended.every((each) => each.landed)) return deps.landAfterFix(waiterId);
+    // session held back, so the session is not sent on for it. A wait on a time or a ticket that ended beside it is told
+    // first: the landing then runs once that turn rests.
+    const fixes = ended.filter((each) => each.on !== null);
+    const lands = landingStopped(settled) && threadWaits(settled.waits).length === 0 && fixes.length > 0 && fixes.every((each) => each.landed);
+    const told = lands ? ended.filter((each) => each.on === null) : ended;
+    if (told.length > 0) await tellEnded(waiterId, told);
+    if (lands) await deps.landAfterFix(waiterId);
+  }
+
+  /** Tell a session which of its waits ended, and what to do then. */
+  async function tellEnded(waiterId: string, ended: readonly EndedWait[]): Promise<void> {
     const ons = [...new Set(ended.flatMap((each) => (each.on ? [each.on] : [])))];
     const then = [
       ...(ended.some((each) => each.step) ? ["carry each step on with visor_step"] : []),
@@ -687,7 +698,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     const now = Date.now();
     for (const threadId of await deps.openThreads()) {
       const task = await readTask(threadId);
-      if (task?.waits.some((wait) => wait.until === UNTIL_TIME && isDue(wait, now))) await settle(threadId);
+      if (task?.waits.some((wait) => wait.until === UNTIL_TIME && isDue(wait, now))) await settle(threadId).catch((cause) => bb.log.warn(`the wait on a time of ${threadId} not ended: ${String(cause)}`));
     }
   }
 
