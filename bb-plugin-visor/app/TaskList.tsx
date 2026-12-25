@@ -85,10 +85,12 @@ function ChiefBox({ threadId }: { threadId: string }) {
   return <TellLine small placeholder="Start or ask anything..." send={say} />;
 }
 
-function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
+function ListedRow({ row, said, shape, part = null, age = null, now, active, onNavigate }: {
   row: Row;
   said: RowSaid;
   shape: RowShape;
+  /** The part's name in its lead's split, which its row takes as its lead's page does; null on any other row. */
+  part?: string | null;
   /** Since when a row that asks waits on the user; null when no record says. */
   age?: number | null;
   now: number;
@@ -98,7 +100,8 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
   const navigate = useBbNavigate();
   const [, openMenu] = useOpenedMenu();
   const { thread, task } = row;
-  const { keys, rest } = titleKeysOf(thread.displayTitle, task?.keys ?? []);
+  const title = part ?? thread.displayTitle;
+  const { keys, rest } = titleKeysOf(title, task?.keys ?? []);
   // A command in the terminal counts its own seconds: it ends in moments, and the list reads the time each minute.
   const since = row.move.fact === MoveFact.runs ? row.move.since : null;
   const clock = useClock(clockStep(since !== null));
@@ -121,8 +124,8 @@ function ListedRow({ row, said, shape, age = null, now, active, onNavigate }: {
           <RowLink
             thread={thread}
             href={task ? taskPageHref(thread.id) : thread.href}
-            label={`${thread.displayTitle}: ${said.say}`}
-            title={shape === "asks" ? [rest, ...keys].join(", ") : `${thread.displayTitle}: ${said.say}`}
+            label={`${title}: ${said.say}`}
+            title={shape === "asks" ? [rest, ...keys].join(", ") : `${title}: ${said.say}`}
             active={active}
             onClick={(event) => {
               // A task opens on its page. A press with a modifier keeps the browser's own way with a link, a new tab or window.
@@ -319,7 +322,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief)).filter((part) => !queued.has(part.thread ?? ""));
   const partRow = (lead: Row, part: PartStand) => {
     const session = part.state === PartState.open || part.state === PartState.asks ? rowById.get(part.thread ?? "") : undefined;
-    return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;
+    return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" part={part.name} /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;
   };
   const helpersOf = (row: Row) => {
     const parts = partsUnder(row);

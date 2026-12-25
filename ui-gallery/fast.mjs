@@ -909,6 +909,8 @@ async function swarmList() {
   const swarms = Object.keys(host.seeds).filter((name) => host.seeds[name].parts);
   await Promise.all(['desktop', 'phone'].flatMap((kind) => swarms.map((name) => scene(`${kind}/${name}-list--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => withOnly(ctx, [name, ...Object.values(host.seeds[name].parts)].map(threadOf), failures), async (page) => {
     await show(page, 'list', 'tasks');
+    // A part's name is read whole, whatever its session does now.
+    for (const cut of await page.$$eval('[data-task-row=part] [data-row-name]', (els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))) failures.push(`cut: ${kind}/${name}-list--sidebar: the row of the part ${cut} cuts its name`);
     await shoot(page, kind, 'sidebar', `${name}-list`);
   })))));
 }

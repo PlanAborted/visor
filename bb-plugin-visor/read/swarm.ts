@@ -45,7 +45,7 @@ export function partStands(lead: Task & { swarm: NonNullable<Task["swarm"]> }, s
       const row = before.length > 0 ? said(RowMark.todo, `After ${before.join(" and ")}`, `after ${whoOf(before[0]!)}`) : said(RowMark.todo, "Starts soon", "starts soon");
       return stand(PartState.todo, row);
     }
-    if (askedFor(lead, part.name)) return stand(PartState.asks, said(RowMark.you, "Waits on your answer", "your answer"));
+    if (askedFor(lead, part.name)) return stand(PartState.asks, said(RowMark.you, "Waits on your answer", "asks you"));
     const row = saidOf(thread);
     return row ? stand(PartState.open, row) : stand(PartState.closed, said(RowMark.stop, "Closed before its work was in", "closed"));
   });
