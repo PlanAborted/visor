@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
+import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type StoreNeed, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
 import { code, deciderOf, DraftTool, messageOf, push, quoted, refuse, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel, type StandIn } from "../../kernel/index.js";
 import type { ActsDeps } from "../acts/index.js";
 import { PART_ACTS_NONE } from "../../read/split.js";
@@ -14,7 +14,7 @@ import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tas
 import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
-import { asksAtMac } from "../../read/follows.js";
+import { storeWords } from "../../read/follows.js";
 import { openLine, promptOf } from "../../read/goes.js";
 import { GO_LABEL, SWITCH_LABEL } from "../../read/presses.js";
 import { heldFrom, waitingOf } from "../../read/held.js";
@@ -58,6 +58,8 @@ export interface DecisionsDeps {
   gateHolds: (threadId: string, command: string, folder: string) => Promise<boolean>;
   /** What the laptop lacks for a command, as the real-system hook names it with its fix, or null when it is ready. */
   gateUnready: (threadId: string, command: string) => Promise<string | null>;
+  /** The password stores a command needs in its folder, as the real-system hook reads them. */
+  gateStores: (threadId: string, command: string, folder: string) => Promise<StoreNeed[]>;
   /** The real-system hook's class of a command, and a command's run, each on the host of the thread's environment (domains/acts). */
   gateClass: ActsDeps["gateClass"];
   actRun: ActsDeps["actRun"];
@@ -81,6 +83,14 @@ export const gateHeld =
   async (threadId: string, command: string, folder: string): Promise<boolean> => {
     const { realSystemHook: hook } = await tools();
     return (await host.call("gateHolds", { threadId, command, folder, hook }, { hostId: await hostOfThread(bb, threadId) })).held;
+  };
+
+/** The password stores a command needs, as the real-system hook reads them on the host of the thread's environment. */
+export const gateStoresOn =
+  (bb: BbPluginApi, host: HostClient, tools: () => Promise<{ realSystemHook: string }>) =>
+  async (threadId: string, command: string, folder: string): Promise<StoreNeed[]> => {
+    const { realSystemHook: hook } = await tools();
+    return (await host.call("gateStores", { threadId, command, folder, hook }, { hostId: await hostOfThread(bb, threadId) })).stores;
   };
 
 /**
@@ -221,7 +231,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     },
   });
 
-  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "text" | "toChange" | "part" | "about">>) {
+  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "stores" | "text" | "toChange" | "part" | "about">>) {
     await updateTask(threadId, (task) => ({
       ...task,
       decisions: [
@@ -233,6 +243,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           reason: null,
           command: null,
           go: null,
+          stores: [],
           text: null,
           toChange: null,
           part: null,
@@ -266,11 +277,12 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
    * that is gone stops every line of it.
    */
   async function askGo(threadId: string, { command, folder, why, whyNow, go, text }: { command: string; folder: string; why: string; whyNow: string; go: GoFacts; text: string | null }) {
+    const stores = await deps.gateStores(threadId, command, folder);
     await addDecision(threadId, {
       plain: null,
       question: why,
       options: [
-        { label: GO_LABEL, effect: `This exact command runs once, in this thread's bb terminal.${asksAtMac(command) ? " Press Go at the Mac: 1Password asks to approve there." : ""}` },
+        { label: GO_LABEL, effect: ["This exact command runs once, in this thread's bb terminal.", ...storeWords(stores)].join(" ") },
         { label: "No", effect: "The command does not run." },
       ],
       reversible: false,
@@ -279,6 +291,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       command: inFolder(folder, command),
       whyNow,
       go,
+      stores,
       text,
     });
   }

@@ -14,6 +14,33 @@ const MAX_GO_CHECKS = 6;
 
 export const optionSchema = z.object({ label: line, effect: line });
 
+/** The password stores a command can need, as the real-system hook names them (claude/guards/hooks/varlock_stores.py). */
+export const StoreKind = {
+  onePassword: "1password",
+  /** Bitwarden's password manager, which asks for the master password. */
+  bitwarden: "bitwarden",
+  /** Bitwarden with a token or a password varlock is given, which asks nothing. */
+  bitwardenToken: "bitwarden-token",
+  /** What varlock keeps encrypted on the Mac: a keychain item, a saved session, a cached value. */
+  mac: "mac",
+  /** A command of the project's own that prints a secret. */
+  command: "command",
+  /** A plugin of varlock visor knows only by its name. */
+  other: "other",
+  /** The files that name the store could not be read. */
+  unread: "unread",
+} as const;
+
+/** One password store a command needs. */
+export const storeNeedSchema = z.object({
+  store: z.enum(StoreKind),
+  /** The plugin's name, on `other` alone. */
+  name: line.nullable(),
+  /** False when only some environments load it. */
+  sure: z.boolean(),
+});
+export type StoreNeed = z.infer<typeof storeNeedSchema>;
+
 /** What a go card says of its command beside the command itself. The session gives all of it but `at`, and the plugin reads the target. */
 export const goSchema = z.object({
   target: z.object({
@@ -73,6 +100,8 @@ export const decisionSchema = z.object({
   command: z.string().nullable().default(null),
   /** What a go card says of its command; null on every other card, and on a Go asked before its target was read. */
   go: goSchema.nullable().default(null),
+  /** The password stores a go card's command needs, read when the card was put; empty when it needs none. */
+  stores: z.array(storeNeedSchema).default([]),
   /** The exact words a go card posts in the user's name, shown on the card; the command reads them from the file $GO_TEXT names. */
   text: z.string().nullable().default(null),
   /** The bb terminal the user's Go press ran the command in, for the session to read its end. */

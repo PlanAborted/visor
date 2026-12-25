@@ -1,13 +1,27 @@
 // What follows a press on a question or a command, as the one sentence of its sheet's bar. It is worked out from the
 // task as it stands, never stored: another question may have been asked or closed since the card was put.
-import type { Decision, Task } from "../model/index.js";
+import { StoreKind, type Decision, type StoreNeed, type Task } from "../model/index.js";
 import { waitingDecisions } from "./held.js";
 import { hasLanded, progressOf } from "./move.js";
 import { partsLeft } from "./split.js";
 
-/** A command that reads secrets through 1Password, whose app asks the user to approve at the Mac. */
-const ONE_PASSWORD = /(^|[\s;&|(])(varlock|op)\s/;
-export const asksAtMac = (command: string): boolean => ONE_PASSWORD.test(command);
+/** What each password store asks of the user, and where, in words that also follow "Depending on the environment it loads, ". */
+const STORE_ASKS: Record<StoreNeed["store"], (name: string | null) => string> = {
+  [StoreKind.onePassword]: () => "press it at the Mac, where 1Password asks you to allow it.",
+  [StoreKind.bitwarden]: () => "Bitwarden can ask for your master password in the terminal.",
+  [StoreKind.bitwardenToken]: () => "its secrets come from Bitwarden with an access token, which asks you nothing.",
+  [StoreKind.mac]: () => "the Mac can ask for Touch ID or your password, to open what varlock keeps encrypted there.",
+  [StoreKind.command]: () => "its setup runs a command of its own to get a secret, and visor cannot say what that asks.",
+  [StoreKind.other]: (name) => `its secrets come from ${name ?? "a plugin"}, and visor does not know what that asks.`,
+  [StoreKind.unread]: () => "visor could not read which password store it uses, so it can ask for one at the Mac or in the terminal.",
+};
+
+/** One sentence for each password store a command needs: what it asks of the user, and where. */
+export const storeWords = (stores: readonly StoreNeed[]): string[] =>
+  stores.map(({ store, name, sure }) => {
+    const asks = STORE_ASKS[store](name);
+    return sure ? asks.charAt(0).toUpperCase() + asks.slice(1) : `Depending on the environment it loads, ${asks}`;
+  });
 
 /** What follows the answer to a question. */
 export function questionFollows(task: Task, decision: Pick<Decision, "id"> & Partial<Pick<Decision, "part">>): string {
@@ -23,8 +37,7 @@ export function questionFollows(task: Task, decision: Pick<Decision, "id"> & Par
 }
 
 /** What follows the press that runs a command. */
-export function goFollows(task: Pick<Task, "hold">, decision: Pick<Decision, "command" | "go">): string {
+export function goFollows(task: Pick<Task, "hold">, decision: Pick<Decision, "stores" | "go">): string {
   const runs = decision.go ? `It takes ${decision.go.takes} in this task's terminal` : "It runs in this task's terminal";
-  const atMac = decision.command !== null && asksAtMac(decision.command) ? "Press it at the Mac, where 1Password asks you to allow it. " : "";
-  return `${atMac}${runs}, and Claude gets the result${task.hold ? " once you resume the task" : ""}.`;
+  return [...storeWords(decision.stores), `${runs}, and Claude gets the result${task.hold ? " once you resume the task" : ""}.`].join(" ");
 }

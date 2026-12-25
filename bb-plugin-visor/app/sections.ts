@@ -180,6 +180,7 @@ export const QUESTION_SHEET: SheetMap = {
     // A Go's own.
     "command",
     "go",
+    "stores",
     "text",
     "terminal",
     "goEnd",
@@ -201,7 +202,7 @@ export const GO_SHEET: SheetMap = {
     why: ["whyNow"],
     unchecked: ["go:none"],
     proof: ["text", "command", "go:does", "go:checks"],
-    follows: ["go:takes"],
+    follows: ["stores", "go:takes"],
     // The target is ticked above the bar, whose two presses stand for Go and No.
     presses: ["go:target", "options", "choice", "note"],
   },

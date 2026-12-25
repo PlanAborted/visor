@@ -5,6 +5,7 @@ import { z } from "zod";
 /** An absolute folder written as path.resolve writes it: no . or .. part, no doubled or trailing slash, not the root. */
 export const isNormalFolder = (path: string): boolean => /^(\/[^/]+)+$/.test(path) && !/\/\.\.?(\/|$)/.test(path);
 import { landWaitSchema } from "./built.js";
+import { storeNeedSchema } from "./decisions.js";
 import { prioritySchema } from "./rank.js";
 import { correctionSchema, reviewerSchema } from "./drafts.js";
 import { differsSchema, seenTextSchema, leftSchema, pullSchema, pullThreadSchema, WaitsOn } from "./repos.js";
@@ -702,6 +703,11 @@ export const hostContract = defineRpcContract({
   gateClass: {
     input: z.object({ threadId: z.string().min(1), command: z.string().min(1), folder: z.string().regex(/^\//), hook: z.string().min(1) }).strict(),
     output: z.object({ kind: z.enum(["pass", "asked", "press", "state"]), what: z.string() }),
+  },
+  /** The password stores a command needs, as the real-system hook reads them from its folder (gate-real-systems.sh --stores). */
+  gateStores: {
+    input: z.object({ threadId: z.string().min(1), command: z.string().min(1), folder: z.string().regex(/^\//), hook: z.string().min(1) }).strict(),
+    output: z.object({ stores: z.array(storeNeedSchema) }),
   },
   /** Run an act the user's typed words asked for, or a read around it, in zsh in its folder: its exit code and what it printed. */
   actRun: {

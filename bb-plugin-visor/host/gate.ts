@@ -7,7 +7,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import type { HostHandlers, WorkAccount } from "../model/index.js";
+import { storeNeedSchema, type HostHandlers, type StoreNeed, type WorkAccount } from "../model/index.js";
 import { MAX, run } from "./run.js";
 
 /** A tool's path as the tools setting gives it, "~" standing for this machine's home folder. */
@@ -51,6 +51,11 @@ export async function gateClass(input: Asked): Promise<{ kind: Kind; what: strin
   return { kind, what: split < 0 ? "" : line.slice(split + 1) };
 }
 
+/** The password stores a command needs, as the hook reads them from its folder. */
+export async function gateStores(input: Asked): Promise<StoreNeed[]> {
+  return z.array(storeNeedSchema).parse(JSON.parse(await askHook(input, ["--stores"])));
+}
+
 /** Run a command in zsh in its folder: a login shell, so PATH finds acli, gh and trelly as in a terminal. */
 export async function actRun({ command, folder }: { command: string; folder: string }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   try {
@@ -83,9 +88,10 @@ export async function workAccounts(): Promise<WorkAccount[]> {
   }));
 }
 
-export const gateHandlers: Pick<HostHandlers, "gateHolds" | "gateClass" | "actRun" | "workAccounts"> = {
+export const gateHandlers: Pick<HostHandlers, "gateHolds" | "gateClass" | "gateStores" | "actRun" | "workAccounts"> = {
   gateHolds: async (input) => ({ held: await gateHolds(input) }),
   gateClass,
+  gateStores: async (input) => ({ stores: await gateStores(input) }),
   actRun,
   workAccounts: async () => ({ accounts: await workAccounts() }),
 };

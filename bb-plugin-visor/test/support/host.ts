@@ -58,6 +58,8 @@ export function workHost(t: TestContext, options: CreateFakePluginHostOptions = 
       // The laptop is ready for each Go a press runs here: go.test.ts asks the hook itself with 1Password closed.
       // The read of a test Go's target only reads, and prints it.
       if (call.method === "gateClass") return { kind: (call.input as { command: string }).command === GO.target.read ? "pass" : "asked", what: "" };
+      // No test Go needs a password store: go.test.ts reads the stores with the hook itself.
+      if (call.method === "gateStores") return { stores: [] };
       if (call.method === "actRun" && (call.input as { command: string }).command === GO.target.read) return { exitCode: 0, stdout: `${GO.target.id}\n`, stderr: "" };
       // No policy file names a work account: go.test.ts asks with its own.
       if (call.method === "workAccounts") return { accounts: [] };
