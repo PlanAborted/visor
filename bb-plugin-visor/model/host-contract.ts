@@ -298,7 +298,7 @@ export const hostContract = defineRpcContract({
   },
   /**
    * The tokens these sessions of Claude Code used together, their subagents' included, each reply counted once. Null when
-   * a session has no transcript here: a part of a use is never given as the whole.
+   * a session has no transcript here, as a part of a use is never given as the whole, and when no reply can be read.
    */
   tokensOf: {
     input: z.object({ sessions: z.array(z.string().min(1)) }).strict(),

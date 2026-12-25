@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
+import { openDatabase } from "../kernel/index.js";
 import { createTokens } from "../domains/tokens/index.js";
 import { tokensSaid, useLine } from "../read/tokens.js";
 import { taskSchema, type HostClient } from "../model/index.js";
@@ -40,6 +41,8 @@ function transcriptsIn(t: TestContext) {
 function domainOf(t: TestContext, sessions: Record<string, string[]>, tasks: string[] = []) {
   t.mock.timers.enable({ apis: ["Date"], now: AT });
   const updated: Record<string, number> = {};
+  const turns: Record<string, number> = {};
+  const during: (() => void)[] = [];
   const counts: string[][] = [];
   const { bb, harness } = createFakePluginHost({
     pluginId: "visor",
@@ -51,8 +54,8 @@ function domainOf(t: TestContext, sessions: Record<string, string[]>, tasks: str
         },
         // Newest first, a page at a time, as bb gives them.
         events: {
-          list: async ({ threadId, limit, beforeSeq = Infinity }: { threadId: string; limit: number; beforeSeq?: number }) =>
-            sessions[threadId]!.map((providerThreadId, index) => ({ seq: index + 1, type: "thread/identity", data: { providerThreadId } }))
+          list: async ({ threadId, limit, types, beforeSeq = Infinity }: { threadId: string; limit: number; types: string[]; beforeSeq?: number }) =>
+            types.includes("turn/started") ? (threadId in turns ? [{ createdAt: turns[threadId] }] : []) : sessions[threadId]!.map((providerThreadId, index) => ({ seq: index + 1, type: "thread/identity", data: { providerThreadId } }))
               .reverse()
               .filter((event) => event.seq < beforeSeq)
               .slice(0, limit),
@@ -64,20 +67,29 @@ function domainOf(t: TestContext, sessions: Record<string, string[]>, tasks: str
   const host = {
     call: (_: string, input: { sessions: string[] }) => {
       counts.push(input.sessions);
+      during.shift()?.();
       return tokensOf(input);
     },
   } as unknown as HostClient;
   const readTask = async (threadId: string) => (tasks.includes(threadId) ? taskSchema.parse({}) : null);
   const tokens = createTokens(bb, { host, localHostId: async () => "host_here", readTask });
+  /** The thread changes, a minute after all that came before. */
+  const change = (threadId: string) => {
+    t.mock.timers.tick(MINUTE);
+    updated[threadId] = Date.now();
+    t.mock.timers.tick(MINUTE);
+  };
   return {
     counts,
     harness,
+    /** What happens while the next count reads. */
+    during,
     useOf: async (threadId: string) => (await tokens.usesOf([threadId]))[threadId],
-    /** The thread changes, a minute after all that came before. */
-    change: (threadId: string) => {
-      t.mock.timers.tick(MINUTE);
-      updated[threadId] = Date.now();
-      t.mock.timers.tick(MINUTE);
+    change,
+    /** The thread takes a turn, which changes it. */
+    work: (threadId: string) => {
+      change(threadId);
+      turns[threadId] = updated[threadId]!;
     },
   };
 }
@@ -126,14 +138,68 @@ test("a thread is counted once, and again only after it changed", async (t) => {
   assert.equal(await useOf("thr_a"), 2 * BESIDE + 11);
 });
 
-test("a count stays once its transcript is deleted", async (t) => {
+test("a thread that changes while it is counted is counted again", async (t) => {
   const files = transcriptsIn(t);
   files.write("-a-repo/one.jsonl", line("a", 5));
-  const { useOf, change } = domainOf(t, { thr_a: ["one"] });
+  const { useOf, change, counts, during } = domainOf(t, { thr_a: ["one"] });
+  during.push(() => change("thr_a"));
+  await useOf("thr_a");
+  await useOf("thr_a");
+  assert.equal(counts.length, 2);
+});
+
+test("a count stays once its transcript is deleted, until the thread works again", async (t) => {
+  const files = transcriptsIn(t);
+  files.write("-a-repo/one.jsonl", line("a", 5));
+  const { useOf, change, work } = domainOf(t, { thr_a: ["one"] });
   await useOf("thr_a");
   files.remove("-a-repo/one.jsonl");
   change("thr_a");
   assert.equal(await useOf("thr_a"), BESIDE + 5);
+  work("thr_a");
+  assert.equal(await useOf("thr_a"), null);
+});
+
+test("a count that finds less than the one before, as a subagent's transcript is gone, leaves it", async (t) => {
+  const files = transcriptsIn(t);
+  files.write("-a-repo/one.jsonl", line("a", 5));
+  files.write("-a-repo/one/subagents/agent-x.jsonl", line("b", 7));
+  const { useOf, change } = domainOf(t, { thr_a: ["one"] });
+  await useOf("thr_a");
+  files.remove("-a-repo/one/subagents/agent-x.jsonl");
+  change("thr_a");
+  assert.equal(await useOf("thr_a"), 2 * BESIDE + 12);
+});
+
+test("a count that fails is not known, never the total from before, and the next one makes it good", async (t) => {
+  const files = transcriptsIn(t);
+  files.write("-a-repo/one.jsonl", line("a", 5));
+  const { useOf, work } = domainOf(t, { thr_a: ["one"] });
+  await useOf("thr_a");
+  files.add("-a-repo/one.jsonl", "{\"assistant\"\n");
+  work("thr_a");
+  assert.equal(await useOf("thr_a"), null);
+  files.write("-a-repo/one.jsonl", line("a", 5) + line("b", 6));
+  assert.equal(await useOf("thr_a"), 2 * BESIDE + 11);
+});
+
+test("the totals of past tasks come over from the stored replies, and the old tables go", (t) => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "visor", sdk: {} as never });
+  t.after(() => harness.dispose());
+  const db = bb.storage.database();
+  let statements: readonly string[] = [];
+  openDatabase({ storage: { database: () => db, migrate: (_: unknown, all: readonly string[]) => void (statements = all) } } as never);
+  bb.storage.migrate(db, statements.slice(0, statements.findIndex((each) => each.startsWith("CREATE TABLE thread_tokens"))));
+  const reply = db.prepare("INSERT INTO token_replies (id, session, at, model, input, write_5m, write_1h, cached_read, output) VALUES (?, ?, ?, 'm', ?, ?, ?, ?, ?)");
+  reply.run("a", "one", 10, 1, 20, 300, 4_000, 50_000);
+  reply.run("b", "two", 30, 2, 0, 0, 0, 0);
+  reply.run("c", "outside", 20, 7, 0, 0, 0, 0);
+  reply.run("d", "never searched", 20, 7, 0, 0, 0, 0);
+  const session = db.prepare("INSERT INTO token_sessions (session, thread_id, searched_to) VALUES (?, ?, 0)");
+  for (const [name, threadId] of [["one", "thr_a"], ["two", "thr_a"], ["outside", null]]) session.run(name, threadId);
+  openDatabase(bb);
+  assert.deepEqual(db.prepare("SELECT * FROM thread_tokens").all(), [{ thread_id: "thr_a", tokens: 54_323, counted_at: 30 }]);
+  assert.deepEqual(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'token_%' OR name LIKE 'limit_%'").all(), []);
 });
 
 test("a task is counted as it closes, a thread with no task is not, and nothing counts on a schedule", async (t) => {
@@ -153,7 +219,10 @@ test("a line still being written waits, and a broken whole line names its file",
   files.write("-a-repo/one.jsonl", line("a", 1) + half.slice(0, 40));
   assert.deepEqual(await tokensOf({ sessions: ["one"] }), { tokens: BESIDE + 1 });
   files.add("-a-repo/one.jsonl", "\n");
-  await assert.rejects(tokensOf({ sessions: ["one"] }), /one\.jsonl is not JSON/);
+  await assert.rejects(tokensOf({ sessions: ["one"] }), /one\.jsonl cannot be read/);
+  // A reply in a shape not known is no reply to leave out.
+  files.write("-a-repo/one.jsonl", line("a", 1) + line("b", 2, { usage: undefined }));
+  await assert.rejects(tokensOf({ sessions: ["one"] }), /one\.jsonl cannot be read/);
 });
 
 test("the line of a done task says its tokens, and what is not known", () => {

@@ -17,7 +17,9 @@ export interface TokensDeps {
 /** bb's largest page of events. */
 const PAGE = 100;
 const IDENTITY = "thread/identity";
+const TURN_STARTED = "turn/started";
 const identitySchema = z.object({ seq: z.number(), data: z.object({ providerThreadId: z.string() }) });
+const turnSchema = z.object({ createdAt: z.number() });
 
 export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
   const store = createTokenStore(openDatabase(bb));
@@ -33,6 +35,12 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
     }
   }
 
+  /** Whether a thread took a turn after a time: a new name or its close changes a thread and uses nothing. */
+  async function workedSince(threadId: string, time: number): Promise<boolean> {
+    const [last] = z.array(turnSchema).parse(await bb.sdk.threads.events.list({ threadId, limit: 1, order: "desc", types: [TURN_STARTED] }));
+    return last !== undefined && last.createdAt > time;
+  }
+
   /** A thread's tokens, counted again when it changed since its count. Null when they are not known. */
   async function useOf(threadId: string): Promise<number | null> {
     const kept = store.get(threadId);
@@ -42,13 +50,15 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
       const countedAt = Date.now();
       const sessions = await sessionsOf(threadId);
       const { tokens } = sessions.length === 0 ? { tokens: null } : await deps.host.call("tokensOf", { sessions }, { hostId: await deps.localHostId() });
-      // Claude Code deletes old transcripts: the count made while they stood is then the last one.
-      if (tokens === null) return kept?.tokens ?? null;
-      store.set(threadId, tokens, countedAt);
-      return tokens;
+      // Claude Code deletes old transcripts: the count made while they stood is whole until the thread works again.
+      if (tokens === null) return kept && !(await workedSince(threadId, kept.countedAt)) ? kept.tokens : null;
+      // A subagent's transcript can go before its session's, and then a count finds less than was used.
+      const most = Math.max(tokens, kept?.tokens ?? 0);
+      store.set(threadId, most, countedAt);
+      return most;
     } catch (cause) {
       warnAwake(bb.log, `the tokens of ${threadId} are not counted`, cause);
-      return kept?.tokens ?? null;
+      return null;
     }
   }
 
