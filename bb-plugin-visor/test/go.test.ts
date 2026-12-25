@@ -301,6 +301,22 @@ test("a Go ending on a closed task queues no message: its end stays recorded on 
   assert.deepEqual(sent.slice(told), []);
 });
 
+test("a Go whose terminal bb no longer holds ends as closed, and one left open on a closed task is followed once its thread opens again", async (t) => {
+  const { harness, taskNow, card, store } = await hostWith(t, async () => ({ id: "term_go00000006" }), false, () => {
+    throw Object.assign(new Error("HTTP 404: Terminal session not found"), { code: "terminal_not_found" });
+  });
+  // The state a restart leaves: the Go ran, no end is recorded, and nothing follows it.
+  const now = await taskNow();
+  await store.replaceTask(TASK, { ...now, decisions: now.decisions.map((each) => ({ ...each, id: card.id, status: "answered" as const, answeredAt: 1, terminal: "term_go00000006", goEnd: null })) });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await harness.emitThreadEvent("thread.unarchived", { thread: { id: TASK } } as never);
+  for (let read = 0; (await taskNow()).decisions[0]?.goEnd === null && read < 3; read += 1) {
+    t.mock.timers.tick(GO_READ_MS);
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal((await taskNow()).decisions[0]?.goEnd, "closed");
+});
+
 test("a Go stored before the plugin followed its end reads as told, so a restart wakes no session for it", () => {
   const stored = decisionSchema.parse({ id: "d_old", question: "Run it?", options: [{ label: "Go", effect: "Runs it." }, { label: "Not now", effect: "Runs nothing." }], status: "answered", askedAt: 1, terminal: "term_old" });
   assert.equal(stored.goEnd, "closed");

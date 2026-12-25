@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
-import { code, DraftTool, messageOf, push, quoted, refuse, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
+import { code, DraftTool, messageOf, push, quoted, refuse, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, VOICE_FIRST, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import type { ActsDeps } from "../acts/index.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
 import { createRecords, type NewRecord } from "./records.js";
@@ -326,6 +326,8 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   }
 
   const disposed = new AbortController();
+  /** The Goes a watcher follows now, by their decision. */
+  const followed = new Set<string>();
   bb.onDispose(() => disposed.abort());
   /**
    * Follow a Go's terminal until its end line, or its close with none, and tell the session once, with the exit code:
@@ -367,12 +369,22 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       // The wait keeps no process alive by itself: the plugin's host lives on its own work.
       setTimeout(() => {
         void tick()
+          // bb drops a terminal some time after it closed: its command's end can no more be read, and no later read finds it.
+          .catch((cause: { code?: string }) => (cause.code === TERMINAL_NOT_FOUND ? goEnded(threadId, id, terminalId, "closed").then(() => true) : Promise.reject(cause)))
           .catch((cause) => (bb.log.warn(`Go terminal ${terminalId} not read: ${messageOf(cause)}`), false))
-          .then((done) => done || next());
+          .then((done) => (done ? void followed.delete(id) : next()));
       }, GO_READ_MS).unref();
     };
+    if (followed.has(id)) return;
+    followed.add(id);
     next();
   }
+  /** Follow each Go of a task whose end is not recorded, where no watcher does yet. */
+  async function followGoes(threadId: string): Promise<void> {
+    for (const each of (await readTask(threadId))?.decisions ?? []) if (each.terminal && each.goEnd === null) watchGo(threadId, each.id, each.terminal, each.goAsks?.text ?? null);
+  }
+  // A task closed over a running Go and opened again after a restart: no watcher follows it, as a restart takes the open ones.
+  bb.events.on("thread.unarchived", ({ thread }) => followGoes(thread.id).catch((cause) => bb.log.warn(`the Go terminals of ${thread.id} not followed again: ${messageOf(cause)}`)));
   /** Record a Go's end and tell its session, once: a second watcher of the same Go finds it told. */
   async function goEnded(threadId: string, id: string, terminalId: string, end: number | "closed"): Promise<void> {
     let first = false;
@@ -404,9 +416,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     start: (signal) => {
       if (!resumed) {
         void (async () => {
-          for (const threadId of await deps.openThreads()) {
-            for (const each of (await readTask(threadId))?.decisions ?? []) if (each.terminal && each.goEnd === null) watchGo(threadId, each.id, each.terminal, each.goAsks?.text ?? null);
-          }
+          for (const threadId of await deps.openThreads()) await followGoes(threadId);
         })().catch((cause) => bb.log.warn(`Go terminals not followed again: ${messageOf(cause)}`));
       }
       resumed = true;
