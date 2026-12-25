@@ -56,6 +56,7 @@ const BUILT = {
 };
 
 test("visor_report_built refuses a report without the outline and the flow its plan drew, and takes it with them", async (t) => {
+  let away = false;
   const { bb, harness } = workHost(t, {
     settings: { projects: JSON.stringify({ "/code/shop": { landing: "pull-request", check: "npm test" } }) },
     sdk: {
@@ -74,7 +75,8 @@ test("visor_report_built refuses a report without the outline and the flow its p
       if (method === "checkStart") return { files: 0, commit: "abc1234", job: { state: "ended", exit: 0, output: "12 pass" } };
       if (method === "checkWait") return { state: "ended", exit: 0, output: "12 pass" };
       if (method === "readFiles") return { files: [] };
-      if (method === "repoChanges") return { branch: "task", files: ["a", "b", "c", "d", "e", "f"].map((name) => ({ path: `src/${name}.ts`, patch: "+line\n".repeat(20) })) };
+      if (method === "repoChanges" && away) throw new Error("Could not resolve host: github.com");
+      if (method === "repoChanges") return { branch: "task", files: ["a", "b", "c", "d", "e", "f"].map((name) => ({ path: `src/${name}.ts`, patch: `--- a/src/${name}.ts\n+++ b/src/${name}.ts\n@@ -1 +1,20 @@\n${"+line\n".repeat(20)}` })) };
       throw new Error(`no host method ${method} in this test`);
     },
   } as never);
@@ -104,9 +106,16 @@ test("visor_report_built refuses a report without the outline and the flow its p
   assert.match(await refusal(harness, "visor_report_built", BUILT, context), /6 files beside its tests and small edits/);
   const chapters = [{ title: "The list opens by its link", why: "A client reads the prices with no account.", files: ["src"] }];
   assert.match(await refusal(harness, "visor_report_built", { ...BUILT, chapters: [{ ...chapters[0], files: ["lib"] }] }, context), /does not touch: lib/);
+  // With no network the change cannot be read: the report goes on, and its session hears that nothing checked its chapters.
+  away = true;
+  const unchecked = await harness.callAgentTool("visor_report_built", BUILT, context);
+  assert.match(String(unchecked), /chapters are not checked, as the change could not be read: .*Could not resolve host/);
+  await settled(harness, unchecked, TASK);
+  away = false;
   // A report that leaves out the plan's outline, flow and rules takes them from the plan, as built.
   await settled(harness, await harness.callAgentTool("visor_report_built", { ...BUILT, chapters }, context), TASK);
-  const shown = (await harness.callRpc("task_get", { threadId: TASK })) as { built: { body: { outline: unknown; flow: unknown; rules: { cases: unknown[] } } } };
+  const shown = (await harness.callRpc("task_get", { threadId: TASK })) as { built: { body: { outline: unknown; flow: unknown; chapters: unknown; rules: { cases: unknown[] } } } };
+  assert.deepEqual(shown.built.body.chapters, chapters);
   assert.deepEqual(shown.built.body.outline, outlineSchema.parse(OUTLINE));
   assert.deepEqual(shown.built.body.flow, flowSchema.parse(FLOW));
   assert.equal(shown.built.body.rules.cases.length, 2);

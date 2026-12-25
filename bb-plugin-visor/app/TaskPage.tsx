@@ -53,6 +53,8 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   const closed = useTaskClosed(threadId);
   const navigate = useBbNavigate();
   const compact = useIsCompactViewport();
+  // The page of the change covers the sheet at every width, and on a phone what is around the task and the chat do too.
+  const sheetInView = part === null || (!compact && part !== PagePart.change);
   const terminalsFailed = useThreadTerminals(threadId, task);
   const because = useFirstBecause(threadId);
   const blocks = useBlocks(threadId);
@@ -115,15 +117,14 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     const opening = arrived.current || part !== null ? null : openingOf(asks, seen);
     arrived.current = true;
     if (opening) keep(opening.opens);
-    const inFront = part === null || !compact ? (opening?.opens ?? view) : null;
+    const inFront = sheetInView ? (opening?.opens ?? view) : null;
     // An ask in front of the user keeps its stage: once they decide it, its sheet stays, wherever the work goes on.
     if (kept !== view && inFront === view && asks.some((ask) => ask.opens === view)) holdStage(view);
     const fresh = asks.filter((ask) => ask.opens === inFront && !seen.has(ask.key)).map((ask) => ask.key);
     if (fresh.length > 0) window.localStorage.setItem(seenKey(threadId), JSON.stringify([...seen, ...fresh]));
   });
   const waiting = task && status === "ready" ? pageAsks(task, thread) : [];
-  // On a phone the page about the task covers the sheet.
-  useMarkSeen(threadId, part === null || !compact ? waiting.filter((ask) => ask.opens === view).map((ask) => ask.key) : [], waiting.map((ask) => ask.key));
+  useMarkSeen(threadId, sheetInView ? waiting.filter((ask) => ask.opens === view).map((ask) => ask.key) : [], waiting.map((ask) => ask.key));
   // The sheet draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;

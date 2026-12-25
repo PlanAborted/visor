@@ -22,7 +22,7 @@ export const changeNoteSchema = changeLineSchema.extend({
 export type ChangeNote = z.infer<typeof changeNoteSchema>;
 
 export const changeStateSchema = z.object({
-  /** Each file the user opened, by its repo's name and path, with what its change was then (read/patch.ts, patchMark): a file that changed since is not read. */
+  /** Each file the user opened, by its repo's name and path, with what its change was then (model/patch.ts, patchMark): a file that changed since is not read. */
   read: z.record(z.string(), z.string()).default({}),
   /** The notes not sent yet, oldest first. */
   notes: z.array(changeNoteSchema).default([]),

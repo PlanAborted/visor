@@ -1,5 +1,5 @@
 // The change domain: what the user did on the page of a task's change, kept on the server so the laptop and the phone
-// agree: the files they read, and the notes on its lines, which one press sends to the task's session (read/notes.ts).
+// agree: the files they read, and the notes on its lines, which one press sends to the task's session, or to the chief once the task ended (read/notes.ts).
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { serial, type Kernel } from "../../kernel/index.js";
@@ -12,11 +12,14 @@ const stateKey = (threadId: string) => `change:${threadId}`;
 export interface ChangeDeps {
   requireTask: Tasks["requireTask"];
   tell: Kernel["tell"];
+  showing: Kernel["showing"];
+  /** The chief's thread, which starts a task for the notes of a closed one; null while there is no chief. */
+  chiefId: () => string | null;
   /** Send the waiting report back with the user's words (the build domain). */
   sendBack(input: RpcInput<"built_decide">): Promise<Task>;
 }
 
-export function createChange(bb: BbPluginApi, { requireTask, tell, sendBack }: ChangeDeps) {
+export function createChange(bb: BbPluginApi, { requireTask, tell, showing, chiefId, sendBack }: ChangeDeps) {
   /** The phone and the laptop can write at once: one write of a thread at a time, so neither loses the other's. */
   const turn = serial();
   const read = async (threadId: string): Promise<ChangeState> => changeStateSchema.parse((await bb.storage.kv.get<unknown>(stateKey(threadId))) ?? {});
@@ -45,10 +48,17 @@ export function createChange(bb: BbPluginApi, { requireTask, tell, sendBack }: C
       const { notes } = await read(threadId);
       if (notes.length === 0) throw new Error("These notes were sent already.");
       const task = await requireTask(threadId);
-      const to = notesWay(task, (await bb.sdk.threads.get({ threadId })).archivedAt != null);
+      const thread = await bb.sdk.threads.get({ threadId });
+      const to = notesWay(task, thread.archivedAt != null);
       if ("refusal" in to) throw new Error(to.refusal);
-      if (to.way === NotesWay.sendBack) await sendBack({ threadId, version: task.built!.version, decision: "send-back", note: `${count(notes.length, "note")} on its lines:\n${notesSaid(notes)}` });
-      else await tell(threadId, notesMessage(notes, to.way), "steer-if-active");
+      const { way } = to;
+      const receiver = way === NotesWay.chief ? chiefId() : threadId;
+      if (!receiver) throw new Error("This task ended, and there is no chief to start a new one for your notes.");
+      // The notes' texts are the user's own words, which a session may quote as such; what stands around them is the plugin's.
+      await showing(receiver, [], notes.map((note) => note.text), async () => {
+        if (way === NotesWay.sendBack) await sendBack({ threadId, version: task.built!.version, decision: "send-back", note: `${count(notes.length, "note")} on its lines:\n${notesSaid(notes)}` });
+        else await tell(receiver, notesMessage(notes, way, { threadId, title: thread.title ?? threadId }), "steer-if-active");
+      });
       await write(threadId, (before) => ({ ...before, notes: [] }));
       return null;
     }),

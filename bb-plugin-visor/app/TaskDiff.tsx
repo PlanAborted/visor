@@ -4,12 +4,13 @@ import { useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
-import { count, type DiffRepo, type RepoChanges } from "../model";
+import { count, type DiffRepo, type RepoChanges, type Task } from "../model";
 import { FILES_IN_VIEW } from "../read/chapters";
 import { notesOf, useChangeState } from "./change";
-import { countsOf, isRemoved } from "../read/patch";
+import { countsOf, isRemoved } from "../model/patch";
 import { changePath, TASK_PAGE_PATH } from "../read/page";
-import { useRead, useThreadHost, type Read } from "./data";
+import { useRead, useReadAgain, useTask, useThreadHost, type Read } from "./data";
+import { useLive } from "./live";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
 import { Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
@@ -149,13 +150,20 @@ export interface ChangedRepo {
   changes: RepoChanges | null;
 }
 
-/** Every repo of the task's change, read whole. */
+/** What the task's change is read again for: a new report, its landing, and its merge. */
+const changeStamp = (task: Task | null | undefined): string => [task?.built?.version, task?.land?.state === "landed", ...(task?.opened ?? []).map((pull) => pull.state)].join(" ");
+
+/** Every repo of the task's change, read whole, and again once it is another one or bb's connection returns. */
 export function useChange(threadId: string, wanted = true): Read<ChangedRepo[]> {
   const rpc = useRpc<typeof rpcContract>();
-  return useRead(async () => {
+  const stamp = changeStamp(useTask(threadId));
+  const [read, again] = useReadAgain(async () => {
     const repos = wanted ? await rpc.call("task_repos", { threadId }) : [];
     return Promise.all(repos.map(async (repo) => ({ repo, changes: repo.missing ? null : await rpc.call("repo_changes", { threadId, path: repo.path }) })));
-  }, [rpc, threadId, wanted]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- another stamp is another change to read
+  }, [rpc, threadId, wanted, stamp]);
+  useLive([], again);
+  return read;
 }
 
 /** How large the task's change is, by repo and in all, once it is read: a sheet says it over the diff. `none`: every repo was read, and nothing changed. */
@@ -175,15 +183,15 @@ export function useDiffSize(threadId: string, wanted = true): { whole: string | 
 }
 
 /**
- * The task's change, the last part of a sheet, with how large it is: its files while they are few, else the row that
- * opens its page. Null while nothing says that anything changed. A failed read shows, with its reason.
+ * The task's change, the last part of a sheet, with how large it is: its files while they are few and hold no note,
+ * else the row that opens its page. Null while nothing says that anything changed. A failed read shows, with its reason.
  */
 export function useDiffPart(threadId: string, wanted = true): FoldPart | null {
   const { whole, files, none } = useDiffSize(threadId, wanted);
   const notes = notesOf(useChangeState(threadId)).length;
   const navigate = useBbNavigate();
   if (none) return null;
-  if (files > FILES_IN_VIEW) return { title: "The change", holds: notes > 0 ? `${whole}, ${count(notes, "note")} not sent` : whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
+  if (files > FILES_IN_VIEW || notes > 0) return { title: "The change", holds: notes > 0 ? `${whole}, ${count(notes, "note")} not sent` : whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
   return { title: "The change", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
 }
 

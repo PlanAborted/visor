@@ -395,7 +395,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...reviews.handlers,
     ...deferrals.handlers,
     ...createSeen(bb).handlers,
-    ...createChange(bb, { requireTask, tell, sendBack: build.handlers.built_decide }).handlers,
+    ...createChange(bb, { requireTask, tell, showing: kernel.showing, chiefId: () => chief?.id() ?? null, sendBack: build.handlers.built_decide }).handlers,
     ...createVisit(bb).handlers,
     ...ranks.handlers,
     ...slack.handlers,

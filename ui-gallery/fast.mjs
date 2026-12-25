@@ -42,7 +42,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
-import { patchMark } from '../bb-plugin-visor/read/patch.ts';
+import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -522,7 +522,10 @@ async function sendBack(page, kind, name) {
 /** The seeds whose sheet's parts are opened on the task's page, each alone: between them, every kind of content a fold holds. */
 const PART_SEEDS = ['heavy-plan', 'built', 'answer', 'question', 'x-long'];
 /** The report's change, in two repos: the seeds' repos hold none, and a diff no one sees open is one no one judges. */
-const patchOf = (path, lines) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, '@@ -8,4 +8,5 @@', ...lines, ''].join('\n');
+const patchOf = (path, lines) => {
+  const without = (sign) => lines.filter((line) => !line.startsWith(sign)).length;
+  return [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -8,${without('+')} +8,${without('-')} @@`, ...lines, ''].join('\n');
+};
 const CHANGED = {
   kit: [
     { path: 'src/bookings/slots.ts', patch: patchOf('src/bookings/slots.ts', ['   const day = startOfDay(start);', '-  return bookings.filter((b) => b.day === day && overlaps(b, start, end));', '+  const days = crossesMidnight(start, end) ? [day, nextDay(day)] : [day];', '+  return bookings.filter((b) => days.includes(b.day) && overlaps(b, start, end));', ' }']) },
@@ -542,7 +545,15 @@ const CHANGED_MANY = {
 };
 /** A note on a line this gallery's plain diff does not draw, so it stands over the file, as one whose line is gone. */
 const KEPT_NOTE = { id: 'note-1', repo: 'kit', path: 'src/bookings/nights.ts', side: 'new', line: 5, code: 'gone', text: 'Take the number of nights from the booking.' };
-const CHANGE_MARKS = /\/rpc\/change_(state|read)$/;
+/** A note on a file that left the change since: no file holds it, so it stands over the list. */
+const LOST_NOTE = { ...KEPT_NOTE, id: 'note-2', path: 'src/bookings/rooms.ts', text: 'Keep the room free for an hour.' };
+const CHANGE_MARKS = /\/rpc\/change_(state|read|note|unnote)$/;
+/** The lines a note is left on, by the names bb's viewer gives them, each with where the note must then say it is. */
+const NOTED = [
+  { type: 'change-addition', side: 'new', line: 9, says: 'line 9' },
+  { type: 'change-deletion', side: 'old', line: 9, says: 'removed line 9' },
+  { type: 'context', side: 'new', line: 8, says: 'line 8' },
+];
 const DIFF_READS = /\/rpc\/(task_repos|repo_changes|file_sides)$/;
 const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => {
   const { path: repo } = route.request().postDataJSON();
@@ -557,15 +568,21 @@ const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => 
  */
 async function shootChange(page, kind, name, id, opens) {
   const at = `${kind}/${name}--page-change`;
-  await withDiff(page, CHANGED_MANY);
+  const changed = structuredClone(CHANGED_MANY);
+  await withDiff(page, changed);
   // One file was read before, and another before its change was another; what this walk reads stays in it, as the phone and the laptop walk at once.
   const nights = CHANGED_MANY.kit.find((file) => file.path.endsWith('nights.ts'));
   const read = { [`kit/${nights.path}`]: patchMark(nights.patch), 'kit/src/bookings/slots.ts': 'older' };
+  let notes = [KEPT_NOTE, LOST_NOTE];
   await page.route(CHANGE_MARKS, (route) => {
-    const { repo, path, mark } = route.request().postDataJSON();
+    const { repo, path, mark, note, id: gone } = route.request().postDataJSON();
     if (path) read[`${repo}/${path}`] = mark;
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: path ? null : { read, notes: [KEPT_NOTE] } }) });
+    if (note) notes = [...notes, { ...note, id: `kept-${notes.length}` }];
+    if (gone) notes = notes.filter((each) => each.id !== gone);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: path || note || gone ? null : { read, notes } }) });
   });
+  /** What the server signals once it wrote: the page then reads the notes again. */
+  const written = async () => { await page.evaluate((threadId) => window.signal('change-changed', { threadId }), id); await drawn(page); };
   await show(page, 'page', 'task', id);
   await drawn(page);
   if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
@@ -584,6 +601,14 @@ async function shootChange(page, kind, name, id, opens) {
   for (const title of ['A night counts on both days', 'Tests']) if ((await group(title).getAttribute('aria-expanded')) === 'false') await group(title).click();
   await drawn(page);
   await shoot(page, kind, 'task', name, 'page-change-chapter');
+  const lost = page.locator('[data-sheet="change"]').getByText('Keep the room free for an hour.');
+  if (!(await lost.isVisible())) failures.push(`${at}: a note whose file left the change is not in view`);
+  else { await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Remove' }).click(); await written(); }
+  if (await lost.count()) failures.push(`${at}: a note whose file left the change cannot be removed`);
+  // A search and its end leave the open groups open.
+  const find = page.getByPlaceholder('Find a file');
+  await find.fill('slots'); await drawn(page); await find.fill(''); await drawn(page);
+  if ((await group('Tests').getAttribute('aria-expanded')) !== 'true') failures.push(`${at}: a search shut the group the reader opened`);
   if (!(await page.getByRole('button', { name: /^Send 1 note to Claude/ }).isVisible())) failures.push(`${at}: a note is kept, and no press sends it`);
   const files = page.locator('[data-change-row]');
   const pick = files.filter({ hasText: 'case-9.test.ts' });
@@ -614,8 +639,47 @@ async function shootChange(page, kind, name, id, opens) {
   await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
   const back = (await scrolled()).report;
   if (Math.abs(back - report) > 1) failures.push(`${at}: the report stood at ${report} px and comes back at ${back}`);
+  await noteLines(page, kind, name, id, { at, changed, notes: () => notes, written });
   await page.unroute(CHANGE_MARKS);
   await page.unroute(DIFF_READS);
+}
+
+/**
+ * The notes on the lines of a file, drawn by the library of bb's viewer: a press on an added, a removed and an unchanged
+ * line takes a note, which then stands under its line; one half written is kept while another line is pressed; and once
+ * a line's text is another, its note stands over the file.
+ */
+async function noteLines(page, kind, name, id, { at, changed, notes, written }) {
+  const file = changed.kit.find((each) => each.path.endsWith('slots.ts'));
+  const open = async (path) => { await page.evaluate((to) => window.route(to), `${id}/change/kit/${path}`); await drawn(page); };
+  await page.evaluate(() => { window.linedDiffs = true; });
+  await open(file.path);
+  const lineOf = ({ type }) => page.locator(`[data-change-lines] [data-line][data-line-type="${type}"]`).first();
+  const field = page.getByRole('textbox', { name: 'Your note' });
+  if (!(await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { failures.push(`${at}: the lined viewer draws no line of ${file.path}`); await page.evaluate(() => { window.linedDiffs = false; }); return; }
+  await lineOf(NOTED[0]).click(); await field.fill('Half a tho');
+  await lineOf(NOTED[1]).click();
+  if (await field.inputValue()) failures.push(`${at}: the words of one line's note stand on another's`);
+  await lineOf(NOTED[0]).click();
+  if ((await field.inputValue()) !== 'Half a tho') failures.push(`${at}: a note half written is lost once another line is pressed`);
+  for (const line of NOTED) {
+    const text = `On ${line.says}.`;
+    await lineOf(line).click(); await field.fill(text);
+    if (line === NOTED[0]) await shoot(page, kind, 'task', name, 'page-change-note-typed');
+    await page.getByRole('button', { name: 'Keep the note' }).click(); await field.waitFor({ state: 'detached' }); await written();
+    const kept = notes().find((each) => each.text === text);
+    if (kept?.side !== line.side || kept?.line !== line.line) failures.push(`${at}: the note on ${line.says} is kept as ${kept?.side} ${kept?.line}`);
+    const [under, card] = await Promise.all([lineOf(line).boundingBox(), page.locator('[data-line-note]').filter({ hasText: text }).boundingBox()]);
+    if (!under || !card || Math.abs(under.y + under.height - card.y) > 1) failures.push(`${at}: the note on ${line.says} stands at ${card?.y} px, and its line ends at ${under && under.y + under.height}`);
+  }
+  await shoot(page, kind, 'task', name, 'page-change-notes');
+  file.patch = file.patch.replace('crossesMidnight(start, end)', 'overnight(start, end)');
+  await show(page, 'page', 'task', `${id}/change/kit/${file.path}`); await drawn(page);
+  await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).catch(() => failures.push(`${at}: the changed file draws no line`));
+  await drawn(page);
+  const over = await page.locator('[data-line-note]').filter({ hasText: 'On line 9.' }).innerText().catch(() => 'nothing');
+  if (!over.includes('Your note on line 9')) failures.push(`${at}: the note of a line that is another now does not stand over the file, but says ${over}`);
+  await page.evaluate(() => { window.linedDiffs = false; });
 }
 
 /** Pictures each part behind a task's sheet open, alone, its title at the top of the sheet: closed, no one sees how it opens. */

@@ -69,6 +69,21 @@ test("uncommitted work shows beside the commits: unstaged, staged and new files,
   assert.match(added, /^\+new\n\+file\n/m);
 });
 
+test("a renamed file, one of accented letters and a binary one stand by their names now, a removed one by its name before", async (t) => {
+  const { dir, checkout } = project(t);
+  commit(checkout, "old name.md", "a\nb\nc\nd\ne\n");
+  commit(checkout, "gone.md", "gone\n");
+  git(checkout, "push", "-q", "origin", "main");
+  const worktree = cut(dir, checkout);
+  git(worktree, "mv", "old name.md", "new name.md");
+  git(worktree, "rm", "-q", "gone.md");
+  commit(worktree, "new name.md", "a\nb\nc\nd\nE\n");
+  commit(worktree, "été.md", "summer\n");
+  commit(worktree, "où.md", "where\n");
+  writeFileSync(join(worktree, "logo.png"), Buffer.from([0, 1, 2, 0]));
+  assert.deepEqual(await paths(worktree, "main"), ["gone.md", "logo.png", "new name.md", "où.md", "été.md"].sort());
+});
+
 test("a base that moved after the cut shows none of its commits, read from the local or the remote branch", async (t) => {
   const { dir, elsewhere, checkout } = project(t);
   const worktree = cut(dir, checkout);

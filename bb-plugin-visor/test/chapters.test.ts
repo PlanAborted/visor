@@ -20,7 +20,7 @@ test("a chapter holds its files, the largest first, and tests, small edits and u
 
 test("a short file the change adds is no small edit", () => {
   const added = file("src/new.ts", 2);
-  assert.deepEqual(drawn(groupsOf([{ ...added, patch: added.patch.replace("a/src/new.ts", "/dev/null") }], [], [])), [["src", false, ["src/new.ts"]]]);
+  assert.deepEqual(drawn(groupsOf([{ ...added, patch: `new file mode 100644\n${added.patch}` }], [], [])), [["src", false, ["src/new.ts"]]]);
 });
 
 test("a chapter of tests and small edits alone keeps its files", () => {

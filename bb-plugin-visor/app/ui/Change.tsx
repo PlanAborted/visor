@@ -50,9 +50,9 @@ export function ChangeTitle({ size, says }: { size: string; /** What the change 
 }
 
 /** One repo's files under its name and size. */
-export function ChangeRepo({ name, size, aside, children }: { name: string; size: string; aside: ReactNode; children: ReactNode }) {
+export function ChangeRepo({ name, size, aside, away, children }: { name: string; size: string; aside: ReactNode; /** Out of view and kept, so its folds stand as the reader left them. */ away: boolean; children: ReactNode }) {
   return (
-    <section data-change-repo={name} className="flex min-w-0 flex-col">
+    <section data-change-repo={name} className={cn("min-w-0 flex-col", away ? "hidden" : "flex")}>
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h4 className={cn("min-w-0 [overflow-wrap:anywhere]", sheetType.part, sheetInk[1])}>{name} <span className={cn("ml-1 font-normal", sheetType.aside, sheetInk[2])}>{size}</span></h4>
         {aside}
@@ -75,7 +75,17 @@ export function ChangeRow({ path, word, counts, chosen, read, notes, onOpen }: {
   const row = useRef<HTMLButtonElement>(null);
   // A step to the next file from the file's own foot moves the list with it.
   useEffect(() => {
-    if (chosen) row.current?.scrollIntoView({ block: "nearest" });
+    const at = row.current;
+    if (!chosen || !at) return;
+    let live = true;
+    const toView = () => void (live && at.scrollIntoView({ block: "nearest" }));
+    toView();
+    // In a fold that opens for it the row has no height yet: it comes into view once the fold stands open.
+    const opening = at.closest("[data-fold-body]")?.getAnimations() ?? [];
+    if (opening.length > 0) void Promise.allSettled(opening.map((each) => each.finished)).then(toView);
+    return () => {
+      live = false;
+    };
   }, [chosen]);
   return (
     <button ref={row} type="button" data-item data-change-row={path} data-read={read || undefined} aria-current={chosen || undefined} onClick={onOpen} className={cn("relative -mx-2 flex min-h-11 w-[calc(100%+16px)] cursor-pointer items-start gap-3 px-2 py-1.5 text-left", sheetType.aside, corner.row, control.focus, chosen ? "@3xl/change:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]" : "", frame.hover)}>
@@ -113,10 +123,13 @@ export function ChangeFile({ path, word, counts, wrap, onWrap, onClose, foot, ch
 
 /** The files before and after the open one, and where it stands. */
 export function ChangeSteps({ before, after, at, of, onStep }: { before: string | null; after: string | null; at: number; of: number; onStep: (by: -1 | 1) => void }) {
+  // Two files of one name (index.ts) say their folder too.
+  const alike = before !== null && after !== null && nameOf(before) === nameOf(after);
+  const said = (path: string) => (alike && folderOf(path) ? `${nameOf(folderOf(path))}/${nameOf(path)}` : nameOf(path));
   const press = (by: -1 | 1, path: string | null) => (
     <button type="button" disabled={!path} onClick={() => onStep(by)} className={cn("flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1.5 disabled:cursor-default disabled:opacity-60", by > 0 && "justify-end text-right", control.focus, sheetInk[1])}>
       {by < 0 ? <Icon name="ArrowLeft" aria-hidden="true" className="size-4 shrink-0" /> : null}
-      <span className="truncate">{path ? nameOf(path) : by < 0 ? "First file" : "Last file"}</span>
+      <span className="truncate">{path ? said(path) : by < 0 ? "First file" : "Last file"}</span>
       {by > 0 ? <Icon name="ArrowRight" aria-hidden="true" className="size-4 shrink-0" /> : null}
     </button>
   );

@@ -12,15 +12,15 @@ export interface LineNote extends DiffLine {
   text: string;
 }
 
-/** One note, with the press that removes it. `at`: the line's name, where the note does not stand under it. */
-function NoteCard({ note, at, onRemove }: { note: LineNote; at: string | null; onRemove: (() => void) | null }) {
+/** One note, with the press that removes it. `at`: the line's name, where the note does not stand under it. `listed`: it stands in the list of files, on the list's own edges. */
+export function NoteCard({ note, at, listed = false, onRemove }: { note: LineNote; at: string | null; listed?: boolean; onRemove: () => void }) {
   return (
-    <div className={cn("flex items-start gap-3 bg-background px-4 py-2.5 @3xl/change:px-5", border.top, border.bottom, sheetType.aside)}>
+    <div className={cn("flex items-start gap-3 bg-background py-2.5", !listed && "px-4 @3xl/change:px-5", border.top, border.bottom, sheetType.aside)}>
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <p className={sheetInk[2]}>Your note{at ? ` on ${at}` : ""}, not sent yet</p>
         <p className={cn("whitespace-pre-wrap", sheetInk[1])}>{note.text}</p>
       </div>
-      {onRemove ? <button type="button" onClick={onRemove} className={cn("shrink-0 cursor-pointer underline underline-offset-[3px] max-md:-my-2.5 max-md:min-h-11", control.focus, sheetInk[2])}>Remove</button> : null}
+      <button type="button" onClick={onRemove} className={cn("shrink-0 cursor-pointer underline underline-offset-[3px] max-md:-my-2.5 max-md:min-h-11", control.focus, sheetInk[2])}>Remove</button>
     </div>
   );
 }

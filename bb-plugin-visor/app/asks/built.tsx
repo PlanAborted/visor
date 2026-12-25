@@ -10,10 +10,9 @@ import { count, itemKey, recordKindSchema, runsNoCheck, type BuiltArtifact, type
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { headOf } from "../../read/asked";
 import { didFor } from "../../read/decider";
-import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { openRows, reportChange, type ReportChange } from "../../read/changed";
-import { doneLines } from "../../read/interview";
+import { doneLines, provenLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
@@ -21,6 +20,7 @@ import { clockOf, lastedFor } from "../../read/time";
 import { checkKey, doneWhenKey, DRIFTS_KEY, landingKey } from "../../read/workflow";
 import { Checks, Choices, Media, Printed, Reviewed, TryIt } from "../BuiltSections";
 import { DecidedForYou } from "../DecidedLines";
+import { notesOf, useChangeState } from "../change";
 import { useMinute, useRead } from "../data";
 import { ago, Reading } from "../frame";
 import { ShowBack } from "../ShowAction";
@@ -213,6 +213,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
   const unmet = unmetOf(artifact);
   const confirm = acceptConfirm(task.landing === "main", unmet);
   const armed = press.armedOn(ACCEPT);
+  const unsent = notesOf(useChangeState(threadId)).length;
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("built_decide", { ...builtDecideInput(threadId, artifact, decision, words), ...(showId ? { showId } : {}) });
   const accept = () => (confirm ? press.confirm(() => decide("approve", null), { key: ACCEPT }) : press.run(() => decide("approve", null), { key: ACCEPT }));
@@ -236,7 +237,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
     );
   }
   return (
-    <SheetBar both error={press.error}>
+    <SheetBar both lines={unsent > 0 ? [`${count(unsent, "note")} on the change ${unsent === 1 ? "is" : "are"} not sent. Send ${unsent === 1 ? "it" : "them"} from the change.`] : []} error={press.error}>
       <Button disabled={press.pending} onClick={() => { setAsking(true); press.reset(); }}>
         <PressOver label="Ask for changes" follows="Claude fixes it, then asks you again" />
       </Button>
