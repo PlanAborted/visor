@@ -964,10 +964,12 @@ seeds["x-merge-text"] = dict(project="shop", title="Bay timer colors", task=base
             {**pull("kit", 42, "open", review="approved"), "differs": {"title": None, "body": None, "reviewers": ["omar-dev"],
                                                                       "refused": "gh: Validation Failed (HTTP 422)"}}]))
 
-# A command far longer than a phone is high: its sheet shows it whole, and the row to tick stands after its last line.
+# A command far longer than a phone is high: its sheet shows it whole, and the row to tick stands after its last line. Its
+# password stores ask the user, one of them only in some environments.
 _long = seeds["x-built-go"]["task"]
 seeds["x-go-long"] = {**seeds["x-built-go"], "title": "Backfill bays by hand", "task": {**_long, "decisions": [{
-    **_long["decisions"][0], "command": "psql $STAGING_DB <<'SQL'\nBEGIN;\n" + "\n".join(f"UPDATE receipts SET bay = {n % 4 + 1} WHERE id BETWEEN {n * 80} AND {n * 80 + 79} AND bay IS NULL;" for n in range(39)) + "\nCOMMIT;\nSQL"}]}}
+    **_long["decisions"][0], "command": "psql $STAGING_DB <<'SQL'\nBEGIN;\n" + "\n".join(f"UPDATE receipts SET bay = {n % 4 + 1} WHERE id BETWEEN {n * 80} AND {n * 80 + 79} AND bay IS NULL;" for n in range(39)) + "\nCOMMIT;\nSQL",
+    "stores": [{"store": "bitwarden", "name": None, "sure": True}, {"store": "1password", "name": None, "sure": False}]}]}}
 
 # The command of a Go in the task's terminal, 40 seconds in: it runs, and it waits for the user to type a password.
 _go = seeds["x-built-go"]["task"]

@@ -95,7 +95,7 @@
 set -uo pipefail
 
 # --asked: print the class of the command, for the visor plugin's runner of an act the user's typed words asked for.
-# --stores: print the password stores the whole command needs, as JSON, for the words of the plugin's Go card.
+# --stores: print the password stores the op and varlock commands in the text need, as JSON, for the words of the plugin's Go card.
 mode=hook
 [[ "${1:-}" == --asked ]] && mode=asked
 [[ "${1:-}" == --stores ]] && mode=stores
@@ -249,8 +249,10 @@ ASKED = os.environ.get("GATE_MODE") == "asked"
 # The plugin asks which password stores the whole command needs. No app is looked for: the press asks for that.
 STORES = os.environ.get("GATE_MODE") == "stores"
 # A command that names op or varlock anywhere, a command substitution and a heredoc body included.
-NAMES_OP = re.compile(r"(^|[\s;&|(])op\s")
-NAMES_VARLOCK = re.compile(r"(^|[\s;&|(])varlock\s")
+NAMES_OP = re.compile(r"(?:^|[\s;&|(\"\x27`]|bin/)op\s")
+NAMES_VARLOCK = re.compile(r"(?:^|[\s;&|(\"\x27`]|bin/)varlock(?:\s|/auto-load)")
+# What can stand before a cd inside a loop or a condition.
+SHELL_WORDS = {"do", "then", "else", "{", "!"}
 # The options of a package runner that run the command in another folder, which this hook does not look for.
 MOVES = {"--filter", "-F", "-C", "--dir", "--prefix", "--cwd", "-w", "--workspace", "-r", "--recursive"}
 # The verbs of acli, gh and trelly that lose what they act on.
@@ -264,13 +266,14 @@ GH_SHIPS = re.compile(r"deploy|release|promote", re.I)
 # A graphql mutation that merges, deletes, closes, archives or transfers.
 GRAPHQL_LOSS = re.compile(r"(merge|delete|remove|close|archive|transfer)", re.I)
 
-def commands(text):
+def commands(text, marks=False):
+    """The commands of text, each as its words; with marks, a subshell also gives ["("] where it opens and [")"] where it closes."""
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
     lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
     out = [[]]
     for token in lex:
         if token and set(token) <= set(";&|()\n"):
-            out.append([])
+            out += [[mark] for mark in token if marks and mark in "()"] + [[]]
         else:
             out[-1].append(token)
     return [words for words in out if words]
@@ -763,18 +766,26 @@ def classify(text):
         if method not in RPC_READS and not PRACTICE.search(address):
             return "press:a button of the visor plugin (" + method + ")"
     try:
-        parsed = commands(text)
+        parsed = commands(text, marks=True)
     except ValueError:
         # A command this hook cannot read fails closed when it names a gated tool.
         if re.search(r"(^|[^\w-])(aws|op|varlock|acli|gh|trelly)(\s|$)|deploy|migrat|seed|backfill|bb\s+(" + "|".join(PLUGIN_IDS) + r"|plugin)", text):
             return "oneway:a command this hook cannot read"
         return None
     global CWD
-    held = []
+    held, outer = [], []
     for words in parsed:
+        # What a subshell moved is over once it closes.
+        if words == ["("]:
+            outer.append(CWD)
+            continue
+        if words == [")"]:
+            CWD = outer.pop() if outer else CWD
+            continue
         # A cd or pushd earlier in the command moves where the commands after it run.
-        if words[0] in ("cd", "pushd") and len(words) > 1:
-            CWD = os.path.join(CWD, os.path.expanduser(words[1]))
+        moves = words[1:] if words[0] in SHELL_WORDS else words
+        if moves[:1] in (["cd"], ["pushd"]):
+            CWD = os.path.join(CWD, os.path.expanduser(moves[1] if len(moves) > 1 else "~"))
         ASSIGNED.clear()
         here = CWD
         found = check(words, False)
@@ -801,10 +812,11 @@ VARLOCK_READ = []
 ASSIGNED = {}
 if STORES:
     raw = os.environ.get("GATE_RAW", TEXT)
-    if NAMES_VARLOCK.search(raw):
+    named = len(NAMES_VARLOCK.findall(raw))
+    if named:
         classify(TEXT)
-        # varlock stands where this hook does not walk (a heredoc body, a loop): its folder is not known.
-        if not VARLOCK_READ:
+        # A varlock stands where this hook does not walk (a heredoc body, a loop, an import of node): its folder is not known.
+        if named > len(VARLOCK_READ):
             note_needs([{"store": "unread", "name": None, "sure": True}])
     if NAMES_OP.search(raw):
         note_needs([{"store": "1password", "name": None, "sure": True}])

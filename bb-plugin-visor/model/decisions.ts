@@ -17,6 +17,8 @@ export const optionSchema = z.object({ label: line, effect: line });
 /** The password stores a command can need, as the real-system hook names them (claude/guards/hooks/varlock_stores.py). */
 export const StoreKind = {
   onePassword: "1password",
+  /** 1Password with a service account token, which needs no app and asks nothing. */
+  onePasswordToken: "1password-token",
   /** Bitwarden's password manager, which asks for the master password. */
   bitwarden: "bitwarden",
   /** Bitwarden with a token or a password varlock is given, which asks nothing. */
