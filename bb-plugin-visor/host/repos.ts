@@ -3,6 +3,7 @@ import { appendFile, copyFile, mkdir, readdir, readFile, stat, writeFile } from 
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import type { HostHandlers } from "../model/index.js";
+import { pathOf } from "../model/patch.js";
 import { run, MAX, git, GIT } from "./run.js";
 
 /**
@@ -25,7 +26,7 @@ async function forkPoint(path: string, base: string): Promise<string> {
 
 /** A file git does not track yet, as a patch that adds it. git diff exits 1 when it finds a difference. */
 async function untrackedPatch(path: string, file: string): Promise<string> {
-  return run(GIT, ["-C", path, "diff", "--no-index", "--", "/dev/null", file], { maxBuffer: MAX }).then(
+  return run(GIT, ["-C", path, ...NAMES_AS_THEY_ARE, "diff", "--no-index", "--", "/dev/null", file], { maxBuffer: MAX }).then(
     () => "",
     (cause: { code?: number; stdout?: string }) => {
       if (cause.code !== 1 || cause.stdout === undefined) throw cause;
@@ -79,13 +80,15 @@ export const instructionFile = (file: string) => /(^|\/)(CLAUDE(\.local)?\.md|AG
 /** How many characters of a commit name it in a range's label: git's own short form. */
 const SHORT_SHA = 7;
 
+/** What makes git write a file's name in a patch as it is, an accented letter included. */
+const NAMES_AS_THEY_ARE = ["-c", "core.quotepath=false"];
 /** A diff's files, one patch each. */
 function filesOf(diff: string): { path: string; patch: string }[] {
   return diff
     .split(/^(?=diff --git )/m)
     .filter((part) => part.startsWith("diff --git "))
     .map((patch) => ({
-      path: /^diff --git a\/(.+?) b\//.exec(patch)?.[1] ?? "?",
+      path: pathOf(patch),
       patch,
     }));
 }
@@ -151,7 +154,7 @@ export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | 
   // What the branch changed since it left its base, uncommitted work and new files included.
   repoChanges: async ({ path, base }) => {
     const branch = (await git(path, "rev-parse", "--abbrev-ref", "HEAD")).trim();
-    let diff = await git(path, "diff", await forkPoint(path, base));
+    let diff = await git(path, ...NAMES_AS_THEY_ARE, "diff", await forkPoint(path, base));
     for (const file of (await git(path, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean)) {
       diff += await untrackedPatch(path, file);
     }
@@ -166,7 +169,7 @@ export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | 
     const from = (await git(path, "rev-parse", "--verify", `${base}^{commit}`)).trim();
     return {
       branch: `${from.slice(0, SHORT_SHA)}..${head.slice(0, SHORT_SHA)}`,
-      files: filesOf(await git(path, "diff", from, head)),
+      files: filesOf(await git(path, ...NAMES_AS_THEY_ARE, "diff", from, head)),
       link: await githubLink(path, from, head),
     };
   },

@@ -48,10 +48,17 @@ function Pinned({ row, title, holds, onShut }: { row: RefObject<HTMLButtonElemen
   const box = useContext(HoldPlace)?.box;
   const [past, setPast] = useState(false);
   useEffect(() => {
-    if (!box?.current || !row.current) return;
-    const watch = new IntersectionObserver(([seen]) => setPast(seen!.boundingClientRect.top < seen!.rootBounds!.top - PART_PX), { root: box.current, threshold: [0, 1] });
-    watch.observe(row.current);
-    return () => watch.disconnect();
+    const [from, at] = [box?.current, row.current];
+    if (!from || !at) return;
+    const look = () => setPast(at.getBoundingClientRect().top < from.getBoundingClientRect().top - PART_PX);
+    // The observer hears what moves the row with no scroll, and says nothing of a jump from under the box to over it, which the scroll tells.
+    const watch = new IntersectionObserver(look, { root: from, threshold: [0, 1] });
+    watch.observe(at);
+    from.addEventListener("scroll", look, { passive: true });
+    return () => {
+      watch.disconnect();
+      from.removeEventListener("scroll", look);
+    };
   }, [box, row]);
   return (
     <div data-fold-pin aria-hidden="true" className={cn("sticky top-0 z-10 -mb-[45px] h-[45px] border-b", BLEED, edge.plain, frame.sheet, !past && "invisible")}>

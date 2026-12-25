@@ -215,7 +215,7 @@ export const rpcContract = defineRpcContract({
   /** The user keeps a note on a line of the change, until they send or remove it. */
   change_note: { input: z.object({ threadId: z.string(), note: changeNoteSchema.omit({ id: true }) }), output: z.null() },
   change_unnote: { input: z.object({ threadId: z.string(), id: z.string() }), output: z.null() },
-  /** Every note kept goes to the task's session at once, as the user's words. */
+  /** Every note kept goes at once, as the user's words, to the task's session, or to the chief once the task ended. */
   change_send: { input: z.object({ threadId: z.string() }), output: z.null() },
   /** When the user left before this visit, on any device; null in their first one. */
   visit_left: { input: z.null(), output: z.number().nullable() },

@@ -41,11 +41,13 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
 A change of more than 5 files (`read/chapters.ts#FILES_IN_VIEW`) has a page of its own, which the last row of its report and the
 Diff tab open (`app/ChangePage.tsx#ChangePage`). Its files stand in chapters: the ones the report names, a swarm's
 parts, or the folders where there are none, with tests and edits of 6 lines or fewer apart (`read/chapters.ts#groupsOf`). A
-report of a change with more than 5 files beside those is refused without chapters (`read/chapters.ts#chaptersRefusal`), unless its
-change cannot be read. A file you open is marked as read on every device until its change is another one
-(`read/patch.ts#patchMark`). A press on a line keeps a note, and one press sends every note to the task's session: a report
+report of a change with more than 5 files beside those is refused without chapters (`read/chapters.ts#chaptersRefusal`). When the
+change cannot be read, the report goes on and its session is told that nothing checked them (`domains/build/index.ts#checkTaken`). A file you open is marked as read on every device until its change is another one
+(`model/patch.ts#patchMark`). A press on a line keeps a note, and one press sends every note to the task's session: a report
 that waits is sent back with them, a landed task opens again, and a session at work reads them as it goes
-(`read/notes.ts#notesWay`). A closed task, or one whose pull requests merged, takes none. Nothing of it goes to GitHub.
+(`read/notes.ts#notesWay`). A landed task usually closes by itself: the notes of a closed task, or of one whose pull requests
+merged, go to the chief, who starts a new task for them. A change takes no note while it lands. A note whose file left the
+change stands over the list until you remove it or send it. Nothing of it goes to GitHub.
 The press on a line rests on names inside bb's diff viewer (`app/ui/lines.ts#VIEWER`), which a test reads from the installed bb.
 
 The sidebar lists your tasks (`app/TaskList.tsx#TaskList`). Under the chief's row, which says what it did last

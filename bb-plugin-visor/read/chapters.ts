@@ -2,7 +2,7 @@
 // report names them; in a swarm each part is one; and a change that has neither stands by its folders. Tests and small
 // edits stand apart, by a fixed rule, never by what a session says of them.
 import { count, type Chapter, type SplitPart } from "../model/index.js";
-import { isAdded, isRemoved, sizeOf } from "./patch.js";
+import { isAdded, isRemoved, sizeOf } from "../model/patch.js";
 
 /** The most files a sheet holds: past them, the task's change has a page of its own, and its report names chapters. */
 export const FILES_IN_VIEW = 5;

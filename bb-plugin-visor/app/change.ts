@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHANGE_CHANGED, changeKey, type ChangeNote, type ChangeState } from "../model";
-import { patchMark } from "../read/patch";
+import { patchMark } from "../model/patch";
 import { useReadAgain, type Read } from "./data";
 import { useLive } from "./live";
 

@@ -525,7 +525,7 @@ const BAR_PAD = "shrink-0 px-8 py-3.5 pr-5 max-md:px-4 max-md:pt-2.5 max-md:pb-[
  * The foot of a sheet, always in view: what follows the press, then one quiet press and the one that acts. `lines`
  * holds every sentence the bar can say between two presses, laid in one cell, so a change moves nothing; a failure
  * takes their place. `target` is the TargetRow of an act that names where it runs, in the place of the words. `field`
- * is where the user types, over them. `both`: two presses of one weight (PressOver) share the bar, with no words beside.
+ * is where the user types, over them. `both`: two presses of one weight (PressOver) share the bar, with its line over them.
  */
 export function SheetBar({ target = null, field = null, lines = [], shown = 0, error = null, quiet = null, both = false, children }: {
   target?: ReactNode;
@@ -543,6 +543,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
       <footer data-sheet-bar className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3", !field && !both && !failed && "md:@xl:flex-nowrap", line.top, BAR_PAD)}>
         {field ? <div className="min-w-0 basis-full">{field}</div> : null}
         {failed}
+        {both && !failed && lines.length > 0 ? <p className={cn("min-w-0 basis-full text-pretty", sheetType.aside, sheetInk[2])}>{lines[shown]}</p> : null}
         {both ? (
           <div className="grid w-full grid-cols-2 gap-3 max-md:gap-2.5 [&>button]:min-h-[60px] [&>button]:items-start [&>button]:justify-start [&>button]:px-4 [&>button]:py-[9px] max-md:[&>button]:px-3 max-md:[&>button]:py-2">{children}</div>
         ) : (

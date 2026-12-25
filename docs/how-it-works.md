@@ -185,8 +185,8 @@ hands you the Built report: what changed, each "done when" line with its proof, 
 You accept it, or send it back with a note.
 
 A change of more than 5 files has a page of its own. It tells the change in chapters, the core first, and opens one file at
-a time. Press a line to leave a note, and send all your notes at once: Claude makes the changes and asks you again, also
-after the work landed.
+a time. Press a line to leave a note, and send all your notes at once: Claude makes the changes and asks you again. Once the
+task closed, which most do as they land, the notes go to the chief, who starts a new task for them.
 
 ![A Built report: what was built, each done-when line, and one departure from the plan](img/built-report.png)
 

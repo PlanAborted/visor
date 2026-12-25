@@ -94,8 +94,8 @@ export interface Accepted {
 const lastLine = (output: string): string => output.trimEnd().split("\n").at(-1)!.trim();
 
 /** What visor_report_built answers once it took a report: its check runs in the background, on the commits it names. */
-export const checkTaken = (commits: CheckedRepo[]) =>
-  `The plugin took your report and runs the project check on ${commits.map((each) => (runsNoCheck(each.command) ? `${each.repo} (no check)` : `${each.repo} ${shortCommit(each.commit)}`)).join(", ")}. It records the report once the check passes, and sends you its outcome either way. Change no file, and end your turn.`;
+export const checkTaken = (commits: CheckedRepo[], unread: string | null = null) =>
+  `The plugin took your report and runs the project check on ${commits.map((each) => (runsNoCheck(each.command) ? `${each.repo} (no check)` : `${each.repo} ${shortCommit(each.commit)}`)).join(", ")}. It records the report once the check passes, and sends you its outcome either way.${unread ? ` Its chapters are not checked, as the change could not be read: ${unread}. Say so in your final response.` : ""} Change no file, and end your turn.`;
 /** How much of a check's output a refusal quotes: its end, where a runner prints what failed. */
 const CHECK_OUTPUT_SHOWN = 1500;
 /** How long the plugin pauses before it reads a check again after a host call failed, as a host worker that restarts. */
@@ -147,16 +147,14 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
   }
 
   /**
-   * Why a report's chapters do not tell its change, or null. The read of the change fetches each repo's base, so it fails
-   * with no network: the report then goes on unchecked, as its page still draws every file, by folder where no chapter names one.
+   * Why a report's chapters do not tell its change, or null; `unread` says why they could not be checked. The read of the
+   * change fetches each repo's base, so it fails with no network: the report then goes on, as its page draws the files by
+   * folder where no chapter names one, and the answer to the session says that nothing checked them.
    */
-  const untoldRefusal = (threadId: string, task: Task | null, built: Built): Promise<string | null> =>
+  const untoldOf = (threadId: string, task: Task | null, built: Built): Promise<{ refusal: string | null; unread: string | null }> =>
     changedFiles(threadId).then(
-      (files) => chaptersRefusal(built.chapters, files, task?.repos.map((repo) => repo.name) ?? []),
-      (cause) => {
-        bb.log.warn(`chapters of ${threadId} not checked, as its change could not be read: ${String(cause)}`);
-        return null;
-      },
+      (files) => ({ refusal: chaptersRefusal(built.chapters, files, task?.repos.map((repo) => repo.name) ?? []), unread: null }),
+      (cause: unknown) => ({ refusal: null, unread: messageOf(cause) }),
     );
 
   /** Why a lead's worktrees do not hold the whole swarm, or null: each repo takes the swarm's branch before the report. */
@@ -290,9 +288,9 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         return refuse(`Step ${left.number} is not done: ${left.step.title}. Finish it first.`);
       }
       // A swarm's split is its chapters, and its lead reads a part by the files the split gives it.
-      const untold = task?.swarm || task?.part ? null : await untoldRefusal(threadId, task, built);
+      const told = task?.swarm || task?.part ? null : await untoldOf(threadId, task, built);
       // Every check of the report's shape runs before any refuses, so a refused report names all its problems at once.
-      const unanswered = refusalOf([...builtProblems(built, provenLines(task), task?.plan?.body ?? null), untold]);
+      const unanswered = refusalOf([...builtProblems(built, provenLines(task), task?.plan?.body ?? null), told?.refusal ?? null]);
       if (unanswered) return refuse(unanswered);
       if (built.media.length > 0) {
         const storage = await bb.sdk.threads.storageLocation({ threadId });
@@ -354,7 +352,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       }
       await updateTask(threadId, ofThis((checking) => ({ ...checking, hostId: started.hostId, commits: started.commits })));
       settleInBackground(threadId, at);
-      return checkTaken(started.commits);
+      return checkTaken(started.commits, told?.unread ?? null);
     },
   });
 

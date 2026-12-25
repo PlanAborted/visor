@@ -8,8 +8,17 @@ import * as clsx from 'clsx';
 import * as classVarianceAuthority from 'class-variance-authority';
 import * as tailwindMerge from 'tailwind-merge';
 import * as zod from 'zod';
+import { PatchDiff } from '@pierre/diffs/react';
 import { installTestPluginRuntime, loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app';
 
+/**
+ * The test runtime draws a diff as plain text, with no line a press can find. A page that sets window.linedDiffs draws it
+ * by the library bb's own viewer is made of, under the same names in the same open shadow root.
+ */
+const withLines = (Plain) => function GalleryDiff(props) {
+  if (!window.linedDiffs) return <Plain {...props} />;
+  return <PatchDiff patch={props.patch} disableWorkerPool options={{ overflow: props.overflow, disableLineNumbers: props.showLineNumbers === false, disableFileHeader: true, diffStyle: 'unified' }} />;
+};
 /**
  * bb draws a thread's title text in a span that truncates on one line; the SDK's test ThreadTitle draws it bare. Every
  * install of the test runtime (renderSlot installs it again) gets bb's span around it, so a box that holds a title
@@ -19,7 +28,7 @@ const withBbTitle = new WeakMap();
 function bbTitled(sdk) {
   if (!withBbTitle.has(sdk)) {
     const Bare = sdk.ThreadTitle;
-    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
+    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), experimental_Diff: withLines(sdk.experimental_Diff), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
   }
   return withBbTitle.get(sdk);
 }
