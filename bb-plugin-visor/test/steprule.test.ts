@@ -45,7 +45,7 @@ test("a step starts only on a plan in force at the task's tier", () => {
 test("a step of the user's is done only on their words, heard in what they wrote", () => {
   const current = task();
   const done = move({ number: 2, state: "done" });
-  assert.match(stepRefusal(current, users(current), done) ?? "", /^Step 2 is the user's: it is done when they say so/);
+  assert.match(stepRefusal(current, users(current), done) ?? "", /^Step 2 is the user's: it is done on their press on its page/);
   assert.match(stepRefusal(current, users(current), { ...done, quote: "it is uploaded", heard: false }) ?? "", /not in what the user wrote/);
   assert.equal(stepRefusal(current, users(current), { ...done, quote: "it is uploaded" }), null);
 });

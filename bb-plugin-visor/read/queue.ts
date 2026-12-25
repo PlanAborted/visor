@@ -17,7 +17,7 @@ export interface QueueRow {
 
 export type Queued<Row extends QueueRow> = Row & {
   item: WaitingItem;
-  /** The ask it is, or null for what is the user's to do outside the closed list (their step, a word for the chief). */
+  /** The ask it is, or null for what is the user's to do outside the closed list (their step, a hold to resume). */
   kind: AskKind | null;
   may: ChiefMay | null;
   /** Set once the chief brought it, with its one line of why. */

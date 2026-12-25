@@ -71,7 +71,7 @@ the panes use these words and define none of them again. Each term serves one li
   intent approves the rest.
 - **Step**: one thin slice with its own check: *todo*, *doing*, *waiting* or *done*. A step is
   done only with proof. A step owned by you needs you in person, with its reason (a sign-in, a
-  payment, a signature, a judgement, an outside person, your hands), and is done on your word. A
+  payment, a signature, a judgement, an outside person, your hands), and is done on your press or your word. A
   command step is the session's, even on a real system.
 - **Wait**: an act a session holds until another task moves, one of its own tickets reads a status, or a time comes: a step's `waitsOn`, or `visor_wait`
   until that task lands, closes or marks a step done, or until a time, which the page and the list show. A step's `waitsOnTicket` holds it until one of
@@ -162,7 +162,7 @@ the panes use these words and define none of them again. Each term serves one li
   the intent to agree, a plan that waits, a Built report or an answer to accept, and each one-way act.
 - **On you**: every decision and act of yours, across the tasks, in one queue, which the task list shows under
   *Needs you* and the chief's pane one at a time. What is urgent comes first, then what stopped, then what another task waits
-  on, then the longest wait. A colleague's review and a Slack conversation that wait stand among them. An item the chief
+  on, then the longest wait. A card of the chief's own, a colleague's review and a Slack conversation that wait stand among them. An item the chief
   *brings* carries one line on why it is yours.
 - **Sheet**: the one shape every kind of ask takes (`app/asks`), its parts always in the same order. Its **bar** at the foot says what follows your press and holds the presses, and the row a one-way act has you tick first ends the text above it.
 - **Held by a question**: a report, an answer or pull request drafts that ask for no approval, because a
@@ -178,6 +178,7 @@ the panes use these words and define none of them again. Each term serves one li
   a message, a one-way question, a Built report with anything on its not-done list and an answer task's answer,
   a plan that changes a settings profile or the policy file, and every decision in a work project stay yours.
 - **Work project**: a folder the `projects` setting marks `work`: every decision of its tasks is yours, Automatic or not.
+- **The chief's card**: a question of the chief's own with options you press, in its chat and in On you.
 - **Take it back**: the press that makes a decision wait on you again, yours or the chief's.
 - **Reopen**: a task that landed on main or changed no repo, opened again for a change or a fix.
 - **Show**: a recording of your screen and your voice that says what to change, sent to a session in place of typing.

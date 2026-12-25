@@ -72,7 +72,7 @@ function stepReply(kind: TaskKind, number: number, state: StepState, written: Ta
       : `Step ${number} is done, and it was the last. ${REPORT[kind]}, and end your turn.`;
   }
   return next.step.owner === "you"
-    ? `Step ${number} is done. Step ${next.number} is the user's: end your turn with one line saying what they do. When they say it is done, mark it done with their words as quote.`
+    ? `Step ${number} is done. Step ${next.number} is the user's: end your turn with one line saying what they do, and never ask them to tell you: the step's page has a press for it (I did it), and the plugin tells you once they press it. When they write that it is done instead, mark it done with their words as quote.`
     : `Step ${number} is done. Go on with step ${next.number}: ${next.step.title}.`;
 }
 

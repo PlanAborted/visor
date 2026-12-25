@@ -410,7 +410,7 @@ export function shownPane(task: Task | null | undefined, pane: TaskTabId): TaskT
 }
 
 /** The move of a task held by the user, or by the chief with Automatic Off: only the user's word resumes it. */
-export const HELD = "Held: resume it, or tell the chief";
+export const HELD = "Held: resume it";
 /** Whether the user paused or stopped the task and nothing else on it asks them: it stands in For later. A hold of the chief's that waits on their word is theirs to decide, and stays in Needs you. */
 export const pausedByUser = (task: Pick<Task, "hold"> | null | undefined, move: Pick<Move, "text">): boolean => task?.hold?.by === "user" && move.text === HELD;
 /** The move of a task whose workspace bb could not set up: a message starts no turn, and the chief has bb's recovery command. */

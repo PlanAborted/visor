@@ -317,6 +317,9 @@ Your typed words also count as a yes, when they name the act and fix its command
 pull request". The plugin then runs it with no card, and shows you the command and what it read back. A one-way act
 keeps its card whatever your words say: a merge, a deploy, a delete, a message.
 
+No one asks you to type a word so that work goes on. What a task or the chief needs of you, even a look at a
+screen, is a card with options, and a field if you prefer your own words.
+
 A press counts as your words too, for two things. Once you pick an answer on a card, the chief can start the
 work that answer names, or pass the choice on to a session, with nothing typed. The plugin checks that you pressed that card
 yourself, and that your choice still stands. Every other act still needs its own press or your typed words.
