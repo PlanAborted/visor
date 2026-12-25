@@ -51,39 +51,50 @@ const inSession = asked === "all" && Boolean(process.env.CLAUDECODE);
 if (inSession) console.log("In a session, the tests run only where the change reaches: the landing runs them all.");
 const mode = inSession ? "changed" : asked;
 
-const graphs = new Map();
-/** The files of the plugin a test reaches, itself included, and whether one starts a process. */
-function reach(test) {
-  const files = importsOf(ROOT, join(ROOT, test));
-  return { files, process: [...files].some((file) => /from\s+["'](node:)?child_process["']/.test(readFileSync(join(ROOT, file), "utf8"))) };
+/** Keeps what `read` returns for each file: many tests reach the same file, and a run reads it once. */
+function once(read) {
+  const kept = new Map();
+  return (file) => {
+    if (!kept.has(file)) kept.set(file, read(file));
+    return kept.get(file);
+  };
+}
+const textOf = once((file) => readFileSync(join(ROOT, file), "utf8"));
+const startsProcess = once((file) => /from\s+["'](node:)?child_process["']/.test(textOf(file)));
+/** The files and folders a test file names in a string, from the file itself or from the plugin's root. */
+const namedIn = once((file) =>
+  [...textOf(file).matchAll(/(["'`])([\w@./-]*\w)\1/g)].flatMap(([, , text]) => [dirname(join(ROOT, file)), ROOT].map((from) => relative(ROOT, resolve(from, text)))),
+);
+
+/** What each file imports, for this run. */
+const imports = new Map();
+/** What a test depends on: the files of the plugin it reaches, itself included, the paths its test files name, and what they read from disk. */
+function graphOf(test) {
+  const files = importsOf(ROOT, join(ROOT, test), imports);
+  const reached = [...files];
+  return {
+    files,
+    process: reached.some(startsProcess),
+    paths: new Set(reached.filter((file) => file.startsWith("test/")).flatMap(namedIn)),
+    reads: reached.flatMap((file) => READS[file] ?? []),
+  };
 }
 
-/** The files and folders the test files among `files` name in a string, from the file itself or from the plugin's root. */
-function named(files) {
-  const paths = new Set();
-  for (const file of files) {
-    if (!file.startsWith("test/")) continue;
-    for (const [, , text] of readFileSync(join(ROOT, file), "utf8").matchAll(/(["'`])([\w@./-]*\w)\1/g)) {
-      for (const from of [dirname(join(ROOT, file)), ROOT]) paths.add(relative(ROOT, resolve(from, text)));
-    }
-  }
-  return paths;
+/** A file, by its path from the plugin's root, so a file beside it starts with `../`, with the folders above it that a string can name: a lone word names none. */
+function placed(path) {
+  const folders = [];
+  for (let folder = dirname(path); folder.replaceAll("../", "").includes("/"); folder = dirname(folder)) folders.push(folder);
+  return { path, folders, everything: EVERYTHING.test(path) };
 }
 
-/** Whether a string that names `path` reaches `file`: the file itself, or a file of the folder, which a lone word never names. */
-const names = (path, file) => path === file || (path.replaceAll("../", "").includes("/") && file.startsWith(`${path}/`));
-
-/** Whether a test depends on a file, each path taken from the plugin's root, so a file beside it starts with `../`. */
-function reaches(test, file) {
-  const { files, paths } = graphs.get(test);
-  return EVERYTHING.test(file) || files.has(file) || [...files].some((each) => READS[each]?.test(file)) || [...paths].some((path) => names(path, file));
+/** Whether a test depends on a placed file. */
+function reaches(test, { path, folders, everything }) {
+  const { files, paths, reads } = graphs.get(test);
+  return everything || files.has(path) || paths.has(path) || folders.some((folder) => paths.has(folder)) || reads.some((read) => read.test(path));
 }
 
 const tests = readdirSync(join(ROOT, "test")).filter((name) => name.endsWith(".test.ts")).map((name) => `test/${name}`).sort();
-for (const test of tests) {
-  const graph = reach(test);
-  graphs.set(test, { ...graph, paths: named(graph.files) });
-}
+const graphs = new Map(tests.map((test) => [test, graphOf(test)]));
 
 let picked;
 if (mode === "all") {
@@ -99,7 +110,7 @@ if (mode === "all") {
   const since = git("merge-base", "HEAD", base)[0];
   // Paths relative to the plugin, so a file beside it, as ../settings/default.json, keeps its place. With no renames,
   // git lists a moved file by its old path too: a test that reaches that path is the one the move breaks.
-  const changed = [...git("diff", "--name-only", "--no-renames", since, "--", top), ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)].map((file) => relative(ROOT, join(top, file)));
+  const changed = [...git("diff", "--name-only", "--no-renames", since, "--", top), ...git("ls-files", "--others", "--exclude-standard", "--full-name", "--", top)].map((file) => placed(relative(ROOT, join(top, file))));
   picked = tests.filter((test) => changed.some((file) => reaches(test, file)));
   console.log(`changed since ${base}: ${changed.length} file(s)`);
 }
@@ -109,7 +120,8 @@ console.log(`${picked.length} of ${tests.length} test files: ${picked.map((test)
 /** The bb whose icons a test reads. */
 const bbVersion = BB_APPS.map((app) => join(app, "package.json")).filter(existsSync).map((file) => JSON.parse(readFileSync(file, "utf8")).version)[0];
 const passes = openPasses(ROOT, `node ${process.version}, bb ${bbVersion}`);
-const pathsOf = new Map(picked.map((test) => [test, passes.files.filter((file) => reaches(test, relative(ROOT, join(passes.top, file))))]));
+const known = passes.files.map((file) => ({ file, at: placed(relative(ROOT, join(passes.top, file))) }));
+const pathsOf = new Map(picked.map((test) => [test, known.filter(({ at }) => reaches(test, at)).map(({ file }) => file)]));
 const nameOf = (test) => test.replace(/\.test\.ts$/, "");
 const short = (list) => list.map((test) => test.slice(5, -8)).join(" ");
 const cases = Object.groupBy(picked, (test) => passes.caseOf(nameOf(test), pathsOf.get(test)));

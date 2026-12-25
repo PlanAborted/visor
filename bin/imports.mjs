@@ -17,12 +17,24 @@ function fileOf(root, from, specifier) {
   return [path, `${stem}.ts`, `${stem}.tsx`, join(path, "index.ts")].find((each) => existsSync(each) && statSync(each).isFile()) ?? null;
 }
 
-/** The files `file` reaches, itself included, each by its path from `root`. */
-export function importsOf(root, file, seen = new Set()) {
-  seen.add(relative(root, file));
-  for (const [, specifier] of readFileSync(file, "utf8").replace(TYPES_ONLY, "").matchAll(IMPORT)) {
-    const next = fileOf(root, file, specifier);
-    if (next && !seen.has(relative(root, next))) importsOf(root, next, seen);
-  }
+/** The files `file` imports itself. */
+function importedBy(root, file) {
+  const lines = readFileSync(file, "utf8").replace(TYPES_ONLY, "").matchAll(IMPORT);
+  return [...lines].map(([, specifier]) => fileOf(root, file, specifier)).filter((next) => next !== null);
+}
+
+/**
+ * The files `file` reaches, itself included, each by its path from `root`. `read` keeps what each file imports: a caller
+ * that asks for many files of one root passes the same map, so each is read once. Its content is of the first read, so
+ * the map must not outlive the run that made it: an edit after that read is not seen.
+ */
+export function importsOf(root, file, read = new Map()) {
+  const seen = new Set();
+  const visit = (each) => {
+    seen.add(relative(root, each));
+    if (!read.has(each)) read.set(each, importedBy(root, each));
+    for (const next of read.get(each)) if (!seen.has(relative(root, next))) visit(next);
+  };
+  visit(file);
   return seen;
 }
