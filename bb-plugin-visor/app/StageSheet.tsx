@@ -426,7 +426,7 @@ function FinishedSheet({ threadId, task, report, left }: { threadId: string; tas
       }
       end={close.left || close.error ? <CloseNotice left={close.left} error={close.error} /> : null}
       // Left undone, it waits on the user until they end it: nothing closes it by itself (stoppedShort).
-      bar={done || closed ? <TellFoot threadId={threadId} /> : <SheetBar lines={["What is left stays undone, unless a new task takes it."]}><Button kind="primary" disabled={close.busy} onClick={close.press}>{close.label}</Button></SheetBar>}
+      bar={done || closed ? <TellFoot threadId={threadId} /> : <><TellFoot threadId={threadId} /><SheetBar lines={["What is left stays undone, unless a new task takes it."]}><Button kind="primary" disabled={close.busy} onClick={close.press}>{close.label}</Button></SheetBar></>}
     />
   );
 }

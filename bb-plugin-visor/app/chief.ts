@@ -134,24 +134,27 @@ export function useHeldBy(threadId: string): QueueItem | null {
   }, [queue, rows, threadId]);
 }
 
-/** The reviews and the Slack conversations as last read, and what could not be read now, each as a line says it. */
+/** The reviews, the Slack conversations and the chief's own cards as last read, and what could not be read now, each as a line says it. */
 interface BesideRead {
   reviews: ListedReview[];
   talks: SlackTalkRow[];
+  /** The chief's thread and its own cards; null while no read of them landed. */
+  chief: Pick<ChiefState, "threadId" | "asks"> | null;
   unread: string[];
 }
 let besideCache: OneCache<BesideRead> | null = null;
 
-/** The window's one copy of both, made on the first read. A part that fails keeps what it last read, and is said. */
+/** The window's one copy of them, made on the first read. A part that fails keeps what it last read, and is said. */
 function besideCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OneCache<BesideRead> {
   const talksOf = async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : []);
   besideCache ??= createOneCache(async () => {
-    const [reviews, talks] = await Promise.allSettled([outage.read(() => rpc.call("reviews_list", { refresh: false })), outage.read(talksOf)]);
+    const [reviews, talks, chief] = await Promise.allSettled([outage.read(() => rpc.call("reviews_list", { refresh: false })), outage.read(talksOf), outage.read(() => rpc.call("chief_get", null))]);
     const last = besideCache?.get();
     return {
       reviews: reviews.status === "fulfilled" ? reviews.value.reviews : (last?.reviews ?? []),
       talks: talks.status === "fulfilled" ? talks.value : (last?.talks ?? []),
-      unread: [...(reviews.status === "rejected" ? ["The reviews are not read"] : []), ...(talks.status === "rejected" ? ["Slack is not read"] : [])],
+      chief: chief.status === "fulfilled" ? chief.value : (last?.chief ?? null),
+      unread: [...(chief.status === "rejected" ? ["The chief's questions are not read"] : []), ...(reviews.status === "rejected" ? ["The reviews are not read"] : []), ...(talks.status === "rejected" ? ["Slack is not read"] : [])],
     };
   });
   return besideCache;
@@ -162,10 +165,9 @@ export function useBeside(): (BesideRead & { beside: Beside[] }) | null {
   const cache = besideCacheOver(useRpc<typeof rpcContract>());
   const read = useSyncExternalStore(cache.subscribe, cache.get);
   const { people } = usePeople();
-  const chief = useChief();
   useEffect(() => cache.read(), [cache]);
-  useLive([REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED], cache.changed);
-  return useMemo(() => read && { ...read, beside: besideOf(read.reviews, read.talks, people, chief) }, [read, people, chief]);
+  useLive([REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, CHIEF_CHANGED], cache.changed);
+  return useMemo(() => read && { ...read, beside: besideOf(read.reviews, read.talks, people, read.chief) }, [read, people]);
 }
 
 /** All that waits on the user, in the one order: the queue of the tasks, with the chief's own cards, the reviews and the Slack conversations in their places. */

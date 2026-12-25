@@ -5,7 +5,7 @@
 # revert undoes it, it reaches no person) and says in one line what it did. What it needs of the user goes on a card
 # they press: visor_ask for a choice or a look at a screen, visor_go for a held command, visor_reopen with a reason for
 # a fix of its own landed work. The chief's is visor_chief_ask, whose ::ask line in the reply draws the card: any
-# question of the chief's in prose with no such line is sent back too, as nothing in it can be pressed.
+# question of the chief's in prose with no line that draws one is sent back too, as nothing in it can be pressed.
 #
 # The chief's replies are never sent back for their wording (gate-chief-status.sh says why). This one is, though the
 # user already saw the first reply: what is missing is the card itself, and without it nothing can be pressed.
@@ -46,17 +46,23 @@ ASKS = [
     r"\b(tell me|let me know) (when|once|as soon as|if|whether)\b",
     r"\b(tell me|let me know) (what|how|which)( \w+)? (you (see|saw|get|got|read|think|decide|choose|pick|prefer)|it (says|shows))\b",
     r"\btell me(,)? (and|then)\b",
+    r"\b(message|ping|text|write to|report back to) me (when|once|as soon as|if|what)\b",
+    r"\b(send me|report back|report) what you (see|saw|get|got|read)\b",
+    r"\blet me know[ \t]*([.!]|$)",
     # Only as an order: "the logs say when it ran" and "the page said to tell the chief" stay prose.
-    r"(^|[.:;!?]\s+|\b(just|and|then|please|or)\s+)(say when|tell the chief)\b",
+    r"(^|[.:;!?]\s+|\b(just|and|then|please|or)\s+)(say when|tell the chief|confirm (that|it|the|this))\b",
 ]
 # An offer to act, as a question: a card in the same reply asks it with a press.
-OFFERS = r"\b(should i|shall i|do i|do you want|want me to|would you like me to|may i)\b[^?.!\n]*\?"
-first = lambda patterns: next(filter(None, (re.search(pattern, prose, re.I | re.M) for pattern in patterns)), None)
-# Any question of the chief, outside what it quotes.
-asked = re.search(r"[^.!?\n]*\?(?=[\s)*_]|$)", re.sub(r"[\"“][^\"”\n]*[\"”]", "X", prose), re.M)
-card = re.search(r"^[ \t]*::ask\{", prose, re.M)
+OFFERS = r"\b(should i|shall i|do i|do you want|want me to|would you like me to|may i|(do|did|can) you see)\b[^?.!\n]*\?"
+# A question the reply only quotes, such as a label on a page, asks nothing.
+unquoted = re.sub(r"[\"“][^\"”\n]*[\"”]", "X", prose)
+typed = coded or next(filter(None, (re.search(pattern, prose, re.I | re.M) for pattern in ASKS)), None)
+offer = re.search(OFFERS, unquoted, re.I | re.M)
+# Any question of the chief.
+asked = re.search(r"[^.!?\n]*\?(?=[\s)*_]|$)", unquoted, re.M)
+# A line that draws something to press: a card of its own, a question of a task, or what waits on the user first.
+card = re.search(r"^[ \t]*::(ask\{|on-you\b|task\{[^}\n]*\bdecision=)", prose, re.M)
 said = lambda found: found.group(0).strip()[:120] if found else ""
-typed, offer = coded or first(ASKS), first([OFFERS])
 # The words of a task session, then those of the chief: one line each.
 print(said(typed or offer))
 print(said(typed or (None if card else offer or asked)))

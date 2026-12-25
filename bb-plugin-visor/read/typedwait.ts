@@ -6,7 +6,7 @@ import { upperFirst } from "./move.js";
 const isTypedWait = (step: Step): boolean => step.state === "waiting" && step.onUser === true;
 
 /** The question a stored step's typed wait reads as. Its id comes from the step's place, so each read before a write gives the same one. */
-function askOf(step: Step, number: number): Decision {
+function askOf(step: Step, number: number, since: number): Decision {
   const note = step.note?.trim().replace(/\.$/, "");
   return decisionSchema.parse({
     id: `word${number}`,
@@ -19,15 +19,17 @@ function askOf(step: Step, number: number): Decision {
     whyNow: `Claude stopped on "${step.title}" for this.`,
     inPerson: true,
     status: "waiting",
-    askedAt: step.since ?? 0,
+    askedAt: step.since ?? since,
   });
 }
 
 /** The task with each typed wait of its steps as a question the user presses; the same task when it has none. */
-export function withoutTypedWaits<Read extends Pick<Task, "steps" | "decisions">>(task: Read): Read {
+export function withoutTypedWaits<Read extends Pick<Task, "steps" | "decisions" | "phases" | "buildStarted">>(task: Read): Read {
   if (!task.steps.some(isTypedWait)) return task;
+  // A step stored before its wait's start was kept waits since the task last changed its phase.
+  const since = task.phases.at(-1)?.at ?? task.buildStarted ?? Date.now();
   // A step of the user's own already has a press that says it is done: it only stops waiting.
-  const asks = task.steps.flatMap((step, index) => (isTypedWait(step) && step.owner === "claude" ? [askOf(step, index + 1)] : []));
+  const asks = task.steps.flatMap((step, index) => (isTypedWait(step) && step.owner === "claude" ? [askOf(step, index + 1, since)] : []));
   const steps = task.steps.map((step) => (isTypedWait(step) ? { ...step, ...NO_WAIT, state: step.owner === "claude" ? ("doing" as const) : ("todo" as const) } : step));
   return { ...task, steps, decisions: [...task.decisions, ...asks] };
 }

@@ -26,7 +26,7 @@ const DEFERRED_REFUSAL =
 /** Why the chief may not act on a held task: a deferral is the user's alone to end. */
 export const heldRefusal = (how: Hold["how"]): string => (how === HoldHow.deferred ? DEFERRED_REFUSAL : HELD);
 export const NOT_SAID =
-  "That quote is not in what the user wrote to you or to a session that wrote to you. Quote their own words exactly, or ask them. Your own words, a session's words and a notice are not theirs. An option they pressed on a card is no quote: name it in press, with its decision id (visor_decisions), which only visor_chief_start and visor_chief_tell take.";
+  "That quote is not in what the user wrote to you or to a session that wrote to you. Quote their own words exactly, or ask them with visor_chief_ask. Your own words, a session's words and a notice are not theirs. An option they pressed on a card is no quote: name it in press, with its decision id (visor_decisions), which visor_chief_start, visor_chief_tell and visor_chief_goal take.";
 
 /** How the chief names a press of the user's: the one source of the rule, in the description of each tool that takes one. */
 export const PRESS_DESCRIPTION =

@@ -735,7 +735,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   commits to its task's own pull request by itself (`domains/pulls/live.ts#pushFixes`).
 - Your words reach a session or a decision only with a quote you wrote (`kernel/said.ts#userSaid`;
   `domains/chief/tools/relay.ts#visor_chief_relay`, `domains/chief/tools/tell.ts#visor_chief_tell`).
-- Your press on a card stands in place of a quote for two acts, a start and a tell, named by its decision id
+- Your press on a card stands in place of a quote for three acts, a start, a tell and a project's goal, named by its decision id
   (`domains/chief/tools/kit.ts#pressedByUser`, `#PRESS_DESCRIPTION`). You took it yourself, it stands, and it
   answers a question, an interview question or a plan's choice. A Go, a switch card, an approval, an answer passed on
   from typed words and an answer you changed since are refused. A start's ask holds the words you chose, and a swarm
