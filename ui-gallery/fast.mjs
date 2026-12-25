@@ -466,6 +466,13 @@ async function taskPage(page, kind, name) {
     else {
       await shoot(page, kind, 'task', name, 'page-now');
       if (!(await sheetText(page)).includes(NOW_HEAD)) await fail(page, `${kind}/${name}--page-now: lacks ${NOW_HEAD}`);
+      // The first press to a whole message is the last line's, under Now.
+      const last = host.seeds[name].events.findLast((event) => event.data.item?.type === 'agentMessage');
+      if (last) {
+        await page.getByRole('button', { name: WHOLE_MESSAGE }).first().click();
+        const opened = await page.evaluate(() => window.openedMessage);
+        if (opened !== last.seq) await fail(page, `${kind}/${name}--page-now: "${WHOLE_MESSAGE}" opens the message ${opened}, not ${last.seq}`);
+      }
     }
   }
   for (const pick of SELECTS.filter((each) => each.seed === name)) {
@@ -542,7 +549,7 @@ async function sendBack(page, kind, name) {
   const task = await host.rpc('task_get', { threadId: id });
   const record = { id: 'gallery-press', at: Date.now(), threadId: id, task: name, keys: [], kind: 'built', question: 'The report', options: [], choice: 'Sent back', recommended: false, note: NOTE, reversible: null, by: 'user', precedent: null, reason: null, guess: null, overruled: false, item: `built:${task.built.version}`, source: null };
   let now = task;
-  const said = { turn: 'running', said: { text: 'I draw the second day.', at: record.at + 60_000 }, doing: null, jobs: [], earlier: [] };
+  const said = { turn: 'running', said: { text: 'I draw the second day.', at: record.at + 60_000, messageSeq: null }, doing: null, jobs: [], earlier: [] };
   const answers = {
     built_decide: () => (now = { ...task, built: { ...task.built, status: 'sent-back', by: 'user', note: NOTE } }),
     decision_take_back: () => { now = task; record.overruled = true; return { ok: true }; },
@@ -816,6 +823,8 @@ const PAGE_ROWS = {
 };
 /** What the sheet of a stage at work heads Claude's rows with. */
 const NOW_HEAD = 'In this step';
+/** The press beside a line Claude said that opens its message in the chat (app/WholeMessage.tsx). */
+const WHOLE_MESSAGE = 'The whole message';
 /** Labels no task page draws: a section, or a closed fold, for what the task was started on. */
 const ASK_LABELS = ['What was asked', 'Your words', "The chief's ask"];
 /** The stage a task's page opens on when something waits on the user in it (read/page.ts, pageAsks): one seed per stage. */
