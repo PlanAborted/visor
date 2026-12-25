@@ -27,6 +27,8 @@ export const SENDER_REFUSAL = "The Visor plugin thread only sends the visor plug
 const PERSONAL_KIND = "personal";
 /** bb's error code for a thread it does not hold: only then is the Visor plugin thread made again. */
 export const THREAD_NOT_FOUND = "thread_not_found";
+/** The code of bb's refusal to read a terminal it no longer holds. */
+export const TERMINAL_NOT_FOUND = "terminal_not_found";
 /** Where the Visor plugin thread's id is kept. */
 export const SENDER_KEY = "notice-sender";
 
