@@ -17,6 +17,7 @@ import { ticketHandlers } from "./host/tickets.js";
 import { wakeHandlers } from "./host/wake.js";
 import { gateHandlers } from "./host/gate.js";
 import { showHandlers } from "./host/show.js";
+import { tokenHandlers } from "./host/tokens.js";
 
 export default experimental_defineHostEntry({
   contract: hostContract,
@@ -36,5 +37,6 @@ export default experimental_defineHostEntry({
     ...wakeHandlers,
     ...gateHandlers,
     ...showHandlers,
+    ...tokenHandlers,
   },
 });

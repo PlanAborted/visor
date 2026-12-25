@@ -11,6 +11,7 @@ export * from "./said.js";
 export * from "./notice.js";
 export * from "./push.js";
 export * from "./cli.js";
+export * from "./database.js";
 export * from "./rpc.js";
 export * from "./bounded.js";
 export * from "./serial.js";

@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { openDatabase } from "../../kernel/index.js";
 import { RECORDS_CHANGED, recordSchema, type DecisionRecord, type RecordKind } from "../../model/index.js";
 
 /** The kv value the record lived in before the plugin database; kept as it was, as a backup. */
@@ -33,19 +34,9 @@ export function scoreOf(record: DecisionRecord, query: string): number {
   return hits / asked.size;
 }
 
-// The record lives in the plugin database, one row per decision, as a kv value is capped at 256KB.
+// The record lives in the plugin database (kernel/database.ts), one row per decision, as a kv value is capped at 256KB.
 // The kv value "records" is where it lived before: each load copies what it holds into the table,
 // and a record the table already has is left as the table holds it.
-const MIGRATIONS = [
-  `CREATE TABLE decision_records (
-    id TEXT PRIMARY KEY,
-    at INTEGER NOT NULL,
-    thread_id TEXT,
-    kind TEXT NOT NULL,
-    record TEXT NOT NULL
-  )`,
-  "CREATE INDEX decision_records_at ON decision_records (at)",
-];
 
 export function createRecords(bb: BbPluginApi) {
   const db = () => bb.storage.database();
@@ -66,7 +57,7 @@ export function createRecords(bb: BbPluginApi) {
   };
 
   async function load(): Promise<void> {
-    bb.storage.migrate(db(), MIGRATIONS);
+    openDatabase(bb);
     const stored = (await bb.storage.kv.get<unknown>(KV_RECORDS_KEY)) ?? [];
     insert(parsed(z.array(z.unknown()).catch([]).parse(stored)), true);
   }
