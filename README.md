@@ -3,7 +3,7 @@
 **Run many Claude Code tasks at once, and spend your attention only on the decisions that are yours.**
 
 visor is a plugin and a setup for [bb](https://getbb.app), an agentic IDE, and [Claude Code](https://claude.com/claude-code).
-It turns each bb thread into a task with a fixed path: find the intent, plan, build with proof, review, land.
+It gives each task a bb thread of its own and a fixed path: find the intent, plan, build with proof, review, land.
 A **chief** thread keeps every task moving and brings you only your decisions, as cards you press.
 
 **Read next: [How visor works](docs/how-it-works.md)**: the philosophy behind visor, how it got here, and the whole
@@ -30,8 +30,8 @@ workflow with diagrams and the why of each part.
 stateDiagram-v2
   [*] --> Intent: you ask
   Intent --> Plan: you agree the intent, or the ask is clear
-  Plan --> Build: a plan below heavy with no choice of yours goes on at once
-  Plan --> Plan: a heavy plan waits for your yes
+  Plan --> Build: at once, or after your yes when it is heavy or holds a choice of yours
+  Plan --> Plan: you ask for changes
   Build --> Evaluate: every step done, with proof
   Evaluate --> Build: you send it back with a note
   Evaluate --> Land: you accept the Built report
@@ -87,7 +87,8 @@ changes on your Mac, how to undo it, and how to keep your own projects and rules
   and with Automatic on the chief can accept a report and land it, which can push `main`.
 - bb's sandbox is off: sessions run in Full Access, so the guards are the brake, and a determined agent or a prompt
   injection can get past them. `git push` to any branch, `main` included, passes them, and so do some tools.
-- The install adds a hook that runs `npm ci`, install scripts included, in each new bb worktree.
+- The install adds hooks to every Claude Code session on the Mac, in bb or not. One of them runs `npm ci`, with the install
+  scripts npm allows, in each new bb worktree.
 
 [docs/safety.md](docs/safety.md) says what the guards hold and what they let through. Found a hole? See
 [SECURITY.md](SECURITY.md).
