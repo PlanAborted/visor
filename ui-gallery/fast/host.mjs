@@ -57,6 +57,23 @@ function listed(id, title, projectId, working, turn = null, parentThreadId = nul
 }
 
 /**
+ * bb's usage contract as one normal login of the machine answers it, with no account pool and no window spent. The pool's
+ * accounts, in every state, are in overviewFixture (fixtures.mjs).
+ */
+const USAGE_SOURCES = {
+  experimental_discoverRpc: async ({ method }) => [{ pluginId: 'provider-claude-code', displayName: 'Claude Code', method }],
+  callRpc: async ({ method, outputSchema }) => {
+    const window = (kind, label, usedPercent, resetsIn) => ({ kind, id: kind, label, usedPercent, resetsAt: new Date(Date.now() + resetsIn * 3_600_000).toISOString(), model: null, cost: null });
+    const answers = {
+      'provider-usage.v1.listResources': { resources: [{ accountKey: null, id: 'login', providerId: 'claude-code', label: 'Claude Code', scope: { kind: 'host', hostId: 'host_1', hostName: 'Mac' } }] },
+      'provider-usage.v1.getResource': { accountKey: null, observedAt: Date.now(), usage: { status: 'ok', planLabel: 'Team', windows: [window('five-hour', 'Five-hour limit', 36, 3), window('weekly', 'Weekly limit', 65, 46)] } },
+    };
+    if (!answers[method]) throw new Error(`the fixture host has no answer to ${method}`);
+    return outputSchema.parse(answers[method]);
+  },
+};
+
+/**
  * Starts the plugin on a fake host and sets every seed. Gives back the seeds, each seed's thread by its name, the
  * projects as bb's sidebar lists them and each thread's project, the threads the sidebar lists (the chief's included,
  * a seed marked archive left out), the archived seeds as bb lists a thread closed an hour ago, the plugin's rpc as
@@ -108,12 +125,10 @@ export async function startFixtureHost(pluginDir) {
         // Each thread's storage folder, where a Built report's pictures live: the pane draws them from it.
         storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }),
       },
-      // bb's read of the providers' usage, as `bb settings usage --json` printed it on 2026-12-15: no window spent.
-      system: { usageLimits: async () => ({ 'claude-code': { status: 'ok', planLabel: 'Team', windows: [{ label: 'Current session', usedPercent: 36, resetsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), kind: 'five-hour' }, { label: 'Weekly limit', usedPercent: 65, resetsAt: new Date(Date.now() + 46 * 3_600_000).toISOString(), kind: 'weekly' }] } }) },
       projects: { list: async () => projects.map((id) => ({ id, sources: [{ type: 'local_path', hostId: 'host_1', path: folderOf(id) }] })) },
       // bb's push-notifications settings, which the notifications switch beside Automatic reads and flips.
       // bb installed the plugin from its folder, so the plugin reads its skills there (kernel/installed.ts).
-      plugins: { getSource: async () => ({ requested: `path:${pluginDir}`, resolved: `path:${pluginDir}` }), getSettings: async () => ({ ok: true, schema: {}, values: channels }), updateSettings: async ({ values }) => (Object.assign(channels, values), { ok: true, schema: {}, values: channels }) },
+      plugins: { ...USAGE_SOURCES, getSource: async () => ({ requested: `path:${pluginDir}`, resolved: `path:${pluginDir}` }), getSettings: async () => ({ ok: true, schema: {}, values: channels }), updateSettings: async ({ values }) => (Object.assign(channels, values), { ok: true, schema: {}, values: channels }) },
     },
   });
   await bb.storage.kv.set('chief', { threadId: CHIEF });

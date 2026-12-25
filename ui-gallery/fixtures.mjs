@@ -258,8 +258,31 @@ function doneFixture(threads) {
 }
 
 /**
+ * The usage of an account pool in every state an account can have: the two that serve Claude Code run out together soon,
+ * the second read long ago with a window that reset since; one off, one signed out, one on an API key of a provider that
+ * has no window; a login of the machine that is not in use, and a source that did not answer.
+ */
+function usageFixture() {
+  const MIN = 60_000;
+  const now = Date.now();
+  const window = (label, usedPercent, resetsIn, lengthMs, model = null) => ({ label, usedPercent, resetsAt: now + resetsIn, lengthMs, model });
+  const account = (id, over) => ({ id, provider: 'claude-code', name: null, plan: 'Max', state: 'ok', why: null, readAt: now, windows: [], serves: false, active: false, refused: false, ...over });
+  return {
+    accounts: [
+      account('first', { name: 'Marie', serves: true, active: true, windows: [window('Five-hour limit', 72, 170 * MIN, 5 * H), window('Weekly limit', 60, 42 * H, 7 * 24 * H), window('Weekly · fable', 18, 42 * H, 7 * 24 * H, 'fable')] }),
+      account('second', { name: 'The shop, second seat', serves: true, readAt: now - 2 * H, windows: [window('Five-hour limit', 100, 95 * MIN, 5 * H), window('Weekly limit', 41, 90 * H, 7 * 24 * H), window('Weekly · fable', 88, -10 * MIN, 7 * 24 * H, 'fable')] }),
+      account('off', { name: 'Sam', state: 'off', readAt: now - 30 * H, windows: [window('Weekly limit', 12, 60 * H, 7 * 24 * H)] }),
+      account('out', { name: 'Seb', state: 'signed-out', readAt: null }),
+      account('key', { name: 'The spare key', provider: 'codex', plan: 'API key', serves: true, readAt: null }),
+      account('login', { plan: 'Team', windows: [window('Five-hour limit', 4, 200 * MIN, 5 * H)] }),
+    ],
+    failed: [{ source: 'Codex', why: 'It did not list its accounts: no answer in 30 s' }],
+  };
+}
+
+/**
  * What the Overview reads past the tasks on a busy day: main of one repo red with nobody on it, of another with a
- * task's commit that fixes it; the usage, one window that runs out soon, and a provider bb cannot read; the week's done tasks, and each
+ * task's commit that fixes it; the usage of a pool's accounts; the week's done tasks, and each
  * project's usual start-to-landing time. `threads` are the seeded threads' ids.
  */
 export function overviewFixture(threads) {
@@ -271,14 +294,7 @@ export function overviewFixture(threads) {
       { checkout: '/practice/till', name: 'till', commit: '3c4d5e6', passed: false, output: 'FAIL test the drawer', at: Date.now() - 50 * MIN, tasks: [other], fixes: [] },
       { checkout: '/practice/kit', name: 'kit', commit: '0f9e8d7', passed: true, output: 'ok', at: Date.now() - 20 * MIN, tasks: [other], fixes: [] },
     ] },
-    usage: { ok: true, value: [
-      { provider: 'claude-code', status: 'ok', plan: 'Team', windows: [
-        { label: 'Current session', usedPercent: 72, resetsAt: Date.now() + 170 * MIN, lengthMs: 5 * H, model: null },
-        { label: 'Weekly limit', usedPercent: 60, resetsAt: Date.now() + 42 * H, lengthMs: 7 * 24 * H, model: null },
-        { label: 'Fable', usedPercent: 18, resetsAt: Date.now() + 42 * H, lengthMs: 7 * 24 * H, model: 'fable' },
-      ] },
-      { provider: 'codex', status: 'expired', plan: null, windows: [] },
-    ] },
+    usage: { ok: true, value: usageFixture() },
     done: { ok: true, value: doneFixture(threads) },
     // The usual start-to-landing time per project: kit lands in under an hour, shop in days.
     flow: { ok: true, value: [
