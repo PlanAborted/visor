@@ -7,6 +7,9 @@ import { mergeSteps } from "./plan.js";
 /** The option of a go card that runs its command (domains/decisions). */
 export const GO_LABEL = "Go";
 
+/** The option of a switch card that makes an answer task a change task (domains/decisions). */
+export const SWITCH_LABEL = "Make it a change task";
+
 /** The second press's line of an answer a revert does not undo, naming the option it commits to. */
 export const answerConfirm = (label: string) => `Press Confirm to answer: ${label}.`;
 

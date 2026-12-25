@@ -155,7 +155,7 @@ test("a mechanic task that stops short of its ask stays open on the user, and th
   // The words of its first ask start no task for what it left: that is the user's to start.
   assert.match(
     await refusal(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Make the repo", summary: "The work you asked for is done.", ask: ASK, kind: "change", quote: ASK }, { threadId: CHIEF }),
-    /stopped short of the ask these words made: bring what it left to the user/,
+    /stopped short of the ask this word of the user's made: bring what it left to the user/,
   );
   const rows = workflowOf(await taskNow("thr_new1"), { working: false, pending: false });
   assert.deepEqual(rows.filter((row) => row.key.startsWith("left-")).map((row) => [row.state, row.title]), [["you", left[0]]]);

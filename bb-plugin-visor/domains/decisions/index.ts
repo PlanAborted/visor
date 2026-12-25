@@ -16,15 +16,13 @@ import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { asksAtMac } from "../../read/follows.js";
 import { openLine, promptOf } from "../../read/goes.js";
-import { GO_LABEL } from "../../read/presses.js";
+import { GO_LABEL, SWITCH_LABEL } from "../../read/presses.js";
 import { heldFrom, waitingOf } from "../../read/held.js";
 import { waitingArtifacts } from "../../read/move.js";
 import { phaseInHand } from "../../read/withdraw.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
 const FOLDER_RULE = "An absolute folder, on one line.";
-/** The first option of a switch card: the user's press on it makes the answer task a change task. */
-const SWITCH_LABEL = "Make it a change task";
 
 export { scoreOf, type NewRecord, type Records } from "./records.js";
 

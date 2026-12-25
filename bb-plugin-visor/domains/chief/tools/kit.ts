@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { quoted, typedSince, userSaid } from "../../../kernel/said.js";
 import { refuse, type Notice } from "../../../kernel/index.js";
-import { GOAL_FIT, goalFitSchema, HoldHow, line, type Hold, type Task } from "../../../model/index.js";
+import { GOAL_FIT, goalFitSchema, HoldHow, itemKey, line, parseItem, type DecisionRecord, type Hold, type RecordKind, type Task } from "../../../model/index.js";
+import { GO_LABEL, SWITCH_LABEL } from "../../../read/presses.js";
 import type { ChiefDeps } from "../index.js";
 import type { ChiefStore } from "../state.js";
 
@@ -25,7 +26,22 @@ const DEFERRED_REFUSAL =
 /** Why the chief may not act on a held task: a deferral is the user's alone to end. */
 export const heldRefusal = (how: Hold["how"]): string => (how === HoldHow.deferred ? DEFERRED_REFUSAL : HELD);
 export const NOT_SAID =
-  "That quote is not in what the user wrote to you or to a session that wrote to you. Quote their own words exactly, or ask them. Your own words, a session's words and a notice are not theirs.";
+  "That quote is not in what the user wrote to you or to a session that wrote to you. Quote their own words exactly, or ask them. Your own words, a session's words and a notice are not theirs. An option they pressed on a card is no quote: name it in press, with its decision id (visor_decisions), which only visor_chief_start and visor_chief_tell take.";
+
+/** How the chief names a press of the user's: the one source of the rule, in the description of each tool that takes one. */
+export const PRESS_DESCRIPTION =
+  "press, in place of quote, when the user pressed an option or wrote an answer on a card instead of writing to you: the id of that decision (visor_decisions, or the question's id in visor_chief_tasks). The plugin finds it in the decision record and checks that the user took it on the card and that it stands. It covers what its question and its choice say, and no other act. A Go, a plan's or a report's approval, an answer passed on from typed words and a decision taken back are no press.";
+export const PRESS_OR_QUOTE = "Give quote or press, not both: quote for words the user wrote, press for an option they pressed on a card.";
+/** The decision id of a press of the user's a chief tool takes in place of a quote. */
+export const pressSchema = z.string().trim().min(1);
+
+/** The kinds of record whose choice can name work: an answered question, an interview's answer and a plan's choice. */
+const PRESS_KINDS: readonly RecordKind[] = ["question", "intent", "plan-choice"];
+
+/** What the user chose on a card, as the plugin writes it to a session and keeps it: the chief never words it. */
+export const pressLine = ({ id, question, choice, note }: Press): string =>
+  `On the card "${question}" the user chose "${choice}"${note && note !== choice ? `, with the note "${note}"` : ""} (decision ${id}).`;
+export type Press = Pick<DecisionRecord, "id" | "question" | "choice" | "options" | "note">;
 
 /** Why the chief takes nothing on a swarm's part, the user's words for it included, or null for any other task: its lead does. */
 export const partRefusal = (task: Pick<Task, "part"> | null | undefined): string | null =>
@@ -103,6 +119,27 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     return chiefId ? quoted(await typedSince(bb, chiefId, since), quote, true) : false;
   };
 
+  /**
+   * The press of the user's a decision id names, or the refusal that says why it is not one. The id is the record's,
+   * or the question's own on its task, as visor_chief_tasks shows it.
+   */
+  async function pressedByUser(id: string): Promise<Press | string> {
+    const records = await deps.records.all();
+    // The latest answer under a question's id is the one that can stand.
+    const found = records.find((each) => each.id === id) ?? records.filter((each) => each.item === itemKey("question", id)).at(-1);
+    if (!found) return `No decision ${id} in the record. Search with visor_decisions.`;
+    if (found.by !== "user") return `Decision ${id} is the ${found.by}'s, not a press of the user's: only what the user chose themselves counts as their word.`;
+    if (found.overruled) return `The user took decision ${id} back: it no longer stands.`;
+    if (found.source !== null || found.threadId === null) return `Decision ${id} was recorded from words, not pressed on a card: give the user's own words as quote.`;
+    const branchOnly = found.kind !== "intent" || parseItem(found.item ?? "").kind === "branch";
+    if (!PRESS_KINDS.includes(found.kind) || !branchOnly) return `Decision ${id} approves or sends back what a task proposed: it names no work to start or pass on.`;
+    if (found.options[0] === GO_LABEL) return `Decision ${id} is on a Go card: it covers that one command, which the plugin runs itself.`;
+    if (found.options[0] === SWITCH_LABEL) return `Decision ${id} is on a switch card: the plugin makes that switch itself.`;
+    const later = found.item !== null && records.some((each) => each.threadId === found.threadId && each.item === found.item && each.at > found.at);
+    if (later) return `Decision ${id} was answered again since: name the latest answer (visor_decisions).`;
+    return found;
+  }
+
   /** The thread's status once bb has set it up, or still setting up after SETUP_LIMIT_MS. */
   async function afterSetUp(threadId: string): Promise<string> {
     const deadline = Date.now() + SETUP_LIMIT_MS;
@@ -129,7 +166,7 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
 
   /**
    * The rule the chief's words cite, as the line its words carry, or the refusal: a claim of a rule of the user's
-   * with no rule (beside the user's quoted words, only a claim of a standing rule), a decision that is not the user's own, or a file that does not hold the rule's words.
+   * with no rule (beside the user's quoted words or their press, only a claim of a standing rule), a decision that is not the user's own, or a file that does not hold the rule's words.
    */
   async function citedRule(words: string, rule: Rule | null, quoted = false): Promise<{ line: string | null } | string> {
     if (!rule) {
@@ -153,5 +190,5 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     return { line: `The user's rule in ${rule.file}: "${rule.text}"` };
   }
 
-  return { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, afterSetUp, readGoal, citedRule };
+  return { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, pressedByUser, afterSetUp, readGoal, citedRule };
 }

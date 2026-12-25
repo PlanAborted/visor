@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult, type Tier } from "../../../model/index.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
-import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, quoteSchema, type ChiefToolKit } from "./kit.js";
+import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, PRESS_DESCRIPTION, PRESS_OR_QUOTE, pressLine, pressSchema, quoteSchema, type ChiefToolKit, type Press } from "./kit.js";
 import { frozenRefusal } from "../../settings/index.js";
 import { freshWorktree } from "../../sessions/index.js";
 import { pullsToReview } from "../../../read/review.js";
@@ -19,6 +19,25 @@ const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at o
 /** Whether two absolute folders are the same, whatever their trailing slash. */
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
 
+/** A choice that puts work off or turns it down starts none. */
+const STARTS_NOTHING = /^(?:no|nah|not|none|nothing|never|later|wait|hold|skip|don['’]?t|do (?:not|nothing))\b/i;
+const NAMES_SWARM = /\bswarm/i;
+
+/** Words alone, each between spaces, so a choice is found in an ask whatever its case, punctuation and line breaks. */
+const wordsOf = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** Whether a press asks for a swarm: its choice names one, or its question does and no other option of it does. */
+const asksSwarm = ({ question, choice, options }: Press): boolean =>
+  NAMES_SWARM.test(choice) || (NAMES_SWARM.test(question) && !options.some((each) => NAMES_SWARM.test(each)));
+
+/** Why a press of the user's does not cover the start, or null when it does. */
+function uncovered(press: Press, ask: string, swarm: boolean): string | null {
+  if (STARTS_NOTHING.test(press.choice)) return `The user chose "${press.choice}": that starts no work.`;
+  if (!wordsOf(ask).includes(wordsOf(press.choice))) return `The ask does not hold what the user chose, "${press.choice}": a press covers that choice alone. Put its words in the ask, or give the user's words for other work as quote.`;
+  if (swarm && !asksSwarm(press)) return `The user's press (${press.id}) asks for no swarm: start it with swarm false, or give their words that ask for one as quote.`;
+  return null;
+}
+
 export function registerStart(kit: ChiefToolKit): void {
   /** Whether a thread holds an open task: one archived, deleted or with no task owns nothing. */
   async function isOpenTask(threadId: string): Promise<boolean> {
@@ -26,10 +45,10 @@ export function registerStart(kit: ChiefToolKit): void {
     return Boolean(thread && !thread.archivedAt && (await kit.deps.readTask(threadId)));
   }
 
-  const { deps, notChief, saidByUser, readGoal } = kit;
+  const { deps, notChief, saidByUser, pressedByUser, readGoal } = kit;
 
   /**
-   * The open task the chief started in the project on no quote of the user's, or null: one runs per project at a time.
+   * The open task the chief started in the project on no word of the user's, or null: one runs per project at a time.
    * A thread bb cannot read throws, so the start is refused rather than let through.
    */
   async function selfStarted(projectId: string, chiefId: string): Promise<string | null> {
@@ -42,11 +61,11 @@ export function registerStart(kit: ChiefToolKit): void {
     return null;
   }
 
-  /** The open task of the chief's that stopped short of the ask these words made, or null: what it left is the user's to start. */
-  async function stoppedShortOn(quote: string, chiefId: string): Promise<string | null> {
+  /** The open task of the chief's that stopped short of the ask these words or this press made, or null: what it left is the user's to start. */
+  async function stoppedShortOn(word: string, chiefId: string): Promise<string | null> {
     for (const id of await deps.openThreads()) {
       const task = await deps.readTask(id);
-      if (!task?.finished?.left.length || task.asked?.quote !== quote) continue;
+      if (!task?.finished?.left.length || task.asked?.quote !== word) continue;
       const thread = await kit.deps.bb.sdk.threads.get({ threadId: id });
       if (!thread.archivedAt && thread.parentThreadId === chiefId) return id;
     }
@@ -115,6 +134,7 @@ export function registerStart(kit: ChiefToolKit): void {
     // No default: a call that names no kind, such as one from a chief whose tool list predates it, is refused, never started as a change.
     kind: z.enum(taskKindSchema.options, { error: KIND_NEEDED }),
     quote: quoteSchema.nullable().default(null),
+    press: pressSchema.nullable().default(null),
     goal: goalNamedSchema,
     otherCause: line.nullable().default(null),
     quick: z.boolean().default(false),
@@ -132,13 +152,15 @@ export function registerStart(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_start",
     description:
-      "Start a task the user asked for: a new thread in the bb project, running /run-task with their ask. title, a few words that say what the task does, titles the thread from its start, until its session names the task: one too wide for the sidebar is refused. The ask is the session's only brief from you, and it has no length limit: put into it every fact, path, decision and constraint you hold on the work, with its evidence and the user's words, so the session never finds again what you know. Name a ticket by its key and do not restate it: the session gets the plugin's whole read of it, comments and attachments included, and visor_chief_tasks with full true gives you the same read. kind, judged from the ask before the task starts; only an answer task changes kind after, to change, on the user's word (visor_switch): mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft, a reply to someone, or a field write on the ask's own tickets, such as story points, a label or a due date, whose value the session works out and proposes on its Go card, where the user's press is their word on it), which runs at once with no intent, plan or steps, asks through Go and question cards, and closes itself on its report, unless the report leaves part of the ask undone, which brings it to you; anything else is answer or change: an ask that leaves a question open (what to do, on which tickets), or must find something first, is never mechanic. answer when it writes no file outside the task's storage (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, which it does on a fresh worktree. An ask that makes a new repo is change with newRepo, never mechanic. An answer or mechanic task in a git project runs on a fresh worktree of origin's default branch too, so it shows no pull request but its own and reads current code; in a folder with no git it runs in that folder, where a change task is refused, as it could write no file: the refusal names the projects inside the folder. A project whose folder does not exist takes no task. quick: true on a change task whose ask names the exact change in the user's own projects (such as an ask to make the ticket key in the thread list plain text), never in a work folder: it starts at the quick tier, with no grounding, brief or plan stage, and builds at once; when the change proves larger, it rises to light. quote is the user's own words asking for it, exactly as they wrote them, to you or to a session that passed them on to you. quote is null only for a fault you found in the setup, while the user's Automatic switch is On, in a project that holds visor, and no other task you started there with quote null is open: the ask names the fault and what shows it. You never start work nobody asked for. A review of a colleague's pull request is no task, and is refused: visor_chief_review runs it. " +
+      "Start a task the user asked for: a new thread in the bb project, running /run-task with their ask. title, a few words that say what the task does, titles the thread from its start, until its session names the task: one too wide for the sidebar is refused. The ask is the session's only brief from you, and it has no length limit: put into it every fact, path, decision and constraint you hold on the work, with its evidence and the user's words, so the session never finds again what you know. Name a ticket by its key and do not restate it: the session gets the plugin's whole read of it, comments and attachments included, and visor_chief_tasks with full true gives you the same read. kind, judged from the ask before the task starts; only an answer task changes kind after, to change, on the user's word (visor_switch): mechanic when the ask names every act, writes no file outside the task's storage and visor_chief_act refused it (a one-way act, a value to judge, words to draft, a reply to someone, or a field write on the ask's own tickets, such as story points, a label or a due date, whose value the session works out and proposes on its Go card, where the user's press is their word on it), which runs at once with no intent, plan or steps, asks through Go and question cards, and closes itself on its report, unless the report leaves part of the ask undone, which brings it to you; anything else is answer or change: an ask that leaves a question open (what to do, on which tickets), or must find something first, is never mechanic. answer when it writes no file outside the task's storage (QA, research, a question, a draft, a discussion), change when it creates, copies or rewrites files, which it does on a fresh worktree. An ask that makes a new repo is change with newRepo, never mechanic. An answer or mechanic task in a git project runs on a fresh worktree of origin's default branch too, so it shows no pull request but its own and reads current code; in a folder with no git it runs in that folder, where a change task is refused, as it could write no file: the refusal names the projects inside the folder. A project whose folder does not exist takes no task. quick: true on a change task whose ask names the exact change in the user's own projects (such as an ask to make the ticket key in the thread list plain text), never in a work folder: it starts at the quick tier, with no grounding, brief or plan stage, and builds at once; when the change proves larger, it rises to light. quote is the user's own words asking for it, exactly as they wrote them, to you or to a session that passed them on to you. " +
+      PRESS_DESCRIPTION +
+      " The ask of a press holds the words of the choice, and newRepo takes a quote alone. quote and press are both null only for a fault you found in the setup, while the user's Automatic switch is On, in a project that holds visor, and no other task you started there on your own is open: the ask names the fault and what shows it. You never start work nobody asked for. A review of a colleague's pull request is no task, and is refused: visor_chief_review runs it. " +
       GOAL_DESCRIPTION +
       " A limit fit on a goal whose limit an open task owns is refused: steer that owner task with visor_chief_tell to take the new scope in, and hold the overlap with visor_chief_hold (archiving it still waits on the user's word); otherCause says why this fault has another cause, when it has one. A limit fit on a limit no open task owns makes the new task its owner." +
       " unblocks lists the thread ids of the open tasks stuck on the fault the new task fixes: the plugin ties each a wait on the new one (until it lands, or closes for a task that does not land), so the fix reads urgent in the order while the wait holds and each stuck session is told when it ends. A stopped landing among them waits off the user's On you, and the plugin lands it again once the wait ends. A fault no open task is stuck on gives none." +
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. Start its task at once. Read the zoom of each frame a word or a click pointed at, the screen around the pointer at twice its size with the pointer ringed in red; read the whole frame only when a zoom leaves the target unclear. Judge from the zooms and the windows what they point at and in which project: bb's window is named by its open thread and tab. The ask names the target as you read it and what they want of it, with their words as quote. Never read code or look for the cause first: the show goes into the ask whole, and the session finds the cause. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
-      " swarm, true when the user asks for a swarm, or says yes to the one you propose for a large piece of work: the task's session leads it, and starts the sessions that build its parts. Its plan holds the split, who builds what. Start one task for the whole of it, and never a task for each part." +
+      " swarm, true when the user asks for a swarm, says yes to the one you propose for a large piece of work, or presses an option of a card that names one: the task's session leads it, and starts the sessions that build its parts. Its plan holds the split, who builds what. Start one task for the whole of it, and never a task for each part." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
@@ -146,10 +168,17 @@ export function registerStart(kit: ChiefToolKit): void {
     execute: (input, { threadId }) => start(input, threadId),
   });
 
-  async function start({ project, title, ask: asked, summary, kind, quote, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm }: z.output<typeof startSchema>, threadId: string) {
+  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm }: z.output<typeof startSchema>, threadId: string) {
     const denied = notChief(threadId);
     if (denied) return denied;
+    if (quote && press) return refuse(PRESS_OR_QUOTE);
     if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
+    const pressed = press ? await pressedByUser(press) : null;
+    if (typeof pressed === "string") return refuse(pressed);
+    const beyond = pressed ? uncovered(pressed, asked, swarm) : null;
+    if (beyond) return refuse(beyond);
+    // The user's word the start rests on, or null when the chief starts it on its own.
+    const word = pressed ? pressLine(pressed) : quote;
     const unfit = nameRefusal(title);
     if (unfit) return refuse(unfit);
     let shown: ShowResult | null = null;
@@ -160,7 +189,7 @@ export function registerStart(kit: ChiefToolKit): void {
         return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    const ask = shown ? `${asked}\n\n${showBrief(shown)}` : asked;
+    const ask = [asked, ...(pressed ? [`${pressLine(pressed)} Their press asks for that choice alone.`] : []), ...(shown ? [showBrief(shown)] : [])].join("\n\n");
     const projects = await bb.sdk.projects.list();
     const holdsTheSetup = (each: (typeof projects)[number]) =>
       anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
@@ -201,7 +230,7 @@ export function registerStart(kit: ChiefToolKit): void {
       if (!found) return refuse(`No bb project holds the setup (bb-plugin-visor/ in its folder): name the project. ${listed}`);
     }
     if (swarm && kind !== "change") return refuse(`swarm starts only a change task: ${KIND_NAME[kind]} builds nothing.`);
-    if (swarm && !quote) return refuse("A swarm never starts on its own: give the user's words that ask for it, or that say yes to it, as quote.");
+    if (swarm && !word) return refuse("A swarm never starts on its own: give the user's words that ask for it, or that say yes to it, as quote, or their press on a card that names it as press.");
     if (swarm && quick) return refuse("A swarm is no quick change: start it with quick false.");
     if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
     for (const stuck of unblocks) {
@@ -221,11 +250,11 @@ export function registerStart(kit: ChiefToolKit): void {
     // A change task that builds on a pull request reviews nothing for a colleague.
     const peerReview = found && kind !== "change" ? await peerReviewRefusal(asked, found.id) : null;
     if (peerReview) return refuse(peerReview);
-    if (!quote && found) {
+    if (!word && found) {
       if (!(await automaticOf(bb))) {
-        return refuse("The user's Automatic switch is Off: start a task only on their quoted ask. Bring the fault to them in one line.");
+        return refuse("The user's Automatic switch is Off: start a task only on their quoted ask or their press. Bring the fault to them in one line.");
       }
-      if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask.`);
+      if (!(await holdsTheSetup(found))) return refuse(`${found.name} is not the setup (no bb-plugin-visor/ in its folder): start a task there only on the user's quoted ask or their press.`);
       let open: string | null;
       try {
         open = await selfStarted(found.id, threadId);
@@ -234,19 +263,19 @@ export function registerStart(kit: ChiefToolKit): void {
       }
       if (open) {
         return refuse(
-          `You started ${taskRef(open)} in ${found.name} on no quote of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
+          `You started ${taskRef(open)} in ${found.name} on no word of the user's, and it is still open: steer it with visor_chief_tell, or bring the fault to the user. One task you start on your own runs per project at a time.`,
         );
       }
     }
-    if (quote) {
+    if (word) {
       let short: string | null;
       try {
-        short = await stoppedShortOn(quote, threadId);
+        short = await stoppedShortOn(word, threadId);
       } catch (cause) {
-        return refuse(`Cannot read the tasks these words started (${messageOf(cause)}): start nothing until bb answers.`);
+        return refuse(`Cannot read the tasks this word of the user's started (${messageOf(cause)}): start nothing until bb answers.`);
       }
       if (short) {
-        return refuse(`${taskRef(short)} stopped short of the ask these words made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
+        return refuse(`${taskRef(short)} stopped short of the ask this word of the user's made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
       }
     }
     const stale = found ? await setupStale(found) : null;
@@ -281,7 +310,7 @@ export function registerStart(kit: ChiefToolKit): void {
       title,
       ask: swarm ? `${ask}\n\n${leadBrief()}` : ask,
       lead: swarm,
-      asked: { quote, ask: asked, summary },
+      asked: { quote: word, ask: asked, summary },
       named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
     });
     // The task exists by now, so a failed record never fails the start: a second start would make a second task.
@@ -308,6 +337,6 @@ export function registerStart(kit: ChiefToolKit): void {
     if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
     const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
     const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
-    return `Started ${KIND_NAME[kind]}${swarm ? " that leads a swarm" : quick ? " at the quick tier" : ""} on thread ${childId}${quote ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
+    return `Started ${KIND_NAME[kind]}${swarm ? " that leads a swarm" : quick ? " at the quick tier" : ""} on thread ${childId}${word ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
   }
 }

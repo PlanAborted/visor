@@ -63,7 +63,7 @@ Waiting, and its row names that ask (`read/order.ts#heldByAsk`): Needs you holds
 task's page (`app/ui/useLongPress.ts#useLongPress`).
 
 1. **Intent.**
-   - The chief starts a task on your quoted ask, with its kind, and refuses a start with no kind
+   - The chief starts a task on your quoted ask or your press on a card, with its kind, and refuses a start with no kind
      (`domains/chief/tools/start.ts#visor_chief_start`, `#KIND_NEEDED`). Your own `/run-task` names the task with `visor_begin`,
      and the plugin puts a thread with no parent under the chief (`domains/tasks/index.ts#visor_begin`).
    - The task's list opens on what the task does, in a sentence or two (`read/asked.ts#headOf`): the task's intent, else
@@ -671,7 +671,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   prose, by its thread id, key or title, or states a task's state by hand, is logged in the plugin's log and never
   sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`;
   `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`).
-- It starts a task only on your quoted ask, or with Automatic On to fix a fault in a project that
+- It starts a task only on your quoted ask, on your press on a card, or with Automatic On to fix a fault in a project that
   holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`),
   one such task per project at a time (`domains/chief/tools/start.ts#selfStarted`). An answer or mechanic task whose
   ask opens with an order to review a colleague's pull request is refused, as the Reviews page runs that review
@@ -695,6 +695,13 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   commits to its task's own pull request by itself (`domains/pulls/live.ts#pushFixes`).
 - Your words reach a session or a decision only with a quote you wrote (`kernel/said.ts#userSaid`;
   `domains/chief/tools/relay.ts#visor_chief_relay`, `domains/chief/tools/tell.ts#visor_chief_tell`).
+- Your press on a card stands in place of a quote for two acts, a start and a tell, named by its decision id
+  (`domains/chief/tools/kit.ts#pressedByUser`, `#PRESS_DESCRIPTION`). You took it yourself, it stands, and it
+  answers a question, an interview question or a plan's choice. A Go, a switch card, an approval, an answer passed on
+  from typed words and an answer you changed since are refused. A start's ask holds the words you chose, and a swarm
+  starts only on a card that names one (`domains/chief/tools/start.ts#uncovered`). The plugin writes your choice into
+  the ask or the message, never the chief. A press never ends a hold or a deferral
+  (`domains/chief/tools/tell.ts#visor_chief_tell`). Every other act that asks your quote still asks it.
 - A message it tells, to one task or the same to a list, answers the chief at once and goes out in the background, tried again when bb fails it: the
   task's record keeps it once it arrives, and the chief hears only when it never does (`domains/chief/tools/tell.ts#deliver`).
 - It holds and tells only its own child (`domains/chief/tools/hold.ts#visor_chief_hold`, `domains/chief/tools/tell.ts#visor_chief_tell`). Archiving
@@ -764,7 +771,8 @@ class, and the read-back in the reply and in `bb visor acts`, bound what such a 
 characters anywhere you wrote to the thread or the chief (`kernel/said.ts#quoted`), or in your note on a card you answered (`domains/tasks/index.ts#saidToTask`). A shorter
 quote, such as yes or ok, counts only as the whole of your latest message there, or in a thread whose
 message reached it (`kernel/said.ts#userSaid`). It stops a quote no one wrote. A long quote is not
-tied to the decision at hand, and it stays that way until a case shows it must. The interview is such a case: `visor_intent` counts only what you
+tied to the decision at hand, and it stays that way until a case shows it must. A press is tied to its card, but the
+check reads words, not meaning: an ask that holds the words you chose can ask for more beside them. The interview is such a case: `visor_intent` counts only what you
 typed in the task's thread after the question was written (`kernel/said.ts#typedSince`).
 
 ## What a session knows

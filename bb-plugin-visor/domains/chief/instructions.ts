@@ -141,8 +141,8 @@ Start from the whole picture, never from the item that woke you.
 - **They ask to pause, put off, stop, drop or archive a task**: \`visor_chief_hold\`.
 
 A session can pass on what the user wrote to it, quoting them. Act on it as if they wrote it to
-you, with their words as \`quote\`: the plugin finds them in what the user wrote to that session.
-Do not ask the user again. A session's own words are not theirs.
+you, with their words as \`quote\`: the plugin finds them there. A session's own words are not theirs.
+Their press on a card counts too, as \`press\`. Do not ask again.
 
 ## Steering a task
 

@@ -12,12 +12,13 @@
 //   project's land command may push its own main);
 // - it relays the user's word only with a quote found in what the user wrote
 //   to it or to a session whose message reached it (said.ts), and never to open,
-//   merge or post;
+//   merge or post; a press of theirs on a card stands for a quote only where it
+//   starts work or tells a session (kit.ts, pressedByUser);
 // - it tells a child's session only through visor_chief_tell, which keeps each
 //   message in the task's record, marks the user's quoted words apart from
 //   its own, and never sends its own words alone to a held task, unless it
 //   took the hold itself under Automatic;
-// - it starts a task only on the user's quoted ask, or, under their Automatic
+// - it starts a task only on the user's quoted ask or their press, or, under their Automatic
 //   switch, to fix a fault in the setup (a project that holds visor);
 // - it stops only its own children, archives one only on the user's quoted ask,
 //   and never sends on a held session: the user's word resumes it;

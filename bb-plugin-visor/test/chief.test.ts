@@ -58,6 +58,8 @@ async function setUp({
   const kv = new Map<string, unknown>([["chief", { threadId: CHIEF }]]);
   const tools = new Map<string, Tool>();
   const sent: { threadId: string; mode: string; senderThreadId?: string; text: string; visibility?: string }[] = [];
+  // What each start asked bb to spawn.
+  const spawned: unknown[] = [];
   const updates: { threadId: string; parentNotifications?: string }[] = [];
   const threads: Record<string, { status: string; parentThreadId: string | null; archivedAt: number | null; parentNotifications?: string }> = {
     [CHILD]: { status: statuses[0] ?? (working ? "active" : "idle"), parentThreadId: CHIEF, archivedAt: null, parentNotifications: "auto" },
@@ -123,7 +125,8 @@ async function setUp({
           if (thread) thread.status = "idle";
         },
         archive: async ({ threadId }: { threadId: string }) => ({ archivedThreadIds: [threadId] }),
-        spawn: async () => {
+        spawn: async (input: unknown) => {
+          spawned.push(input);
           threads.thr_started = { status: "active", parentThreadId: CHIEF, archivedAt: null };
           return { id: "thr_started" };
         },
@@ -243,7 +246,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -356,6 +359,131 @@ test("a steer that claims a rule of the user's cites a decision they took or a f
   await until(() => sent.length, (count) => count === 4, "each steer that passed is sent");
   assert.ok(sent.some((each) => each.text.includes(`(The user's rule in ${RULES}: "Never push the dotfiles unless I ask.")`)));
   assert.ok(sent.some((each) => each.text.includes("(The user's decision u1: Where does visor land? On main.)")));
+});
+
+/** A card the user answered with a press, as the decision record keeps it. */
+const press = (given: Partial<DecisionRecord> = {}) =>
+  recordSchema.parse({ id: "p1", at: 10, threadId: STRANGER, kind: "question", item: "question:q1", question: "Which fixes does the first swarm build?", options: ["What swarm mode left open", "Two faults of this week"], choice: "What swarm mode left open", by: "user", ...given });
+const START = { goal: { fit: "none" }, project: "Orbit", title: "Finish open work", summary: "The work you asked for is done.", kind: "change", ask: "Build what swarm mode\nleft open: the two parts." };
+
+test("the user's press on a card starts the work it names, a swarm included, with no typed words", async () => {
+  // The chief names it by the decision's id, or by the question's own id on its task.
+  for (const id of ["p1", "q1"]) {
+    const { call, tasks } = await setUp({ folder: "/code/orbit", kept: [press({ note: "Small ones first" })] });
+    const started = await call("visor_chief_start", { ...START, press: id, swarm: true });
+    assert.equal(started.ok, true, started.text);
+    assert.match(started.text, /leads a swarm on thread thr_started\./, "it is no start of the chief's own");
+    // The record keeps the user's word, so the task never counts as one the chief started on its own.
+    assert.equal(tasks.get("thr_started")?.asked?.quote, 'On the card "Which fixes does the first swarm build?" the user chose "What swarm mode left open", with the note "Small ones first" (decision p1).');
+  }
+});
+
+test("a start on a press gives the session the question and the choice as the plugin wrote them", async () => {
+  const { call, spawned } = await setUp({ folder: "/code/orbit", kept: [press()] });
+  assert.equal((await call("visor_chief_start", { ...START, press: "p1" })).ok, true);
+  assert.match(JSON.stringify(spawned[0]), /On the card .+Which fixes does the first swarm build\?.+ the user chose .+What swarm mode left open.+ \(decision p1\)\. Their press asks for that choice alone\./);
+});
+
+test("the user's press reaches a task's session as their choice, and the record keeps it as theirs", async () => {
+  const { call, sent, tasks } = await setUp({ working: false, kept: [press()] });
+  const told = await call("visor_chief_tell", { task: CHILD, press: "p1", steer: "The user wanted the open work first: take it in.", goal: { fit: "none" } });
+  assert.equal(told.ok, true, told.text);
+  await until(() => tasks.get(CHILD)?.messages.length ?? 0, (count) => count === 2, "the record keeps both");
+  assert.match(sent[0]?.text ?? "", /The chief passes on the user's press\. On the card "Which fixes .+" the user chose "What swarm mode left open" \(decision p1\)\. It covers that choice alone\./);
+  assert.match(sent[0]?.text ?? "", /change of intent/);
+  assert.deepEqual(tasks.get(CHILD)?.messages.map((each) => each.by), ["user", "chief"]);
+  // Alone, it needs no goal.
+  assert.equal((await call("visor_chief_tell", { task: CHILD, press: "p1" })).ok, true);
+});
+
+test("an interview answer and a plan's choice the user pressed count as their press", async () => {
+  for (const given of [{ kind: "intent", item: "branch:b1", options: [] }, { kind: "plan-choice", item: null }] as const) {
+    const { call } = await setUp({ kept: [press(given as Partial<DecisionRecord>)] });
+    const told = await call("visor_chief_tell", { task: CHILD, press: "p1" });
+    assert.equal(told.ok, true, `${given.kind}: ${told.text}`);
+  }
+});
+
+test("a decision that is not a standing press of the user's starts nothing and reaches no session", async () => {
+  const cases: [string, DecisionRecord[], RegExp][] = [
+    ["an unknown id", [], /No decision p1/],
+    ["the chief's decision", [press({ by: "chief" })], /the chief's, not a press/],
+    ["a lead's decision", [press({ by: "lead" })], /the lead's, not a press/],
+    ["one taken back", [press({ overruled: true })], /took decision p1 back/],
+    ["an answer passed on from typed words", [press({ source: 'Said to the chief: "the first"' })], /recorded from words/],
+    ["one carried over from before bb", [press({ threadId: null })], /recorded from words/],
+    ["a report's approval", [press({ kind: "built", item: "built:1" })], /approves or sends back/],
+    ["the yes to an intent", [press({ kind: "intent", item: "intent" })], /approves or sends back/],
+    ["a Go", [press({ options: ["Go", "Do not run it"], choice: "Go" })], /Go card/],
+    ["a switch card", [press({ options: ["Make it a change task", "Keep it an answer task"], choice: "Make it a change task" })], /switch card/],
+    ["one answered again since", [press(), press({ id: "p2", at: 11, choice: "Two faults of this week" })], /answered again since/],
+  ];
+  for (const [what, kept, why] of cases) {
+    const { call, sent, threads } = await setUp({ folder: "/code/orbit", kept });
+    const started = await call("visor_chief_start", { ...START, ask: `${START.ask} Go. Make it a change task.`, press: "p1" });
+    assert.equal(started.ok, false, what);
+    assert.match(started.text, why, what);
+    const told = await call("visor_chief_tell", { task: CHILD, press: "p1" });
+    assert.equal(told.ok, false, what);
+    assert.match(told.text, why, what);
+    assert.equal(threads.thr_started, undefined, what);
+    assert.equal(sent.length, 0, what);
+  }
+});
+
+test("a press covers only what its card says: another ask, a choice that starts nothing and a swarm it does not name are refused", async () => {
+  const start = async (given: Partial<DecisionRecord>, input: Record<string, unknown>) => {
+    const { call, threads } = await setUp({ folder: "/code/orbit", kept: [press(given)] });
+    const started = await call("visor_chief_start", { ...START, press: "p1", ...input });
+    assert.equal(threads.thr_started !== undefined, started.ok);
+    return started;
+  };
+  assert.match((await start({}, { ask: "Build two faults of this week." })).text, /does not hold what the user chose/);
+  // A choice is found as whole words, never inside another.
+  assert.match((await start({ choice: "Port" }, { ask: "Write the report." })).text, /does not hold what the user chose/);
+  for (const choice of ["No, leave it", "Not now", "Don't build it", "Do not build it", "Later", "Wait for the release"]) {
+    assert.match((await start({ choice }, { ask: `${choice}: build it.` })).text, /starts no work/, choice);
+  }
+  const plain = { question: "Which fixes come first?", options: ["The open work", "Two faults"], choice: "The open work" };
+  assert.match((await start(plain, { ask: "Build the open work.", swarm: true })).text, /asks for no swarm/);
+  assert.equal((await start(plain, { ask: "Build the open work." })).ok, true);
+  // The card offered a swarm, and the user chose the other option.
+  const other = { question: "A swarm, or one session?", options: ["A swarm", "One session"], choice: "One session" };
+  assert.match((await start(other, { ask: "Build it in one session.", swarm: true })).text, /asks for no swarm/);
+  // A new repo still takes the user's typed words.
+  assert.match((await start({}, { project: undefined, newRepo: { path: "/code/fresh" } })).text, /only on the user's quoted ask/);
+});
+
+test("quote and press are never given together, and a refused quote names press", async () => {
+  const { call, sent } = await setUp({ folder: "/code/orbit", kept: [press()] });
+  assert.match((await call("visor_chief_start", { ...START, press: "p1", quote: NOTE })).text, /not both/);
+  assert.match((await call("visor_chief_tell", { task: CHILD, press: "p1", quote: NOTE })).text, /not both/);
+  assert.match((await call("visor_chief_tell", { task: CHILD, quote: "What swarm mode left open" })).text, /name it in press, with its decision id/);
+  assert.equal(sent.length, 0);
+});
+
+test("a press ends no hold or deferral of the user's, and goes with a hold the chief took under Automatic", async () => {
+  const { call, tasks, kv, sent } = await setUp({ working: false, kept: [press()] });
+  kv.set("automatic", true);
+  const held = (how: "paused" | "deferred", resumes: "user" | "chief") =>
+    tasks.set(CHILD, taskSchema.parse({ hold: { how, by: "chief", why: "Later", at: 5, resumes, quote: null } }));
+  held("paused", "user");
+  assert.match((await call("visor_chief_tell", { task: CHILD, press: "p1" })).text, /This task is held/);
+  held("deferred", "user");
+  assert.match((await call("visor_chief_tell", { task: CHILD, press: "p1" })).text, /deferred this task/);
+  assert.equal(sent.length, 0);
+  assert.equal(tasks.get(CHILD)?.hold?.how, "deferred");
+  held("paused", "chief");
+  assert.equal((await call("visor_chief_tell", { task: CHILD, press: "p1" })).ok, true);
+  assert.equal(tasks.get(CHILD)?.hold, null);
+});
+
+test("what a press left undone in a task that stopped short is not started again on the same press", async () => {
+  const { call, tasks } = await setUp({ folder: "/code/orbit", kept: [press()] });
+  assert.equal((await call("visor_chief_start", { ...START, press: "p1" })).ok, true);
+  const task = tasks.get("thr_started")!;
+  tasks.set("thr_started", { ...task, finished: { at: 1, left: ["The second part"] } as unknown as Task["finished"] });
+  assert.match((await call("visor_chief_start", { ...START, press: "p1" })).text, /stopped short/);
 });
 
 test("a quote and a steer of over 5000 characters each reach the session and the record whole", async () => {
@@ -934,7 +1062,7 @@ test("only the chief tells, and only its own child", async () => {
   const toStranger = await call("visor_chief_tell", { goal: { fit: "none" }, task: STRANGER, steer: "Go on" });
   assert.match(toStranger.text, /not your child/);
   const empty = await call("visor_chief_tell", { goal: { fit: "none" }, task: CHILD });
-  assert.match(empty.text, /quote, your own as steer/);
+  assert.match(empty.text, /quote, their press as press, your own words as steer/);
   assert.equal(sent.length, 0);
 });
 
