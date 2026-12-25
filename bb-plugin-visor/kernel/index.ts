@@ -75,18 +75,21 @@ export const refuse = (text: string) => ({ content: [{ type: "text" as const, te
 
 /** How the text of a tool that fills a pane is written: each such tool's description ends with it. */
 export const WRITING_RULES = [
-  "Everything here is read by the user in a pane, in one minute, and then decided on.",
+  "Everything here is read by the user on a sheet, in one minute, and then decided on.",
   "- Every field is ONE short sentence: keep it short. No length is refused, so a field that needs more words takes them.",
   "- Simplified Technical English: active voice, present tense, the subject first, one idea per sentence, one name for one thing.",
   "- Plain words a non-engineer follows. No filler, no hedging, no 'we' or 'I will', no em dash.",
 ].join("\n");
 
+/** How the notice of an answer the user pressed themselves starts, and how a tool names that notice to the session. */
+export const USER_ANSWERED = "The user answered";
+
 /** Who decides a pane the chief may take in the user's place while their Automatic switch is On (asks.ts, automatic). */
 export const USER_OR_CHIEF = "the decision of the user, or of the chief under Automatic";
 
-/** What a tool that fills a tab answers when the tab waits on a decision, by default the user's: the session ends its turn. */
-export const waiting = (what: string, tab: string, version: number, decider = "the user's decision") => waitingIn(what, `the ${tab} tab`, version, decider);
-/** waiting, for what waits elsewhere than a tab: `where` names the place, as "the task's list". */
+/** What a tool that fills a stage's sheet answers when the sheet waits on a decision, by default the user's: the session ends its turn. */
+export const waiting = (what: string, stage: string, version: number, decider = "the user's decision") => waitingIn(what, `the ${stage} stage`, version, decider);
+/** waiting, for what waits elsewhere than in a stage: `where` names the place, as "the task's list". */
 export const waitingIn = (what: string, where: string, version: number, decider = "the user's decision") =>
   `${what} v${version} is in ${where}, waiting for ${decider}. End your turn now with one line saying so. Change nothing until the decision arrives as your next message.`;
 

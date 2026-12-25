@@ -308,7 +308,7 @@ test("a heavy report needs a last critic pass on its finished code, beside the c
 
 test("a crunch heavy report needs no last pass", async (t) => {
   const { report } = await reportedTask(t, { level: "heavy", crunch: true });
-  assert.match(String(await report()), /What was built, v1 is in the Evaluate tab/);
+  assert.match(String(await report()), /What was built, v1 is in the Evaluate stage/);
 });
 
 test("a real-system change the plan proposes in no step is in the report's not-done list, and keeps the report for the user", async (t) => {
@@ -338,7 +338,7 @@ test("a session's own not-done lines are refused, and what it did not see work o
 
 test("a crunch project's report needs no review agent, and one out of crunch still does", async (t) => {
   const crunch = await reportedTask(t, { crunch: true });
-  assert.match(String(await crunch.report()), /What was built, v1 is in the Evaluate tab/);
+  assert.match(String(await crunch.report()), /What was built, v1 is in the Evaluate stage/);
   const plain = await reportedTask(t);
   assert.match(JSON.stringify(await plain.report()), /medium: run the verification-skeptic and correctness-critic agents/);
 });

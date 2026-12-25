@@ -36,7 +36,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
           ),
         },
         key: itemKey("question", decision.id),
-        waits: "The question is open again in the Intent tab.",
+        waits: "The question is open again on the task's page.",
         refusal: null,
       };
     }
@@ -45,7 +45,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       return {
         task: { ...task, plan: { ...task.plan, status: "waiting", by: "user", note: null } },
         key: itemKey("plan", task.plan.version),
-        waits: "The plan waits on me again in the Build tab.",
+        waits: "The plan waits on me again in the Build stage.",
         refusal: null,
       };
     case "built":
@@ -56,7 +56,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       return {
         task: { ...task, built: { ...task.built, status: "waiting", by: "user", note: null }, land: null },
         key: itemKey("built", task.built.version),
-        waits: "What was built waits on me again in the Evaluate tab.",
+        waits: "What was built waits on me again in the Evaluate stage.",
         refusal: null,
       };
     case "intent": {
@@ -64,7 +64,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       if (!interview) return none;
       if (what === INTENT_ITEM) {
         if (!interview.agreed || (interview.agreed.quote === AGREED_BY_CHIEF) !== (by === "chief")) return none;
-        return { task: { ...task, interview: { ...interview, agreed: null } }, key: agreeKey(interview.statedAt), waits: "The intent waits for my yes in the Intent tab.", refusal: null };
+        return { task: { ...task, interview: { ...interview, agreed: null } }, key: agreeKey(interview.statedAt), waits: "The intent waits for my yes in the Intent stage.", refusal: null };
       }
       const branch = interview.branches.find(
         (each) => what === "branch" && each.id === which && each.state === "answered" && each.answeredBy === by && each.answer === record.choice,
@@ -84,7 +84,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
           },
         },
         key: answerKey(branch),
-        waits: "That question of the interview is open again in the Intent tab.",
+        waits: "That question of the interview is open again in the Intent stage.",
         refusal: null,
       };
     }

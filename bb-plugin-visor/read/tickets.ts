@@ -1,5 +1,5 @@
 // What went wrong with a task's tickets, said once per cause: a setup gap (no tracker named) reaches every ticket
-// alike, and the Build tab says it in one line, naming the tickets only when the cause reaches some of them.
+// alike, and the Build sheet says it in one line, naming the tickets only when the cause reaches some of them.
 import { jiraSiteOf, jiraUrl, type CardText, type Ticket } from "../model/index.js";
 
 /**

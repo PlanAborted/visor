@@ -132,7 +132,7 @@ test("a change request with no comment and no commit after it sends the session 
   assert.deepEqual(moveOf(answered, { working: false, pending: false }).text, "Review: reviewer looks again");
 });
 
-test("each open pull request's wait is its row's, and the task's move names the Land tab for it", () => {
+test("each open pull request's wait is its row's, and the task's move names the Land sheet for it", () => {
   const cases: [string, Record<string, unknown>, string | null, string | null][] = [
     ["checks running", { checks: "running" }, "checks", "Checks: running"],
     ["approved, checks running, a branch rule", { review: "approved", checks: "running", blocked: true }, "checks", "Checks: running"],

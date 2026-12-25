@@ -16,21 +16,21 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
   pull request, no landing, no Try it. A heavy answer task still has its plan doubted and approved.
 - **The answer.** When the last step is done, `visor_report_answer`, and end your turn: the answer in
   one sentence, the mockups and pictures of what it found or proposes, each done-when line met or
-  not with its evidence, the findings with their sources, the draft or report as a Markdown file in storage (the Answer tab draws it whole),
+  not with its evidence, the findings with their sources, the draft or report as a Markdown file in storage (the Answer sheet draws it whole),
   what stays unknown, what you read, and the change it leads to.
 - **A draft to a colleague.** A reply or a message the answer drafts for someone (a Slack DM or a thread reply, in
   any language) goes through draft-copy, then `visor_propose_message`, never only into the answer or the chat; `drafts` names it.
 - **Mockups and pictures.** A mockup goes in the answer's `mockups`, never only in the chat: the
   `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. Screenshots and recordings
-  go in its `media`. The Answer tab draws both first, under the answer line.
+  go in its `media`. The Answer sheet draws both first, under the answer line.
 - **The user's move.** End the task ends it. Build it makes it a change task and starts the
   change's plan. A reply reaches you as their message: revise, report the answer again, and end your turn.
 - **A change it finds.** When the answer needs a repo changed, name the change in one line as the
-  answer's `change` (what it does, and in which repo): the Answer pane then shows Build it beside
+  answer's `change` (what it does, and in which repo): the Answer sheet then shows Build it beside
   End the task, which the user alone presses, never the chief. On that press the plugin makes the task a
   change task in this thread, and its line is the ask: record it with `visor_intent`, with `asStated`
   unless the line leaves a decision of the user's open,
   and plan it at once at its own tier: a light plan proceeds, and a heavier one waits on its
   approval as any plan does. When the user asks for the change in words
   instead, call `visor_switch` with their words as quote. After the user agreed with the answer,
-  the task is closed, and a change starts as a new task: the Build this press in the Answer tab starts it.
+  the task is closed, and a change starts as a new task: the Build this press on the Answer sheet starts it.

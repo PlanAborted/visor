@@ -74,7 +74,7 @@ EM_REASON="Posted text contains an em dash (U+2014). Rewrite it with a colon, pa
 if [ -n "${BB_THREAD_ID:-}" ] && [[ "$tool" =~ ^mcp__claude_ai_(Atlassian|Slack|Notion)__(.+)$ ]]; then
     action=${BASH_REMATCH[2]}
     if ! [[ "$action" =~ ^((slack_|notion-)?(get|search|fetch|lookup|list|read))|^atlassianUserInfo$ ]]; then
-        deny "In a bb session a connector write ($action) is refused: only the user's Go press posts in their name, and a Go runs a shell command. Post a Jira write with acli and a GitHub write with gh, through visor_go with the exact words in text. Draft a Slack message for a task with visor_propose_message: it waits in Messages on the task's pane, and only the user's two presses send it. Notion has no command here: draft the words with /draft-copy for the user to send."
+        deny "In a bb session a connector write ($action) is refused: only the user's Go press posts in their name, and a Go runs a shell command. Post a Jira write with acli and a GitHub write with gh, through visor_go with the exact words in text. Draft a Slack message for a task with visor_propose_message: it waits in Messages on the task's page, and only the user's two presses send it. Notion has no command here: draft the words with /draft-copy for the user to send."
     fi
 fi
 
@@ -137,11 +137,11 @@ Bash)
     # session runs it in the thread's bb terminal, where the user types the password and nothing else.
     if [[ -n "${BB_THREAD_ID:-}" ]] && grep -qE "${at_cmd}sudo([[:space:]]|\$)" <<<"$bare" &&
         ! grep -qE "${at_cmd}sudo[[:space:]]+(-[A-Za-z]*n[A-Za-z]*|--non-interactive)([[:space:]]|\$)" <<<"$bare"; then
-        deny "sudo reads the user's password from a terminal, and this shell has none. Run it in this thread's bb terminal, which the user sees in the side pane: bb terminal create --thread \"\$BB_THREAD_ID\" --title \"<what it does>\" --command '<the sudo command>'. Say in one line that it waits for their password there and end your turn, then read its end with bb terminal wait <id> --from-start --json."
+        deny "sudo reads the user's password from a terminal, and this shell has none. Run it in this thread's bb terminal, which the user sees in bb's side panel: bb terminal create --thread \"\$BB_THREAD_ID\" --title \"<what it does>\" --command '<the sudo command>'. Say in one line that it waits for their password there and end your turn, then read its end with bb terminal wait <id> --from-start --json."
     fi
 
     if grep -qE '(^|[^[:alnum:]_-])gh[[:space:]]+pr[[:space:]]+(create|merge)([[:space:]]|$)' <<<"$bare"; then
-        deny "A session never opens or merges a pull request. In a bb task, draft it with visor_propose_pulls, and the user opens and merges it from the Land tab."
+        deny "A session never opens or merges a pull request. In a bb task, draft it with visor_propose_pulls, and the user opens and merges it in On you or in the Land stage of the task's page."
     fi
 
     posts='(^|[^[:alnum:]_-])(gh[[:space:]]+(pr|issue)[[:space:]]+(create|edit|comment|review)|gh[[:space:]]+api|gh[[:space:]]+release[[:space:]]+(create|edit)|acli[[:space:]]+jira|git([[:space:]]+-C[[:space:]]+[^[:space:]]+)*[[:space:]]+commit)'

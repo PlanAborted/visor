@@ -921,7 +921,7 @@ test("a brief and an agreed intent reach the task's own card, and a description 
       "Starts after CS-5 and CS-6.",
     ].join("\n\n"),
   );
-  // A new answer in the Intent tab opens the intent again: the card goes back to what the brief builds, done when the task's intent holds.
+  // A new answer on the Intent sheet opens the intent again: the card goes back to what the brief builds, done when the task's intent holds.
   later();
   await harness.callRpc("intent_answer", { threadId: "cs", id: "format", words: "Two files, one per week." } as never);
   assert.equal(await cardText(), [BRIEF.build, BRIEF.problem, "**Done when** the owner exports a month of time entries as one file.", "Starts after CS-5 and CS-6."].join("\n\n"));

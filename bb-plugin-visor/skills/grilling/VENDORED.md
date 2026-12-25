@@ -9,7 +9,7 @@ this copy differs from the one named below.
 - Licence: MIT, Copyright (c) 2026 Matt Pocock. `LICENSE` is the repo's own, from the same commit.
 - sha256 of `SKILL.md`: a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2
 
-The binding writes no round in the thread: the Intent tab shows the frontier one question after
+The binding writes no round in the thread: the Intent sheet shows the frontier one question after
 the other, and the session keeps the tree in the record (`skills/run-task/stages/intent.md`).
 
 To take a newer version: copy the file from a newer commit, read its diff, then change the commit,

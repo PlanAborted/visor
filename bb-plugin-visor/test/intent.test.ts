@@ -218,7 +218,7 @@ test("the session adds, rewrites and drops questions while the user answers, and
 test("an answer the user typed in the thread is recorded by the session only for a question they could answer", () => {
   const mapped = after(MAP);
   // An answer the user gave stays theirs: thread words never replace it.
-  assert.match(applyIntent(pressed(mapped, ["format", "CSV"]), input({ answers: [{ id: "format", answer: "PDF" }] }), 200).refusal ?? "", /stays theirs to change in the pane/);
+  assert.match(applyIntent(pressed(mapped, ["format", "CSV"]), input({ answers: [{ id: "format", answer: "PDF" }] }), 200).refusal ?? "", /stays theirs to change on the sheet/);
   assert.match(applyIntent(mapped, input({ answers: [{ id: "columns", answer: "All" }] }), 5).refusal ?? "", /columns waits on format/);
   assert.match(applyIntent(mapped, input({ answers: [{ id: "limit", answer: "None" }] }), 5).refusal ?? "", /a fact for you to find/);
   assert.equal(applyIntent(mapped, input({ answers: [{ id: "format", answer: "CSV" }] }), 5).interview?.branches[0]?.state, "answered");
@@ -353,14 +353,14 @@ test("the user answers in the pane with no turn of the session, and the session 
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const later = () => t.mock.timers.tick(1000);
   const { call, press, sent, shown } = await host(t);
-  assert.match((await call("visor_intent", MAP)).text, /2 questions are ready in the Intent tab/);
+  assert.match((await call("visor_intent", MAP)).text, /2 questions are ready in the Intent stage/);
   later();
   const task = await press("intent_answer", { id: "format", words: null });
   assert.equal(currentOf(task.interview)?.id, "who");
   assert.deepEqual(sent.at(-1), {
     mode: "steer-if-active",
     text: [
-      "**Answered in the Intent tab: The format**",
+      "**The user answered: The format**",
       "The answer: Yes for format.",
       "**Next:** It bears on `columns` (open): keep, rewrite or drop each, and ask again an answer it changes.",
       `*${NOTICE_SIGN}*`,

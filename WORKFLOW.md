@@ -409,7 +409,7 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`domains/sessions/index.ts#settleAnswer`). An answer that adds a build step of Claude's, or one opened again, withdraws
      them, and the session writes a new version once the step is done (`read/withdraw.ts#withdrawOutbuilt`). A Go and
      the card that makes an answer task a change hold nothing.
-   - A question or a Go is said on the row of the stage whose pane draws it, and its press opens that pane, in every
+   - A question or a Go is said on the row of the stage whose sheet draws it, and its press opens that sheet, in every
      stage and once every stage is over (`read/move.ts#homeOf`). In On you a task's question card comes before its one-way
      acts (`read/queue.ts#queueOf`).
 
@@ -595,9 +595,9 @@ the change itself when that is short, and *Build it* when it is not. Or on
 their press on a switch card the session puts. No chief tool presses Build it, and the chief never takes a switch
 card, Automatic or not (`read/chief.ts#chiefMayNot`). Only before the user agreed with the
 answer, as End the task ends it (`domains/tasks/switch.ts#switchRefusal`). The answer then stays for reading in
-the Answer tab, which a link under the task's list opens (`app/ListTab.tsx#ListTab`), and the change finds its own intent and plan before it edits anything.
+the Answer sheet, which a link under the task's list opens (`app/ListTab.tsx#ListTab`), and the change finds its own intent and plan before it edits anything.
 An agreed answer that names a change keeps its Build this press: it starts one new change task under the chief,
-whose ask carries the change line, the answer, its findings, its report, its mockups and its pictures, and the Answer tab then links to that
+whose ask carries the change line, the answer, its findings, its report, its mockups and its pictures, and the Answer sheet then links to that
 task (`domains/build/index.ts#buildAgreed`).
 
 **A mechanic task** is an ask that names every act and writes no file outside its thread storage, such as a ticket move and one
@@ -910,10 +910,10 @@ presses are each decision's count in `read/asks.ts`, or the pane's press the row
 
 | Act | When | Presses |
 |---|---|---|
-| Push a branch and open a pull request, or keep the one of yours already open on it (never one closed, merged or someone else's), then ask its reviewers; tickets move to In Review. You can leave a repo out of the press: its pull request does not open, and a later version of the drafts needs none for it | You open the drafts in the Land tab or On you, or the chief does on your quoted words that ask for it | 2 (`read/asks.ts#ASK_LIST`), 0 on your words |
+| Push a branch and open a pull request, or keep the one of yours already open on it (never one closed, merged or someone else's), then ask its reviewers; tickets move to In Review. You can leave a repo out of the press: its pull request does not open, and a later version of the drafts needs none for it | You open the drafts in On you or in the Land stage of the task's page, or the chief does on your quoted words that ask for it | 2 (`read/asks.ts#ASK_LIST`), 0 on your words |
 | Run an act your typed words name and fix, such as a ticket's assign, a move or a comment you dictated | A session or the chief quotes your words | 0 (`domains/acts/index.ts#runAsked`). A one-way act keeps its press |
-| Write a new version of the draft on the pull request it already has open: its title, body and reviewers. No ticket moves. A write that fails leaves the draft waiting, to press again. Drafts whose every pull request merged or closed before any took this version are withdrawn (`read/withdraw.ts#settleUntaken`) | You press Update the pull request on the new draft, in the Land tab or On you, or the chief does on your words that ask to update it | 2 (`read/asks.ts#draftsPress`) |
-| Write the draft's title, body and reviewers on a pull request that differs from its draft | You press Update the pull request on its row in the Land tab | 2 (`app/asks/merge.tsx#DiffersSheet`) |
+| Write a new version of the draft on the pull request it already has open: its title, body and reviewers. No ticket moves. A write that fails leaves the draft waiting, to press again. Drafts whose every pull request merged or closed before any took this version are withdrawn (`read/withdraw.ts#settleUntaken`) | You press Update the pull request on the new draft, in On you or in the Land stage of the task's page, or the chief does on your words that ask to update it | 2 (`read/asks.ts#draftsPress`) |
+| Write the draft's title, body and reviewers on a pull request that differs from its draft | You press Update the pull request on its row in the Land stage of the task's page | 2 (`app/asks/merge.tsx#DiffersSheet`) |
 | Make a ticket yours and move it to in progress | A change task starts in a folder that sets `takeTicket` | 0 (`domains/tickets/index.ts#takeTickets`) |
 | Create a Trello card and name it with its key | A change task starts on no ticket in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#startTickets`) |
 | Comment on, attach a file to or move the task's own Trello card | Its session does it in a folder that sets `createTicket` | 0 (`domains/tickets/index.ts#ownCards`) |

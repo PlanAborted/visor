@@ -35,7 +35,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string(), index: z.number().int().min(0), state: stepStateSchema }),
     output: taskSchema,
   },
-  /** The user's answer to the interview's question, from the Intent tab: their words, or null to take the session's take. */
+  /** The user's answer to the interview's question, from the Intent sheet: their words, or null to take the session's take. */
   intent_answer: {
     /** `at`: when the question the user read was written, so an answer never lands on one Claude rewrote since; absent on an answer the chief passes on. */
     input: z.object({ threadId: z.string(), id: z.string(), at: z.number().optional(), words: z.string().trim().min(1).nullable(), showId: decideInput.shape.showId }),
@@ -143,7 +143,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string() }),
     output: z.object({ openedStatus: z.string(), mergedStatus: z.string() }),
   },
-  /** An answer's document, read from the thread's storage folder, for the Answer tab to draw whole. */
+  /** An answer's document, read from the thread's storage folder, for the Answer sheet to draw whole. */
   answer_document: {
     input: z.object({ threadId: z.string() }),
     output: z.object({ root: z.string(), file: z.string(), text: z.string() }),

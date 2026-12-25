@@ -1756,7 +1756,7 @@ test("a decision the user took back is brought to them, and the chief may not ta
   await chief.overrule("r1");
   assert.equal(tasks.get(CHILD)?.plan?.status, "waiting");
   assert.equal(kept[0]?.overruled, true);
-  assert.match(sent.at(-1)?.text ?? "", /I take back the chief's decision: Plan v2[\s\S]*waits on me again in the Build tab/);
+  assert.match(sent.at(-1)?.text ?? "", /I take back the chief's decision: Plan v2[\s\S]*waits on me again in the Build stage/);
   assert.deepEqual((await chief.brought()).map((each) => [each.threadId, each.item]), [[CHILD, "plan:2"]]);
   const again = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "Still matches." });
   assert.equal(again.ok, false);

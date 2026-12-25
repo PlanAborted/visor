@@ -88,7 +88,7 @@ const LOOK_MS = 10;
 const BUDGET = { intent: 150, build: 300, built: 300 };
 /** A seed counts when it is of real size: marked so in seeds.py, or every seed of a file of real records. */
 const realSize = (name) => Boolean(process.env.UI_GALLERY_SEEDS) || Boolean(host.seeds[name].realSize);
-/** The Intent tab asks a question while the interview has branches and its understanding is not agreed yet. */
+/** The Intent sheet asks a question while the interview has branches and its understanding is not agreed yet. */
 const asks = (name) => { const interview = host.seeds[name].task.interview; return Boolean(interview?.branches?.length) && !interview.agreed; };
 /** Whether a capture's open words count: a pane with a budget, as first seen at a desk, on Intent only for a question. */
 const counted = (kind, surface, name, variant) => variant === 'seen' && kind === 'desktop' && Boolean(BUDGET[surface]) && realSize(name) && (surface !== 'intent' || asks(name));
@@ -1690,7 +1690,7 @@ async function deferDialog() {
 
 /**
  * A task's tab draws while a read of its task has not landed. Once the task's list drew, each read of a task is held:
- * the Land tab must ask one, and draw within LAG_DRAW_MS from what the window read before, while that one is held. The
+ * the Land sheet must ask one, and draw within LAG_DRAW_MS from what the window read before, while that one is held. The
  * reads go as the check ends.
  */
 async function tabWhileReadLags() {
@@ -1708,9 +1708,9 @@ async function tabWhileReadLags() {
       const asked = page.waitForRequest((request) => request.url().includes(`${RPC}task_get`) && request.postDataJSON().threadId === id, { timeout: DRAW_MS }).catch(() => null);
       await show(page, 'tab', 'land', id);
       const drew = await page.locator(PLUGIN).filter({ hasText: 'Open 2 pull requests' }).first().waitFor({ timeout: LAG_DRAW_MS }).then(() => true, () => false);
-      if (!(await asked)) return fail(page, `no capture: ${file}: the Land tab asked no read of its task as it showed, so none was held and nothing was checked`);
+      if (!(await asked)) return fail(page, `no capture: ${file}: the Land sheet asked no read of its task as it showed, so none was held and nothing was checked`);
       if (EVERY_PICTURE) await pictureCapture(page, file);
-      if (!drew) await fail(page, `no capture: ${file}: the Land tab did not draw within ${LAG_DRAW_MS / 1000} s while a read of its task had not landed`);
+      if (!drew) await fail(page, `no capture: ${file}: the Land sheet did not draw within ${LAG_DRAW_MS / 1000} s while a read of its task had not landed`);
     } finally {
       release();
     }

@@ -1,5 +1,5 @@
 // visor_question: a question the user answered in the thread, not in the pane, or one that no longer
-// applies. Without it the card stays waiting in the Build tab and in the chief's queue (SHOP-2732, a63f3e3a).
+// applies. Without it the card stays waiting on the Build sheet and in the chief's queue (SHOP-2732, a63f3e3a).
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
@@ -148,7 +148,7 @@ test("an answer names an option or says what the user's words say, never neither
   assert.equal(record?.recommended, null);
 });
 
-test("a question that no longer applies is withdrawn with a reason the Build tab shows, and leaves the queue", async (t) => {
+test("a question that no longer applies is withdrawn with a reason the Build sheet shows, and leaves the queue", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const { call, taskNow, recordsNow, ask, queued, harness } = await host(t);
   const id = await ask();

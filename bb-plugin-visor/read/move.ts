@@ -17,12 +17,12 @@ import { comingSaid } from "./time.js";
 import { landingLine, landingNow, PULL_STAGES, PullStage, pullStageOf, stageOfPull, stoppedLine } from "./landing.js";
 
 export type MoveGroup = "needs-you" | "working" | "waiting" | "resting";
-/** A task's panes by id, with the name of the tab each lives in: the plan and the steps are both the Build tab's. */
+/** The panes of a task by id, with the name of the stage that draws each: the plan and the steps are both Build's. */
 export const TASK_PANES = { intent: "Intent", plan: "Build", task: "Build", built: "Evaluate", answer: "Answer", pulls: "Land" } as const;
 export type TaskTabId = keyof typeof TASK_PANES;
 
 /**
- * What the Answer tab draws: the task's answer, read against its done-when lines; or, once a switch made it a change
+ * What the Answer sheet draws: the task's answer, read against its done-when lines; or, once a switch made it a change
  * task, the research's answer against the research's own, which no one decides any more.
  */
 export function answerShown(task: Task | null | undefined): { artifact: AnswerArtifact; done: string[]; replaced: boolean } | null {
@@ -378,7 +378,7 @@ export function claudeDoes(task: Task, stage: number): string {
 }
 
 /**
- * Whether the Build tab shows: from the first step that starts, or from the start on a mechanic task, which has no
+ * Whether the Build sheet shows: from the first step that starts, or from the start on a mechanic task, which has no
  * intent or plan to agree. Once shown it stays, as buildStarted never goes back when a step returns to todo. A task
  * handed over (Built or later) shows it even when it records no started step.
  */
@@ -387,14 +387,14 @@ export function taskPaneShows(task: Task | null): boolean {
   return task.kind === "mechanic" || task.buildStarted !== null || task.steps.some((step) => step.state !== "todo") || stageOf(task) >= BUILT_STAGE;
 }
 
-/** Whether a task has an Intent tab: every task that is not mechanic, from its start. */
+/** Whether a task has an Intent sheet: every task that is not mechanic, from its start. */
 export function intentPaneShows(task: Task | null | undefined): boolean {
   return !!task && task.kind !== "mechanic";
 }
 
 /**
  * The pane that draws a task's question, its Go and its move's act, whatever stage is in hand: Intent before a plan, then
- * the Build tab, which draws the plan while it is the build's draft and the steps once it is approved and they run. The
+ * the Build sheet, which draws the plan while it is the build's draft and the steps once it is approved and they run. The
  * task's list says a question on this pane's stage (workflow.ts).
  */
 export function homeOf(task: Task | null | undefined): TaskTabId {
@@ -404,7 +404,7 @@ export function homeOf(task: Task | null | undefined): TaskTabId {
   return runs ? "task" : "intent";
 }
 
-/** A pane to take something in, or the stage's pane while the Build tab is not there yet. */
+/** A pane to take something in, or the stage's pane while the Build sheet is not there yet. */
 export function shownPane(task: Task | null | undefined, pane: TaskTabId): TaskTabId {
   return pane === "task" ? homeOf(task) : pane;
 }
@@ -770,7 +770,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.built?.status === "approved" && task.landing === "main" && task.land && !task.reopened) {
     const land = task.land;
     if (land.state === "landing") return landingMove();
-    // What stopped it is the Evaluate tab's notice: the move points there and does not say it again.
+    // What stopped it is the Evaluate sheet's notice: the move points there and does not say it again.
     if (land.state === "blocked") return move("working", BLOCKED_FIX, "built");
     // A stopped landing tied to a fix waits on that fix, off the user's list: the plugin lands it again once the fix lands.
     const [fix] = threadWaits(task.waits);
@@ -836,7 +836,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
       message: `A reviewer requested changes on the ${asked.repo} pull request (${asked.url}), and no commit came after it. Read the review with gh pr view ${asked.url} --json reviews, fix what is clear and commit it, and ask the user with visor_ask what is theirs. Then read the description with visor_review_comments, and when a passage of it is no longer true, propose its correction with visor_propose_replies. Post nothing: the plugin pushes your commits once you rest.`,
     });
   }
-  // Each pull request's wait is its row's on the Land tab: the Build tab draws none of them. The row names the stage
+  // Each pull request's wait is its row's on the Land sheet: the Build sheet draws none of them. The row names the stage
   // the landing is in, and the wait of a pull request in that stage, with how long the stage has run when the task kept its start.
   const stage = pullStageOf(task);
   const inStage = live.filter((pull) => stageOfPull(pull) === stage);
@@ -949,7 +949,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
  */
 export type PullWait = "outside" | "blocked" | "checks" | "again" | "review";
 
-/** A pull request's wait, as its row on the Land tab says it. A wait outside the task names who it waits on instead. */
+/** A pull request's wait, as its row on the Land sheet says it. A wait outside the task names who it waits on instead. */
 export const PULL_WAIT_TEXT: Record<Exclude<PullWait, "outside">, string> = {
   blocked: "A branch rule blocks the merge",
   checks: "Waits on the checks",
@@ -1011,7 +1011,7 @@ export function pullStateOf(pull: Pull): { group: MoveGroup; text: string } {
   return { group, text: upperFirst([...draft, ...facts].join(", ")) };
 }
 
-/** A pull request's state as its card on the Land tab says it: one that waits on the user's merge says so, another open one's line starts with the landing stage it is in. */
+/** A pull request's state as its card on the Land sheet says it: one that waits on the user's merge says so, another open one's line starts with the landing stage it is in. */
 export function pullCardLine(pull: Pull): { group: MoveGroup; text: string } {
   const said = pullStateOf(pull);
   if (!isLive(pull)) return said;
@@ -1154,12 +1154,12 @@ export function waitingKey(task: Task | null | undefined): string {
 }
 
 const ANSWER_ASK = ASK_LIST.find((entry) => entry.kind === "answer") as AskEntry;
-/** The interview's question or the intent to agree, when one waits on the user: the Intent tab takes it. */
+/** The interview's question or the intent to agree, when one waits on the user: the Intent sheet takes it. */
 const intentAsk = (task: Task | null | undefined): string | null => (task ? ANSWER_ASK.waits(task) : null);
 
 /**
  * Each pane that holds something waiting on the user, as On you lists it: every ask, and the move on the user, such as
- * a stopped landing or a card in the thread. An ask of the Build tab counts on the pane of the task's stage.
+ * a stopped landing or a card in the thread. An ask of the Build sheet counts on the pane of the task's stage.
  */
 export function waitingPanes(task: Task | null | undefined, thread: ThreadState): TaskTabId[] {
   if (!task || isDeferredHold(task.hold)) return [];

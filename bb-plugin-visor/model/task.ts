@@ -258,7 +258,7 @@ export const taskSchema = z.object({
   ended: z.number().nullable().default(null),
   /** The last Built report's check: the report is recorded once the check passes, even after a reload of the plugin. */
   checking: checkingSchema.nullable().default(null),
-  /** When a step first left todo, in ms; null before. It never goes back, so the Build tab, once shown, stays. */
+  /** When a step first left todo, in ms; null before. It never goes back, so the Build sheet, once shown, stays. */
   buildStarted: z.number().nullable().default(null),
   /** Each phase the task entered, oldest first, with when: written by the store as the task changes. */
   phases: z.array(phaseSchema).default([]),

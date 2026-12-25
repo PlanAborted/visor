@@ -1,5 +1,5 @@
 // The repos domain: where a task's repos are. The thread's own repo, the repos a session links with their
-// worktrees, the diff the Evaluate tab shows of each, which repos hold commits ahead of their base (aheadOf), what a
+// worktrees, the diff the Evaluate sheet shows of each, which repos hold commits ahead of their base (aheadOf), what a
 // task's worktrees still hold (workLeft), which files hold a name a plan renames (namesIn), the linked worktrees given back and a stray REBASE_HEAD cleared once the task is archived, and
 // the bb visor commands that link a repo by hand.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";

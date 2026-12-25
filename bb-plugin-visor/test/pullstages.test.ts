@@ -144,7 +144,7 @@ test("a closed pull request is named under the stage it left, and a stage never 
   assert.equal(rows[1]!.about, "kit #2: closed.");
 });
 
-test("a pull request's card on the Land tab starts its state line with the stage it is in; a merged or closed one does not", () => {
+test("a pull request's card on the Land sheet starts its state line with the stage it is in; a merged or closed one does not", () => {
   assert.equal(pullCardLine(pull("shop", { checks: "passing", review: "waiting" })).text, "Review: waits on the reviewer");
   assert.equal(pullCardLine(pull("shop", { checks: "failing" })).text, "Checks: checks fail");
   assert.equal(pullCardLine(pull("shop", { checks: "passing", review: "approved", blocked: true })).text, "Merge: a branch rule blocks the merge");

@@ -155,7 +155,7 @@ test("the status line says a plan was sent back, with the note, and a note added
   assert.deepEqual([planStateLines(withNote("approved", null)), planStateLines(withNote("approved", null, "plugin")), planStateLines(plan())], [[], [], []]);
 });
 
-// ── The Evaluate tab ───────────────────────────────────────────────────────
+// ── The Evaluate sheet ─────────────────────────────────────────────────────
 
 const built = (body: Record<string, unknown> = {}, ran: unknown[] = []) =>
   builtArtifactSchema.parse({

@@ -115,7 +115,7 @@ test("the replies are drafted only after draft-copy ran for them", async (t) => 
   assert.match(await refusal(harness, "visor_propose_replies", draft, { threadId: TASK }), /Write this draft with the draft-copy skill first/);
   assert.equal((await taskNow()).replies, null);
   timeline.push(VOICED);
-  assert.match(await call(harness, "visor_propose_replies", draft, { threadId: TASK }), /The replies, v1 is in the Land tab/);
+  assert.match(await call(harness, "visor_propose_replies", draft, { threadId: TASK }), /The replies, v1 is in the Land stage/);
 });
 
 test("the replies the user keeps are posted, each resolving its conversation unless it asks back, and the rest dropped", async (t) => {
@@ -155,7 +155,7 @@ test("an open conversation the user spoke last in is listed as waiting on the re
   assert.match(listed, /"thread": "PRRT_kwDOUka2yM7BW2uk"[\s\S]*"waitsOn": "reviewer"/);
   assert.doesNotMatch(listed, /No unresolved/);
   const followUp = { thread: asked.thread, where: asked.where, comment: "Is this the rule?", reply: "Renée confirmed it." };
-  assert.match(await call(harness, "visor_propose_replies", { repo: "shop", replies: [followUp], description: [] }, { threadId: TASK }), /The reply, v1 is in the Land tab/);
+  assert.match(await call(harness, "visor_propose_replies", { repo: "shop", replies: [followUp], description: [] }, { threadId: TASK }), /The reply, v1 is in the Land stage/);
   assert.deepEqual((await taskNow()).replies?.body.replies.map((reply) => reply.thread), [asked.thread]);
   assert.match(
     await refusal(harness, "visor_propose_replies", { repo: "shop", replies: [{ ...followUp, thread: "PRRT_gone", where: "b.ts:1" }], description: [] }, { threadId: TASK }),
@@ -180,7 +180,7 @@ test("a correction names a passage the description holds once, and replies may b
   assert.match(await refusal(harness, "visor_propose_replies", propose(REPLIES, [{ was: "It retries 5 times.", now: "x" }]), { threadId: TASK }), /Not found exactly once .*"It retries 5 times\."/);
   assert.match(await refusal(harness, "visor_propose_replies", propose(REPLIES, [{ was: "e", now: "x" }]), { threadId: TASK }), /Not found exactly once/);
   assert.equal((await taskNow()).replies, null);
-  assert.match(await call(harness, "visor_propose_replies", propose([], [CORRECTION]), { threadId: TASK }), /The correction, v1 is in the Land tab/);
+  assert.match(await call(harness, "visor_propose_replies", propose([], [CORRECTION]), { threadId: TASK }), /The correction, v1 is in the Land stage/);
   assert.deepEqual((await taskNow()).replies?.body, { repo: "shop", replies: [], description: [CORRECTION] });
 });
 

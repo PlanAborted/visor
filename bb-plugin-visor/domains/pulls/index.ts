@@ -1,6 +1,6 @@
 // The pulls domain: a task's pull requests and the replies to their reviews. A session drafts them
 // (visor_propose_pulls, visor_propose_replies) and reads the review (visor_review_comments); the user opens, posts,
-// pushes and merges from the Land tab; the pulls schedule reads every open pull request.
+// pushes and merges from the Land sheet; the pulls schedule reads every open pull request.
 // Its bb visor commands read a task's pull requests and their reviews now.
 // Its parts: drafts.ts (the pull request drafts and their opening), replies.ts (the review's comments and the
 // replies to them), live.ts (each open pull request read now, the pulls schedule, merge and push).

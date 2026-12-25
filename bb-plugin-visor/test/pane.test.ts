@@ -17,7 +17,7 @@ const branch = { id: "format", question: "Which format?", take: "CSV." };
 const step = (state: string) => ({ title: "Build it", owner: "claude", state });
 const rests = { working: false, pending: false };
 
-test("the Build tab shows only once a step starts, or from the start on a mechanic task", () => {
+test("the Build sheet shows only once a step starts, or from the start on a mechanic task", () => {
   assert.equal(taskPaneShows(null), false);
   assert.equal(taskPaneShows(taskSchema.parse({})), false);
   assert.equal(taskPaneShows(taskSchema.parse({ interview: { ask: "Add an export", branches: [branch] } })), false);
@@ -27,7 +27,7 @@ test("the Build tab shows only once a step starts, or from the start on a mechan
   assert.equal(taskPaneShows(taskSchema.parse({ plan: approved, steps: [step("doing")] })), true);
   assert.equal(taskPaneShows(taskSchema.parse({ plan: approved, steps: [step("waiting")] })), true);
   assert.equal(taskPaneShows(taskSchema.parse({ kind: "mechanic" })), true);
-  // A task handed over keeps its Build tab even when it records no started step.
+  // A task handed over keeps its Build sheet even when it records no started step.
   const handed = { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [] } };
   assert.equal(taskPaneShows(taskSchema.parse({ plan: approved, steps: [step("todo")], built: handed })), true);
 });
@@ -56,8 +56,8 @@ test("a task's thread opens on the pane of its stage", () => {
   assert.equal(homeOf(taskSchema.parse({ kind: "mechanic" })), "task");
 });
 
-test("a move or an ask of the Build tab is taken on the stage's pane while the Build tab is not there yet", () => {
-  // The first step's start is the Build tab's act: the Build tab joins once it started.
+test("a move or an ask of the Build sheet is taken on the stage's pane while the Build sheet is not there yet", () => {
+  // The first step's start is the Build sheet's act: the Build sheet joins once it started.
   assert.equal(moveOf(taskSchema.parse({ brief, plan: approved, steps: [step("todo")] }), rests).tab, "plan");
   assert.equal(moveOf(taskSchema.parse({ brief, plan: approved, steps: [step("doing")] }), rests).tab, "task");
   // A Go before any plan is taken on Intent, and a question beside a plan on Plan.
@@ -99,7 +99,7 @@ test("a question of the interview or the intent to agree turns the panel to the 
   assert.equal(waitingKey(taskSchema.parse({ ...stated, interview: { ...stated.interview, agreed: { quote: "yes", at: 3 } } })), "");
 });
 
-test("the Build tab stays once shown, when its only started step goes back to todo", async (t) => {
+test("the Build sheet stays once shown, when its only started step goes back to todo", async (t) => {
   const { bb } = workHost(t);
   const store = createStore(bb, {
     projectOf: async () => null,
@@ -119,7 +119,7 @@ test("the Build tab stays once shown, when its only started step goes back to to
   assert.equal(taskPaneShows((await store.readTask(thread)) ?? null), true);
 });
 
-test("each pane that holds something On you lists is a waiting pane, and an ask of the Build tab counts on the stage's pane", () => {
+test("each pane that holds something On you lists is a waiting pane, and an ask of the Build sheet counts on the stage's pane", () => {
   const pull = { repo: "shop", url: "https://github.com/me/shop/pull/1", state: "open", review: "approved", checks: "passing" };
   const works = { working: true, pending: false };
   assert.deepEqual(waitingPanes(taskSchema.parse({ brief, plan, decisions: [question("q1")] }), rests), ["plan"]);

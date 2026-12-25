@@ -357,7 +357,7 @@ test("under Automatic a heavy plan revised after the chief approved it waits for
   await session("visor_step", { number: 1, state: "done", proof: "The list test passed." });
 
   const revised = await session("visor_propose_plan", { ...heavy, changesData: true, er, steps: [...heavy.steps, { title: "Sort the list", owner: "claude" }], revision: "The user changed the plan's shape." });
-  assert.match(revised, /^Plan \(heavy: .*\) v2 is in the Build tab, waiting for the decision of the user, or of the chief under Automatic\./);
+  assert.match(revised, /^Plan \(heavy: .*\) v2 is in the Build stage, waiting for the decision of the user, or of the chief under Automatic\./);
   const row = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as { tasks: { move: string; may: string | null }[] };
   assert.deepEqual([row.tasks[0]?.move, row.tasks[0]?.may], ["Approve or send back the plan", "decide"]);
   ok(await decide({ decision: "approve" }));
