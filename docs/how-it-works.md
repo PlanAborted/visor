@@ -40,7 +40,8 @@ Everything else goes on without you, and shows in a pane when you want to look.
 5. **Proof decides when work is done.** Agent output is not deterministic, so a step is done only when its check
    ran and its proof was seen, never on the agent's word (`./claude/ENGINEERING.md#Run it before you claim it`).
    The project's check gates every report and landing, unless the project names none or you turn its checks off for a
-   while (crunch mode, section 10). Then you, or the chief under Automatic, accept the result, or it goes on to pull requests that you open. 6. **Ceremony matches stakes.** The care a task gets follows what a revert can undo and how far a mistake reaches,
+   while (crunch mode, section 10). Then you, or the chief under Automatic, accept the result, or it goes on to pull requests that you open.
+6. **Ceremony matches stakes.** The care a task gets follows what a revert can undo and how far a mistake reaches,
    never its size alone (`./claude/ENGINEERING.md#Ceremony matches stakes`).
 7. **A failure reaches a person.** A task that stops, fails or waits never waits unseen.
 8. **The setup learns.** Each friction gets one line in a log, and what recurs becomes a check
@@ -203,7 +204,8 @@ hands you the Built report: what changed, each "done when" line with its proof, 
 You accept it, or send it back with a note.
 
 A report on work that lands on `main` always waits for that answer. Work that lands through pull requests goes straight on to
-its drafts when the report meets every line, departs from nothing and names nothing unchecked: your first press is then
+its drafts when the report meets every line, departs from nothing, names nothing
+unchecked and leaves no real-system change undone: your first press is then
 the one that opens them.
 
 *Held by* `read/asks.ts#builtWaits`.

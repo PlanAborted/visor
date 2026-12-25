@@ -106,7 +106,7 @@ the panes use these words and define none of them again. Each term serves one li
   what the session did not see work, and work for later. Its **Not done** list holds only the
   real-system changes the plan proposed in no step, which the plugin writes, and a report with
   anything on that list is yours to accept, Automatic or not. On a project that lands by pull request, a report with
-  every line met, no drift and nothing unchecked goes on to the drafts with no Accept.
+  every line met, no drift, nothing unchecked and nothing on that list goes on to the drafts with no Accept.
 - **Answer**: an answer task's hand-over: what it found, with its sources.
 - **Reset**: the plugin clears a session's context when it reaches the share the `resetAt` setting
   names (40% by default), the chief's also at the tokens `chiefResetTokens` names (400k by
