@@ -9,12 +9,13 @@ import { threadStateOf } from "../read/move";
 import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
 import { titleKeysOf } from "../read/tickets";
+import { clockOf } from "../read/time";
 import { tabOfPane } from "../read/workflow";
 import { homePane } from "./acts";
 import { AskedSheet, NextPlace, useAsked } from "./AskedSheet";
 import { briefPart } from "./Brief";
 import { useBlocks, useFirstBecause, type QueueItem } from "./chief";
-import { useParts, useTask } from "./data";
+import { useBlind, useParts, useTask } from "./data";
 import { StageOpener } from "./panel";
 import { useMarkSeen } from "./seen";
 import { useShowOnHome } from "./shown";
@@ -85,13 +86,16 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
 /** The first line of a page that steps through all that waits: the place, the task, and the ways to step. */
 function PagerOf({ entry, live, place, onStep }: { entry: QueueItem; live: boolean; place: string; onStep: ((by: 1 | -1) => void) | null }) {
   const navigate = useBbNavigate();
+  const { since } = useBlind();
+  const brought = entry.brought?.why === TAKEN_BACK ? `${TAKEN_BACK}.` : `Chief: ${entry.brought?.why}`;
   return (
     <Pager
       place={place}
       name={nameOf(entry)}
       onName={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(entry.thread.id) })}
       onStep={onStep}
-      why={live && entry.brought ? (entry.brought.why === TAKEN_BACK ? `${TAKEN_BACK}.` : `Chief: ${entry.brought.why}`) : null}
+      stale={since === null ? null : `Not read since ${clockOf(since)}: visor gets no answer from bb.`}
+      why={live && entry.brought ? brought : null}
     />
   );
 }

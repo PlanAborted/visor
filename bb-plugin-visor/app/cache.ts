@@ -1,6 +1,6 @@
 // What the window knows of the tasks, their order and the chief, read once and shared by every pane, probe and list: a pane
 // or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
-import type { ChiefState, Ranked, Task } from "../model";
+import type { ChiefState, Deferral, Ranked, Task } from "../model";
 import { reasonOf } from "./ui/reason.js";
 
 /**
@@ -163,106 +163,85 @@ export function createTaskCache(reads: TaskReads): TaskCache {
   };
 }
 
+/** The window's one copy of one answer of the server: every reader draws from it, and a view that mounts has it at once. */
+export interface CopyCache<State> {
+  /** The same object until a read lands or fails. */
+  get: () => State;
+  subscribe: (listener: () => void) => () => void;
+  /** Read it, once in the window's life unless `again` (a retry). */
+  read: (again?: boolean) => void;
+  /** It may have changed on the server: read it again. */
+  changed: () => void;
+}
+
+const COPY = "copy";
+
+/** A read that fails keeps what was read before, and says why. */
+function createCopyCache<State extends { failed: string | null }>(before: State, call: () => Promise<State>): CopyCache<State> {
+  let state = before;
+  let started = false;
+  const listeners = new Set<() => void>();
+  const joined = joinedReads(async () => {
+    try {
+      state = await call();
+    } catch (cause) {
+      state = { ...state, failed: reasonOf(cause) };
+    }
+    for (const listener of listeners) listener();
+  });
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read(again = false) {
+      if (started && !again) return;
+      started = true;
+      joined.read(COPY);
+    },
+    changed: () => joined.changed(COPY),
+  };
+}
+
 /** The order of open tasks as the window holds it: null until a read landed; a read that failed says why. */
 export interface RanksState {
   ranks: Map<string, Ranked> | null;
   failed: string | null;
 }
-
-export interface RanksCache {
-  /** The same object until a read lands or fails. */
-  get: () => RanksState;
-  subscribe: (listener: () => void) => () => void;
-  /** Read the order, once in the window's life unless `again` (a retry). */
-  read: (again?: boolean) => void;
-  /** The order may have moved: read it again. */
-  changed: () => void;
-}
-
-const RANKS = "ranks";
+export type RanksCache = CopyCache<RanksState>;
 
 /**
  * The window's one copy of the order: the task list and each priority action read it from here. The server reads
  * every open task to answer, and its answers queue behind each other: a read per reader would hold the page's other
  * reads behind them.
  */
-export function createRanksCache(readRanks: () => Promise<Ranked[]>): RanksCache {
-  let state: RanksState = { ranks: null, failed: null };
-  let started = false;
-  const listeners = new Set<() => void>();
-  const joined = joinedReads(async () => {
-    try {
-      const result = await readRanks();
-      state = { ranks: new Map(result.map((each) => [each.threadId, each] as const)), failed: null };
-    } catch (cause) {
-      state = { ...state, failed: reasonOf(cause) };
-    }
-    for (const listener of listeners) listener();
-  });
-  return {
-    get: () => state,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    read(again = false) {
-      if (started && !again) return;
-      started = true;
-      joined.read(RANKS);
-    },
-    changed: () => joined.changed(RANKS),
-  };
-}
+export const createRanksCache = (readRanks: () => Promise<Ranked[]>): RanksCache =>
+  createCopyCache<RanksState>({ ranks: null, failed: null }, async () => ({ ranks: new Map((await readRanks()).map((each) => [each.threadId, each] as const)), failed: null }));
 
 export interface WaitsState<Wait> {
   /** Each thread that waits, by its id: the last read that landed, empty before the first. */
   waits: ReadonlyMap<string, Wait>;
   failed: string | null;
 }
-
-export interface WaitsCache<Wait> {
-  get: () => WaitsState<Wait>;
-  subscribe: (listener: () => void) => () => void;
-  /** Read the waits, once in the window's life unless `again` (a retry). */
-  read: (again?: boolean) => void;
-  /** The waits changed on the server: read them again. */
-  changed: () => void;
-}
-
-const WAITS = "waits";
+export type WaitsCache<Wait> = CopyCache<WaitsState<Wait>>;
 
 /**
  * The window's one copy of who waits for a heavy-suite slot, or for a turn: every row and pane reads it from here. The
- * server reads every open task to answer, as it does for the order: a read per reader would hold the page's other reads
- * behind them. A read that fails keeps the waits read before, and says why.
+ * server reads every open task to answer, as it does for the order.
  */
-export function createWaitsCache<Wait extends { threadId: string }>(readWaits: () => Promise<Wait[]>): WaitsCache<Wait> {
-  let state: WaitsState<Wait> = { waits: new Map(), failed: null };
-  let started = false;
-  const listeners = new Set<() => void>();
-  const joined = joinedReads(async () => {
-    try {
-      const result = await readWaits();
-      state = { waits: new Map(result.map((each) => [each.threadId, each] as const)), failed: null };
-    } catch (cause) {
-      state = { ...state, failed: reasonOf(cause) };
-    }
-    for (const listener of listeners) listener();
-  });
-  return {
-    get: () => state,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    read(again = false) {
-      if (started && !again) return;
-      started = true;
-      joined.read(WAITS);
-    },
-    changed: () => joined.changed(WAITS),
-  };
+export const createWaitsCache = <Wait extends { threadId: string }>(readWaits: () => Promise<Wait[]>): WaitsCache<Wait> =>
+  createCopyCache<WaitsState<Wait>>({ waits: new Map(), failed: null }, async () => ({ waits: new Map((await readWaits()).map((each) => [each.threadId, each] as const)), failed: null }));
+
+/** Each thread put off, by its id: null until a read landed. */
+export interface DeferralsState {
+  deferrals: Record<string, Deferral> | null;
+  failed: string | null;
 }
+export type DeferralsCache = CopyCache<DeferralsState>;
+
+export const createDeferralsCache = (readDeferrals: () => Promise<Record<string, Deferral>>): DeferralsCache =>
+  createCopyCache<DeferralsState>({ deferrals: null, failed: null }, async () => ({ deferrals: await readDeferrals(), failed: null }));
 
 export interface ChiefCache {
   /** The chief's state, null until a read of it landed. */
