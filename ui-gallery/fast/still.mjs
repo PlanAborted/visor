@@ -1,8 +1,8 @@
 // When a page of the fast gallery stands still: what is on its way is asked of the page itself, never guessed from a
-// fixed wait. watchTimers runs in the page before the app does; still() and drawn() (fast.mjs) read what it counts.
+// fixed wait. watchPage runs in the page before the app does; still() and drawn() (fast.mjs) read what it finds.
 
 /**
- * The longest delay of a timer that a look waits for. A first press was once given this long to move something, so a
+ * The longest delay of a timer or an animation that a look waits for. A first press was once given this long to move something, so a
  * change later than that was never seen, and the app's own longer timers (a press that falls back to rest) stay out.
  */
 export const SOON_MS = 450;
@@ -10,35 +10,53 @@ export const SOON_MS = 450;
 const STILL_MS = 15000;
 
 /**
- * In the page, before its own scripts: window.soonTimers() counts the timers of at most `soon` ms that have not fired,
- * each until the frame after it ran, when what it changed is drawn. Intervals are left out: the app's never end.
+ * In the page, before its own scripts: window.onItsWay() names what can still change what is drawn, within `soon` ms or
+ * as it lands: a timer or an interval's first tick (each until the frame after it ran), a fetch past the plugin's own
+ * reads (window.reads counts those), an image, and an animation. A lazy image out of view never lands, so none counts.
  */
-export function watchTimers(soon) {
+export function watchPage(soon) {
   const waiting = new Set();
-  const { setTimeout: set, clearTimeout: clear } = window;
-  window.setTimeout = (run, ms = 0, ...args) => {
-    const id = set((...given) => {
-      requestAnimationFrame(() => waiting.delete(id));
+  let fetches = 0;
+  const { setTimeout: set, clearTimeout: clear, setInterval: every, clearInterval: stop, fetch: read } = window;
+  const counted = (start) => (run, ms = 0, ...args) => {
+    const id = start((...given) => {
+      if (waiting.has(id)) requestAnimationFrame(() => waiting.delete(id));
       run(...given);
     }, ms, ...args);
     if (ms <= soon) waiting.add(id);
     return id;
   };
+  window.setTimeout = counted(set);
+  window.setInterval = counted(every);
   window.clearTimeout = (id) => { waiting.delete(id); clear(id); };
-  window.soonTimers = () => waiting.size;
+  window.clearInterval = (id) => { waiting.delete(id); stop(id); };
+  window.fetch = (...asked) => {
+    const answer = read(...asked);
+    if (String(asked[0]?.url ?? asked[0]).includes('/rpc/')) return answer;
+    fetches += 1;
+    const landed = () => requestAnimationFrame(() => { fetches -= 1; });
+    answer.then(landed, landed);
+    return answer;
+  };
+  const ends = (each) => each instanceof CSSTransition || each.effect.getComputedTiming().endTime - each.currentTime <= soon;
+  window.onItsWay = () => [
+    ...(waiting.size > 0 ? ['a timer'] : []),
+    ...(fetches > 0 ? ['a fetch'] : []),
+    ...([...document.images].some((image) => !image.complete && image.loading !== 'lazy') ? ['an image'] : []),
+    ...(document.getAnimations().some((each) => each.playState === 'running' && ends(each)) ? ['an animation'] : []),
+  ];
 }
 
 /**
- * Waits until the page stands still: at two looks a drawn frame apart, no read of the plugin is in flight, no soon
- * timer waits, no transition runs, and every box of the plugin is where it was. Throws when that never comes.
+ * Waits until the page stands still: at two looks a drawn frame apart, no read of the plugin is in flight,
+ * nothing else is on its way, and every box of the plugin is where it was. Throws when that never comes.
  */
 export async function still(page) {
   for (const until = Date.now() + STILL_MS; Date.now() < until;) {
     const stands = await page.evaluate(async () => {
       const look = async () => {
         await new Promise((drawn) => requestAnimationFrame(drawn));
-        const busy = Object.values(window.reads).some((count) => count > 0) || window.soonTimers() > 0
-          || document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running');
+        const busy = Object.values(window.reads).some((count) => count > 0) || window.onItsWay().length > 0;
         return busy ? null : [...document.querySelectorAll('[data-bb-plugin="visor"] *')].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].join(); }).join(' ');
       };
       const first = await look();
