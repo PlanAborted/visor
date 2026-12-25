@@ -108,3 +108,16 @@ test("a swarm holds one place while its parts build, its lead at rest or not, an
     assert.equal((await hold("thr_third"))?.why, held, `with ${landed.join(" and ")} in`);
   }
 });
+
+test("the cap pauses a task in place of a lower-ranked swarm whose parts are out, and sends on such a lead it had paused", async (t) => {
+  const split = [{ name: "store", builds: "The store.", repo: null, owns: ["src/store"], needs: [] }];
+  const steps = [{ title: "Build it", owner: "claude" }];
+  const capped = { how: "paused", by: "chief", why: CAP_WHY, at: 1, resumes: "chief", quote: null };
+  for (const before of [null, capped]) {
+    const { harness, status, hold, settled } = await host(t, 2, (id) => taskSchema.parse(id === "thr_third" ? { steps, hold: before, swarm: { branch: "swarm/thr_third", split, threads: {}, landed: [] } } : { steps }));
+    status.thr_third = "idle";
+    await harness.callRpc("chief_automatic", { on: true });
+    await settled();
+    assert.deepEqual([(await hold("thr_first"))?.why, (await hold("thr_second"))?.why, (await hold("thr_third"))?.why], [undefined, CAP_WHY, undefined]);
+  }
+});
