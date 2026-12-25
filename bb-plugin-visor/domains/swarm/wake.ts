@@ -5,7 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { code, messageOf, queuedBehind, serial, type Notice } from "../../kernel/index.js";
 import type { Swarm, Task } from "../../model/index.js";
 import { isWorking, moveOf } from "../../read/move.js";
-import { partIsIn } from "../../read/swarm.js";
+import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmDeps } from "./index.js";
 import { partWait } from "./rules.js";
@@ -45,8 +45,8 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
   async function waitingOn(swarm: Swarm): Promise<Waiting[]> {
     const waiting: Waiting[] = [];
     for (const [part, thread] of Object.entries(swarm.threads)) {
+      if (swarm.landed.includes(part)) continue;
       const target = await deps.waitTarget(thread);
-      if (partIsIn(swarm, part, target.task)) continue;
       if (!target.thread || target.thread.archivedAt != null) {
         waiting.push({ part, thread, key: "closed", what: `it closed before its work was in ${code(swarm.branch)}: start it again, or drop it, with ${code("visor_swarm_part")}` });
         continue;
@@ -89,7 +89,8 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
   }
 
   async function wakeNow(leadId: string, atRest: boolean): Promise<boolean> {
-    const lead = await deps.readTask(leadId);
+    const read = await deps.readTask(leadId);
+    const lead = read && (await readPartsIn(read, deps.readTask));
     if (!lead?.swarm || !(await takesNotice(leadId, lead))) return false;
     const told = (await bb.storage.kv.get<Record<string, number>>(toldKey(leadId))) ?? {};
     const faults = (await bb.storage.kv.get<PartFault[]>(faultsKey(leadId))) ?? [];

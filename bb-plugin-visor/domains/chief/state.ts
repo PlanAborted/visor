@@ -15,6 +15,7 @@ import {
   type Hold,
 } from "../../model/index.js";
 import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
+import { readPartsIn } from "../../read/swarm.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
 import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
@@ -135,7 +136,8 @@ export async function createState(deps: ChiefDeps) {
 
   /** A task as the chief reads it: where it stands and what the chief may do with it. */
   async function standing(threadId: string) {
-    const task = await deps.readTask(threadId);
+    const read = await deps.readTask(threadId);
+    const task = read && (await readPartsIn(read, deps.readTask));
     const thread = await bb.sdk.threads.get({ threadId });
     const working = isWorking(thread);
     // A held task stays held for the chief until the user's word resumes it (domains/sessions, resumeOnWord),

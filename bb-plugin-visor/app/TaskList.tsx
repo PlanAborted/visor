@@ -320,7 +320,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
   /** A swarm's parts, each on its own row under its lead until the swarm lands. One with a card of bb's own is among what needs the user. */
   const partsUnder = (lead: Row) =>
-    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief), (id) => tasks?.[id]).filter((part) => !queued.has(part.thread ?? ""));
+    lead.thread.isArchived || !isSwarming(lead.task) ? [] : partStands(lead.task, (id) => partSaid(rowById.get(id), chief), (id) => Boolean(tasks?.[id])).filter((part) => !queued.has(part.thread ?? ""));
   const partRow = (lead: Row, part: PartStand) => {
     const session = part.state === PartState.open || part.state === PartState.asks ? rowById.get(part.thread ?? "") : undefined;
     return session ? <ListedRow key={session.thread.id} {...rowProps(session)} said={part.said} shape="part" part={part.name} /> : <PartRow key={part.name} part={part} lead={lead.thread.id} active={part.thread !== null && part.thread === activeThreadId} onNavigate={onNavigate} />;
