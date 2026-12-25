@@ -18,9 +18,9 @@ export const LANDED = { state: "landed", tries: 1, detail: null, commits: [], ra
 
 /**
  * A lead whose split waits on the user, in a worktree one commit ahead of the checkout's main. `stored` holds records the
- * plugin finds as it loads, a part's session among them at rest, `closed` the threads bb closed by then, and `projects` the setup of a repo by its folder's name.
+ * plugin finds as it loads, a part's session among them at rest, `closed` the threads bb closed by then, `cut` that both repos hold the swarm's branch by then, and `projects` the setup of a repo by its folder's name.
  */
-export async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<string, unknown> = {}, project: Record<string, unknown> = {}, { stored = {}, closed = [], projects = {} }: { stored?: Record<string, object>; closed?: string[]; projects?: Record<string, object> } = {}) {
+export async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<string, unknown> = {}, project: Record<string, unknown> = {}, { stored = {}, closed = [], cut = false, projects = {} }: { stored?: Record<string, object>; closed?: string[]; cut?: boolean; projects?: Record<string, object> } = {}) {
   const dir = tempDir(t, "swarm-");
   const checkout = join(dir, "shop");
   const worktree = join(dir, "lead");
@@ -50,6 +50,7 @@ export async function swarmOn(t: TestContext, split: SplitPart[], settings: Reco
   const api = join(dir, "api");
   git(dir, "init", "-q", "-b", "main", api);
   commit(api, "README.md", "api\n");
+  if (cut) for (const repo of [checkout, api]) git(repo, "branch", BRANCH);
   const { bb, harness } = workHost(t, {
     settings: { projects: JSON.stringify({ [dir]: { landing: "main", check: "true", quickCheck: "true", ...project }, ...Object.fromEntries(Object.entries(projects).map(([name, setup]) => [join(dir, name), setup])) }), resetAt: 0, ...settings },
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input, { experimental_paths: { dataDir: join(dir, "data") } }),

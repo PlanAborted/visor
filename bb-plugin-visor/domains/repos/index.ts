@@ -428,7 +428,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     },
   ];
 
-  return { placeOf, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
+  return { placeOf, checkouts, checkoutOf, inCheckout, reposOf, aheadOf, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

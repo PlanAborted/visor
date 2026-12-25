@@ -48,7 +48,7 @@ export function partIsUsers(lead: Task, task: Task, item: NonNullable<ReturnType
 }
 
 /**
- * Whether the work of each part was in the swarm's branch when its lead reported, which the plugin takes only from a
+ * Whether no part landed on the swarm's branch after its lead's last passed report, which the plugin takes only from a
  * lead that holds that whole branch (domains/build/index.ts#notTaken). What landed there later is in nothing the lead
  * handed over. A part whose record is gone is not known to be in.
  */

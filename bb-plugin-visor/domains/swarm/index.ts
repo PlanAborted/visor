@@ -5,7 +5,6 @@
 // same name cut there. No turn of the lead starts a part. What a part asks, reports or stops on
 // goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief. Once main
 // holds the swarm's work and its parts are closed, the plugin deletes its branch.
-import { basename } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
 import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
@@ -13,6 +12,7 @@ import { hasLanded } from "../../read/move.js";
 import { withoutAsked } from "../../read/takeback.js";
 import { keepingNeeds, NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
+import type { Repos } from "../repos/index.js";
 import type { Tasks } from "../tasks/index.js";
 import { createSwarmHolds } from "./holds.js";
 import { handedOverWhole, reposOnMain } from "./rules.js";
@@ -31,6 +31,8 @@ export interface SwarmDeps {
   leadPlace(leadId: string, repo: string | null): Promise<{ projectId: string; hostId: string; worktree: string }>;
   /** The machine and folder a thread works in (the repos domain). */
   placeOf(threadId: string): Promise<{ hostId: string; path: string }>;
+  /** Each repo's main checkout by its name (the repos domain). */
+  checkouts: Repos["checkouts"];
   /** Cut the swarm's branch from a worktree's own commit, unless the repo holds it already (the host's swarmBranch). */
   cutBranch(at: { hostId: string; worktree: string; branch: string }): Promise<unknown>;
   /** Delete the swarm's branch from a repo's main checkout, and answer the commit it was on, null when it held none (the host's dropSwarmBranch). */
@@ -204,29 +206,42 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
+  /** Why each branch of a landed swarm stays, as the log was told since the load: each read finds the same again. */
+  const saidKept = new Set<string>();
+  function sayKept(branch: string, why: string): void {
+    const line = `${branch} not deleted: ${why}`;
+    if (saidKept.has(line)) return;
+    saidKept.add(line);
+    bb.log.warn(line);
+  }
+
   /**
-   * Delete the swarm's branch in each repo whose main holds its work. An open part keeps it: the close of a part counts
-   * its commits from that branch. The close of a lead closes its parts. Work that landed on the branch after the lead's
-   * report keeps it too: no main holds that work.
+   * Delete the swarm's branch in each repo whose main holds its work, and log why it stays in any other. An open part
+   * keeps it: the close of a part counts its commits from that branch. The close of a lead closes its parts. Work that
+   * landed on the branch after the lead's report keeps it too: no main holds that work.
    */
   async function dropBranch(leadId: string): Promise<void> {
     const lead = await deps.readTask(leadId);
-    if (!lead?.swarm) return;
+    if (!lead?.swarm || !hasLanded(lead)) return;
     const { branch, threads } = lead.swarm;
-    const repos = reposOnMain(lead);
-    if (repos.length === 0) return;
     const parts = await Promise.all(Object.values(threads).map((threadId) => deps.waitTarget(threadId)));
     if (!(await isClosed(leadId)) && !parts.every(closedIn)) return;
-    if (!handedOverWhole(lead, parts.map((part) => part.task))) return;
-    const sources = (await bb.sdk.projects.list()).flatMap((project) => project.sources);
-    for (const source of sources) {
-      if (source.type !== "local_path" || !("path" in source) || !repos.includes(basename(source.path))) continue;
+    if (!handedOverWhole(lead, parts.map((part) => part.task))) return sayKept(branch, "the lead's last passed report does not hold the work of every part");
+    const repos = reposOnMain(lead);
+    for (const repo of lead.built?.ahead ?? []) if (!repos.includes(repo)) sayKept(branch, `no merged pull request holds its work in ${repo}`);
+    const checkoutOf = await deps.checkouts();
+    for (const repo of repos) {
+      const place = checkoutOf(repo);
+      if (!place) {
+        sayKept(branch, `no bb project folder is named ${repo}`);
+        continue;
+      }
       try {
-        const commit = await deps.dropBranch({ hostId: source.hostId, checkout: source.path, branch });
+        const commit = await deps.dropBranch({ hostId: place.hostId, checkout: place.path, branch });
         // The commit is what makes the branch again.
-        if (commit) bb.log.info(`${branch} deleted in ${source.path}: it was on ${commit}`);
+        if (commit) bb.log.info(`${branch} deleted in ${place.path}: it was on ${commit}`);
       } catch (cause) {
-        bb.log.warn(`${branch} not deleted in ${source.path}: ${messageOf(cause)}`);
+        bb.log.warn(`${branch} not deleted in ${place.path}: ${messageOf(cause)}`);
       }
     }
   }
@@ -270,6 +285,11 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
         })
         .catch((cause: unknown) => bb.log.warn(`the swarm of ${threadId} not read at load: ${messageOf(cause)}`));
     }
+  }
+
+  /** End the branch of each swarm that landed: a closed lead sends no event, so a delete that failed, or that a reload cut off, is tried again here. */
+  async function dropLeft(threadIds: readonly string[]): Promise<void> {
+    for (const threadId of threadIds) await dropBranch(threadId).catch((cause: unknown) => bb.log.warn(`the branch of the swarm of ${threadId} not read at load: ${messageOf(cause)}`));
   }
 
   /** Read which open tasks lead a swarm, before a session asks for its tools. */
@@ -366,5 +386,5 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   /** The tools a thread gets for the swarm it leads; none for any other thread. */
   const toolsOf = (threadId: string): readonly string[] => (leads.has(threadId) ? LEAD_TOOLS : []);
 
-  return { startReady, changed, startAll, load, rested, takeFault, outsideOf, toolsOf };
+  return { startReady, changed, startAll, dropLeft, load, rested, takeFault, outsideOf, toolsOf };
 }

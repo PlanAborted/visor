@@ -256,6 +256,7 @@ export default async function plugin(bb: BbPluginApi) {
     waitTarget: tasks.waitTargetOf,
     placeOf,
     leadPlace: repos.leadPlace,
+    checkouts: repos.checkouts,
     cutBranch: ({ hostId, worktree, branch }) => host.call("swarmBranch", { worktree, branch }, { hostId }),
     dropBranch: async ({ hostId, checkout, branch }) => (await host.call("dropSwarmBranch", { checkout, branch }, { hostId })).commit,
     startTask: sessions.startTask,
@@ -549,6 +550,7 @@ export default async function plugin(bb: BbPluginApi) {
       // A wait whose target changed while the plugin was not loaded got no event: it is read once now.
       await sessions.settleAll(threadIds);
       await swarm.startAll(threadIds);
+      void tasks.allThreads().then(swarm.dropLeft).catch((cause: unknown) => bb.log.error(`the branches of landed swarms not read at load: ${String(cause)}`));
     })
     .then(() => theChief.turnEnded("the plugin's start"));
 }
