@@ -52,6 +52,9 @@ const NPM_READY = bash("bin/npm-ready.test.sh");
 const GATE = bash("claude/guards/hooks/test/gate-real-systems.test.sh");
 const LEAK = bash("bb-layer/bin/leak-check.test.sh", "dotfiles");
 const LAND_ON_MAIN = bash("bb-layer/bin/land-on-main.test.sh", "dotfiles");
+const SLOTS = bash("bin/heavy-suite.test.sh");
+const GALLERY_RUNS = bash("bin/ui-gallery.test.sh");
+const SIDE_BY_SIDE = bash("bin/side-by-side.test.sh");
 const SELECT = pluginTest("test/select.test.ts");
 const FULL = { repo: "visor", command: ["node", "--test", "--test-reporter=spec", "ui-gallery/gallery.test.mjs"] };
 const SCENES = { repo: "visor", command: ["node", "--test", "--test-reporter=spec", "ui-gallery/scenes.test.mjs"] };
@@ -114,6 +117,14 @@ const FAULTS = [
   { name: "practice-bb: a copy that nothing keeps off starts", run: PRACTICE, in: "bin/practice-bb", from: "keeps its plugins off\" >&2\n        return 1", to: "keeps its plugins off\" >&2", by: "a start on a copy with no user's choice fails" },
   { name: "practice-bb: a fresh instance runs the desktop app's bb", run: PRACTICE, in: "bin/practice-bb", from: `[ -f "$APP/dist/bb-app.js" ] || APP="$DESKTOP"`, to: `[ -f "$DESKTOP/dist/bb-app.js" ] && APP="$DESKTOP"`, by: "a fresh instance runs the pinned bb" },
   { name: "practice-bb: a fresh instance starts no bb", run: PRACTICE, in: "bin/practice-bb", from: "        if ! answers; then", to: `        if [ -f "$DATA/bb.db" ] && ! answers; then`, by: "a fresh instance runs the pinned bb" },
+  // bin/heavy-suite, bin/ui-gallery and bin/side-by-side, whose tests' parts run at once
+  { name: "slots: a waiter takes the slot out of its turn", run: SLOTS, in: "bin/heavy-suite", from: "until firstInLine && ln", to: "until ln", by: "a build waiter does not pass a waiting landing" },
+  { name: "slots: a task's rank does not count", run: SLOTS, in: "bin/heavy-suite", from: "[[ ${1##*/} == *@* ]] && rank=0", to: "rank=0", by: "a lower-ranked landing does not pass a higher-ranked waiter" },
+  { name: "slots: a wait is not recorded", run: SLOTS, in: "bin/heavy-suite", from: `>> "$WAITS"`, to: "> /dev/null", by: "the rank-1 waiter's wait is recorded with its folder" },
+  { name: "stamps: a run with a crashed capture stamps", run: GALLERY_RUNS, in: "bin/ui-gallery", from: `    if crashed "$out/report.md"; then\n        echo "Not stamped`, to: `    if false; then\n        echo "Not stamped`, by: "a fast run with a crashed capture stamps nothing" },
+  { name: "stamps: a run of some surfaces is proof for a whole swarm", run: GALLERY_RUNS, in: "bin/ui-gallery", from: `[ -f "$cache/stamps/$key.whole" ] &&`, to: `[ -f "$cache/stamps/$key" ] &&`, by: "and is no proof for a whole swarm" },
+  { name: "side-by-side: a part that fails passes", run: SIDE_BY_SIDE, in: "bin/side-by-side", from: ` || side_status=1\n`, to: "\n", by: "a part that fails fails the test" },
+  { name: "side-by-side: a part that ends early passes", run: SIDE_BY_SIDE, in: "bin/side-by-side", from: `[ -e "$side_out/$side_part.ended" ]`, to: "true", by: "a part that ends before its last line fails the test" },
   // bin/npm-ready
   { name: "npm-ready: the dev packages stay out", run: NPM_READY, in: "bin/npm-ready", from: " --include=dev", to: "", by: "installs the dev packages when node_modules is missing" },
   { name: "npm-ready: an old install reads as fresh", run: NPM_READY, in: "bin/npm-ready", from: ` && ! [ "$dir/package-lock.json" -nt "$installed" ]`, to: "", by: "installs when the install is older than the lock" },
