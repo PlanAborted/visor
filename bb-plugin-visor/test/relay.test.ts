@@ -217,7 +217,7 @@ test("a move that is not a landing that stopped stays the user's press", async (
   const { relay } = await chiefWith([typed(CHIEF_FIRST_PROMPT), typed("land the quiet pr triage work")], { tasks: new Map([[SESSION, pending]]), handlers });
   const result = await relay({ quote: "land the quiet pr triage work", decision: "approve" });
   assert.equal(result.ok, false);
-  assert.match(result.text, /own press/);
+  assert.match(result.text, /own press in On you or on the task's page/);
   assert.deepEqual(landed, []);
 });
 

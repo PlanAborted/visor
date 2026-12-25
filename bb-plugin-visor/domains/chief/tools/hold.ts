@@ -21,7 +21,7 @@ When you use it.
 How a hold ends. A held task shows held in visor_chief_tasks. The user's word always resumes it: their message in its thread, their decision, or their words to you. When they tell you to go on with it, visor_chief_tell with their words as quote resumes it.
 - A hold you took while Automatic is On (resumes "chief") never shows in the user's On you. Resume it yourself when its reason no longer holds (the task it was queued behind landed, the usage is free): visor_chief_tell with steer. Automatic turned Off hands it to the user.
 - A deferral (held "deferred") is the user's alone. Leave it: you cannot decide on it, steer it, pause it or end it with words they wrote before it. Only their message or press in its thread, or words they wrote you since, passed on with visor_chief_tell quote, bring it back.
-- A hold the user took themselves stands in their For later, and any other reads Held in their On you. Leave both: you cannot decide on them or steer them.`;
+- A hold the user took themselves stands in their For later while nothing else on the task asks them, and any other reads Held in their On you. Leave both: you cannot decide on them or steer them.`;
 
 export function registerHold(kit: ChiefToolKit): void {
   /**
