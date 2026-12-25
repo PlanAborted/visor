@@ -1,132 +1,21 @@
 // The parts of a swarm, through the real plugin: once the lead's split is approved, the plugin cuts the swarm's branch
 // from the lead's own commit and starts each part under the lead, five open at most, one that needs a step after it.
 // The host runs for real, on a repo and the lead's worktree in a temporary folder.
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import entry from "../host.js";
 import { CAP_WHY } from "../domains/chief/cap.js";
-import { taskSchema, type SplitPart, type Task } from "../model/index.js";
+import type { SplitPart } from "../model/index.js";
 import { moveOf } from "../read/move.js";
 import { queueOf, shownMoveOf } from "../read/queue.js";
 import { splitRefusal } from "../read/split.js";
-import plugin from "../server.js";
-import { call, DRAWN, refusal, workHost } from "./support/host.js";
-import { commit, git, tempDir } from "./support/repo.js";
+import { DRAWN } from "./support/host.js";
+import { commit, git } from "./support/repo.js";
+import { asks, BRANCH, CHIEF, DONE, draft, LANDED, LEAD, PAGE, part, REPORT, STORE, swarmOn } from "./support/swarm.js";
 import { GO } from "./support/tools.js";
 import { until } from "./support/until.js";
-
-const CHIEF = "thr_chief";
-const LEAD = "thr_lead";
-const BRANCH = "swarm/thr_lead";
-const part = (name: string, needs: SplitPart["needs"] = []): SplitPart => ({ name, builds: `The ${name} serves the shop.`, repo: null, owns: [`src/${name}`], needs });
-const LANDED = { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 };
-
-/** A lead whose split waits on the user, in a worktree one commit ahead of the checkout's main. */
-async function swarmOn(t: TestContext, split: SplitPart[], settings: Record<string, unknown> = {}, project: Record<string, unknown> = {}) {
-  const dir = tempDir(t, "swarm-");
-  const checkout = join(dir, "shop");
-  const worktree = join(dir, "lead");
-  git(dir, "init", "-q", "-b", "main", checkout);
-  commit(checkout, "README.md", "one\n");
-  git(checkout, "worktree", "add", "-q", "-b", "lead", worktree);
-  commit(worktree, "AHEAD.md", "origin had this\n");
-  const handlers = entry.handlers as unknown as Record<string, (input: unknown, context?: unknown) => Promise<unknown>>;
-  const spawned: { projectId?: string; environment: unknown; prompt: string; parentThreadId?: string; title?: string }[] = [];
-  const archived = new Set<string>();
-  /** Each notice, by the thread it reached. */
-  const told: { threadId: string; text: string }[] = [];
-  const failing = { spawn: false };
-  /** The rows of a thread's timeline: what the user typed there. */
-  const typed = new Map<string, object[]>();
-  const say = (id: string, text: string) => typed.set(id, [...(typed.get(id) ?? []), { kind: "conversation", role: "user", initiator: "user", text, createdAt: Date.now() + 1 }]);
-  /** A thread's status when it is not the usual one, and a part's own worktree. */
-  const status = new Map<string, "idle" | "active">();
-  const worktrees = new Map<string, string>();
-  const threadOf = (id: string) => ({
-    ...makeThreadResponse({ id }),
-    title: id, projectId: "proj_shop", environmentId: `env_${id}`, status: status.get(id) ?? (id === CHIEF || id === LEAD ? ("idle" as const) : ("active" as const)),
-    parentThreadId: id === CHIEF ? null : id === LEAD ? CHIEF : LEAD, archivedAt: archived.has(id) ? 1 : null, createdAt: 1,
-    activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 },
-  });
-  // A second project, whose repo the lead's task does not hold yet.
-  const api = join(dir, "api");
-  git(dir, "init", "-q", "-b", "main", api);
-  commit(api, "README.md", "api\n");
-  const { bb, harness } = workHost(t, {
-    settings: { projects: JSON.stringify({ [dir]: { landing: "main", check: "true", ...project } }), resetAt: 0, ...settings },
-    experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input, { experimental_paths: { dataDir: join(dir, "data") } }),
-    sdk: {
-      threads: {
-        get: async ({ threadId }: { threadId: string }) => threadOf(threadId),
-        list: async ({ threadIds = [] }: { threadIds?: string[] }) => threadIds.map(threadOf),
-        interactions: { list: async () => [] },
-        timeline: async ({ threadId }: { threadId: string }) => ({ rows: typed.get(threadId) ?? [], timelinePage: { olderCursor: null } }),
-        context: async () => ({ usage: null }),
-        update: async () => ({}),
-        archive: async ({ threadId }: { threadId: string }) => (archived.add(threadId), {}),
-        stop: async () => ({}),
-        spawn: async (args: { environment: unknown; prompt: string; parentThreadId?: string }) => {
-          // The plugin's own thread, which its notices come from, is no part.
-          if (args.parentThreadId !== LEAD) return { id: "thr_plugin" };
-          if (failing.spawn) throw new Error("bb took no thread");
-          spawned.push(args);
-          return { id: `thr_new${spawned.length}` };
-        },
-        send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => (told.push({ threadId, text: input.map((each) => each.text).join("\n") }), {}),
-      },
-      environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees.get(environmentId.replace("env_", "")) ?? worktree, managed: true, isWorktree: true, isGitRepo: true, defaultBranch: "main" }) },
-      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }, { id: "proj_api", name: "Prices API", sources: [{ type: "local_path", hostId: "host_1", path: api }] }] },
-    } as never,
-  } as never);
-  const body = {
-    intent: "The shop shows its price list.", split,
-    steps: [{ title: "Bring the parts together", owner: "claude" }],
-    risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." },
-  };
-  await bb.storage.kv.set("chief", { threadId: CHIEF });
-  await bb.storage.kv.set("index", [LEAD]);
-  await bb.storage.kv.set(`task:${LEAD}`, taskSchema.parse({ intent: body.intent, tier: { level: "medium", why: "a swarm" }, swarm: { branch: BRANCH, split: [], threads: {} }, plan: { kind: "plan", version: 1, status: "waiting", body } }));
-  await plugin(bb);
-  const taskOf = async (id: string) => (await harness.callRpc("task_get", { threadId: id })) as Task;
-  const settled = async () => {
-    for (let turn = 0; turn < 300; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  };
-  /** Write a part's record as its session or a landing does, then tell the plugin of the change as bb's archive event does. */
-  const change = async (id: string, more: object) => {
-    await bb.storage.kv.set(`task:${id}`, { ...((await bb.storage.kv.get(`task:${id}`)) as object), ...more });
-    await harness.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id }) } as never);
-  };
-  /** A session's turn ends: it rests, and bb says so. */
-  const rest = async (id: string) => {
-    status.set(id, "idle");
-    await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id }) } as never);
-    await settled();
-  };
-  /** A started part works in a worktree of its own, cut from the swarm's branch. */
-  const partTree = (name: string, id: string, repo = checkout) => {
-    const path = join(dir, `tree-${name}`);
-    git(repo, "worktree", "add", "-q", "-b", name, path, BRANCH);
-    worktrees.set(id, path);
-    return path;
-  };
-  const kept = async (id: string, more: object) => bb.storage.kv.set(`task:${id}`, { ...((await bb.storage.kv.get(`task:${id}`)) as object), ...more });
-  const heard = (id: string) => told.filter((each) => each.threadId === id).map((each) => each.text);
-  const tool = (name: string, input: object, threadId = LEAD) => call(harness, name, input, { threadId });
-  const refused = (name: string, input: object, threadId = LEAD) => refusal(harness, name, input, { threadId });
-  return {
-    bb, say, status, rest, partTree, kept, heard, tool, refused,
-    api, checkout, worktree, spawned, archived, told, failing, harness, taskOf, settled, change,
-    approve: () => harness.callRpc("plan_decide", { threadId: LEAD, version: 1, decision: "approve", choices: [], note: null }),
-    started: (count: number) => until(async () => spawned.length, (now) => now >= count, `${count} parts to start`),
-    threads: async () => (await taskOf(LEAD)).swarm!.threads,
-  };
-}
-
-const STORE = part("store");
-const PAGE = part("page", [{ part: "store", step: "Serve the prices" }]);
 
 test("the approved split starts its free parts as children of the lead, on a branch cut from the lead's own commit", async (t) => {
   const { checkout, worktree, spawned, approve, started, settled, taskOf, threads, change } = await swarmOn(t, [STORE, PAGE, part("search")]);
@@ -196,15 +85,6 @@ test("the session cap counts each part beside its lead", async (t) => {
   const holds = await Promise.all(["thr_new1", "thr_new2", "thr_new3"].map(async (id) => (await taskOf(id)).hold?.why ?? null));
   assert.deepEqual(holds, [null, null, CAP_WHY], "two parts hold the two places, and the lead, which waits on them, holds none");
 });
-
-const DECISION = { plain: "Which money?", question: "Which currency does the store serve?", options: [{ label: "CAD", effect: "The page shows dollars." }, { label: "EUR", effect: "The page shows euros." }], reversible: true, status: "waiting", askedAt: 5 };
-const asks = (id: string, more: object = {}) => ({ decisions: [{ ...DECISION, id, ...more }] });
-const REPORT = {
-  kind: "built", version: 1, status: "waiting", ran: [], ahead: ["shop"],
-  body: { outcome: "The part works.", visible: false, ...DRAWN, doneWhen: [], risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." } },
-};
-const draft = (repo: string) => ({ repo, title: "feat: show the price list", why: "The shop shows no price.", changes: ["The shop lists its prices."], risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, qa: [], reviewers: [], sections: [] });
-const DONE = [{ title: "Serve the prices", owner: "claude", state: "done" }];
 
 test("what the parts wait on reaches the lead alone, in one notice at its rest", async (t) => {
   const { status, rest, kept, heard, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search")]);
@@ -302,8 +182,13 @@ test("the lead answers a part, and a one-way question only with the user's own a
   await kept("thr_new2", asks("q2", { reversible: false }));
   assert.match(await refused("visor_swarm_decide", oneWay), /A revert does not undo this choice\.[^]*visor_ask/);
   await kept(LEAD, asks("mine", { status: "answered", answeredBy: "chief", choice: 1, askedAt: 6 }));
-  assert.match(await refused("visor_swarm_decide", { ...oneWay, asked: "mine" }), /no question of yours that the user answered/);
-  await kept(LEAD, asks("mine", { status: "answered", answeredBy: "user", choice: 1, askedAt: 6 }));
+  assert.match(await refused("visor_swarm_decide", { ...oneWay, asked: "mine" }), /no question of yours for search that the user answered/);
+  // The user's answer on another part, or on the whole, says nothing of this one.
+  for (const other of [null, "store"]) {
+    await kept(LEAD, asks("mine", { status: "answered", answeredBy: "user", choice: 1, askedAt: 6, part: other }));
+    assert.match(await refused("visor_swarm_decide", { ...oneWay, asked: "mine" }), /no question of yours for search/);
+  }
+  await kept(LEAD, asks("mine", { status: "answered", answeredBy: "user", choice: 1, askedAt: 6, part: "search" }));
   await tool("visor_swarm_decide", { ...oneWay, asked: "mine" });
   assert.equal((await taskOf("thr_new2")).decisions[0]?.choice, 1);
   assert.match(heard("thr_new2").at(-1)!, /The user answered "EUR"/);
@@ -339,6 +224,7 @@ test("the user takes back an answer of the lead: the question waits on them once
   assert.match(await refused("visor_swarm_decide", answer), /The user took back your answer[^]*asked "q1"/);
   await harness.callRpc("decision_answer", { threadId: LEAD, id: "q1", choice: 1, note: null });
   assert.match(await refused("visor_swarm_decide", answer), /took back your answer/);
+  assert.match(await refused("visor_swarm_decide", { ...answer, asked: "q1" }), /The user chose "EUR" on q1: pass that on, with choice 1/);
   await tool("visor_swarm_decide", { ...answer, choice: 1, asked: "q1" });
   assert.equal((await taskOf("thr_new1")).decisions[0]?.choice, 1);
   assert.match(heard("thr_new1").at(-1)!, /The user answered "EUR"/);
@@ -507,7 +393,7 @@ test("the lead restarts a stuck part from the branch, never over work it did not
   await change("thr_new2", {});
   await settled();
   assert.equal(heard(LEAD).length, before + 1);
-  assert.match(heard(LEAD).at(-1)!, /search \(`thr_new2`\): It closed before its work was in/);
+  assert.match(heard(LEAD).at(-1)!, /search \(`thr_new2`\): it closed before its work was in/);
 });
 
 test("the close of a swarm closes its parts, and what their worktrees hold keeps it open", async (t) => {
@@ -525,7 +411,7 @@ test("the close of a swarm closes its parts, and what their worktrees hold keeps
   assert.ok(kept.left.some((each) => each.branch === "store"));
   assert.equal(archived.has(LEAD), false);
   assert.equal((await close(true)).closed, true);
-  assert.ok(archived.has(LEAD));
+  for (const id of [LEAD, "thr_new1", "thr_new2"]) assert.ok(archived.has(id), id);
 });
 
 test("a lead whose context was cleared finds its split and each part's state in its record", async (t) => {

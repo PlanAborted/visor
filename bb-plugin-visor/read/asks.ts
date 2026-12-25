@@ -315,6 +315,9 @@ function splitWaits(swarm: Swarm, current: PlanArtifact | null, next: Plan): str
   if (current?.status !== "approved") return "the last split was not approved";
   if (current.body.intent !== next.intent) return "it changes the intent the split was approved for";
   if (current.body.risk.reversible && !next.risk.reversible) return "a revert no longer undoes it";
+  const known = new Set(current.body.steps.filter((step) => step.oneWay).map((step) => step.title));
+  const oneWay = next.steps.find((step) => step.oneWay && !known.has(step.title));
+  if (oneWay) return `it adds a step that a revert does not undo: ${oneWay.title}`;
   return null;
 }
 
@@ -334,16 +337,24 @@ const USERS_SETTINGS = [
 ] as const;
 
 /**
- * Why a plan is the user's to approve, Automatic or not, or null: a step changes a file of USERS_SETTINGS that the
- * plan approved before it did not already change.
+ * Why a plan is the user's to approve, Automatic or not, or null: a step changes a file of USERS_SETTINGS, or a part of
+ * its split owns one or a folder that holds one, that the plan approved before it did not already change.
  */
-export function planIsUsers(plan: Pick<Plan, "steps">, approved: Pick<Plan, "steps"> | null = null): string | null {
-  const held = new Set(approved?.steps.flatMap((step) => step.files) ?? []);
-  const file = plan.steps
-    .flatMap((step) => step.files)
-    .find((path) => !held.has(path) && USERS_SETTINGS.some((name) => path === name || path.endsWith(`/${name}`)));
-  return file ? `it changes ${file}, which sets how a project lands and checks or what the guards let through, and only the user approves that` : null;
+export function planIsUsers(plan: SettingsPlan, approved: SettingsPlan | null = null): string | null {
+  const held = new Set(approved ? changedBy(approved) : []);
+  const file = changedBy(plan).find((path) => !held.has(path) && USERS_SETTINGS.some((name) => path === name || path.endsWith(`/${name}`)));
+  const folder = ownedBy(plan).find((path) => !held.has(path) && USERS_SETTINGS.some((name) => folderHolds(path, name)));
+  const found = file ?? folder;
+  return found ? `it changes ${found}, which ${file ? "sets" : "holds a file that sets"} how a project lands and checks or what the guards let through, and only the user approves that` : null;
 }
+type SettingsPlan = Pick<Plan, "steps"> & Partial<Pick<Plan, "split">>;
+const ownedBy = (plan: SettingsPlan): string[] => (plan.split ?? []).flatMap((part) => part.owns);
+const changedBy = (plan: SettingsPlan): string[] => [...plan.steps.flatMap((step) => step.files), ...ownedBy(plan)];
+/** Whether an owned folder holds a settings file: "settings" holds settings/default.json, and so does "app/settings". */
+const folderHolds = (path: string, name: string): boolean => {
+  const slash = name.indexOf("/");
+  return slash > 0 && (path === name.slice(0, slash) || path.endsWith(`/${name.slice(0, slash)}`));
+};
 
 /** The options the user took before that a revised plan still holds, kept through the versions that waited since. */
 export function takenBefore(current: PlanArtifact | null, next: Plan): (number | null)[] {

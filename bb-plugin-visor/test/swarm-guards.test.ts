@@ -1,0 +1,199 @@
+// What a swarm refuses, and what still reaches its lead when nothing sends an event: half of a swarm never lands, no
+// part waits on nobody, and what is the user's stays theirs. The host runs for real, on repos in a temporary folder.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { CAP_WHY } from "../domains/chief/cap.js";
+import { storedTaskSchema, type SplitPart } from "../model/index.js";
+import { planIsUsers } from "../read/asks.js";
+import { leadRefusal, partChanges, partOf, splitRefusal } from "../read/split.js";
+import { reviewAgents } from "../read/tier.js";
+import { DRAWN, refusal } from "./support/host.js";
+import { commit, git } from "./support/repo.js";
+import { asks, BRANCH, CHIEF, draft, LEAD, part, STORE, swarmOn } from "./support/swarm.js";
+import { TASK, taskOnMain } from "./support/task-on-main.js";
+import { until } from "./support/until.js";
+
+const SEARCH = part("search");
+const APPROVED = { kind: "plan", version: 1, status: "approved", body: { intent: "The shop shows its price list.", split: [STORE, SEARCH], steps: [{ title: "Bring the parts together", owner: "claude" }], risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." } } };
+/** A lead's swarm in force, with both its parts started. */
+const AT_WORK = { branch: BRANCH, split: [STORE, SEARCH], threads: { store: "thr_new1", search: "thr_new2" }, startedAt: 1, landed: [] };
+const ofPart = (name: string) => ({ intent: `The ${name}.`, part: partOf(AT_WORK as never, LEAD, name) });
+
+/** A task on main whose record leads a swarm: its own steps are done, and it can report. */
+async function leadOnMain(t: Parameters<typeof taskOnMain>[0], landed: string[], checks?: Parameters<typeof taskOnMain>[3]) {
+  const on = await taskOnMain(t, undefined, undefined, checks);
+  const lead = async (more: object) => {
+    const stored = (await on.bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown> & { swarm?: object };
+    await on.bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: { branch: BRANCH, split: [STORE, SEARCH], threads: {}, landed, ...stored.swarm, ...more } });
+  };
+  await lead({});
+  return { ...on, lead };
+}
+
+test("a swarm is reported, accepted and drafted whole: a part that is not in refuses each", async (t) => {
+  const { worktree, harness, reported, report, lead, taskNow } = await leadOnMain(t, ["store"]);
+  commit(worktree, "PRICES.md", "a price\n");
+  assert.match(await refusal(harness, "visor_report_built", reported(), { threadId: TASK }), /search is not in `swarm\/thr_lead` yet: the swarm is handed over whole/);
+  await lead({ landed: ["store", "search"] });
+  const version = await report();
+  // The split changed after the report.
+  await lead({ landed: ["store"] });
+  await assert.rejects(harness.callRpc("built_decide", { threadId: TASK, version, decision: "approve", drifts: [], note: null }), /search is not in/);
+  assert.equal((await taskNow()).built?.status, "waiting");
+
+  const pulls = await swarmOn(t, [STORE, SEARCH], {}, { landing: "pull-request" });
+  await pulls.approve();
+  assert.match(await pulls.refused("visor_propose_pulls", { pulls: [draft("shop")] }), /store and search are not in/);
+});
+
+test("a lead that never took the swarm's branch cannot report, and one that rebased it since can", async (t) => {
+  const { checkout, worktree, harness, reported, report } = await leadOnMain(t, ["store", "search"]);
+  git(checkout, "branch", BRANCH);
+  const store = join(checkout, "..", "store");
+  git(checkout, "worktree", "add", "-q", store, BRANCH);
+  commit(store, "PRICES.md", "a price\n");
+  assert.match(await refusal(harness, "visor_report_built", reported(), { threadId: TASK }), /never held 1 commit of its parts\. Every part is in/);
+  git(worktree, "merge", "-q", "--ff-only", BRANCH);
+  commit(checkout, "MOVED.md", "another task landed\n");
+  git(worktree, "rebase", "-q", "main");
+  assert.notEqual(git(worktree, "rev-parse", "HEAD~0"), git(checkout, "rev-parse", BRANCH), "the rebase gave the part's commit a new id");
+  assert.equal(await report(), 1);
+});
+
+test("the record keeps what each failed whole test run found, for the report", async (t) => {
+  const { worktree, report, taskNow } = await leadOnMain(t, ["store", "search"], { check: 'test -f FIXED.md || { echo "the page shows no price"; exit 1; }', quickCheck: "true" });
+  commit(worktree, "PRICES.md", "a price\n");
+  await assert.rejects(report(), /the page shows no price/);
+  commit(worktree, "FIXED.md", "fixed\n");
+  await report();
+  assert.deepEqual((await taskNow()).swarm?.failedRuns.map((run) => run.line), ["the page shows no price"]);
+});
+
+test("a part whose restart was refused, then closed by hand, still reaches its lead", async (t) => {
+  const { archived, change, partTree, heard, refused, approve, started, settled } = await swarmOn(t, [STORE, SEARCH]);
+  await approve();
+  await started(2);
+  await settled();
+  const store = partTree("store", "thr_new1");
+  mkdirSync(join(store, "src/store"), { recursive: true });
+  commit(store, "src/store/prices.ts", "export const prices = [];\n");
+  assert.match(await refused("visor_swarm_part", { part: "store", act: "restart", reason: "It goes in circles." }), /Nothing was closed/);
+  archived.add("thr_new1");
+  await change("thr_new1", {});
+  await settled();
+  assert.match(heard(LEAD).at(-1)!, /store \(`thr_new1`\): it closed before its work was in/);
+});
+
+test("what came to wait while the plugin was not loaded reaches the lead at its load", async (t) => {
+  const { heard } = await swarmOn(t, [STORE, SEARCH], {}, {}, {
+    stored: { [LEAD]: { plan: APPROVED, swarm: AT_WORK }, thr_new1: ofPart("store"), thr_new2: { ...ofPart("search"), ...asks("q1") } },
+    closed: ["thr_new1"],
+  });
+  await until(async () => heard(LEAD).length, (count) => count > 0, "the lead's notice");
+  assert.match(heard(LEAD).join("\n"), /store \(`thr_new1`\): it closed before[^]*search \(`thr_new2`\): a question/);
+});
+
+test("a part that could not start is tried again at its lead's rest, with nothing else to wake the swarm", async (t) => {
+  const { failing, heard, rest, approve, started } = await swarmOn(t, [STORE, SEARCH]);
+  failing.spawn = true;
+  await approve();
+  await until(async () => heard(LEAD).filter((text) => /did not start/.test(text)).length, (count) => count > 0, "the lead's notice");
+  failing.spawn = false;
+  await rest(LEAD);
+  await started(2);
+});
+
+test("the user's deferral of a lead the session cap paused holds its parts", async (t) => {
+  const { harness, change, approve, started, settled, taskOf } = await swarmOn(t, [STORE, SEARCH]);
+  await approve();
+  await started(2);
+  await change(LEAD, { hold: { how: "paused", by: "chief", why: CAP_WHY, at: 5, resumes: "chief", quote: null } });
+  await settled();
+  assert.equal((await taskOf("thr_new1")).hold, null);
+  await harness.callRpc("task_defer", { threadId: LEAD });
+  const hold = await until(async () => (await taskOf("thr_new1")).hold, (held) => held !== null, "the store's pause");
+  assert.deepEqual([hold?.by, hold?.whole], ["lead", true]);
+});
+
+for (const how of ["ends in the part", "goes with the part's restart"]) test(`a question the user took back, that ${how}, asks them nothing more`, async (t) => {
+  const { kept, tool, harness, rest, partTree, approve, started, settled, taskOf } = await swarmOn(t, [STORE, SEARCH]);
+  await approve();
+  await started(2);
+  await settled();
+  partTree("store", "thr_new1");
+  await kept("thr_new1", asks("q1"));
+  await tool("visor_swarm_decide", { part: "store", decision: "answer", choice: 0, reason: "The shop sells in Canada." });
+  const [record] = (await harness.callRpc("records_all", null)) as { id: string }[];
+  await harness.callRpc("chief_overrule", { recordId: record!.id });
+  const statusNow = async () => (await taskOf(LEAD)).decisions.find((each) => each.id === "q1")?.status;
+  assert.equal(await statusNow(), "waiting");
+  if (how === "ends in the part") {
+    await kept("thr_new1", asks("q1", { status: "withdrawn" }));
+    await rest("thr_new1");
+  } else await tool("visor_swarm_part", { part: "store", act: "restart", reason: "It goes in circles.", anyway: true });
+  assert.equal(await until(statusNow, (status) => status !== "waiting", "the question's end"), "withdrawn");
+});
+
+const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
+
+test("a split is refused where a part would run a whole check, or land another way than its lead", async (t) => {
+  const noQuick = await swarmOn(t, [STORE, SEARCH], {}, { quickCheck: undefined });
+  assert.match(await noQuick.refused("visor_propose_plan", plan([STORE, SEARCH])), /names no quickCheck/);
+  const other = await swarmOn(t, [STORE, SEARCH], {}, {}, { projects: { api: { landing: "pull-request", check: "true", quickCheck: "true" } } });
+  assert.match(await other.refused("visor_propose_plan", plan([STORE, { ...SEARCH, repo: "api" }])), /api lands by pull-request, and this task by main: one swarm ends in one way/);
+});
+
+test("a part whose split changed while bb made its thread is closed again", async (t) => {
+  const { failing, kept, archived, bb, approve, started, threads } = await swarmOn(t, [STORE, SEARCH]);
+  failing.meanwhile = async (title) => {
+    if (title !== "search") return;
+    const { swarm } = (await bb.storage.kv.get(`task:${LEAD}`)) as { swarm: object };
+    await kept(LEAD, { swarm: { ...swarm, split: [STORE] } });
+  };
+  await approve();
+  await started(2);
+  await until(async () => archived.has("thr_new2"), Boolean, "the close of the search's thread");
+  assert.deepEqual(await threads(), { store: "thr_new1" });
+});
+
+test("a part runs no act on a real system, the user's own words included", async (t) => {
+  const { refused, say, approve, started, settled, heard } = await swarmOn(t, [STORE, SEARCH]);
+  await approve();
+  await started(2);
+  await settled();
+  say("thr_new1", "assign CS-1 to me");
+  assert.match(await refused("visor_act", { command: "gh issue edit 1 --add-assignee me", folder: "/tmp", quote: "assign CS-1 to me", reads: [], readBack: "gh issue view 1" }, "thr_new1"), /the lead's to ask for/);
+  assert.match(await refused("visor_propose_message", { channel: "C1", thread: null, person: null, text: "The prices are live." }, "thr_new1"), /a message in the user's name are the lead's to ask for/);
+  assert.deepEqual(heard(CHIEF), []);
+});
+
+test("a need whose part is started again is told to the part that took its commits", () => {
+  const page = (store: string | null) => partOf({ ...AT_WORK, split: [STORE, part("page", [{ part: "store", step: "Serve the prices" }])], threads: { page: "thr_page", ...(store ? { store } : {}) } } as never, LEAD, "page")!;
+  assert.deepEqual(page(null).needs, [{ part: "store", thread: null }], "an unstarted need is kept, so the part cannot report");
+  assert.deepEqual(partChanges(page(null), page("thr_a")), ["store, whose commits you need, started (thr_a)."]);
+  assert.match(partChanges(page("thr_a"), page("thr_b")).join(), /store was started again \(thr_b\): drop each commit you took from its earlier session \(thr_a\)/);
+  assert.deepEqual(partChanges(page("thr_a"), page("thr_a")), []);
+});
+
+test("a stored swarm that cannot be read hands nothing over and takes no split", () => {
+  const read = (swarm: unknown) => storedTaskSchema.shape.swarm.parse(swarm);
+  assert.deepEqual([read(undefined), read(null)], [null, null]);
+  const swarm = read({ branch: 5 });
+  assert.match(leadRefusal({ swarm, plan: null })!, /cannot be read/);
+  assert.match(splitRefusal(swarm, [STORE, SEARCH])!, /cannot be read/);
+});
+
+test("a split that gives a part a settings file, or a folder that holds one, is the user's", () => {
+  const owns = (...paths: string[]) => ({ steps: [], split: [{ ...STORE, owns: paths }] });
+  for (const path of ["settings/default.json", "settings", "bb-layer", "visor/settings", ".config/bb-layer/policy.json"]) {
+    assert.match(planIsUsers(owns(path))!, /only the user approves that/, path);
+    assert.equal(planIsUsers(owns(path), owns(path)), null, `${path}, approved before`);
+  }
+  assert.equal(planIsUsers(owns("src/settings-page", "src/store")), null);
+});
+
+test("one reviewer reads a part, whatever it shows", () => {
+  assert.deepEqual(reviewAgents("light", { visible: true, work: true, part: true }), ["verification-skeptic"]);
+});

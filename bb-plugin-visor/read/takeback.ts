@@ -116,8 +116,19 @@ export function askedAgain(lead: Task, part: { task: Task; name: string }, recor
   return { ...lead, decisions: [...lead.decisions.filter((each) => each.id !== id), again] };
 }
 
-/** Whether the user took back the lead's answer to this question of a part, so the next one is theirs. */
-export const tookBack = (lead: Task, part: string, questionId: string): boolean => lead.decisions.some((each) => each.id === questionId && each.part === part);
+/** The lead's record of a question of a part whose answer the user took back, so the next one is theirs; undefined when they took back none. */
+export const tookBack = (lead: Task, part: string, questionId: string) => lead.decisions.find((each) => each.id === questionId && each.part === part);
+
+/**
+ * The lead with each question the user took back withdrawn once it ended on the part itself, or once its part closes
+ * (`closes`); the same lead when none is. Only such a question holds the same id on both records.
+ */
+export function withoutAsked(lead: Task, part: { task: Task; name: string }, closes = false): Task {
+  const over = (each: Task["decisions"][number]) =>
+    each.part === part.name && each.status === "waiting" && part.task.decisions.some((own) => own.id === each.id && (closes || own.status !== "waiting"));
+  if (!lead.decisions.some(over)) return lead;
+  return { ...lead, decisions: lead.decisions.map((each) => (over(each) ? { ...each, status: "withdrawn" as const, why: `It no longer waits in ${part.name}.` } : each)) };
+}
 
 /** Whether the work is handed over: a report or an answer beyond the one decided, or anything on GitHub. */
 const handedOver = (task: Task, item: string | null): boolean =>

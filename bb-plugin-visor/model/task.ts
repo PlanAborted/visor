@@ -10,7 +10,7 @@ import { planArtifactSchema } from "./plan.js";
 import { pullSchema, repoSchema } from "./repos.js";
 import { actorSchema } from "./records.js";
 import { outgoingArtifactSchema, slackNoteSchema } from "./slack.js";
-import { partSchema, swarmSchema, UNREAD_PART } from "./split.js";
+import { partSchema, swarmSchema, UNREAD_PART, UNREAD_SWARM } from "./split.js";
 import { stepSchema } from "./steps.js";
 import { cardStepsSchema, cardTextSchema, landingSchema, ticketSchema } from "./tickets.js";
 import { tierSchema } from "./tier.js";
@@ -298,7 +298,7 @@ export const storedTaskSchema = z.object({
   carry: z.array(z.string()).catch([]),
   resets: z.number().int().min(0).catch(0),
   lastWords: z.array(z.string()).catch([]),
-  swarm: swarmSchema.nullable().catch(null),
+  swarm: swarmSchema.nullable().catch(({ value }) => (value == null ? null : UNREAD_SWARM)),
   part: partSchema.nullable().catch(({ value }) => (value == null ? null : UNREAD_PART)),
   landing: landingSchema.nullable().catch(null),
   work: z.boolean().nullable().catch(null),

@@ -1,5 +1,5 @@
 // The rules of a swarm's split (model/split.ts): why one cannot start as written, and what its lead and each part are told.
-import type { Part, SplitPart, Swarm, Task } from "../model/index.js";
+import { UNREAD_SWARM, type Part, type SplitPart, type Swarm, type Task } from "../model/index.js";
 
 /** Whether two owned paths are the same, or one is a folder over the other. */
 const meets = (one: string, other: string) => one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
@@ -55,6 +55,7 @@ function startedProblem(swarm: Swarm, split: readonly SplitPart[]): string | nul
 
 /** Why a plan's split is refused, or null: a lead's plan gives one that holds, and no other plan gives any. */
 export function splitRefusal(swarm: Swarm | null, split: readonly SplitPart[]): string | null {
+  if (swarm?.branch === UNREAD_SWARM.branch) return "The record of this swarm cannot be read, so nothing says which parts started: tell the user, and propose no split.";
   if (swarm) return [splitProblem(split), startedProblem(swarm, split)].filter(Boolean).join(" ") || null;
   return split.length > 0 ? "This task leads no swarm, so one session builds it: leave split out." : null;
 }
@@ -81,6 +82,15 @@ export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
 export const countIn = ({ split, landed }: Swarm): string => `${split.filter((part) => landed.includes(part.name)).length} of ${split.length} in`;
 /** The same as a sentence, which is a lead's move while its parts build. */
 export const partsIn = (swarm: Swarm): string => countIn(swarm).replace(/ in$/, swarm.split.length === 1 ? " part is in" : " parts are in");
+
+/** Why a swarm's lead cannot hand its work over yet, or null: half of a swarm never reaches main or a pull request. */
+export function leadRefusal(task: Pick<Task, "swarm" | "plan">): string | null {
+  if (!task.swarm) return null;
+  if (task.swarm.branch === UNREAD_SWARM.branch) return "The record of this swarm cannot be read, so nothing says which parts are in: tell the user, and hand nothing over.";
+  if (task.plan?.status !== "approved" || task.swarm.split.length === 0) return "No split of this swarm is in force: its parts come first.";
+  const left = partsLeft(task).map((part) => part.name);
+  return left.length > 0 ? `${left.join(" and ")} ${left.length === 1 ? "is" : "are"} not in \`${task.swarm.branch}\` yet: the swarm is handed over whole, once every part is in.` : null;
+}
 
 /** What a lead does first once every part is in, whatever its next move: its worktree takes the branch whole. */
 export function takeBranch({ branch, split }: Pick<Swarm, "branch" | "split">, repos: Task["repos"]): string {
@@ -111,21 +121,27 @@ const quoted = (paths: readonly string[]) => paths.map((path) => `\`${path}\``).
 export function partOf({ branch, split, threads }: Swarm, lead: string, name: string): Part | null {
   const own = split.find((part) => part.name === name);
   if (!own) return null;
-  const needs = [...new Set(own.needs.map((need) => need.part))].flatMap((part) => (threads[part] ? [{ part, thread: threads[part] }] : []));
+  const needs = [...new Set(own.needs.map((need) => need.part))].map((part) => ({ part, thread: threads[part] ?? null }));
   return { lead, branch, name, builds: own.builds, repo: own.repo, owns: own.owns, gives: givesOf(split, name), needs };
 }
 
-/** What a changed split changes for a part, a line each; none when only a thread it needs is another. */
+/** What a changed split, or a part started again, changes for a part, a line each. */
 export function partChanges(was: Part, now: Part): string[] {
   const lines: string[] = [];
   const names = (part: Part) => part.needs.map((need) => need.part);
+  const threadOf = (part: Part, name: string) => part.needs.find((need) => need.part === name)?.thread ?? null;
   const added = <T,>(before: readonly T[], after: readonly T[]) => after.filter((each) => !before.includes(each));
   if (was.builds !== null && was.builds !== now.builds) lines.push(`You now build: ${now.builds}`);
   if (added(was.owns, now.owns).length + added(now.owns, was.owns).length > 0) lines.push(`You now change only ${quoted(now.owns)}.`);
   for (const step of added(was.gives, now.gives)) lines.push(`Another part now waits on your step "${step}": give your plan a step with exactly that title, by a revision if your plan is in force.`);
   for (const step of added(now.gives, was.gives)) lines.push(`No part waits on your step "${step}" any more.`);
-  for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${now.needs.find((need) => need.part === part)!.thread}): report once it landed on \`${now.branch}\`, rebased on that branch when it changes your repo.`);
+  for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${threadOf(now, part) ?? "not started yet"}): report once it landed on \`${now.branch}\`, rebased on that branch when it changes your repo.`);
   for (const part of added(names(now), names(was))) lines.push(`You no longer need ${part}.`);
+  for (const part of names(now).filter((each) => names(was).includes(each))) {
+    const [before, after] = [threadOf(was, part), threadOf(now, part)];
+    if (after !== null && before === null) lines.push(`${part}, whose commits you need, started (${after}).`);
+    else if (after !== null && before !== after) lines.push(`${part} was started again (${after}): drop each commit you took from its earlier session (${before}), and take them from the new one.`);
+  }
   return lines;
 }
 

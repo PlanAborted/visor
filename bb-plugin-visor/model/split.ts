@@ -36,8 +36,14 @@ export const swarmSchema = z.object({
   startedAt: z.number().nullable().default(null),
   /** The parts whose accepted work the branch holds, by name: what the lead still waits on is the rest of the split. */
   landed: z.array(z.string()).default([]),
+  /** Whether a proposed split changed a repo of a work folder: the swarm's decisions are then the user's, whatever folder its lead is in. */
+  work: z.boolean().default(false),
+  /** Each whole test run that failed at the swarm's end, first to last, which the report tells: its repo, the last line it printed and when. */
+  failedRuns: z.array(z.object({ repo: z.string(), line: z.string(), at: z.number() })).default([]),
 });
 export type Swarm = z.infer<typeof swarmSchema>;
+/** What a stored swarm that cannot be read stands as: its lead reports and lands nothing (read/split.ts#leadRefusal). */
+export const UNREAD_SWARM: Swarm = { branch: "visor-unread-swarm", split: [], threads: {}, startedAt: null, landed: [], work: false, failedRuns: [] };
 
 /** How many parts of one swarm are open at once: the user set five (2026-12-23). */
 export const SWARM_PARTS_MAX = 5;
@@ -58,8 +64,8 @@ export const partSchema = z.object({
   owns: z.array(z.string().min(1)),
   /** The titles of the part's steps that other parts wait on: its plan names each word for word. */
   gives: z.array(z.string().min(1)),
-  /** Each part whose commits this one takes, with its thread: this one reports only once each landed. */
-  needs: z.array(z.object({ part: z.string().min(1), thread: z.string().min(1) })),
+  /** Each part whose commits this one takes, with its thread, null while that part has not started: this one reports only once each landed. */
+  needs: z.array(z.object({ part: z.string().min(1), thread: z.string().min(1).nullable() })),
 });
 export type Part = z.infer<typeof partSchema>;
 /** What a stored part that cannot be read stands as: its branch does not exist, so its landing stops, never on main. */

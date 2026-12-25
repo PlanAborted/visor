@@ -381,6 +381,11 @@ export const hostContract = defineRpcContract({
     input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),
     output: z.object({ files: z.array(z.string()) }),
   },
+  /** How many commits of a branch a worktree never held, at any time: a rebase after it took the branch counts as held. None where the repo has no such branch. */
+  neverHeld: {
+    input: z.object({ worktree: z.string().min(1), branch: z.string().min(1) }).strict(),
+    output: z.object({ commits: z.number().int() }),
+  },
   /** Remove a main check's scratch worktree once its job ended. */
   mainCheckDone: {
     input: z.object({ checkout: z.string().min(1), scratch: z.string().min(1) }).strict(),

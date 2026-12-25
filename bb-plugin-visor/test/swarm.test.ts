@@ -56,13 +56,17 @@ const PLAN = {
 test("a swarm's first split waits at every tier, and a later one waits only when it is no longer what was approved", () => {
   const plan = (more: object = {}) => planSchema.parse({ ...PLAN, split: SPLIT, ...more });
   const kept = (status: string, body = plan()) => planArtifactSchema.parse({ kind: "plan", version: 1, status, body });
-  const swarm = (split: SplitPart[]): Swarm => ({ branch: BRANCH, split, threads: {}, startedAt: null, landed: [] });
+  const swarm = (split: SplitPart[]): Swarm => ({ branch: BRANCH, split, threads: {}, startedAt: null, landed: [], work: false, failedRuns: [] });
   for (const level of ["light", "medium", "heavy"] as const) {
     assert.match(planWaits(null, plan(), level, swarm([]))!, /first split waits/, level);
     assert.equal(planWaits(kept("approved"), plan({ split: SPLIT.slice(0, 2) }), level, swarm(SPLIT)), null, level);
   }
   assert.match(planWaits(kept("approved"), plan({ intent: "The shop sells online." }), "medium", swarm(SPLIT))!, /changes the intent/);
   assert.match(planWaits(kept("approved"), plan({ risk: { ...PLAN.risk, reversible: false } }), "heavy", swarm(SPLIT))!, /no longer undoes/);
+  // Two plans that a revert does not undo: the second adds a one-way step the user never read.
+  const oneWay = (...titles: string[]) => plan({ risk: { ...PLAN.risk, reversible: false }, steps: titles.map((title) => ({ title, owner: "claude", check: "It is done.", oneWay: true })) });
+  assert.match(planWaits(kept("approved", oneWay("Drop the old column")), oneWay("Drop the old column", "Email every customer"), "medium", swarm(SPLIT))!, /adds a step that a revert does not undo: Email every customer/);
+  assert.equal(planWaits(kept("approved", oneWay("Drop the old column")), oneWay("Drop the old column"), "medium", swarm(SPLIT)), null);
   // The change that made a split wait is still in the plan that waits: the same text again does not pass.
   const other = plan({ intent: "The shop sells online." });
   for (const status of ["waiting", "sent-back"]) assert.match(planWaits(kept(status, other), other, "medium", swarm(SPLIT))!, /not approved/, status);
@@ -71,9 +75,9 @@ test("a swarm's first split waits at every tier, and a later one waits only when
 /** A chief on a project, and the lead of the swarm its start made. */
 async function chiefOn(t: TestContext, project: Record<string, unknown> = {}) {
   const spawned: { prompt: string; reasoningLevel?: string }[] = [];
-  const threadOf = (id: string) => ({ id, title: id, projectId: "proj_shop", environmentId: null, parentThreadId: id === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 });
+  const threadOf = (id: string) => ({ id, title: id, projectId: "proj_shop", environmentId: "env_1", parentThreadId: id === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 });
   const { bb, harness } = workHost(t, {
-    settings: { projects: JSON.stringify({ "/code/shop": { landing: "main", check: "true", ...project } }), sessions: JSON.stringify({ lead: { reasoningLevel: "high" }, medium: { reasoningLevel: "medium" } }), resetAt: 0 },
+    settings: { projects: JSON.stringify({ "/code/shop": { landing: "main", check: "true", quickCheck: "true", ...project }, "/code/site": { landing: "main", check: "true", quickCheck: "true", work: true } }), sessions: JSON.stringify({ lead: { reasoningLevel: "high" }, medium: { reasoningLevel: "medium" } }), resetAt: 0 },
     experimental_callHostRpc: ({ method }: { method: string }) => {
       if (method === "repoRoot") return { root: "/code/shop", checkout: "/code/shop", name: "shop", branch: "main" };
       if (method === "missingFiles") return { missing: ["bb-plugin-visor/package.json"] };
@@ -90,7 +94,8 @@ async function chiefOn(t: TestContext, project: Record<string, unknown> = {}) {
         spawn: async (args: { prompt: string }) => (spawned.push(args), { id: LEAD }),
         send: async () => ({}),
       },
-      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: "/code/shop", isDefault: true }] }] },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/code/shop" }) },
+      projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: "/code/shop", isDefault: true }] }, { id: "proj_site", name: "site", sources: [{ type: "local_path", hostId: "host_1", path: "/code/site", isDefault: true }] }] },
     } as never,
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
@@ -128,7 +133,7 @@ test("the chief starts one lead at high effort, on the user's words alone", asyn
   assert.equal(spawned[0]!.reasoningLevel, "high");
   assert.match(spawned[0]!.prompt, /You lead a swarm/);
   const task = await taskNow();
-  assert.deepEqual([task.swarm, task.part, task.tier?.level, sessionKindOf(task)], [{ branch: BRANCH, split: [], threads: {}, startedAt: null, landed: [] }, null, "medium", "lead"]);
+  assert.deepEqual([task.swarm, task.part, task.tier?.level, sessionKindOf(task)], [{ branch: BRANCH, split: [], threads: {}, startedAt: null, landed: [], work: false, failedRuns: [] }, null, "medium", "lead"]);
 });
 
 test("a lead's split is checked, waits on the user, and a later one with the same intent applies at once", async (t) => {
@@ -159,6 +164,19 @@ test("under Automatic the chief approves a first split, and never one of a work 
     const { plan, swarm } = await taskNow();
     assert.deepEqual([plan?.status, plan?.by, swarm?.split.length], work ? ["waiting", "user", 0] : ["approved", "chief", 3], JSON.stringify(result));
   }
+});
+
+test("a split that takes in a repo of a work folder waits on the user, and the chief decides nothing of that swarm from then on", async (t) => {
+  const { harness, agreed, propose, decide, taskNow } = await chiefOn(t);
+  await agreed();
+  await harness.callRpc("chief_automatic", { on: true });
+  await propose();
+  await decide();
+  assert.deepEqual([(await taskNow()).plan?.status, (await taskNow()).work], ["approved", false]);
+  assert.match(await propose({ split: [...SPLIT, { ...part("header", ["src/header"]), repo: "site" }], revision: "The site shows the list too." }), /takes in a repo of a work folder/);
+  await decide();
+  const { plan, swarm, work } = await taskNow();
+  assert.deepEqual([plan?.status, swarm?.split.length, swarm?.work, work], ["waiting", 3, true, true]);
 });
 
 test("a task that leads no swarm gives no split", async (t) => {

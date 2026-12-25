@@ -3,7 +3,7 @@
 import { decidedBuilt } from "../../read/changed.js";
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { answerSchema, BUILD_IT, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
+import { answerSchema, BUILD_IT, BUILD_THIS, builtSchema, landsOn, line, MAX_APPROACH, MAX_DONE_LINES, mediaFiles, type AnswerArtifact, type LandTitleRule, NoCheck, noCheckSaid, runsNoCheck, CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckingState, checkingSchema, CheckJobState, count, itemKey, shortCommit, taskSchema, type Answer, type Built, type CheckedRepo, type Checking, type HostClient, type Ran, type RpcInput, type Task } from "../../model/index.js";
 import { code, deciderOf, messageOf, parseJson, refuse, waiting, WRITING_RULES, type Command, type Kernel } from "../../kernel/index.js";
 import { builtWaits, decidable } from "../../read/asks.js";
 import { writeAgain } from "../../read/withdraw.js";
@@ -12,6 +12,7 @@ import { doneLines, provenLines } from "../../read/interview.js";
 import { draftMessage, hasLanded, nothingToLand, progressOf } from "../../read/move.js";
 import { derivedBuilt } from "../../read/derive.js";
 import { builtProblems, DIAGRAM_FLOOR, doneWhenRefusal, realLeftOf, refusalOf } from "../../read/plan.js";
+import { leadRefusal, takeBranch } from "../../read/split.js";
 import { needsLastPass, reviewAgents } from "../../read/tier.js";
 import { PLAIN_MAX, PLAIN_RULE } from "../../read/plain.js";
 import { unproposedDraft } from "../../read/proposed.js";
@@ -87,6 +88,9 @@ export interface Accepted {
   startsTurn: boolean;
 }
 
+/** The last line a check printed. */
+const lastLine = (output: string): string => output.trimEnd().split("\n").at(-1)!.trim();
+
 /** What visor_report_built answers once it took a report: its check runs in the background, on the commits it names. */
 export const checkTaken = (commits: CheckedRepo[]) =>
   `The plugin took your report and runs the project check on ${commits.map((each) => (runsNoCheck(each.command) ? `${each.repo} (no check)` : `${each.repo} ${shortCommit(each.commit)}`)).join(", ")}. It records the report once the check passes, and sends you its outcome either way. Change no file, and end your turn.`;
@@ -138,6 +142,17 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       found.push({ name: repo.name, path: repo.path, checkout, ...checks, land: project.land ?? null, crunch, timeoutMs, landTitle });
     }
     return { hostId, repos: found, refusal: null };
+  }
+
+  /** Why a lead's worktrees do not hold the whole swarm, or null: each repo takes the swarm's branch before the report. */
+  async function notTaken(threadId: string, task: Task): Promise<string | null> {
+    if (!task.swarm) return null;
+    const { hostId, repos } = await reposOf(threadId, task);
+    for (const repo of repos) {
+      const { commits } = await host.call("neverHeld", { worktree: repo.path, branch: task.swarm.branch }, { hostId });
+      if (commits > 0) return `Your worktree of ${repo.name} never held ${count(commits, "commit")} of its parts. ${takeBranch(task.swarm, task.repos)}`;
+    }
+    return null;
   }
 
   /**
@@ -253,6 +268,8 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       // A real-system change the plan proposes in no step is not done: it keeps the report from the chief (read/asks.ts).
       const built = derivedBuilt(task?.plan?.body ?? null, { ...reported, diagram: null, notDone: realLeftOf(task?.plan?.body.realSystems ?? []) });
       if (task?.kind === "answer") return refuse("This is an answer task: it builds nothing. Report the answer with visor_report_answer.");
+      const half = task && (leadRefusal(task) ?? (await notTaken(threadId, task)));
+      if (half) return refuse(half);
       const left = progressOf(task?.steps ?? [], task ? hasLanded(task) : false).next;
       if (left && left.step.owner === "claude") {
         return refuse(`Step ${left.number} is not done: ${left.step.title}. Finish it first.`);
@@ -276,11 +293,11 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       // A part holds the commits of the parts it needs: landed first, it would carry work no one accepted.
       const unlanded: string[] = [];
       for (const need of task?.part?.needs ?? []) {
-        const needed = await readTask(need.thread);
-        if (!needed || !hasLanded(needed)) unlanded.push(`${need.part} (${need.thread})`);
+        const needed = need.thread && (await readTask(need.thread));
+        if (!needed || !hasLanded(needed)) unlanded.push(`${need.part} (${need.thread ?? "not started yet"})`);
       }
       if (unlanded.length > 0) {
-        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.part!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.part!.branch}, check that git log ${task!.part!.branch}..HEAD holds your own commits alone, and report again. If one closed without landing, say so in your final response: the chief starts it again.`);
+        return refuse(`Your work rests on ${unlanded.join(" and ")}, not landed on ${task!.part!.branch} yet: your landing would carry commits no one accepted. Tie a visor_wait on each until it lands and end your turn. Then rebase on ${task!.part!.branch}, check that git log ${task!.part!.branch}..HEAD holds your own commits alone, and report again. If one closed without landing, say so in your final response: the lead of your swarm starts it again.`);
       }
       // The review runs in this session, by agents that did not write the change: the tier names which, and a screen or a work project adds correctness-critic.
       // A task whose every repo is in crunch mode needs none, on the user's word.
@@ -293,7 +310,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       if (titled.length === 0 && built.landTitle) return refuse("No project of this task lands with a squash title: leave landTitle out.");
       const broken = titled.map(({ rule, prefix }) => landTitleBreaks(built.landTitle, rule, task?.keys ?? [], prefix)).find((reason) => reason !== null);
       if (broken) return refuse(broken);
-      const needed = (crunch ? [] : reviewAgents(level, { visible: built.visible, work })).filter((agent) => !built.reviewedBy.some((each) => each.agent === agent && !each.finished));
+      const needed = (crunch ? [] : reviewAgents(level, { visible: built.visible, work, part: Boolean(task?.part) })).filter((agent) => !built.reviewedBy.some((each) => each.agent === agent && !each.finished));
       if (needed.length > 0) {
         return refuse(
           `This task is ${level}${inProject}${built.visible ? " and shows on a screen" : ""}: run the ${needed.join(" and ")} ${needed.length === 1 ? "agent" : "agents"} on the diff, in parallel, each briefed with the plan's steps and checks and nothing of your reasoning. Fix what blocks, commit, then list each verdict in reviewedBy.`,
@@ -373,7 +390,9 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
         await updateTask(threadId, (latest) => {
           if (latest.checking?.at !== at || latest.checking.state !== CheckingState.running) return latest;
           kept = true;
-          return { ...latest, checking: { ...latest.checking, state, endedAt: Date.now(), outcome: outcome.text, ran: outcome.ran ?? [] } };
+          const failed = outcome.refused ? (outcome.ran ?? []).filter((run) => run.exit !== 0) : [];
+          const swarm = latest.swarm && failed.length > 0 ? { ...latest.swarm, failedRuns: [...latest.swarm.failedRuns, ...failed.map((run) => ({ repo: run.repo, line: lastLine(run.output), at: run.at }))] } : latest.swarm;
+          return { ...latest, swarm, checking: { ...latest.checking, state, endedAt: Date.now(), outcome: outcome.text, ran: outcome.ran ?? [] } };
         });
         if (!kept) return;
         await notice(threadId, {
@@ -447,7 +466,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       const task = await requireTask(threadId);
       const built = decidable(task, "built", version, decision, note);
       const approve = decision === "approve";
-      const outside = approve ? await deps.outsideOf(threadId, task) : null;
+      const outside = approve ? (leadRefusal(task) ?? (await deps.outsideOf(threadId, task))) : null;
       if (outside) throw new Error(outside);
       const outcome = { ...built, status: approve ? ("approved" as const) : ("sent-back" as const), by: deciderOf(said), note };
       const decided: Task = { ...task, built: outcome };

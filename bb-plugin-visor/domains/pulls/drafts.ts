@@ -6,6 +6,7 @@ import { itemKey, pullDraftSchema, taskSchema, TITLE_MAX, type KeptDraft, type P
 import { messageOf, refuse, short, waiting, WRITING_RULES } from "../../kernel/index.js";
 import { decidable, draftsLeft, draftsToOpen, isLive, leavingOut, pullsToUpdate } from "../../read/asks.js";
 import { differsToSettle } from "../../read/merge.js";
+import { leadRefusal } from "../../read/split.js";
 import { fillRefusals, pullBody } from "./body.js";
 import type { PullsDeps } from "./index.js";
 import type { Live } from "./live.js";
@@ -47,6 +48,8 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
       if (mechanic) return refuse(mechanic);
       const task = (await readTask(threadId)) ?? taskSchema.parse({});
       if (task.part) return refuse("This task builds one part of a swarm: the lead of the swarm drafts the pull requests, one for each repo, once every part is in.");
+      const half = leadRefusal(task);
+      if (half) return refuse(half);
       const stepped = laterRefusal(task, "land") ?? undoneRefusal(task);
       if (stepped) return refuse(stepped);
       // Only a project that lands by pull request drafts one: the projects setting says so, not the session.

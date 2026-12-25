@@ -608,7 +608,7 @@ async function creatingPlugin(t: TestContext, project: Record<string, unknown>, 
     await until(() => titles.get(threadId) ?? "", (title) => /^CS-\d+ /.test(title), "the card's create");
     return said;
   };
-  return { harness, titles, hosts, sent, beginCarded };
+  return { bb, harness, titles, hosts, sent, beginCarded };
 }
 const showTask = async (harness: Awaited<ReturnType<typeof creatingPlugin>>["harness"], threadId: string) =>
   JSON.parse((await harness.runCli(["show", threadId])).stdout) as { keys: string[]; tickets: { key: string; summary: string; status: string }[] };
@@ -620,6 +620,17 @@ test("bb visor card creates nothing for a task that already works against a card
   const again = await harness.runCli(["card", "cs"]);
   assert.equal(again.exitCode, 1);
   assert.match(again.stderr ?? "", /already works against CS-7/);
+});
+
+test("a swarm's part gets no card of its own: its lead's card holds the work", async (t) => {
+  const tracker = { kind: "trello", board: "board1", prefix: "CS", command: trellyCreating(t).command };
+  const { bb, harness, beginCarded } = await creatingPlugin(t, { tracker, createTicket: true });
+  await bb.storage.kv.set("task:part", taskSchema.parse({ part: { lead: "cs", branch: "swarm/cs", name: "store", builds: null, repo: null, owns: ["src"], gives: [], needs: [] } }));
+  assert.doesNotMatch(await call(harness, "visor_begin", { title: "Build the store", kind: "change" }, { threadId: "part" }), /creates this task's card/);
+  // The lead's own card, asked after the part began, is the only create.
+  assert.match(await beginCarded({ title: "Build the shop", kind: "change" }, "cs"), /creates this task's card/);
+  assert.deepEqual((await showTask(harness, "part")).keys, []);
+  assert.equal(((await harness.runCli(["acts"])).stdout ?? "").split("\n").filter((line) => /  ticketCreate  part/.test(line)).length, 0);
 });
 
 test("bb visor card creates nothing where createTicket is not set, or for an answer task", async (t) => {

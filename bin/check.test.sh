@@ -81,13 +81,13 @@ expect "check alone in a session runs the suites the change reaches" "the plugin
 (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check --all > /dev/null 2>&1)
 expect "check --all in a session is refused" "2" "$?"
 
-# A part of a group counts its change from the group's branch: a suite only an earlier part reaches is skipped.
+# A part of a swarm counts its change from the swarm's branch: a suite only an earlier part reaches is skipped.
 git -C "$repo" checkout -q -b swarm
 echo "# another part" >> "$repo/bin/heavy-suite"
 git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "another part"
 git -C "$repo" checkout -q -b part
 expect "a part's quick check from main runs the suites of the parts before it" "heavy-suite tests,the plugin's name,ui-gallery tests,bb-app tests" "$(ran bb-app/README.md --quick | paste -sd, -)"
-expect "a part's quick check from its group's branch runs its own suites alone" "the plugin's name,bb-app tests" "$(BB_CHECK_BASE=swarm ran bb-app/README.md --quick | paste -sd, -)"
+expect "a part's quick check from its swarm's branch runs its own suites alone" "the plugin's name,bb-app tests" "$(BB_CHECK_BASE=swarm ran bb-app/README.md --quick | paste -sd, -)"
 git -C "$repo" checkout -q main
 
 # Each suite prints its seconds.

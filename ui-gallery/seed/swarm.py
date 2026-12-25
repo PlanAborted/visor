@@ -48,13 +48,13 @@ def plan(status, split=None):
     return {"kind": "plan", "version": 1, "status": status, "note": None, "by": "user", "body": {**BODY, "split": split or SPLIT}, "choices": [], "revisions": []}
 
 
-def lead(status="approved", split=None, landed=(), **more):
+def lead(status="approved", split=None, landed=(), failed=(), **more):
     return base(tier=LEAD, intent=PURPOSE, landing="main",
                 interview=interview("One price list for the whole shop, as a swarm.", PURPOSE, DONE, ["No price per shop."]),
                 brief=brief("A price changes in three places, so the receipt and the till often disagree.", "One list of prices that every place reads.",
                             words=[("price list", "The one place that holds what each bake costs.")]),
                 plan=plan(status, split),
-                swarm={"branch": BRANCH, "split": (split or SPLIT) if status == "approved" else [], "threads": {}, "startedAt": NOW - 64 * M if status == "approved" else None, "landed": list(landed)},
+                swarm={"branch": BRANCH, "split": (split or SPLIT) if status == "approved" else [], "threads": {}, "startedAt": NOW - 64 * M if status == "approved" else None, "landed": list(landed), "failedRuns": list(failed)},
                 **{"steps": [step(each["title"], state="todo", check=each["check"]) for each in BODY["steps"]] if status == "approved" else [], **more})
 
 
@@ -107,7 +107,7 @@ def swarm():
                             checking={"body": REPORT, "at": NOW - 2 * M, "hostId": "host_1", "commits": [{"repo": "store", "path": "/worktrees/store-hours", "command": "npm run check -- --quick", "commit": "4d0b7ae91c", "timeoutMs": 1200000}],
                                       "state": "running", "endedAt": None, "outcome": None})),
         "swarm-notice": seed("Holiday notice", built("Holiday notice", [step("Say when a shop is closed", state="doing", check="The page names the holiday.")], HOURS, decisions=[{**QUESTION, "id": "n1", "part": None}])),
-        "swarm-built": seed("Price list, finished", lead(landed=[each["name"] for each in SPLIT], steps=[step(each["title"], check=each["check"], proof="Seen on a local shop.") for each in BODY["steps"]],
+        "swarm-built": seed("Price list, finished", lead(landed=[each["name"] for each in SPLIT], failed=[{"repo": "store", "line": "FAIL test/till.test.ts: the till shows no member price", "at": NOW - 21 * M}], steps=[step(each["title"], check=each["check"], proof="Seen on a local shop.") for each in BODY["steps"]],
                             built={"kind": "built", "version": 1, "status": "waiting", "note": None, "by": "user", "body": REPORT, "after": [],
                                    "ran": [{"repo": "store", "command": "npm run check", "commit": "b81d2f4", "exit": 0, "output": "# tests 412\n# pass 412\n# fail 0", "at": NOW - 7 * M}]}),
                             parts={"Price table": "swarm-built-table", "Receipt": "swarm-built-receipt", "Booking page": "swarm-built-page", "Till": "swarm-built-till"}),

@@ -94,14 +94,14 @@ export function ticketUntilText(wait: TicketWait): string {
 
 /**
  * The facts of a task that can end a wait: whether it landed and its steps' states end the waits on it, the
- * release of its hold lets its own waits end, and its tickets' statuses end its own waits on them. A change of
+ * release of its hold lets its own waits end (another hold in its place reaches a swarm's parts), and its tickets' statuses end its own waits on them. A change of
  * them settles both.
  */
 export function waitFacts(task: Parameters<typeof hasLanded>[0] & Pick<Task, "steps" | "hold" | "tickets">): string {
   return JSON.stringify({
     landed: hasLanded(task),
     steps: task.steps.map((step) => [step.title, step.state]),
-    held: task.hold !== null,
+    held: task.hold && [task.hold.by, task.hold.at],
     tickets: task.tickets.map((ticket) => [ticket.key, ticket.status]),
   });
 }

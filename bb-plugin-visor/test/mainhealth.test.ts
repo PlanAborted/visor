@@ -17,6 +17,8 @@ const OTHER = "thr_other";
 const OLD = "thr_old";
 /** An answer task: it reads a worktree of its own and commits nothing, so it never fixes main. */
 const READ = "thr_read";
+/** A swarm's part: its commit passes, but it lands on the swarm's branch, so it fixes no main. */
+const PART = "thr_part";
 /** A check that writes a file, prints the state, and passes only when the state is green. */
 const MAIN_CHECK = 'touch written.txt; echo "state is $(cat state)"; test "$(cat state)" = green';
 
@@ -31,12 +33,14 @@ const shop = fixture("mainhealth-", (dir) => {
 test("a red main shows its failing lines, names the task whose commit passes, ranks it first, and leaves the main checkout clean", async (t) => {
   const dir = shop(t);
   const checkout = join(dir, "shop");
-  const worktrees = { [FIX]: join(dir, "fix"), [OTHER]: join(dir, "other"), [OLD]: join(dir, "old"), [READ]: join(dir, "read") };
+  const worktrees = { [FIX]: join(dir, "fix"), [OTHER]: join(dir, "other"), [OLD]: join(dir, "old"), [READ]: join(dir, "read"), [PART]: join(dir, "part") };
   git(checkout, "worktree", "add", "-q", "-b", "fix", worktrees[FIX]);
   git(checkout, "worktree", "add", "-q", "-b", "other", worktrees[OTHER]);
   git(checkout, "worktree", "add", "-q", "-b", "old", worktrees[OLD], "before");
   git(checkout, "worktree", "add", "-q", "-b", "read", worktrees[READ]);
+  git(checkout, "worktree", "add", "-q", "-b", "part", worktrees[PART]);
   commit(worktrees[FIX], "state", "green\n");
+  commit(worktrees[PART], "state", "green\n");
   commit(worktrees[OTHER], "notes.md", "a note\n");
   commit(worktrees[OLD], "older.md", "an older note\n");
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
@@ -64,12 +68,13 @@ test("a red main shows its failing lines, names the task whose commit passes, ra
     } as never,
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
-  await bb.storage.kv.set("index", [OTHER, FIX, OLD, READ]);
+  await bb.storage.kv.set("index", [OTHER, FIX, OLD, READ, PART]);
+  await bb.storage.kv.set(`task:${PART}`, taskSchema.parse({ steps: [{ title: "Do it", owner: "claude" }], part: { lead: OTHER, branch: "swarm/shop", name: "store", builds: null, repo: null, owns: ["state"], gives: [], needs: [] } }));
   for (const id of [OTHER, FIX, OLD]) await bb.storage.kv.set(`task:${id}`, taskSchema.parse({ steps: [{ title: "Do it", owner: "claude" }] }));
   await bb.storage.kv.set(`task:${READ}`, taskSchema.parse({ kind: "answer", steps: [{ title: "Read it", owner: "claude" }] }));
   await plugin(bb);
   // With nothing else to go by, the older task goes first.
-  const order = async () => ((await harness.callRpc("ranks_all", null)) as { threadId: string; rule: string }[]).map((each) => [each.threadId, each.rule]);
+  const order = async () => ((await harness.callRpc("ranks_all", null)) as { threadId: string; rule: string }[]).filter((each) => each.threadId !== PART).map((each) => [each.threadId, each.rule]);
   assert.deepEqual(await order(), [[OTHER, "default"], [FIX, "default"], [OLD, "default"], [READ, "default"]]);
 
   await harness.runSchedule("main-health");
@@ -84,8 +89,8 @@ test("a red main shows its failing lines, names the task whose commit passes, ra
   assert.deepEqual(await order(), [[FIX, "blocks"], [OTHER, "default"], [OLD, "default"], [READ, "default"]]);
   // The checks ran in scratch worktrees: the main checkout holds no file they wrote, and git lists no scratch worktree.
   assert.equal(git(checkout, "status", "--porcelain", "--untracked-files=all"), "");
-  assert.equal(git(checkout, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length, 5);
-  assert.equal(ran.length, 4, "main, then each change task's commit: never the answer task's");
+  assert.equal(git(checkout, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length, 6);
+  assert.equal(ran.length, 4, "main, then each change task's commit: never the answer task's or the part's");
 
   // Nothing moved: a second read runs no check again.
   await harness.runSchedule("main-health");

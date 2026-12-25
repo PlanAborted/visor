@@ -805,11 +805,11 @@ test("a land command stopped after its fast-forward reads landed", async (t) => 
   assert.equal(ended.state, "landed", JSON.stringify(ended));
 });
 
-test("a part lands on its group's branch alone, whatever the main checkout holds, and beside a landing on main", async (t) => {
+test("a part lands on its swarm's branch alone, whatever the main checkout holds, and beside a landing on main", async (t) => {
   const { checkout, worktree } = repoOn(t, "main");
   git(checkout, "branch", "swarm/prices");
   const main = git(checkout, "rev-parse", "main");
-  // The group's branch holds another part's commit, so this one is rebased on it.
+  // The swarm's branch holds another part's commit, so this one is rebased on it.
   const other = join(dirname(checkout), "other");
   git(checkout, "worktree", "add", "-q", "-b", "other", other);
   commit(other, "OTHER.md", "another part\n");
@@ -839,9 +839,9 @@ test("a part lands on its group's branch alone, whatever the main checkout holds
   assert.equal(readFileSync(join(checkout, "README.md"), "utf8"), "mine\n");
 });
 
-test("a part stops on the user when a worktree has its group's branch checked out", async (t) => {
+test("a part stops on the user when a worktree has its swarm's branch checked out", async (t) => {
   const { checkout, worktree } = repoOn(t, "main");
-  git(checkout, "worktree", "add", "-q", "-b", "swarm/prices", join(dirname(checkout), "group"));
+  git(checkout, "worktree", "add", "-q", "-b", "swarm/prices", join(dirname(checkout), "lead"));
   const before = git(checkout, "rev-parse", "swarm/prices");
   commit(worktree, "NOTES.md", "a note\n");
   const result = await land([{ name: "repo", worktree, checkout, check: null, checked: null, base: "swarm/prices", part: true }]);

@@ -129,7 +129,7 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const { readTask, updateTask, requireTask, interviewOf, updateInterview, openThreads, notifier, propose } = tasks;
   // Where a task's repos are: the thread's own, the linked worktrees, and the diff of each, from the worktree or once finished from main (domains/repos/).
-  const repos = createRepos(bb, { host, readTask, updateTask, allThreads: tasks.allThreads, ghFor });
+  const repos = createRepos(bb, { host, readTask, updateTask, allThreads: tasks.allThreads, ghFor, projectAt: (folder) => settings.projectAt(folder) });
   const { placeOf, reposOf, aheadOf } = repos;
   // A task's tickets: read, taken, moved forward, and the QA plan posted once all merged (domains/tickets/).
   const tickets = createTickets(bb, {

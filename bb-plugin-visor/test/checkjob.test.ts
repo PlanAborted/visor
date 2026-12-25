@@ -211,7 +211,7 @@ test("a running check's read gives the last line it printed, past its colour cod
   assert.equal(ended.line ?? null, null);
 });
 
-test("a part's check reads its group's branch as its base, and a check with none never inherits one", async (t) => {
+test("a part's check reads its swarm's branch as its base, and a check with none never inherits one", async (t) => {
   const { repo } = setUp(t);
   const outer = process.env.BB_CHECK_BASE;
   process.env.BB_CHECK_BASE = "swarm/outer";
