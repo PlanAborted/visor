@@ -4,7 +4,7 @@ import { z } from "zod";
 import { quoted, typedSince, userSaid } from "../../../kernel/said.js";
 import { refuse, type Notice } from "../../../kernel/index.js";
 import { GOAL_FIT, goalFitSchema, HoldHow, itemKey, line, parseItem, type DecisionRecord, type Hold, type RecordKind, type Task } from "../../../model/index.js";
-import { GO_LABEL, SWITCH_LABEL } from "../../../read/presses.js";
+import { GO_LABEL, PLAN_APPROVED, SWITCH_LABEL } from "../../../read/presses.js";
 import type { ChiefDeps } from "../index.js";
 import type { ChiefStore } from "../state.js";
 
@@ -30,13 +30,23 @@ export const NOT_SAID =
 
 /** How the chief names a press of the user's: the one source of the rule, in the description of each tool that takes one. */
 export const PRESS_DESCRIPTION =
-  "press, in place of quote, when the user pressed an option or wrote an answer on a card instead of writing to you: the id of that decision (visor_decisions, or the question's id in visor_chief_tasks). The plugin finds it in the decision record and checks that the user took it on the card and that it stands. It covers what its question and its choice say, and no other act. A Go, a plan's or a report's approval, an answer passed on from typed words and a decision taken back are no press.";
+  "press, in place of quote, when the user pressed an option or wrote an answer on a card instead of writing to you: the id of that decision (visor_decisions, or the question's id in visor_chief_tasks with full true). The plugin finds it in the decision record and checks that the user took it on the card and that it stands. It covers what its question and its choice say, and no other act. A Go, a plan's or a report's approval, an answer passed on from typed words and a decision taken back are no press.";
 export const PRESS_OR_QUOTE = "Give quote or press, not both: quote for words the user wrote, press for an option they pressed on a card.";
 /** The decision id of a press of the user's a chief tool takes in place of a quote. */
 export const pressSchema = z.string().trim().min(1);
 
 /** The kinds of record whose choice can name work: an answered question, an interview's answer and a plan's choice. */
 const PRESS_KINDS: readonly RecordKind[] = ["question", "intent", "plan-choice"];
+
+/**
+ * Whether a plan's choice went with its plan: the choice's own record names no item, so it stands only while the plan
+ * recorded just before it stands and no later plan of the task was approved.
+ */
+function planGone(choice: DecisionRecord, records: readonly DecisionRecord[]): boolean {
+  const plans = records.filter((each) => each.kind === "plan" && each.threadId === choice.threadId);
+  const own = plans.filter((each) => each.at <= choice.at).at(-1);
+  return !own || own.overruled || plans.some((each) => each.at > choice.at && !each.overruled && each.choice === PLAN_APPROVED);
+}
 
 /** What the user chose on a card, as the plugin writes it to a session and keeps it: the chief never words it. */
 export const pressLine = ({ id, question, choice, note }: Press): string =>
@@ -137,6 +147,7 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     if (found.options[0] === SWITCH_LABEL) return `Decision ${id} is on a switch card: the plugin makes that switch itself.`;
     const later = found.item !== null && records.some((each) => each.threadId === found.threadId && each.item === found.item && each.at > found.at);
     if (later) return `Decision ${id} was answered again since: name the latest answer (visor_decisions).`;
+    if (found.kind === "plan-choice" && planGone(found, records)) return `Decision ${id} went with its plan, which the user took back or a later plan replaced: name a choice of the plan in force (visor_decisions).`;
     return found;
   }
 
