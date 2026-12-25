@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withSent, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -615,6 +615,22 @@ const PAGE_WORDS = {
   'land/land-stopped': ['Not merged', 'Let Claude fix it', 'Try again as it is'],
   'land/waiting-review': ['pull request'],
 };
+/** A session that stopped twice in one place: its page says where, in red, with one press to go on, or to send what the user types. */
+async function stoppedTwice(kind) {
+  const name = 'x-message-sent', at = `${kind}/stopped-twice--task`;
+  await scene(at, ['task'], () => withPage(kind, (ctx) => withSent(ctx, threadOf(name), 'Go on with step 1', failures), async (page) => {
+    await show(page, 'page', 'task', threadOf(name));
+    await shoot(page, kind, 'task', 'stopped-twice', 'page');
+    const said = await sheetText(page);
+    if (!said.includes('Stopped twice on step 1')) failures.push(`${at}: does not say where Claude stopped twice`);
+    const press = page.locator('[data-sheet] [data-sheet-bar] button');
+    if ((await press.innerText()) !== 'Go on') failures.push(`${at}: offers no "Go on"`);
+    await page.locator('[data-sheet] textarea').fill('Leave the website out.');
+    if ((await press.innerText()) !== 'Send it to Claude') failures.push(`${at}: does not send what is typed`);
+    await shoot(page, kind, 'task', 'stopped-twice', 'page-typed');
+  }));
+}
+
 /** The widths the task's page is drawn at: the desk and the phone. */
 const PAGE_KINDS = ['desktop', 'phone'];
 /** The widths whose task page was captured with a word typed in the box that tells Claude. */
@@ -1308,6 +1324,7 @@ if (!PRESSES_ONLY) {
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
+  if (wanted.includes('task')) await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
 }
 await waves(async () => { for (const unit of units) await unit(); });
 await closeBrowser(browser);

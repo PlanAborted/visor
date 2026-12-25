@@ -388,6 +388,13 @@ from bb's queue (`domains/sessions/turns.ts#createTurns`). How soon a change sho
 
 A command typed into a terminal by hand, with no Go, shows nowhere: bb does not tell it from an idle shell.
 
+When a session rests with work left and nothing to ask, the plugin sends it on by itself, on every task, whoever
+started it (`domains/sessions/index.ts#sendOn`, `read/queue.ts#chiefSendsOn`): its row reads as at work. It sends each
+move once. A session that rests again in the same place is a stop: its row turns red in what needs you and says
+"Stopped twice on step 3" (`read/move.ts#onceSent`, `read/row.ts#twiceSaid`), and its sheet shows its last words, with
+one press to go on, or to send what you type (`app/StageSheet.tsx#TwiceSheet`). Under Automatic the chief steers a child
+of its own there first. A task you paused, stopped or deferred is never sent on: it stands in For later.
+
 A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
 sidebar draws it in For later (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
 wakes no chief (`domains/deferrals/index.ts#isDeferred`). A thread with no task has bb's own notices muted
@@ -398,7 +405,7 @@ it, so a new ask of yours, a build or a landing shows in its group (`read/sideba
 
 Hold in an open task's right-click menu, beside Defer (`app/holds.ts#holdAction`), pauses it as the chief's hold
 does: the chief's thread tells a working session to reach a safe point, and its landing stops
-(`domains/chief/state.ts#pause`). The hold is yours, Automatic or not: it reads Held in your On you, and only your
+(`domains/chief/state.ts#pause`). The hold is yours, Automatic or not: the task stands in For later, and only your
 word resumes it. Resume in the same menu sends that word.
 
 A task you defer until your word is held: Defer at the foot of its list (`domains/tasks/index.ts#deferTask`), or

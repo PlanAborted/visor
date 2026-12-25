@@ -15,7 +15,7 @@ import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { reportFound, reportRows } from "../read/report";
 import { runningGo } from "../read/goes";
-import { rowSaid, turnSaid, type RowSaid } from "../read/row";
+import { rowSaid, turnSaid, twiceSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
@@ -33,7 +33,7 @@ import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageRecord, STEP_MARK, type StageId } from "./record";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
-import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
+import { Button, ClaimRow, Claims, Mark, NoteField, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
 
 /** What waits on the user, in a word or two, by the kind of its ask. */
 const WAITS: Record<AskKind, string> = {
@@ -299,6 +299,43 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
   );
 }
 
+/** The foot of a session that stopped twice in one place: it goes on as it is, or on what the user types. */
+function TwiceBar({ threadId, move }: { threadId: string; move: Move }) {
+  const say = useSay(threadId);
+  const press = useAct();
+  const [text, setText] = useState("");
+  const typed = text.trim();
+  const sent = press.pendingOn() || press.doneOn();
+  return (
+    <SheetBar
+      field={<NoteField value={text} onChange={(event) => setText(event.target.value)} placeholder={TELL} aria-label="What you tell Claude" disabled={sent} />}
+      lines={["Claude was sent on once already, and stopped here again."]}
+      error={press.error}
+    >
+      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || move.action!.message), { keep: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
+    </SheetBar>
+  );
+}
+
+/** A session that stopped again where the plugin had sent it on: its last words, and the user's word to go on. */
+function TwiceSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
+  const { now: live, failed } = useNow(threadId, true);
+  const said = live?.said?.text.replaceAll("`", "");
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage={stage}
+      asks
+      sign="stop"
+      quiet={["Claude stopped"]}
+      question={twiceSaid(task, move)}
+      why={failed ? `Its last words are not read: ${failed}` : said ? `Its last words: ${said}` : null}
+      bar={<TwiceBar key={move.text} threadId={threadId} move={move} />}
+    />
+  );
+}
+
 /** A task the user put off until a date, with nothing in it that asks them: it goes on by itself then. */
 function UntilSheet({ threadId, task, stage, until, bringBack }: { threadId: string; task: Task; stage: StageId; until: number; bringBack: () => Promise<unknown> }) {
   const press = useAct();
@@ -419,6 +456,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const held = turnSaid({ move, turn: thread.turn });
   if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
   if (inHand && move.group === "needs-you" && put.aside && !put.onWord) return <UntilSheet threadId={threadId} task={task} stage={stage} until={put.until} bringBack={put.bringBack} />;
+  if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;

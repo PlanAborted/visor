@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils";
 import type { DoneTask, Overview } from "../model";
 import { chipOf, landedDays, medianToLanding, todayWords, usualDayOf } from "../read/landed";
 import { hasLanded } from "../read/move";
+import { shownMoveOf } from "../read/queue";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { lastedFor } from "../read/time";
 import { factsOf, lateOf, nightsOf, packed, sharesOf, spansOf, stretchesOf, ticksOf, timeScale, WEEK_MS, type Stretch, type TapeWho } from "../read/timeline";
 import { unreadProviders, windowLine, windowReadOf, type WindowRead } from "../read/usage";
-import type { TaskRow } from "./chief";
+import { useChief, type TaskRow } from "./chief";
 import type { Read } from "./data";
 import { Reading, ReadFailed } from "./frame";
 import { ClaimRow, Claims, DayStacks, Drawing, fill, LaneTapes, Legend, LIVE_ROOM, OpenTape, radius, rhythm, SheetLink, SheetPart, sheetInk, sheetType, space, TapeName, TapeRow, TimeAxis, tone, UsageBar, UsageMarks, UsualMark, useWidth, Words, type FoldPart, type LaneTape, type LiveTone, type UsageTone } from "./ui";
@@ -125,6 +126,7 @@ const cutTo = (text: string, chars: number) => (text.length > chars ? `${text.sl
 function TimelinePart({ rows, overview, reload, now }: WeekReads & { rows: readonly TaskRow[] }) {
   const navigate = useBbNavigate();
   const phone = useIsCompactViewport();
+  const chief = useChief();
   const { projects } = useSidebarThreads();
   const [tapeRef, width] = useWidth<HTMLDivElement>();
   const nameOf = (projectId: string) => projects.find((project) => project.id === projectId)?.name ?? projectId;
@@ -139,7 +141,7 @@ function TimelinePart({ rows, overview, reload, now }: WeekReads & { rows: reado
     .map((row) => {
       const start = row.task!.phases[0]?.at ?? row.thread.createdAt;
       const stretches: Stretch[] = row.task!.phases.length > 0 ? stretchesOf(row.task!.phases, now) : [{ from: start, to: now, who: "claude" }];
-      return { row, stretches, live: liveOf(row), late: lateOf(start, now, usual.get(row.thread.projectId) ?? null) };
+      return { row, stretches, live: liveOf({ ...row, move: shownMoveOf(row, chief) }), late: lateOf(start, now, usual.get(row.thread.projectId) ?? null) };
     })
     .sort((a, b) => LIVE_ORDER.indexOf(a.live) - LIVE_ORDER.indexOf(b.live));
   const doneTapes = done.map((task) => ({ task, stretches: stretchesOf(task.phases, task.end) }));

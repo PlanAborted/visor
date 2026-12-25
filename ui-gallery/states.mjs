@@ -357,6 +357,16 @@ export function withFirst(ctx, threadId, failures) {
   });
 }
 
+/** The plugin sent the session of `threadId` on with the move `text` already: a rest on it is the second. */
+export function withSent(ctx, threadId, text, failures) {
+  return ctx.route(RPC(['chief_get']), async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    json.result = { ...json.result, sent: { ...json.result.sent, [threadId]: text } };
+    return route.fulfill({ response: res, json });
+  });
+}
+
 /** Leaves the tasks of `threads` alone, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
 export function withOnly(ctx, threads, failures) {
   return ctx.route(RPC(['tasks_all']), async (route) => {

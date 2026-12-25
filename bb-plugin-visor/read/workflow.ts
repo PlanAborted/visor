@@ -21,6 +21,7 @@ import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, M
 import { runningGo } from "./goes.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
+import { twiceSaid } from "./row.js";
 
 /**
  * A row's state: whose it is, or how it ended. todo: to come. working: Claude or the plugin works on it. you: it waits
@@ -363,7 +364,7 @@ function builtRow(on: On): StepRow {
   // What failed and needs a press of the user's waits on them: it carries their mark, and its words say what failed.
   if (task.checking?.state === "refused") {
     const said = fromMove(on, "");
-    return { ...base, ...said, state: said.state === "other" ? "other" : "you", lead: "The check refused the report.", about: said.acts ? "Claude rests: send it on to fix it." : said.about };
+    return { ...base, ...said, lead: "The check refused the report.", about: said.state === "you" && said.acts ? "Claude rests: send it on to fix it." : said.about };
   }
   const writes = sentence(claudeDoes(task, BUILT));
   const said = fromMove(on, writes);
@@ -436,6 +437,7 @@ function pullRow(on: On, pull: Pull): StepRow {
     // The move sends Claude on to one pull request at a time, by its repo: only that row carries the press.
     const what = commentsOnYou(pull) > 0 ? "draft the replies" : "fix it";
     if (thread.working) return { ...base, state: "working", live: true, about: `${said.text}. Claude works on it.` };
+    if (move.group === "working") return { ...base, state: "working", about: `${said.text}. Claude goes on with it.` };
     const named = move.action !== null && move.text.split(" ").includes(pull.repo);
     return named
       ? { ...base, state: "you", lead: `${said.text}.`, about: `Claude rests: send it on to ${what}.`, cta: "Send Claude on", acts: "send" }
@@ -559,11 +561,15 @@ function factState(move: Move): RowState {
   return move.group === "needs-you" ? "you" : move.group === "working" ? "working" : "other";
 }
 
+/** A session that stopped again where the plugin had sent it on: it goes on once the user says so. */
+const stoppedTwice = (task: Task, move: Move): Said => ({ state: "stopped", lead: sentence(twiceSaid(task, move)), about: "Let it go on, or tell it something.", cta: "Go on", acts: "send" });
+
 /**
  * What sets the whole task aside, on the row of the stage in hand: a hold, a deferral, a workspace bb could not set up,
  * a card in the thread, a command that runs in the terminal, or what holds the session's turn.
  */
 function setAside({ task, thread, move, now }: On): Said | null {
+  if (move.fact === MoveFact.twice) return stoppedTwice(task, move);
   if (move.fact) return { state: factState(move), live: move.group === "working", lead: sentence(move.text) };
   const hold = task.hold;
   const deferred = isDeferredHold(hold) ? hold : null;
@@ -636,7 +642,7 @@ function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
   const message = thread.archived ? null : messageRow(task);
   const report: StepRow = task.finished
     ? { key: "report", state: "done", title: "Report", about: task.finished.report }
-    : { key: "report", state: thread.working ? "working" : "todo", live: thread.working, title: "Report" };
+    : { key: "report", title: "Report", ...(move.fact === MoveFact.twice ? stoppedTwice(task, move) : { state: move.group === "working" ? "working" : "todo", live: thread.working }) };
   const left = (task.finished?.left ?? []).map((item, index): StepRow => ({ key: `left-${index}`, state: "you", title: item, lead: "Left undone: start a task for it." }));
   return [...acts, ...(message ? [message] : []), report, ...left];
 }

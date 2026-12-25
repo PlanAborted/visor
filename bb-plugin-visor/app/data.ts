@@ -10,9 +10,11 @@ import {
 import type { rpcContract } from "../server";
 import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useBlindSince, useLive } from "./live";
+import { useChief } from "./chief";
 import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
 
@@ -145,6 +147,7 @@ export function useThreadState(threadId: string): ThreadState {
   const slotWait = slotWaitOf(useSlotWaits().waits, threadId);
   const turnWait = useTurnWaits().get(threadId) ?? null;
   const tasks = useTaskCache();
+  const sent = sentFor({ id: threadId, parentThreadId: thread?.parentThreadId ?? null }, useChief());
   const settling = useSettling(thread ? [thread] : [], (id) => tasks.get(id, true)).has(threadId);
   // The sidebar holds the threads that are not archived: one it does not hold is.
   const { working, pending, archived, background, helpers, starting, turn: held } = threadStateOf(thread, status === "ready" && thread === undefined, null, turnWait, settling);
@@ -153,8 +156,8 @@ export function useThreadState(threadId: string): ThreadState {
   const holder = slotWait?.holder;
   const since = slotWait?.since;
   return useMemo(
-    () => ({ working, pending, archived, background, helpers, starting, settling, turn: JSON.parse(heldKey) as ThreadState["turn"], slotWait: holder !== undefined && since !== undefined ? { holder, since } : null }),
-    [working, pending, archived, background, helpers, starting, settling, heldKey, holder, since],
+    () => ({ working, pending, archived, background, helpers, starting, settling, sent, turn: JSON.parse(heldKey) as ThreadState["turn"], slotWait: holder !== undefined && since !== undefined ? { holder, since } : null }),
+    [working, pending, archived, background, helpers, starting, settling, sent, heldKey, holder, since],
   );
 }
 
