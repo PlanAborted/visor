@@ -12,7 +12,7 @@
 // - A new task starts under the chief, running /run-task with its ask (startTask).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
 import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
 import { readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
@@ -133,7 +133,7 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   else await recordRun(bb, child.id, run);
   // The kind, the tier, the swarm and the part are the task's from its first moment, so they come next: a part that
   // names no lead would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {}, startedAt: null, landed: [] } : null, part }));
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? swarmSchema.parse({ branch: swarmBranch(child.id), split: [], threads: {} }) : null, part }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;

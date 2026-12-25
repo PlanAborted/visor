@@ -6,7 +6,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
-import { count, itemKey, recordKindSchema, runsNoCheck, type BuiltArtifact, type Land, type Task } from "../../model";
+import { count, itemKey, recordKindSchema, runsNoCheck, type BuiltArtifact, type Swarm, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { headOf } from "../../read/asked";
 import { didFor } from "../../read/decider";
@@ -153,13 +153,16 @@ function Told({ label, items, item, toCome = false }: { label: string; items: re
   );
 }
 
-/** The whole test run of a swarm, which ran on the branch that holds every part: each repo's check and how it ended. */
-function WholeRun({ ran }: Pick<BuiltArtifact, "ran">) {
+/** The whole test run of a swarm, which ran on the branch that holds every part: each run that failed and what it found, then each repo's check and how it ended. */
+function WholeRun({ ran, failed }: Pick<BuiltArtifact, "ran"> & { failed: Swarm["failedRuns"] }) {
   const runs = ran.filter((check) => !runsNoCheck(check.command));
   if (runs.length === 0) return null;
   return (
     <SheetPart label="The whole test run">
       <Claims>
+        {failed.map((run) => (
+          <ClaimRow key={run.at} state="said" claim={`A run failed${runs.length > 1 ? ` in ${run.repo}` : ""}, and was fixed`} proof={`At ${clockOf(run.at)}. It ended with: ${run.line}`} />
+        ))}
         {runs.map((check) => (
           <ClaimRow
             key={check.repo}
@@ -237,7 +240,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
         <PressOver label="Ask for changes" follows="Claude fixes it, then asks you again" />
       </Button>
       <Button disabled={press.pending} onClick={accept}>
-        <PressOver label={acceptLabel(task.landing, unmet)} working={press.pendingOn(ACCEPT)} follows={acceptFollows(task.landing)} armed={confirm ? { shown: armed, text: confirm } : null} />
+        <PressOver label={acceptLabel(task.landing, unmet)} working={press.pendingOn(ACCEPT)} follows={acceptFollows(task.landing, task.swarm !== null)} armed={confirm ? { shown: armed, text: confirm } : null} />
       </Button>
     </SheetBar>
   );
@@ -282,7 +285,7 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
         {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{uncited}</SheetPart> : null}
         {change ? null : <Told label={differs} items={body.drifts} item={DRIFTS_KEY} />}
         <DecidedForYou threadId={threadId} task={task} kinds={recordKindSchema.options} item={itemKey("built", version)} />
-        {task.swarm ? <WholeRun ran={artifact.ran} /> : null}
+        {task.swarm ? <WholeRun ran={artifact.ran} failed={task.swarm.failedRuns} /> : null}
         {change?.sameParts ? null : touched}
         <Told label="Left for after the merge" items={pending.map((text) => ({ text }))} toCome />
         <Told label="Could come later" items={(change ? change.followUps.changed : body.followUps).map((text) => ({ text }))} />

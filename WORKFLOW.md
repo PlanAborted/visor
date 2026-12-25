@@ -270,8 +270,11 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      chief starts one task whose session leads it (`domains/chief/tools/start.ts#registerStart`), on the `lead` values of the
      sessions setting (`read/tier.ts#sessionKindOf`). The lead's plan holds the split: each part, what it builds, its repo, the files
      it owns, and the steps of other parts it needs (`model/split.ts#splitPartSchema`). The plugin refuses a split where two parts
-     claim one file and neither needs the other (`read/split.ts#splitProblem`). The first split waits for approval at every tier,
-     and a later one applies at once, unless it changes the intent or a revert no longer undoes it (`read/asks.ts#planWaits`).
+     claim one file and neither needs the other (`read/split.ts#splitProblem`), one whose repos do not all land the same way, and one
+     where a part's project names no `quickCheck`, as each part would run the whole check (`domains/repos/index.ts#splitRepos`).
+     The first split waits for approval at every tier, and a later one applies at once, unless it changes the intent, adds a step a
+     revert does not undo, or takes in a repo of a work folder (`read/asks.ts#planWaits`): the swarm's decisions are then yours, as
+     in that folder. A part that would own a settings file, or a folder that holds one, makes the split yours too (`read/asks.ts#planIsUsers`).
      Once it is in force, the plugin cuts the swarm's branch from the lead's own commit (`host/landing.ts#swarmBranch`) and starts
      each part under the lead, on a worktree of that branch, with no turn of the lead (`domains/swarm/index.ts#createSwarm`): at
      most five open at once (`model/split.ts#SWARM_PARTS_MAX`), and a part that needs another's step once that step is done. Each
@@ -285,26 +288,31 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      another repo starts in that repo's project, from the worktree the plugin links to the lead (`domains/repos/index.ts#leadPlace`). The swarm's
      branch stays on the laptop: the plugin never pushes it.
      What a part asks, reports or stops on goes to its lead in one notice at the lead's rest, once more when the lead leaves it, then to
-     the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). The lead reads, decides, steers, and restarts, drops or
+     the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part that closed before its work was in is told the
+     same way. The lead reads, decides, steers, and restarts, drops or
      pauses a part with four tools of its own (`domains/swarm/tools.ts#LEAD_TOOLS`), and is refused what is yours: a one-way choice, unless you
-     answered it (`domains/swarm/rules.ts#partIsUsers`). A part that changed a file the split does not give it is not merged
+     answered it to the question it asked you for that part (`domains/swarm/rules.ts#partIsUsers`). A part runs no act on a real system, your own words
+     there included (`read/split.ts#PART_ACTS_NONE`). A part that changed a file the split does not give it is not merged
      (`read/split.ts#outsideRefusal`). Words you type in a part are followed there at once, and the lead is told
      (`domains/swarm/index.ts#hearWords`). A hold or a deferral of the lead holds its parts, and its end brings back those alone
      (`domains/swarm/holds.ts#createSwarmHolds`). A changed split reaches each open part (`domains/swarm/index.ts#writeThrough`).
      Closing the lead closes its parts, and what their worktrees hold keeps it open, as its own does (`domains/tasks/index.ts#closeTask`).
-     Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. Its report runs the
-     whole check (`domains/build/index.ts#startChecks`), and the landing runs it again only when main moved since: a land command that runs
-     the same check is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
+     Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. Its report, its
+     Accept and its drafts are refused before that (`read/split.ts#leadRefusal`), and so is a report from a worktree that never held a
+     part's commit (`host/landing.ts#neverHeld`). Its report runs the
+     whole check (`domains/build/index.ts#startChecks`), and the landing runs it again only when main moved since: a land command that gives
+     the same check whole, in quotes, is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
      In the list, each part keeps a row under its lead from the split's approval to the swarm's landing, and what waits on you stands on
      the lead's row alone (`read/swarm.ts#partStands`). The lead's page asks you to start the parts, with what each builds, changes and
      waits for (`app/swarm.tsx#SplitRows`). While they build it says how many are in, over a row for each and what comes after them
      (`app/StageSheet.tsx#SwarmSheet`). A question names the part it comes from, and shows how the others go on
-     (`app/asks/question.tsx#QuestionSheet`). The report says where the work left the split and how the whole test run ended
-     (`app/asks/built.tsx#WholeRun`).
+     (`app/asks/question.tsx#QuestionSheet`). The report says where the work left the split and how the whole test run ended,
+     each failed run with what it found (`app/asks/built.tsx#WholeRun`).
      An answer the lead gave a part stands there too, and *Decide it myself* takes it back while a revert undoes it and the lead did not
      take the part's work in (`read/takeback.ts#overrules`). The part stops what depends on it, and the question waits on you on the
      lead's page (`read/takeback.ts#askedAgain`): the lead cannot answer it again without your answer (`domains/swarm/rules.ts#partIsUsers`).
+     The question goes once it ended in the part itself (`read/takeback.ts#withoutAsked`).
    - *Landing stages*: the row says which landing stage a landing on main is in, and for how long, in its words
      at every width (`read/landing.ts#landingLine`), and the Land row of the task's list lists each stage, each for
      how long (`read/landing.ts#landingStages`), until the landing is over: then it lists only the steps left

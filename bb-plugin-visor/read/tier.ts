@@ -76,7 +76,9 @@ const REVIEW_AGENTS: Record<TierLevel, ReviewAgent[]> = {
  * (work null) counts as work. A quick change keeps verification-skeptic alone, on a screen too: the user chose it,
  * and its session captures the screen it changes (skills/run-task/stages/quick.md).
  */
-export function reviewAgents(level: TierLevel, change: { visible: boolean; work: boolean | null }): ReviewAgent[] {
+export function reviewAgents(level: TierLevel, change: { visible: boolean; work: boolean | null; part?: boolean }): ReviewAgent[] {
+  // One reviewer reads a part: the swarm's own review reads the whole at its end.
+  if (change.part) return ["verification-skeptic"];
   const agents = REVIEW_AGENTS[level];
   const addsCritic = level !== "quick" && (change.visible || change.work !== false);
   return addsCritic && !agents.includes("correctness-critic") ? [...agents, "correctness-critic"] : agents;

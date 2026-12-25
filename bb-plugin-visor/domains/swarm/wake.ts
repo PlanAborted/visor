@@ -4,7 +4,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { code, messageOf, queuedBehind, serial, type Notice } from "../../kernel/index.js";
 import type { Swarm, Task } from "../../model/index.js";
-import { isWorking, moveOf } from "../../read/move.js";
+import { hasLanded, isWorking, moveOf } from "../../read/move.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmDeps } from "./index.js";
 import { partWait } from "./rules.js";
@@ -40,12 +40,17 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
   const turn = serial();
   const keyOf = (each: Pick<Waiting, "thread" | "key">) => `${each.thread}|${each.key}`;
 
-  /** Each open part that rests on something its lead takes. */
+  /** Each part that rests on something its lead takes, one that closed before its work was in among them. */
   async function waitingOn(swarm: Swarm): Promise<Waiting[]> {
     const waiting: Waiting[] = [];
     for (const [part, thread] of Object.entries(swarm.threads)) {
       const target = await deps.waitTarget(thread);
-      if (!target.thread || target.thread.archivedAt != null || !target.task) continue;
+      if (swarm.landed.includes(part) || (target.task && hasLanded(target.task))) continue;
+      if (!target.thread || target.thread.archivedAt != null) {
+        waiting.push({ part, thread, key: "closed", what: `it closed before its work was in ${code(swarm.branch)}: start it again, or drop it, with ${code("visor_swarm_part")}` });
+        continue;
+      }
+      if (!target.task) continue;
       if (isWorking({ status: target.thread.status ?? "" }) || (await deps.waitsOnBackground(thread))) continue;
       const wait = partWait(target.task, moveOf(target.task, { working: false, pending: false }), await bb.storage.kv.get<string>(sentOnKey(thread)));
       if (wait) waiting.push({ part, thread, ...wait });

@@ -5,12 +5,13 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { basename } from "node:path";
-import { repoSchema, rpcContract, type DiffRepo, type HostClient, type Left, type SplitPart, type Task } from "../../model/index.js";
+import { repoSchema, rpcContract, runsNoCheck, type DiffRepo, type HostClient, type Landing, type Left, type SplitPart, type Task } from "../../model/index.js";
 import { messageOf, refuse, short, type Command } from "../../kernel/index.js";
 import type { Hits } from "../../read/plan.js";
 import { raised } from "../../read/tier.js";
 import { allMerged } from "../../read/move.js";
 import { findRanges, withRanges, type Place, type RangeReads } from "./ranges.js";
+import type { Project, Settings } from "../settings/index.js";
 import type { Tasks } from "../tasks/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 
@@ -21,6 +22,14 @@ export interface ReposDeps {
   allThreads: Tasks["allThreads"];
   /** The gh command for a folder (the settings domain). */
   ghFor: (path: string) => Promise<string>;
+  /** The setup the projects setting names for a checkout (the settings domain). */
+  projectAt: Settings["projectAt"];
+}
+
+/** A split with each repo by its folder's name, and whether one of its repos is in a work folder. */
+export interface NamedSplit {
+  split: SplitPart[];
+  work: boolean;
 }
 
 /** What a finished task put on a repo's base: from base to head, and the page that shows it, when the record names one. */
@@ -30,7 +39,7 @@ type Range = { repo: string; base: string | null; head: string | null; link: str
 export const PART_LINKS_NONE = "This task builds one part of a swarm, which lands on the swarm's branch in one repo: a linked repo would land on its own main. Name the change the other repo needs in your final response, for a task of its own.";
 
 export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
-  const { host, readTask, updateTask, allThreads, ghFor } = deps;
+  const { host, readTask, updateTask, allThreads, ghFor, projectAt } = deps;
 
   async function environmentOf(threadId: string) {
     const thread = await bb.sdk.threads.get({ threadId });
@@ -266,23 +275,44 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     return found ?? `No bb project named ${name} on this machine. The projects are: ${projects.map((each) => each.name).join(", ")}.`;
   }
 
-  /** A split with each repo by its folder's name, and none for the lead's own, so one repo has one name; or why a repo is none. */
-  async function splitRepos(threadId: string, split: readonly SplitPart[]): Promise<SplitPart[] | string> {
-    if (!split.some((part) => part.repo)) return [...split];
+  /**
+   * Why a part cannot build in a repo, or null: with no quick check each part would run the whole check, which runs once,
+   * at the swarm's end, and one swarm ends in one way.
+   */
+  function partPlaceRefusal(checkout: string, project: Project | null, landing: Landing | null): string | null {
+    if ((project?.landing ?? null) !== landing) return `${checkout} lands by ${project?.landing ?? "nothing its project names"}, and this task by ${landing ?? "nothing its project names"}: one swarm ends in one way. Give that repo a task of its own.`;
+    if (project?.crunch || project?.quickCheck || (project?.check && runsNoCheck(project.check))) return null;
+    return `The project of ${checkout} names no quickCheck in the visor plugin's projects setting, so each part would run its whole check. Pick it yourself, the part of the check that a change reaches, set it as "quickCheck" on that entry as visor's settings/README.md says, and propose again.`;
+  }
+
+  /** A split with each repo by its folder's name, and none for the lead's own, so one repo has one name; or why a part cannot build in its repo. */
+  async function splitRepos(threadId: string, split: readonly SplitPart[]): Promise<NamedSplit | string> {
+    if (split.length === 0) return { split: [], work: false };
     const place = await placeOf(threadId);
     const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
+    const lead = await projectAt(own.checkout);
+    const checkouts = new Set<string>();
     const named: SplitPart[] = [];
     for (const part of split) {
       if (!part.repo || part.repo.toLowerCase() === own.name.toLowerCase()) {
         named.push({ ...part, repo: null });
+        checkouts.add(own.checkout);
         continue;
       }
       const source = await sourceOf(place.hostId, part.repo);
       if (typeof source === "string") return `${part.name}: ${source}`;
       const name = basename(source.path);
       named.push({ ...part, repo: name === own.name ? null : name });
+      checkouts.add(name === own.name ? own.checkout : source.path);
     }
-    return named;
+    let work = false;
+    for (const checkout of checkouts) {
+      const project = await projectAt(checkout);
+      const refused = partPlaceRefusal(checkout, project, lead?.landing ?? null);
+      if (refused) return refused;
+      work ||= project?.work === true;
+    }
+    return { split: named, work };
   }
 
   /** Where a part of a swarm starts from: its lead's own worktree of the part's repo, linked to the lead first when it is another one. */

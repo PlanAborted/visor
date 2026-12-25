@@ -221,8 +221,8 @@ async function landRepos(
   for (const repo of repos) {
     if (!repo.land) continue;
     enter(LandStage.land, repo.land);
-    // A pass stands for the land command's own check only when that is the same command.
-    const checked = repo.check && repo.land.includes(repo.check) ? repo.checked : null;
+    // A pass stands for the land command's own check only when that is the same command, given whole in quotes.
+    const checked = repo.check && [`'${repo.check}'`, `"${repo.check}"`].some((given) => repo.land!.includes(given)) ? repo.checked : null;
     const result = await shell(repo.land, repo.worktree, batchTimeoutMs(repo.timeoutMs, 1 + riders.length), riders, { crunch: repo.crunch, checked });
     ran(result);
     const { failed, log, slept } = result;
@@ -651,7 +651,7 @@ async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWai
   return { ...read, commits };
 }
 
-export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch" | "changedSince"> = {
+export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop" | "landedBase" | "swarmBranch" | "changedSince" | "neverHeld"> = {
   swarmBranch: async ({ worktree, branch }) => {
     // A branch that exists holds the parts that landed on it: a later start never moves it.
     if (await git(worktree, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false)) return { created: false };
@@ -661,6 +661,12 @@ export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop
   changedSince: async ({ worktree, branch }) => ({
     files: (await git(worktree, "diff", "--name-only", "--no-renames", "-z", `refs/heads/${branch}...HEAD`)).split("\0").filter(Boolean),
   }),
+  neverHeld: async ({ worktree, branch }) => {
+    if (!(await git(worktree, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).then(() => true, () => false))) return { commits: 0 };
+    // The worktree's own log of its HEAD names each commit it stood on, before a rebase gave them new ids.
+    const stood = [...new Set((await git(worktree, "rev-list", "--walk-reflogs", "HEAD")).split("\n").filter(Boolean))];
+    return { commits: Number((await git(worktree, "rev-list", "--count", `refs/heads/${branch}`, "--not", "HEAD", ...stood)).trim()) };
+  },
   landedBase: async ({ path, head, branch }) => {
     const { base } = await baseOf({ checkout: path, base: branch });
     return { base: await landedBase(path, base, head) };

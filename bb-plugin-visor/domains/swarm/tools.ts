@@ -3,7 +3,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { messageOf, refuse } from "../../kernel/index.js";
-import { count, line, type RpcInput, type Task } from "../../model/index.js";
+import { count, line, type Decision, type RpcInput, type Task } from "../../model/index.js";
 import { hasLanded, isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmHolds } from "./holds.js";
@@ -111,13 +111,17 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     },
   });
 
-  /** The user's own answer to a question of the lead's, as the reason a decision that is theirs rests on; null when there is none. */
-  function userSaid(lead: Task, asked: string | null, since: number): string | null {
-    const answer = asked ? lead.decisions.find((each) => each.id === asked) : undefined;
-    if (answer?.status !== "answered" || answer.answeredBy !== "user" || answer.askedAt < since) return null;
-    const label = answer.choice === null ? null : (answer.options[answer.choice]?.label ?? null);
-    return `The user answered "${[label, answer.note].filter(Boolean).join(": ")}" to "${answer.question}".`;
+  /**
+   * The user's own answer that a decision of theirs rests on: to the question the lead asked for this part once the
+   * thing came to wait, or, where the user took back the lead's answer, to that same question. Null when there is none.
+   */
+  function userAnswer(lead: Task, call: Call, since: number, back: Decision | undefined): Decision | null {
+    const answer = call.asked ? lead.decisions.find((each) => each.id === call.asked) : undefined;
+    if (answer?.status !== "answered" || answer.answeredBy !== "user" || answer.part !== call.part) return null;
+    if (back) return answer.id === back.id ? answer : null;
+    return answer.askedAt < since ? null : answer;
   }
+  const saidOf = (answer: Decision) => `The user answered "${[answer.choice === null ? null : answer.options[answer.choice]?.label, answer.note].filter(Boolean).join(": ")}" to "${answer.question}".`;
 
   /** Carry the decision out through the pane's own handler; it throws why it cannot. */
   async function carryOut(call: Call, thread: string, task: Task, item: NonNullable<ReturnType<typeof itemOf>>): Promise<string> {
@@ -144,7 +148,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
   bb.agents.registerTool({
     name: LEAD_TOOLS[1],
     description:
-      "Decide what waits on a part of the swarm you lead: answer its question (choice, an option's number from 0; question, its id, when several wait), approve or send back its plan (choices for the plan's decisions) or its Built report (send-back takes note, what to change), or approve a stopped merge, which runs it again. Approving a report merges the part into the swarm's branch; a part that changed a file the split does not give it is refused. Decide from the agreed intent and the split, with the reason in one line, which the part and the record keep. What a revert does not undo, or what changes the intent, is the user's: ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id. The user can take back an answer of yours to a part's question, until you accept that part's report: the question then waits on them on your own record, under the same id, and you decide it with that id as asked once they answered.",
+      "Decide what waits on a part of the swarm you lead: answer its question (choice, an option's number from 0; question, its id, when several wait), approve or send back its plan (choices for the plan's decisions) or its Built report (send-back takes note, what to change), or approve a stopped merge, which runs it again. Approving a report merges the part into the swarm's branch; a part that changed a file the split does not give it is refused. Decide from the agreed intent and the split, with the reason in one line, which the part and the record keep. What a revert does not undo, or what changes the intent, is the user's: ask them once with visor_ask, with part, under the swarm's name, then decide with asked, that question's id. The user can take back an answer of yours to a part's question, until you accept that part's report: the question then waits on them on your own record, under the same id, and you decide it with that id as asked once they answered.",
     presentation: { label: { pending: "Deciding on a part", completed: "Decided on a part" } },
     parameters: decideSchema,
     async execute(call, { threadId }) {
@@ -160,11 +164,14 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       const question = item.kind === "question" ? task.decisions.find((each) => each.id === item.id) : undefined;
       if (item.kind === "question" && question?.status !== "waiting") return refuse(`No question ${item.id} of ${call.part} waits.`);
       const theirs = call.decision === "send-back" ? null : partIsUsers(lead, task, item);
-      const said = userSaid(lead, call.asked, question?.askedAt ?? 0);
-      if (call.asked && !said) return refuse(`${call.asked} is no question of yours that the user answered since this came up: visor_show lists yours.`);
-      if (theirs && !said) return refuse(`${theirs} It is the user's: ${question && tookBack(lead, call.part, question.id) ? `once they answered, decide with asked "${question.id}".` : "ask them once with visor_ask, under the swarm's name, then decide with asked, that question's id."}`);
+      const back = question && tookBack(lead, call.part, question.id);
+      // A plan or a report waits since the part's own phase began.
+      const answer = userAnswer(lead, call, question?.askedAt ?? task.phases.at(-1)?.at ?? 0, back);
+      if (call.asked && !answer) return refuse(`${call.asked} is no question of yours for ${call.part} that the user answered since this came up: visor_show lists yours, and visor_ask names the part it asks for.`);
+      if (theirs && !answer) return refuse(`${theirs} It is the user's: ${back ? `once they answered, decide with asked "${back.id}".` : `ask them once with visor_ask, with part "${call.part}", then decide with asked, that question's id.`}`);
+      if (back && answer?.choice != null && answer.choice !== call.choice) return refuse(`The user chose "${answer.options[answer.choice]?.label}" on ${back.id}: pass that on, with choice ${answer.choice}.`);
       try {
-        const done = await deps.asLead([call.reason, said].filter(Boolean).join(" "), () => carryOut(call, thread, task, item));
+        const done = await deps.asLead([call.reason, answer && saidOf(answer)].filter(Boolean).join(" "), () => carryOut(call, thread, task, item));
         await wake.forget(threadId, thread);
         return done;
       } catch (cause) {

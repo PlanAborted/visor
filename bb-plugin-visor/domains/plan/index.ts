@@ -17,6 +17,7 @@ import type { Context } from "../context/index.js";
 import type { Decisions } from "../decisions/index.js";
 import { agreedIntent } from "../intent/index.js";
 import { givesRefusal, PARTS_START, splitRefusal } from "../../read/split.js";
+import type { NamedSplit } from "../repos/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
@@ -51,7 +52,7 @@ export interface PlanDeps {
   /** Write the task's own card description again, as the plan sets the task's intent (the tickets domain). */
   describeCard: Tickets["describeCard"];
   /** A split with one name for each repo, the lead's own as null, or why a repo is none (the repos domain). */
-  splitRepos(threadId: string, split: readonly SplitPart[]): Promise<SplitPart[] | string>;
+  splitRepos(threadId: string, split: readonly SplitPart[]): Promise<NamedSplit | string>;
   /** A swarm's split came into force: start the parts that can run (the swarm domain). */
   startParts(leadId: string): Promise<void>;
   /** Write the task's steps as the Steps checklist on its own card, as the plan sets the steps (the tickets domain). */
@@ -150,9 +151,11 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
     parameters: proposedPlanSchema,
     async execute({ revision, ...proposed }, { threadId }) {
       // What the plan's own diagrams already say is filled in, so the checks refuse only what is missing.
+      const alone = (await readTask(threadId))?.swarm ? null : splitRefusal(null, proposed.split);
+      if (alone) return refuse(alone);
       const split = await deps.splitRepos(threadId, proposed.split);
       if (typeof split === "string") return refuse(split);
-      const plan = derived({ ...proposed, split, diagram: null });
+      const plan = derived({ ...proposed, split: split.split, diagram: null });
       const mechanic = mechanicRefusal(await readTask(threadId));
       if (mechanic) return refuse(mechanic);
       const missing = await missingContext(threadId);
@@ -202,7 +205,11 @@ export function createPlan(bb: BbPluginApi, deps: PlanDeps) {
         return refuse(`Plan v${current.version} is in force: a change to it is a revision. Give revision, why it changes in one line, and propose again.`);
       }
       // The agreed intent replaces the plan's approval: a plan proceeds at once, unless it holds what is the user's.
-      const waits = planWaits(current, plan, tier.level, held?.swarm ?? null);
+      const swarm = held?.swarm ?? null;
+      const entersWork = split.work && swarm !== null && !swarm.work;
+      const waits = planWaits(current, plan, tier.level, swarm) ?? (entersWork ? "it takes in a repo of a work folder" : null);
+      // Kept before the plan is: from here on the chief takes none of the swarm's decisions.
+      if (entersWork) await updateTask(threadId, (task) => ({ ...task, swarm: task.swarm && { ...task.swarm, work: true } }));
       if (!waits) {
         const version = (current?.version ?? 0) + 1;
         await updateTask(threadId, (task) => ({

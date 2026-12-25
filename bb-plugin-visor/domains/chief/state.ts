@@ -234,8 +234,9 @@ export async function createState(deps: ChiefDeps) {
     let refusal: string | null = null;
     const written = await deps.updateTask(threadId, (latest) => {
       const now = reopen(latest, record);
-      refusal = now.task ? null : (now.refusal ?? MOVED_ON);
-      return now.task ?? latest;
+      // The lead can take the part's work in between the read and this write.
+      refusal = record.by === "lead" && !overrules(latest, record) ? LEAD_STANDS : now.task ? null : (now.refusal ?? MOVED_ON);
+      return refusal ? latest : now.task!;
     });
     if (refusal) throw new Error(refusal);
     // An answer of a swarm's lead waits on the user on the lead's own record: nobody follows a part's.

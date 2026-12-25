@@ -8,6 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
 import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
 import { hasLanded } from "../../read/move.js";
+import { withoutAsked } from "../../read/takeback.js";
 import { NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
@@ -110,7 +111,13 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     });
     // What the user types in the part from here on is told to the lead: the ask it starts on is the lead's own.
     await bb.storage.kv.set(heardKey(threadId), Date.now());
-    const written = await deps.updateTask(leadId, (latest) => ({ ...latest, swarm: latest.swarm && { ...latest.swarm, startedAt: latest.swarm.startedAt ?? Date.now(), threads: { ...latest.swarm.threads, [part.name]: threadId } } }));
+    let kept = false;
+    const written = await deps.updateTask(leadId, (latest) => {
+      kept = Boolean(latest.swarm?.split.some((each) => each.name === part.name));
+      return kept ? { ...latest, swarm: { ...latest.swarm!, startedAt: latest.swarm!.startedAt ?? Date.now(), threads: { ...latest.swarm!.threads, [part.name]: threadId } } } : latest;
+    });
+    // The split changed while bb made the thread: a session for a part it holds no more builds nothing.
+    if (!kept) await deps.closeTask(threadId, true);
     return written.swarm ?? swarm;
   }
 
@@ -140,7 +147,8 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     for (const threadId of Object.values(swarm.threads)) if (await builds(threadId)) open += 1;
     for (const part of swarm.split) {
       if (open >= SWARM_PARTS_MAX) return;
-      if (swarm.threads[part.name]) continue;
+      // The split in force can change while an earlier part starts.
+      if (swarm.threads[part.name] || !swarm.split.some((each) => each.name === part.name)) continue;
       const states = await needsMet(swarm, part);
       if (!states) continue;
       try {
@@ -203,19 +211,12 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     // A lead whose hold ended is told what waited on it meanwhile.
     if (task.swarm) await wake.wake(leadId);
   }
-  /** The parts their lead closes now, to restart or drop them: it hears nothing of a close of its own. */
-  const closing = new Set<string>();
-  /** A part that closed before its work was in, by no act of its lead, leaves the lead waiting on nothing: tell it. */
+  /** A part that closed frees its place, and one whose work was not in waits on its lead (wake.ts). */
   async function closed(threadId: string): Promise<void> {
     await changed(threadId);
-    const task = await deps.readTask(threadId);
-    if (!task?.part || hasLanded(task) || closing.has(threadId)) return;
-    const { lead, name } = task.part;
-    const target = await deps.waitTarget(lead);
-    if (!target.thread || target.thread.archivedAt != null || target.task?.swarm?.threads[name] !== threadId) return;
-    await wake.fault(lead, { part: name, thread: threadId, title: "It closed before its work was in the swarm's branch.", lines: ["Start it again, or drop it, with visor_swarm_part."], data: [] });
+    const part = (await deps.readTask(threadId))?.part;
+    if (part) await wake.wake(part.lead);
   }
-  // A part that closes frees its place.
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => void closed(thread.id).catch((cause: unknown) => bb.log.warn(`the swarm of ${thread.id} not read: ${messageOf(cause)}`)));
   }
@@ -225,7 +226,11 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     for (const threadId of threadIds) {
       await deps
         .readTask(threadId)
-        .then((task) => (task?.swarm ? startReady(threadId) : undefined))
+        .then(async (task) => {
+          if (!task?.swarm) return;
+          await startReady(threadId);
+          await wake.wake(threadId);
+        })
         .catch((cause: unknown) => bb.log.warn(`the swarm of ${threadId} not read at load: ${messageOf(cause)}`));
     }
   }
@@ -244,24 +249,18 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
    */
   async function take(leadId: string, name: string, how: { drop: boolean; anyway: boolean }): Promise<Awaited<ReturnType<Tasks["closeTask"]>>["left"] | null> {
     const thread = (await deps.readTask(leadId))?.swarm?.threads[name];
+    const { thread: listed, task: part } = thread ? await deps.waitTarget(thread) : { thread: null, task: null };
     if (thread) {
-      const { thread: listed } = await deps.waitTarget(thread);
       if (listed && listed.archivedAt == null) {
-        closing.add(thread);
-        try {
-          const { closed: done, left } = await deps.closeTask(thread, how.anyway);
-          if (!done) return left;
-        } catch (cause) {
-          closing.delete(thread);
-          throw cause;
-        }
+        const { closed: done, left } = await deps.closeTask(thread, how.anyway);
+        if (!done) return left;
       }
       await wake.forget(leadId, thread);
     }
     await deps.updateTask(leadId, (latest) => {
       if (!latest.swarm) return latest;
       const { [name]: _taken, ...threads } = latest.swarm.threads;
-      return { ...latest, swarm: { ...latest.swarm, threads, split: how.drop ? latest.swarm.split.filter((part) => part.name !== name) : latest.swarm.split } };
+      return { ...(part ? withoutAsked(latest, { task: part, name }, true) : latest), swarm: { ...latest.swarm, threads, split: how.drop ? latest.swarm.split.filter((part) => part.name !== name) : latest.swarm.split } };
     });
     await startReady(leadId);
     return null;
@@ -283,6 +282,17 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   // Words that start a turn are heard as it starts, and those typed into a running turn at its end.
   for (const event of ["thread.active", "thread.idle"] as const) bb.events.on(event, ({ thread }) => void hearWords(thread.id).catch((cause: unknown) => bb.log.warn(`the words typed in ${thread.id} not read for its lead: ${messageOf(cause)}`)));
 
+  /** A question the user took back from the lead, and that ended in the part's own thread, asks them nothing more on the lead's record. */
+  async function settleAsked(threadId: string): Promise<void> {
+    const task = await deps.readTask(threadId);
+    if (!task?.part) return;
+    const { lead: leadId, name } = task.part;
+    const lead = await deps.readTask(leadId);
+    if (lead && withoutAsked(lead, { task, name }) !== lead) await deps.updateTask(leadId, (latest) => withoutAsked(latest, { task, name }));
+  }
+  // At each rest, one the plugin sends the part on from included.
+  bb.events.on("thread.idle", ({ thread }) => void settleAsked(thread.id).catch((cause: unknown) => bb.log.warn(`the questions taken back in ${thread.id} not settled: ${messageOf(cause)}`)));
+
   /**
    * A session rests, and the plugin did not send it on: a part's rest wakes its lead, and a lead's own rest tells it
    * what waits on it. True when that is all there is to do, so the chief is not woken for it.
@@ -293,7 +303,10 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
       await wake.wake(task.part.lead);
       return true;
     }
-    return task?.swarm ? wake.wake(threadId, true) : false;
+    if (!task?.swarm) return false;
+    // A part that failed to start is tried again here: with no part at work, nothing else of the swarm changes.
+    await startReady(threadId);
+    return wake.wake(threadId, true);
   }
 
   /** Bring a part's fault to its lead: true when the thread is a part, whose faults the chief never hears. */

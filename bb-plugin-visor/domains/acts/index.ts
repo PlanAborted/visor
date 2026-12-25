@@ -8,6 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { code, refuse, userSaid, type Kernel } from "../../kernel/index.js";
 import type { HostClient, Task } from "../../model/index.js";
+import { PART_ACTS_NONE } from "../../read/split.js";
 import { namesAct, shellWords, taskRefs, untraced, valuesOf } from "./trace.js";
 
 const FOLDER_RULE = "An absolute folder, on one line.";
@@ -123,6 +124,8 @@ export function createActs(bb: BbPluginApi, deps: ActsDeps) {
       readBack: z.string().trim().min(1),
     }),
     async execute(act, { threadId }) {
+      // The lead runs the user's act once: words it passed on to its parts would run it in each.
+      if ((await deps.readTask(threadId))?.part) return refuse(PART_ACTS_NONE);
       if (!(await userSaid(bb, threadId, act.quote))) return refuse(NOT_THE_USERS);
       const done = await runAsked(threadId, act, taskRefs(await deps.readTask(threadId)));
       if ("refused" in done) return refuse(done.refused);
