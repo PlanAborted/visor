@@ -147,7 +147,7 @@ hold_part() { # hold_part [surface ...]
     [ -n "${BB_THREAD_ID:-}" ] || return 0
     if ! answer="$(bb visor part "$BB_THREAD_ID" 2> /dev/null)" || [ -z "$answer" ]; then
         echo "ui-gallery: bb visor part gave no answer for this thread, so nothing says whether it builds a part of a swarm" >&2
-        [ $# -gt 0 ] && return 0
+        [ $# -gt 0 ] && [ "$1" != --baseline ] && return 0
         echo "ui-gallery: name the surfaces your change touches, or run this again once bb answers" >&2
         return 1
     fi

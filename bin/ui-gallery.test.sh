@@ -149,6 +149,7 @@ says 2 "--fast <the surfaces your part changed>" "a part is refused a kept bb wi
 says 2 "--fast <the surfaces your part changed>" "a part is refused every surface on a kept bb" swarm/thr_lead --reuse
 says 2 "a part renders no baseline" "a part is refused the baseline, which draws every surface" $'swarm/thr_lead\nwhole' --baseline
 says 2 "name the surfaces" "a thread bb says nothing of is refused a run of every surface" "" --fast
+says 2 "gave no answer" "and the baseline of main" "" --baseline
 says 2 "is not in" "a part whose swarm's branch is gone is refused before it draws" visor-unread-part --fast task
 if [[ "$(drawn)" == "$runs_before" ]]; then echo "ok    a refused run leaves no run folder"; else echo "FAIL  a refused run left a run folder"; failed=1; fi
 says 0 "Captures and report" "a part draws the surfaces it names" swarm/thr_lead --fast task
