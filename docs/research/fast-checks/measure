@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# measure - time one loop of the setup: its wall time, its processor time and the processes it starts.
+#
+#   measure <loop> [arguments for the loop's command...]
+#   measure run <command...>       time any command, such as one suite
+#
+#   quick      this checkout's check, only the suites the change reaches (bin/check --quick)
+#   whole      this checkout's check as a landing runs it (bin/check). It clears CLAUDECODE, which turns the check of a
+#              session into --quick, so a session runs it only when its lead asks for the final table.
+#   dotfiles   the dotfiles' whole check (~/.config/bin/check, or the checkout DOTFILES names), CLAUDECODE cleared too
+#   gallery    the full gallery (bin/ui-gallery)
+#   fast       the gallery on fixtures (bin/ui-gallery --fast)
+#   presses    each two-press control once (bin/ui-gallery --presses)
+#   stamped    the read of the gallery's stamp (bin/ui-gallery --stamped)
+#   nightly    the full gallery on main's plugin (bin/ui-gallery --baseline), with no message to anyone. A baseline
+#              already rendered renders nothing: its time is then the time of a cached read.
+#   landing    not run here, as it pushes main: the task's record holds each landing's stages and times
+#
+# A pass the record keeps (bin/passes.mjs) makes a rerun short. So a loop that reads the record starts without it, and
+# the record is put back once the loop ends. MEASURE_KEEP_PASSES=1 leaves it in place, to time a rerun.
+#
+# It prints:
+#   wall        from start to end
+#   slot wait   the part of wall the loop waited for a heavy slot (bin/heavy-suite), from the waits that script records
+#               for this folder. Take it off wall to compare two runs.
+#   processor   user and system time of every process the loop started and waited for. A process that outlives its
+#               parent, such as a practice bb's server, is not in it.
+#   busy        processor time over wall time: 1.0 is one core at work all along, near 0 is waiting
+#   processes   the forks macOS reports for the loop and all it starts. The loop runs in a sandbox (sandbox-exec) that
+#               allows everything and reports each fork under a tag of this run, so no other session's process is in
+#               it. ps and top run outside the sandbox, as macOS refuses them inside one.
+#   load        the machine's load average before and after
+# It exits as the loop did. The loop's own output goes to stderr.
+
+set -uo pipefail
+root=$(cd "$(dirname "$0")/../../.." && pwd) || exit 1
+usage() { sed -n '4,20s/^# \{0,1\}//p' "$0"; }
+
+[ $# -gt 0 ] || { usage >&2; exit 2; }
+loop=$1
+shift
+folder=$root
+case "$loop" in
+    quick) set -- bin/check --quick "$@" ;;
+    whole) set -- env -u CLAUDECODE bin/check "$@" ;;
+    dotfiles) folder=${DOTFILES:-$HOME/.config}; set -- env -u CLAUDECODE bin/check "$@" ;;
+    gallery) set -- bin/ui-gallery "$@" ;;
+    fast) set -- bin/ui-gallery --fast "$@" ;;
+    presses) set -- bin/ui-gallery --presses "$@" ;;
+    stamped) set -- bin/ui-gallery --stamped "$@" ;;
+    nightly) set -- bin/ui-gallery --baseline "$@" ;;
+    landing) echo "measure: a landing pushes main, so it is not run here: read its stages in the task's record" >&2; exit 2 ;;
+    run) folder=$PWD; [ $# -gt 0 ] || { usage >&2; exit 2; } ;;
+    *) usage >&2; exit 2 ;;
+esac
+cd "$folder" || exit 1
+
+# The record of passes is set aside for the run, and put back whatever ends it.
+passes=""
+if [ "$loop" != run ] && [ "$loop" != dotfiles ] && [ -z "${MEASURE_KEEP_PASSES:-}" ]; then
+    passes=$(git rev-parse --path-format=absolute --git-dir)/passes || exit 1
+    trap '[ -f "$passes.measure.$$" ] && mv "$passes.measure.$$" "$passes"' EXIT
+    [ -f "$passes" ] && { mv "$passes" "$passes.measure.$$" || exit 1; }
+fi
+
+# In the background, so that a stop reaches the loop at once: perl stops it, and the record goes back after that.
+perl - "$loop" "$@" <<'PERL' &
+use strict;
+use warnings;
+use Time::HiRes qw(time sleep);
+use Cwd qw(getcwd);
+use File::Temp qw(tempfile);
+use POSIX ();
+
+my $SETTLE = 5;    # seconds for the log's last reports: it groups repeats, and wrote them up to 3 s late (2026-12-25)
+my $HEADER_LOOKS = 100;    # looks of 0.1 s for the log to start: it took under 1 s (2026-12-25)
+my $TAG = "measure-$$";
+my $SANDBOX = qq{(version 1)(allow default)(allow process-fork (with report) (with message "$TAG"))}
+    . '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))';
+
+# The live log of the kernel's fork reports, in a file, as log holds its lines back on a pipe. It is on once it wrote
+# its header.
+sub open_log {
+    my ($file, $name) = tempfile('measure-XXXXXX', TMPDIR => 1, UNLINK => 1);
+    my $pid = fork // die "measure: fork: $!\n";
+    if (!$pid) {
+        open STDOUT, '>&', $file;
+        open STDERR, '>', '/dev/null';
+        exec '/usr/bin/log', 'stream', '--style', 'compact', '--predicate',
+            'process == "kernel" AND eventMessage CONTAINS "process-fork"' or POSIX::_exit(127);
+    }
+    for (1 .. $HEADER_LOOKS) { return ($pid, $name) if -s $name; sleep 0.1 }
+    kill 'TERM', $pid;
+    die "measure: macOS's log did not start\n";
+}
+# A report is a line for the fork, or for the count of its repeats, then a line with the tag.
+sub count_forks {
+    my ($pid, $name) = @_;
+    sleep $SETTLE;
+    kill 'TERM', $pid;
+    waitpid $pid, 0;
+    open my $log, '<', $name or die "measure: $name: $!\n";
+    my ($forks, $said) = (0, 0);
+    while (<$log>) {
+        if (/allow process-fork/) { $said = /(\d+) duplicate reports? for / ? $1 : 1 }
+        elsif (/^\Q$TAG\E$/) { $forks += $said }
+    }
+    close $log;
+    return $forks;
+}
+# The seconds runs in this folder waited for a heavy slot since a moment: bin/heavy-suite writes a line for each.
+sub slot_wait {
+    my ($since, $folder) = @_;
+    my $cache = $ENV{XDG_CACHE_HOME} || "$ENV{HOME}/.cache";
+    open my $waits, '<', "$cache/heavy-suite.waits" or return 0;
+    my $waited = 0;
+    while (<$waits>) {
+        chomp;
+        my ($from, $to, $where) = split /\t/;
+        $waited += $to - $from if $from >= int $since && index("$where/", "$folder/") == 0;
+    }
+    return $waited;
+}
+sub load { my ($load) = `/usr/sbin/sysctl -n vm.loadavg` =~ /([\d.,]+)/; return $load }
+
+my ($loop, @command) = @ARGV;
+my $load_before = load();
+my @log = open_log();
+my @cpu = times;
+my $started = time;
+my $run = fork // die "measure: fork: $!\n";
+# The loop has a process group of its own, so a stop ends all of it, and the log with it.
+$SIG{TERM} = sub { kill 'TERM', -$run, $log[0]; waitpid $run, 0; exit 143 };
+if (!$run) {
+    $SIG{TERM} = 'DEFAULT';
+    setpgrp 0, 0;
+    open STDIN, '<', '/dev/null';
+    open STDOUT, '>&', \*STDERR;
+    exec '/usr/bin/sandbox-exec', '-p', $SANDBOX, @command or do { warn "measure: sandbox-exec: $!\n"; POSIX::_exit(127) };
+}
+waitpid $run, 0;
+my ($ended, $status) = (time, $?);
+my $wall = $ended - $started;
+my @after = times;
+my ($user, $system) = ($after[2] - $cpu[2], $after[3] - $cpu[3]);
+my $load_after = load();
+my $forks = count_forks(@log);
+printf "%s: exit %d\n", $loop, $status & 127 ? 128 + ($status & 127) : $status >> 8;
+printf "  wall       %.2f s\n", $wall;
+printf "  slot wait  %d s\n", slot_wait($started, getcwd());
+printf "  processor  %.2f s (user %.2f, system %.2f)\n", $user + $system, $user, $system;
+printf "  busy       %.2f cores\n", ($user + $system) / $wall;
+printf "  processes  %d\n", $forks;
+printf "  load       %s before, %s after\n", $load_before, $load_after;
+exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
+PERL
+timer=$!
+trap 'kill -TERM "$timer" 2> /dev/null; wait "$timer"; exit 143' INT TERM HUP
+wait "$timer"
