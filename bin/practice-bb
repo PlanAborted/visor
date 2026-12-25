@@ -39,6 +39,9 @@ SHARE="$HOME/.local/share"
 DATA="${PRACTICE_DATA:-$SHARE/$NAME}"
 STATE="$HOME/.local/state/$NAME"
 URL="http://127.0.0.1:$PORT"
+# The seconds start waits for the bb to answer, and between two looks: a look is one local connect, about 10 ms.
+ANSWER_WITHIN=60
+LOOK_EVERY=0.2
 
 DESKTOP="${BB_DESKTOP_APP:-/Applications/bb.app}/Contents/Resources/app.asar.unpacked/node_modules/bb-app"
 APP="$HOME/.local/share/bb-app/node_modules/bb-app"
@@ -130,7 +133,8 @@ case "${1:-}" in
             XDG_CACHE_HOME="$STATE/cache" nohup node "$APP/dist/bb-app.js" --data-dir "$DATA" --server-port "$PORT" --host-daemon-port "$DAEMON_PORT" \
                 --no-in-app-updates --bundled >> "$STATE/bb.log" 2>&1 &
             echo $! > "$STATE/pid"
-            for _ in $(seq 1 30); do answers && break; sleep 2; done
+            give_up=$((SECONDS + ANSWER_WITHIN))
+            until answers || [ "$SECONDS" -ge "$give_up" ]; do sleep "$LOOK_EVERY"; done
             answers || { echo "practice-bb: no answer on $URL, see $STATE/bb.log" >&2; exit 1; }
         fi
         ("$(dirname "$0")/npm-ready" "$plugin" > /dev/null && cd "$plugin" && practice plugin build > /dev/null && practice plugin install "$plugin" --yes > /dev/null) ||
