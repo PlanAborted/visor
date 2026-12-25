@@ -561,16 +561,16 @@ async function tabWhileReadLags() {
     return route.continue().catch(() => {});
   });
   await page.goto(taskPageUrl('pulls')); await settle(page);
-  // The Land stage shows on a press of its row, as the user opens it.
-  await drawn(page);
+  // The page opens on Land, which asks: another stage first, so the press on Land's row draws the pane anew.
   await hidePanel(page);
+  const away = (await openPane(page, 'intent')) && (await drawn(page));
   reads = 0;
-  const shown = await openPane(page, 'land');
+  const shown = away && (await openPane(page, 'land'));
   await page.waitForTimeout(2000);
   const file = 'desktop/read-lags--land.png';
   await page.screenshot({ path: path.join(OUT, file) });
   const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
-  if (!shown) failures.push(`no capture: ${file}: the page did not show the Land stage`);
+  if (!shown) failures.push(`no capture: ${file}: the page did not show the ${away ? 'Land' : 'Intent'} stage`);
   else if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
   await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.close();

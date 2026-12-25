@@ -35,7 +35,8 @@
 //   draws it too small to read in place, where it must open it full screen instead.
 // - fold: a press that opens something in place (aria-expanded) is not the design system's one fold (app/ui/Fold.tsx,
 //   data-fold-row), or that fold is under 44 px tall or narrower than the place it stands in. A press that names what it
-//   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup) is no fold.
+//   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup), or that stands in bb's title bar (the task's
+//   name, which swaps a narrow page's list and sheet), is no fold.
 // - open fold: a text of an open fold's content is drawn as large and as bold as its title: its reader cannot tell a
 //   title from a line inside it. measureFold holds how it opens: the row and all above it stay, and nothing is drawn around it.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 75 percent of the screen (64 for a one-way act, whose bar holds the row to tick), bb's bar
