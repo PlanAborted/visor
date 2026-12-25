@@ -46,7 +46,8 @@ expect 0 1 "installs when the install is older than the lock"
 rm -rf "$tmp/app/node_modules"
 NPM_FAIL=1 "$ready" "$tmp/app" 2> /dev/null
 expect 1 1 "fails when npm ci fails"
-sh -c 'sleep 60; :' "$tmp/app/server.js" & holder=$!
+# The sleep outlives the kill of its sh, so it holds none of this test's output, which a caller reads until it closes.
+sh -c 'sleep 60; :' "$tmp/app/server.js" > /dev/null 2>&1 & holder=$!
 "$ready" "$tmp/app" 2> "$tmp/err"
 expect 1 0 "refuses while a process runs in the folder"
 grep -q "server.js" "$tmp/err"
