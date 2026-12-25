@@ -157,15 +157,18 @@ try {
   const sidebarThreads = { status: 'ready', threads, projects, sections: [], experimental_archived: null };
   const listThreads = { ...sidebarThreads, threads: [...threads, ...archived] };
   let shown = null;
+  // While bb gives no answer, its SDK passes on the browser's own error.
+  let reachable = true;
+  const fetched = (answer) => async (input) => { if (!reachable) throw new TypeError('Failed to fetch'); return answer(input); };
   // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers
   // the same), and its terminals, which the seeds have none of.
   const sdk = {
     threads: {
-      storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }),
+      storageLocation: fetched(async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` })),
       // The cards of bb's own that wait, which a scene puts in the sidebar's answer; what the page answers is kept for it.
-      interactions: { list: async ({ threadId }) => cards[threadId] ?? [], resolve: async (answer) => { window.cardAnswered = answer; return {}; } },
+      interactions: { list: fetched(async ({ threadId }) => cards[threadId] ?? []), resolve: async (answer) => { window.cardAnswered = answer; return {}; } },
     },
-    terminals: { list: async () => ({ sessions: [] }) },
+    terminals: { list: fetched(async () => ({ sessions: [] })) },
   };
   // bb Desktop on its own Mac, as the user runs it, draws the presses only the Mac has, such as Show; a phone, the
   // touch window, has none of them.
@@ -216,7 +219,7 @@ try {
   /** Sends a signal of the plugin's server to what is drawn, as bb brings it to a page. One at a time: the test runtime draws nothing more once two overlap. */
   window.signal = async (channel, payload) => { for (const each of [shown].flat()) await each?.emitRealtime(channel, payload); };
   /** What bb's connection reads to what is drawn: 'reconnecting' is a bb that gives no answer. */
-  window.connection = async (state) => { for (const each of [shown].flat()) await each?.setRealtimeConnectionState(state); };
+  window.connection = async (state) => { reachable = state === 'connected'; for (const each of [shown].flat()) await each?.setRealtimeConnectionState(state); };
   /** Draws the end of bb's title bar over a task's page and the menu's overlay beside it, as bb does on every page. */
   window.showBar = (threadId) => {
     const { headerContent } = app.navPanels.find((each) => each.id === FOLLOWED);

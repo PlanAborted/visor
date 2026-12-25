@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
 import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, questionsAnswer, type BbCard, type CardAnswer, type Picked } from "../read/bbcard";
 import { agoAt } from "../read/time";
-import { useMinute } from "./data";
+import { useLastRead, useMinute } from "./data";
 import { useLive } from "./live";
 import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, Written } from "./ui";
 
@@ -17,13 +17,14 @@ function useCard(threadId: string): CardRead & { again: () => void } {
   const sdk = useSdk();
   const [read, setRead] = useState<CardRead>({ card: undefined, failed: null });
   const asks = useSidebarThreads().threads.find((thread) => thread.id === threadId)?.hasPendingInteraction === true;
+  const lastRead = useLastRead();
   const load = useCallback(() => {
-    sdk.threads.interactions.list({ threadId }).then(
+    lastRead(() => sdk.threads.interactions.list({ threadId })).then(
       // A card just answered stays drawn as answered until the next one comes or the ask leaves the list.
       (cards) => setRead((was) => ({ card: cardsWaiting(cards)[0] ?? was.card ?? null, failed: null })),
       (cause: unknown) => setRead((was) => ({ card: was.card, failed: reasonOf(cause) })),
     );
-  }, [sdk, threadId]);
+  }, [sdk, threadId, lastRead]);
   // bb says that a card came or went on the thread itself.
   useEffect(load, [load, asks]);
   useLive([], load);

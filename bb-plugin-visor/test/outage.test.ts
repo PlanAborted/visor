@@ -3,7 +3,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createOutage } from "../app/outage.js";
-import { reasonOf } from "../app/ui/reason.js";
 
 const START = new Date(2026, 11, 25, 12, 32).getTime();
 const SECOND = 1000;
@@ -64,10 +63,11 @@ test("an outage says nothing for a moment, then that bb reconnects since it bega
 test("a page frozen in an outage has its whole time left once it wakes", (t) => {
   const { outage, pass, freeze } = windowAt(t);
   outage.connection(false);
+  pass(20);
   freeze(HOUR);
-  pass(2);
+  pass(1);
   assert.deepEqual(outage.get(), { at: "reconnecting", asOf: START });
-  pass(29);
+  pass(28);
   assert.equal(outage.get().at, "reconnecting");
   pass(1);
   assert.equal(outage.get().at, "lost");
@@ -83,7 +83,7 @@ test("an outage a page finds as it wakes is as of the moment before it froze, un
   outage.connection(true);
   freeze(HOUR);
   pass(1);
-  await outage.tasks(async () => ({}), reasonOf);
+  await outage.tasks(async () => ({}));
   const read = Date.now();
   outage.connection(false);
   pass(2);
@@ -107,7 +107,7 @@ test("time with the page hidden does not count, and the return to it gives the w
 test("what is shown stays as old as it was until the tasks are read after the return", async (t) => {
   const { outage, pass } = windowAt(t);
   const tasks = byHand<object>();
-  outage.onReturn(() => void outage.tasks(tasks.call, reasonOf));
+  outage.onReturn(() => void outage.tasks(tasks.call));
   outage.connection(false);
   pass(3);
   outage.connection(true);
@@ -126,10 +126,14 @@ test("a read with no answer is asked again until bb answers, and never reads as 
   pass(5);
   assert.equal(read.tries.length, 2);
   assert.equal(outage.get().at, "reconnecting");
-  read.tries[1]!.reject(Object.assign(new Error("Bad gateway"), { status: 502, code: "handler_error" }));
-  await settled();
-  pass(5);
-  read.tries[2]!.resolve("the order");
+  const others = [...[502, 503, 504].map((status) => Object.assign(new Error("A gateway"), { status, code: "handler_error" })), new TypeError("Failed to fetch"), new TypeError("Load failed")];
+  for (const [index, cause] of others.entries()) {
+    read.tries[index + 1]!.reject(cause);
+    await settled();
+    pass(5);
+  }
+  assert.deepEqual(came, {});
+  read.tries.at(-1)!.resolve("the order");
   await settled();
   assert.deepEqual(came, { answer: "the order" });
   assert.deepEqual(outage.get(), { at: "known" });
@@ -164,9 +168,9 @@ test("a read bb refuses fails at once, and is asked no more", async (t) => {
 
 test("a refused read of every task is a fault at once, with bb's reason, until one lands", async (t) => {
   const { outage } = windowAt(t);
-  await assert.rejects(outage.tasks(async () => { throw new Error("the store is locked"); }, reasonOf));
+  await assert.rejects(outage.tasks(async () => { throw new Error("the store is locked"); }));
   assert.deepEqual(outage.get(), { at: "lost", asOf: START, why: "the store is locked" });
-  await outage.tasks(async () => ({}), reasonOf);
+  await outage.tasks(async () => ({}));
   assert.deepEqual(outage.get(), { at: "known" });
 });
 
@@ -185,4 +189,45 @@ test("a read nobody waits for any more is asked no more, and ends its part of th
   assert.equal(read.tries.length, 1);
   assert.deepEqual(came, {});
   assert.deepEqual(outage.get(), { at: "known" });
+});
+
+test("a read that hangs before a first connection that took long is asked again once it comes, and not after a quick one", async (t) => {
+  const { pass } = windowAt(t);
+  for (const [seconds, tries] of [[5, 2], [1, 1]] as const) {
+    const outage = createOutage();
+    outage.connection(false);
+    const read = byHand<string>();
+    void outage.read(read.call);
+    pass(seconds);
+    outage.connection(true);
+    assert.equal(read.tries.length, tries);
+  }
+});
+
+test("tasks read while the connection is still out are as of then, and the outage has its whole time again", async (t) => {
+  const { outage, pass } = windowAt(t);
+  outage.connection(false);
+  pass(40);
+  assert.equal(outage.get().at, "lost");
+  await outage.tasks(async () => ({}));
+  assert.deepEqual(outage.get(), { at: "reconnecting", asOf: START + 40 * SECOND });
+});
+
+test("a long outage gives the reason a server that stood for bb gave", async (t) => {
+  const { outage, pass } = windowAt(t);
+  void outage.read(async () => { throw Object.assign(new Error("The plugin does not run."), { status: 503 }); });
+  await settled();
+  pass(32);
+  assert.deepEqual(outage.get(), { at: "lost", asOf: START, why: "The plugin does not run." });
+});
+
+test("an older read that answers after a newer one was asked is dropped", async (t) => {
+  const { outage } = windowAt(t);
+  const read = byHand<string>();
+  let wanted = true;
+  const came = followed(outage.read(read.call, () => wanted));
+  wanted = false;
+  read.tries[0]!.resolve("old");
+  await settled();
+  assert.deepEqual(came, {});
 });

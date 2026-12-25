@@ -26,7 +26,7 @@ let taskCache: TaskCache | null = null;
 /** The window's one copy of the tasks, made on the first read: every pane, probe and list draws from it. */
 function taskCacheOver(rpc: Rpc): TaskCache {
   if (taskCache === null) {
-    taskCache = createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null), reasonOf) });
+    taskCache = createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null)) });
     outage.onReturn(taskCache.returned);
   }
   return taskCache;

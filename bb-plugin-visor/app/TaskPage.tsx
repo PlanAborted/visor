@@ -24,7 +24,7 @@ import { useThreadTerminals } from "./PageTabs";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { ChangePage } from "./ChangePage";
 import { StageSheet } from "./StageSheet";
-import { Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
+import { AsOfLine, Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
 
 /** A second press's flash of the selected item's mark: it dims and comes back twice. */
 const FLASH: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }];
@@ -161,6 +161,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   });
   if (task === null && !unread) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
   if (!task) return <FirstRead what="The task" failed={unread} onRetry={readAgain} className={space.m[6]} />;
+  const lostLine = stands.at === "lost" ? <Failed reason={notReadSince(stands.asOf, stands.why, now)} className={space.m[4]} /> : null;
   const chat = part === PagePart.chat;
   const onChange = part === PagePart.change;
   return (
@@ -190,15 +191,18 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
                     </>
                   ) : (
                     <>
+                      {compact ? lostLine : null}
                       {terminalsFailed ? <Failed reason={`The thread's terminals could not be read: ${terminalsFailed}`} className={space.m[4]} /> : null}
                       <ListTab threadId={threadId} environment={null} />
+                      {/* On a phone the sheet, which says it at a desk, is out of view here. */}
+                      {compact ? <WithAsOf><AsOfLine on="page" /></WithAsOf> : null}
                       {closed ? null : <Tell threadId={threadId} openChat={() => go(PagePart.chat)} />}
                     </>
                   )
                 }
               >
                 <div ref={openRef} data-task-page-shows={view} className={cn("flex min-h-0 flex-1 flex-col", mark.item)}>
-                  {stands.at === "lost" ? <Failed reason={notReadSince(stands.asOf, stands.why, now)} className={space.m[4]} /> : null}
+                  {lostLine}
                   <div className="min-h-0 flex-1">
                     <WithAsOf><StageSheet key={`${threadId} ${view}`} threadId={threadId} task={task} stage={view} moves={moves} /></WithAsOf>
                   </div>
