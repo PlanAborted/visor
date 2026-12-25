@@ -65,7 +65,8 @@ export function accountSaid(account: UsageAccount, provider: string, now: number
     pooled ? provider : null,
     account.plan,
     account.active ? "new work starts here" : null,
-    account.serves || account.state !== AccountState.ok ? null : pooled ? `the pool does not run ${provider} now` : "not in use: the pool runs the work",
+    account.serves || account.state !== AccountState.ok ? null : pooled ? `the pool does not run ${provider} now` : "not in use while the pool runs the work",
+    account.extra ? "goes on past a limit, on extra usage" : null,
     old ? `read ${agoAt(account.readAt!, now)} ago` : null,
   ];
   return { name: account.name ?? provider, about: about.filter((part) => part !== null).join(" · ") };
@@ -79,7 +80,9 @@ export function unreadSaid(account: UsageAccount, provider: string): { fails: bo
     case AccountState.off:
       return { fails: false, claim: `${name} is turned off in the pool`, proof: "No work runs on it." };
     case AccountState.signedOut:
-      return { fails: true, claim: `${name} is signed out`, proof: pooled ? "Sign in again in the Account Pooler settings." : `Sign in to ${provider} again on this machine.` };
+      return pooled
+        ? { fails: true, claim: `${name} cannot sign in`, proof: "Sign in again, or replace its key, in the Account Pooler settings." }
+        : { fails: true, claim: `${name} is signed out`, proof: `Sign in to ${provider} again on this machine.` };
     case AccountState.unread:
       return { fails: true, claim: `The usage of ${name} is not read`, proof: account.why };
     case AccountState.ok:
@@ -94,17 +97,18 @@ function servingOf(accounts: readonly UsageAccount[]): Map<string, UsageAccount[
   return serving;
 }
 
-/** How much of its fullest window an account has used; null when no window of it is known now. */
+/** How much of its fullest window an account has used, all of it while its provider refuses it; null when that is not known. */
 function fullest(account: UsageAccount, now: number): number | null {
+  if (account.refused) return WHOLE;
   const used = account.windows.map((window) => windowReadOf(window, now)).flatMap((read) => (read.reset ? [] : [read.usedPercent]));
   return used.length > 0 ? Math.max(...used) : null;
 }
 
-/** The one number of the Usage line: of each provider the account with the most room, and of the providers the fullest. */
+/** The one number of the Usage line: of each provider the account with the most room, and of the providers the fullest. A provider with an account whose use is not known gives none, as that one may have the most room. */
 export function usedOf(accounts: readonly UsageAccount[], now: number): number | null {
   const each = [...servingOf(accounts).values()].flatMap((serving) => {
     const known = serving.flatMap((account) => fullest(account, now) ?? []);
-    return known.length > 0 ? [Math.min(...known)] : [];
+    return known.length === serving.length ? [Math.min(...known)] : [];
   });
   return each.length > 0 ? Math.round(Math.max(...each)) : null;
 }
@@ -116,7 +120,7 @@ export interface Stop {
   model: string | null;
   /** The accounts that serve, each of them spent then. */
   accounts: number;
-  /** The window that holds the first account to have room again; null when its provider refuses it and shows none. */
+  /** The window that runs out, or once spent the one that holds the first account to have room again; null when a provider's refusal shows in none. */
   window: string | null;
   at: number;
   /** Null when no source says it. */
@@ -125,13 +129,17 @@ export interface Stop {
 
 interface Shut { window: string | null; from: number; to: number }
 
-/** The spans in which an account takes no work: each of its windows from when it runs out to its reset. */
+/** The spans in which an account takes no work: each of its windows from when it runs out to its reset. One on extra usage goes on past them. */
 function shutsOf(account: UsageAccount, model: string | null, now: number): Shut[] {
+  if (account.extra) return [];
   const shuts = account.windows
     .filter((window) => window.model === null || window.model === model)
     .map((window) => windowReadOf(window, now))
     .flatMap((read) => (read.runsOutAt === null ? [] : [{ window: read.label, from: read.runsOutAt, to: read.resetsAt ?? Infinity }]));
-  return account.refused && !shuts.some((shut) => shut.from <= now) ? [...shuts, { window: null, from: now, to: Infinity }] : shuts;
+  if (!account.refused) return shuts;
+  const { until } = account.refused;
+  const shown = until === null && shuts.some((shut) => shut.from <= now);
+  return shown ? shuts : [...shuts, { window: null, from: now, to: until ?? Infinity }];
 }
 
 /** The end of the last of an account's spans that hold it from a moment on; null when it has room at that moment. */
@@ -142,12 +150,12 @@ function heldFrom(shuts: readonly Shut[], at: number): Shut | null {
 
 function stopOf(provider: string, serving: readonly UsageAccount[], model: string | null, now: number): Stop | null {
   const shuts = serving.map((account) => shutsOf(account, model, now));
-  const starts = shuts.flat().map((shut) => shut.from).sort((a, b) => a - b);
-  for (const at of starts) {
+  const starts = shuts.flat().sort((a, b) => a.from - b.from);
+  for (const { from: at, window } of starts) {
     const held = shuts.flatMap((each) => heldFrom(each, at) ?? []);
     if (held.length < serving.length) continue;
     const first = held.reduce((a, b) => (b.to < a.to ? b : a));
-    return { provider, model, accounts: serving.length, window: first.window, at, until: first.to === Infinity ? null : first.to };
+    return { provider, model, accounts: serving.length, window: at > now ? window : first.window, at, until: first.to === Infinity ? null : first.to };
   }
   return null;
 }

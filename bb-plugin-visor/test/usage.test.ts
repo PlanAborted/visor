@@ -45,14 +45,14 @@ test("a window that reset since it was read says so, and neither its old use nor
 });
 
 let made = 0;
-const account = (over: Partial<UsageAccount> = {}): UsageAccount => ({ id: `a${made++}`, provider: "claude-code", name: "Aleks", plan: "Max", state: "ok", why: null, readAt: NOW, windows: [], serves: true, active: false, refused: false, ...over });
+const account = (over: Partial<UsageAccount> = {}): UsageAccount => ({ id: `a${made++}`, provider: "claude-code", name: "Aleks", plan: "Max", state: "ok", why: null, readAt: NOW, windows: [], serves: true, active: false, refused: null, extra: false, ...over });
 const using = (percent: number, over: Partial<UsageAccount> = {}) => account({ windows: [window(percent, 2 * HOUR, null)], ...over });
 
 test("an account says its provider and plan, where new work starts, and the age of an old read", () => {
   assert.deepEqual(accountSaid(account({ active: true }), "Claude Code", NOW), { name: "Aleks", about: "Claude Code · Max · new work starts here" });
   assert.deepEqual(accountSaid(account({ readAt: NOW - 2 * HOUR }), "Claude Code", NOW), { name: "Aleks", about: "Claude Code · Max · read 2 h ago" });
   assert.deepEqual(accountSaid(account({ name: null, plan: "Team" }), "Claude Code", NOW), { name: "Claude Code", about: "Team" });
-  assert.match(accountSaid(account({ name: null, serves: false }), "Claude Code", NOW).about, /not in use: the pool runs the work/);
+  assert.match(accountSaid(account({ name: null, serves: false }), "Claude Code", NOW).about, /not in use while the pool runs the work/);
   assert.match(accountSaid(account({ serves: false }), "Claude Code", NOW).about, /the pool does not run Claude Code now/);
 });
 
@@ -60,7 +60,7 @@ test("an account with no window to draw says why, and only a failure is one", ()
   const said = (over: Partial<UsageAccount>) => unreadSaid(account(over), "Claude Code");
   assert.equal(said({ windows: [window(1, HOUR)] }), null);
   assert.deepEqual(said({ state: "off", windows: [window(1, HOUR)] }), { fails: false, claim: "Aleks is turned off in the pool", proof: "No work runs on it." });
-  assert.deepEqual(said({ state: "signed-out" }), { fails: true, claim: "Aleks is signed out", proof: "Sign in again in the Account Pooler settings." });
+  assert.deepEqual(said({ state: "signed-out" }), { fails: true, claim: "Aleks cannot sign in", proof: "Sign in again, or replace its key, in the Account Pooler settings." });
   assert.deepEqual(said({ state: "signed-out", name: null }), { fails: true, claim: "Claude Code is signed out", proof: "Sign in to Claude Code again on this machine." });
   assert.deepEqual(said({ state: "unread", why: "Timed out" }), { fails: true, claim: "The usage of Aleks is not read", proof: "Timed out" });
   assert.deepEqual(said({}), { fails: false, claim: "Aleks reports no window", proof: "Max" });
@@ -72,6 +72,9 @@ test("the Usage line follows the account with the most room, and the fullest of 
   assert.equal(usedOf([using(90, { serves: false }), using(40)], NOW), 40);
   assert.equal(usedOf([using(100), using(12), using(55, { provider: "codex" })], NOW), 55);
   assert.equal(usedOf([account()], NOW), null);
+  // An account whose use is not known may have the most room, and one its provider refuses has none.
+  assert.equal(usedOf([using(100), account({ plan: "API key" })], NOW), null);
+  assert.equal(usedOf([using(20, { refused: { until: null } })], NOW), 100);
 });
 
 test("the work stops from when the last account runs out until the first has room again", () => {
@@ -92,5 +95,11 @@ test("the work stops from when the last account runs out until the first has roo
   assert.deepEqual(stop([account({ windows: [fable, spent(HOUR)] })]), [[null, 0, 1, "Current session"]]);
   // An account whose use is not known may have room; one its provider refuses has none, with no end known.
   assert.deepEqual(stop([account({ windows: [spent(HOUR)] }), account({ state: "unread" })]), []);
-  assert.deepEqual(stop([account({ refused: true, windows: [window(20, 3 * HOUR)] })]), [[null, 0, null, null]]);
+  assert.deepEqual(stop([account({ refused: { until: null }, windows: [window(20, 3 * HOUR)] })]), [[null, 0, null, null]]);
+  assert.deepEqual(stop([account({ refused: { until: NOW + 6 * HOUR }, windows: [spent(HOUR)] })]), [[null, 0, 6, null]]);
+  assert.deepEqual(stop([account({ refused: { until: null }, windows: [spent(HOUR)] })]), [[null, 0, 1, "Current session"]]);
+  // One on extra usage goes on past its window.
+  assert.deepEqual(stop([account({ extra: true, windows: [spent(HOUR)] })]), []);
+  // Before the stop, the window named is the one that runs out, whichever holds longest after.
+  assert.deepEqual(stop([account({ windows: [soon, window(99, 30 * HOUR, 31 * HOUR)] })])[0]?.[3], "Current session");
 });

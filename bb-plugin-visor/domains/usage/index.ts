@@ -21,8 +21,13 @@ const HOUR_MS = 3_600_000;
 const FIVE_HOURS = 5;
 /** The length of each window kind of the contract; a custom one names no length. */
 const WINDOW_LENGTH_MS: Record<string, number> = { "five-hour": FIVE_HOURS * HOUR_MS, daily: DAY_HOURS * HOUR_MS, weekly: WEEK_DAYS * DAY_HOURS * HOUR_MS };
-/** A window's whole, in percent. */
+/** A window's whole, in percent, and the most that one with room left reads. */
 const WHOLE = 100;
+const NEARLY_WHOLE = 99;
+/** How long a source has to answer: a first read starts the provider's own tool, and bb's usage card allows 45 s for a forced one. Our choice, not measured. */
+const ANSWER_SECONDS = 30;
+const SECOND_MS = 1000;
+const ANSWER_MS = ANSWER_SECONDS * SECOND_MS;
 
 const listSchema = z.object({
   resources: z.array(
@@ -51,7 +56,7 @@ const resourceSchema = z.object({
 });
 type ResourceRead = z.infer<typeof resourceSchema>;
 
-const poolWindowSchema = z.object({ status: z.string().nullable() });
+const poolWindowSchema = z.object({ status: z.string().nullable(), resetAt: z.number().nullable() });
 const poolSchema = z.object({
   routing: z.object({ claude: z.boolean(), codex: z.boolean() }),
   accounts: z.array(
@@ -62,9 +67,12 @@ const poolSchema = z.object({
       label: z.string(),
       enabled: z.boolean(),
       active: z.boolean(),
+      // Held is a short pause after a burst: the account counts as having room.
       status: z.enum(["disabled", "ready", "held", "exhausted", "error"]),
       limitWindows: z.array(poolWindowSchema.extend({ slot: z.string() })),
       familyWeekly: z.record(z.string(), poolWindowSchema.nullable()),
+      extraUsage: z.object({ status: z.string() }).nullable(),
+      usageRestriction: z.object({ resetAt: z.number().nullable() }).nullable(),
     }),
   ),
 });
@@ -75,20 +83,43 @@ type PoolAccount = Pool["accounts"][number];
 const PROVIDER_OF = { claude: "claude-code", codex: "codex" } as const;
 const OAUTH = "oauth";
 const REFUSED = "rejected";
+const ALLOWED = "allowed";
 
-/** The windows of a pool account that its provider refuses, by their ids in the contract: a refused one can read 99%. */
-const refusedOf = (account: PoolAccount): Set<string> =>
-  new Set([
-    ...account.limitWindows.flatMap((window) => (window.status === REFUSED ? [window.slot] : [])),
-    ...Object.entries(account.familyWeekly).flatMap(([model, window]) => (window?.status === REFUSED ? [`weekly:${model}`] : [])),
+/** What the provider says of each window of a pool account, by the window's id in the contract. */
+const saidOf = (account: PoolAccount): Map<string, string | null> =>
+  new Map([
+    ...account.limitWindows.map((window) => [window.slot, window.status] as const),
+    ...Object.entries(account.familyWeekly).flatMap(([model, window]) => (window ? [[`weekly:${model}`, window.status] as const] : [])),
   ]);
 
+/** A window's percent, whole only when it is spent: a provider can refuse one at 99%, and allow one that rounds to 100%. */
+function percentOf(percent: number, status: string | null | undefined): number {
+  if (status == null) return percent;
+  return status === REFUSED ? Math.max(WHOLE, percent) : Math.min(NEARLY_WHOLE, percent);
+}
+
+/** The pool's word that a provider refuses an account now, with the last moment it names for the end; null when it does not. */
+function refusedOf(account: PoolAccount | undefined): UsageAccount["refused"] {
+  if (account?.status !== "exhausted") return null;
+  const ends = [account.usageRestriction?.resetAt, ...account.limitWindows.map((window) => (window.status === REFUSED ? window.resetAt : null))].filter((end) => end != null);
+  return { until: ends.length > 0 ? Math.max(...ends) : null };
+}
+
+/** Whether an account goes on past a spent window: extra usage is on, and nothing else restricts it. */
+const extraOf = (account: PoolAccount | undefined): boolean => account?.extraUsage?.status === ALLOWED && account.usageRestriction === null;
+
 /** Whether the pool runs a provider's work: it routes it and holds an account of it that is on. Else the machine's login does. */
-const carries = (pool: Pool | null, provider: string): boolean =>
-  pool !== null && pool.accounts.some((account) => PROVIDER_OF[account.provider] === provider && account.enabled && pool.routing[account.provider]);
+const carries = (pool: Pool, provider: string): boolean =>
+  pool.accounts.some((account) => PROVIDER_OF[account.provider] === provider && account.enabled && pool.routing[account.provider]);
 
 /** What went wrong, as words. */
 const said = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
+
+/** Why a call to a source failed, in words for the page: the log holds the cause. */
+function whyOf(cause: unknown, signal: AbortSignal): string {
+  if (signal.aborted) return `no answer in ${ANSWER_SECONDS} s`;
+  return cause instanceof z.ZodError ? "its answer has a shape visor does not know" : said(cause);
+}
 
 const STATE_OF = { ok: AccountState.ok, unauthenticated: AccountState.signedOut, expired: AccountState.signedOut, error: AccountState.unread } as const;
 
@@ -99,41 +130,45 @@ function poolStateOf(account: PoolAccount | undefined, read: UsageAccount["state
 
 type Found = { resource: Resource; read: ResourceRead | { failed: string } };
 
-/** One resource of the contract as an account, with what the pool says of it; null when it holds nothing to say. */
-function accountOf({ resource, read }: Found, pool: Pool | null): UsageAccount | null {
+/** Who runs each provider's work, as far as the pool says. */
+interface PoolRead {
+  /** Null when there is no pool, or when it did not answer. */
+  pool: Pool | null;
+  /** Whether the pool runs a provider's work; one that did not answer is taken to run each provider it lists an account of. */
+  runs(provider: string): boolean;
+}
+
+/** One resource of the contract as an account; null when it holds nothing to say. */
+function accountOf({ resource, read }: Found, { pool, runs }: PoolRead): UsageAccount | null {
   const shared = resource.scope.kind === "shared";
   const held = shared ? pool?.accounts.find((account) => account.id === resource.id) : undefined;
-  const carried = carries(pool, resource.providerId);
-  const base = {
+  const carried = runs(resource.providerId);
+  const usage = "failed" in read ? null : read.usage;
+  if (usage?.status === "not_installed") return null;
+  const state = poolStateOf(held, usage ? STATE_OF[usage.status] : AccountState.unread);
+  // The pool runs this provider's work, so a login of the machine that cannot be read stops nothing.
+  if (!shared && carried && pool !== null && state !== AccountState.ok) return null;
+  const on = pool === null || (held !== undefined && held.enabled);
+  const status = held ? saidOf(held) : new Map<string, string | null>();
+  return {
     id: resource.id,
     provider: resource.providerId,
     name: shared ? nameOf(resource.label, held, pool) : null,
-    active: held !== undefined && held.active && carried,
-    refused: held?.status === "exhausted",
-  };
-  // A pool that did not say which accounts are on is taken to use those it lists.
-  const usable = !shared ? !carried : held === undefined ? pool === null : carried && held.enabled && held.status !== "error";
-  if ("failed" in read) return { ...base, plan: null, state: poolStateOf(held, AccountState.unread), why: read.failed, readAt: null, windows: [], serves: usable };
-  const { status, message, planLabel, windows } = read.usage;
-  if (status === "not_installed") return null;
-  const state = poolStateOf(held, STATE_OF[status]);
-  // The pool runs this provider's work, so a login of the machine that is signed out stops nothing.
-  if (!shared && carried && state === AccountState.signedOut) return null;
-  const refused = held ? refusedOf(held) : new Set<string>();
-  return {
-    ...base,
-    plan: planLabel ?? null,
+    plan: usage?.planLabel ?? null,
     state,
-    why: state === AccountState.unread ? (message ?? null) : null,
-    readAt: read.observedAt,
-    windows: windows.map((window) => ({
+    why: state !== AccountState.unread ? null : "failed" in read ? read.failed : (usage?.message ?? null),
+    readAt: "failed" in read ? null : read.observedAt,
+    windows: (usage?.windows ?? []).map((window) => ({
       label: window.label,
-      usedPercent: refused.has(window.id) ? Math.max(WHOLE, window.usedPercent) : window.usedPercent,
+      usedPercent: percentOf(window.usedPercent, status.get(window.id)),
       resetsAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
       lengthMs: WINDOW_LENGTH_MS[window.kind] ?? null,
       model: window.model,
     })),
-    serves: usable && state !== AccountState.signedOut,
+    serves: state !== AccountState.signedOut && (shared ? carried && on : !carried),
+    active: held !== undefined && held.active && carried,
+    refused: refusedOf(held),
+    extra: extraOf(held),
   };
 }
 
@@ -155,51 +190,69 @@ const keyAccountOf = (account: PoolAccount, pool: Pool): UsageAccount => ({
   windows: [],
   serves: account.enabled && account.status !== "error" && pool.routing[account.provider],
   active: account.active && pool.routing[account.provider],
-  refused: account.status === "exhausted",
+  refused: refusedOf(account),
+  extra: extraOf(account),
 });
 
-/** Each account once: a login of the machine that the pool also holds is the pool's. An account with no key matches none. */
-function once(found: readonly Found[]): Found[] {
-  const keyOf = ({ resource, read }: Found) => ("failed" in read ? null : read.accountKey) ?? resource.accountKey;
-  const shared = new Set(found.flatMap((each) => (each.resource.scope.kind === "shared" && keyOf(each) !== null ? [`${each.resource.providerId}:${keyOf(each)}`] : [])));
-  return found.filter((each) => each.resource.scope.kind === "shared" || keyOf(each) === null || !shared.has(`${each.resource.providerId}:${keyOf(each)}`));
+/** Each account once: a login of the machine that the pool also holds is the pool's while the pool runs the work, and the machine's else. An account with no key matches none. */
+function once(found: readonly Found[], { runs }: PoolRead): Found[] {
+  const keyOf = ({ resource, read }: Found) => {
+    const key = ("failed" in read ? null : read.accountKey) ?? resource.accountKey;
+    return key === null ? null : `${resource.providerId}:${key}`;
+  };
+  const isShared = (each: Found) => each.resource.scope.kind === "shared";
+  return found.filter((each) => {
+    const winner = runs(each.resource.providerId);
+    if (isShared(each) === winner) return true;
+    return keyOf(each) === null || !found.some((other) => isShared(other) === winner && keyOf(other) === keyOf(each));
+  });
 }
 
 export function createUsage(bb: BbPluginApi, deps: UsageDeps) {
+  /** One call of a source, which has a limited time to answer. It fails with words for the page. */
+  async function ask<T>(pluginId: string, method: string, input: { resourceId: string; refresh: boolean } | Record<string, never> | null, outputSchema: z.ZodType<T>): Promise<T> {
+    const signal = AbortSignal.timeout(ANSWER_MS);
+    try {
+      return await bb.sdk.plugins.callRpc({ pluginId, method, input, outputSchema, signal });
+    } catch (cause) {
+      warnAwake(bb.log, `${pluginId} did not answer ${method}`, cause);
+      throw new Error(whyOf(cause, signal), { cause });
+    }
+  }
+
   async function resourcesOf(pluginId: string, hostId: string): Promise<Found[]> {
-    const { resources } = await bb.sdk.plugins.callRpc({ pluginId, method: LIST, input: {}, outputSchema: listSchema });
+    const { resources } = await ask(pluginId, LIST, {}, listSchema);
     const here = resources.filter(({ scope }) => scope.kind === "shared" || scope.hostId === hostId);
     return Promise.all(
-      here.map(async (resource) => {
-        const read = await bb.sdk.plugins
-          .callRpc({ pluginId, method: GET, input: { resourceId: resource.id, refresh: false }, outputSchema: resourceSchema })
-          .catch((cause: unknown) => ({ failed: said(cause) }));
-        return { resource, read };
-      }),
+      here.map(async (resource) => ({
+        resource,
+        read: await ask(pluginId, GET, { resourceId: resource.id, refresh: false }, resourceSchema).catch((cause: unknown) => ({ failed: said(cause) })),
+      })),
     );
   }
 
   /** Every account the work can use, the pool's before the machine's own logins. */
   async function read(): Promise<Usage> {
-    const [sources, hostId] = await Promise.all([bb.sdk.plugins.experimental_discoverRpc({ method: LIST }), deps.localHostId()]);
+    const [sources, hostId] = await Promise.all([bb.sdk.plugins.experimental_discoverRpc({ method: LIST, signal: AbortSignal.timeout(ANSWER_MS) }), deps.localHostId()]);
     const failed: Usage["failed"] = [];
     const orFailed = <T>(source: string, what: string, reading: Promise<T>): Promise<T | null> =>
       reading.catch((cause: unknown) => {
-        warnAwake(bb.log, `the usage of ${source} is not read: ${what}`, cause);
         failed.push({ source, why: `${what}: ${said(cause)}` });
         return null;
       });
     const poolSource = sources.find((source) => source.pluginId === POOL);
     const [pool, ...lists] = await Promise.all([
-      poolSource
-        ? orFailed(poolSource.displayName, "It did not say which accounts are on", bb.sdk.plugins.callRpc({ pluginId: POOL, method: POOL_STATUS, input: null, outputSchema: poolSchema }))
-        : null,
+      poolSource ? orFailed(poolSource.displayName, "It did not say which accounts are on", ask(POOL, POOL_STATUS, null, poolSchema)) : null,
       ...sources.map((source) => orFailed(source.displayName, "It did not list its accounts", resourcesOf(source.pluginId, hostId))),
     ]);
-    const accounts = once(lists.flatMap((list) => list ?? [])).flatMap((found) => accountOf(found, pool) ?? []);
-    const listed = new Set(accounts.map((account) => account.id));
-    // A sign-in account the contract does not list is one its own source failed to list, which `failed` says.
-    const keys = pool ? pool.accounts.filter((account) => account.kind !== OAUTH && !listed.has(account.id)).map((account) => keyAccountOf(account, pool)) : [];
+    const found = lists.flatMap((list) => list ?? []);
+    const pooled: PoolRead = {
+      pool,
+      runs: (provider) => (pool ? carries(pool, provider) : found.some(({ resource }) => resource.scope.kind === "shared" && resource.providerId === provider)),
+    };
+    const accounts = once(found, pooled).flatMap((each) => accountOf(each, pooled) ?? []);
+    // The contract lists every sign-in account: one it leaves out is left out here too.
+    const keys = pool ? pool.accounts.filter((account) => account.kind !== OAUTH).map((account) => keyAccountOf(account, pool)) : [];
     return { accounts: [...accounts, ...keys].sort((a, b) => Number(a.name === null) - Number(b.name === null)), failed };
   }
 

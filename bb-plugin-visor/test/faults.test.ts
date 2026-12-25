@@ -1,4 +1,4 @@
-// What stops work and no row of the list says: a red main nobody fixes, and a usage window that is spent or runs out soon.
+// What stops work and no row of the list says: a red main nobody fixes, and accounts that are all spent or soon will be.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MainHealth, UsageAccount } from "../model/index.js";
@@ -17,7 +17,7 @@ test("a red main is said while no open task fixes it", () => {
   assert.equal(read({ mains: [health(true)] }).length, 0);
 });
 
-const usage = (usedPercent: number, resetsIn: number, lengthMs: number | null = 5 * HOUR): UsageAccount[] => [{ id: "a", provider: "claude-code", name: null, plan: null, state: "ok", why: null, readAt: NOW, serves: true, active: false, refused: false, windows: [{ label: "Current session", usedPercent, resetsAt: NOW + resetsIn, lengthMs, model: null }] }];
+const usage = (usedPercent: number, resetsIn: number, lengthMs: number | null = 5 * HOUR): UsageAccount[] => [{ id: "a", provider: "claude-code", name: null, plan: null, state: "ok", why: null, readAt: NOW, serves: true, active: false, refused: null, extra: false, windows: [{ label: "Current session", usedPercent, resetsAt: NOW + resetsIn, lengthMs, model: null }] }];
 
 test("a usage window is said once it is spent, and shortly before it runs out", () => {
   assert.deepEqual(read({ usage: usage(100, 2 * HOUR) }).map((each) => each.what), ["Current session of Claude Code is spent until 17:42."]);
