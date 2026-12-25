@@ -128,10 +128,12 @@ export async function startFixtureHost(pluginDir) {
     if (seeds[name].priority) await run(['priority', threadOf(name), seeds[name].priority], `the priority of ${name}`);
   }
   await run(['record-import', JSON.stringify(records)], 'the decision records');
-  // The user looked at one of the asks: its mark on the task list is a ring.
-  const { pageAsks } = await import(pathToFileURL(path.join(pluginDir, 'read/page.ts')).href);
-  const looked = pageAsks(await harness.callRpc('task_get', { threadId: threadOf(LOOKED_AT) }), { working: false, pending: false }).map((ask) => ask.key);
-  await harness.callRpc('seen_set', { threadId: threadOf(LOOKED_AT), keys: looked, waits: looked });
+  // The user looked at one of the asks: its mark on the task list is a ring. A file of seeds of its own may lack it.
+  if (names.includes(LOOKED_AT)) {
+    const { pageAsks } = await import(pathToFileURL(path.join(pluginDir, 'read/page.ts')).href);
+    const looked = pageAsks(await harness.callRpc('task_get', { threadId: threadOf(LOOKED_AT) }), { working: false, pending: false }).map((ask) => ask.key);
+    await harness.callRpc('seen_set', { threadId: threadOf(LOOKED_AT), keys: looked, waits: looked });
+  }
   const slotWaits = names
     .filter((name) => seeds[name].slotWait)
     .map((name) => ({ threadId: threadOf(name), since: Date.now() - seeds[name].slotWait.minutes * 60_000, holder: seeds[seeds[name].slotWait.holder].title }));
