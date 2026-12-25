@@ -2,16 +2,23 @@
 // test run (bb-plugin-visor/test/support/select.mjs) and bin/ui-gallery each write a line the moment a suite, a test
 // file or a scene ends, so a run that is stopped or killed keeps its passes.
 //
-// The file is `passes` in the worktree's own git folder: the sessions and the landing of one task share it, two tasks
-// never do, and it goes with the worktree. A line is `<state><tab><run><tab><name>`:
+// The file is `passes` in the worktree's own git folder: the sessions and the landing of one task share it, and it goes
+// with the worktree. A line is `<state><tab><run><tab><name>`:
 //   state  the hash of the version of what ran it and of every file the thing reaches, or `failed`
 //   run    when and on which commit it ran, such as `2026-12-23 14:02 a1b2c3d`
 //   name   `check/<suite>`, `test/<file>`, `fast/<scene>` or `full/<scene>`
 // The last line of a name wins. Each line is one append, so two runs at once never mix theirs. A file with a line that
 // reads as none of these is dropped whole, and everything runs. Outside a git checkout there is no record.
 //
+// `shared-passes`, in the git folder all worktrees share, holds lines of the same shape, passes alone. bin/check writes
+// there each pass that rests on nothing but what its state names, and another worktree on the same files takes it. Two
+// worktrees hold different files, so any line of a name counts there, never only its last. A failure stays in the
+// worktree it happened in.
+//
 //   node bin/passes.mjs tidy <folder>   drop a damaged file, and keep each name's last line alone once it is long;
 //                                       print the file's path
+//   node bin/passes.mjs open <folder>   the same, and on a second line the shared file's path once that is tidied too:
+//                                       an empty line when the worktree's own file was damaged, as everything then runs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,6 +28,8 @@ import { fileURLToPath } from "node:url";
 const LINE = /^(failed|[0-9a-f]{40})\t([^\t]+)\t([^\t]+)$/;
 /** The lines a file holds before it is cut to each name's last one: about 2 MB, read in a few milliseconds. */
 const LONG = 20_000;
+/** The lines a long shared file keeps, its newest: half, so that a file at its limit is not written again at every run. */
+const SHARED_KEPT = LONG / 2;
 const FAILED = "failed";
 
 /** What a run does with a thing: run it first, run it once the due ones passed, or leave it out. */
@@ -42,6 +51,13 @@ function lastLines(path) {
   return last;
 }
 
+/** Writes a file whole or not at all. */
+function replace(path, text) {
+  const whole = `${path}.${process.pid}`;
+  writeFileSync(whole, text);
+  renameSync(whole, path);
+}
+
 /** Drops a damaged file and shortens a long one. Returns each name's last line. */
 function tidy(path) {
   const last = lastLines(path);
@@ -51,11 +67,20 @@ function tidy(path) {
     return new Map();
   }
   if (last.size > 0 && readFileSync(path, "utf8").split("\n").length > LONG) {
-    const short = `${path}.${process.pid}`;
-    writeFileSync(short, [...last].map(([name, { state, run }]) => `${state}\t${run}\t${name}\n`).join(""));
-    renameSync(short, path);
+    replace(path, [...last].map(([name, { state, run }]) => `${state}\t${run}\t${name}\n`).join(""));
   }
   return last;
+}
+
+/** Drops a damaged shared file, and keeps a long one's newest lines. A line another worktree adds meanwhile can be lost: that suite runs again. */
+function tidyShared(path) {
+  if (lastLines(path) === null) {
+    console.error(`The passes the worktrees share are damaged (${path}): they start again.`);
+    rmSync(path, { force: true });
+  } else if (existsSync(path)) {
+    const lines = readFileSync(path, "utf8").split("\n").slice(0, -1);
+    if (lines.length > LONG) replace(path, lines.slice(-SHARED_KEPT).map((line) => `${line}\n`).join(""));
+  }
 }
 
 /** Whether a file changed, moved or went after a moment. The change time moves on a rename too, which the content's time does not. */
@@ -113,11 +138,18 @@ export function openPasses(folder, version, since = Date.now()) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [verb, folder] = process.argv.slice(2);
-  if (verb !== "tidy" || !folder) {
-    console.error("usage: passes.mjs tidy <folder>");
+  if (!["tidy", "open"].includes(verb) || !folder) {
+    console.error("usage: passes.mjs tidy|open <folder>");
     process.exit(2);
   }
   const path = join(git(folder, "rev-parse", "--absolute-git-dir"), "passes");
+  const existed = existsSync(path);
   tidy(path);
   console.log(path);
+  if (verb === "open") {
+    const damaged = existed && !existsSync(path);
+    const shared = join(git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir"), "shared-passes");
+    if (!damaged) tidyShared(shared);
+    console.log(damaged ? "" : shared);
+  }
 }

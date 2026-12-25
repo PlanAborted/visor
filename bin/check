@@ -37,7 +37,9 @@
 # bin/passes.mjs describes, with the hash of the files it reaches: the paths its line below names. A run goes over the
 # suites twice. First the due ones: those with no pass, the one that failed among them. Then, once every due one passed,
 # the stale ones: those that passed before a fix or a rebase changed a file they reach. A pass that still holds is
-# printed with the run it comes from, and does not run. --all drops the record first. The plugin's tests keep a pass per
+# printed with the run it comes from, and does not run. A suite with no such pass takes the one another worktree of the
+# repo kept on the very same files, never a failure, and never when it failed here last. --all drops the record first,
+# and leaves the shared passes alone, as a run on a damaged record does. The plugin's tests keep a pass per
 # file (select.mjs), and the two-press controls one per control (ui-gallery/scenes.mjs). The checks of what git tracks, of this laptop's profile and of the gallery's stamp read outside
 # such paths, so they run every time.
 
@@ -68,18 +70,23 @@ work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 touch "$work/began" "$work/files"
 record=""
+shared=""
 last_lines=""
 this_run=""
 if git rev-parse --git-dir > /dev/null 2>&1; then
-    record=$(node bin/passes.mjs tidy .) || { echo "check: the record of passes cannot be read" >&2; exit 1; }
-    [ "$ALL" = true ] && rm -f "$record"
+    records=$(node bin/passes.mjs open .) || { echo "check: the record of passes cannot be read" >&2; exit 1; }
+    record=${records%%$'\n'*}
+    [ "$records" = "$record" ] || shared=${records#*$'\n'}
+    [ "$ALL" = true ] && rm -f "$record" && shared=""
     # Each suite's last line, its name first, held in a variable: a process per suite would cost more than the read.
     [ -f "$record" ] && last_lines=$'\n'$(awk -F'\t' '$3 ~ /^check\// { last[$3] = $1 "\t" $2 } END { for (name in last) print substr(name, 7) "\t" last[name] }' "$record")$'\n'
     bin/worktree-files . > "$work/files" || { echo "check: the files of this checkout cannot be read" >&2; exit 1; }
     this_run="$(date '+%Y-%m-%d %H:%M') $(git rev-parse --short HEAD)"
 fi
 # What a pass depends on beside the files a suite reaches: this script, how files are hashed, and the tools' versions.
+# The macOS build stands for the tools that come with it, such as perl, sqlite3 and zsh.
 version="node $(node --version), bun $(bun --version 2> /dev/null), bash $BASH_VERSION
+$(git --version), $(jq --version 2> /dev/null), $(python3 --version 2> /dev/null), macOS $(sw_vers -buildVersion)
 $(grep -E $'\tbin/(check|passes\\.mjs|worktree-files)$' "$work/files")"
 # Each file the change touches, on a line of its own, read once for every question about a path. A renamed file is
 # listed by its old and its new path. With no main to count from, every path counts as changed.
@@ -106,6 +113,18 @@ files_of() {
 }
 state_of() { { echo "$version"; files_of "$1"; } | /sbin/sha1 -q; }
 keep() { [ -z "$record" ] || printf '%s\t%s\tcheck/%s\n' "$1" "$this_run" "$2" >> "$record"; }
+# The suites whose pass stays in its worktree, as each reads something its state does not name: the user's home, the
+# installed Chrome, and this Mac's Swift tools with a fresh clone from GitHub.
+LOCAL="|hook tests gate-read-only|gallery node tests|show-tell tests at its pin|"
+shares() { [ -n "$shared" ] && [[ "$LOCAL" != *"|$1|"* ]]; }
+keep_pass() {
+    keep "$1" "$2"
+    if shares "$2"; then printf '%s\t%s\tcheck/%s\n' "$1" "$this_run" "$2" >> "$shared"; fi
+}
+# shared_run <state> <suite>: the run in which a worktree passed the suite on that very state, or nothing.
+shared_run() {
+    shares "$2" && [ -f "$shared" ] && awk -F'\t' -v state="$1" -v name="check/$2" '$1 == state && $3 == name { print $2; exit }' "$shared"
+}
 # Whether a file a suite reaches changed, moved or went since this run began: its pass is then on files nobody hashed.
 moved_since() {
     [ -n "$(files_of "$1" | cut -f2 | tr '\n' '\0' | xargs -0 sh -c 'find "$@" -cnewer "$0" 2>&1' "$work/began")" ]
@@ -128,7 +147,7 @@ run() {
 
 # suite <name> <paths it reaches> <command...>: run a suite in the wave it belongs to, and keep how it ended.
 suite() {
-    local name=$1 paths=$2 state last
+    local name=$1 paths=$2 state last elsewhere
     shift 2
     state=$(state_of "$paths")
     if [ "$WAVE" = stale ]; then
@@ -138,15 +157,23 @@ suite() {
         [ "$last" = "$last_lines" ] && last=""
         last=${last%%$'\n'*}
         case "$last" in
-            "" | failed*) ;;
+            # A suite that failed here runs here, whatever another worktree says.
+            failed*) ;;
             "$state"*) echo "  ✓ $name (passed in the run of ${last#*$'\t'}, on the same files)"; return 0 ;;
-            *) STALE="$STALE$name|"; return 0 ;;
+            *)
+                elsewhere=$(shared_run "$state" "$name")
+                if [ -n "$elsewhere" ]; then
+                    echo "  ✓ $name (passed in the run of $elsewhere, in a worktree with the same files)"
+                    return 0
+                fi
+                [ -z "$last" ] || { STALE="$STALE$name|"; return 0; }
+                ;;
         esac
     fi
     RECORDED=$name
     run "$name" "$@"
     RECORDED=""
-    moved_since "$paths" || keep "$state" "$name"
+    moved_since "$paths" || keep_pass "$state" "$name"
 }
 
 # always <name> <command...>: a suite no pass is kept of, once a run.

@@ -46,18 +46,21 @@ git -C "$repo" init -q -b main
 git -C "$repo" add -A
 git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m base
 
+# Drop every record of passes: the repo's own, and the one its worktrees share.
+forget() { rm -f "$repo/.git/passes" "$repo/.git/shared-passes"; }
+
 # Edit one file, run check with the given flag outside a session and with no record of passes, and print the suites it
 # ran, then undo the edit.
 ran() {
     echo "# edit" >> "$repo/$1"
-    rm -f "$repo/.git/passes"
+    forget
     (cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check ${2:-}) | grep -E '^  ✓' | grep -v syntax | sed -E 's/^  ✓ //; s/ \([0-9]+ s\)$//'
     git -C "$repo" checkout -q -- "$1"
 }
 # The same, in a Claude Code session.
 ran_in_session() {
     echo "# edit" >> "$repo/$1"
-    rm -f "$repo/.git/passes"
+    forget
     (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check ${2:-}) | grep -E '^  ✓' | grep -v syntax | sed -E 's/^  ✓ //; s/ \([0-9]+ s\)$//'
     git -C "$repo" checkout -q -- "$1"
 }
@@ -84,7 +87,7 @@ expect "check --all in a session is refused" "2" "$?"
 expect "--quick on npm-ready runs the practice-bb tests, which use it" "1" "$(ran bin/npm-ready --quick | grep -c "^practice-bb tests$")"
 
 # A change that is no edit of a tracked file counts too: a rename for its old and its new path, and an untracked file.
-quick() { (cd "$repo" && rm -f .git/passes && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick); }
+quick() { (cd "$repo" && forget && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick); }
 git -C "$repo" mv bin/heavy-suite bb-app/heavy-suite
 out=$(quick)
 expect "a renamed file counts for its old path" "1" "$(grep -c '^  ✓ heavy-suite tests' <<< "$out")"
@@ -124,7 +127,7 @@ expect "and passes any other" "0" "$(partial)"
 git -C "$repo" checkout -q -- bb-plugin-visor/app/row.tsx
 
 # Each suite prints its seconds.
-rm -f "$repo/.git/passes"
+forget
 echo "# edit" >> "$repo/bb-app/README.md"
 timed=$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick | grep -cE '^  ✓ bb-app tests \([0-9]+ s\)$')
 git -C "$repo" checkout -q -- bb-app/README.md
@@ -168,7 +171,7 @@ commit() { git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=
 
 log_run check
 commit "the stub of check's own tests"
-rm -f "$repo/.git/passes"
+forget
 for name in setup-bb install plugins-check heavy-suite npm-ready papercut; do log_run "$name"; done
 log_run plugins-check "exit 1"
 expect "a run stops at the suite that fails" "setup-bb,install,plugins-check" "$(order)"
@@ -209,4 +212,39 @@ echo "# a change of the plugin" >> "$repo/bb-plugin-visor/README.md"
 log_run papercut "# moved"
 expect "the plugin's stale tests run after every due suite" "heavy-suite,tests due,papercut,tests stale" "$(STALE=1 order)"
 expect "with no stale test, the plugin's tests run once" "tests due" "$(order)"
+
+# Worktrees of one repo share their passes. Two hold the same commit, whose every suite logs its run.
+printf '#!/usr/bin/env bash\necho gate-read-only >> "%s"\n' "$tmp/ran" > "$repo/claude/guards/hooks/test/gate-read-only.test.sh"
+printf '#!/usr/bin/env bash\necho show-tell >> "%s"\n' "$tmp/ran" > "$repo/bin/show-tell-test"
+printf 'import "node:test";\nimport { appendFileSync } from "node:fs";\nappendFileSync("%s", "gallery\\n");\n' "$tmp/ran" > "$repo/ui-gallery/states.test.mjs"
+echo "1111111111111111111111111111111111111111" > "$repo/show-tell.pin"
+log_run papercut '[ -z "${BROKEN:-}" ]'
+commit "two worktrees"
+second="$tmp/second"
+git -C "$repo" worktree add -q -b second "$second"
+forget
+order > /dev/null
+expect "a second worktree on the same files runs only the suites whose pass stays local" "gate-read-only,gallery,tests due,show-tell" "$(repo=$second order)"
+expect "a shared pass is named with the run it comes from" "1" \
+    "$(grep -cE '^  ✓ npm-ready tests \(passed in the run of [0-9]{4}-[0-9-]{5} [0-9:]{5} [0-9a-f]+, in a worktree with the same files\)$' "$tmp/out")"
+echo "# its own edit" >> "$second/bin/setup-bb"
+expect "a shared pass on other files is not taken" "setup-bb,tests due" "$(repo=$second order)"
+
+echo "# broken" | tee -a "$repo/bin/papercut.test.sh" >> "$second/bin/papercut.test.sh"
+BROKEN=1 order > /dev/null
+expect "a failure is not shared" "papercut,tests due" "$(repo=$second order)"
+echo "# broken again" | tee -a "$repo/bin/papercut.test.sh" >> "$second/bin/papercut.test.sh"
+repo=$second BROKEN=1 order > /dev/null
+order > /dev/null
+expect "a suite that failed here runs here, though another worktree passed it" "papercut,tests due" "$(repo=$second order)"
+
+git -C "$repo" worktree add -q -b third "$tmp/third" second
+awk 'BEGIN { for (i = 0; i < 20001; i++) printf "%040d\t2026-01-01 00:00 a1b2c3d\tcheck/old\n", i }' > "$tmp/long"
+cat "$repo/.git/shared-passes" >> "$tmp/long" && mv "$tmp/long" "$repo/.git/shared-passes"
+expect "a long shared file keeps its newest passes" "gate-read-only,gallery,tests due,show-tell" "$(repo=$tmp/third order)"
+expect "a long shared file is cut" "1" "$(($(wc -l < "$repo/.git/shared-passes") <= 10000))"
+
+rm "$(git -C "$tmp/third" rev-parse --absolute-git-dir)/passes"
+printf 'no line of the record' >> "$repo/.git/shared-passes"
+expect "a damaged shared file gives no pass" "gate-read-only,setup-bb,install,plugins-check,heavy-suite,npm-ready,papercut,gallery,tests due,show-tell" "$(repo=$tmp/third order)"
 exit "$FAILED"
