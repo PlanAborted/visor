@@ -17,7 +17,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 
 | Loop | Before | After | Time gained |
 |---|---|---|---|
-| Visor's quick check | 70 s, and about 110 s with its two leak checks | 29.5 s, and 30 s with them | 58%, and 73% |
+| Visor's quick check | 70 s, and about 110 s with its two leak checks | 29.5 s, and about 32 s with them | 58%, and 71% |
 | Visor's whole check, no kept pass | 301 s | 46 s | 85% |
 | Dotfiles' check | 22 s | 5.5 s, and 2.6 s on files it already passed | 75%, and 88% |
 | Full gallery | 1,279 s, 5,246 screens, template ready | 650 s, 5,246 screens, with a template build of about 102 s inside | 49%, and about 57% with the template ready |
@@ -25,14 +25,14 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 | Fast gallery, task and built | 88.7 s, 1,896 screens | 45.0 s, 1,899 screens | 49% |
 | Fast gallery, the largest run | 101.7 s, 2,811 screens (7 surfaces) | 106.8 and 115.1 s, 5,416 screens (every surface) | 41% to 46% a screen |
 | Two-press controls | 3.4 s | 2.3 s | 31% |
-| Landing | 298 s | about 48 s (derived) | 84% |
+| Landing | 298 s | 122 s, the landing of this build, which still ran the old leak check | 59% |
 | **One usual round** (a fast draw and a check) | about 100 s (derived) | about 44 s (derived) | about 56% |
 
 **While other sessions work,** the checks take longer: the plugin's own run on 25 December took 55 s for visor and 24 s for the dotfiles, side by side.
 
 - **Quick check.** The after run edits the tests of `bin/check`, of `bin/ui-gallery` and of the gallery, and the landing code of the plugin. That edit reaches 18 s of plugin tests, where the 70 s run reached 5 s. So the gain is at least what the table says.
 - **Dotfiles.** The run of 5.5 s holds the suites the 22 s run held. With a change of `bin/check` itself, its own tests run too: 11.7 s.
-- **Landing.** Its stages before were 1 s to fetch, 226 s to check, 39 s for two leak checks and 31 s to push with a third. The leak checks now take under 1 s in all, and the check is the whole one above. The network's part of the push is not in it, as no landing ran.
+- **Landing.** Its stages before were 1 s to fetch, 226 s to check, 39 s for two leak checks and 31 s to push with a third. The landing of this build, on 25 December at 13:24, took 122 s: 4 s to fetch and rebase, 82 s in the check stage and 36 s to push. The check itself took 36 of the 82 s, and the two leak checks the other 46 s. It ran the old leak check, as the dotfiles' master moved only in its last stage. Right after it, the first run of the new one read the whole history in 21.3 s and kept its list. With the list, the three leak checks of a landing take 3.0 s in all: 2.6 s for the files as they stand, and 0.2 s for each pass over the history. No landing has run with the new leak check yet.
 - **One usual round.** The median draw (37 s) and check (64 s) of a session, each cut as its loop above.
 - **A second worktree** on files that another one passed runs only the suites whose pass must stay local: 39.2 s, then 2.6 s, on 11 suites.
 
@@ -75,7 +75,7 @@ The dotfiles' check and the two-press controls had no last trial: the longest te
 
 ## What was not measured
 
-- A landing, as it pushes main.
+- A landing with the new leak check.
 - The nightly gallery. It loads bb anew for each pane, as the full one did before, so its time stays near the full one's before.
 - A fast run of every surface before the build: none was kept.
 
