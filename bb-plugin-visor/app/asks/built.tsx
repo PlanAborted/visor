@@ -9,6 +9,7 @@ import { userPhaseSince } from "../../read/overview";
 import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { headOf } from "../../read/asked";
+import { didFor } from "../../read/decider";
 import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { openRows, reportChange, type ReportChange } from "../../read/changed";
@@ -369,7 +370,7 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
     <Sheet
       quiet={[fix ? "Stopped, waits on a fix" : "Stopped", ago(land.at)]}
       question={cause ? `Not merged: ${plainCause(cause, task.built?.ran.map((check) => check.repo) ?? [])}` : "Not merged: the landing stopped"}
-      why={`${task.built?.by === "chief" ? "The chief accepted this work for you" : "You accepted this work"}. It stopped on its way to main, after ${land.tries === 1 ? "1 try" : `${land.tries} tries`}.`}
+      why={`${didFor(task.built && task.built.by !== "plugin" ? task.built.by : "user", "accepted this work")}. It stopped on its way to main, after ${land.tries === 1 ? "1 try" : `${land.tries} tries`}.`}
       choice={
         <SheetQuestion>
           <SheetChoice

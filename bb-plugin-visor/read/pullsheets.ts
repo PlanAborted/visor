@@ -3,6 +3,7 @@
 // user's tick covers: a tick given on one key never stands for another, so a new draft or a new commit takes it away.
 import { runsNoCheck, shortCommit } from "../model/built.js";
 import { count, type Differs, type KeptDraft, type Pull, type Reply, type SlackColleague, type Task } from "../model/index.js";
+import { didFor } from "./decider.js";
 import { nameOf } from "./people.js";
 import { draftsLeft, draftsPress, opensNew, writesOver, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { pullName } from "./move.js";
@@ -44,7 +45,7 @@ export function draftChecked(task: Pick<Task, "built">, draft: KeptDraft): { sho
 export function openWhy(task: Task, acceptedAt: number | null, now: number): string {
   const { built } = task;
   const passed = draftsLeft(task).every((draft) => draftChecked(task, draft).shown !== null) && (built?.body?.checks ?? []).every((check) => check.passed);
-  const who = built?.status !== "approved" ? null : built.by === "chief" ? "The chief accepted the work for you" : built.by === "plugin" ? null : `You accepted the work${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}`;
+  const who = built?.status !== "approved" ? null : built.by === "plugin" ? null : `${didFor(built.by, "accepted the work")}${built.by !== "user" || acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}`;
   const accepted = who === null ? (passed ? "Every check passed." : null) : passed ? `${who}, and every check passed.` : `${who}.`;
   const over = writesOver(task);
   return [accepted, task.opened.length === 0 ? "Nothing is on GitHub yet." : null, over === null ? null : `${over}.`].filter((each) => each !== null).join(" ");

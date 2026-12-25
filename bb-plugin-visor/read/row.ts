@@ -247,7 +247,7 @@ function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null
 function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (!task) return said(RowMark.wait, move.text);
   if (task.hold?.how === HoldHow.deferred) return said(RowMark.aside, "Put off by you", "by you");
-  if (task.hold) return said(RowMark.wait, `Paused by the chief: ${task.hold.why}`, "the chief");
+  if (task.hold) return task.hold.by === "user" ? said(RowMark.aside, "Paused by you", "paused") : said(RowMark.wait, `Paused by the ${task.hold.by}: ${task.hold.why}`, `the ${task.hold.by}`);
   if (move.text === TICKET_READS_WAIT) return said(RowMark.work, "Reads the tickets");
   if (move.text.startsWith(SLOT_WAIT)) return said(RowMark.wait, `Its turn to test, after ${move.text.slice(SLOT_WAIT.length + 1)}`, "a test run");
   const ahead = task.land?.ahead?.title;

@@ -238,7 +238,7 @@ export function usePlanParts(threadId: string, task: Task): readonly (FoldPart |
     task.steps.length === 0 ? { title: "The steps it had", holds: count(plan.steps.length, "step"), body: <StepRows plan={plan} task={task} /> } : null,
     chose
       ? {
-          title: artifact.by === "chief" ? "What the chief chose" : "What you chose",
+          title: artifact.by === "chief" ? "What the chief chose" : artifact.by === "lead" ? "What the lead chose" : "What you chose",
           holds: count(decisions.length, "choice"),
           body: (
             <Claims>

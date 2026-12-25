@@ -3,6 +3,7 @@
 // The states are workflowOf's (workflow.ts); the words are the page's own, a few for each state.
 import { count, type Pull, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
+import { didFor } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
 import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
@@ -95,7 +96,7 @@ function builtSays(task: Task, state: RowState, now: number, acceptedAt: number 
   const { built } = task;
   if (state === "todo") return "You accept the result";
   if (state === "done" && built && built.status !== "approved") return "Closed before you accepted it";
-  if (state === "done") return built?.by === "chief" ? "The chief accepted it for you" : built?.by === "plugin" ? "Nothing in it was yours to decide" : built ? `You accepted it${acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}` : null;
+  if (state === "done") return built?.by === "plugin" ? "Nothing in it was yours to decide" : built ? `${didFor(built.by, "accepted it")}${built.by !== "user" || acceptedAt === null ? "" : ` ${whenSaid(acceptedAt, now)}`}` : null;
   if (built?.status === "waiting" && !heldBy(task)) {
     const unmet = built.body.doneWhen.filter((line) => !line.met).length;
     return unmet > 0 ? `Finished, ${count(unmet, "requirement")} not met` : "Finished";
