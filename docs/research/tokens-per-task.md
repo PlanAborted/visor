@@ -20,9 +20,9 @@ An estimate of a task's share of the 5 hour and weekly limits was tried and drop
 | bb's `thread/tokenUsage/updated` event | One total per session | Leaves subagents out, and stood under 90% of the transcript in about one session of four |
 | Claude Code's OpenTelemetry export | Tokens per request | Needs a collector that runs all the time, and knows nothing of the past |
 
-One reply stands on 1.9 lines of a transcript on average, so counting lines would nearly double the use. Under 1% of the lines repeat a reply of another file, as a copied session does, so the reply's id is the key over all files.
+One reply stands on 1.9 lines of a transcript on average, so counting lines would nearly double the use. Under 1% of the lines repeat a reply of another file, as a copied session does, so the reply's id is the key over all files of one thread.
 
-A transcript stays as long as `cleanupPeriodDays` says: 30 days unless set. A thread's total is kept after that, until the thread works again: it is then not known, as its old part can no longer be counted. Each thread's total equalled a separate count, but for those still at work.
+A transcript stays as long as `cleanupPeriodDays` says: 30 days unless set. A thread's total is kept after that, until the thread works again: it is then not known, as its old part can no longer be counted. One case stays unseen: a subagent's transcript is gone and the new work used more than it held, so the total is short by it. Each thread's total equalled a separate count, but for those still at work.
 
 ## What belongs to a task
 
