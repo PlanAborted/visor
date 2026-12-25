@@ -146,6 +146,8 @@ the panes use these words and define none of them again. Each term serves one li
 - **Overview**: the page bb opens on at a fresh start: the first thing that needs you, answered in place, under one
   line on what went on since you left. Where nothing waits it says so. Behind it stand the last 7 days: where the time went,
   the usage and what landed.
+- **Use** (of a task): the tokens its sessions used, their subagents' and a swarm's parts included, and an estimate of the share
+  of one account's 5 hour and weekly limit. Its page says it once the task is over.
 - **Decisions page**: who decides each kind of ask, how often the chief's *guess* was your answer, and the decision record.
 - **Reviews page**: the pull requests of colleagues you review, each with the *peer review* a session drafted. A **triage**
   says of each if a revert undoes it and who would notice a mistake.
