@@ -34,14 +34,16 @@ const NO_TRANSPORT = "transport_error";
 /** HTTP's statuses for a server that a gateway got no answer from, or that cannot answer now (RFC 9110, 15.6.3 to 15.6.5). */
 const HttpStatus = { badGateway: 502, unavailable: 503, gatewayTimeout: 504 } as const;
 const GATEWAY: ReadonlySet<unknown> = new Set(Object.values(HttpStatus));
+/** bb's own answers under those statuses: a machine it cannot reach, which is an answer, and a plugin that does not run, which can come back. */
+const BbCode = { hostUnavailable: "host_unavailable", pluginStopped: "plugin_not_running" } as const;
 
 /** How each browser words a fetch that reached no server: bb's SDK passes that error on as it is, and bb's app reads the same words. */
-const NO_FETCH = /failed to fetch|load failed|networkerror/i;
+const NO_FETCH = /failed to fetch|load failed|networkerror|network connection was lost/i;
 
 /** Whether a call failed with no answer from bb: any other failure is an answer, and asking again would bring it again. */
 function isUnanswered(cause: unknown): boolean {
   const { code, status } = (cause ?? {}) as { code?: unknown; status?: unknown };
-  if (typeof status === "number") return GATEWAY.has(status);
+  if (typeof status === "number") return GATEWAY.has(status) && code !== BbCode.hostUnavailable;
   return code === NO_TRANSPORT || (cause instanceof TypeError && NO_FETCH.test(cause.message));
 }
 
@@ -56,8 +58,8 @@ export function createOutage() {
   const onReturn = new Set<() => void>();
   let wasConnected = false;
   let refusal: string | null = null;
-  /** The reason in the last answer of a server that stood for bb, such as that the plugin does not run. */
-  let gatewaySaid: string | null = null;
+  /** bb's words that the plugin does not run, while that is why it gives no answer. */
+  let stopped: string | null = null;
   let asOf = 0;
   /** The seconds of this outage the user had the page in view. */
   let seen = 0;
@@ -85,7 +87,7 @@ export function createOutage() {
 
   function publish(): void {
     const at = refusal !== null || (open.size > 0 && seen >= LONG_S) ? "lost" : open.size > 0 && seen >= QUIET_S ? "reconnecting" : "known";
-    const why = refusal ?? gatewaySaid;
+    const why = refusal ?? stopped;
     if (at === stands.at && (at === "known" || (stands.at !== "known" && stands.asOf === asOf && (stands.at !== "lost" || stands.why === why)))) return;
     stands = at === "known" ? KNOWN : at === "lost" ? { at, asOf, why } : { at, asOf };
     for (const listener of listeners) listener();
@@ -117,7 +119,7 @@ export function createOutage() {
     } else if (open.size === 0 && ticking !== null) {
       clearInterval(ticking);
       ticking = null;
-      gatewaySaid = null;
+      stopped = null;
       document.removeEventListener("visibilitychange", shown);
     }
     publish();
@@ -130,7 +132,7 @@ export function createOutage() {
 
   /**
    * One read of bb, asked again until bb answers it, so no reader takes a lost connection for a failure. An answer that
-   * refuses rejects at once. Once `wanted` says no, a read asks no more, and never settles.
+   * refuses rejects at once. Once `wanted` says no, a read with no answer asks no more, and never settles.
    */
   function read<T>(call: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -150,17 +152,17 @@ export function createOutage() {
           (answer) => {
             if (mine !== tries) return;
             end();
-            if (wanted()) resolve(answer);
+            resolve(answer);
           },
           (cause: unknown) => {
             if (mine !== tries) return;
-            if (!wanted()) return end();
             if (!isUnanswered(cause)) {
               end();
               reject(cause);
               return;
             }
-            gatewaySaid = (cause as { status?: unknown }).status === undefined ? null : reasonOf(cause);
+            if (!wanted()) return end();
+            stopped = (cause as { code?: unknown } | null)?.code === BbCode.pluginStopped ? reasonOf(cause) : null;
             if (!open.has(key)) change(() => open.add(key));
             timer = setTimeout(ask, ASK_AGAIN_MS);
           },
@@ -190,8 +192,11 @@ export function createOutage() {
       const returned = connected && wasConnected;
       wasConnected ||= connected;
       change(() => {
-        if (!connected) open.add(CONNECTION);
-        else open.delete(CONNECTION);
+        if (connected) open.delete(CONNECTION);
+        else {
+          open.add(CONNECTION);
+          stopped = null;
+        }
         // What is shown is as old as before until the tasks are read again.
         if (returned && onReturn.size > 0) open.add(TASKS);
       });

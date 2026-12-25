@@ -1,7 +1,7 @@
 // What the app reads and sends: each thread's task, kept current by the
 // server's signal; the thread's own state; the decision record; and the user's word to a thread.
 import { partsOf, type Part } from "../read/parts";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DependencyList } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
   useRpc,
@@ -13,7 +13,7 @@ import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move
 import { sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
-import { useLive } from "./live";
+import { useLastRead, useLive } from "./live";
 import { outage, type Stands } from "./outage";
 import { useChief } from "./chief";
 import { useSwarmParts } from "./swarm";
@@ -99,19 +99,6 @@ export function useStands(): { stands: Stands; retry: () => void } {
     cache.readAll(true);
   }, [cache]);
   return { stands, retry };
-}
-
-/**
- * Reads for one reader that asks more than once: while bb gives no answer, only the last read goes on asking, and none
- * does once the reader is gone.
- */
-export function useLastRead(): <T>(call: () => Promise<T>) => Promise<T> {
-  const last = useRef(0);
-  useEffect(() => () => void (last.current += 1), []);
-  return useCallback((call) => {
-    const mine = ++last.current;
-    return outage.read(call, () => mine === last.current);
-  }, []);
 }
 
 let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;
