@@ -106,7 +106,7 @@ function checkStripe(context, node, text) {
 }
 
 /** The files whose folds move to the one fold in a later step of the redesign: each leaves this list in its step. */
-const OWN_FOLDS = ["/app/OverviewPage.tsx", "/app/Conversations.tsx"];
+const OWN_FOLDS = ["/app/Conversations.tsx"];
 
 const oneFold = {
   meta: { type: "problem", docs: { description: "What opens in place is app/ui's one Fold." } },

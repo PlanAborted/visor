@@ -271,10 +271,6 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   }
 
   let waits: TaskSlotWait[] = [];
-  /** The slots as the last read found them: the clock reads them every SLOT_READ_MS (watchSlots). */
-  let lastLines: SlotLine[] | null = null;
-  /** The slots as last read, or read now before the first read: a read of every machine's slots takes seconds. */
-  const lastSlots = async (): Promise<SlotLine[]> => lastLines ?? slots();
   /** The slots whose queue the chief heard of: a queue reaches it once, until no counted run waits for the slot. */
   const told = new Set<SlotLine["slot"]>();
   /** A run's name for the chief: its task, or the readable name of a run no task holds. */
@@ -338,10 +334,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
    * task, shows nothing.
    */
   async function readWaits(): Promise<TaskSlotWait[]> {
-    // A read that fails forgets the last one: the Overview reads the slots again and says why it cannot.
-    lastLines = null;
     const lines = await slots();
-    lastLines = lines;
     const found: TaskSlotWait[] = [];
     for (const line of lines) {
       if (line.state !== "waits" || !line.task) continue;
@@ -384,7 +377,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     bb.onDispose(() => clearTimeout(timer));
     next();
   }
-  return { handlers, commands, ranks, setByUser, setByChief, setFits, fits, republish, slots, lastSlots, slotWaits, watchSlots };
+  return { handlers, commands, ranks, setByUser, setByChief, setFits, fits, republish, slots, slotWaits, watchSlots };
 }
 
 export type Ranks = ReturnType<typeof createRanks>;

@@ -258,25 +258,22 @@ function doneFixture(threads) {
 }
 
 /**
- * What the Overview reads past the tasks on a busy day: main of one repo red, holding three seeded tasks with a fourth's
- * commit fixing it; the heavy slot held 34 min while two runs wait; and the usage, one window over its pace, so it runs
- * out before its reset, and a provider bb cannot read; the week's done tasks, and each
+ * What the Overview reads past the tasks on a busy day: main of one repo red with nobody on it, of another with a
+ * task's commit that fixes it; the usage, one window that runs out soon, and a provider bb cannot read; the week's done tasks, and each
  * project's usual start-to-landing time. `threads` are the seeded threads' ids.
  */
 export function overviewFixture(threads) {
-  const [a, b, c, fix, holder, waiter, other] = threads;
+  const [a, b, c, fix, other] = threads;
   const MIN = 60_000;
-  const seconds = (minutesAgo) => Math.round((Date.now() - minutesAgo * MIN) / 1000);
-  const run = (state, task, minutesAgo) => ({ slot: 'heavy', state, since: seconds(minutesAgo), command: 'bin/ui-gallery overview', task, folder: `/practice/w/${task}-1/.config` });
   return {
     mains: { ok: true, value: [
       { checkout: '/practice/shop', name: 'shop', commit: 'a1b2c3d', passed: false, output: 'bun test\n1 failing\nFAIL test api/orders: refunds twice for a double press', at: Date.now() - 128 * MIN, tasks: [a, b, c, fix], fixes: [{ threadId: fix, commit: 'e4f5a6b', passed: true }] },
+      { checkout: '/practice/till', name: 'till', commit: '3c4d5e6', passed: false, output: 'FAIL test the drawer', at: Date.now() - 50 * MIN, tasks: [other], fixes: [] },
       { checkout: '/practice/kit', name: 'kit', commit: '0f9e8d7', passed: true, output: 'ok', at: Date.now() - 20 * MIN, tasks: [other], fixes: [] },
     ] },
-    slots: { ok: true, value: [run('holds', holder, 34), run('waits', waiter, 12), run('waits', other, 3)] },
     usage: { ok: true, value: [
       { provider: 'claude-code', status: 'ok', plan: 'Team', windows: [
-        { label: 'Current session', usedPercent: 72, resetsAt: Date.now() + 200 * MIN, lengthMs: 5 * H, model: null },
+        { label: 'Current session', usedPercent: 72, resetsAt: Date.now() + 170 * MIN, lengthMs: 5 * H, model: null },
         { label: 'Weekly limit', usedPercent: 60, resetsAt: Date.now() + 42 * H, lengthMs: 7 * 24 * H, model: null },
         { label: 'Fable', usedPercent: 18, resetsAt: Date.now() + 42 * H, lengthMs: 7 * 24 * H, model: 'fable' },
       ] },

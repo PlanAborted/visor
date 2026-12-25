@@ -10,13 +10,12 @@ import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { isDeferredHold } from "../read/move";
-import { whyFirst, whyFirstText } from "../read/order";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
-import { useBlocks, useQueue, useTaskRows } from "./chief";
+import { useBlocks, useFirstBecause } from "./chief";
 import { useMarkSeen } from "./seen";
-import { useParts, useRanks, useSay, useTask, useTaskClosed, useThreadState } from "./data";
+import { useParts, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
@@ -45,21 +44,6 @@ export function TaskPage({ subPath }: PluginNavPanelProps) {
   if (!threadId) return <Text as="p" className={space.m[6]}>No thread in the address.</Text>;
   // bb keeps the page mounted from one task to the next: each task reads its own view.
   return <TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} />;
-}
-
-/** Why this task's ask is the first of those that wait, when a reason puts it there; null when it is not first, or alone. */
-function useFirstBecause(threadId: string): string | null {
-  const queue = useQueue();
-  const { rows } = useTaskRows();
-  const { ranks } = useRanks();
-  if (!rows || !queue) return null;
-  if (queue[0]?.thread.id !== threadId) return null;
-  const first = whyFirst(queue, rows, ranks);
-  const nameOf = (id: string) => {
-    const row = rows.find((each) => each.thread.id === id);
-    return row ? titleKeysOf(row.thread.displayTitle, row.task?.keys ?? []).rest : "another task";
-  };
-  return first ? whyFirstText(first, nameOf) : null;
 }
 
 function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | null }) {

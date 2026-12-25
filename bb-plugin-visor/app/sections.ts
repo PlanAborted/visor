@@ -160,11 +160,11 @@ export const REVIEW_FRAME: FrameMap = {
   dropped: [],
 };
 
-// ── The chief's pane: a decision the chief took in the user's place ──────
+// ── A decision the chief took in the user's place (ChiefDecided.tsx) ─────
 
-/** One row of Decided for you: the question and the choice, one Take it back, and one fold. */
+/** One row: under its kind, the task with the question and the choice, what it rests on beside them, and one Take it back. */
 export const CHIEF_RECORD: FrameMap = {
-  slots: { row: ["task", "question", "choice"], decision: ["overruled"], fold: ["precedent", "reason"] },
+  slots: { heading: ["kind"], claim: ["task", "question", "choice"], proof: ["reason", "precedent"], press: ["overruled"] },
   dropped: [
     // The list is the chief's decisions, which a revert undoes, so who and whether it is reversible say nothing.
     "by",
@@ -174,7 +174,6 @@ export const CHIEF_RECORD: FrameMap = {
     "recommended",
     "guess",
     "note",
-    "kind",
     "keys",
     "id",
     "at",

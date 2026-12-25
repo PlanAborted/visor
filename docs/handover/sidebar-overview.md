@@ -6,7 +6,7 @@ Written on 24 December 2026. The work goes on from another laptop, whose bb hold
 
 **The branch.** Everything is on `ui-redesign`, by the user's word: "I want everything contained in the ui-redesign feature branch". The sheet's work was merged first, then this one. The mockup is `docs/research/ui-redesign/mockup/index.html`. Beside it are the table of 76 states (`state-machine.md`), the slices (`build-order.md`) and what bb allows (`what-bb-must-allow.md`).
 
-**Half built.** The sidebar draws the new rows and groups, and the chief's row has no star, no age and no last act. The box that writes to the chief is not there. The Overview still has its old layout, with the new sentences and the new order in it.
+**Half built.** The sidebar draws the new rows and groups, and the chief's row has no star, no age and no last act. The box that writes to the chief is not there. The Overview is done, its two pages included.
 
 ## Done
 
@@ -67,38 +67,38 @@ State: **done** is built and seen in a capture, **built** is in the code and see
 | 8 | The sheet's marks | done for a row that asks, built for the others | `app/ui/TaskRow.tsx` |
 | 9 | A red mark on a stop, and "Not merged: ..." | done | `isStop` in `read/row.ts` |
 | 10 | A blocked task stands indented under what blocks it | built | `blockedUnder` in `read/order.ts` |
-| 11 | One order, and the row on the Overview's sheet is marked | order done, the mark open | `read/order.ts`, `app/TaskList.tsx` |
+| 11 | One order, and the row on the Overview's sheet is marked | done | `read/order.ts`, `app/shown.ts` |
 | 12 | The chief with no box and no count: name, age, last act | part: no age, no last act, no star | `ChiefRow` in `app/TaskList.tsx` |
 | 13 | "Start or ask anything...", which writes to the chief | open | `app/TaskList.tsx` |
 | 14 | Quiet headings. Needs you, Working and Waiting do not fold | done for Needs you, built for the others | `GroupHead` in `app/ui/TaskRow.tsx` |
 | 15 | "For later" with a count, "Done" with an arrow that opens its page | part: Done still unfolds in place, with a count | `app/TaskList.tsx` |
 | 16 | The selected row in a quiet grey | built | `frame.chosen` in `app/ui/tokens.ts` |
 | 17 | No group at all when nothing waits | built | `app/TaskList.tsx` |
-| 18 | A failed read: "Needs you ?", "Not known since 15:31", the rest greyed | open | `app/TaskList.tsx` |
+| 18 | A failed read: "Needs you ?", "Not known since 15:31", the rest greyed | done | `app/TaskList.tsx` |
 
 ### The Overview at a desk
 
 | # | The mockup | State | Where |
 |---|---|---|---|
-| 19 | "Since 12:10: 6 done, the chief decided 4 for you", which opens its page | open | `app/OverviewPage.tsx` |
-| 20 | The first ask on its whole sheet, answered in place | open | `app/OverviewPage.tsx` |
-| 21 | Why it is first, at the right of the sheet's first line | the read done, the drawing open | `whyFirstText` in `read/order.ts` |
-| 22 | No box "Stuck or at risk". Main that fails its check is a row in Working when a task fixes it | open | `app/OverviewPage.tsx` |
-| 23 | A warning when the usage runs out | open. The usage part itself stays, by the user's word | `app/OverviewPage.tsx` |
-| 24 | The seven days are the page when nothing waits, and one press away when something does | open | `app/OverviewPage.tsx` |
-| 25 | "Nothing needs you", and when each source was last read | open | `app/OverviewPage.tsx`, `domains/overview` |
-| 26 | "What needs you now is not known", with the last good time and "Read again" | open | `app/OverviewPage.tsx`, `domains/overview` |
-| 27 | The page "Since you left" | open, last | `app/OverviewPage.tsx`, `domains/overview` |
+| 19 | "Since 12:10: 6 done, the chief decided 4 for you", which opens its page | done | `app/OverviewPage.tsx`, `read/home.ts`, `domains/visit` |
+| 20 | The first ask on its whole sheet, answered in place | done | `app/WaitsOnYou.tsx` |
+| 21 | Why it is first, at the right of the sheet's first line | done | `useFirstBecause` in `app/chief.ts` |
+| 22 | No box "Stuck or at risk". Main that fails its check is a row in Working when a task fixes it | done. **Changed**: with nobody on it, the red main is bold words in the line of the day | `read/faults.ts` |
+| 23 | A warning when the usage runs out | done. The usage stands at the end of the line of the day, in a row of the phone's list, and whole on the page of the 7 days | `app/Week.tsx` |
+| 24 | The seven days are the page when nothing waits, and one press away when something does | done. **Changed**: the 7 days also hold the usage, what landed each day and the tasks that ended | `app/Week.tsx` |
+| 25 | "Nothing needs you", and when each source was last read | done. **Changed**: it gives GitHub's own age, as GitHub is read each 30 minutes | `app/OverviewPage.tsx` |
+| 26 | "What needs you now is not known", with the last good time and "Read again" | done, also on the list and the chief's pane | `useBlindSince` in `app/live.ts` |
+| 27 | The page "Since you left" | done. The chief's decisions stand in one list, with no heading for each kind | `app/OverviewPage.tsx` |
 
 ### The Overview on a phone
 
 | # | The mockup | State | Where |
 |---|---|---|---|
-| 28 | The line of the day, then the first question in 22/28 | open | `app/OverviewPage.tsx` |
-| 29 | "Also need you", Working, Waiting, Done, For later and Other threads on the page | open | `app/OverviewPage.tsx` |
-| 30 | One amber press at the foot, with the reason over it | open | `app/OverviewPage.tsx` |
-| 31 | With one ask only, its whole sheet on the page | open | `app/OverviewPage.tsx` |
-| 32 | A chart and a chat in the title bar | open | `app.tsx` |
+| 28 | The line of the day, then the first question in 22/28 | done. **Changed**: the question stands on the words' edge of the rows under it | `app/ui/Home.tsx` |
+| 29 | "Also need you", Working, Waiting, Done, For later and Other threads on the page | done. **Changed**: Working keeps each row, as the user asked to read what each task does | `TasksUnder` in `app/TaskList.tsx` |
+| 30 | One amber press at the foot, with the reason over it | done | `app/OverviewPage.tsx` |
+| 31 | With one ask only, its whole sheet on the page | done. It keeps the whole sheet when a second ask comes while the user answers | `app/OverviewPage.tsx` |
+| 32 | A chart and a chat in the title bar | done. bb's own x and panel button stand beside them, and the way back is a row on the page | `OverviewPresses` in `app/OverviewPage.tsx` |
 
 ### What stays different, and why
 
@@ -108,6 +108,7 @@ State: **done** is built and seen in a capture, **built** is in the code and see
 - A stop names the stage that failed ("Not merged: the check fails"), where the mockup names the cause.
 - A paused task stands in For later since 24 December, and nothing of it is in Needs you.
 - "Claude stopped at step 3 of 5" stays in Needs you for a task the chief did not start, until slice 2.4. The other groups that slices 2.4 to 2.6 change are in `LATER_RULE`.
+- The first run, with no task yet, has no page of its own: the Overview says that nothing needs the user.
 - Ideas are not stored, so For later holds none.
 - "Decide it myself" opens the Decisions page until slice 4.2.
 - A row no longer counts the other asks of its task ("+1"), and the queue no longer puts decisions before acts, nor what the chief brought first. The mockup's order replaces both, in the chief's pane too.

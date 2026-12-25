@@ -77,35 +77,13 @@ async function switched(what: string, task: () => Promise<unknown>): Promise<voi
   }
 }
 
-/**
- * The end of a task page's title bar: who decides, as a switch that says it in words, and the bell. On a phone the
- * chat and the task's menu take their place, and both switches stay in the chief thread's header.
- */
-export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
+/** Who decides, as a switch that says it in words, and the bell: the end of a page's title bar at a desk. */
+export function AttentionSwitches() {
   const rpc = useRpc<typeof rpcContract>();
-  const navigate = useBbNavigate();
-  const compact = useIsCompactViewport();
   const chief = useChief();
   const automaticPress = useAct();
   const bellPress = useAct();
   const bell = useBell();
-  if (compact) {
-    const inChat = partOfPage(subPath) === PagePart.chat;
-    return (
-      <span className="flex items-center">
-      <Button
-        kind="quiet"
-        iconOnly
-        aria-label="Chat"
-        aria-pressed={inChat}
-        onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadOfPage(subPath), inChat ? null : PagePart.chat) })}
-      >
-        <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
-      </Button>
-      <TaskMenuPress threadId={threadOfPage(subPath)} />
-      </span>
-    );
-  }
   return (
     <span className={cn("flex min-w-0 shrink-0 items-center", space.gap[3], sheetType.small, sheetInk[2])}>
       {chief === null ? null : (
@@ -131,6 +109,31 @@ export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
           {bell.on ? null : "Off"}
         </QuietIcon>
       )}
+    </span>
+  );
+}
+
+/**
+ * The end of a task page's title bar. On a phone the chat and the task's menu take the switches' place, and both stay in
+ * the chief thread's header.
+ */
+export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
+  const navigate = useBbNavigate();
+  const compact = useIsCompactViewport();
+  if (!compact) return <AttentionSwitches />;
+  const inChat = partOfPage(subPath) === PagePart.chat;
+  return (
+    <span className="flex items-center">
+      <Button
+        kind="quiet"
+      iconOnly
+      aria-label="Chat"
+      aria-pressed={inChat}
+      onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadOfPage(subPath), inChat ? null : PagePart.chat) })}
+    >
+      <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
+    </Button>
+    <TaskMenuPress threadId={threadOfPage(subPath)} />
     </span>
   );
 }

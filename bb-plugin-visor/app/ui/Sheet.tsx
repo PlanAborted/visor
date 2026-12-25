@@ -25,6 +25,8 @@ export const Blocks = createContext<string | null>(null);
 
 /** What a page puts around the sheet it draws, all of it in the part that scrolls: a line over it, more parts at its end, and a row after them. */
 export interface Around {
+  /** The first part of the quiet line: the task, by its name, on a page that is not its own. */
+  lead?: ReactNode;
   over?: ReactNode;
   behind?: readonly (FoldPart | null)[];
   after?: ReactNode;
@@ -106,7 +108,7 @@ export function Sheet({ sign = null, quiet, question, why = null, choice = null,
   const around = useContext(SheetAround);
   const behindIt = [...behind, ...(around?.behind ?? [])];
   const plain = calm || did !== null;
-  const parts = did ? [did.line] : quiet;
+  const parts = [...(around?.lead ? [around.lead] : []), ...(did ? [did.line] : quiet)];
   const stands = did ? "past" : sign;
   const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : why;
   return (
@@ -211,6 +213,11 @@ function ScrollBody({ children }: { children: ReactNode }) {
   );
 }
 
+/** A name or a small act in a line of a sheet: it keeps the line's ink and height, and has a finger's room around it. */
+export function SheetLink({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return <button type="button" className={cn("inline text-left text-inherit max-md:-my-3 max-md:py-3 disabled:opacity-60", frame.link, control.focus)} {...props}>{children}</button>;
+}
+
 /** A list of claims, each beside its proof, with space alone between two. */
 export function Claims({ children }: { children: ReactNode }) {
   return <ul className={cn("flex min-w-0 flex-col", rhythm.item)}>{children}</ul>;
@@ -283,7 +290,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   onChoose: (index: number) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="-my-3 flex flex-col gap-0.5">
+    <div role="radiogroup" aria-label={label} className="-my-2 flex flex-col gap-2.5">
       {options.map((option, index) => {
         const chosen = index === choice;
         return (
@@ -299,9 +306,9 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
             }}
             className={cn(
               COLUMNS,
-              "relative -mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-3 text-left", sheetType.body,
+              "relative -mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:min-h-11", sheetType.body,
               // The hairline over an option stops at its text, and gives way around the chosen one.
-              "before:absolute before:-top-px before:right-3 before:left-10 before:h-px before:bg-border first:before:hidden",
+              "before:absolute before:-top-[5.5px] before:right-3 before:left-10 before:h-px before:bg-border first:before:hidden",
               (chosen || (choice !== null && index === choice + 1)) && "before:bg-transparent",
               corner.row,
               control.focus,

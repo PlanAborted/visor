@@ -1,16 +1,11 @@
 import { z } from "zod";
 import { mainHealthSchema } from "./mainhealth.js";
-import { slotRunSchema } from "./host-contract.js";
 import { phaseSchema } from "./task.js";
 
 // ── The Overview page ────────────────────────────────────────────────────
 
 /** A part of the Overview that the server reads: what it read, or why it could not, so the tile says so. */
 const partOf = <T extends z.ZodType>(value: T) => z.union([z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), why: z.string() })]);
-
-/** A run on a heavy-suite slot, by the task that started it or whose folder it runs in, or none, and its readable name. */
-export const overviewSlotSchema = slotRunSchema.omit({ folder: true, pid: true, rank: true, thread: true }).extend({ task: z.string().nullable(), folder: z.string(), name: z.string() });
-export type OverviewSlot = z.infer<typeof overviewSlotSchema>;
 
 /** One usage window of a provider: how much is used, when it resets, and how long it lasts when bb says. */
 export const usageWindowSchema = z.object({
@@ -51,10 +46,9 @@ export type DoneTask = z.infer<typeof doneTaskSchema>;
 /** A project's flow over 14 days (read/flow.ts, ProjectFlow): its median start-to-landing time is the usual one. */
 export const projectFlowSchema = z.object({ projectId: z.string(), tasks: z.number(), parts: z.record(z.string(), z.number()), median: z.number() });
 
-/** What the Overview reads past what the app reads itself: main's health per repo, the slots, the usage, and the week. */
+/** What the Overview reads past what the app reads itself: main's health per repo, the usage, and the week. */
 export const overviewSchema = z.object({
   mains: partOf(z.array(mainHealthSchema)),
-  slots: partOf(z.array(overviewSlotSchema)),
   usage: partOf(z.array(providerUsageSchema)),
   done: partOf(z.array(doneTaskSchema)),
   flow: partOf(z.array(projectFlowSchema)),

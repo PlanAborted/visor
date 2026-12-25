@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { useLive } from "../app/live.js";
+import { useBlindSince, useLive } from "../app/live.js";
 
 type Handler = (payload: unknown) => void;
 
@@ -85,6 +85,24 @@ test("a view whose signal names what changed hears the signal, and reads all on 
   await bb.turn("reconnecting");
   await bb.turn("connected");
   assert.deepEqual(said, ["thr_a", "all"]);
+});
+
+test("what is shown is not known once bb gave no answer for a while, from the moment it stopped, and is known again on the return", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const bb = bbConnection("connected");
+  let since: number | null = null;
+  await mounted(() => void (since = useBlindSince(false)));
+  await bb.turn("reconnecting");
+  await React.act(async () => t.mock.timers.tick(4000));
+  assert.equal(since, null);
+  await React.act(async () => t.mock.timers.tick(2000));
+  assert.equal(since, 1_000_000);
+  // A view that comes while the answer is missing names the same moment.
+  let later: number | null = null;
+  await mounted(() => void (later = useBlindSince(false)));
+  assert.equal(later, 1_000_000);
+  await bb.turn("connected");
+  assert.deepEqual([since, later], [null, null]);
 });
 
 test("the lint refuses useRealtime in every file but app/live.ts", () => {

@@ -47,6 +47,8 @@ export interface TaskCache {
   all: () => Record<string, Task> | null;
   /** Why a read failed since the last one of every task or of that thread landed, or null. */
   failed: () => string | null;
+  /** Why the last read of every task failed, or null: what the window holds is then as it was before. */
+  allFailed: () => string | null;
   /** Why the last read of the thread failed, or null once a read of it, or a read of every task that holds it, landed. */
   failedOf: (threadId: string) => string | null;
   subscribe: (listener: () => void) => () => void;
@@ -141,6 +143,7 @@ export function createTaskCache(reads: TaskReads): TaskCache {
       return allCopy;
     },
     failed: () => failures.values().next().value ?? null,
+    allFailed: () => failures.get(ALL) ?? null,
     failedOf: (threadId) => failures.get(threadId) ?? null,
     subscribe(listener) {
       listeners.add(listener);

@@ -1,7 +1,7 @@
 // The week's landings as columns of chips, one column per day and one chip per landing, each chip split by where its
-// time went; a dashed line at the usual day's height; and a bar of where the whole week's time went.
+// time went, and a dashed line at the usual day's height.
 import { cn } from "@/lib/utils";
-import { fill, ink, line, radius, space, tone, type } from "./tokens";
+import { fill, line, sheetInk, sheetType, space } from "./tokens";
 
 export interface ChipParts {
   claude: number;
@@ -47,18 +47,13 @@ export function DayStacks({ days, usual }: { days: readonly { key: number; label
       <div className={cn("flex", space.gap[2])}>
         {days.map((day) => (
           <div key={day.key} className={cn("flex min-w-0 flex-1 flex-col items-center", line.top, day.today && "border-success")}>
-            <span className={cn(type.code, day.today ? tone.ok : ink[2])}>{day.chips.length || "·"}</span>
-            <span className={cn(type.label, day.today ? ink[1] : ink[3])}>{day.label}</span>
+            <span className={cn("tabular-nums", sheetType.aside, sheetInk[1])}>{day.chips.length || "·"}</span>
+            <span className={cn(sheetType.aside, day.today ? sheetInk[1] : sheetInk[2])}>{day.label}</span>
           </div>
         ))}
       </div>
     </div>
   );
-}
-
-/** Where the week's time went, as one bar. */
-export function FlowBar({ parts }: { parts: ChipParts }) {
-  return <Split parts={parts} className={cn("h-1.5 w-full gap-px", radius.box)} />;
 }
 
 /** The legend's mark of the usual day: a short dashed line. */

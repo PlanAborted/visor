@@ -21,20 +21,23 @@ const ROWS = "max-h-[44cqh] overflow-y-auto overscroll-contain pb-1 [scrollbar-w
 /** One motion for a group's height, the group it closes and its arrow, so they move as one. */
 const MOTION = "duration-[220ms] ease-out motion-reduce:transition-none";
 
-function Docked({ label, count, rows, open, onTurn, name }: DockGroup & { open: boolean; onTurn: () => void; name: string }) {
+/** The row of a group's name, and of a page that stands among the groups. */
+const NAME = cn("flex h-8 w-full cursor-pointer items-center gap-1.5 px-2 text-left font-semibold max-md:h-11", sheetType.small, sheetInk[2], corner.row, control.focus, frame.hover, frame.letters);
+
+function Docked({ label, count, rows, open, onTurn, name, down = false }: DockGroup & { open: boolean; onTurn: () => void; name: string; /** It stands in what scrolls, so its rows open under it at their full height. */ down?: boolean }) {
   const [drawn, setDrawn] = useState(open);
   if (open && !drawn) setDrawn(true);
   return (
     <section data-dock-group={name} aria-label={label}>
       <h2>
-        <button type="button" aria-expanded={open} onClick={onTurn} className={cn("flex h-8 w-full cursor-pointer items-center gap-1.5 px-2 text-left font-semibold max-md:h-11", sheetType.small, sheetInk[2], corner.row, control.focus, frame.hover, frame.letters)}>
+        <button type="button" aria-expanded={open} onClick={onTurn} className={NAME}>
           <span>{label}</span>
-          <Icon name="ChevronUp" aria-hidden="true" className={cn("size-3.5 transition-transform", MOTION, open && "rotate-180")} />
+          <Icon name={down ? "ChevronDown" : "ChevronUp"} aria-hidden="true" className={cn("size-3.5 transition-transform", MOTION, open && "rotate-180")} />
           <span className="ml-auto font-medium tabular-nums">{count}</span>
         </button>
       </h2>
       <div data-dock-rows className={cn("grid transition-[grid-template-rows,visibility]", MOTION, open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]")}>
-        <div className="min-h-0 overflow-hidden"><div className={ROWS}>{drawn ? rows() : null}</div></div>
+        <div className="min-h-0 overflow-hidden"><div className={down ? "pb-1" : ROWS}>{drawn ? rows() : null}</div></div>
       </div>
     </section>
   );
@@ -53,4 +56,22 @@ export function DockedList({ groups, open, onOpen, onPointer, children }: { grou
       ) : null}
     </div>
   );
+}
+
+/** The same list inside a page that scrolls: no group stands at the foot, which belongs to the page's press. */
+export function FlatList({ groups, open, onOpen, onPointer, end = null, children }: { groups: readonly DockGroup[]; open: string | null; onOpen: (key: string | null) => void; onPointer: () => void; end?: ReactNode; children: ReactNode }) {
+  return (
+    <div onPointerMove={onPointer} onPointerDownCapture={onPointer} data-list-flat className="flex flex-col px-2 pb-4">
+      {children}
+      <div className="mt-3">
+        {groups.filter((group) => group.count > 0).map((group) => <Docked {...group} key={group.key} name={group.key} down open={group.key === open} onTurn={() => onOpen(group.key === open ? null : group.key)} />)}
+        {end}
+      </div>
+    </div>
+  );
+}
+
+/** A page among the groups of a flat list, by its name, with what it holds in a word. */
+export function PageRow({ label, holds, onClick }: { label: string; holds: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} className={NAME}><span>{label}</span><Icon name="ChevronRight" aria-hidden="true" className="size-3.5" /><span className="ml-auto font-medium tabular-nums">{holds}</span></button>;
 }

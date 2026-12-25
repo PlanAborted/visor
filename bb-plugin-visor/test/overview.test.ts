@@ -1,91 +1,94 @@
-// The Overview page's top line and its On you deck, read from the chief's queue and the Slack conversations.
+// The Overview's words: the day since the user left, the question of the first ask, what comes next, and how many Slack conversations wait.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { taskSchema, type ChiefState, type SlackTalkRow, type Task } from "../model/index.js";
+import { doneTaskSchema, recordSchema, taskSchema, type ChiefState, type SlackTalkRow, type Task } from "../model/index.js";
+import { byKind, dayOf, daySaid, endSaid, githubReadAt, leftSaid, nextForYou, opensSaid, questionOf } from "../read/home.js";
 import { moveOf } from "../read/move.js";
+import { repliesOwed } from "../read/overview.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
-import { deckOf, heldOf, slackWaitsOf, topLineOf } from "../read/overview.js";
+import { DRAWN } from "./support/host.js";
 
-const idle = { working: false, pending: false };
 const HOUR = 3_600_000;
-const NOW = 100 * HOUR;
+const NOW = new Date(2026, 11, 24, 15, 42).getTime();
 const chief: ChiefState = { threadId: "thr_chief", brought: [], carry: [], sent: {}, automatic: false, crunch: [] };
-const row = (id: string, task: Task): QueueRow => ({
-  thread: { id, parentThreadId: null, hasPendingInteraction: false, status: "idle" },
+const row = (id: string, task: Task, working = false): QueueRow => ({
+  thread: { id, parentThreadId: null, hasPendingInteraction: false, status: working ? "active" : "idle" },
   task: { ...task, work: false },
-  move: moveOf(task, idle),
+  move: moveOf(task, { working, pending: false }),
 });
-const deckOfRows = (...rows: QueueRow[]) => deckOf(queueOf(rows, chief));
+const done = (hoursAgo: number, over: object = {}) => doneTaskSchema.parse({ threadId: `thr_${hoursAgo}`, title: "Text the receipt", projectId: "p", phases: [], ended: "landed", end: NOW - hoursAgo * HOUR, how: "pulls", steps: 1, ...over });
+const decided = (hoursAgo: number, over: object = {}) => recordSchema.parse({ id: `r${hoursAgo}`, at: NOW - hoursAgo * HOUR, threadId: "thr_a", kind: "question", question: "Which words?", choice: "No tip", by: "chief", ...over });
 
-const steps = (done: number, open: number) => [
-  ...Array.from({ length: done }, (_, i) => ({ title: `Done ${i}`, owner: "claude", state: "done", proof: "seen" })),
-  ...Array.from({ length: open }, (_, i) => ({ title: `Open ${i}`, owner: "claude" })),
+test("the day counts what ended and what the chief decided since the user left, and no more", () => {
+  const day = dayOf(NOW - 4 * HOUR, [done(5), done(3), done(1)], [decided(5), decided(2), decided(1, { overruled: true }), decided(1, { by: "user" }), decided(1, { kind: "plan-choice" })]);
+  assert.deepEqual([day.done.map((task) => task.threadId), day.decided.map((record) => record.id)], [["thr_1", "thr_3"], ["r1", "r2"]]);
+  // One they took back is listed on the page, and is no decision of the chief's any more.
+  assert.equal(daySaid(day, NOW), "Since 11:42: 2 done, the chief decided 1 for you");
+  assert.equal(daySaid(dayOf(NOW - HOUR / 2, [done(3)], []), NOW), null);
+  assert.equal(leftSaid(NOW - 26 * HOUR, NOW), "Wednesday 13:42");
+});
+
+test("each done task says how it ended", () => {
+  assert.equal(endSaid(done(1), NOW), "Merged at 14:42");
+  assert.equal(endSaid(done(1, { how: "main" }), NOW), "On main at 14:42");
+  assert.equal(endSaid(done(1, { ended: "closed" }), NOW), "Ended at 14:42");
+});
+
+test("every kind the chief decides has a heading", () => {
+  const kinds = recordSchema.shape.kind.options.filter((kind) => kind !== "plan-choice" && kind !== "drift");
+  const records = kinds.map((kind, index) => decided(index, { kind }));
+  assert.equal(byKind(records).flatMap((each) => each.records).length, records.length);
+});
+
+const PLAN = {
+  intent: "The page lists each price.",
+  context: [{ text: "No list exists." }],
+  approach: [{ text: "Add the list." }],
+  steps: [{ title: "Add the list", owner: "claude" }],
+  ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "The shop only." },
+  decisions: [{ plain: "Should the cheapest show first?", question: "Sort by price?", options: [{ label: "Yes", effect: "Cheapest first." }, { label: "No", effect: "By name." }] }],
+};
+
+const steps = (doneOnes: number, open: number, last: object = {}) => [
+  ...Array.from({ length: doneOnes }, (_, i) => ({ title: `Done ${i}`, owner: "claude", state: "done", proof: "seen" })),
+  ...Array.from({ length: open }, (_, i) => ({ title: `Open ${i}`, owner: "claude", state: i === 0 ? "doing" : "todo", ...last })),
 ];
-const go = taskSchema.parse({
-  steps: steps(1, 3),
-  decisions: [{ id: "g1", question: "Run the reindex script", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], reversible: false, status: "waiting", askedAt: NOW - 5 * HOUR, command: "cd /tmp || exit 1\nreindex" }],
-});
-const built = taskSchema.parse({
-  steps: steps(3, 0),
-  phases: [{ phase: "building", at: NOW - 3 * HOUR }, { phase: "user", at: NOW - 2 * HOUR }],
-  built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } },
+
+test("what comes next is the work with the fewest steps left that Claude builds now", () => {
+  const building = (left: number, over: object = {}) => taskSchema.parse({ kind: "change", steps: steps(1, left), ...over });
+  const rows = [row("thr_far", building(4), true), row("thr_near", building(1), true), row("thr_rests", building(1)), row("thr_yours", building(1, { steps: steps(1, 1, { owner: "you" }) }), true)];
+  const next = nextForYou(rows);
+  assert.deepEqual([next?.row.thread.id, next?.last], ["thr_near", 2]);
+  // A step after the landing is no step before the user judges the work.
+  const after = building(1, { steps: [...steps(1, 1), { title: "Clean up", owner: "claude", afterLanding: true }] });
+  assert.equal(nextForYou([row("thr_after", after, true)])?.last, 2);
+  assert.equal(nextForYou([row("thr_rests", building(1))]), null);
 });
 
-test("a one-press act is a press, holds the task's open steps, and waits since it was asked", () => {
-  assert.deepEqual(deckOfRows(row("thr_go", go)), [
-    { key: "thr_go:question:g1", threadId: "thr_go", ask: "Run the reindex script", how: "press", holds: 3, since: NOW - 5 * HOUR },
-  ]);
+const first = (task: object) => queueOf([row("thr_a", taskSchema.parse(task))], chief)[0]!;
+
+test("the first ask is named by its own sheet's question", () => {
+  const options = [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }];
+  const question = first({ steps: steps(0, 1), decisions: [{ id: "q", question: "Do gold customers keep it?", short: "Gold keeps it?", options, reversible: true, status: "waiting", askedAt: NOW }] });
+  assert.equal(questionOf(question, "Rename loyalty tiers", []), "Do gold customers keep it?");
+  assert.equal(opensSaid(question.kind), "Answer it");
+  const waits = first({ steps: steps(0, 1), plan: { kind: "plan", version: 1, status: "waiting", body: { ...PLAN, purpose: "refund a cancelled bake" } } });
+  assert.equal(questionOf(waits, "Refund a bake", []), "Approve the plan to refund a cancelled bake?");
+  // What no ask stands for is named by its row.
+  const own = first({ steps: [{ title: "Walk the shop", owner: "you" }] });
+  assert.equal(own.kind, null);
+  assert.ok(questionOf(own, "Walk", []).length > 0);
+  assert.equal(opensSaid(null), "Open the task");
 });
 
-test("a Built report is a read, and waits since its task's phase on the user began", () => {
-  const [item] = deckOfRows(row("thr_built", built));
-  assert.deepEqual([item?.ask, item?.how, item?.holds, item?.since], ["Finished, all checked", "read", 0, NOW - 2 * HOUR]);
-  // A task in no phase on the user says no time.
-  const unstamped = deckOfRows(row("thr_unstamped", { ...built, phases: [] }));
-  assert.equal(unstamped[0]?.since, null);
+test("GitHub's age is that of its oldest read of an open pull request", () => {
+  const pull = (readAt: number | null, state = "open") => ({ repo: "shop", url: `https://github.com/a/b/pull/${readAt}`, number: 1, state, readAt });
+  const task = (...opened: object[]) => taskSchema.parse({ opened });
+  assert.equal(githubReadAt([task(pull(NOW - HOUR)), task(pull(NOW), pull(1, "merged"))]), NOW - HOUR);
+  assert.equal(githubReadAt([task(pull(NOW, "merged"))]), null);
 });
 
-test("the steps held count each task once, however many of its items wait", () => {
-  const twoGos = taskSchema.parse({ ...go, decisions: [...go.decisions, { ...go.decisions[0]!, id: "g2", question: "Post the comment" }] });
-  const deck = deckOfRows(row("thr_gos", twoGos), row("thr_built", built));
-  assert.deepEqual(deck.map((item) => item.holds), [3, 3, 0]);
-  assert.equal(heldOf(deck), 3);
-});
-
-const talk = (channel: string, waits: boolean, at: number): SlackTalkRow => ({
-  channel,
-  kind: "im",
-  people: ["Hannah (designer)"],
-  tasks: [],
-  last: { author: "Hannah (designer)", text: "Can you look at the promo endpoint?", mine: false, ts: String(at / 1000) },
-  at,
-  waits,
-});
-
-test("the top line counts the decisions with the oldest wait, then the conversations that wait on a reply", () => {
-  const deck = deckOfRows(row("thr_go", go), row("thr_built", built));
-  const slack = slackWaitsOf([talk("D1", true, NOW - HOUR), talk("D2", false, NOW - 2 * HOUR)]);
-  assert.deepEqual(slack.map((each) => [each.channel, each.who]), [["D1", "Hannah (designer)"]]);
-  const words = (parts: ReturnType<typeof topLineOf>) => parts.map((part) => part.text).join("");
-  assert.equal(words(topLineOf(deck, slack, NOW)), "2 decisions wait on you, the oldest for 5 h. 1 Slack conversation waits on your reply.");
-  assert.deepEqual(topLineOf(deck, null, NOW).map((part) => part.tone), ["you", null]);
-});
-
-test("an empty queue with no reply waiting says nothing waits, and Slack not read here says nothing of Slack", () => {
-  assert.deepEqual(deckOfRows(), []);
-  assert.deepEqual(topLineOf([], [], NOW), [{ text: "Nothing waits on you.", tone: "ok" }]);
-  assert.deepEqual(topLineOf([], null, NOW), [{ text: "Nothing waits on you.", tone: "ok" }]);
-});
-
-test("the top line ends on the fault that holds the most tasks up, and says nothing of one that holds none", () => {
-  const words = (parts: ReturnType<typeof topLineOf>) => parts.map((part) => part.text).join("");
-  const red = { what: "Main of svc-mono-repo is red", holds: ["thr_a", "thr_b", "thr_c"] };
-  const parts = topLineOf([], [], NOW, red);
-  assert.equal(words(parts), "Nothing waits on you. Main of svc-mono-repo is red and holds 3 tasks.");
-  assert.deepEqual(parts.map((part) => part.tone), ["ok", "bad", null]);
-  assert.equal(words(topLineOf([], [], NOW, { ...red, holds: [] })), "Nothing waits on you.");
-});
-
-test("with Slack not read yet or failed, an empty queue is no all-clear", () => {
-  assert.deepEqual(topLineOf([], "unread", NOW), [{ text: "No decision waits on you.", tone: null }]);
+test("a Slack conversation waits when a colleague wrote last and the user did not see it", () => {
+  const talk = (waits: boolean, last: object | null) => ({ channel: "D1", waits, last, at: NOW }) as unknown as SlackTalkRow;
+  assert.equal(repliesOwed([talk(true, { author: "Alex" }), talk(false, { author: "Alex" }), talk(true, null)]), 1);
 });

@@ -12,7 +12,7 @@ import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_C
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { clockStep } from "../read/time";
 import { createRanksCache, createTaskCache, createWaitsCache, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
-import { useLive } from "./live";
+import { useBlindSince, useLive } from "./live";
 import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
 
@@ -78,6 +78,13 @@ export function useAllTasks(): AllTasks {
     if (again || cache.get(threadId, true) === undefined) cache.read(threadId);
   }, [cache]);
   return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
+}
+
+/** Since when the tasks shown are not known to stand so, in ms, and the press that reads them again; since is null while they are. */
+export function useBlind(): { since: number | null; retry: () => void } {
+  const cache = useTaskCache();
+  const failed = useSyncExternalStore(cache.subscribe, cache.allFailed) !== null;
+  return { since: useBlindSince(failed), retry: () => cache.readAll(true) };
 }
 
 let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;

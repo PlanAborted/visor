@@ -71,7 +71,7 @@ export const MIN_ACT_ROOM = 0.64;
 /** The most empty px under the lowest press of an ask, on a screen with no home line. */
 export const MAX_ASK_FOOT = 12;
 /** The surfaces whose folds move to the one fold in a later step of the redesign. */
-const OWN_FOLDS = new Set(['sidebar', 'overview', 'messages', 'messages-tab']);
+const OWN_FOLDS = new Set(['sidebar', 'messages', 'messages-tab']);
 /** How far under MIN_DIAGRAM_TEXT a size may read and still pass: a drawing scaled to a fraction rounds its text. */
 const DIAGRAM_TEXT_ROUNDING = 0.05;
 
@@ -232,7 +232,8 @@ export function craftOf(page, phone) {
       const nestedIn = [...body.querySelectorAll('[data-fold-body] [data-fold-row]')].filter(shown);
       for (const row of nestedIn) add('nested', `a fold stands in a fold`, said(row));
       const boxed = (el) => { for (let e = el; e && e !== body; e = e.parentElement) { const cs = getComputedStyle(e); if (parseFloat(cs.borderLeftWidth) > 0 || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.matches('[data-selected]'))) return true; } return false; };
-      const apart = (el) => el.closest('[data-host-component], svg, pre, table, figure, textarea') !== null || boxed(el);
+      // The task list under a phone's one ask keeps the list's own edges, as in the sidebar.
+      const apart = (el) => el.closest('[data-host-component], [data-list-flat], svg, pre, table, figure, textarea') !== null || boxed(el);
       const texts = [];
       const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
@@ -410,7 +411,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       const animated = (el) => { for (let e = el; e; e = e.parentElement) if (e.getAnimations().some((a) => a.playState === 'running')) return true; return false; };
       for (const el of new Set([...texts, ...[...root.querySelectorAll('[data-sheet] pre')].filter(visible)])) if (el.closest('[data-sheet]') && !el.closest(':disabled') && WORDS.test(el.textContent) && contrast(el) < leastContrast && !animated(el)) out.faint.push({ what: where(el), label: label(el), contrast: contrast(el) });
       for (const h of root.querySelectorAll(HEADS)) {
-        if (!visible(h) || h.closest('[data-host-component], [data-sidebar], [data-quiet-heading]')) continue;
+        if (!visible(h) || h.closest('[data-host-component], [data-sidebar], [data-list-flat], [data-quiet-heading]')) continue;
         const inside = texts.filter((e) => h.contains(e));
         if (inside.length === 0) continue;
         const own = inside.reduce((a, b) => (b.textContent.trim().length > a.textContent.trim().length ? b : a));
@@ -455,7 +456,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
         }
         const off = el.matches('button, [role=button]') ? offCentre(el) : null;
         if (off !== null) out.offCentre.push({ what: where(el), label: label(el), by: off });
-        if (el.matches('button[aria-expanded]:not([aria-controls], [aria-haspopup])')) {
+        if (el.matches('button[aria-expanded]:not([aria-controls], [aria-haspopup], [data-dock-group] *)')) {
           const place = el.parentElement, pc = getComputedStyle(place);
           const wide = place.clientWidth - parseFloat(pc.paddingLeft) - parseFloat(pc.paddingRight);
           out.folds.push({ label: label(el), own: !el.hasAttribute('data-fold-row'), height: Math.round(r.height), short: Math.round(wide - r.width) });

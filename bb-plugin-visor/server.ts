@@ -29,6 +29,7 @@ import { createShow } from "./domains/show/index.js";
 import { createChief, setupHeld, type Chief } from "./domains/chief/index.js";
 import { createDeferrals } from "./domains/deferrals/index.js";
 import { createSeen } from "./domains/seen/index.js";
+import { createVisit } from "./domains/visit/index.js";
 import { createActs, onThreadHost } from "./domains/acts/index.js";
 import { createGoals } from "./domains/goals/index.js";
 import { createRoutines } from "./domains/routines/index.js";
@@ -292,10 +293,9 @@ export default async function plugin(bb: BbPluginApi) {
   const goals = createGoals(bb);
   // Where each project's task time went over the last 14 days, for the chief's picture (domains/flow/).
   const flow = createFlow(bb, { host, readTask, allThreads: tasks.allThreads });
-  // What the Overview page reads past the tasks: main's health, the slots and the usage limits (domains/overview/).
+  // What the Overview page reads past the tasks: main's health, the usage limits and the week (domains/overview/).
   const overview = createOverview(bb, {
     mains: () => mainHealth.all(),
-    slots: () => ranks.lastSlots(),
     flow: async () => (await flow.read()).projects,
     readTask,
     allThreads: tasks.allThreads,
@@ -356,6 +356,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...reviews.handlers,
     ...deferrals.handlers,
     ...createSeen(bb).handlers,
+    ...createVisit(bb).handlers,
     ...ranks.handlers,
     ...slack.handlers,
     ...overview.handlers,

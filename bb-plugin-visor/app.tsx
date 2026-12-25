@@ -10,8 +10,9 @@ import { holdAction } from "./app/holds";
 import { laterAction, normalAction, urgentAction } from "./app/ranks";
 import { MessagesPage, useMessagesBadge } from "./app/MessagesPage";
 import { MessagesTab, useMessagesTabVisible } from "./app/MessagesTab";
-import { OverviewPage } from "./app/OverviewPage";
+import { OverviewPage, OverviewPresses } from "./app/OverviewPage";
 import { StartOnOverview } from "./app/StartOnOverview";
+import { MarkVisit } from "./app/visit";
 import { OnYouDirective, TaskDirective } from "./app/StatusLine";
 import { ShowAction, ShowContext, showCommand } from "./app/ShowAction";
 import { LIST_TABS, PANE_ICONS } from "./app/panel";
@@ -106,6 +107,7 @@ export default definePluginApp((app) => {
     icon: "GridView",
     path: "overview",
     component: OverviewPage,
+    headerContent: OverviewPresses,
   });
   app.slots.navPanel({
     id: "reviews",
@@ -165,6 +167,8 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "task-menu", component: TaskMenuOverlay });
   // bb opens on the Overview at a fresh start; a thread's link still opens its thread (app/StartOnOverview.tsx).
   app.slots.experimental_appOverlay({ id: "start-on-overview", component: StartOnOverview });
+  // When the user last touched visor, so the Overview says what went on since they left (app/visit.ts).
+  app.slots.experimental_appOverlay({ id: "mark-visit", component: MarkVisit });
   // Show what to change, in every thread's composer, on the Mac (app/ShowAction.tsx).
   app.slots.experimental_appOverlay({ id: "show-context", component: ShowContext });
   app.composer.customize({ id: "show", scopes: ["thread"], actions: [{ id: "show", component: ShowAction }] });
