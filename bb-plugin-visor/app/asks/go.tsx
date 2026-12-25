@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import type { Decision, GoFacts, Task } from "../../model";
-import { goFollows } from "../../read/follows";
+import type { Decision, GoFacts, StoreNeed, Task } from "../../model";
+import { goFollows, storeWords } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
@@ -16,6 +16,19 @@ import type { AskSheet } from "./sheet";
 /** The target as the bar and the first check name it; a Go asked before targets were read names none. */
 const UNREAD = "a system Claude did not name";
 const DECLINED = ["The command does not run.", "The command does not run, and Claude reads your words."];
+
+/** What the command's password stores ask of the user, read before the press: it says where the user must be. */
+function WhatItAsks({ stores }: { stores: readonly StoreNeed[] }) {
+  return (
+    <SheetPart label="What it asks you">
+      <Claims>
+        {storeWords(stores).map((each) => (
+          <ClaimRow key={each} state="said" claim={each} />
+        ))}
+      </Claims>
+    </SheetPart>
+  );
+}
 
 function WhatItDoes({ go }: { go: GoFacts }) {
   const lines = [go.changes, `It takes ${go.takes}.`, go.wayBack ? `The way back: ${go.wayBack}` : "Nothing takes it back."];
@@ -73,6 +86,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
               <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", sheetType.body, sheetInk[1])}>{decision.text}</p>
             </SheetPart>
           ) : null}
+          {decision.stores.length > 0 ? <WhatItAsks stores={decision.stores} /> : null}
           <SheetPart label="The command">
             <SheetCode>{decision.command}</SheetCode>
           </SheetPart>
