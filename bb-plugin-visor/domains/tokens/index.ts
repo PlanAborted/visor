@@ -46,16 +46,14 @@ export function createTokens(bb: BbPluginApi, deps: TokensDeps) {
     const kept = store.get(threadId);
     try {
       if (kept && kept.countedAt >= (await bb.sdk.threads.get({ threadId })).updatedAt) return kept.tokens;
-      // Taken before the read, so a reply that comes during it makes the next ask count again.
+      // Taken before the read, so a change of the thread during it makes the next ask count again. bb marks a turn's change at its end.
       const countedAt = Date.now();
       const sessions = await sessionsOf(threadId);
       const { tokens } = sessions.length === 0 ? { tokens: null } : await deps.host.call("tokensOf", { sessions }, { hostId: await deps.localHostId() });
-      // Claude Code deletes old transcripts: the count made while they stood is whole until the thread works again.
-      if (tokens === null) return kept && !(await workedSince(threadId, kept.countedAt)) ? kept.tokens : null;
-      // A subagent's transcript can go before its session's, and then a count finds less than was used.
-      const most = Math.max(tokens, kept?.tokens ?? 0);
-      store.set(threadId, most, countedAt);
-      return most;
+      // Claude Code deletes old transcripts, a subagent's before its session's too: the count made while they stood is whole until the thread works again.
+      if (tokens === null || (kept && tokens < kept.tokens)) return kept && !(await workedSince(threadId, kept.countedAt)) ? kept.tokens : null;
+      store.set(threadId, tokens, countedAt);
+      return tokens;
     } catch (cause) {
       warnAwake(bb.log, `the tokens of ${threadId} are not counted`, cause);
       return null;

@@ -160,15 +160,19 @@ test("a count stays once its transcript is deleted, until the thread works again
   assert.equal(await useOf("thr_a"), null);
 });
 
-test("a count that finds less than the one before, as a subagent's transcript is gone, leaves it", async (t) => {
+test("a count that finds less than the one before, as a subagent's transcript is gone, leaves it until the thread works again", async (t) => {
   const files = transcriptsIn(t);
   files.write("-a-repo/one.jsonl", line("a", 5));
   files.write("-a-repo/one/subagents/agent-x.jsonl", line("b", 7));
-  const { useOf, change } = domainOf(t, { thr_a: ["one"] });
+  const { useOf, change, work } = domainOf(t, { thr_a: ["one"] });
   await useOf("thr_a");
   files.remove("-a-repo/one/subagents/agent-x.jsonl");
   change("thr_a");
   assert.equal(await useOf("thr_a"), 2 * BESIDE + 12);
+  files.add("-a-repo/one.jsonl", line("c", 1));
+  work("thr_a");
+  // Its reply is short of the one that is gone.
+  assert.equal(await useOf("thr_a"), null);
 });
 
 test("a count that fails is not known, never the total from before, and the next one makes it good", async (t) => {
