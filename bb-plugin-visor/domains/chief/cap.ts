@@ -1,4 +1,4 @@
-// The session cap: under Automatic, at most the cap of the chief's tasks work at once, a swarm as one: its lead holds that place while its parts build, in the order of open tasks
+// The session cap: under Automatic, at most the cap of the chief's tasks work at once, a swarm as one: its lead holds that place, unpaused, until its parts are in, in the order of open tasks
 // (priority, then nearness to done, then age). A working child past the cap pauses at a safe point, last in the order first, through the chief's own hold; when a place frees,
 // the highest-ranked child the cap paused resumes. Holds the chief or the user took for another reason stay as they are.
 import type { Hold, Task } from "../../model/index.js";
@@ -14,7 +14,10 @@ export const isCapHold = (hold: Hold): boolean => hold.by === "chief" && hold.wh
 /** Who resumes a task the cap paused, as its session is told. */
 const CAP_RESUMES = "The chief resumes you when a place frees under the session cap.";
 
-/** Whether parts of a swarm's split are still out: its lead holds the swarm's one place then, also while it rests. */
+/**
+ * Whether parts of a swarm's split are still out. Its lead then holds the swarm's one place, also while it rests, and
+ * the cap never pauses it: the parts would work on past the cap, with no one to start the next or answer them.
+ */
 const partsOut = (task: Task | null): boolean => (task?.swarm?.split ?? []).some((part) => !task!.swarm!.landed.includes(part.name));
 
 export function createCap(deps: ChiefDeps, store: ChiefStore) {
@@ -31,6 +34,7 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
     const rankOf = new Map((await deps.ranks.ranks()).map((each) => [each.threadId, each.rank] as const));
     const byRank = (a: string, b: string) => (rankOf.get(a) ?? Infinity) - (rankOf.get(b) ?? Infinity);
     const placed: string[] = [];
+    const swarms = new Set<string>();
     const capped: string[] = [];
     // A session that carries a pause of the cap though the cap does not count it: a part of a swarm.
     const uncounted: string[] = [];
@@ -38,6 +42,7 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
       const each = await store.standingOrGone(id);
       if (!each || each.thread.archivedAt) continue;
       const hold = each.task?.hold ?? null;
+      if (partsOut(each.task)) swarms.add(id);
       if (!countsUnderCap(each.thread, chiefId)) {
         if (hold && isCapHold(hold)) uncounted.push(id);
       } else if (hold && isCapHold(hold)) capped.push(id);
@@ -45,7 +50,9 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
       // decision: a short rest between turns frees nothing. A held session winding down holds none.
       else if (!hold && (isWorking(each.thread) || partsOut(each.task) || each.may === "press" || each.may === "decide")) placed.push(id);
     }
-    const keep = new Set(cap > 0 ? [...placed, ...capped].sort(byRank).slice(0, cap) : [...placed, ...capped]);
+    const all = [...placed, ...capped].sort(byRank);
+    const unpaused = all.filter((id) => swarms.has(id));
+    const keep = new Set(cap > 0 ? [...unpaused, ...all.filter((id) => !swarms.has(id)).slice(0, Math.max(0, cap - unpaused.length))] : all);
     for (const id of placed.filter((each) => !keep.has(each))) {
       await store.pause(id, CAP_WHY, CAP_RESUMES);
       bb.log.info(`Paused ${id} under the session cap of ${cap}: rank ${rankOf.get(id) ?? "none"}`);
