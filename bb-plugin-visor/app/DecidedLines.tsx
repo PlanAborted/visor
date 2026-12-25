@@ -4,6 +4,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { DECIDED_BY_LEAD, type DecisionRecord, type RecordKind, type Task } from "../model";
 import { overrules } from "../read/takeback";
+import { plainWords } from "../read/spoken";
 import { useAllTasks, useRecords, useTaskClosed } from "./data";
 import { ClaimRow, Claims, Failed, Mark, QuietPress, SheetPart, useAct } from "./ui";
 
@@ -42,10 +43,10 @@ function DecidedLine({ record, part }: { record: DecisionRecord; part: string | 
   return (
     <ClaimRow
       mark={<Mark name={record.by === "lead" ? "lead" : "chief"} />}
-      claim={record.overruled ? <s>{text}</s> : text}
+      claim={record.overruled ? <s>{plainWords(text)}</s> : text}
       proof={
         <>
-          {record.reason ? <p>{record.reason}</p> : null}
+          {record.reason ? <p>{plainWords(record.reason)}</p> : null}
           {record.overruled ? <p>You took it back.</p> : open ? <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_overrule", { recordId: record.id }))}>Decide it myself</QuietPress> : null}
           <Failed reason={press.error} />
         </>

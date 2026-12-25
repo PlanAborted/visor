@@ -15,6 +15,7 @@ import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
 import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, stepTimeOf, THREAD_TURN_TEXT, threadTurnOf, waitsUntil } from "../read/move";
 import { nameOf } from "../read/people";
 import { stepProofOf } from "../read/proof";
+import { plainWords } from "../read/spoken";
 import { pullRowSaid } from "../read/wait";
 import { doneWhenKey, pullKey, stepKey, type ListTab } from "../read/workflow";
 import { AnswerProof, answerParts } from "./asks/agree";
@@ -152,7 +153,7 @@ function StepRows({ task, over, works }: { task: Task; over: boolean; works: boo
           <ClaimRow
             key={index}
             mark={<Mark name={step.state === "doing" && !works ? "here" : STEP_MARK[step.state]} />}
-            claim={over && selection ? <RowPress onClick={() => selection.select(stepKey(index))}>{step.title}</RowPress> : step.title}
+            claim={over && selection ? <RowPress onClick={() => selection.select(stepKey(index))}>{plainWords(step.title)}</RowPress> : step.title}
             proof={said(step, index)}
           />
         );

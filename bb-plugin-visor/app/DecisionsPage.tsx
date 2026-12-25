@@ -10,6 +10,7 @@ import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
 import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
+import { plainWords } from "../read/spoken";
 import { leftSaid } from "../read/time";
 import { TakeBack } from "./ChiefDecided";
 import { useChief } from "./chief";
@@ -59,9 +60,9 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
       after={
         <>
           {record.recommended === false ? <p>Not the recommended option.</p> : null}
-          {record.reason ? <p>{record.reason}</p> : null}
-          {precedent ? <p>From your decision: {askedSaid(precedent)} {precedent.choice}</p> : null}
-          {guess ? <p>The chief's guess was: {guess}</p> : null}
+          {record.reason ? <p>{plainWords(record.reason)}</p> : null}
+          {precedent ? <p>From your decision: {plainWords(`${askedSaid(precedent)} ${precedent.choice}`)}</p> : null}
+          {guess ? <p>The chief's guess was: {plainWords(guess)}</p> : null}
           {record.source ? <p>From {record.source}</p> : null}
           {chief ? <TakeBack record={record} /> : null}
         </>

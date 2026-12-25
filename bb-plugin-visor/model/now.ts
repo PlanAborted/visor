@@ -19,8 +19,11 @@ export const runningSchema = z.object({
 });
 export type Running = z.infer<typeof runningSchema>;
 
-/** One line Claude said in its chat, at its time (epoch ms): the first paragraph of its message. */
-export const saidLineSchema = z.object({ text: z.string(), at: z.number() });
+/**
+ * One line Claude said in its chat, at its time (epoch ms): its message as short plain sentences (spokenOf, spoken.ts), and
+ * the message's seq in the thread where it holds more than the line, for the press that opens it.
+ */
+export const saidLineSchema = z.object({ text: z.string(), at: z.number(), messageSeq: z.number().nullable() });
 export type SaidLine = z.infer<typeof saidLineSchema>;
 
 export const nowSchema = z.object({

@@ -8,6 +8,7 @@ import { isYourMove } from "./review.js";
 import { reviewPath, reviewRow } from "./reviewsheets.js";
 import { RowMark, type RowSaid } from "./row.js";
 import { lastSaid, titleOf } from "./slack.js";
+import { plainWords } from "./spoken.js";
 
 export const BesideKind = { review: "review", message: "message", ask: "ask" } as const;
 export type BesideKind = (typeof BesideKind)[keyof typeof BesideKind];
@@ -34,7 +35,7 @@ export const chiefAsksOf = (chief: Pick<ChiefState, "threadId" | "asks"> | null)
     key: askKey(ask.id),
     beside: BesideKind.ask,
     name: CHIEF_NAME,
-    said: { mark: RowMark.you, say: ask.short, fact: "", at: null },
+    said: { mark: RowMark.you, say: plainWords(ask.short), fact: "", at: null },
     since: ask.askedAt,
     panel: "chat",
     subPath: chief!.threadId ?? "",

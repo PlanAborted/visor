@@ -17,6 +17,10 @@ import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, rhythm, sheetInk, sheetType, tone } from "./tokens";
 import { Touch, touch } from "./touch";
+import { plainWords } from "../../read/spoken";
+
+/** A text is a session's words, so its marks go. Words that are plain already (read/now.ts), or that must stand as written (a command), come as an element. */
+const plainNode = (node: ReactNode): ReactNode => (typeof node === "string" ? plainWords(node) : node);
 
 /** Why the ask on the page is the first of those that wait, said at the end of its quiet line; null where it is not. */
 export const FirstBecause = createContext<string | null>(null);
@@ -102,16 +106,18 @@ export interface SheetSlots {
   bar: ReactNode;
 }
 
-export function Sheet({ sign = null, quiet, question, why = null, choice = null, unchecked = null, proof = null, behind = [], calm = false, end = null, bar }: SheetSlots) {
+export function Sheet({ sign = null, quiet, question: asked, why = null, choice = null, unchecked = null, proof = null, behind = [], calm = false, end = null, bar }: SheetSlots) {
   const first = useContext(FirstBecause);
   const blocks = useContext(Blocks);
   const did = useContext(DecidedSheet);
+  // The words are a session's own, and a heading draws no markup.
+  const question = plainWords(asked);
   const around = useContext(SheetAround);
   const behindIt = [...behind, ...(around?.behind ?? [])];
   const plain = calm || did !== null;
   const parts = [...(around?.lead ? [around.lead] : []), ...(did ? [did.line] : quiet)];
   const stands = did ? "past" : sign;
-  const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : why;
+  const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : plainNode(why);
   return (
     <section
       data-sheet={did ? "did" : calm ? "calm" : "asks"}
@@ -133,7 +139,7 @@ export function Sheet({ sign = null, quiet, question, why = null, choice = null,
             {first && !plain ? <p className="shrink-0 pl-4 max-md:hidden">{first}</p> : null}
           </div>
           <h3 className={cn("max-w-[620px] text-balance [overflow-wrap:anywhere]", sheetType.question, did?.answer ? sheetInk[2] : sheetInk[1])}>
-            {did?.answer ? <>{/[.?!]$/.test(question) ? question : `${question}.`} <span className={sheetInk[1]}>{did.answer}</span></> : question}
+            {did?.answer ? <>{/[.?!]$/.test(question) ? question : `${question}.`} <span className={sheetInk[1]}>{plainWords(did.answer)}</span></> : question}
           </h3>
           {under ? <div className={cn("mt-2 max-w-[600px] text-pretty [overflow-wrap:anywhere]", sheetType.body, sheetInk[2])}>{under}</div> : null}
           {blocks && !plain ? <p className={cn("mt-2", sheetType.aside, sheetInk[2])}>Blocks <b className={cn("font-semibold", sheetInk[1])}>{blocks}</b></p> : null}
@@ -165,7 +171,8 @@ export function SheetInMessage({ children }: { children: ReactNode }) {
  * One part of a sheet under its own heading. `seen` heads the second column ("What was seen"), and the heading then
  * stands over the claims; `side` is one quiet line under the heading. `table`: the two only name the columns, both quiet.
  */
-export function SheetPart({ label, seen = null, side = null, table = false, children }: { label: string; seen?: string | null; side?: ReactNode; table?: boolean; children: ReactNode }) {
+export function SheetPart({ label: named, seen = null, side = null, table = false, children }: { label: string; seen?: string | null; side?: ReactNode; table?: boolean; children: ReactNode }) {
+  const label = plainWords(named);
   // In a fold, a heading stands under the fold's own title, so it is a step smaller.
   const head = cn(useContext(FoldDepth) > 0 ? cn(sheetType.aside, "font-semibold") : sheetType.part, sheetInk[1]);
   return (
@@ -266,8 +273,8 @@ export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof 
     <li data-item={item} className={cn(HANG, COLUMNS, folded ? sheetType.aside : sheetType.body)}>
       <span data-sign className={SIGN}>{own ?? <Mark name={CLAIM[state]} />}</span>
       {/* With nothing beside it, a claim takes the whole row. */}
-      <div className={cn("min-w-0 [overflow-wrap:anywhere]", !proof && "@xl:col-span-2", sheetInk[1])}>{claim}</div>
-      {proof ? <div data-proof className={cn(PROOF, sheetType.aside, loud ? sheetInk[1] : sheetInk[2])}>{proof}</div> : null}
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", !proof && "@xl:col-span-2", sheetInk[1])}>{plainNode(claim)}</div>
+      {proof ? <div data-proof className={cn(PROOF, sheetType.aside, loud ? sheetInk[1] : sheetInk[2])}>{plainNode(proof)}</div> : null}
     </li>
   );
 }
@@ -331,7 +338,7 @@ export function SheetQuestions({ children }: { children: ReactNode }) {
 export function SheetQuestion({ label = null, children }: { label?: string | null; children: ReactNode }) {
   return (
     <section data-question className={cn("flex min-w-0 flex-col", rhythm.title, label === null && "-mt-2")}>
-      {label === null ? null : <h4 className={cn("text-pretty [overflow-wrap:anywhere]", sheetType.part, sheetInk[1])}>{label}</h4>}
+      {label === null ? null : <h4 className={cn("text-pretty [overflow-wrap:anywhere]", sheetType.part, sheetInk[1])}>{plainWords(label)}</h4>}
       {children}
     </section>
   );
@@ -396,13 +403,13 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
           >
             <span data-sign className={SIGN}><RadioDot chosen={chosen} /></span>
             <span className={cn("flex min-w-0 flex-col [overflow-wrap:anywhere]", rhythm.detail, index !== recommended && "@xl:max-w-none")}>
-              <OptionName name={option.label} chosen={chosen} />
-              {option.effect ? <span className={cn(sheetType.aside, sheetInk[2])}>{option.effect}</span> : null}
+              <OptionName name={plainWords(option.label)} chosen={chosen} />
+              {option.effect ? <span className={cn(sheetType.aside, sheetInk[2])}>{plainWords(option.effect)}</span> : null}
             </span>
             {index === recommended ? (
               <span className={cn(PROOF, sheetType.aside, sheetInk[2])}>
                 <span className={sheetInk[1]}>Recommended</span>
-                {reason ? `: ${reason}` : null}
+                {reason ? `: ${plainWords(reason)}` : null}
               </span>
             ) : null}
           </button>

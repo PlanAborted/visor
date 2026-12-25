@@ -13,6 +13,7 @@ import { mergeWords, openWords } from "./pullsheets.js";
 import type { Queued, QueueRow } from "./queue.js";
 import { reportQuestion, reportRows } from "./report.js";
 import { rowSaid } from "./row.js";
+import { plainWords } from "./spoken.js";
 import { leftSaid, whenSaid } from "./time.js";
 
 /** What went on while the user was away. */
@@ -54,34 +55,38 @@ export function githubReadAt(tasks: readonly Task[]): number | null {
   return reads.length > 0 ? Math.min(...reads) : null;
 }
 
-/** What the first ask's own sheet asks, so a page that names the ask says the same question. */
-export function questionOf(entry: Queued<QueueRow>, name: string, people: readonly SlackColleague[]): string {
-  const { task, kind, item } = entry;
-  const said = rowSaid(entry).say;
-  if (!task || kind === null) return said;
+/** The question of an ask as its session wrote it; null where its row's sentence is the question. */
+function writtenQuestion({ task, kind, item }: Queued<QueueRow>, name: string, people: readonly SlackColleague[]): string | null {
+  if (!task || kind === null) return null;
   switch (kind) {
     case "question":
     case "go": {
       const open = waitingDecisions(task).filter((each) => (each.command === null) === (kind === "question"));
       const asked = open.find((each) => item.kind === "question" && each.id === item.id) ?? open[0];
-      return asked?.plain ?? asked?.question ?? said;
+      return asked?.plain ?? asked?.question ?? null;
     }
     case "answer": {
-      if (awaitsAgreement(task.interview)) return task.interview?.understanding?.purpose.replace(/\.$/, "") ?? said;
+      if (awaitsAgreement(task.interview)) return task.interview?.understanding?.purpose.replace(/\.$/, "") ?? null;
       const current = task.interview && currentOf(task.interview);
-      return current ? (current.plain ?? current.question) : said;
+      return current ? (current.plain ?? current.question) : null;
     }
-    case "plan": return task.plan ? planQuestion(task.plan.body, partsToStart(task)) : said;
-    case "built": return task.built && task.land?.state !== "stopped" ? reportQuestion(reportRows(task.built, provenLines(task)), task.built.body.names?.replace(/[.?]$/, "") ?? `“${name}”`) : said;
-    case "agree": return task.answer?.body.answer ?? said;
+    case "plan": return task.plan ? planQuestion(task.plan.body, partsToStart(task)) : null;
+    case "built": return task.built && task.land?.state !== "stopped" ? reportQuestion(reportRows(task.built, provenLines(task)), task.built.body.names?.replace(/[.?]$/, "") ?? `“${name}”`) : null;
+    case "agree": return task.answer?.body.answer ?? null;
     case "open": return openWords(task, "", name, people).question;
-    case "post": return task.replies ? postWords(task.replies, [], task.opened, people, name).question : said;
+    case "post": return task.replies ? postWords(task.replies, [], task.opened, people, name).question : null;
     case "merge": {
       const [pull] = livePulls(task);
-      return pull ? mergeWords(task, pull, "", name).question : said;
+      return pull ? mergeWords(task, pull, "", name).question : null;
     }
-    case "send": return said;
+    case "send": return null;
   }
+}
+
+/** What the first ask's own sheet asks, so a page that names the ask says the same question. */
+export function questionOf(entry: Queued<QueueRow>, name: string, people: readonly SlackColleague[]): string {
+  const written = writtenQuestion(entry, name, people);
+  return written === null ? rowSaid(entry).say : plainWords(written);
 }
 
 /** The press that opens the first ask, by what the user does there. */

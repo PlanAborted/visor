@@ -13,6 +13,7 @@ import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, i
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
+import { plainWords } from "../read/spoken";
 import { reportFound, reportRows } from "../read/report";
 import { runningGo } from "../read/goes";
 import { rowSaid, turnSaid, type RowSaid } from "../read/row";
@@ -40,6 +41,7 @@ import { CloseNotice, useClose } from "./TaskClose";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
 import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
+import { WholeMessage } from "./WholeMessage";
 
 /** What waits on the user, in a word or two, by the kind of its ask. */
 const WAITS: Record<AskKind, string> = {
@@ -106,7 +108,7 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
       sign={step.state === "done" ? "past" : STEP_MARK[step.state]}
       quiet={[index < total ? `Step ${index + 1} of ${total}, ${how}` : `After the landing, ${how}`]}
       question={step.title}
-      why={said ? <span data-item={stepKey(index)} data-alone="">{said}</span> : null}
+      why={said ? <span data-item={stepKey(index)} data-alone="">{plainWords(said)}</span> : null}
       proof={step.state === "done" && proof.detail ? <SheetPart label="What ran, and what it printed"><Written>{proof.detail}</Written></SheetPart> : null}
       behind={[
         files.length === 0 ? null
@@ -126,22 +128,22 @@ function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Tas
       sign="todo"
       quiet={["A question to come"]}
       question={branch.plain ?? branch.question}
-      why={<span data-item={questionKey(branch.id)} data-alone="">{branch.why}</span>}
+      why={<span data-item={questionKey(branch.id)} data-alone="">{plainWords(branch.why ?? "")}</span>}
       bar={<AskFoot threadId={threadId} task={task} />}
     />
   );
 }
 
 /** What Claude does now, as rows: what runs, then the lines it said before. */
-function NowRows({ live }: { live: Now }) {
+function NowRows({ threadId, live }: { threadId: string; live: Now }) {
   const runs = [...(live.doing ? [live.doing] : []), ...live.jobs];
   const EARLIER = 3;
   if (runs.length + live.earlier.length === 0) return null;
   return (
     <SheetPart label="In this step">
       <Claims>
-        {runs.map((each) => <ClaimRow key={`${each.since} ${each.label}`} mark={<Mark name="work" />} claim={each.label} proof={`Since ${clockOf(each.since)}`} />)}
-        {live.earlier.slice(0, EARLIER).map((line) => <ClaimRow key={line.at} state="known" claim={line.text.replaceAll("`", "")} proof={clockOf(line.at)} />)}
+        {runs.map((each) => <ClaimRow key={`${each.since} ${each.label}`} mark={<Mark name="work" />} claim={<>{each.label}</>} proof={`Since ${clockOf(each.since)}`} />)}
+        {live.earlier.slice(0, EARLIER).map((line) => <ClaimRow key={line.at} state="known" claim={<>{line.text}</>} proof={<>{clockOf(line.at)}<WholeMessage threadId={threadId} line={line} /></>} />)}
       </Claims>
     </SheetPart>
   );
@@ -154,7 +156,8 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
   const now = useClock(clockStep(true));
   const { next, total } = progressOf(buildSteps(task), hasLanded(task));
   const step = stage === "build" ? next : null;
-  const said = checking ? checking.line : (live?.said?.text ?? live?.doing?.label ?? null);
+  const line = checking ? null : (live?.said ?? null);
+  const said = checking ? checking.line && plainWords(checking.line) : (line?.text ?? live?.doing?.label ?? null);
   const since = checking?.at ?? move.since;
   const question = step ? step.step.title : checking ? "The finished work is being checked" : stage === "land" ? (move.timed ? move.timed.before.replace(/,$/, "") : move.text) : claudeDoes(task, stageInHand(task, false));
   return (
@@ -165,8 +168,8 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
       sign="work"
       quiet={[`${part.say ?? part.name}${since ? `, for ${agoAt(since, now)}` : ""}`]}
       question={question.replace(/\.$/, "")}
-      why={failed ? `What Claude does now is not read: ${failed}` : said ? `Now: ${said.replaceAll("`", "")}` : null}
-      first={live && !checking ? <NowRows live={live} /> : null}
+      why={failed ? `What Claude does now is not read: ${failed}` : said ? <>Now: {said}<WholeMessage threadId={threadId} line={line} /></> : null}
+      first={live && !checking ? <NowRows threadId={threadId} live={live} /> : null}
       end={stage === "build" ? `The finished work comes to you after ${total > 1 ? `step ${total}` : "this step"}.` : null}
       bar={<TellFoot threadId={threadId} />}
     />

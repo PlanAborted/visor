@@ -5,6 +5,7 @@ import type { Decision, Hold, Step, Task } from "../model/index.js";
 import { DECIDER } from "./decider.js";
 import { landNowOf, PULL_STAGES, pullStageOf, PullStage } from "./landing.js";
 import { hasLanded, lowerFirst, progressOf, whoOfNote } from "./move.js";
+import { plainWords } from "./spoken.js";
 
 /** One question of the task as the line names it: asked, answered (by whom, with which option) or withdrawn. */
 export interface DecisionStatus {
@@ -86,16 +87,17 @@ const whoWords = (by: Hold["by"]) => lowerFirst(DECIDER[by]);
  */
 function stepWords(step: NonNullable<TaskStatus["step"]>): string {
   const where = `Step ${step.number} of ${step.total}`;
-  if (step.state !== "waiting") return `${where}: ${step.title}`;
-  return `${where}, waiting: ${step.title}${step.note ? ` (waits on ${whoOfNote(step.note)})` : ""}`;
+  const title = plainWords(step.title);
+  if (step.state !== "waiting") return `${where}: ${title}`;
+  return `${where}, waiting: ${title}${step.note ? ` (waits on ${whoOfNote(step.note)})` : ""}`;
 }
 
 function decisionWords(decision: DecisionStatus | UnknownDecision): string {
   if (decision.status === "unknown") return `Question ${decision.id}: not in this task's record`;
-  if (decision.status === "waiting") return `Waits on your answer: ${decision.question}`;
-  if (decision.status === "withdrawn") return `Withdrawn: ${decision.question}`;
+  if (decision.status === "waiting") return `Waits on your answer: ${plainWords(decision.question)}`;
+  if (decision.status === "withdrawn") return `Withdrawn: ${plainWords(decision.question)}`;
   const by = decision.answeredBy ? ` by ${whoWords(decision.answeredBy)}` : "";
-  return `Answered${by}${decision.choice ? `, ${decision.choice}` : ""}: ${decision.question}`;
+  return `Answered${by}${decision.choice ? `, ${decision.choice}` : ""}: ${plainWords(decision.question)}`;
 }
 
 /**

@@ -219,3 +219,10 @@ test("beside its background work, the turn thinks after it ran something, and wa
   foldEvent(fold, { seq: 5, type: "item/completed", createdAt: 5_000, data: { item: { type: "agentMessage", id: "m1", text: "I continue when the review reports." } } });
   assert.deepEqual([nowOf(fold).doing, nowOf(fold).jobs.length], [null, 1]);
 });
+
+test("each line said is plain, and one whose message holds more keeps the seq that opens it", () => {
+  const said = (seq: number, text: string): ThreadEvent => ({ seq, type: "item/completed", createdAt: seq, data: { item: { type: "agentMessage", id: `m${seq}`, text } } });
+  const now = nowAt([said(7, "Four faults stay:\n- **One** note.\n- **Two** cards."), said(8, "The `check` **passes**.")], 9);
+  assert.deepEqual(now.earlier, [{ text: "Four faults stay.", at: 7, messageSeq: 7 }]);
+  assert.deepEqual(now.said, { text: "The check passes.", at: 8, messageSeq: null });
+});

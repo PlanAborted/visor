@@ -10,7 +10,7 @@ import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, NoteField, space, type FoldPart, type Loud } from "../ui";
+import { ClaimRow, Claims, NoteField, space, Written, type FoldPart, type Loud } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -95,6 +95,9 @@ export function restsPart(threadId: string, rests: readonly Rest[]): FoldPart | 
 export function wordForWord(title: string, text: string): FoldPart {
   return { title, body: <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p> };
 }
+
+/** A question as Claude wrote it, its code and its bold words drawn, one press away from its plain form. */
+export const asClaudeAsked = (question: string): FoldPart => ({ title: "The question in Claude's exact words", body: <Written>{question}</Written> });
 
 /** The task's title without its keys; null while bb has not given it. */
 export function useTitle(threadId: string, task: Task): string | null {

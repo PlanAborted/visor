@@ -14,6 +14,7 @@ import { TELL } from "./panel";
 import { StageRecord, type StageId } from "./record";
 import { CloseNotice, useClose } from "./TaskClose";
 import { Button, NoteField, SheetBar, SheetFoot, useAct } from "./ui";
+import { WholeMessage } from "./WholeMessage";
 
 /** The foot of a session that stopped twice in one place: it goes on as it is, or on what the user types. */
 function TwiceBar({ threadId, move }: { threadId: string; move: Move }) {
@@ -36,7 +37,7 @@ function TwiceBar({ threadId, move }: { threadId: string; move: Move }) {
 /** A session that stopped again where the plugin had sent it on: its last words, and the user's word to go on. */
 export function TwiceSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
   const { now: live, failed } = useNow(threadId, true);
-  const said = live?.said?.text.replaceAll("`", "");
+  const said = live?.said ?? null;
   return (
     <StageRecord
       threadId={threadId}
@@ -46,7 +47,7 @@ export function TwiceSheet({ threadId, task, move, stage }: { threadId: string; 
       sign="stop"
       quiet={["Claude stopped"]}
       question={twiceSaid(task, move)}
-      why={failed ? `Its last words are not read: ${failed}` : said ? `Its last words: ${said}` : null}
+      why={failed ? `Its last words are not read: ${failed}` : said ? <>Its last words: {said.text}<WholeMessage threadId={threadId} line={said} /></> : null}
       bar={<TwiceBar key={move.text} threadId={threadId} move={move} />}
     />
   );

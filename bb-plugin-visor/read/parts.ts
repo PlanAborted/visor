@@ -12,6 +12,7 @@ import { differsToSettle, textDiffers } from "./merge.js";
 import { countIn, partsLeft } from "./split.js";
 import { partKey, type PartStand } from "./swarm.js";
 import { questionPosition } from "./sheets.js";
+import { plainWords } from "./spoken.js";
 import { twiceSaid, type RowMark } from "./row.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
@@ -55,7 +56,7 @@ const LISTED = /^(question-|step-|pull-|draft-pull-|done-before-|to-come-)/;
 const subOf = (row: StepRow, asks: boolean): PartRow => ({
   key: row.key,
   mark: asks && row.state === "working" ? "here" : SUB_MARKS[row.state],
-  text: row.title,
+  text: plainWords(row.title),
   opens: row.opens ?? null,
   folded: row.folded?.map((each) => subOf(each, asks)),
 });

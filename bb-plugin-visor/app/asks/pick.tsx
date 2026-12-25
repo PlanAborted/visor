@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import type { Decision } from "../../model";
 import { answerConfirm } from "../../read/presses";
+import { plainWords } from "../../read/spoken";
 import { Button, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct, type FoldPart, type Loud } from "../ui";
 import { undone, warned } from "./parts";
 
@@ -78,7 +79,7 @@ export function PickSheet({ asked, quiet, question, follows, ownWords = true, se
             // The words changed after the first press: the second one would send others than it armed on.
             if (armed) press.reset();
           }} placeholder={chosen ? "What goes with your pick" : "Your answer"} aria-label="Your answer" /> : null}
-          lines={[oneWay ? `You cannot undo this answer. ${follows}` : follows, ...(oneWay ? [answerConfirm(chosen?.label ?? "your words")] : [])]}
+          lines={[oneWay ? `You cannot undo this answer. ${follows}` : follows, ...(oneWay ? [answerConfirm(chosen ? plainWords(chosen.label) : "your words")] : [])]}
           shown={armed ? 1 : 0}
           error={press.error}
           quiet={
@@ -92,7 +93,7 @@ export function PickSheet({ asked, quiet, question, follows, ownWords = true, se
         >
           {chosen || typed ? (
             <Button kind="primary" armed={armed} pending={press.pending} disabled={press.pending} onClick={answer}>
-              {chosen ? `Answer: ${chosen.label}` : "Answer in your words"}
+              {chosen ? `Answer: ${plainWords(chosen.label)}` : "Answer in your words"}
             </Button>
           ) : (
             // Not faded: it says what the press waits for, so it must read.

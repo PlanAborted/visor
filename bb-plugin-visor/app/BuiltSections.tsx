@@ -63,7 +63,7 @@ export function CheckRuns({ ran, listed = false, children }: { ran: readonly Ran
 export function Checks({ artifact }: { artifact: BuiltArtifact }) {
   return (
     <CheckRuns ran={artifact.ran} listed>
-      {ownChecks(artifact.body).map((check, index) => <ui.ClaimRow key={`also-${index}`} state={check.passed ? "seen" : "unmet"} claim={check.command} proof={check.saw} />)}
+      {ownChecks(artifact.body).map((check, index) => <ui.ClaimRow key={`also-${index}`} state={check.passed ? "seen" : "unmet"} claim={<>{check.command}</>} proof={<>{check.saw}</>} />)}
     </CheckRuns>
   );
 }

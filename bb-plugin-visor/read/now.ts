@@ -3,6 +3,7 @@
 // (domains/sessions/now.ts); nowOf reads what it holds.
 import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task } from "../model/index.js";
 import { hasLanded, MoveFact, progressOf, type Move } from "./move.js";
+import { plainWords, spokenOf } from "./spoken.js";
 
 /** The fields of a stored thread event the fold reads. */
 export interface ThreadEvent {
@@ -66,16 +67,11 @@ export function startFold(): Fold {
   return { seq: 0, turn: TurnState.resting, said: [], inTurn: new Map(), jobs: new Map(), quietSince: 0 };
 }
 
-/** A message's first paragraph, on one line: a report's first sentence says what the rest holds. */
-function firstParagraph(text: string): string {
-  return (text.trim().split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ");
-}
-
 function runningOf(item: Item, since: number): Running {
   if (item.type === ItemType.command) return { what: RunningWhat.command, label: "Runs a command", code: item.command ?? null, since };
   if (item.type === ItemType.reasoning) return { what: RunningWhat.thinking, label: "Thinks", code: null, since };
   if (item.type === ItemType.message) return { what: RunningWhat.writing, label: "Writes its next line", code: null, since };
-  if (item.type === ItemType.delegation) return { what: RunningWhat.helper, label: item.label ?? item.presentation?.title ?? item.description ?? "A helper agent", code: null, since };
+  if (item.type === ItemType.delegation) return { what: RunningWhat.helper, label: plainWords(item.label ?? item.presentation?.title ?? item.description ?? "A helper agent"), code: null, since };
   if (item.type === ItemType.tool) return { what: RunningWhat.tool, label: "Calls a tool", code: item.tool ?? null, since };
   const said = item.presentation?.label?.pending ?? "Works";
   const title = item.presentation?.title ?? item.path ?? null;
@@ -84,8 +80,8 @@ function runningOf(item: Item, since: number): Running {
 
 function jobOf(item: Item, since: number): Running {
   const described = (item.description ?? "").trim();
-  if (item.taskType === HELPER_TASK) return { what: RunningWhat.helper, label: described || "A helper agent", code: null, since };
-  return LOOKS_LIKE_CODE.test(described) ? { what: RunningWhat.command, label: "A command", code: described, since } : { what: RunningWhat.command, label: described || "A command", code: null, since };
+  if (item.taskType === HELPER_TASK) return { what: RunningWhat.helper, label: plainWords(described) || "A helper agent", code: null, since };
+  return LOOKS_LIKE_CODE.test(described) ? { what: RunningWhat.command, label: "A command", code: described, since } : { what: RunningWhat.command, label: plainWords(described) || "A command", code: null, since };
 }
 
 /** Fold one event, in seq order, into what the fold holds. */
@@ -108,7 +104,8 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
     fold.inTurn.delete(item.id);
     if (item.type !== ItemType.reasoning) fold.quietSince = event.createdAt;
     if (item.type === ItemType.message && item.text?.trim()) {
-      fold.said.push({ text: firstParagraph(item.text), at: event.createdAt });
+      const { text, whole } = spokenOf(item.text);
+      fold.said.push({ text, at: event.createdAt, messageSeq: whole ? null : event.seq });
       fold.said.splice(0, Math.max(0, fold.said.length - EARLIER_KEPT - 1));
     }
   }

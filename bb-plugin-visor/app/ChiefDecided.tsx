@@ -6,6 +6,7 @@ import type { rpcContract } from "../server";
 import type { DecisionRecord } from "../model";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { askedSaid } from "../read/decided";
+import { plainWords } from "../read/spoken";
 import { overrules } from "../read/takeback";
 import { titleKeysOf } from "../read/tickets";
 import { useAllTasks } from "./data";
@@ -37,13 +38,13 @@ function DecidedRow({ record, precedent }: { record: DecisionRecord; precedent: 
       claim={
         <>
           {threadId && task ? <><SheetLink onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>{task}</SheetLink>: </> : null}
-          {askedSaid(record)} <b>{record.choice}</b>
+          {plainWords(askedSaid(record))} <b>{plainWords(record.choice)}</b>
         </>
       }
       proof={
         <>
-          {record.reason ? <p>{record.reason}</p> : null}
-          {precedent ? <p>From your decision: {askedSaid(precedent)} {precedent.choice}</p> : null}
+          {record.reason ? <p>{plainWords(record.reason)}</p> : null}
+          {precedent ? <p>From your decision: {plainWords(`${askedSaid(precedent)} ${precedent.choice}`)}</p> : null}
           <TakeBack record={record} />
         </>
       }

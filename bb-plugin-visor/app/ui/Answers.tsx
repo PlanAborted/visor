@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { control, corner, frame, rhythm, sheetInk, sheetType } from "./tokens";
+import { plainWords } from "../../read/spoken";
 
 export function Answers({ children }: { children: ReactNode }) {
   return <ul className="flex min-w-0 flex-col gap-4">{children}</ul>;
@@ -14,9 +15,9 @@ export function Answer({ from, question, offered, by, answer, note, after }: { f
   return (
     <li data-answer className={cn("flex min-w-0 flex-col [overflow-wrap:anywhere]", sheetType.aside, sheetInk[2], "gap-0.5")}>
       <p className="[&_*]:!font-[inherit] [&_*]:!text-inherit">{from}</p>
-      <p className={cn(sheetType.body, sheetInk[1])}>{question}</p>
-      {offered ? <p>{offered}</p> : null}
-      <p className={cn(sheetType.body, sheetInk[1])}><b className="font-semibold">{by}:</b> {answer}{note ? `${/[.?!]$/.test(answer) ? "" : "."} ${note}` : null}</p>
+      <p className={cn(sheetType.body, sheetInk[1])}>{plainWords(question)}</p>
+      {offered ? <p>{plainWords(offered)}</p> : null}
+      <p className={cn(sheetType.body, sheetInk[1])}><b className="font-semibold">{by}:</b> {plainWords(answer)}{note ? `${/[.?!]$/.test(answer) ? "" : "."} ${note}` : null}</p>
       {after}
     </li>
   );
