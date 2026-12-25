@@ -198,7 +198,8 @@ async function tickAct(pane, at) {
 
 /**
  * Every item of the chief pane in turn, and each act among them with its target ticked. A task's question comes before its
- * acts and has nothing to tick. shot(suffix) captures; settle waits for the pane; failures takes what is wrong.
+ * acts and has nothing to tick. shot(suffix) captures; settle waits for the pane; failures.push takes what is wrong, and is
+ * awaited, so that it can picture the page before the next press.
  */
 export async function shootActs(page, name, shot, failures, settle = async () => {}) {
   const pane = page.locator('[data-bb-plugin="visor"]');
@@ -209,13 +210,13 @@ export async function shootActs(page, name, shot, failures, settle = async () =>
     asked.add(await pane.locator('[data-sheet]').first().getAttribute('aria-label'));
     if (await pane.locator('[data-target]').count()) {
       const wrong = await tickAct(pane, `${name} ${i}`);
-      if (wrong) failures.push(wrong);
+      if (wrong) await failures.push(wrong);
       await settle();
       await shot(`-${i}-ticked`);
     }
     await pane.locator('button[aria-label="Next"]').first().click(); await settle();
   }
-  if (asked.size !== items) failures.push(`on you: the ${items} items of ${name} draw ${asked.size} questions on the chief pane`);
+  if (asked.size !== items) await failures.push(`on you: the ${items} items of ${name} draw ${asked.size} questions on the chief pane`);
 }
 
 /**

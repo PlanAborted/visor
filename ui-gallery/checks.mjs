@@ -610,8 +610,8 @@ export function measureFold(part, leave = false) {
 }
 
 /**
- * Presses a control once, captures the page to <out>/<file>, and returns whether it, or any other control of the
- * plugin, moved, and the presses drawn off centre once it is armed: { at, shifted, offCentre, file }.
+ * Presses a control once, captures the page to <out>/<file> (with out null, takes no picture), and returns whether
+ * it, or any other control of the plugin, moved, and the presses drawn off centre once it is armed: { at, shifted, offCentre, file }.
  */
 export async function measurePress(page, button, at, out, file) {
   await button.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
@@ -629,7 +629,7 @@ export async function measurePress(page, button, at, out, file) {
   if (before.length === after.length) before.forEach((b, i) => { if (b.box.some((v, k) => Math.abs(v - after[i].box[k]) > 1) && i !== before.findIndex((x) => x.box.join() === [pressed.x, pressed.y, pressed.width, pressed.height].map(Math.round).join())) shifted.push({ label: b.label, from: b.box, to: after[i].box }); });
   else shifted.push({ problem: `the press changed the number of controls from ${before.length} to ${after.length}` });
   const { offCentre } = await collect(page, 0, false);
-  await page.screenshot({ path: path.join(out, file) });
+  if (out) await page.screenshot({ path: path.join(out, file) });
   return { at, shifted, offCentre, file };
 }
 
