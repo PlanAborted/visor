@@ -497,6 +497,16 @@ seeds["waiting-other"] = ("shop", "French booking emails", base(
            step("Add the French templates", state="waiting", note="Waits on Marie for the reviewed French copy.", onUser=False, since=NOW - 3 * H, check="Each French email renders with its copy.")],
 ))
 
+# ── Waiting: for a time, which the plugin wakes its session at ───────────
+seeds["waiting-time"] = ("shop", "Nightly booking export", base(
+    tier=LIGHT, intent="The owner gets the day's bookings in a file each morning.",
+    interview=interview("Export the day's bookings each night", "The owner gets the day's bookings in a file each morning.",
+                        ["The file of a night holds that day's bookings."], asStated=True),
+    steps=[step("Write the export", check="A run by hand writes the file.", proof="A run by hand wrote the 214 bookings of today to the file."),
+           step("Read the first night's file", state="waiting", note="tonight's run", onUser=False, since=NOW - 3 * H, check="The file of tonight holds the bookings of today.")],
+    waits=[{"until": "time", "at": NOW + 9 * H, "holds": "Read the first night's file", "reason": "read the first night's file", "since": NOW - 3 * H}],
+))
+
 # ── Waiting: on other tickets, merged, with a wait note stored long before notes were held short ─
 seeds["waiting-long"] = ("shop", "French email footer", base(
     keys=["SHOP-30"], tier=LIGHT, intent="The booking emails end with the French footer.",
