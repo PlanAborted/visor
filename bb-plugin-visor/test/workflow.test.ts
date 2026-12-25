@@ -4,7 +4,7 @@
 // elsewhere (a hook, a profile, a principle) the words after # must stand in the file as written.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const PLUGIN = process.cwd();
@@ -74,6 +74,14 @@ test("each diagram the README shows is one of the guide's, word for word, so the
   const shown = diagrams(README);
   assert.ok(shown.length > 0, "the README shows the workflow's diagrams");
   for (const diagram of shown) assert.ok(diagrams(GUIDE).includes(diagram), `the README draws a diagram the guide does not hold:\n${diagram}`);
+});
+
+test("the README and the guide show each picture bin/ui-gallery --docs draws, and docs/img holds no other", async () => {
+  const { PICTURES } = (await import(resolve(SETUP, "ui-gallery/docs.mjs"))) as { PICTURES: { file: string }[] };
+  const drawn = PICTURES.map(({ file }) => file).sort();
+  const shown = [...new Set([...`${README}\n${GUIDE}`.matchAll(/\bimg\/([\w-]+\.png)/g)].map(([, file]) => file!))].sort();
+  assert.deepEqual(shown, drawn, "the pages show what the command draws");
+  assert.deepEqual(readdirSync(resolve(SETUP, "docs/img")).sort(), drawn, "docs/img holds what the command draws");
 });
 
 test("WORKFLOW.md cites no line number, which rots when the code moves", () => {
