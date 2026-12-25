@@ -17,3 +17,22 @@ export const tokenReplySchema = z.object({
   output: z.number(),
 });
 export type TokenReply = z.infer<typeof tokenReplySchema>;
+
+/** One window of an account as a look read it: its length and reset name it, never the account. */
+export const limitWindowSchema = z.object({ lengthMs: z.number(), resetsAt: z.number(), usedPercent: z.number() });
+export type LimitWindow = z.infer<typeof limitWindowSchema>;
+/** Every open window of the accounts, read at one time. */
+export interface LimitReading {
+  at: number;
+  windows: LimitWindow[];
+}
+
+export const tokenUseSchema = z.object({
+  tokens: z.number(),
+  /** An estimate of its share of one account's limit, in percent; null while too little is known to make one. */
+  fiveHour: z.number().nullable(),
+  week: z.number().nullable(),
+  /** The share of a five-hour limit it used in the last half hour, in percent; null as fiveHour. */
+  lately: z.number().nullable(),
+});
+export type TokenUse = z.infer<typeof tokenUseSchema>;
