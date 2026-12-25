@@ -10,6 +10,7 @@ import { peerReviewSchema, REVIEWS_CHANGED, type PeerReview } from "../model/ind
 import entry from "../host.js";
 import { REVIEW_STATE } from "../model/index.js";
 import { draftsToSend, groupOf, isYourMove, pullsToReview, type SessionRow } from "../read/review.js";
+import { signOf } from "../read/reviewsheets.js";
 import { createReviews } from "../domains/reviews/index.js";
 import { wordsKeeper, type Row } from "../kernel/said.js";
 import { VOICED } from "./support/voice.js";
@@ -232,7 +233,7 @@ test("a review posted while a refresh runs is kept as submitted", async () => {
     await refreshed;
     return { url: pull(288).url };
   });
-  await reviews.submit({ url: pull(288).url, event: "approve", body: "Looks right.", kept: [] });
+  await reviews.submit({ url: pull(288).url, event: "approve", body: "Looks right.", draft: signOf(draft!), kept: [] });
   await refreshed;
   assert.deepEqual(stored().map((each) => [each.number, each.status]), [[288, "submitted"]]);
   assert.deepEqual(archived, ["thr_review"]);
@@ -397,11 +398,29 @@ test("an ask orders a peer review when its first line opens with one of a pull r
   for (const [ask, want] of cases) assert.deepEqual(pullsToReview(ask), want, ask);
 });
 
+test("a draft Claude wrote again with as many comments is refused, and so is a second press while the first is on its way", async () => {
+  const draft = peerReviewSchema.shape.draft.parse(DRAFT)!;
+  let posts = 0;
+  let second: Promise<unknown> = Promise.resolve();
+  const { reviews, stored } = stand([review(288, { status: "waiting", draft: { ...draft, body: "Written again." } })], async () => {
+    posts += 1;
+    second = assert.rejects(reviews.submit(press), /on its way/);
+    await second;
+    return { url: pull(288).url };
+  });
+  const press = { url: pull(288).url, event: "approve" as const, body: "Looks right.", draft: signOf({ ...draft, body: "Written again." }), kept: draft.comments.map(() => false) };
+  await assert.rejects(reviews.submit({ ...press, draft: signOf(draft) }), /wrote the review again/);
+  assert.deepEqual([posts, stored()[0]?.status], [0, "waiting"]);
+  await reviews.submit(press);
+  await second;
+  assert.equal(posts, 1);
+});
+
 test("each review the user posted on one pull request is kept for the retro", async () => {
   const submitted = { event: "comment" as const, at: 1, comments: 0, kept: [] };
   const draft = peerReviewSchema.shape.draft.parse(DRAFT);
   const { reviews, posted } = stand([review(611, { named: true, status: "waiting", draft, submitted })], async () => ({ url: pull(611).url }));
-  await reviews.submit({ url: pull(611).url, event: "approve", body: "Looks right.", kept: [] });
+  await reviews.submit({ url: pull(611).url, event: "approve", body: "Looks right.", draft: signOf(draft!), kept: [] });
   assert.deepEqual((await posted()).map((each) => each.verdict), ["comment", "approve"]);
 });
 

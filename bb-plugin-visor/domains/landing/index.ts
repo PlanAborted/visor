@@ -176,11 +176,16 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   /** One try of a task's landing: start the host's job, then wait for its end. */
   async function runLanding(threadId: string, task: Task, tries: number): Promise<void> {
     const at = Date.now();
+    let stands = true;
     // The try's trail starts at its turn, after the wait for the session to rest that came before it.
     await updateTask(threadId, (latest) => {
+      // A report taken back, or a hold, since the landing was asked for: this write is where it stops or starts.
+      stands = latest.land?.state === "landing" || (latest.built?.status === "approved" && !latest.hold);
+      if (!stands) return latest;
       const rest = latest.landTrail.at(-1)?.stage === LandStage.rest ? latest.landTrail.slice(-1) : [];
       return { ...latest, land: { state: "landing", tries, detail: null, commits: [], ranBy: latest.land?.ranBy ?? null, whose: null, stages: [], ahead: null, line: null, lines: [], at }, landTrail: [...rest, { stage: LandStage.turn, at }] };
     });
+    if (!stands) return bb.log.info(`landing of ${threadId} not started: its report no longer stands, or it is held`);
     await settleLanding(threadId, task, tries, at, async (repos) =>
       outward("land", threadId, async () => {
         await host.call("land", { job: jobOf(threadId, at), repos: repos.landRepos }, { hostId: repos.hostId });

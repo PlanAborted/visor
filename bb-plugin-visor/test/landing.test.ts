@@ -280,6 +280,31 @@ test("two starts of one landing that come together, as an Accept beside a rest, 
   assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
 });
 
+test("a report taken back while its landing looks at the session lands nothing", async (t) => {
+  let lands = 0;
+  const { checkout, worktree, harness, taskNow, report, session } = await taskOnMain(t, undefined, (method, input, real) => {
+    if (method === "land") lands += 1;
+    return real(input);
+  });
+  commit(worktree, "PRICES.md", "a price\n");
+  const main = git(checkout, "rev-parse", "main");
+  const version = await report();
+  session.status = "active";
+  await harness.callRpc("built_decide", { threadId: TASK, version, decision: "approve", drifts: [], note: null });
+  await settle();
+  const task = await taskNow();
+  session.status = "idle";
+  // The landing read the report as accepted, then asks bb what the session runs: the user takes it back right there.
+  let taken: Promise<unknown> | null = null;
+  Object.defineProperty(session, "background", { get: () => ((taken ??= harness.runCli(["set", TASK, JSON.stringify({ ...task, built: { ...task.built, status: "waiting" } })])), 0) });
+  await idle(harness);
+  await settle();
+  await taken;
+  await settle();
+  assert.deepEqual([(await taskNow()).built?.status, (await taskNow()).land, lands], ["waiting", null, 0]);
+  assert.equal(git(checkout, "rev-parse", "main"), main);
+});
+
 test("a blocked landing runs again only once the session's fix is committed and no command of its own runs", async (t) => {
   const { checkout, worktree, harness, taskNow, report, accept, session } = await taskOnMain(t);
   commit(worktree, "README.md", "one\nTWO\nthree\n");

@@ -144,6 +144,9 @@ const blindWhy = (since: number, items: readonly WaitsEntry[]): string =>
   `visor gets no answer from bb, so neither this page nor your phone can tell you. ${items.length === 0 ? "Nothing" : count(items.length, "thing")} needed you at ${clockOf(since)}. It tries again by itself.`;
 const BLIND = "What needs you now is not known";
 
+/** What the user picked, typed and ticked on an ask stays while the page cannot say that it still waits: the ask is hidden, never taken down. */
+const Kept = ({ shown, children }: { shown: boolean; children: ReactNode }) => <div className={shown ? "contents" : "hidden"}>{children}</div>;
+
 function DeskHome({ home }: { home: Home }) {
   const blind = useBlind();
   const calm = calmSaid(home);
@@ -151,7 +154,7 @@ function DeskHome({ home }: { home: Home }) {
     <HomeFrame>
       <DayOf home={home} blind={blind.since} />
       <HomeSheet>
-        {blind.since !== null ? (
+        {blind.since === null ? null : (
           <Sheet
             calm
             sign="bad"
@@ -160,7 +163,8 @@ function DeskHome({ home }: { home: Home }) {
             why={blindWhy(blind.since, home.items)}
             bar={<SheetBar lines={[`What stands in the list is from ${clockOf(blind.since)}.`]}><Button onClick={blind.retry}>Read again</Button></SheetBar>}
           />
-        ) : (
+        )}
+        <Kept shown={blind.since === null}>
           <WaitsOnYou
             items={home.items}
             empty={
@@ -175,7 +179,7 @@ function DeskHome({ home }: { home: Home }) {
               />
             }
           />
-        )}
+        </Kept>
       </HomeSheet>
     </HomeFrame>
   );
@@ -211,6 +215,8 @@ function PhoneHome({ home }: { home: Home }) {
   const go = useGo();
   const blind = useBlind();
   const [first] = home.items;
+  /** The row whose ask stands on the sheet: a more urgent one that comes meanwhile keeps its row in the list. */
+  const onSheetRow = (entry: WaitsEntry) => (isBeside(entry) ? keyOf(entry) : entry.thread.id);
   // One ask alone has its whole sheet, and keeps it when a second comes while the user answers, and once it is decided.
   const [whole, setWhole] = useState(false);
   const alone = home.items.length === 1;
@@ -230,18 +236,19 @@ function PhoneHome({ home }: { home: Home }) {
       <TasksUnder skip={null} end={usage} />
     </HomeScroll>
   );
-  const onSheet = whole && blind.since === null;
+  const seen = blind.since === null;
   return (
     <HomeFrame>
-      {onSheet ? (
-        <WaitsOnYou
+      {whole ? (
+        <Kept shown={seen}><WaitsOnYou
           items={home.items}
           over={<DayOver><DayOf home={home} blind={null} /></DayOver>}
-          after={<ListUnder><TasksUnder skip={first ? (isBeside(first) ? keyOf(first) : first.thread.id) : null} end={usage} /></ListUnder>}
+          after={(entry) => <ListUnder><TasksUnder skip={onSheetRow(entry)} end={usage} /></ListUnder>}
           empty={calmHome}
           onLeave={() => setWhole(false)}
-        />
-      ) : first && blind.since === null ? <PhoneFirst entry={first} home={home} end={usage} /> : calmHome}
+        /></Kept>
+      ) : null}
+      {whole && seen ? null : first && seen ? <PhoneFirst entry={first} home={home} end={usage} /> : calmHome}
     </HomeFrame>
   );
 }
@@ -256,6 +263,9 @@ function Behind({ children }: { children: ReactNode }) {
   );
 }
 
+/** When each source was last read, or since when bb gives no answer. */
+const readLine = (home: Home, blind: number | null): string[] => (blind === null ? calmSaid(home).read : [`Last read at ${clockOf(blind)}`]);
+
 /** What holds work up, what the chief decided for the user and what is done, since they left. */
 function SinceLeft({ home }: { home: Home }) {
   const navigate = useBbNavigate();
@@ -266,13 +276,14 @@ function SinceLeft({ home }: { home: Home }) {
   const stands = decided.filter((record) => !record.overruled).length;
   const done = day?.done ?? [];
   const [first] = items;
-  const quiet = decided.length + done.length === 0 && faults.length === 0;
+  const read = day !== null && records.records !== null && overview.at === "ready" && blind.since === null;
+  const quiet = read && decided.length + done.length === 0 && faults.length === 0;
   const doneUnread = overview.at === "failed" ? overview.why : overview.at === "ready" && !overview.data.done.ok ? overview.data.done.why : null;
   return (
     <Behind>
       <Sheet
         calm
-        quiet={blind.since === null ? calmSaid(home).read : [`Last read at ${clockOf(blind.since)}`]}
+        quiet={readLine(home, blind.since)}
         question={day ? `Since you left ${new Date(day.since).toDateString() === new Date(now).toDateString() ? "at " : "on "}${leftSaid(day.since, now)}` : "Since you left"}
         why={quiet && doneUnread === null && !records.failed ? "Nothing ended, and the chief decided nothing for you." : null}
         proof={
@@ -295,7 +306,8 @@ function SinceLeft({ home }: { home: Home }) {
 }
 
 function LastWeek({ home }: { home: Home }) {
-  return <Behind><Sheet calm quiet={calmSaid(home).read} question="The last 7 days" proof={<WeekParts {...home} />} behind={[donePart(home.overview, home.now)]} bar={null} /></Behind>;
+  const blind = useBlind();
+  return <Behind><Sheet calm quiet={readLine(home, blind.since)} question="The last 7 days" proof={<WeekParts {...home} />} behind={[donePart(home.overview, home.now)]} bar={null} /></Behind>;
 }
 
 /** The page until its first read. */

@@ -158,9 +158,9 @@ export const rpcContract = defineRpcContract({
   task_repos: { input: z.object({ threadId: z.string() }), output: z.array(diffRepoSchema) },
   /** The chief: its thread, what it brought to the user, and the kinds it may decide by precedent. */
   chief_get: { input: z.null(), output: chiefStateSchema },
-  /** Take back a decision the chief took in the user's place: the question opens again. */
   /** The user takes back a press of their own, until Claude finished what it set off. */
   decision_take_back: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
+  /** Take back a decision the chief took in the user's place: the question opens again. */
   chief_overrule: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
   /** The user's Hold in a task's menu: the task pauses at a safe point, as the chief's hold does, until their word resumes it. */
   task_hold: { input: z.object({ threadId: z.string() }), output: z.object({ ok: z.boolean() }) },
@@ -183,6 +183,8 @@ export const rpcContract = defineRpcContract({
       url: z.string(),
       event: reviewEventSchema,
       body: z.string().trim(),
+      /** The draft the user read, by its sign (signOf): another one is refused. */
+      draft: z.string(),
       /** Which drafted comments go with it, by index. */
       kept: z.array(z.boolean()),
     }),
@@ -206,9 +208,9 @@ export const rpcContract = defineRpcContract({
   visit_touch: { input: z.null(), output: z.null() },
   /** Every open task's level and place, 1 first. */
   ranks_all: { input: z.null(), output: z.array(rankedSchema) },
-  /** Each task that waits for a heavy-suite slot, from a new read of the slots, which also tells the chief of a queue. */
   /** Why the next turn of each open task's session waits: a retry, a place among the sessions that run, the laptop's sleep. */
   turn_waits: { input: z.null(), output: z.array(turnWaitSchema) },
+  /** Each task that waits for a heavy-suite slot, from a new read of the slots, which also tells the chief of a queue. */
   slot_waits: { input: z.null(), output: z.array(taskSlotWaitSchema) },
   /** What works on each of these threads now, folded from its events by the host: a row at work's view and the sidebar draw it. */
   sessions_now: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), nowSchema) },

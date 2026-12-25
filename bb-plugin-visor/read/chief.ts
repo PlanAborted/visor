@@ -2,7 +2,7 @@
 // decide it in the user's place, or bring it to the user.
 import type { Decision, Task } from "../model/index.js";
 import { automaticTakes, builtIsUsers, planIsUsers, workIsUsers, type AskKind } from "./asks.js";
-import { chiefRunStopped, itemOf, landingStopped, type Move, type WaitingItem } from "./move.js";
+import { chiefRunStopped, itemOf, landingStopped, MoveFact, type Move, type WaitingItem } from "./move.js";
 
 /**
  * What the chief may do with a task that waits. press: the move only sends
@@ -52,6 +52,8 @@ export function chiefMayNot(decision: Decision, automatic = false): string | nul
 export function chiefMay(task: Task | null | undefined, move: Move, automatic = false): ChiefMay | null {
   const item = itemOf(task, move);
   if (!item || !task) return null;
+  // Only the user types a password or a yes in their terminal.
+  if (move.fact === MoveFact.prompts) return "bring";
   const kind = askKindOf(task, item, move);
   const mayDecide = automatic && !workIsUsers(task);
   if (item.kind === "question") {

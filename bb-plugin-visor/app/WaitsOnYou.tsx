@@ -9,6 +9,7 @@ import { BesideKind, isBeside, type Beside } from "../read/beside";
 import { CARD_IN_THREAD, threadStateOf } from "../read/move";
 import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
+import { reviewPath } from "../read/reviewsheets";
 import { clockOf } from "../read/time";
 import { tabOfPane } from "../read/workflow";
 import { homePane } from "./acts";
@@ -51,7 +52,8 @@ function WithDiff({ threadId, around, children }: { threadId: string; around: Ar
 /** What waits beside the tasks, on its sheet: a review stays once it is sent, and a conversation leaves once it is answered. */
 function BesideItem({ entry, live, around, next, onGone }: { entry: Beside; live: boolean; around: Around; next: ReactNode; onGone: () => void }) {
   const read = useBeside();
-  const gone = !live && entry.beside === BesideKind.message;
+  // A review leaves the list once GitHub merged or closed its pull request: there is then nothing to send.
+  const gone = entry.beside === BesideKind.message ? !live : read !== null && !read.reviews.some((each) => reviewPath(each) === entry.subPath);
   useEffect(() => {
     if (gone) onGone();
   });
@@ -123,12 +125,12 @@ function PagerOf({ entry, live, place, onStep }: { entry: WaitsEntry; live: bool
  * `steps`: the user steps through all that waits, as on the chief's page. Without it the first stands alone, under its
  * task's name, and `onLeave` is called once they go on from what they decided. `empty` stands where nothing waits.
  */
-export function WaitsOnYou({ items: all, steps = false, over = null, after = null, empty, onLeave }: {
+export function WaitsOnYou({ items: all, steps = false, over = null, after, empty, onLeave }: {
   items: WaitsEntry[];
   steps?: boolean;
   /** What stands over the sheet's first line, and after its last part: both scroll with it. */
   over?: ReactNode;
-  after?: ReactNode;
+  after?: (entry: WaitsEntry) => ReactNode;
   empty: ReactNode;
   onLeave?: () => void;
 }) {
@@ -171,7 +173,7 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after = nul
   const around: Around = {
     lead: steps ? null : <SheetLink onClick={() => open(entry)}>{nameOf(entry)}</SheetLink>,
     over: steps ? <PagerOf entry={entry} live={live !== undefined} place={live ? `${index + 1} of ${items.length}` : `${items.length} left`} onStep={items.length > (live ? 1 : 0) ? step : null} /> : over,
-    after,
+    after: after?.(entry),
   };
   const shown = { live: live !== undefined, around, next: <NextPress name={next ? nameOf(next) : null} onClick={() => leave(next)} />, onGone: () => leave(undefined) };
   return (

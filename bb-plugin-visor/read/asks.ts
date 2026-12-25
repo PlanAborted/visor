@@ -191,7 +191,7 @@ export const ASK_LIST: readonly AskEntry[] = [
         : `${task.landing === "main" ? "Accept and merge, or send back" : "Accept or send back"} what was built`,
   },
   {
-    // An answer task ends on what it found or drafted: Close the task ends it, a reply sends it back, Build it builds the change it names.
+    // An answer task ends on what it found or drafted: End the task ends it, a reply sends it back, Build it builds the change it names.
     kind: "agree",
     automatic: false,
     is: "an answer of yours",
@@ -199,7 +199,7 @@ export const ASK_LIST: readonly AskEntry[] = [
     presses: 1,
     whileWorking: false,
     act: "decide",
-    waits: (task) => (task.answer?.status !== "waiting" || heldBy(task) ? null : task.answer.body.change ? "Build the answer, close the task, or reply" : "Close the task on its answer, or reply"),
+    waits: (task) => (task.answer?.status !== "waiting" || heldBy(task) ? null : task.answer.body.change ? "Build the answer, end the task, or reply" : "End the task on its answer, or reply"),
   },
   {
     kind: "open",

@@ -22,5 +22,5 @@ const SHEETS: Record<AskKind, AskSheet> = { question, go, answer, plan, built, a
 
 /** Draws a kind of ask on its sheet. `decision` names the command, where the caller draws one of several that wait. */
 export function askSheet(kind: AskKind, threadId: string, task: Task, decision?: string): ReactNode {
-  return createElement(SHEETS[kind], { threadId, task, decision });
+  return createElement(SHEETS[kind], { key: threadId, threadId, task, decision });
 }

@@ -1,8 +1,9 @@
 // The task page's address, /plugins/visor/task/<thread id>, and the view it shows.
 import { itemKey, type DecidedKind, type Task } from "../model/index.js";
 import { asksOf, mergeable, type AskKind } from "./asks.js";
+import { runningGo } from "./goes.js";
 import { waitingDecisions } from "./held.js";
-import { hasLanded, isDeferredHold, moveKey, progressOf, shownPane, type ThreadState } from "./move.js";
+import { hasLanded, isDeferredHold, moveKey, progressOf, promptKey, shownPane, stageInHand, type ThreadState } from "./move.js";
 import { MESSAGE_KEY, stepKey, tabOfPane, waitingRow, workflowOf, type ListTab } from "./workflow.js";
 
 /** The page's path under the plugin's panels: the thread's id follows it. */
@@ -99,7 +100,11 @@ export function pageAsks(task: Task, thread: ThreadState): PageAsk[] {
   // A question on the Build stage takes the stage's own row: the step keeps its row under it.
   const step = waitingRow(rows.find((row) => row.key === "build")?.rows ?? [], "build")?.key;
   if (next?.step.owner === "you" && step === stepKey(next.number - 1)) beside.push({ key: itemKey("move", `${step}: ${next.step.title}`), opens: "build", row: step });
-  return [...asks, ...beside];
+  // A terminal that asks for input stops until it has it, so it comes first, on the stage in hand, whose sheet holds the command.
+  const stages = rows.filter((row) => row.key !== MESSAGE_KEY);
+  const hand = stages[Math.min(stageInHand(task, false), stages.length - 1)];
+  const prompt: PageAsk[] = hand && runningGo(task)?.goAsks ? [{ key: promptKey(task), opens: hand.opens ?? "build", row: hand.key }] : [];
+  return [...prompt, ...asks, ...beside];
 }
 
 /** The ask the page opens on: the first one the user has not had in front of them yet, or null to leave the view as it is. */

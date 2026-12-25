@@ -391,6 +391,8 @@ export function shownPane(task: Task | null | undefined, pane: TaskTabId): TaskT
 
 /** The move of a task held by the user, or by the chief with Automatic Off: only the user's word resumes it. */
 export const HELD = "Held: resume it, or tell the chief";
+/** Whether the user paused or stopped the task and nothing else on it asks them: it stands in For later. A hold of the chief's that waits on their word is theirs to decide, and stays in Needs you. */
+export const pausedByUser = (task: Pick<Task, "hold"> | null | undefined, move: Pick<Move, "text">): boolean => task?.hold?.by === "user" && move.text === HELD;
 /** The move of a task whose workspace bb could not set up: a message starts no turn, and the chief has bb's recovery command. */
 export const SETUP_FAILED = "Workspace setup failed";
 /** What a sender reads when bb refuses its message to such a task, and what the chief reads when it would decide on one. */
@@ -1119,8 +1121,15 @@ export type WaitingItem =
   | { kind: DecidedKind; key: string; version: number }
   | { kind: "move"; key: string };
 
+/** The item of a terminal that asks for input: its own, whatever else waits on the task, and a new one at each prompt. */
+export function promptKey(task: Pick<Task, "decisions">): string {
+  const go = runningGo(task);
+  return itemKey("move", `terminal:${go?.id}@${go?.goAsks?.at}`);
+}
+
 export function itemOf(task: Task | null | undefined, move: Move): WaitingItem | null {
   if (!task || move.group !== "needs-you") return null;
+  if (move.fact === MoveFact.prompts) return { kind: "move", key: promptKey(task) };
   const [question] = waitingDecisions(task);
   if (question) return { kind: "question", key: itemKey("question", question.id), id: question.id };
   const artifact = waitingArtifacts(task)[0];

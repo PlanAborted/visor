@@ -96,8 +96,6 @@ export const mark = {
   ring: "border-primary",
   ringOff: "border-subtle-foreground",
   dot: "bg-primary",
-  kept: "border-primary bg-primary text-primary-foreground",
-  keptOff: "border-border",
   /**
    * The item a row of the list selected, in its stage's view: set on the view, it tints the one element that holds
    * data-selected as the list tints its chosen row (StepList: surface.chosen, radius.box). The tint reaches 6 px past

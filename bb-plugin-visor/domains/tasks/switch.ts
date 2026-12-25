@@ -1,6 +1,6 @@
 // What a switch refuses, and what it changes: an answer task becomes a change task on the user's word or on their
 // Build it press (domains/build answer_build), so the research stays in the same thread. Only that way: a change task never becomes an answer task. Only before the user
-// agreed with the answer, as Close the task ends it: a Build this press on the agreed answer starts a new change task instead. The change then finds its own intent and plan, at a tier of its
+// agreed with the answer, as End the task ends it: a Build this press on the agreed answer starts a new change task instead. The change then finds its own intent and plan, at a tier of its
 // own, and edits nothing until both are in force (editRefusal). The tool reads the user's words before these rules
 // and passes the answer in as heard.
 import { BUILD_THIS, type Task } from "../../model/index.js";

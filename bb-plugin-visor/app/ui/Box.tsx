@@ -1,23 +1,8 @@
-// What a pane is built from: a Section (a labelled group of facts), a Box (a titled group in a frame), a Line (one
+// What a pane is built from: a Box (a titled group in a frame), a Line (one
 // short line with a mark and a trailing value), and EmptyState.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { fill, ink, line, radius, space, surface, type, type Ink } from "./tokens";
-
-/** A group of facts under its heading. 16 px between groups, 4 px to its facts. */
-export function Section({ label, trailing, children }: { label: string | null; trailing?: ReactNode; children: ReactNode }) {
-  return (
-    <section className={cn("flex flex-col", space.gap[1])}>
-      {label ? (
-        <h4 className={cn("flex items-baseline justify-between gap-2", type.section, ink[1])}>
-          <span className="min-w-0">{label}</span>
-          {trailing ? <span className={cn(type.mono, "shrink-0")}>{trailing}</span> : null}
-        </h4>
-      ) : null}
-      {children}
-    </section>
-  );
-}
 
 /** A titled frame: its title on top, its children under a hairline. `padded` holds them in one padded cell. */
 export function Box({ title, padded = false, children }: { title: ReactNode; padded?: boolean; children?: ReactNode }) {
@@ -44,10 +29,6 @@ export function Line({ mark, children, trailing, ink: level = 1 }: { mark?: Reac
       {trailing ? <span className="flex h-[18px] shrink-0 items-center max-md:h-5">{trailing}</span> : null}
     </li>
   );
-}
-
-export function Lines({ children }: { children: ReactNode }) {
-  return <ul className={cn("flex flex-col", space.gap[1])}>{children}</ul>;
 }
 
 /** What a list says when it holds nothing: the dimmest ink, always under a brighter heading. */
@@ -84,4 +65,3 @@ export function Text({
 }) {
   return <Tag className={cn(type[role], ink[level], className)}>{children}</Tag>;
 }
-

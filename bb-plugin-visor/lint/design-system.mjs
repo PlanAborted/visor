@@ -6,10 +6,10 @@
 // style object. It is not hardened against a class name built at run time, which Tailwind would not compile anyway.
 
 const RAW_ELEMENTS = {
-  button: "Button, ChoiceRow, Toggle, TextLink or Fold",
+  button: "Button, SheetChoice, TextLink or Fold",
   input: "Field",
   textarea: "NoteField",
-  select: "Choice or Toggle",
+  select: "SheetChoice",
 };
 /** The vendored controls app/ui wraps: a pane that styles one in place escapes the design system. */
 const VENDORED = new Set(["@/components/ui/input"]);

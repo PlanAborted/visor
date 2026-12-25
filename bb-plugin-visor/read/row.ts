@@ -7,7 +7,7 @@ import { waitingDecisions } from "./held.js";
 import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
-  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, progressOf,
+  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf,
   pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
 import { runningGo } from "./goes.js";
@@ -173,7 +173,8 @@ function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.action) return said(RowMark.stop, twiceSaid(task, move), "stopped twice");
   if (move.nobody) return nobodySaid(task, move);
   if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
-  if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
+  if (pausedByUser(task, move)) return said(RowMark.aside, "Paused by you", "paused");
+  if (move.text === HELD) return said(RowMark.you, `The chief ${task.hold?.how === HoldHow.stopped ? "stopped" : "paused"} it: go on?`);
   const asked = kind ?? asksOf(task).find((each) => each.text === move.text)?.entry.kind;
   if (asked) return said(RowMark.you, ASKED[asked](task, item));
   if (move.text === LANDING_UNSET) return said(RowMark.you, "How does it reach main?");

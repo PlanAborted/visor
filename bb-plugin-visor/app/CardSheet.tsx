@@ -5,31 +5,39 @@ import { experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, use
 import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, questionsAnswer, type BbCard, type CardAnswer, type Picked } from "../read/bbcard";
 import { agoAt } from "../read/time";
 import { useMinute } from "./data";
+import { useLive } from "./live";
 import { Button, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, useAct } from "./ui";
 
-/** The card that waits in a thread, the oldest first; undefined until it is read. */
-function useCard(threadId: string): { card: BbCard | null | undefined; failed: string | null } {
+type CardRead = { card: BbCard | null | undefined; failed: string | null };
+/** A tap aimed at what stood in a card's place gives no access: its presses take none for this long after it shows. Our choice, not measured. */
+const CARD_STILL_MS = 500;
+
+/** The card that waits in a thread, the oldest first; undefined until it is read. `again` reads it once more. */
+function useCard(threadId: string): CardRead & { again: () => void } {
   const sdk = useSdk();
-  const [read, setRead] = useState<{ card: BbCard | null | undefined; failed: string | null }>({ card: undefined, failed: null });
+  const [read, setRead] = useState<CardRead>({ card: undefined, failed: null });
   const asks = useSidebarThreads().threads.find((thread) => thread.id === threadId)?.hasPendingInteraction === true;
   const load = useCallback(() => {
     sdk.threads.interactions.list({ threadId }).then(
-      (cards) => setRead({ card: cardsWaiting(cards)[0] ?? null, failed: null }),
-      (cause: unknown) => setRead({ card: undefined, failed: reasonOf(cause) }),
+      // A card just answered stays drawn as answered until the next one comes or the ask leaves the list.
+      (cards) => setRead((was) => ({ card: cardsWaiting(cards)[0] ?? was.card ?? null, failed: null })),
+      (cause: unknown) => setRead((was) => ({ card: was.card, failed: reasonOf(cause) })),
     );
   }, [sdk, threadId]);
   // bb says that a card came or went on the thread itself.
   useEffect(load, [load, asks]);
-  return read;
+  useLive([], load);
+  return { ...read, again: load };
 }
 
 const NOTHING: Picked[string] = { selected: [], text: "" };
 const FOLLOWS = "Claude goes on once you answer.";
 
 export function CardSheet({ threadId }: { threadId: string }) {
-  const { card, failed } = useCard(threadId);
-  if (card) return <OneCard key={card.id} threadId={threadId} card={card} />;
-  // Not read, or a card that left a moment ago: the chat has it either way.
+  const { card, failed, again } = useCard(threadId);
+  if (card) return <OneCard key={card.id} threadId={threadId} card={card} onAnswered={again} />;
+  if (card === undefined && !failed) return <Sheet calm quiet={["Claude asks in the chat"]} question="Reading what Claude asks" bar={null} />;
+  // Not read, or a card another plugin holds: the chat has it either way.
   return <ChatSheet threadId={threadId} question="Claude waits for your answer in the chat" why={failed ? `The card is not read: ${failed}` : null} quiet="Claude asks in the chat" />;
 }
 
@@ -38,15 +46,23 @@ function ChatSheet({ threadId, question, why, quiet }: { threadId: string; quest
   return <Sheet quiet={[quiet]} question={question} why={why} bar={<SheetBar lines={[FOLLOWS]}><Button kind="primary" onClick={() => navigate.toThread(threadId)}>Open the chat</Button></SheetBar>} />;
 }
 
-function OneCard({ threadId, card }: { threadId: string; card: BbCard }) {
+function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCard; onAnswered: () => void }) {
   const sdk = useSdk();
   const now = useMinute();
   const press = useAct();
   const [picked, setPicked] = useState<Picked>({});
+  const [still, setStill] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setStill(false), CARD_STILL_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const said = cardSaid(card);
   const age = agoAt(card.createdAt, now);
-  const send = (resolution: CardAnswer) => press.run(() => sdk.threads.interactions.resolve({ threadId, interactionId: card.id, resolution }), { keep: true });
-  const sent = press.pendingOn() || press.doneOn();
+  const send = (resolution: CardAnswer) => press.run(async () => {
+    await sdk.threads.interactions.resolve({ threadId, interactionId: card.id, resolution });
+    onAnswered();
+  }, { keep: true });
+  const sent = still || press.pendingOn() || press.doneOn();
   if (said.kind === "chat") return <ChatSheet threadId={threadId} question={said.question} why={null} quiet={`Claude asks in the chat, ${age}`} />;
   if (said.kind === "access") {
     const [main, ...others] = (["allow_once", "allow_for_session", "deny"] as const).filter((each) => said.decisions.includes(each));

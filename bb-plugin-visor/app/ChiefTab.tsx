@@ -36,7 +36,7 @@ export function ChiefTab(_props: ExperimentalThreadTabProps) {
       <div className={space.px[4]}><Hung>{after}</Hung></div>
     </>
   );
-  return <SheetRoom><WaitsOnYou items={items} steps after={after} empty={empty} /></SheetRoom>;
+  return <SheetRoom><WaitsOnYou items={items} steps after={() => after} empty={empty} /></SheetRoom>;
 }
 
 export function useChiefTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {

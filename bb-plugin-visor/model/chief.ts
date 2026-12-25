@@ -2,6 +2,11 @@ import { z } from "zod";
 
 // ── The chief ────────────────────────────────────────────────────────────
 
+/** Why an item the user took back waits on them, and is no longer the chief's to take. */
+export const TAKEN_BACK = "You took it back";
+/** The same words as the record kept them before 24 December 2026: read as today's, so what was taken back stays the user's. */
+const OLD_TAKEN_BACK = "You took back the chief's decision";
+
 /** Something of a task the chief brought to the user, with what it would have chosen. */
 export const broughtSchema = z.object({
   threadId: z.string(),
@@ -10,15 +15,12 @@ export const broughtSchema = z.object({
   /** What the chief would choose, said before the user answers. Kept out of the pane until then. */
   guess: z.string().nullable().default(null),
   /** Why this one is the user's, in one line. */
-  why: z.string(),
+  why: z.string().transform((why) => (why === OLD_TAKEN_BACK ? TAKEN_BACK : why)),
   at: z.number(),
   /** Whether the user's Automatic switch was On when it was brought; absent on an entry kept before this was. */
   automatic: z.boolean().optional(),
 });
 export type Brought = z.infer<typeof broughtSchema>;
-/** Why an item the user took back waits on them, and is no longer the chief's to take. */
-export const TAKEN_BACK = "You took it back";
-
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;

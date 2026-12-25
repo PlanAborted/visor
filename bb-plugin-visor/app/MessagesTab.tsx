@@ -80,7 +80,7 @@ export function MessagesTab({ threadId }: ExperimentalThreadTabProps) {
   return (
     <div className="h-full">
       <Reading read={people} what="The people list">
-        {(list) => <Loaded threadId={threadId} initial={list} />}
+        {(list) => <Loaded key={threadId} threadId={threadId} initial={list} />}
       </Reading>
     </div>
   );

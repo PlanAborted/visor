@@ -258,6 +258,13 @@ function approversOf(reviews: readonly Review[]): string[] {
   return [...verdicts].filter(([, state]) => state === "APPROVED").map(([login]) => login);
 }
 
+/** Where the review stands on a repo with no rule that asks for one, where GitHub gives no decision: who is asked and has not answered, then what they said. */
+function reviewAsked({ reviewRequests, latestReviews }: { reviewRequests?: readonly unknown[]; latestReviews: readonly { state?: string }[] }, approvedBy: readonly string[]): "waiting" | "changes" | "approved" | "none" {
+  if (reviewRequests?.length) return "waiting";
+  if (latestReviews.some((review) => review.state === "CHANGES_REQUESTED")) return "changes";
+  return approvedBy.length > 0 ? "approved" : "none";
+}
+
 /** Whether a reviewer's latest review requests changes and no commit came after it. */
 function changesAsked(reviews: readonly { state?: string; submittedAt?: string }[], commits: readonly { committedDate?: string }[]): boolean {
   const last = commits.at(-1)?.committedDate;
@@ -483,6 +490,7 @@ export const pullHandlers: Pick<
     const threads = await openThreads(command, path, pull.url, login).catch(() => []);
     const comments = threads.map(pullThreadOf);
     const checks = latestChecks(pull.statusCheckRollup ?? []);
+    const approvedBy = approversOf(pull.reviews ?? []);
     return {
       url: pull.url,
       number: pull.number ?? null,
@@ -510,8 +518,8 @@ export const pullHandlers: Pick<
             ? ("changes" as const)
             : pull.reviewDecision === "REVIEW_REQUIRED"
               ? ("waiting" as const)
-              : ("none" as const),
-      approvedBy: approversOf(pull.reviews ?? []),
+              : reviewAsked(pull, approvedBy),
+      approvedBy,
       comments,
       differs: draft ? differsOf(pull, draft, draft.refused) : null,
       mergeCommit: pull.mergeCommit?.oid ?? null,

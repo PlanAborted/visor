@@ -48,6 +48,10 @@ test("a session at rest is sent on, and one whose command runs in the terminal i
   assert.deepEqual((await atRest(t, { steps: [{ ...DOING.steps[0], state: "waiting", note: "two exit codes" }], decisions: [GO] })).sent, []);
 });
 
+test("a session whose turn failed for good is not sent on: the list calls it a stop of the user's", async (t) => {
+  assert.deepEqual((await atRest(t, DOING, { status: "error" })).sent, []);
+});
+
 test("a session whose failed turn bb tries again is not sent on beside it, and the app reads until when", async (t) => {
   const { sent, harness } = await atRest(t, DOING, { status: "error", queuedWork: "waiting" }, [typed, retry]);
   assert.deepEqual(sent, []);

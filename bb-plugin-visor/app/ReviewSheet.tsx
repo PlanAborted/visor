@@ -7,7 +7,7 @@ import type { rpcContract } from "../server";
 import { REVIEW_STATE, type ListedReview, type PeerComment, type PeerDraft, type PeerReview, type PeerTriage } from "../model";
 import { nameOf } from "../read/people";
 import { groupOf } from "../read/review";
-import { pullSaid, REVIEW_SAID, reviewQuestion, reviewRow, sendWords, sentSaid, type ReviewEvent } from "../read/reviewsheets";
+import { pullSaid, REVIEW_SAID, reviewQuestion, reviewRow, sendWords, sentSaid, signOf, type ReviewEvent } from "../read/reviewsheets";
 import { agoAt, whenSaid } from "../read/time";
 import { othersSee, warned } from "./asks/parts";
 import { TickedPress, useTick } from "./asks/ticked";
@@ -60,9 +60,6 @@ function useEdits(url: string, draft: PeerDraft): [Edits, (change: Partial<Edits
   const edits = read?.of === of ? read : fresh;
   return [edits, (change) => hold(JSON.stringify({ ...edits, ...change })), forget];
 }
-/** All that tells one draft from another. */
-export const signOf = (draft: PeerDraft): string => JSON.stringify([draft.verdict, draft.body, draft.comments]);
-
 /** The ways out of the sheet: the pull request itself, and the chat where Claude read it. */
 function Ways({ review: { url, threadId } }: { review: PeerReview }) {
   const navigate = useBbNavigate();
@@ -84,7 +81,7 @@ function DraftedSheet({ review }: { review: Drafted }) {
   const tick = useTick(words.refusal ? null : words.target);
   const quiet = useAbout(review, "Review to send", who);
   const send = async () => {
-    await rpc.call("review_submit", { url: review.url, event: words.event, body: edits.body.trim(), kept: draft.comments.map((_, index) => isKept(index)) });
+    await rpc.call("review_submit", { url: review.url, event: words.event, body: edits.body.trim(), draft: signOf(draft), kept: draft.comments.map((_, index) => isKept(index)) });
     forget();
   };
   return (

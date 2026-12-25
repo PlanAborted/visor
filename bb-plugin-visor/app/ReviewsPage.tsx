@@ -15,7 +15,7 @@ import { useMinute, usePeople } from "./data";
 import { ReadFailed } from "./frame";
 import { useLive } from "./live";
 import { ReviewSheet } from "./ReviewSheet";
-import { ColumnHead, BackRow, ColumnBody, ColumnNote, ColumnRow, EmptyState, Failed, Fold, Hung, PageRoom, PageWord, reasonOf, Sheet, SheetAround, SheetLink, SheetSays, space, TaskFrame, TellPress } from "./ui";
+import { ColumnHead, BackRow, ColumnBody, ColumnNote, ColumnRow, EmptyState, Failed, Fold, Hung, PageRoom, PageWord, reasonOf, Sheet, SheetAround, SheetFoot, SheetLink, SheetSays, space, TaskFrame, TellPress } from "./ui";
 
 const REVIEWS_PATH = "reviews";
 /** The address that shows the list where the place is narrow. */
@@ -121,21 +121,29 @@ export function ReviewsPage({ subPath }: PluginNavPanelProps) {
   const navigate = useBbNavigate();
   const read = useReviews();
   const { reviews, problems, reading, refresh } = read;
+  const [held, setHeld] = useState<string | null>(null);
   const go = (path?: string) => navigate.toPluginPanel(REVIEWS_PATH, path === undefined ? undefined : { subPath: path });
   if (reviews === null) {
     return <PageRoom>{!reading && problems.length > 0 ? <ReadFailed what="The reviews" why={problems.join(" ")} onRetry={refresh} className={space.m[4]} /> : <EmptyState className={space.m[4]}>Reading the reviews…</EmptyState>}</PageRoom>;
   }
   const named = reviews.find((review) => reviewPath(review) === subPath) ?? null;
-  // A desk shows the first one that waits until the user opens another.
-  const shown = named ?? (compact ? null : (openReviews(reviews)[0] ?? null));
-  const list = compact ? named === null : subPath === LIST;
+  // GitHub merged or closed what this address names: another review never takes its place without a word. A read that failed knows of none.
+  const names = named === null && Boolean(subPath) && subPath !== LIST;
+  const gone = names && !reading && problems.length === 0;
+  // A desk shows the first one that waits until the user opens another, and keeps it once its review is sent.
+  const first = reviews.find((review) => review.url === held) ?? openReviews(reviews)[0] ?? null;
+  const shown = named ?? (compact || names ? null : first);
+  if (shown && shown.url !== held) setHeld(shown.url);
+  const list = compact ? named === null && !gone : subPath === LIST;
   return (
     <PageRoom>
       {compact ? null : <PageWord><TellPress aria-pressed={list} onClick={() => go(list ? undefined : LIST)}>Colleagues ask for your review</TellPress></PageWord>}
       <div className="min-h-0 flex-1">
         <TaskFrame label="The reviews" side={list} wide={false} column={<ReviewsColumn read={read} chosen={shown ? reviewPath(shown) : null} onOpen={go} />}>
           <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => go()}>Reviews</BackRow> } : null}>
-            {shown ? <ReviewSheet key={shown.url} review={shown} /> : <NothingSheet read={read} />}
+            {shown ? <ReviewSheet key={shown.url} review={shown} />
+            : gone ? <Sheet calm quiet={["Reviews"]} question="This review is no longer asked of you" why="Its pull request was merged or closed, or GitHub asks someone else." bar={<SheetFoot sign={null} onClick={() => go()}>See the reviews</SheetFoot>} />
+            : <NothingSheet read={read} />}
           </SheetAround.Provider>
         </TaskFrame>
       </div>

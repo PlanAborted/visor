@@ -152,6 +152,12 @@ test("work closed in bb before it landed is ended by the user's press, which arc
   assert.deepEqual([archived, stopped, typeof (await ended())], [[TASK], [], "number"]);
   await harness.callRpc("task_open", { threadId: TASK });
   assert.deepEqual([archived, await ended()], [[], null]);
+  // Opened again in bb itself, it is no longer ended either: closed there once more, its work asks again.
+  await harness.callRpc("task_close", { threadId: TASK, anyway: true });
+  assert.equal(typeof (await ended()), "number");
+  await harness.emitThreadEvent("thread.unarchived", { thread: { id: TASK } } as never);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(await ended(), null);
 });
 
 test("task_close with no chief makes a child task still open a top thread before the archive, and leaves a finished child", async (t) => {

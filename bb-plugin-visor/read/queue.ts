@@ -3,7 +3,7 @@
 import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
 import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, Nobody, onceSent, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { alreadySent, isDeferredHold, isWorking, itemOf, Nobody, onceSent, pausedByUser, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
 import { TakenBy } from "./row.js";
 
@@ -86,12 +86,17 @@ export function shownMoveOf(row: QueueRow, chief: ChiefState | null): Move {
   return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: "working", ask: null } : onceSent(chief?.sent[row.thread.id], row.move);
 }
 
+/** Whether an item the chief brought is the move the plugin last sent: what it brought of the task before does not count. */
+const isMoveSent = (item: string, sent: string | undefined): boolean =>
+  sent !== undefined && item.startsWith(MOVE_ITEM) && alreadySent(sent.split("\n")[0], { text: item.slice(MOVE_ITEM.length) });
+const MOVE_ITEM = itemKey("move", "");
+
 /**
  * The move the plugin last sent this thread's session on with, for the task's own page (ThreadState.sent): none while the
  * chief steers the stop under Automatic, as the task goes on without the user.
  */
 export function sentFor(thread: { id: string; parentThreadId: string | null }, chief: ChiefState | null): string | null {
-  const steered = !!chief?.automatic && chief.threadId !== null && thread.parentThreadId === chief.threadId && !chief.brought.some((each) => each.threadId === thread.id);
+  const steered = !!chief?.automatic && chief.threadId !== null && thread.parentThreadId === chief.threadId && !chief.brought.some((each) => each.threadId === thread.id && isMoveSent(each.item, chief.sent[thread.id]));
   return steered ? null : (chief?.sent[thread.id] ?? null);
 }
 
@@ -174,7 +179,7 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
     // A deferred task asks nothing until the user's word brings it back, a card in its thread included.
     if (isDeferredHold(whole.task.hold)) continue;
     // Nor does a paused one with nothing else on it: it stands in For later, where the user resumes it.
-    if (whole.task.hold && whole.move.text === HELD) continue;
+    if (pausedByUser(whole.task, whole.move)) continue;
     const { acts, rest } = splitActs(whole);
     const own = rest && restItem(rest, whole.task, chief);
     const taken = acts.map(({ row, item, kind }): Queued<Row> => ({ ...row, item, kind, may: "bring", brought: chief ? broughtFor(chief, row.thread.id, item.key) : undefined }));

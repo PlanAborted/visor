@@ -8,6 +8,7 @@ import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { alreadySent, ASKS, HELD, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { draftsEffect, draftsPress } from "../read/asks.js";
 import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
+import { pageAsks } from "../read/page.js";
 import { rowSaid } from "../read/row.js";
 import { isAside, sidebarGroupsOf } from "../read/sidebar.js";
 import plugin from "../server.js";
@@ -597,7 +598,7 @@ test("a task with no step and no plan never reads done: it is sent on to find it
 test("a task the user stopped or paused stands in For later, asks nothing in On you, and has no button to send it on", () => {
   const steps = [{ title: "Build it", owner: "claude" }];
   for (const how of ["stopped", "paused"] as const) {
-    const held = taskSchema.parse({ steps, hold: { how, by: "chief", why: "Wrong repo", at: 1 } });
+    const held = taskSchema.parse({ steps, hold: { how, by: "user", why: "Wrong repo", at: 1 } });
     const idleMove = moveOf(held, idle);
     assert.deepEqual([idleMove.group, idleMove.ask, idleMove.action, idleMove.text], ["needs-you", "do", null, HELD]);
     // A session the user's word resumed works, whatever the record says yet.
@@ -605,6 +606,11 @@ test("a task the user stopped or paused stands in For later, asks nothing in On 
     assert.deepEqual(queueOf([row("thr_held", held)], chief), []);
     const groups = sidebarGroupsOf([row("thr_held", held)], "thr_chief");
     assert.deepEqual([groups.deferred.length, groups.onYou.length], [1, 0]);
+    // One the chief took that waits on the user's word is theirs to decide: it asks them.
+    const byChief = taskSchema.parse({ steps, hold: { how, by: "chief", why: "Wrong repo", at: 1 } });
+    assert.equal(queueOf([row("thr_held", byChief)], chief).length, 1);
+    const asked = sidebarGroupsOf([row("thr_held", byChief)], "thr_chief");
+    assert.deepEqual([asked.deferred.length, asked.onYou.length], [0, 1]);
   }
   // A hold the chief took under Automatic is the chief's to resume: it waits, and never reaches the user's On you.
   const queued = taskSchema.parse({ steps, hold: { how: "paused", by: "chief", why: "Queued behind the tasks move", at: 1, resumes: "chief" } });
@@ -613,6 +619,16 @@ test("a task the user stopped or paused stands in For later, asks nothing in On 
   // A question that waits on the user still shows first: their answer resumes the task.
   const asking = taskSchema.parse({ steps, hold: { how: "stopped", by: "user", why: "x", at: 1 }, decisions: [question(true).decisions[0]] });
   assert.equal(moveOf(asking, idle).ask, "decide");
+});
+
+test("a terminal that asks for a password is an item of its own, never the chief's, beside a question the chief may answer", () => {
+  const running = { ...go("g1", "Update the gallery"), status: "answered", answeredAt: 2, terminal: "term_1", goEnd: null, goAsks: { text: "Password:", at: 3 } };
+  const task = taskSchema.parse({ decisions: [running, question(true).decisions[0]] });
+  for (const automatic of [false, true]) {
+    const [first] = queueOf([row("thr_asks", task)], { ...chief, automatic });
+    assert.deepEqual([first?.item.key, first?.may], ["move:terminal:g1@3", "bring"]);
+  }
+  assert.equal(pageAsks(task, idle)[0]?.key, "move:terminal:g1@3");
 });
 
 test("a thread with no task never joins a task group, and joins the queue only while a card of bb's own waits in it", () => {
