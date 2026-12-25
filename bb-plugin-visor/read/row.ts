@@ -8,7 +8,7 @@ import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
   CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, progressOf,
-  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
+  pullWaitOf, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
 import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
@@ -133,7 +133,7 @@ export function twiceSaid(task: Task, move: Pick<Move, "action">): string {
 
 /** Whether a move of the user's is a stop: a session that stopped on an error or twice in one place, a workspace bb could not make, or a landing that stopped. */
 export const isStop = (task: Task | undefined, move: Move): boolean =>
-  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.fact === MoveFact.twice || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
+  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.fact === MoveFact.twice || move.nobody === Nobody.closedPull || move.nobody === Nobody.closedThread || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
 
 /** What a hold of the session's turn says, with why and until when where bb gives them. */
 export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSaid | null {
@@ -154,11 +154,24 @@ export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSai
   }
 }
 
+/** What nobody is on, so it is the user's: what stands still, in a few words. */
+function nobodySaid(task: Task, { nobody }: Pick<Move, "nobody">): RowSaid {
+  switch (nobody!) {
+    case Nobody.blocked: return said(RowMark.you, "GitHub blocks the merge");
+    case Nobody.unasked: return said(RowMark.you, livePulls(task).some((pull) => pull.review === "approved") ? "Approved, not ready to merge" : "Who reviews it?");
+    case Nobody.checks: return said(RowMark.you, "GitHub's checks run past a day");
+    case Nobody.closedPull: return said(RowMark.stop, "Closed, not merged");
+    case Nobody.closedThread: return said(RowMark.stop, "Closed before it landed");
+    case Nobody.noLink: return said(RowMark.you, `${upperFirst(whoOfNote(progressOf(task.steps, hasLanded(task)).next?.step.note ?? null)) || "Someone else"}: did it come?`);
+  }
+}
+
 /** The user's move. */
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.fact === MoveFact.prompts) return said(RowMark.you, `The terminal asks: ${runningGo(task)?.goAsks?.text ?? "an answer"}`, "asks in the terminal");
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
   if (move.action) return said(RowMark.stop, twiceSaid(task, move), "stopped twice");
+  if (move.nobody) return nobodySaid(task, move);
   if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
   if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
   const asked = kind ?? asksOf(task).find((each) => each.text === move.text)?.entry.kind;
@@ -215,7 +228,6 @@ function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null
   const has = (kind: ReturnType<typeof pullWaitOf>) => waits.find(({ wait }) => wait === kind)?.pull;
   const outside = has("outside")?.outside;
   if (outside) return said(RowMark.wait, `${upperFirst(whoOfNote(outside.who))}: failed checks`, whoOf(outside.who));
-  if (has("blocked")) return said(RowMark.wait, "GitHub blocks the merge", "GitHub");
   if (has("checks")) return said(RowMark.wait, "GitHub: the checks", "GitHub checks");
   const again = has("again");
   const reviewed = again ?? has("review");
@@ -224,8 +236,7 @@ function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null
     if (who === A_REVIEWER) return again ? said(RowMark.wait, "The reviewer: a second look", "second look") : said(RowMark.wait, "The review", "the review");
     return said(RowMark.wait, `${upperFirst(who)}: ${again ? "a second look" : "the review"}`, who);
   }
-  if (live.length === 0) return null;
-  return live.some((pull) => pull.review === "approved") ? said(RowMark.wait, "Approved, not ready to merge", "approved") : said(RowMark.wait, "No review asked");
+  return null;
 }
 
 /** What someone or something else has. */
@@ -257,7 +268,6 @@ function over({ task, move, thread }: SaidRow): RowSaid {
   if (task.finished) return said(RowMark.past, "Done as you asked", "done", at);
   if (hasLanded(task)) return said(RowMark.past, "Done, no code changed", "no code changed", at);
   if (move.text === "Closed") return said(RowMark.past, "Ended by you", "ended", at);
-  if (task.opened.some((pull) => pull.state === "closed")) return said(RowMark.past, "Closed, not merged", undefined, at);
   return said(RowMark.past, "Done", undefined, at);
 }
 

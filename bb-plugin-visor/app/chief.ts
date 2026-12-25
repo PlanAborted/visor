@@ -9,10 +9,10 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
-import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { whyFirst, whyFirstText } from "../read/order";
-import { isAside } from "../read/sidebar";
+import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createChiefCache, type ChiefCache } from "./cache";
 import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, useRanks, useSlotWaits, useTurnWaits } from "./data";
 import { useLive } from "./live";
@@ -54,6 +54,9 @@ export function useShownMove(threadId: string, task: Task | null | undefined): M
   );
 }
 
+/** The open threads and the archived ones: a closed task is an archived thread. */
+export const LIFECYCLES = { experimental_lifecycles: ["active", "archived"] } as const;
+
 export interface TaskRow {
   thread: PluginSidebarThread;
   task: Task | undefined;
@@ -82,10 +85,11 @@ export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slo
   };
 }
 
-/** Each visible thread as a row, once the tasks are read; a failed read is said, never drawn as threads with no task. */
-export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; retry: () => void } {
-  const { threads } = useSidebarThreads();
+/** Each visible open thread as a row, and with `closed` each closed task the list has read that still asks (closedUnlanded), once the tasks are read; a failed read is said, never drawn as threads with no task. */
+export function useTaskRows({ closed = false } = {}): { rows: TaskRow[] | null; failed: string | null; retry: () => void } {
+  const { threads } = useSidebarThreads(LIFECYCLES);
   const { tasks, failed, retry } = useAllTasks();
+  const chiefId = useChief()?.threadId ?? null;
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
   const slots = useSlotWaits().waits;
@@ -97,9 +101,9 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
       tasks === null || deferrals === null
         ? null
         : threads
-            .filter((thread) => !thread.isHidden && !thread.isArchived && !isAside(thread, { deferrals, now }))
+            .filter((thread) => !thread.isHidden && (!thread.isArchived || (closed && closedInReach(thread, chiefId, now - DONE_REACH_MS) && Boolean(tasks[thread.id] && closedUnlanded(tasks[thread.id]!)))) && !isAside(thread, { deferrals, now }))
             .map((thread) => rowOf(thread, tasks[thread.id], { slots, turns, settling })),
-    [threads, tasks, deferrals, now, slots, turns, settling],
+    [threads, tasks, deferrals, now, slots, turns, settling, closed, chiefId],
   );
   const retryAll = useCallback(() => {
     retry();
@@ -111,7 +115,7 @@ export function useTaskRows(): { rows: TaskRow[] | null; failed: string | null; 
 /** What waits on the user across tasks, in the order they take it; null until the tasks and their order are read, so a page never opens on an item that is not the first. */
 export function useQueue(): QueueItem[] | null {
   const chief = useChief();
-  const { rows } = useTaskRows();
+  const { rows } = useTaskRows({ closed: true });
   const { ranks, failed } = useRanks();
   const ordered = ranks !== null || failed !== null;
   return useMemo(() => (rows && ordered ? queueOf(rows, chief, ranks) : null), [rows, ordered, chief, ranks]);

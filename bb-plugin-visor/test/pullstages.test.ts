@@ -138,7 +138,8 @@ test("a closed pull request is named under the stage it left, and a stage never 
     ["Open", "done", "10 min"],
     ["Checks", "skipped", null],
     ["Review", "skipped", null],
-    ["Merge", "other", "1 h"],
+    // Nobody was asked to review the open one: it waits on the user.
+    ["Merge", "you", "1 h"],
   ]);
   assert.equal(rows[1]!.about, "kit #2: closed.");
 });

@@ -83,8 +83,8 @@ test("a pull request whose words differ from its draft is the user's, as its she
 test("a closed task claims no acceptance and no landing it never had", () => {
   const closed = (name: string) => Object.fromEntries(partsOf(seedTask(name), { working: false, pending: false, archived: true }, NOW).map((part) => [part.key, `${part.mark}: ${part.say ?? ""}`]));
   assert.equal(closed("built")["built"], "aside: Closed before you accepted it");
-  assert.equal(closed("built")["land"], "aside: Closed before it landed");
-  assert.equal(closed("waiting-review")["land"], "aside: Closed before it landed");
+  assert.equal(closed("built")["land"], "stop: Closed before it landed");
+  assert.equal(closed("waiting-review")["land"], "stop: Closed before it landed");
   assert.match(closed("merged")["land"]!, /^past: Merged/);
   assert.equal(closed("answer")["answer"], "aside: Closed before you read it");
   const early = partsOf({ ...seedTask("answer"), answer: null }, { working: false, pending: false, archived: true }, NOW).find((part) => part.key === "answer")!;

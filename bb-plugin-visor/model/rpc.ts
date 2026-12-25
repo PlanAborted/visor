@@ -133,6 +133,8 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string(), anyway: z.boolean() }),
     output: z.object({ closed: z.boolean(), left: z.array(leftSchema) }),
   },
+  /** Open a closed task again: its thread leaves bb's archive, and its work goes on where it stood. */
+  task_open: { input: z.object({ threadId: z.string() }), output: z.null() },
   /** The user's Defer press: the task reads Deferred, off On you, until their word brings it back. */
   task_defer: { input: z.object({ threadId: z.string() }), output: taskSchema },
   /** What the panes say before an act: where the task's tickets go at open and at merge, empty when they stay. */

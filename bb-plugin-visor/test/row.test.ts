@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { taskSchema, type ChiefState } from "../model/index.js";
-import { moveOf, sentKeyOf, type MoveGroup } from "../read/move.js";
+import { moveOf, Nobody, sentKeyOf, type MoveGroup } from "../read/move.js";
 import { byTask, queueOf, takenBy, type QueueRow } from "../read/queue.js";
 import { isStop, rowSaid, type RowSaid } from "../read/row.js";
 import { MoveFact } from "../read/move.js";
@@ -86,16 +86,16 @@ const SAID: Record<string, Line> = {
   "PR: a review comment": ["working", "work", "1 comment: writes a reply"],
   "PR: changes asked": ["working", "work", "Changes asked: works on them"],
   "PR: failed checks wait on someone outside": ["waiting", "wait", "The DevOps team: failed checks"],
-  "PR: a branch rule blocks it": ["waiting", "wait", "GitHub blocks the merge"],
-  "PR: checks run": ["waiting", "wait", "GitHub: the checks"],
+  "PR: a branch rule blocks it": ["needs-you", "you", "GitHub blocks the merge"],
+  "PR: checks run": ["needs-you", "you", "GitHub's checks run past a day"],
   "PR: the review waits": ["waiting", "wait", "The review"],
-  "PR: no review asked": ["waiting", "wait", "No review asked"],
-  "PR: closed without a merge": ["resting", "past", "Closed, not merged"],
+  "PR: no review asked": ["needs-you", "you", "Who reviews it?"],
+  "PR: closed without a merge": ["needs-you", "stop", "Closed, not merged"],
   "PR: merged": ["resting", "past", "Merged"],
   "a tier above light with no plan in force": ["working", "work", "Goes on by itself"],
   "the next step waits on your word": ["needs-you", "you", "Needs your word: your yes"],
   "the next step waits on someone, linked": ["waiting", "wait", "For Leaf icons"],
-  "the next step waits on someone, no link": ["waiting", "wait", "For the design team"],
+  "the next step waits on someone, no link": ["needs-you", "you", "The design team: did it come?"],
   "the next step is yours": ["needs-you", "you", "Yours: Build the export"],
   "the next step is in doing, the session rests": ["working", "work", "Goes on by itself"],
   "the next step is to start": ["working", "work", "Goes on by itself"],
@@ -110,15 +110,12 @@ const SAID: Record<string, Line> = {
 
 /**
  * The states the redesign puts in another group by a rule of its own, not by a sentence: a pause and a put-off task
- * stand in For later, and what nobody is on stands in Needs you. Their sentence is plain already.
+ * stand in For later. Their sentence is plain already.
  */
 const LATER_RULE: Record<string, string> = {
   deferred: "For later",
   "deferred, the session still works": "For later",
   "the plugin reads tickets for it": "Working",
-  "PR: a branch rule blocks it": "Needs you",
-  "PR: no review asked": "Needs you",
-  "PR: closed without a merge": "Needs you",
 };
 
 test("each of the 76 states is said in one plain sentence, in the group it stands in", () => {
@@ -238,6 +235,32 @@ test("a session that stopped again where it was sent on is a stop: it leads what
   assert.equal(named("every step done, no report"), "Stopped twice. Next: write the report");
   assert.equal(named("PR: checks fail"), "Stopped twice: its checks fail on GitHub");
   assert.equal(named("the check refused the report, the session rests"), "Stopped twice: its checks failed");
+});
+
+test("what nobody is on needs the user: each of the six calm cases has its row there, and the stage that holds it says so", () => {
+  const state = (name: string) => TASK_STATES.find((each) => each.name === name)!;
+  const finished = state("ask: the report, lands on main");
+  const cases: Record<string, TaskState> = {
+    "no-link": state("the next step waits on someone, no link"),
+    unasked: state("PR: no review asked"),
+    blocked: state("PR: a branch rule blocks it"),
+    checks: state("PR: checks run"),
+    "closed-pull": state("PR: closed without a merge"),
+    "closed-thread": { ...finished, thread: { ...finished.thread, archived: true } },
+  };
+  assert.deepEqual(Object.keys(cases).sort(), Object.values(Nobody).sort());
+  for (const [nobody, { name, task, thread }] of Object.entries(cases)) {
+    const row = rowFor({ name, task, thread });
+    assert.deepEqual([row.move.group, row.move.nobody, queueOf([row], CHIEF).length], ["needs-you", nobody, 1], nobody);
+    assert.ok(partsOf(task!, thread, NOW).some((part) => part.mark === "you" || part.mark === "stop"), nobody);
+  }
+  // Checks that began a moment ago are GitHub's, and so are those whose start nobody kept.
+  const { task } = cases.checks!;
+  for (const landTrail of [[{ stage: "checks" as const, at: Date.now() }], []]) assert.equal(moveOf({ ...task!, landTrail }, state("PR: checks run").thread).group, "waiting");
+  // Work the user ended, set aside or landed asks nothing more once its thread is closed.
+  const closed = cases["closed-thread"]!;
+  for (const settled of [{ ended: 1 }, { hold: { by: "user", how: "paused", why: "", at: 1, resumes: "user", quote: null } }, { built: null }] as const)
+    assert.equal(moveOf({ ...closed.task!, ...settled }, closed.thread).group, "resting");
 });
 
 test("the plugin sends on no task the user paused, stopped or put off", () => {

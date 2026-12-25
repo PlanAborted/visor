@@ -17,7 +17,7 @@ import { textDiffers } from "./merge.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, nothingToLand, progressOf, pullName, pullStateOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, taskPaneShows, type Move, type TaskTabId, type ThreadState } from "./move.js";
 import { runningGo } from "./goes.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
@@ -423,7 +423,7 @@ function pullRow(on: On, pull: Pull): StepRow {
   const { task, thread, move } = on;
   const base = { key: pullKey(pull), title: pullName(pull), link: { label: pullName(pull), url: pull.url }, opens: "land" as const };
   if (pull.state === "merged") return { ...base, state: "done", about: "Merged." };
-  if (pull.state === "closed") return { ...base, state: "skipped", about: "Closed without a merge." };
+  if (pull.state === "closed") return { ...base, state: move.nobody === Nobody.closedPull ? "stopped" : "skipped", about: "Closed without a merge." };
   const replies = task.replies?.status === "waiting" && task.replies.body.repo === pull.repo ? task.replies.body.replies : null;
   const corrects = replies?.length === 0;
   const drafted = replies && (corrects ? "A correction of its description is drafted" : `${replies.length} ${replies.length === 1 ? "reply" : "replies"} drafted`);
@@ -443,7 +443,10 @@ function pullRow(on: On, pull: Pull): StepRow {
       ? { ...base, state: "you", lead: `${said.text}.`, about: `Claude rests: send it on to ${what}.`, cta: "Send Claude on", acts: "send" }
       : { ...base, state: "you", lead: `${said.text}.`, about: "Claude takes it after the other pull request." };
   }
-  return { ...base, state: "other", about: `${said.text}.` };
+  // What nobody is on waits on the user, on the pull request it is about.
+  const wait = pullWaitOf(pull);
+  const stands = move.nobody === Nobody.unasked ? wait === null : move.nobody !== undefined && move.nobody === wait;
+  return { ...base, state: stands ? "you" : "other", about: `${said.text}.` };
 }
 
 function landRow(on: On): StepRow {
@@ -496,7 +499,7 @@ function landRow(on: On): StepRow {
   const merged = task.opened.filter((pull) => pull.state === "merged").length;
   return {
     ...base,
-    state: current?.state ?? "other",
+    state: on.move.nobody === Nobody.closedPull ? "stopped" : (current?.state ?? "other"),
     live: current?.live,
     trailing: several && task.opened.length > 0 ? `${merged} of ${task.opened.length} merged` : undefined,
     rows: [...stages, ...afterRows],
@@ -656,7 +659,8 @@ function overStage(stage: StepRow): StepRow {
 }
 
 /** The task's workflow, as the rows of its one list; its times count to `now`, the moment it is drawn unless a test gives one. */
-export function workflowOf(task: Task, thread: ThreadState, now: number = Date.now()): StepRow[] {
+export function workflowOf(task: Task, state: ThreadState, now: number = Date.now()): StepRow[] {
+  const thread = { ...state, now };
   if (task.kind === "mechanic") return mechanicRows(task, thread);
   // A stage at work always opens: its view starts with what works on it now, even before it holds anything to read.
   return stageRows(task, thread, now).map((stage) => (stage.state === "working" && !stage.opens ? { ...stage, opens: stage.key as ListTab } : stage));

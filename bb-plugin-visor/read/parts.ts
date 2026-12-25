@@ -5,7 +5,7 @@ import { count, type Pull, type SlackColleague, type Task } from "../model/index
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, MoveFact, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { differsToSettle, textDiffers } from "./merge.js";
 import { questionPosition } from "./sheets.js";
@@ -155,7 +155,8 @@ function pullPart(pull: Pull): PartRow {
 }
 
 /** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login. */
-export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = []): Part[] {
+export function partsOf(task: Task, state: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = []): Part[] {
+  const thread = { ...state, now };
   const rows = workflowOf(task, thread, now).filter((row) => row.key !== MESSAGE_KEY);
   const move = moveOf(task, thread);
   const at = stageInHand(task, thread.archived ?? false);
@@ -172,7 +173,9 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
     // A stage in hand that has no word of its own says the move: who it waits on, what the plugin runs.
     const holdsFact = move.fact !== undefined && inHand && (task.kind === "mechanic" || index === handAt);
-    const say = (holdsFact ? (move.fact === MoveFact.twice ? twiceSaid(task, move) : move.text) : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
+    // A thread closed in bb before its finished work landed: the last stage says so, and holds what the user does about it.
+    const unlanded = move.nobody === Nobody.closedThread && index === rows.length - 1;
+    const say = unlanded ? CLOSED_UNLANDED : (holdsFact ? (move.fact === MoveFact.twice ? twiceSaid(task, move) : move.text) : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
     const planned = row.key === "build" && task.plan?.status === "waiting";
     const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
@@ -189,7 +192,7 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
       key: row.key,
       name: row.title,
       ...(holdsFact ? { holdsFact } : {}),
-      mark: stopped && row.key === "land" ? "stop" : closedShort ? "aside" : sends || settles ? "you" : MARKS[row.state],
+      mark: unlanded || (stopped && row.key === "land") ? "stop" : closedShort ? "aside" : sends || settles ? "you" : MARKS[row.state],
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
       opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),

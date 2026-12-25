@@ -27,7 +27,7 @@ async function plugged(t: TestContext, filesLeft = 0, projects = "{}", rows: Row
     settings: { projects },
     sdk: {
       threads: {
-        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", environmentId: "env_1", parentThreadId: null }),
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", environmentId: "env_1", parentThreadId: null, archivedAt: archived.includes(threadId) ? 1 : null }),
         update: async ({ threadId, title, parentThreadId }: { threadId: string; title?: string; parentThreadId?: string | null }) => {
           if (title) titled.push(title);
           if (parentThreadId !== undefined) parents[threadId] = parentThreadId;
@@ -36,6 +36,7 @@ async function plugged(t: TestContext, filesLeft = 0, projects = "{}", rows: Row
         list: async ({ parentThreadId }: { parentThreadId?: string }) => (parentThreadId ? (children[parentThreadId] ?? []) : []),
         timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
         archive: async ({ threadId }: { threadId: string }) => (archived.push(threadId), { archivedThreadIds: [threadId] }),
+        unarchive: async ({ threadId }: { threadId: string }) => (archived.splice(archived.indexOf(threadId), 1), {}),
         stop: async ({ threadId }: { threadId: string }) => (stopped.push(threadId), {}),
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: "/worktrees/task", managed: true, isWorktree: true, defaultBranch: "main" }) },
@@ -140,6 +141,17 @@ test("task_close keeps a thread whose worktree holds work, unless the user close
   assert.deepEqual(await harness.callRpc("task_close", { threadId: TASK, anyway: true }), { closed: true, left });
   assert.deepEqual(archived, [TASK]);
   assert.deepEqual(stopped, [TASK]);
+});
+
+test("work closed in bb before it landed is ended by the user's press, which archives nothing again, or opens again", async (t) => {
+  const { bb, harness, archived, stopped } = await plugged(t, 2);
+  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ intent: "A finished task." }));
+  const ended = async () => ((await harness.callRpc("task_get", { threadId: TASK })) as Task).ended;
+  archived.push(TASK);
+  assert.deepEqual(await harness.callRpc("task_close", { threadId: TASK, anyway: true }), { closed: true, left: [] });
+  assert.deepEqual([archived, stopped, typeof (await ended())], [[TASK], [], "number"]);
+  await harness.callRpc("task_open", { threadId: TASK });
+  assert.deepEqual([archived, await ended()], [[], null]);
 });
 
 test("task_close with no chief makes a child task still open a top thread before the archive, and leaves a finished child", async (t) => {

@@ -13,7 +13,7 @@ import { isDeferredHold } from "../read/move";
 import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
-import { useBlocks, useFirstBecause } from "./chief";
+import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
 import { useMarkSeen } from "./seen";
 import { useParts, useSay, useTask, useTaskClosed, useThreadState } from "./data";
 import { ShowBack, useShowSend } from "./ShowAction";
@@ -36,8 +36,6 @@ export const openOnStage = (threadId: string, stage: ListTabId): void => window.
 const seenKey = (threadId: string) => `${viewKey(threadId)}:asks`;
 const seenAsks = (threadId: string): Set<string> => new Set(JSON.parse(window.localStorage.getItem(seenKey(threadId)) ?? "[]") as string[]);
 
-/** The closed threads too: a task opened from Done keeps its title. */
-const LIFECYCLES = { experimental_lifecycles: ["active", "archived"] } as const;
 
 export function TaskPage({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
@@ -89,7 +87,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
     setMoves((count) => count + 1);
   };
   const parts = useParts(threadId, task);
-  const inHand = parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
+  const inHand = parts.find((each) => each.mark === "stop") ?? parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
   const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : []), ...(readsReplaced(task) ? (["answer"] as const) : [])];
   const view = viewOf(kept, stages, inHand?.opens ?? "intent");

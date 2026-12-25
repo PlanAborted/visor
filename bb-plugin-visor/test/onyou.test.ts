@@ -29,9 +29,9 @@ test("a step that waits on the user's word is the user's to do: tell the chief",
   assert.deepEqual([move.group, move.ask, move.text], ["needs-you", "do", "Tell the chief the word step 2 waits on"]);
 });
 
-test("a step that waits on anyone else is not on the user, and says on whom and since when", () => {
+test("a step that waits on a person says on whom and since when, and is the user's while no link ends it", () => {
   const move = moveOf(waitingOn(false, "Stefan"), idle);
-  assert.deepEqual([move.group, move.text, move.since], ["waiting", "Waits on Stefan", 1_000]);
+  assert.deepEqual([move.group, move.text, move.since], ["needs-you", "Waits on Stefan", 1_000]);
   // A step with no note, or a blank one, waits on someone else.
   assert.equal(moveOf(waitingOn(false, null), idle).text, "Waits on someone else");
   assert.equal(moveOf(waitingOn(false, "  "), idle).text, "Waits on someone else");
@@ -44,17 +44,17 @@ test("a step that waits on anyone else is not on the user, and says on whom and 
   assert.equal(moveOf(waitingOn(false, "the partner's security team signing off the new key rotation"), idle).text, "Waits on partner's…");
   // A step linked to another thread names it by that thread's task keys or title, not by the note's prose.
   const linked = taskSchema.parse({ steps: [{ title: "A", owner: "claude", state: "done", proof: "p" }, { title: "B", owner: "claude", state: "waiting", note: "its fix on main, then a rerun", onUser: false, waitsOn: "thr_other", waitsOnName: "SHOP-3026" }] });
-  assert.equal(moveOf(linked, idle).text, "Waits on SHOP-3026");
+  assert.deepEqual([moveOf(linked, idle).group, moveOf(linked, idle).text], ["waiting", "Waits on SHOP-3026"]);
   // A step stored before onUser existed reads as waiting on others: every such step in the live store did.
-  assert.equal(moveOf(waitingOn(null, "AWS"), idle).group, "waiting");
+  assert.equal(moveOf(waitingOn(null, "AWS"), idle).nobody, "no-link");
 });
 
-test("a step of the user's is theirs to do until it waits on someone else", () => {
+test("a step of the user's is theirs to do, and waits once it is on someone else", () => {
   const step = { title: "Run the bootstrap on prod", owner: "you" };
   const todo = moveOf(taskSchema.parse({ steps: [step] }), idle);
   assert.deepEqual([todo.group, todo.ask, todo.text], ["needs-you", "do", "Do your step 1"]);
   const blocked = moveOf(taskSchema.parse({ steps: [{ ...step, state: "waiting", note: "prod's deploy", onUser: false }] }), idle);
-  assert.deepEqual([blocked.group, blocked.text], ["waiting", "Waits on prod's deploy"]);
+  assert.deepEqual([blocked.nobody, blocked.text], ["no-link", "Waits on prod's deploy"]);
 });
 
 const built = (version = 1) =>
@@ -95,7 +95,7 @@ test("a decision names its press, and asks a decide", () => {
   );
   assert.equal(moveOf(yourStep(), idle).ask, "do");
   assert.equal(moveOf(waitingOn(true), idle).ask, "do");
-  assert.equal(moveOf(waitingOn(false), idle).ask, null);
+  assert.equal(moveOf(waitingOn(false), idle).ask, "do");
 });
 
 test("On you holds each ask and each act of the user's, a word for the chief among them, and last what the chief may still answer", () => {
@@ -107,8 +107,8 @@ test("On you holds each ask and each act of the user's, a word for the chief amo
     row("thr_stefan", waitingOn(false, "Stefan")),
   ];
   const order = queueOf(rows, chief).map((each) => each.thread.id);
-  // Nothing here is urgent, stopped or dated, so each keeps the order bb lists it in. A task that waits on Stefan is not on the user.
-  assert.deepEqual(order, ["thr_step", "thr_word", "thr_built", "thr_may"]);
+  // A task that waits on Stefan with no link is the user's, as nothing else ends that wait, and it waits the longest. The others have no date, so each keeps the order bb lists it in.
+  assert.deepEqual(order, ["thr_stefan", "thr_step", "thr_word", "thr_built", "thr_may"]);
   // On you groups what it holds as Decide, Answer and Do: no word for the chief forms a group of its own.
   assert.deepEqual([...ASKS], ["decide", "answer", "do"]);
 });
@@ -223,21 +223,23 @@ test("the drafts' ask and its press say what they do: open, update with a new dr
   }
 });
 
-test("a task that waits on anyone else, a thread or the checks is not in On you", () => {
+test("a task that waits on another thread or on the checks is not in On you", () => {
   const checks = taskSchema.parse({ opened: [{ repo: "visor", url: "u", number: 1, state: "open", checks: "running", review: "none", comments: [] }] });
-  const rows = [row("thr_stefan", waitingOn(false, "Stefan")), row("thr_old", waitingOn(null, "AWS")), row("thr_checks", checks)];
-  assert.deepEqual(rows.map((each) => each.move.group), ["waiting", "waiting", "waiting"]);
+  const linked = taskSchema.parse({ steps: [{ title: "B", owner: "claude", state: "waiting", note: "its fix", onUser: false, waitsOn: "thr_other", waitsOnName: "Leaf icons" }] });
+  const rows = [row("thr_linked", linked), row("thr_checks", checks)];
+  assert.deepEqual(rows.map((each) => each.move.group), ["waiting", "waiting"]);
   assert.deepEqual(queueOf(rows, chief), []);
 });
 
-test("the chief's pane and the sidebar hold one queue: every open task, a helper's included, and no closed one", () => {
+test("the chief's pane and the sidebar hold one queue: every open task, a helper's included, and no closed one but work closed before it landed", () => {
   const helper = { ...row("thr_helper", yourStep()), thread: { id: "thr_helper", parentThreadId: "thr_step", hasPendingInteraction: false, status: "idle" } };
-  const closed = { ...row("thr_closed", built()), move: moveOf(built(), { ...idle, archived: true }) };
+  const closed = { ...row("thr_closed", yourStep()), move: moveOf(yourStep(), { ...idle, archived: true }) };
+  const unlanded = { ...row("thr_unlanded", built()), move: moveOf(built(), { ...idle, archived: true }) };
   // In the order bb lists the threads: the step first, the built report after it.
-  const rows = [row("thr_step", yourStep()), helper, closed, row("thr_built", built())];
+  const rows = [row("thr_step", yourStep()), helper, closed, row("thr_built", built()), unlanded];
   const queue = queueOf(rows, chief);
-  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_step", "thr_helper", "thr_built"]);
-  assert.deepEqual(queue.map(askOf), ["do", "do", "decide"]);
+  assert.deepEqual(queue.map((each) => each.thread.id), ["thr_unlanded", "thr_step", "thr_helper", "thr_built"]);
+  assert.deepEqual(queue.map(askOf), ["do", "do", "do", "decide"]);
 });
 
 test("the queue keeps the user's place: a decided item gives its place to the next, never back to the first", () => {
