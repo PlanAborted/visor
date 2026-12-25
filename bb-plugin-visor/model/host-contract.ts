@@ -13,6 +13,7 @@ import { peerPullSchema, reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
 import { sleepSpanSchema } from "./sleep.js";
 import { checkItemSchema, ticketAttachmentSchema, ticketCommentSchema, trackerSchema } from "./tickets.js";
+import { tokenReplySchema } from "./tokens.js";
 import { SHOW_FOLDER, SHOW_WAIT_SLICE_MS, showFolderSchema, showResultSchema } from "./show.js";
 
 /** The most paths one call reads or watches: a contextFiles setting and a session's instruction files name a few dozen at most. */
@@ -294,6 +295,15 @@ export const hostContract = defineRpcContract({
   slotWaits: {
     input: z.object({ since: z.number().int() }).strict(),
     output: z.object({ waits: z.array(slotWaitSchema) }),
+    experimental_retryable: true,
+  },
+  /**
+   * The replies Claude Code's transcripts gained past what was read of each (path to bytes), a bounded part a call:
+   * `more` says another call has more to give. A transcript shorter than what was read of it is read from its start.
+   */
+  repliesSince: {
+    input: z.object({ files: z.record(z.string(), z.number().int()) }).strict(),
+    output: z.object({ replies: z.array(tokenReplySchema), files: z.record(z.string(), z.number().int()), more: z.boolean() }),
     experimental_retryable: true,
   },
   /** Of the absolute paths given, those that are not a non-empty file on the machine, or, with folders, a non-empty folder. */
