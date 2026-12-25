@@ -10,7 +10,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 |---|---|---|---|
 | Visor's quick check | 70 s, and about 110 s with its two leak checks | 29.5 s, and 30 s with them | 58%, and 73% |
 | Visor's whole check, no kept pass | 301 s | 46 s | 85% |
-| Dotfiles' check | 22 s | 6.5 s, and 2.6 s on files it already passed | 70%, and 88% |
+| Dotfiles' check | 22 s | 5.5 s, and 2.6 s on files it already passed | 75%, and 88% |
 | Full gallery | 1,279 s, 5,246 screens, template ready | 650 s, 5,246 screens, with a template build of about 102 s inside | 49%, and about 57% with the template ready |
 | Fast gallery, answer, message and land | 43.4 s, 858 screens | 20.1 s, 858 screens | 54% |
 | Fast gallery, task and built | 88.7 s, 1,896 screens | 45.0 s, 1,899 screens | 49% |
@@ -20,7 +20,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 | **One usual round** (a fast draw and a check) | about 100 s (derived) | about 44 s (derived) | about 56% |
 
 - **Quick check.** The after run edits the tests of `bin/check`, of `bin/ui-gallery` and of the gallery, and the landing code of the plugin. That edit reaches 18 s of plugin tests, where the 70 s run reached 5 s. So the gain is at least what the table says.
-- **Dotfiles.** The run of 6.5 s holds the suites the 22 s run held. With a change of `bin/check` itself, its own tests run too: 10.2 s.
+- **Dotfiles.** The run of 5.5 s holds the suites the 22 s run held. With a change of `bin/check` itself, its own tests run too: 11.7 s.
 - **Landing.** Its stages before were 1 s to fetch, 226 s to check, 39 s for two leak checks and 31 s to push with a third. The leak checks now take under 1 s in all, and the check is the whole one above. The network's part of the push is not in it, as no landing ran.
 - **One usual round.** The median draw (37 s) and check (64 s) of a session, each cut as its loop above.
 - **A second worktree** on files that another one passed runs only the suites whose pass must stay local: 39.2 s, then 2.6 s, on 11 suites.
@@ -41,7 +41,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 ## Why each loop stops here
 
 - **Quick and whole check:** the processor. The quick one keeps 8.4 of the 12 cores busy, the whole one 9.1, and one more suite beside the others makes each of them slower.
-- **Dotfiles' check:** its longest test starts real git processes, about 4 s of them.
+- **Dotfiles' check:** its longest test, of the leak check, starts real git processes for about 5 s.
 - **Full gallery:** bb's own server. With more pages at once it answers each one slower.
 - **Fast gallery:** the task surface is 92 of the 107 s, and more pages at once draw it no sooner.
 - **Two-press controls:** the build of the page and the start of Chrome, for one control.
@@ -53,7 +53,7 @@ Every check of visor and of the dotfiles was measured, researched and made faste
 | Whole check: 9 processes for the plugin's tests, not 6 | 46.0 s | 48.3 s |
 | Full gallery: 6 lanes, not 4 (answer and message, 170 screens) | 66.1 s | 64.8 s |
 | Fast gallery: 6 surfaces at once, not 4 (task and built) | 44.4 s | 44.7 s |
-| Fast gallery: 5 pages a size, not 3 (task and built) | 44.4 s | 47.6 s |
+| Fast gallery: 5 or 7 pages a size, not 3 (task and built) | 44.4 s | 47.6 and 46.9 s |
 
 The dotfiles' check and the two-press controls had no last trial: the longest test of the first is real git work, and the second is the start of Chrome.
 
