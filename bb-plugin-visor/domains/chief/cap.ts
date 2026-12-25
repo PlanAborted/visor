@@ -1,4 +1,4 @@
-// The session cap: under Automatic, at most the cap of the chief's tasks and their swarms' parts work at once, in the order of open tasks
+// The session cap: under Automatic, at most the cap of the chief's tasks work at once, a swarm as one, in the order of open tasks
 // (priority, then nearness to done, then age). A working child past the cap pauses at a safe point, last in the order first, through the chief's own hold; when a place frees,
 // the highest-ranked child the cap paused resumes. Holds the chief or the user took for another reason stay as they are.
 import type { Hold } from "../../model/index.js";
@@ -29,11 +29,15 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
     const byRank = (a: string, b: string) => (rankOf.get(a) ?? Infinity) - (rankOf.get(b) ?? Infinity);
     const placed: string[] = [];
     const capped: string[] = [];
+    // What the cap paused and no longer counts: a part of a swarm, paused before each swarm had a limit of its own.
+    const uncounted: string[] = [];
     for (const id of await deps.openThreads()) {
       const each = await store.standingOrGone(id);
-      if (!each || !countsUnderCap(each.task, each.thread, chiefId) || each.thread.archivedAt) continue;
+      if (!each || each.thread.archivedAt) continue;
       const hold = each.task?.hold ?? null;
-      if (hold && isCapHold(hold)) capped.push(id);
+      if (!countsUnderCap(each.task, each.thread, chiefId)) {
+        if (hold && isCapHold(hold)) uncounted.push(id);
+      } else if (hold && isCapHold(hold)) capped.push(id);
       // A session holds its place while it works, and while its next move is the plugin's send-on or the chief's
       // decision: a short rest between turns frees nothing. A held session winding down holds none.
       else if (!hold && (isWorking(each.thread) || each.may === "press" || each.may === "decide")) placed.push(id);
@@ -43,7 +47,7 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
       await store.pause(id, CAP_WHY, CAP_RESUMES);
       bb.log.info(`Paused ${id} under the session cap of ${cap}: rank ${rankOf.get(id) ?? "none"}`);
     }
-    for (const id of capped.filter((each) => keep.has(each))) {
+    for (const id of [...capped.filter((each) => keep.has(each)), ...uncounted]) {
       await store.hold(id, null);
       await bb.sdk.threads.send({
         threadId: id,

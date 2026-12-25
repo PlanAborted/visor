@@ -135,7 +135,8 @@ the panes use these words and define none of them again. Each term serves one li
   another open task waits on is Urgent while the wait holds, unless you chose its level, and goes
   before its waiters. Within one level, goal
   fit goes first, then the task nearer to done, then the older one. This order serves the test
-  slots, the landing queue and the session cap. A landed, merged or agreed task holds none. The task
+  slots every task shares, the landing queue and the session cap. A swarm has test slots of its own,
+  whose runs go in the order they came. A landed, merged or agreed task holds none. The task
   bar shows it only when it is not Normal.
 - **Overview**: the page bb opens on at a fresh start: what is on you, what is stuck, what waits on
   others, the usage, the last 7 days and what landed, each row opening its task.

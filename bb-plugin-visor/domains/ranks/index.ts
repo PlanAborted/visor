@@ -9,7 +9,7 @@ import { code, type Notice } from "../../kernel/notice.js";
 import { STAGES, hasLanded, stageOf } from "../../read/move.js";
 import { rankTasks, type RankRow } from "../../read/rank.js";
 import { waitedOn } from "../../read/waits.js";
-import { slotQueues } from "../../read/slots.js";
+import { bySlot, slotKey, slotQueues } from "../../read/slots.js";
 
 /** How far a task with steps stands past one with its plan alone, on the same stage. */
 const HALF_STAGE = 0.5;
@@ -48,6 +48,8 @@ interface Place {
   hostId: string;
   folder: string;
   threadId: string;
+  /** The lead's thread of the swarm the task is part of, or leads; empty outside a swarm. */
+  swarm: string;
 }
 
 /** A run on a heavy-suite slot, with the task that started it or whose folder it runs in, and its readable name. */
@@ -192,7 +194,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
         warnAwake(bb.log, `${threadId}'s folders are not read for its rank`, cause);
         return { hostId: "", repos: [] };
       });
-      for (const repo of repos) found.push({ hostId, folder: repo.path, threadId });
+      for (const repo of repos) found.push({ hostId, folder: repo.path, threadId, swarm: task.part?.lead ?? (task.swarm ? threadId : "") });
     }
     return found;
   }
@@ -202,13 +204,13 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     return grouped;
   };
 
-  /** Write each task's folders and rank on each machine, where heavy-suite reads the order of its waiters. */
+  /** Write each task's folders, rank, thread and swarm on each machine, where heavy-suite reads a run's slots and the order of its waiters. */
   async function publish(): Promise<void> {
     const rankOf = new Map((await ranks()).map((each) => [each.threadId, each] as const));
     for (const [hostId, here] of byHost(await places())) {
       const entries = here.flatMap((place) => {
         const ranked = rankOf.get(place.threadId);
-        return ranked === undefined ? [] : [{ folder: place.folder, rank: ranked.rank, level: ranked.level }];
+        return ranked === undefined ? [] : [{ folder: place.folder, rank: ranked.rank, level: ranked.level, thread: place.threadId, swarm: place.swarm }];
       });
       await deps.host.call("writeRanks", { entries }, { hostId });
     }
@@ -272,7 +274,9 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
 
   let waits: TaskSlotWait[] = [];
   /** The slots whose queue the chief heard of: a queue reaches it once, until no counted run waits for the slot. */
-  const told = new Set<SlotLine["slot"]>();
+  const told = new Set<string>();
+  /** A slot's name for the chief: a swarm's own by its lead. */
+  const slotName = ({ slot, swarm }: Pick<SlotLine, "slot" | "swarm">) => (swarm ? `${slot} slot of the swarm ${code(swarm)}` : `${slot} slot`);
   /** A run's name for the chief: its task, or the readable name of a run no task holds. */
   const nameOf = (line: SlotLine) => (line.task ? code(line.task) : line.name);
   /**
@@ -281,18 +285,19 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
    */
   async function tellChief(lines: readonly SlotLine[]): Promise<void> {
     const queues = slotQueues(lines, Date.now());
-    for (const slot of told) if (!queues.some((queue) => queue.slot === slot && queue.waiting.length > 0)) told.delete(slot);
-    for (const { slot, holder, waiting, atRisk } of queues) {
-      if (!atRisk || told.has(slot)) continue;
+    for (const key of told) if (!queues.some((queue) => slotKey(queue) === key && queue.waiting.length > 0)) told.delete(key);
+    for (const queue of queues) {
+      const { holder, waiting, atRisk } = queue;
+      if (!atRisk || told.has(slotKey(queue))) continue;
       await deps.notifyChief(waiting.find((line) => line.task)?.task ?? null, {
-        title: `${waiting.length} ${waiting.length === 1 ? "run waits" : "runs wait"} for the ${slot} slot, the longest ${Math.max(...waiting.map((line) => minutesSince(line.since)))} min`,
+        title: `${waiting.length} ${waiting.length === 1 ? "run waits" : "runs wait"} for the ${slotName(queue)}, the longest ${Math.max(...waiting.map((line) => minutesSince(line.since)))} min`,
         lines: [
           holder ? `${nameOf(holder)} holds it for ${minutesSince(holder.since)} min, running ${code(holder.command)}.` : "No run holds it at this read.",
           ...waiting.map((line) => `${nameOf(line)} waits ${minutesSince(line.since)} min, to run ${code(line.command)}.`),
         ],
         next: "Read the slots with visor_chief_tasks, as your instructions on a slot queue say.",
       });
-      told.add(slot);
+      told.add(slotKey(queue));
     }
   }
 
@@ -304,11 +309,11 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
    * chief hears of each stop.
    */
   async function yieldSlot(lines: readonly SlotLine[]): Promise<void> {
-    const keyOf = (line: SlotLine) => `${line.slot}:${line.pid}:${line.since}`;
+    const keyOf = (line: SlotLine) => `${slotKey(line)}:${line.pid}:${line.since}`;
     const levelOf = new Map((await ranks()).map((each) => [each.threadId, each.level] as const));
-    for (const slot of YIELDING_SLOTS) {
-      const holder = lines.find((line) => line.slot === slot && line.state === "holds");
-      const first = lines.find((line) => line.slot === slot && line.state === "waits");
+    for (const own of bySlot(lines.filter((line) => YIELDING_SLOTS.includes(line.slot)))) {
+      const holder = own.find((line) => line.state === "holds");
+      const first = own.find((line) => line.state === "waits");
       if (!holder || !first?.task || yielded.has(keyOf(holder))) continue;
       if (levelOf.get(first.task) !== PRIORITY.urgent || (holder.task && levelOf.get(holder.task) === PRIORITY.urgent)) continue;
       if (!LIGHT_TIERS.includes((await deps.readTask(first.task))?.tier?.level ?? "")) continue;
@@ -316,7 +321,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
       const { sent } = await deps.host.call("slotYield", { pid: holder.pid }, { hostId: holder.hostId });
       if (!sent) continue;
       await deps.notifyChief(first.task, {
-        title: `An urgent light task took the ${slot} slot`,
+        title: `An urgent light task took the ${slotName(holder)}`,
         lines: [
           `${nameOf(holder)} stopped its run of ${code(holder.command)} after ${minutesSince(holder.since)} min, for ${nameOf(first)}.`,
           "It runs again from its start once the urgent run ends, ahead of every run that is not urgent.",
@@ -338,7 +343,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     const found: TaskSlotWait[] = [];
     for (const line of lines) {
       if (line.state !== "waits" || !line.task) continue;
-      const holder = lines.find((each) => each.slot === line.slot && each.state === "holds");
+      const holder = lines.find((each) => slotKey(each) === slotKey(line) && each.state === "holds");
       if (!holder || holder.task === line.task) continue;
       found.push({ threadId: line.task, since: line.since * MS_PER_SECOND, holder: holder.name });
     }

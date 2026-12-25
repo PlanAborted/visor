@@ -118,6 +118,8 @@ export const slotRunSchema = z.object({
   command: z.string(),
   /** The bb thread that started the run, or empty: one started outside bb, or by a heavy-suite from before the field. */
   thread: z.string(),
+  /** The lead's thread of the swarm whose own slots it is in, or empty: one in the slots every other task shares. */
+  swarm: z.string().default(""),
 });
 export type SlotRun = z.infer<typeof slotRunSchema>;
 export type Template = z.infer<typeof templateSchema>;
@@ -329,9 +331,9 @@ export const hostContract = defineRpcContract({
     input: z.object({ path: z.string().min(1) }).strict(),
     output: z.object({ cleared: z.boolean() }),
   },
-  /** Write each task's worktree folder and its rank where heavy-suite reads them (bin/heavy-suite), whole or not at all. */
+  /** Write each task's worktree folder, its rank, its thread and its swarm's lead (empty outside a swarm) where heavy-suite reads them (bin/heavy-suite), whole or not at all. */
   writeRanks: {
-    input: z.object({ entries: z.array(z.object({ folder: z.string().min(1), rank: z.number().int().min(1), level: prioritySchema })) }).strict(),
+    input: z.object({ entries: z.array(z.object({ folder: z.string().min(1), rank: z.number().int().min(1), level: prioritySchema, thread: z.string().min(1), swarm: z.string() })) }).strict(),
     output: z.object({ written: z.number().int() }),
   },
   /**

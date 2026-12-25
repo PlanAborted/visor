@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { slotHandlers, stoppedMs } from "../host/slots.js";
 
-test("the rank file holds each folder, its rank and its level, tab-separated, as heavy-suite reads it", async (t) => {
+test("the rank file holds each folder, its rank, its level, its thread and its swarm's lead, tab-separated, as heavy-suite reads it", async (t) => {
   const cache = mkdtempSync(join(tmpdir(), "slots-"));
   const before = process.env.XDG_CACHE_HOME;
   process.env.XDG_CACHE_HOME = cache;
@@ -16,8 +16,8 @@ test("the rank file holds each folder, its rank and its level, tab-separated, as
     else process.env.XDG_CACHE_HOME = before;
     rmSync(cache, { recursive: true, force: true });
   });
-  await slotHandlers.writeRanks({ entries: [{ folder: "/work/a", rank: 1, level: "urgent" }, { folder: "/work/b", rank: 2, level: "later" }] }, {} as never);
-  assert.equal(readFileSync(join(cache, "bb-rank.tsv"), "utf8"), "/work/a\t1\turgent\n/work/b\t2\tlater\n");
+  await slotHandlers.writeRanks({ entries: [{ folder: "/work/a", rank: 1, level: "urgent", thread: "thr_a", swarm: "" }, { folder: "/work/b", rank: 2, level: "later", thread: "thr_b", swarm: "thr_lead" }] }, {} as never);
+  assert.equal(readFileSync(join(cache, "bb-rank.tsv"), "utf8"), "/work/a\t1\turgent\tthr_a\t\n/work/b\t2\tlater\tthr_b\tthr_lead\n");
 });
 
 test("a yield goes to a heavy-suite only: a pid another command holds gets no signal", async (t) => {

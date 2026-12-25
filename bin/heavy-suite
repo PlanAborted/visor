@@ -2,7 +2,8 @@
 # heavy-suite - run a test suite while no other heavy suite runs on this machine.
 #
 #   heavy-suite <command> [args...]
-#   heavy-suite --queue      print each slot's holder, then its waiters in the order they take it
+#   heavy-suite --queue      print each slot's holder, then its waiters in the order they take it, the shared slots
+#                            first, then each swarm's
 #
 # Parallel sessions' suites (a project's commit gate and browser tests among them) slowed each
 # other past their tests' timeouts on one laptop, so they take turns: one heavy slot per machine, held
@@ -20,10 +21,18 @@
 # runs beside one heavy run, and a short resend of a visual change never waits for a full gallery or a
 # suite. The slots run at once; each holds one run.
 #
-# Waiters take the slot in turn: first a waiter of an urgent task, then a run an urgent one stopped,
+# Each swarm (one task several sessions build at once) has a set of these three slots of its own, which its lead and its
+# parts use: a run of one swarm waits for no run of another, nor of a task outside it. Every other run takes the shared
+# set. A swarm's set is its locks and tickets, named <slot's lock>@<the lead's thread>, so it is gone once nothing runs
+# in it: --queue drops a lock there whose run is gone, as no later run of the swarm may come to take it over.
+#
+# Waiters take a shared slot in turn: first a waiter of an urgent task, then a run an urgent one stopped,
 # then the rest, each group by the rank of the task whose worktree they run in. The visor plugin writes
-# each task's worktree folders, its rank, 1 first, and its level to bb-rank.tsv beside the lock, read
-# again at each look, so a new order counts at once. A folder no task holds ranks below every task. At
+# each task's worktree folders, its rank, 1 first, its level, its thread and its swarm's lead to bb-rank.tsv beside the
+# lock, read again at each look, so a new order counts at once. A run's task is the one whose thread started it, else the
+# one whose folder holds it, as a session also runs from its thread's storage folder. A run of no task ranks below every
+# task. In a swarm's set no rank counts: its runs go in the order they came, after the urgent, the stopped and the
+# landing ones, or a part of a higher rank that queues again and again would keep a short run waiting. At
 # one rank, HEAVY_SUITE_PRIORITY=landing goes before the other waiters, and then waiters go in the
 # order they came. Each waiter holds a ticket file beside the lock, named by its priority, the time it came
 # and its pid, and holding its folder and command; a ticket whose process is gone, or is no longer a
@@ -63,34 +72,36 @@ STOPPED=s
 UNRANKED=999999
 SLOTS=(heavy commit gallery)
 
-lockOf() { # lockOf <slot>
+heldOpen() { [[ -n "$(lsof -t "$1" 2>/dev/null)" ]]; } # heldOpen <lock>
+
+lockOf() { # lockOf <slot> <swarm, or empty for the shared set>
     case "$1" in
-        heavy) echo "$CACHE/heavy-suite.lock" ;;
-        commit) echo "$CACHE/heavy-suite-commit.lock" ;;
-        gallery) echo "$CACHE/heavy-suite-gallery.lock" ;;
+        heavy) echo "$CACHE/heavy-suite${2:+@$2}.lock" ;;
+        commit) echo "$CACHE/heavy-suite-commit${2:+@$2}.lock" ;;
+        gallery) echo "$CACHE/heavy-suite-gallery${2:+@$2}.lock" ;;
         *) return 1 ;;
     esac
 }
 
-# The rank and the level of the task whose worktree holds a folder, tab-separated: the longest listed
-# folder that holds it wins. A folder no task holds is unranked, with no level.
-taskOf() { # taskOf <folder>
-    awk -F '\t' -v dir="$1" -v none="$UNRANKED" '
-        $2 ~ /^[0-9]+$/ && (dir == $1 || index(dir, $1 "/") == 1) && length($1) > best { best = length($1); rank = $2; level = $3 }
-        END { printf "%s\t%s\n", (best ? rank : none), (best ? level : "") }' "$RANKS" 2>/dev/null || printf '%s\t\n' "$UNRANKED"
+# The rank, the level and the swarm of a run's task, tab-separated: the task whose thread started the run, else the one
+# whose worktree holds its folder, the longest listed folder that holds it. A run of no task is unranked, with neither.
+taskOf() { # taskOf <folder> <thread>
+    awk -F '\t' -v dir="$1" -v thread="$2" -v none="$UNRANKED" '
+        function take() { rank = $2; level = $3; swarm = $5 }
+        $2 !~ /^[0-9]+$/ || started { next }
+        thread != "" && $4 == thread { started = best = 1; take(); next }
+        (dir == $1 || index(dir, $1 "/") == 1) && length($1) > best { best = length($1); take() }
+        END { printf "%s\t%s\t%s\n", (best ? rank : none), level, (swarm ~ /^[A-Za-z0-9_-]+$/ ? swarm : "") }' "$RANKS" 2>/dev/null || printf '%s\t\t\n' "$UNRANKED"
 }
-rankOf() { # rankOf <folder>
-    local rank
-    IFS=$'\t' read -r rank _ < <(taskOf "$1")
-    echo "$rank"
-}
+rankOf() { taskOf "$1" "$2" | cut -f 1; } # rankOf <folder> <thread>
 
 # A waiter's place in line, as text that sorts in the order waiters take the slot: urgent first, then a run an
-# urgent one stopped, then the rest; then rank, priority, arrival, pid.
+# urgent one stopped, then the rest; then rank (in the shared set alone), priority, arrival, pid.
 placeOf() { # placeOf <ticket>
-    local rest="${1##*.q.}" folder rank level group=2
-    IFS=$'\t' read -r folder _ < "$1" 2>/dev/null || folder=
-    IFS=$'\t' read -r rank level < <(taskOf "$folder")
+    local rest="${1##*.q.}" folder thread rank level group=2
+    IFS=$'\t' read -r folder _ thread < "$1" 2>/dev/null || { folder=; thread=; }
+    IFS=$'\t' read -r rank level _ < <(taskOf "$folder" "$thread")
+    [[ ${1##*/} == *@* ]] && rank=0
     [[ ${rest%%.*} == "$STOPPED" ]] && group=1
     [[ $level == urgent ]] && group=0
     printf '%d.%010d.%s\n' "$group" "$rank" "$rest"
@@ -110,24 +121,45 @@ waitersOf() { # waitersOf <lock>
     done | sort | cut -d ' ' -f 2-
 }
 
-if [[ $1 == --queue ]]; then
-    # One line per run, tab-separated: slot, holds or waits, pid, since (epoch seconds), rank, folder, command, thread.
+# The swarms whose set holds a lock or a ticket now, by their lead's thread, one a line.
+swarmsNow() {
+    local file
+    for file in "$CACHE"/heavy-suite*@*.lock*; do
+        [[ -e $file ]] || continue
+        file="${file##*/}"
+        file="${file#*@}"
+        echo "${file%%.lock*}"
+    done | sort -u
+}
+
+# printSlots <swarm, or empty>: one line per run, tab-separated: slot, holds or waits, pid, since (epoch seconds), rank,
+# folder, command, thread, swarm.
+printSlots() {
+    local swarm="$1" slot lock pid folder command thread ticket rest since
     for slot in "${SLOTS[@]}"; do
-        lock="$(lockOf "$slot")"
+        lock="$(lockOf "$slot" "$swarm")"
+        if [[ -n $swarm ]] && IFS=$'\t' read -r pid _ 2>/dev/null < "$lock" && ! kill -0 "$pid" 2>/dev/null && ! heldOpen "$lock"; then rm -f "$lock"; fi
         if IFS=$'\t' read -r pid folder command thread 2>/dev/null < "$lock"; then
-            printf '%s\tholds\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$pid" "$(stat -f %m "$lock")" "$(rankOf "$folder")" "$folder" "$command" "$thread"
+            printf '%s\tholds\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$pid" "$(stat -f %m "$lock")" "$(rankOf "$folder" "$thread")" "$folder" "$command" "$thread" "$swarm"
         fi
         while IFS= read -r ticket; do
             rest="${ticket##*.q.}"
             IFS=. read -r _ since pid <<< "$rest"
             IFS=$'\t' read -r folder command thread < "$ticket" 2>/dev/null || { folder=; command=; thread=; }
-            printf '%s\twaits\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$((10#$pid))" "$since" "$(rankOf "$folder")" "$folder" "$command" "$thread"
+            printf '%s\twaits\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$slot" "$((10#$pid))" "$since" "$(rankOf "$folder" "$thread")" "$folder" "$command" "$thread" "$swarm"
         done < <(waitersOf "$lock")
     done
+}
+
+if [[ $1 == --queue ]]; then
+    printSlots ""
+    while IFS= read -r each; do printSlots "$each"; done < <(swarmsNow)
     exit 0
 fi
 
-LOCK="$(lockOf "${HEAVY_SUITE_SLOT:-heavy}")" || { echo "heavy-suite: HEAVY_SUITE_SLOT is heavy, commit or gallery, not $HEAVY_SUITE_SLOT" >&2; exit 2; }
+# Its swarm is read once: a run stays in the set it queued in.
+SWARM="$(taskOf "$PWD" "${BB_THREAD_ID:-}" | cut -f 3)"
+LOCK="$(lockOf "${HEAVY_SUITE_SLOT:-heavy}" "$SWARM")" || { echo "heavy-suite: HEAVY_SUITE_SLOT is heavy, commit or gallery, not $HEAVY_SUITE_SLOT" >&2; exit 2; }
 mkdir -p "$(dirname "$LOCK")"
 MINE="$LOCK.$$"
 priority=1
@@ -136,9 +168,8 @@ arrival=$(date +%s)
 TICKET=
 child=
 watchdog=
-heldOpen() { [[ -n "$(lsof -t "$LOCK" 2>/dev/null)" ]]; }
 release() {
-    IFS=$'\t' read -r pid _ < "$LOCK" 2>/dev/null && [[ $pid == "$$" ]] && ! heldOpen && rm -f "$LOCK"
+    IFS=$'\t' read -r pid _ < "$LOCK" 2>/dev/null && [[ $pid == "$$" ]] && ! heldOpen "$LOCK" && rm -f "$LOCK"
 }
 stopGroup() {
     kill -TERM -- "-$child" 2>/dev/null || return 0
@@ -174,7 +205,7 @@ while :; do
     waitStart=$(date +%s)
     until firstInLine && ln "$MINE" "$LOCK" 2>/dev/null; do
         if IFS=$'\t' read -r pid cwd command _ 2>/dev/null < "$LOCK"; then
-            if ! kill -0 "$pid" 2>/dev/null && ! heldOpen; then
+            if ! kill -0 "$pid" 2>/dev/null && ! heldOpen "$LOCK"; then
                 rm -f "$LOCK"
                 continue
             fi
@@ -212,7 +243,7 @@ while :; do
         watchdog=
         trap 'exit 143' INT TERM HUP
         # A server the run started may still hold the lock open: the slot frees once it stopped.
-        while heldOpen; do sleep 1; done
+        while heldOpen "$LOCK"; do sleep 1; done
         priority=$STOPPED
         rm -f "$LOCK"
         echo "heavy-suite: stopped for an urgent run; runs again after it"

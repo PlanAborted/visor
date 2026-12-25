@@ -25,7 +25,7 @@ export interface LeadHandlers {
 }
 
 const NOT_LEAD = "Only the lead of a swarm has this tool, and this thread leads none.";
-const HELD_PART = "This part is held: nothing you decide or say reaches it before the hold ends. A hold of yours ends with visor_swarm_part resume, the user's with their word, and the session cap's once a place frees.";
+const HELD_PART = "This part is held: nothing you decide or say reaches it before the hold ends. A hold of yours ends with visor_swarm_part resume, and the user's with their word.";
 const HELD_LEAD = "Your swarm is held: its parts come back with it.";
 
 const decideSchema = z.object({

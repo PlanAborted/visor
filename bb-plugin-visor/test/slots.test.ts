@@ -93,11 +93,11 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
 
   const ranksFile = join(cache, "bb-rank.tsv");
   // The plugin writes the ranks at load, each with the task's level, which heavy-suite reads for an urgent run.
-  await until(() => readIfAny(ranksFile), (text) => text === `${worktrees[HOLDER]}\t2\tnormal\n${worktrees[WAITER]}\t1\tnormal\n`, "the ranks written at load");
+  await until(() => readIfAny(ranksFile), (text) => text === `${worktrees[HOLDER]}\t2\tnormal\t${HOLDER}\t\n${worktrees[WAITER]}\t1\tnormal\t${WAITER}\t\n`, "the ranks written at load");
   // A task's write moves the order: the waiter now waits on the holder, which goes first and is urgent. No schedule runs.
   await harness.callAgentTool("visor_context", {}, { threadId: WAITER });
   await harness.callAgentTool("visor_step", { number: 1, state: "waiting", note: "the holder", onUser: false, waitsOn: HOLDER }, { threadId: WAITER });
-  await until(() => readIfAny(ranksFile), (text) => text === `${worktrees[HOLDER]}\t1\turgent\n${worktrees[WAITER]}\t2\tnormal\n`, "the ranks written again on the task's write");
+  await until(() => readIfAny(ranksFile), (text) => text === `${worktrees[HOLDER]}\t1\turgent\t${HOLDER}\t\n${worktrees[WAITER]}\t2\tnormal\t${WAITER}\t\n`, "the ranks written again on the task's write");
 
   const listed = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as {
     slots: { slot: string; state: string; task: string | null; rank: number | null; runs: string }[];
