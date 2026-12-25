@@ -48,8 +48,10 @@
 #   ui-gallery --prune                             only delete the old runs, templates, baselines and kept bbs
 #   ui-gallery --help                              print this usage
 #
-# A run captures at device scale 1, which the checks need. --sharp captures at 2, for the pictures a person reads,
-# such as a --fast --sharp run of the touched surfaces for the Built report.
+# A run captures at device scale 1, which the checks need. --sharp captures at 2, for the pictures a person reads.
+# A plain --fast or --presses run keeps a picture of what failed alone, as its checks read the page. A session that
+# judges a screen, or needs pictures for the Built report, runs --fast --sharp on that surface: it keeps a picture of
+# every capture, as --seeds does. The full gallery always keeps them all.
 # --fast draws the plugin of the worktree from the seeds on its own server in a plain browser, as bb Desktop on the
 # Mac at every width but a phone's (ui-gallery/fast.mjs):
 # the full run's captures and checks in a few minutes for every surface, seconds for one, with no bb, thread or turn.

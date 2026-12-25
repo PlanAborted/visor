@@ -23,6 +23,10 @@
 // runtime's, an empty span with the icon's classes, so an icon's own
 // drawing is not checked.
 //
+// A plain run keeps a picture of what failed alone: of a capture the checks find something on, and of the page as any other
+// failure left it, before the page moves on (<scene>--failed-<n>.png, listed in the report). A run of --sharp or --seeds,
+// which a person looks at, keeps a picture of every capture.
+//
 // It builds the plugin (bb plugin build) and the page (Bun), writes <out>/report.md with the time each surface took
 // and each real-size seed's pane over its open-word budget (BUDGET, a report and never a failure), and exits 1 when a
 // check fails. Its own failures:
@@ -87,6 +91,8 @@ const asks = (name) => { const interview = host.seeds[name].task.interview; retu
 const counted = (kind, surface, name, variant) => variant === 'seen' && kind === 'desktop' && Boolean(BUDGET[surface]) && realSize(name) && (surface !== 'intent' || asks(name));
 // The checks read the page, never the pictures: scale 1 is enough for them, and bin/ui-gallery --sharp asks for 2.
 const SCALE = Number(process.env.UI_GALLERY_SCALE ?? 1);
+/** Whether every capture is kept as a picture, for a person who reads them (--sharp, --seeds). A plain run keeps a picture of what failed alone. */
+const EVERY_PICTURE = Boolean(process.env.UI_GALLERY_SCALE || process.env.UI_GALLERY_SEEDS);
 /** Pages of one viewport that draw a surface's seeds side by side. */
 const LANES = 3;
 /** bb's stylesheet and fonts, from the bb this laptop runs: the pinned install, else the desktop app, as bin/practice-bb picks. */
@@ -145,7 +151,7 @@ const seeded = {
   pictures: ofSeeds((task) => task.built?.body.media.length ?? 0),
   intentPictures: Object.fromEntries(Object.entries(host.seeds).filter(([, seed]) => seed.intentPictures !== undefined).map(([name, seed]) => [name, seed.intentPictures])),
 };
-const { captures, moves, failures, wants, scene, waves, rests } = openScenes({ mode: 'fast', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbCss}`, seeded, out: OUT });
+const { captures, moves, failures, labelOf, wants, scene, waves, rests } = openScenes({ mode: 'fast', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbCss}`, seeded, out: OUT });
 
 async function context(kind) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], deviceScaleFactor: SCALE });
@@ -205,19 +211,58 @@ const FIRST_SEEN = new Set(['seen', 'page', 'sheet']);
 /** Shows a surface in the page: a thread's pane ('tab'), the sidebar's list ('list') or a page ('page'). */
 const show = (page, kind, id, threadId = null) => page.evaluate(([kind, id, threadId]) => window.show(kind, id, threadId), [kind, id, threadId]);
 
+/** The pictures of failures that no capture's own picture shows, by their files. */
+const failed = [];
+let failedCount = 0;
+
+/** Keeps a picture of the page. One that cannot be taken is said in the log: the failure it would show stands without it. */
+async function picture(page, file, whole = false) {
+  const to = path.join(OUT, file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  return (whole ? page : page.locator('#frame')).screenshot({ path: to }).then(() => true, (error) => { console.log(`no picture: ${file}: ${error.message.split('\n')[0]}`); return false; });
+}
+
+/** Keeps a picture of the page as a failure of its scene left it, before the page moves on. */
+async function pictureFailed(page) {
+  const file = `${labelOf() ?? 'run'}--failed-${++failedCount}.png`;
+  if (await picture(page, file, true)) failed.push(file);
+}
+
+/** A failure seen on the page: its line, and a picture of the page. */
+async function fail(page, line) {
+  failures.push(line);
+  await pictureFailed(page);
+}
+
+/** Runs the steps of a scene on its page: a step that throws leaves a picture of where it stopped. */
+async function pictured(page, steps) {
+  try {
+    return await steps();
+  } catch (error) {
+    await pictureFailed(page);
+    throw error;
+  }
+}
+
+/** Keeps what a first press moved, with a picture when it is a failure. */
+async function moved(page, move) {
+  moves.push(move);
+  if (findings([], [move], seeded).length > 0 && !EVERY_PICTURE) await (move.file ? picture(page, move.file, true) : pictureFailed(page));
+}
+
 async function shoot(page, kind, surface, name, variant = 'seen', held = null) {
   const file = `${kind}/${name}--${surface}${variant === 'seen' ? '' : '--' + variant}.png`;
   const why = await drawn(page, held);
-  if (why) { failures.push(`${why.startsWith('the page failed') ? 'no capture' : 'still loading'}: ${file}: ${why}, so nothing was captured`); return; }
+  if (why) { await fail(page, `${why.startsWith('the page failed') ? 'no capture' : 'still loading'}: ${file}: ${why}, so nothing was captured`); return; }
   const read = await collect(page, VIEWPORTS[kind].isMobile ? MIN_TARGET : 0);
-  if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
+  if (read.regions === 0) { await fail(page, `no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
   if (counted(kind, surface, name, variant)) read.words = await openWords(page);
-  fs.mkdirSync(path.join(OUT, kind), { recursive: true });
-  // A menu on a phone stands over the whole screen.
-  await (variant.startsWith('page-menu') ? page : page.locator('#frame')).screenshot({ path: path.join(OUT, file) });
   // The Messages tab takes its room in the step that draws it from the mockup.
   const rooms = kind === 'phone' && surface !== 'messages-tab' && FIRST_SEEN.has(variant) ? await askRooms(page) : [];
-  captures.push({ kind, surface, name, variant, file, read, rooms });
+  const capture = { kind, surface, name, variant, file, read, rooms };
+  captures.push(capture);
+  // A menu on a phone stands over the whole screen.
+  if (EVERY_PICTURE || findings([capture], [], seeded).length > 0) await picture(page, file, variant.startsWith('page-menu'));
 }
 
 /** The presses that send to a task's session, by the start of their names; a waiting decision's options and any text box join them. */
@@ -249,15 +294,17 @@ async function shootFull(page, kind, surface, name) {
   await page.setViewportSize(VIEWPORTS[kind].viewport);
 }
 
-/** The full capture read again on a phone held sideways, for the zoom check alone: no picture, as no one reads it. */
+/** The full capture read again on a phone held sideways, for the zoom check alone: a picture only when it fails. */
 async function shootSideways(page, kind, surface, name) {
   const file = `${kind}/${name}--${surface}--full.png at ${SIDEWAYS_WIDTH} wide`;
   await page.setViewportSize({ width: SIDEWAYS_WIDTH, height: TALL[kind] });
   const why = await drawn(page);
-  if (why) { failures.push(`still loading: ${file}: ${why}, so nothing was captured`); return; }
+  if (why) { await fail(page, `still loading: ${file}: ${why}, so nothing was captured`); return; }
   const read = await collectSideways(page);
-  if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
-  captures.push({ kind, surface, name, variant: 'sideways', file, read });
+  if (read.regions === 0) { await fail(page, `no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
+  const capture = { kind, surface, name, variant: 'sideways', file, read };
+  captures.push(capture);
+  if (findings([capture], [], seeded).length > 0) await pictureFailed(page);
 }
 
 /** The panes each seed's thread shows, by each pane's own useVisible, once the probe's reads landed. */
@@ -284,27 +331,27 @@ async function panes(surface, visible) {
     await Promise.all(Array.from({ length: LANES }, (_, lane) => ofKind.filter((_, i) => i % LANES === lane)).filter((l) => l.length).map(async (names) => {
       const page = await newPage(ctx);
       for (const name of names) {
-        await scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), async () => {
+        await scene(`${kind}/${name}--${surface}`, drawnFrom(surface, name, kind), () => pictured(page, async () => {
           await show(page, 'tab', PANES[surface], threadOf(name));
           await shoot(page, kind, surface, name);
           await shootFull(page, kind, surface, name);
           // With every fold open, a closed task's pane draws nothing that sends to its session.
           const refused = await refusedOn(page, name);
-          if (refused.length) failures.push(`${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
+          if (refused.length) await fail(page, `${kind}/${name}--${surface}: a closed task draws ${refused.join(', ')}`);
           // A stage pressed on the task's page: its sheet, with what that stage must say.
           if (PAGE_ROWS[surface]?.includes(name) && PAGE_KINDS.includes(kind)) {
             await show(page, 'page', 'task', threadOf(name));
             const at = `${kind}/${name}--page-row`;
-            if (!(await pressRow(page, kind, name, `[data-opens="${surface}"]`))) failures.push(`no capture: ${at}: no ${surface} row`);
+            if (!(await pressRow(page, kind, name, `[data-opens="${surface}"]`))) await fail(page, `no capture: ${at}: no ${surface} row`);
             else {
               await shoot(page, kind, surface, name, 'page-row');
               const text = await sheetText(page);
               const missing = (PAGE_WORDS[`${surface}/${name}`] ?? []).filter((word) => !text.includes(word));
-              if (missing.length) failures.push(`${at}: lacks ${missing.join(', ')}`);
+              if (missing.length) await fail(page, `${at}: lacks ${missing.join(', ')}`);
             }
           }
           if (surface === 'task' && PAGE_KINDS.includes(kind)) await taskPage(page, kind, name);
-        });
+        }));
       }
     }));
     await ctx.close();
@@ -366,19 +413,19 @@ async function taskPage(page, kind, name) {
     await pressRow(page, kind, name, `[data-opens="${other}"]`);
     await show(page, 'page', 'task', id);
     const second = await shown();
-    if (first !== opens || second !== other) failures.push(`${at}: opens on ${first}, then on ${second} (${opens}, then the ${other} the user chose)`);
+    if (first !== opens || second !== other) await fail(page, `${at}: opens on ${first}, then on ${second} (${opens}, then the ${other} the user chose)`);
   }
   // A closed task's session refuses every message: its page draws nothing that sends to it.
   const refused = await refusedOn(page, name);
-  if (refused.length) failures.push(`${at}: a closed task draws ${refused.join(', ')}`);
+  if (refused.length) await fail(page, `${at}: a closed task draws ${refused.join(', ')}`);
   await showColumn(page, kind, name);
   if (kind === 'phone') await shoot(page, kind, 'task', name, 'page-about');
   const said = await page.evaluate((plugin) => document.querySelector(plugin)?.textContent ?? '', PLUGIN);
   const list = TASK_LISTS[name];
   if (list) {
-    if (!said.includes(list.head)) failures.push(`${at}: does not say "${list.head}"`);
+    if (!said.includes(list.head)) await fail(page, `${at}: does not say "${list.head}"`);
     const copied = [...ASK_LABELS, ...list.never].filter((word) => said.includes(word));
-    if (copied.length) failures.push(`${at}: shows what the task was started on: ${copied.join(', ')}`);
+    if (copied.length) await fail(page, `${at}: shows what the task was started on: ${copied.join(', ')}`);
   }
   // The box that tells Claude, with a word typed, once a width: the press it turns on.
   const tell = page.locator(`${PLUGIN} aside textarea[aria-label="Tell Claude about this task"]`);
@@ -390,19 +437,19 @@ async function taskPage(page, kind, name) {
   }
   // A seed with a live thread's events: the stage at work says what Claude does now.
   if (host.seeds[name].events) {
-    if (!(await pressRow(page, kind, name, '[data-state="work"]'))) failures.push(`no capture: ${kind}/${name}--page-now: no stage at work`);
+    if (!(await pressRow(page, kind, name, '[data-state="work"]'))) await fail(page, `no capture: ${kind}/${name}--page-now: no stage at work`);
     else {
       await shoot(page, kind, 'task', name, 'page-now');
-      if (!(await sheetText(page)).includes(NOW_HEAD)) failures.push(`${kind}/${name}--page-now: lacks ${NOW_HEAD}`);
+      if (!(await sheetText(page)).includes(NOW_HEAD)) await fail(page, `${kind}/${name}--page-now: lacks ${NOW_HEAD}`);
     }
   }
   for (const pick of SELECTS.filter((each) => each.seed === name)) {
     const shot = `page-selected-${pick.tag}`;
-    if (!(await pressRow(page, kind, name, '[data-row]', pick.text))) { failures.push(`no capture: ${kind}/${name}--${shot}: no row ${pick.text}`); continue; }
+    if (!(await pressRow(page, kind, name, '[data-row]', pick.text))) { await fail(page, `no capture: ${kind}/${name}--${shot}: no row ${pick.text}`); continue; }
     await shoot(page, kind, 'task', name, shot);
     const text = await sheetText(page);
     const missing = (pick.words ?? []).filter((word) => !text.includes(word));
-    if (missing.length) failures.push(`${kind}/${name}--${shot}: lacks ${missing.join(', ')}`);
+    if (missing.length) await fail(page, `${kind}/${name}--${shot}: lacks ${missing.join(', ')}`);
     // An answered question's Change, opened with a word typed.
     if (pick.change) {
       const item = page.locator(`${PLUGIN} [data-selected]`);
@@ -415,11 +462,11 @@ async function taskPage(page, kind, name) {
   const folds = page.locator(`${PLUGIN} button[data-fold]`);
   const rows = page.locator(`${PLUGIN} ol ol button[data-row]`);
   await showColumn(page, kind, name);
-  if (name === FOLD_SEED && !(await folds.count())) failures.push(`no capture: ${kind}/${name}--page-fold: no fold row to press`);
+  if (name === FOLD_SEED && !(await folds.count())) await fail(page, `no capture: ${kind}/${name}--page-fold: no fold row to press`);
   while (await folds.count()) {
     const before = await rows.count();
     await folds.first().click(); await page.waitForTimeout(100);
-    if ((await rows.count()) <= before) { failures.push(`${kind}/${name}--page-fold: a fold showed no rows (${before} before)`); break; }
+    if ((await rows.count()) <= before) { await fail(page, `${kind}/${name}--page-fold: a fold showed no rows (${before} before)`); break; }
   }
   if (name === FOLD_SEED) await shoot(page, kind, 'task', name, 'page-fold');
   // Every small row has its thing on the sheet; once, as a row's item is the same at every width.
@@ -429,7 +476,7 @@ async function taskPage(page, kind, name) {
     for (const { key, words } of listed.filter((row) => ['Done', 'Not begun'].includes(row.state))) {
       await page.locator(`${PLUGIN} button[data-row="${key}"]`).click();
       const wrong = await rowShown(page, key, words);
-      if (wrong) failures.push(`${at}: the row ${key} shows nothing of its own: ${wrong}`);
+      if (wrong) await fail(page, `${at}: the row ${key} shows nothing of its own: ${wrong}`);
     }
   }
   if (PART_SEEDS.includes(name)) {
@@ -451,9 +498,9 @@ async function taskPage(page, kind, name) {
     await page.getByRole('menuitem', { name: 'For later' }).click();
     await shoot(page, kind, 'task', name, 'page-menu-later');
     const words = await page.getByRole('menu').innerText();
-    if (!words.includes('When I say so')) failures.push(`${at}: For later offers no "When I say so"`);
+    if (!words.includes('When I say so')) await fail(page, `${at}: For later offers no "When I say so"`);
     await page.keyboard.press('Escape');
-    if (await page.getByRole('menu').count()) failures.push(`${at}: Escape leaves the menu open`);
+    if (await page.getByRole('menu').count()) await fail(page, `${at}: Escape leaves the menu open`);
     await page.evaluate((subPath) => window.route(subPath), `${id}/chat`); await page.waitForTimeout(300);
     await shoot(page, kind, 'task', name, 'page-chat');
   }
@@ -495,7 +542,7 @@ async function sendBack(page, kind, name) {
     const text = await sheet.innerText();
     const missing = words.filter((word) => !text.includes(word));
     const is = await sheet.getAttribute('data-sheet');
-    if (is !== how || missing.length) failures.push(`${at}: a sheet that ${is}, not ${how}${missing.length ? `, and lacks ${missing.join(', ')}` : ''}`);
+    if (is !== how || missing.length) await fail(page, `${at}: a sheet that ${is}, not ${how}${missing.length ? `, and lacks ${missing.join(', ')}` : ''}`);
   };
   try {
     await show(page, 'page', 'task', id);
@@ -513,7 +560,7 @@ async function sendBack(page, kind, name) {
     await stands('asks', []);
     // The words sent back with it are in the field again, to change and send.
     const kept = await sheet.getByRole('textbox').last().inputValue().catch(() => null);
-    if (kept !== NOTE) failures.push(`${at}: taken back, the field holds ${kept}, not the words that were sent`);
+    if (kept !== NOTE) await fail(page, `${at}: taken back, the field holds ${kept}, not the words that were sent`);
   } finally {
     await page.unroute(url);
   }
@@ -587,7 +634,7 @@ async function shootChange(page, kind, name, id, opens) {
   await drawn(page);
   if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
   const row = page.locator(`${SHOWN_VIEW} [data-sheet] button`).filter({ hasText: /^The change/ });
-  if (!(await row.waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { failures.push(`no capture: ${at}: the report has no row for its change`); return; }
+  if (!(await row.waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { await fail(page, `no capture: ${at}: the report has no row for its change`); return; }
   await row.scrollIntoViewIfNeeded();
   const scrolled = () => page.evaluate((view) => ({ report: document.querySelector(`${view} [data-sheet-body]`)?.scrollTop, list: document.querySelector('[data-sheet="change"] [data-sheet-body]')?.scrollTop }), SHOWN_VIEW);
   const report = (await scrolled()).report;
@@ -596,49 +643,49 @@ async function shootChange(page, kind, name, id, opens) {
   const group = (title) => page.locator('[data-sheet="change"] [data-fold-row]').filter({ hasText: title });
   for (const [title, says] of [['A night counts on both days', '1 of 1 read'], ['The old check goes away', '1 file'], ['Tests', '12 files'], ['Small edits', '2 files']]) {
     const words = await group(title).innerText().catch(() => 'nothing');
-    if (!words.includes(says)) failures.push(`${at}: the group ${title} does not say ${says}, but ${words}`);
+    if (!words.includes(says)) await fail(page, `${at}: the group ${title} does not say ${says}, but ${words}`);
   }
   for (const title of ['A night counts on both days', 'Tests']) if ((await group(title).getAttribute('aria-expanded')) === 'false') await group(title).click();
   await drawn(page);
   await shoot(page, kind, 'task', name, 'page-change-chapter');
   const lost = page.locator('[data-sheet="change"]').getByText('Keep the room free for an hour.');
-  if (!(await lost.isVisible())) failures.push(`${at}: a note whose file left the change is not in view`);
+  if (!(await lost.isVisible())) await fail(page, `${at}: a note whose file left the change is not in view`);
   else { await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Remove' }).click(); await written(); }
-  if (await lost.count()) failures.push(`${at}: a note whose file left the change cannot be removed`);
+  if (await lost.count()) await fail(page, `${at}: a note whose file left the change cannot be removed`);
   // A search and its end leave the open groups open.
   const find = page.getByPlaceholder('Find a file');
   await find.fill('slots'); await drawn(page); await find.fill(''); await drawn(page);
-  if ((await group('Tests').getAttribute('aria-expanded')) !== 'true') failures.push(`${at}: a search shut the group the reader opened`);
-  if (!(await page.getByRole('button', { name: /^Send 1 note to Claude/ }).isVisible())) failures.push(`${at}: a note is kept, and no press sends it`);
+  if ((await group('Tests').getAttribute('aria-expanded')) !== 'true') await fail(page, `${at}: a search shut the group the reader opened`);
+  if (!(await page.getByRole('button', { name: /^Send 1 note to Claude/ }).isVisible())) await fail(page, `${at}: a note is kept, and no press sends it`);
   const files = page.locator('[data-change-row]');
   const pick = files.filter({ hasText: 'case-9.test.ts' });
   await pick.scrollIntoViewIfNeeded();
   const list = (await scrolled()).list;
   await pick.click(); await drawn(page);
   const shown = () => page.locator('[data-change-file]').getAttribute('data-change-file');
-  if (!(await shown()).endsWith('case-9.test.ts')) failures.push(`${at}: the pressed file is not the one shown: ${await shown()}`);
-  if (!Object.keys(read).some((key) => key.endsWith('case-9.test.ts'))) failures.push(`${at}: the file the press opened is not marked as read`);
+  if (!(await shown()).endsWith('case-9.test.ts')) await fail(page, `${at}: the pressed file is not the one shown: ${await shown()}`);
+  if (!Object.keys(read).some((key) => key.endsWith('case-9.test.ts'))) await fail(page, `${at}: the file the press opened is not marked as read`);
   await page.getByRole('navigation', { name: 'Files' }).getByRole('button').last().click(); await drawn(page);
-  if (!(await shown()).endsWith('case-10.test.ts')) failures.push(`${at}: the next file is not shown: ${await shown()}`);
+  if (!(await shown()).endsWith('case-10.test.ts')) await fail(page, `${at}: the next file is not shown: ${await shown()}`);
   await page.evaluate((path) => window.route(path), `${id}/change/kit/src/bookings/nights.ts`); await drawn(page);
-  if (!(await page.locator('[data-line-note]').innerText().catch(() => '')).includes('Your note on line 5')) failures.push(`${at}: a note whose line is not drawn does not stand over its file`);
+  if (!(await page.locator('[data-line-note]').innerText().catch(() => '')).includes('Your note on line 5')) await fail(page, `${at}: a note whose line is not drawn does not stand over its file`);
   await shoot(page, kind, 'task', name, 'page-change-file');
   const close = page.getByRole('button', { name: 'Close the file' });
   if (await close.isVisible()) {
     await close.click(); await drawn(page);
     const listAfter = (await scrolled()).list;
-    if (Math.abs(listAfter - list) > 1) failures.push(`${at}: the list stood at ${list} px and comes back at ${listAfter}`);
+    if (Math.abs(listAfter - list) > 1) await fail(page, `${at}: the list stood at ${list} px and comes back at ${listAfter}`);
   } else {
     // Beside the file, the list moves to the row of the one that is open.
     const inView = await page.locator('[data-change-row][aria-current]').evaluate((row) => {
       const [at, box] = [row, row.closest('[data-sheet-body]')].map((each) => each.getBoundingClientRect());
       return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
     });
-    if (!inView) failures.push(`${at}: the row of the open file is out of view in the list beside it`);
+    if (!inView) await fail(page, `${at}: the row of the open file is out of view in the list beside it`);
   }
   await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
   const back = (await scrolled()).report;
-  if (Math.abs(back - report) > 1) failures.push(`${at}: the report stood at ${report} px and comes back at ${back}`);
+  if (Math.abs(back - report) > 1) await fail(page, `${at}: the report stood at ${report} px and comes back at ${back}`);
   await noteLines(page, kind, name, id, { at, changed, notes: () => notes, written });
   await page.unroute(CHANGE_MARKS);
   await page.unroute(DIFF_READS);
@@ -656,29 +703,29 @@ async function noteLines(page, kind, name, id, { at, changed, notes, written }) 
   await open(file.path);
   const lineOf = ({ type }) => page.locator(`[data-change-lines] [data-line][data-line-type="${type}"]`).first();
   const field = page.getByRole('textbox', { name: 'Your note' });
-  if (!(await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { failures.push(`${at}: the lined viewer draws no line of ${file.path}`); await page.evaluate(() => { window.linedDiffs = false; }); return; }
+  if (!(await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { await fail(page, `${at}: the lined viewer draws no line of ${file.path}`); await page.evaluate(() => { window.linedDiffs = false; }); return; }
   await lineOf(NOTED[0]).click(); await field.fill('Half a tho');
   await lineOf(NOTED[1]).click();
-  if (await field.inputValue()) failures.push(`${at}: the words of one line's note stand on another's`);
+  if (await field.inputValue()) await fail(page, `${at}: the words of one line's note stand on another's`);
   await lineOf(NOTED[0]).click();
-  if ((await field.inputValue()) !== 'Half a tho') failures.push(`${at}: a note half written is lost once another line is pressed`);
+  if ((await field.inputValue()) !== 'Half a tho') await fail(page, `${at}: a note half written is lost once another line is pressed`);
   for (const line of NOTED) {
     const text = `On ${line.says}.`;
     await lineOf(line).click(); await field.fill(text);
     if (line === NOTED[0]) await shoot(page, kind, 'task', name, 'page-change-note-typed');
     await page.getByRole('button', { name: 'Keep the note' }).click(); await field.waitFor({ state: 'detached' }); await written();
     const kept = notes().find((each) => each.text === text);
-    if (kept?.side !== line.side || kept?.line !== line.line) failures.push(`${at}: the note on ${line.says} is kept as ${kept?.side} ${kept?.line}`);
+    if (kept?.side !== line.side || kept?.line !== line.line) await fail(page, `${at}: the note on ${line.says} is kept as ${kept?.side} ${kept?.line}`);
     const [under, card] = await Promise.all([lineOf(line).boundingBox(), page.locator('[data-line-note]').filter({ hasText: text }).boundingBox()]);
-    if (!under || !card || Math.abs(under.y + under.height - card.y) > 1) failures.push(`${at}: the note on ${line.says} stands at ${card?.y} px, and its line ends at ${under && under.y + under.height}`);
+    if (!under || !card || Math.abs(under.y + under.height - card.y) > 1) await fail(page, `${at}: the note on ${line.says} stands at ${card?.y} px, and its line ends at ${under && under.y + under.height}`);
   }
   await shoot(page, kind, 'task', name, 'page-change-notes');
   file.patch = file.patch.replace('crossesMidnight(start, end)', 'overnight(start, end)');
   await show(page, 'page', 'task', `${id}/change/kit/${file.path}`); await drawn(page);
-  await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).catch(() => failures.push(`${at}: the changed file draws no line`));
+  await lineOf(NOTED[0]).waitFor({ timeout: DRAW_MS }).catch(() => fail(page, `${at}: the changed file draws no line`));
   await drawn(page);
   const over = await page.locator('[data-line-note]').filter({ hasText: 'On line 9.' }).innerText().catch(() => 'nothing');
-  if (!over.includes('Your note on line 9')) failures.push(`${at}: the note of a line that is another now does not stand over the file, but says ${over}`);
+  if (!over.includes('Your note on line 9')) await fail(page, `${at}: the note of a line that is another now does not stand over the file, but says ${over}`);
   await page.evaluate(() => { window.linedDiffs = false; });
 }
 
@@ -690,7 +737,7 @@ async function shootParts(page, kind, name) {
   let shot = 0;
   // A file of the diff draws its lines as bb's viewer does, so what stands around them is what the reader sees.
   await page.evaluate(() => { window.linedDiffs = true; });
-  const measured = async (part, where, leave) => { for (const wrong of await measureFold(part, leave)) failures.push(`fold: ${where}: ${wrong}`); };
+  const measured = async (part, where, leave) => { for (const wrong of await measureFold(part, leave)) await fail(page, `fold: ${where}: ${wrong}`); };
   for (let i = 0; i < many; i++) {
     const part = parts.nth(i);
     if ((await part.getAttribute('aria-expanded')) === 'true') continue;
@@ -702,7 +749,7 @@ async function shootParts(page, kind, name) {
     await shoot(page, kind, 'task', name, `page-part-${shot}`);
     // However many conditions decide them, the cases say what happens first, against what happened before.
     const cases = part.locator('xpath=following-sibling::*').locator('section').filter({ has: page.getByRole('heading', { name: 'The cases', exact: true }) });
-    if ((await cases.count()) && !(await cases.last().locator('[data-against]').count())) failures.push(`${where}: the cases do not say their outcomes first`);
+    if ((await cases.count()) && !(await cases.last().locator('[data-against]').count())) await fail(page, `${where}: the cases do not say their outcomes first`);
     // Read on, its row out of view: what the user sees while they are inside it.
     const rowTop = await part.evaluate((el) => { const body = el.closest('[data-sheet-body]'), from = body.scrollTop; body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().top + 40; return from; });
     if (await part.evaluate((el) => el.getBoundingClientRect().bottom < el.closest('[data-sheet-body]').getBoundingClientRect().top)) { await drawn(page); await shoot(page, kind, 'task', name, `page-part-${shot}-read`); }
@@ -713,11 +760,11 @@ async function shootParts(page, kind, name) {
       await measured(inside.first(), `${where}-in`, true);
       await drawn(page);
       await shoot(page, kind, 'task', name, `page-part-${shot}-in`);
-      if (await inside.first().locator('xpath=following-sibling::*').locator('button[data-fold-row]').count()) failures.push(`${where}: a fold stands in a fold of a fold`);
+      if (await inside.first().locator('xpath=following-sibling::*').locator('button[data-fold-row]').count()) await fail(page, `${where}: a fold stands in a fold of a fold`);
     }
     await part.click();
   }
-  if (shot === 0) failures.push(`no capture: ${at}: no part to open`);
+  if (shot === 0) await fail(page, `no capture: ${at}: no part to open`);
   await page.evaluate(() => { window.linedDiffs = false; });
 }
 
@@ -781,11 +828,11 @@ async function stoppedTwice(kind) {
     await show(page, 'page', 'task', threadOf(name));
     await shoot(page, kind, 'task', 'stopped-twice', 'page');
     const said = await sheetText(page);
-    if (!said.includes('Stopped twice on step 1')) failures.push(`${at}: does not say where Claude stopped twice`);
+    if (!said.includes('Stopped twice on step 1')) await fail(page, `${at}: does not say where Claude stopped twice`);
     const press = page.locator('[data-sheet] [data-sheet-bar] button');
-    if ((await press.innerText()) !== 'Go on') failures.push(`${at}: offers no "Go on"`);
+    if ((await press.innerText()) !== 'Go on') await fail(page, `${at}: offers no "Go on"`);
     await page.locator('[data-sheet] textarea').fill('Leave the website out.');
-    if ((await press.innerText()) !== 'Send it to Claude') failures.push(`${at}: does not send what is typed`);
+    if ((await press.innerText()) !== 'Send it to Claude') await fail(page, `${at}: does not send what is typed`);
     await shoot(page, kind, 'task', 'stopped-twice', 'page-typed');
   }));
 }
@@ -802,7 +849,7 @@ async function nobodyOn(kind) {
     await show(page, 'page', 'task', id);
     await shoot(page, kind, 'task', `nobody-${name}`, 'page');
     const said = await sheetText(page);
-    for (const words of [says, offers]) if (!said.includes(words)) failures.push(`${kind}/nobody-${name}--task: does not say "${words}"`);
+    for (const words of [says, offers]) if (!said.includes(words)) await fail(page, `${kind}/nobody-${name}--task: does not say "${words}"`);
   }))));
 }
 
@@ -837,11 +884,11 @@ async function cardScenes(kind) {
     await page.locator('[data-sheet]').getByText(says[0]).first().waitFor({ timeout: DRAW_MS }).catch(() => {});
     await shoot(page, kind, 'task', `card-${name}`, 'page');
     const said = await sheetText(page);
-    for (const words of says) if (!said.includes(words)) failures.push(`${at}: does not say "${words}"`);
+    for (const words of says) if (!said.includes(words)) await fail(page, `${at}: does not say "${words}"`);
     if (pick) await page.locator('[data-sheet] [role=radio]').filter({ hasText: pick }).click();
     await page.locator('[data-sheet-bar] button').filter({ hasText: press }).first().click();
     const given = await page.evaluate(() => window.cardAnswered?.resolution);
-    if (JSON.stringify(given) !== JSON.stringify(answers)) failures.push(`${at}: one press answers bb's card with ${JSON.stringify(given)}`);
+    if (JSON.stringify(given) !== JSON.stringify(answers)) await fail(page, `${at}: one press answers bb's card with ${JSON.stringify(given)}`);
   }))));
 }
 
@@ -863,7 +910,7 @@ async function pickScenes(kind) {
           const last = (await options.count()) - 1;
           await options.nth(which === 'first' ? 0 : which === 'last' ? last : Math.floor(last / 2)).click();
         }
-        if (await places() !== before) failures.push(`${kind}/picks-${seed}--task: a pick of the ${which} answer moves a row`);
+        if (await places() !== before) await fail(page, `${kind}/picks-${seed}--task: a pick of the ${which} answer moves a row`);
         await shoot(page, kind, 'task', `picks-${seed}-${which}`, 'page');
       }
     });
@@ -880,7 +927,8 @@ async function withPage(kind, route, draw) {
   const ctx = await context(kind);
   if (route) await route(ctx);
   try {
-    await draw(await newPage(ctx));
+    const page = await newPage(ctx);
+    await pictured(page, () => draw(page));
   } finally {
     await ctx.unrouteAll({ behavior: 'ignoreErrors' });
     await ctx.close();
@@ -923,7 +971,7 @@ function chiefMessage() {
 /** The status lines of the chief's message that still read their task once it is drawn: each must draw a state. */
 async function unreadLines(page, kind) {
   const unread = await page.locator('#frame').getByText(/^Reading (the task|what waits on you)…$/).count();
-  if (unread > 0) failures.push(`still loading: ${kind}/message--chief: ${unread} status lines still read their task`);
+  if (unread > 0) await fail(page, `still loading: ${kind}/message--chief: ${unread} status lines still read their task`);
 }
 
 /** The chief pane: its queue, each Next; the states the seed does not hold; the read states. */
@@ -938,7 +986,7 @@ async function chief() {
       await shoot(page, kind, 'chief', `on-you-next-${i + 1}`);
     }
     const answer = await shootAnswer(page, () => shoot(page, kind, 'chief', 'on-you-answer'));
-    if (answer) failures.push(`${answer} (${kind})`);
+    if (answer) await fail(page, `${answer} (${kind})`);
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');
     await unreadLines(page, kind);
@@ -956,7 +1004,7 @@ async function chief() {
       await scene(`${kind}/${state.name}--chief`, ['chief'], () => withPage(kind, (ctx) => (state.read ? stub(ctx, state.read, failures) : stubChief(ctx, state, THREADS, failures)), async (page) => {
         const held = state.read === 'loading' ? 'tasks_all' : null;
         if (held) await showHeld(page, 'tab', 'chief', CHIEF, held); else await show(page, 'tab', 'chief', CHIEF);
-        if (state.acts) return shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), failures);
+        if (state.acts) return shootActs(page, state.name, (suffix) => shoot(page, kind, 'chief', `${state.name}${suffix}`), { push: (line) => fail(page, line) });
         await shoot(page, kind, 'chief', state.name, 'seen', held);
       }));
     }
@@ -1029,7 +1077,7 @@ async function sidebarList() {
       if (age) age.data = drawn;
       return { room, px: parseFloat(getComputedStyle(name).fontSize) };
     }), WIDEST_AGE);
-    if (names.length === 0) failures.push(`name room: the sidebar draws no row that asks at ${kind}, so the room of a name was not measured`);
+    if (names.length === 0) await fail(page, `name room: the sidebar draws no row that asks at ${kind}, so the room of a name was not measured`);
     else {
       const least = names.reduce((a, b) => (b.room < a.room ? b : a));
       rooms[kind] = { width: VIEWPORTS[kind].viewport.width, px: least.px, room: Math.floor(least.room * ROOM_STEP) / ROOM_STEP };
@@ -1042,11 +1090,11 @@ async function sidebarList() {
       await page.evaluate((px) => { document.getElementById('frame').style.width = `${px}px`; }, SIDEBAR_DEFAULT - SIDEBAR_RAIL);
     }
     await shootFull(page, kind, 'sidebar', 'list');
-    for (const wrong of await measureDock(page)) failures.push(`dock: ${kind}: ${wrong}`);
+    for (const wrong of await measureDock(page)) await fail(page, `dock: ${kind}: ${wrong}`);
     // One group is open at a time, so each has its own capture.
     for (const key of ['other', 'later', 'done']) {
       if (await showGroup(page, key)) await shoot(page, kind, 'sidebar', key);
-      else failures.push(`no capture: ${kind}/${key}--sidebar.png: the sidebar draws no such group, so nothing was captured`);
+      else await fail(page, `no capture: ${kind}/${key}--sidebar.png: the sidebar draws no such group, so nothing was captured`);
     }
     // The Done group lists each closed seed, as bb lists a thread closed within its reach.
     const listed = await page.$$eval('[data-sidebar-thread-id]', (els) => els.map((el) => el.dataset.sidebarThreadId));
@@ -1054,10 +1102,10 @@ async function sidebarList() {
     // A swarm's row for each part stands under its lead to the end, closed or not (read/swarm.ts).
     const under = await page.$$eval('[data-task-row=part] a, [data-task-row=part] button', (els) => els.map((el) => el.getAttribute('aria-label')));
     for (const [name, { task }] of Object.entries(host.seeds)) {
-      for (const part of task.swarm?.split ?? []) if (!under.some((label) => label.startsWith(`${part.name}`))) failures.push(`not listed: ${kind}: the list draws no row for the part ${part.name} of ${name}`);
+      for (const part of task.swarm?.split ?? []) if (!under.some((label) => label.startsWith(`${part.name}`))) await fail(page, `not listed: ${kind}: the list draws no row for the part ${part.name} of ${name}`);
     }
     for (const name of Object.keys(host.seeds).filter((each) => host.seeds[each].archive && !isPart(each) && !listed.includes(threadOf(each)))) {
-      failures.push(`not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
+      await fail(page, `not listed: ${kind}/done--sidebar.png: the Done group lists no row for the closed seed ${name}`);
     }
   })));
   if (Object.keys(rooms).length === 3) checkNameRoom(rooms);
@@ -1069,7 +1117,7 @@ async function swarmList() {
   await Promise.all(['desktop', 'phone'].flatMap((kind) => swarms.map((name) => scene(`${kind}/${name}-list--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => withOnly(ctx, [name, ...Object.values(host.seeds[name].parts)].map(threadOf), failures), async (page) => {
     await show(page, 'list', 'tasks');
     // A part's name is read whole, whatever its session does now.
-    for (const cut of await page.$$eval('[data-task-row=part] [data-row-name]', (els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))) failures.push(`cut: ${kind}/${name}-list--sidebar: the row of the part ${cut} cuts its name`);
+    for (const cut of await page.$$eval('[data-task-row=part] [data-row-name]', (els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))) await fail(page, `cut: ${kind}/${name}-list--sidebar: the row of the part ${cut} cuts its name`);
     await shoot(page, kind, 'sidebar', `${name}-list`);
   })))));
 }
@@ -1090,7 +1138,7 @@ async function reviewScenes(kind) {
     await show(page, 'page', p, at);
     await drawn(page);
     const wrong = await shootReview(page, review, (suffix) => shoot(page, kind, p, `${review.name}${suffix}`));
-    failures.push(...wrong.map((each) => `review: ${kind}/${review.name}--${p}: ${each}`));
+    for (const each of wrong) await fail(page, `review: ${kind}/${review.name}--${p}: ${each}`);
     await shootFull(page, kind, p, review.name);
   }))));
 }
@@ -1102,7 +1150,7 @@ async function answerScenes(kind) {
   await scene(`${kind}/take-it-back--${p}`, [p], () => withPage(kind, (ctx) => stubChief(ctx, { records: true, automatic: true }, THREADS, failures), async (page) => {
     await show(page, 'page', p, CHIEF_ANSWERS);
     const wrong = await shootTakeBack(page, (suffix) => shoot(page, kind, p, `take-it-back${suffix}`));
-    if (wrong) failures.push(`${wrong} (${kind})`);
+    if (wrong) await fail(page, `${wrong} (${kind})`);
   }));
 }
 
@@ -1126,8 +1174,8 @@ async function homeScenes(kind) {
       await page.evaluate(() => window.connection('reconnecting'));
       const said = await page.locator('[data-bb-plugin="visor"]').getByText(/not known/i).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false);
       const words = await page.locator('#frame').innerText();
-      if (!said) failures.push(`no answer: ${kind}/blind--${p}: the ${id} view does not say that what needs the user is not known`);
-      if (/nothing (needs|waits on) you/i.test(words)) failures.push(`no answer: ${kind}/blind--${p}: the ${id} view says that nothing needs the user`);
+      if (!said) await fail(page, `no answer: ${kind}/blind--${p}: the ${id} view does not say that what needs the user is not known`);
+      if (/nothing (needs|waits on) you/i.test(words)) await fail(page, `no answer: ${kind}/blind--${p}: the ${id} view says that nothing needs the user`);
       if (slot === 'page') await shoot(page, kind, p, 'blind');
     }
   }));
@@ -1143,11 +1191,11 @@ async function talkScenes(kind) {
     const press = async (words) => {
       const button = page.locator(`${W} button:visible`).filter({ hasText: words }).or(page.locator(`${W} li:visible`).filter({ hasText: words }).locator('[data-task-row] > button')).first();
       await button.waitFor({ timeout: DRAW_MS }).catch(() => {});
-      if (!(await button.count())) { failures.push(`no press: ${kind}/${name}--${surface} offers no "${words}"`); return false; }
+      if (!(await button.count())) { await fail(page, `no press: ${kind}/${name}--${surface} offers no "${words}"`); return false; }
       await button.click(); await page.waitForTimeout(300);
       return true;
     };
-    const says = async (words) => { await page.locator(W).getByText(words).first().waitFor({ timeout: DRAW_MS }).catch(() => {}); if (!(await page.locator(W).getByText(words).count())) failures.push(`not said: ${kind}/${name}--${surface} says no "${words}"`); };
+    const says = async (words) => { await page.locator(W).getByText(words).first().waitFor({ timeout: DRAW_MS }).catch(() => {}); if (!(await page.locator(W).getByText(words).count())) await fail(page, `not said: ${kind}/${name}--${surface} says no "${words}"`); };
     await draw(page, { press, says, shot: (as = name, variant) => shoot(page, kind, surface, as, variant) });
   }));
   const fixed = (ctx) => withFixtures(ctx, THREADS);
@@ -1164,7 +1212,7 @@ async function talkScenes(kind) {
     }),
     on('conversation', p, fixed, 'D0GALLERY1', async (page, { press, says, shot }) => {
       await says('Salut Alex'); await shot();
-      if (await press('Move it')) { if (!(await page.locator(`${W} [data-move-to] button`).filter({ hasText: 'To no task' }).count())) failures.push(`move list: ${kind}/move--messages offers no "To no task"`); await shot('move'); await press('Leave it there'); }
+      if (await press('Move it')) { if (!(await page.locator(`${W} [data-move-to] button`).filter({ hasText: 'To no task' }).count())) await fail(page, `move list: ${kind}/move--messages offers no "To no task"`); await shot('move'); await press('Leave it there'); }
       if (await press('2 answers')) { await says('Thursday works'); await shot('thread'); await press('2 answers'); }
       if (await press('Put Omar')) await shot('stranger');
       // One press sends what was typed: the field empties.
@@ -1172,7 +1220,7 @@ async function talkScenes(kind) {
       await typed.fill('Thursday works for the two pilot stores.');
       await shot('typed');
       await press('Send it to Alex');
-      if ((await typed.inputValue()) !== '') failures.push(`one press: ${kind}/conversation--messages keeps the message after one press of Send`);
+      if ((await typed.inputValue()) !== '') await fail(page, `one press: ${kind}/conversation--messages keeps the message after one press of Send`);
     }),
     // Every press that opens something is open here, so no other is pressed after it.
     on('conversation-whole', p, fixed, 'D0GALLERY1', async (page, { says }) => { await says('Salut Alex'); await shootFull(page, kind, p, 'conversation'); }),
@@ -1205,9 +1253,9 @@ async function noteCut(page, kind) {
     if (when !== 'as drawn') { await page.setViewportSize({ width: NARROWED, height: VIEWPORTS[kind].viewport.height }); await page.waitForTimeout(SETTLE_MS); }
     const notes = await notesCut();
     // Nothing measured is a failure: the check never passes on a draft that did not draw.
-    if (notes.length === 0) failures.push(`note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
+    if (notes.length === 0) await fail(page, `note cut: ${kind}/draft-open--messages-tab draws no note field with text to measure (${when})`);
     const cut = notes.filter((note) => note.cut).map((note) => note.label);
-    if (cut.length > 0) failures.push(`note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
+    if (cut.length > 0) await fail(page, `note cut: ${kind}/draft-open--messages-tab, ${when}: ${cut.join(', ')} hides part of its text`);
   }
 }
 
@@ -1240,7 +1288,7 @@ async function navPage(p) {
       await scene(`${kind}/state-${how}--${p}`, [p], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
         await show(page, 'page', p);
         await shoot(page, kind, p, `state-${how}`);
-        if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) failures.push(`read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
+        if (how === 'failed' && !(await page.locator('[data-bb-plugin="visor"] [role="alert"]').count())) await fail(page, `read failed: ${kind}/state-failed--${p}.png says nothing of the failed read`);
       }));
     }
     // The loading capture holds the page's own list read until the capture is taken, and answers every other read.
@@ -1302,18 +1350,18 @@ async function sheets(surfaces) {
     for (const act of due) {
       const at = named(act);
       const state = stateOf(act);
-      await scene(at, [act.pane], async () => {
+      await scene(at, [act.pane], () => pictured(page, async () => {
         await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
         // The pointer stands where the last press left it: a row under it would read as picked.
         await page.mouse.move(0, 0);
         await shoot(page, kind, act.pane, act.seed, `${state}`);
         const opened = await sheetState(page);
-        if (opened.bar === null) return failures.push(`${at}: the pane draws no sheet`);
-        if (act.label && opened.sheets !== 1) failures.push(`${at}: the pane draws ${opened.sheets} sheets, not one`);
-        if (opened.picked > 0) failures.push(`${at}: an option is picked or a target ticked before the user did it`);
+        if (opened.bar === null) return fail(page, `${at}: the pane draws no sheet`);
+        if (act.label && opened.sheets !== 1) await fail(page, `${at}: the pane draws ${opened.sheets} sheets, not one`);
+        if (opened.picked > 0) await fail(page, `${at}: an option is picked or a target ticked before the user did it`);
         // An act that names no press is drawn as it opens, then with its folds open.
         if (!act.label) {
-          if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+          if (!opened.bar) await fail(page, `${at}: the bar is out of view as the sheet opens`);
           for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
           await page.setViewportSize({ width: VIEWPORTS[kind].viewport.width, height: TALL[kind] });
           await shoot(page, kind, act.pane, act.seed, `${state}-full`);
@@ -1321,19 +1369,19 @@ async function sheets(surfaces) {
         }
         const bar = page.locator('[data-sheet-bar]');
         const button = bar.locator('button').filter({ hasText: act.label }).first();
-        if ((act.pick || act.tick || act.own) && (await button.count())) failures.push(`${at}: the press is open before the pick or the tick`);
-        if (!opened.bar) failures.push(`${at}: the bar is out of view as the sheet opens`);
+        if ((act.pick || act.tick || act.own) && (await button.count())) await fail(page, `${at}: the press is open before the pick or the tick`);
+        if (!opened.bar) await fail(page, `${at}: the bar is out of view as the sheet opens`);
         if (act.tick) {
           await bar.locator('[data-tick-first]').click({ force: true });
-          if (!(await rowClear(page))) failures.push(`${at}: the press that waits for the tick does not show the row to tick clear of the bar, or a text that goes out is cut in its field`);
+          if (!(await rowClear(page))) await fail(page, `${at}: the press that waits for the tick does not show the row to tick clear of the bar, or a text that goes out is cut in its field`);
           await shoot(page, kind, act.pane, act.seed, `${state}-row`);
         }
         await choose(page, act, async () => {
-          if (act.sends && (await button.count()) > 0) failures.push(`${at}: the press is ready with a choice left`);
+          if (act.sends && (await button.count()) > 0) await fail(page, `${at}: the press is ready with a choice left`);
         });
         await page.mouse.move(0, 0);
         if (act.pick || act.tick) await shoot(page, kind, act.pane, act.seed, `${state}-picked`);
-        if (!(await button.count()) || !(await button.isEnabled())) failures.push(`${at}: the press stays shut after the pick or the tick`);
+        if (!(await button.count()) || !(await button.isEnabled())) await fail(page, `${at}: the press stays shut after the pick or the tick`);
         if (act.change) {
           if (act.change === 'text') {
             // The text reads as it goes out until its press opens it.
@@ -1341,19 +1389,19 @@ async function sheets(surfaces) {
             const field = page.locator('[data-sheet] textarea').first();
             await field.fill(`${await field.inputValue()} Thanks.`);
           } else await page.locator('[data-sheet] button').filter({ hasText: 'Leave this one out' }).first().click();
-          if (await page.locator('[data-sheet] [data-target][aria-checked="true"]').count()) failures.push(`${at}: the tick stands after what goes out changed`);
+          if (await page.locator('[data-sheet] [data-target][aria-checked="true"]').count()) await fail(page, `${at}: the tick stands after what goes out changed`);
           await shoot(page, kind, act.pane, act.seed, `${state}-changed`);
         }
         if (act.sendBack) {
           await bar.locator('button').filter({ hasText: act.sendBack }).click();
-          if (!(await bar.locator('button').last().isDisabled())) failures.push(`${at}: the sheet goes back with no words`);
+          if (!(await bar.locator('button').last().isDisabled())) await fail(page, `${at}: the sheet goes back with no words`);
           await shoot(page, kind, act.pane, act.seed, 'sheet-send-back');
           await bar.locator('button').first().click();
           // The note took the bar's place, and its tick with it.
           if (act.tick) await page.locator('[data-sheet] [data-target]').first().click();
         }
         if (act.twoPresses) {
-          moves.push(await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, OUT, `press-sheet-${act.seed}-${kind}.png`));
+          await moved(page, await measurePress(page, button, `${act.seed} ${act.pane} ${act.label} on the sheet, ${kind}`, EVERY_PICTURE ? OUT : null, `press-sheet-${act.seed}-${kind}.png`));
           await shoot(page, kind, act.pane, act.seed, `${state}-armed`);
         }
         for (let round = 0; round < 4 && (await openDisclosures(page)) > 0; round++) await drawn(page);
@@ -1399,12 +1447,12 @@ async function sheets(surfaces) {
         await button.click();
         if (act.twoPresses) {
           await button.getByText('Confirm', { exact: true }).waitFor({ timeout: DRAW_MS });
-          if (asked > 0) failures.push(`${at}: the first of two presses already sent the answer`);
+          if (asked > 0) await fail(page, `${at}: the first of two presses already sent the answer`);
           await button.click();
         }
         const answer = (await sent)?.postDataJSON();
-        if (!answer || answer.choice !== picked || (answer.note ?? null) !== (act.words ?? null)) failures.push(`${at}: the press sent ${JSON.stringify(answer ?? null)}, not what was picked (${picked})`);
-      });
+        if (!answer || answer.choice !== picked || (answer.note ?? null) !== (act.words ?? null)) await fail(page, `${at}: the press sent ${JSON.stringify(answer ?? null)}, not what was picked (${picked})`);
+      }));
     }
     });
   }));
@@ -1417,12 +1465,12 @@ async function sendsOnce(page, button, { rpc, holds }, at, arm = null) {
   await page.route(url, (route) => { sent.push(route.request().postDataJSON()); return route.abort(); });
   if (arm) {
     await arm();
-    if (sent.length > 0) failures.push(`${at}: the first of two presses already sent ${rpc}`);
+    if (sent.length > 0) await fail(page, `${at}: the first of two presses already sent ${rpc}`);
   }
   await button.click(); await page.waitForTimeout(300);
   await page.unroute(url);
   const held = sent.length === 1 && Object.entries(holds).every(([field, value]) => (typeof value === 'function' ? value(sent[0][field]) : JSON.stringify(sent[0][field]) === JSON.stringify(value)));
-  if (!held) failures.push(`${at}: one press sent ${JSON.stringify(sent)}, not one ${rpc} with ${JSON.stringify(holds)}`);
+  if (!held) await fail(page, `${at}: one press sent ${JSON.stringify(sent)}, not one ${rpc} with ${JSON.stringify(holds)}`);
 }
 
 /** Shows a stage beside the list of the task's page on the page, by a press of its row, as the user does; false when it never shows. */
@@ -1440,16 +1488,16 @@ async function firstPresses(surfaces) {
   const named = (act) => `desktop/${act.seed}--${act.pane}--press-${act.file ?? 'first'}`;
   const acts = TWO_PRESS.filter((a) => surfaces.includes(a.pane) && hasSeed(a) && wants(named(a), ['task', a.pane]));
   if (acts.length > 0) await withPage('desktop', null, async (page) => {
-    for (const act of acts) await scene(named(act), ['task', act.pane], async () => {
+    for (const act of acts) await scene(named(act), ['task', act.pane], () => pictured(page, async () => {
       const at = `${act.seed} ${act.pane} ${act.label}`;
-      if (!(act.seed in host.seeds)) return moves.push({ at, problem: 'no seed has this name' });
+      if (!(act.seed in host.seeds)) return moved(page, { at, problem: 'no seed has this name' });
       await show(page, 'page', 'task', threadOf(act.seed));
-      if (await drawn(page)) return moves.push({ at, problem: "the task's page did not draw" });
-      if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) return moves.push({ at, problem: `the ${act.pane} pane did not draw` });
+      if (await drawn(page)) return moved(page, { at, problem: "the task's page did not draw" });
+      if (act.pane !== 'task' && (!(await openStage(page, PANES[act.pane])) || (await drawn(page)))) return moved(page, { at, problem: `the ${act.pane} pane did not draw` });
       const { button, problem } = await findPress(page, act);
-      if (problem) return moves.push({ at, problem });
-      moves.push(await measurePress(page, button, at, OUT, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
-    });
+      if (problem) return moved(page, { at, problem });
+      await moved(page, await measurePress(page, button, at, EVERY_PICTURE ? OUT : null, `press-${act.seed}${act.file ? `-${act.file}` : ''}.png`));
+    }));
   });
 }
 
@@ -1461,10 +1509,10 @@ async function leadTakenBack(surfaces) {
     await drawn(page);
     const asked = page.waitForRequest(new RegExp(`${RPC}chief_overrule`), { timeout: DRAW_MS }).catch(() => null);
     const press = page.locator(`${PLUGIN} button:visible`).filter({ hasText: /^Decide it myself/ }).first();
-    if (!(await press.count())) return failures.push(`take back: ${kind}: the lead's answer has no press`);
+    if (!(await press.count())) return fail(page, `take back: ${kind}: the lead's answer has no press`);
     await press.click();
     const sent = (await asked)?.postData() ?? '';
-    if (!sent.includes('lead001')) failures.push(`take back: ${kind}: the press sent ${sent || 'nothing'}, not the lead's answer`);
+    if (!sent.includes('lead001')) await fail(page, `take back: ${kind}: the press sent ${sent || 'nothing'}, not the lead's answer`);
   }))));
 }
 
@@ -1478,15 +1526,15 @@ async function pendingPresses(surfaces) {
         // Released before the page closes: a held request whose route is dropped goes on to the server.
         try {
           await show(page, 'tab', PANES[act.pane], threadOf(act.seed));
-          if (await drawn(page)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the pane did not draw`);
+          if (await drawn(page)) return fail(page, `no capture: ${kind}/${act.seed}--${act.pane}--pending: the pane did not draw`);
           const button = page.locator('[data-bb-plugin="visor"] button:visible').filter({ hasText: act.label }).first();
           await button.scrollIntoViewIfNeeded();
           await button.click();
-          if (!(await button.getByText('Confirm', { exact: true }).isVisible())) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--armed: the first press did not arm`);
+          if (!(await button.getByText('Confirm', { exact: true }).isVisible())) return fail(page, `no capture: ${kind}/${act.seed}--${act.pane}--armed: the first press did not arm`);
           await shoot(page, kind, act.pane, act.seed, 'armed');
           const asked = page.waitForRequest(new RegExp(`${RPC}${act.rpc}`), { timeout: DRAW_MS }).catch(() => null);
           await button.click();
-          if (!(await asked)) return failures.push(`no capture: ${kind}/${act.seed}--${act.pane}--pending: the second press asked no ${act.rpc}`);
+          if (!(await asked)) return fail(page, `no capture: ${kind}/${act.seed}--${act.pane}--pending: the second press asked no ${act.rpc}`);
           await shoot(page, kind, act.pane, act.seed, 'pending', act.rpc);
         } finally {
           release();
@@ -1520,15 +1568,15 @@ async function showingPresses(surfaces) {
           // Released before the page closes: a held request whose route is dropped goes on to the server.
           try {
             await show(page, act.kind, PANES[act.pane], threadOf(act.seed));
-            if (await drawn(page)) return failures.push(`no capture: ${at}: the ${act.pane} ${act.kind} did not draw`);
+            if (await drawn(page)) return fail(page, `no capture: ${at}: the ${act.pane} ${act.kind} did not draw`);
             // A report's Show stands beside its note, which Ask for changes opens.
             if (act.opens) await page.locator('[data-sheet-bar] button').filter({ hasText: act.opens }).first().click();
             const button = page.locator('[data-bb-plugin="visor"] button[title^="Show what to change"]:visible').first();
-            if (!(await button.count())) return failures.push(`no capture: ${at}: no show press`);
+            if (!(await button.count())) return fail(page, `no capture: ${at}: no show press`);
             await button.scrollIntoViewIfNeeded();
             const asked = page.waitForRequest(new RegExp(`${RPC}${held}`), { timeout: DRAW_MS }).catch(() => null);
             await button.click();
-            if (!(await asked)) return failures.push(`no capture: ${at}: the press asked no ${held}`);
+            if (!(await asked)) return fail(page, `no capture: ${at}: the press asked no ${held}`);
             await shoot(page, kind, act.pane, act.seed, variant, held);
           } finally {
             release();
@@ -1565,9 +1613,9 @@ async function tabWhileReadLags() {
     await show(page, 'tab', 'land', threadOf('pulls'));
     await page.waitForTimeout(2000);
     const file = 'desktop/read-lags--land.png';
-    await page.locator('#frame').screenshot({ path: path.join(OUT, file) });
+    if (EVERY_PICTURE) await picture(page, file);
     const pane = await page.evaluate(() => [...document.querySelectorAll('[data-bb-plugin="visor"]')].map((r) => r.textContent).join(' '));
-    if (!/Open 2 pull requests/.test(pane)) failures.push(`no capture: ${file}: the Land tab did not draw within 2 s`);
+    if (!/Open 2 pull requests/.test(pane)) await fail(page, `no capture: ${file}: the Land tab did not draw within 2 s`);
   }));
 }
 
@@ -1618,6 +1666,7 @@ const seconds = (ms) => (ms / 1000).toFixed(1);
 const over = captures.filter((c) => c.read.words > BUDGET[c.surface]);
 writeReport(OUT, captures, moves, found, [
   ...notDrawn,
+  ...(failed.length ? ['## Pictures of the failures that name none', '', failed.join(', '), ''] : []),
   ...(over.length ? ['## Over the word budget', '', ...over.map((c) => `- ${c.name} on ${c.surface}: ${c.read.words} words open, over ${BUDGET[c.surface]} (${c.file})`), ''] : []),
   '## Time per surface',
   '',

@@ -108,6 +108,8 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     if (!cases.has(label)) cases.set(label, passes ? passes.caseOf(`${mode}/${label}`, reach(surfaces)) : Case.due);
     return cases.get(label);
   };
+  /** The scene being drawn here, or undefined outside any. */
+  const labelOf = () => current.getStore()?.label;
   /** Whether this wave draws a scene: a unit asks before it opens a page for its scenes. */
   const wants = (label, surfaces) => caseOf(label, surfaces) === wave;
 
@@ -116,7 +118,7 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     if (!wants(label, surfaces)) return;
     if (drawn.has(label)) throw new Error(`two scenes are named ${label}`);
     drawn.add(label);
-    const own = { captures: [], moves: [], failures: [] };
+    const own = { label, captures: [], moves: [], failures: [] };
     drawing.add(own);
     await current.run(own, () => guarded(failures, label, draw));
     drawing.delete(own);
@@ -166,5 +168,5 @@ export function openScenes({ mode, pluginDir, version, seeded, out }) {
     return lines.length ? ['## Not drawn', '', ...lines.map((line) => `${line}.`), ''] : [];
   }
 
-  return { captures, moves, failures, wants, scene, waves, rests };
+  return { captures, moves, failures, labelOf, wants, scene, waves, rests };
 }
