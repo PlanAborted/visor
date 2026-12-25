@@ -1,4 +1,4 @@
-// stub-agent.mjs - an ACP agent that runs no model: every prompt gets the one reply "ready", and the first one of a sample none.
+// stub-agent.mjs - an ACP agent that runs no model: every prompt gets the one reply REST, and the first one of a sample none.
 //
 // The gallery's bb registers it as provider acp-stub (bbcli.py), so its seeded threads and its chief reach rest
 // without a model turn. It speaks ACP's JSON-RPC over stdio, one message per line, and answers a method it does
@@ -54,6 +54,9 @@ async function play(sessionId, { acts, loops = false, error = null }) {
   return { stopReason: signal.aborted ? "cancelled" : "end_turn" };
 }
 
+/** What a session says of a message that no scene answers: a page can show it as the last thing Claude did. */
+const REST = "The work is done.";
+
 /** The error of the scene this thread played, null while it played none that ends on one. */
 let broken = null;
 
@@ -71,7 +74,7 @@ const answers = {
     // A session that stopped on an error stops again on what is sent after, so its sample keeps its place in the day.
     if (broken) throw new Error(broken);
     // The first prompt of a sample only makes its thread: no line of it stands in the task's own work.
-    if (text.trim() !== "Reply ready.") say(sessionId, "ready");
+    if (text.trim() !== "Reply ready.") say(sessionId, REST);
     return { stopReason: "end_turn" };
   },
 };

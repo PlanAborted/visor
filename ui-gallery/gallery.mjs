@@ -695,6 +695,8 @@ async function docsPicture({ file, seed, shows, page: name, kind, ticks = false 
     await ctx.close();
     const [shot] = captures.slice(before).filter((each) => each.name === path.parse(file).name);
     if (!shot) return;
+    // The docs show bb's own blocks too, so one it left undrawn is a fault here.
+    if (unrendered.some((line) => line.includes(` ${shot.file}: `))) { failures.push(`no capture: ${file}: bb left a piece of HTML or a diagram undrawn`); return; }
     fs.mkdirSync(path.join(OUT, DOCS), { recursive: true });
     fs.copyFileSync(path.join(OUT, shot.file), path.join(OUT, DOCS, file));
   });

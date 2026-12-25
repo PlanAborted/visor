@@ -42,7 +42,7 @@ const PLUGIN = 'bb-plugin-visor/';
 /** What a scene can depend on: the plugin but what draws nothing, the gallery but its tests, and the scripts that run it. */
 const DRAWS = /^(bb-plugin-visor\/(?!docs\/|skills\/|test\/|lint\/)|ui-gallery\/(?!.*\.test\.mjs$)|bin\/(imports\.mjs|passes\.mjs|worktree-files|ui-gallery|practice-bb)$)/;
 /** What the other path of the gallery alone runs. */
-const OTHER_PATH = { fast: /^ui-gallery\/(gallery|stall)\.mjs$/, full: /^ui-gallery\/(fast\.mjs$|fast\/)/ };
+const OTHER_PATH = { fast: /^ui-gallery\/(gallery|stall|docs)\.mjs$/, full: /^ui-gallery\/(fast\.mjs$|fast\/)/ };
 
 /** The components each surface draws from, by their paths from the checkout's root. */
 function componentsOf(pluginDir) {

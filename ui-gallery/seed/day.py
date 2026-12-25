@@ -3,7 +3,7 @@
 day() adds to the five journeys of gate.py the tasks at work, waiting, set aside, over and stopped. A seed's `live` names
 the scene its session plays (scenes.json, stub-agent.mjs): a scripted stand-in, with no model and no usage. `after` is what follows
 the scene: a retry in two hours, as bb queues after a limit. `until` sets a task aside until a date, `seen` marks its ask
-as looked at. No press reaches a real system: gh and heavy-suite are stand-ins too, and a command only prints a line.
+as looked at. No press reaches a real system: gh and heavy-suite are stand-ins too, and a command of day() only prints a line.
 """
 from gate import H, M, NOW, agreed, gate, kinds, steps, taken
 
@@ -95,4 +95,7 @@ def docs(seeds):
     # A page drawn small inside the answer would show in the picture as a strip of it.
     answer = asks["answer"]["task"]
     asks["answer"] = {**asks["answer"], "task": {**answer, "answer": {**answer["answer"], "body": {**answer["answer"]["body"], "mockups": []}}}}
-    return {**tasks, **{name: asks[name] for name in ("interview", "understanding", "answer")}, "x-landing": seeds["x-landing"]}
+    # The switch reads that the user decides everything, so the accept is theirs.
+    landing = {**seeds["x-landing"]["task"]}
+    landing["built"] = {**landing["built"], "by": "user"}
+    return {**tasks, **{name: asks[name] for name in ("interview", "understanding", "answer")}, "x-landing": {**seeds["x-landing"], "task": landing}}

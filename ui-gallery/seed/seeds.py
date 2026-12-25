@@ -144,9 +144,9 @@ def task_of(seed, thread_ids, seeds):
 def records(now):
     """The decision records the Decisions page lists, as `bb visor record-import` takes them, aged from now (ms)."""
     return [
-        {"at": now - 26 * 3600_000, "task": "SHOP-38 Refund a bake", "keys": ["SHOP-38"], "kind": "plan", "question": "Approve the plan to refund a cancelled bake?",
+        {"at": now - 26 * 3600_000, "task": "SHOP-31 Refund a gift card", "keys": ["SHOP-31"], "kind": "plan", "question": "Approve the plan to refund an unused gift card?",
          "choice": "Approve", "reversible": False},
-        {"at": now - 30 * 3600_000, "task": "Rename loyalty tiers", "keys": ["SHOP-52"], "kind": "question", "question": "Which names do the loyalty tiers take?",
+        {"at": now - 30 * 3600_000, "task": "Name the gift cards", "keys": ["SHOP-33"], "kind": "question", "question": "Which names do the gift cards take?",
          "options": ["Bronze, Silver, Gold", "Bake, Shine, Detail"], "choice": "Bake, Shine, Detail", "recommended": False,
          "note": "The metal names read like a bank."},
         {"at": now - 50 * 3600_000, "task": "Export the price list as a PDF", "keys": ["SHOP-57"], "kind": "pulls", "question": "Open 1 pull request in your name?",

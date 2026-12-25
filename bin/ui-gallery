@@ -335,10 +335,12 @@ draw_docs() {
     out="$cache/$(date +%Y%m%d-%H%M%S)-$port"
     mkdir -p "$out"
     GATE_PORT="$port" GATE_SAMPLES=docs "$here/bin/gate-bb" start > "$out/setup.log" 2>&1 ||
-        { tail -5 "$out/setup.log" >&2; echo "ui-gallery: the docs' bb did not start, so docs/img stays as it was: $out/setup.log" >&2; return 1; }
+        { cp "$HOME/.local/state/$(basename "$(PRACTICE_PORT="$port" "$here/bin/practice-bb" data)")/bb.log" "$out/" 2> /dev/null
+            tail -5 "$out/setup.log" >&2; echo "ui-gallery: the docs' bb did not start, so docs/img stays as it was: $out/setup.log" >&2; return 1; }
     UI_GALLERY_SCALE=2 draw node "$here/ui-gallery/gallery.mjs" "http://127.0.0.1:$port" "$here/bb-plugin-visor" "$(PRACTICE_PORT="$port" "$here/bin/practice-bb" data)/seeded.json" "$out" docs ||
         { echo "ui-gallery: a check failed, so docs/img stays as it was. Captures and report: $out" >&2; return 1; }
-    rm -f "$images"/*.png && mkdir -p "$images" && cp "$out/docs"/*.png "$images/" && echo "The docs' pictures are drawn again in $images"
+    rm -rf "$images.new" && mkdir -p "$images" "$images.new" && cp "$out/docs"/*.png "$images.new/" && rm -f "$images"/*.png &&
+        mv "$images.new"/*.png "$images/" && rmdir "$images.new" && echo "The docs' pictures are drawn again in $images"
 }
 
 baseline=""

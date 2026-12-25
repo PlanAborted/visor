@@ -3,7 +3,7 @@
     python3 -I template.py <practice port> <repos folder>
 
 It makes the practice repos, a project per repo, a thread per seed, each seed's task once, and the chief. A new thread
-runs one turn on the stub agent (stub-agent.mjs), which replies "ready" and runs no model: a thread needs a first
+runs one turn on the stub agent (stub-agent.mjs), which runs no model: a thread needs a first
 prompt, and a task is set only once its thread rests. A thread that ended on an error fails the build.
 It sets each task once, one after the other: the plugin adds a task's thread to its task index by a read and a write,
 so two first sets at once can drop one. seed.py then only replaces tasks the index already holds, at once.
