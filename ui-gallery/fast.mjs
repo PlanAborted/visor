@@ -1192,8 +1192,8 @@ async function homeScenes(kind) {
   }))));
 }
 
-/** The views that say how what they show stands while bb gives no answer: on tasks that ask nothing, and on one that asks. */
-const OUTAGE_VIEWS = [
+/** The views that say how what they show stands while bb gives no answer: on tasks that ask nothing, and on one that asks. A file of seeds has the list alone, on all it holds. */
+const OUTAGE_VIEWS = process.env.UI_GALLERY_SEEDS ? [{ name: 'real', surface: 'sidebar', slot: ['list', 'tasks'], seeds: Object.keys(host.seeds) }] : [
   { name: 'calm', surface: 'overview', slot: ['page', 'overview'], seeds: ['working'] },
   { name: 'asks', surface: 'overview', slot: ['page', 'overview'], seeds: ['question', 'working', 'pulls'] },
   { name: 'asks', surface: 'sidebar', slot: ['list', 'tasks'], seeds: ['question', 'working', 'pulls'] },
@@ -1225,7 +1225,7 @@ async function outageScenes(kind) {
       await ctx.route(/\/rpc\//, (route) => (answer === 'none' ? route.abort() : answer === 'refused' && route.request().url().endsWith('tasks_all') ? route.fulfill(REFUSED) : route.fallback()));
     };
     const label = (at) => `outage-${name}-${at}`;
-    const says = async (page, at, words) => { if (!(await page.locator('#frame').getByText(words).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) await fail(page, `outage: ${kind}/${label(at)}--${surface} does not say ${words}`); };
+    const says = async (page, at, words) => { if (!(await page.locator('#frame').getByText(words).filter({ visible: true }).first().waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) await fail(page, `outage: ${kind}/${label(at)}--${surface} does not say ${words}`); };
     const calmNow = async (page, at) => { const said = CALM_NOW.exec(await page.locator('#frame').innerText()); if (said) await fail(page, `outage: ${kind}/${label(at)}--${surface} says as a fact of now: ${said[0]}`); };
     return scene(`${kind}/outage-${name}--${surface}`, [surface], async () => {
       await withPage(kind, reads, async (page) => {
@@ -1739,8 +1739,7 @@ if (!PRESSES_ONLY) {
 }
 await timed('first presses', () => firstPresses(wanted));
 if (!PRESSES_ONLY) {
-  // They stand on the gallery's own seeds.
-  if (!process.env.UI_GALLERY_SEEDS) await timed('outage', () => Promise.all(PAGE_KINDS.map(outageScenes)));
+  await timed('outage', () => Promise.all(PAGE_KINDS.map(outageScenes)));
   await timed('lead taken back', () => leadTakenBack(wanted));
   await timed('pending presses', () => pendingPresses(wanted));
   await timed('show presses', () => showingPresses(wanted));
