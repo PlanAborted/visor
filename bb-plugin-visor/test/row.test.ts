@@ -3,9 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { taskSchema, type ChiefState } from "../model/index.js";
-import { moveOf, type MoveGroup } from "../read/move.js";
+import { moveOf, sentKeyOf, type MoveGroup } from "../read/move.js";
 import { byTask, queueOf, takenBy, type QueueRow } from "../read/queue.js";
-import { rowSaid, type RowSaid } from "../read/row.js";
+import { isStop, rowSaid, type RowSaid } from "../read/row.js";
 import { MoveFact } from "../read/move.js";
 import { HOLD_OF_QUEUE, HOLD_OF_STATUS, TurnHold, turnOf } from "../read/turn.js";
 import { partsOf } from "../read/parts.js";
@@ -157,9 +157,9 @@ const FACT_SAID: Record<string, Line> = {
 
 test("a command in the terminal and what holds a session's turn are said as they are, and none reads as Claude at rest", () => {
   assert.deepEqual(Object.fromEntries(FACT_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])), FACT_SAID);
-  // Each fact a move can be read from has a state here, so a new one fails until its row is written.
+  // A second stop has a test of its own, below. Each other fact a move can be read from has a state here, so a new one fails until its row is written.
   const facts = new Set(FACT_STATES.map((state) => moveOf(state.task, state.thread).fact));
-  assert.deepEqual(Object.values(MoveFact).filter((fact) => fact !== MoveFact.quiet && !facts.has(fact)), []);
+  assert.deepEqual(Object.values(MoveFact).filter((fact) => fact !== MoveFact.quiet && fact !== MoveFact.twice && !facts.has(fact)), []);
 });
 
 test("while a command runs or its terminal asks, nothing offers to send Claude on, and the stage in hand says so", () => {
@@ -204,13 +204,48 @@ test("no sentence names the machine, and each fits its row", () => {
   }
 });
 
-test("a session that rests outside the chief's care says that Claude stopped, and where", () => {
-  const alone = (name: string) => rowSaid(rowFor(TASK_STATES.find((state) => state.name === name)!)).say;
-  assert.equal(alone("the next step is in doing, the session rests"), "Claude stopped at step 1 of 1");
-  assert.equal(alone("the next step is to start"), "Claude stopped before step 1 of 1");
-  assert.equal(alone("every step done, no report"), "Claude stopped. Next: write the report");
-  assert.equal(alone("PR: checks fail"), "Its checks fail on GitHub");
-  assert.equal(alone("the check refused the report, the session rests"), "Claude stopped: its checks failed");
+/** The moves that only send Claude on: every state whose move the plugin takes by itself. */
+const SENT_ON_STATES = TASK_STATES.filter((state) => takenBy(rowFor(state), CHIEF) === "plugin");
+
+test("the plugin sends on every task that rests with work left, whoever started it, and asks nothing of the user", () => {
+  assert.equal(SENT_ON_STATES.length, 17);
+  for (const state of SENT_ON_STATES) {
+    const own = { ...rowFor(state), thread: { ...rowFor(state).thread, parentThreadId: null } };
+    for (const chief of [CHIEF, { ...CHIEF, automatic: true }, null]) assert.deepEqual([takenBy(own, chief), queueOf([own], chief)], ["plugin", []], state.name);
+    // The task's own page says the same, on the stage in hand.
+    const move = moveOf(state.task, { ...state.thread, sent: null });
+    assert.deepEqual([move.group, move.action], ["working", null], state.name);
+    assert.ok(partsOf(state.task!, { ...state.thread, sent: null }, NOW).some((part) => part.mark === "work"), state.name);
+  }
+});
+
+test("a session that stopped again where it was sent on is a stop: it leads what needs the user, in red, and says where", () => {
+  const stopped = (state: TaskState) => {
+    const row = rowFor(state);
+    const own = { ...row, thread: { ...row.thread, parentThreadId: null } };
+    const chief = { ...CHIEF, sent: { thr_t: sentKeyOf(row.move) } };
+    const [queued] = queueOf([own], chief);
+    assert.ok(queued, state.name);
+    assert.deepEqual([rowSaid(queued).mark, isStop(queued.task, queued.move), queued.move.fact], ["stop", true, MoveFact.twice], state.name);
+    const thread = { ...state.thread, sent: sentKeyOf(row.move) };
+    assert.equal(moveOf(state.task, thread).fact, MoveFact.twice, state.name);
+    assert.ok(partsOf(state.task!, thread, NOW).some((part) => part.mark === "stop"), state.name);
+    return rowSaid(queued).say;
+  };
+  for (const state of SENT_ON_STATES) assert.match(stopped(state), /^Stopped twice/, state.name);
+  const named = (name: string) => stopped(TASK_STATES.find((state) => state.name === name)!);
+  assert.equal(named("the next step is in doing, the session rests"), "Stopped twice on step 1");
+  assert.equal(named("every step done, no report"), "Stopped twice. Next: write the report");
+  assert.equal(named("PR: checks fail"), "Stopped twice: its checks fail on GitHub");
+  assert.equal(named("the check refused the report, the session rests"), "Stopped twice: its checks failed");
+});
+
+test("the plugin sends on no task the user paused, stopped or put off", () => {
+  for (const state of SENT_ON_STATES)
+    for (const how of ["paused", "stopped", "deferred"] as const) {
+      const move = moveOf({ ...state.task!, hold: { by: "user", how, why: "", at: 1, resumes: "user", quote: null } }, state.thread);
+      assert.equal(move.action, null, `${how}: ${state.name}`);
+    }
 });
 
 test("a report says what is not met first, then what nobody checked", () => {

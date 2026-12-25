@@ -74,9 +74,10 @@ export interface Move {
 
 /**
  * The facts a move is read from beside the task's stages: the command of a Go that runs or asks for input, what holds the
- * session's turn, or a turn that said and did nothing for long (longNowOf, now.ts).
+ * session's turn, a turn that said and did nothing for long (longNowOf, now.ts), or a session that stopped again where
+ * the plugin had sent it on (onceSent).
  */
-export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", ...TurnHold } as const;
+export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", twice: "twice", ...TurnHold } as const;
 export type MoveFact = (typeof MoveFact)[keyof typeof MoveFact];
 
 /** A move's line, with the place of its time when it says one. */
@@ -113,6 +114,11 @@ export interface ThreadState {
   settling?: boolean;
   /** What holds the session's next turn, as bb says it (turn.ts): a failure, a retry, a place, its machine. */
   turn?: TurnFacts | null;
+  /**
+   * The move the plugin last sent the session on with, or null when it sent none: a move that only sends Claude on is
+   * then the plugin's, or a stop. Absent where the plugin's own reads decide what to send, which take the move as it is.
+   */
+  sent?: string | null;
 }
 
 /** What bb's sidebar says of a thread, as threadStateOf reads it. */
@@ -143,7 +149,7 @@ export const startsTask = (thread: { titleFallback?: string | null; status?: str
   thread?.titleFallback?.split(/\s/, 1)[0] === TASK_COMMAND && inATurn(thread);
 
 /** A thread's state from what the sidebar says of it; a thread it does not hold reads as idle. */
-export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<ThreadState> {
+export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<Omit<ThreadState, "sent">> {
   return {
     working: isWorking(thread),
     pending: thread?.hasPendingInteraction === true,
@@ -422,6 +428,13 @@ export function alreadySent(sent: string | null | undefined, move: Pick<Move, "t
   return sent === sentKeyOf(move) || (text.startsWith(GO_ON_WITH_STEP) && sent === START_STEP + text.slice(GO_ON_WITH_STEP.length));
 }
 
+/**
+ * A move that sends Claude on, once the plugin sent it: the session stopped there again, so it is a stop, and going on
+ * is the user's word. Any other move stays as it is.
+ */
+export const onceSent = (sent: string | null | undefined, move: Move): Move =>
+  move.action && move.group === "needs-you" && !move.fact && alreadySent(sent, move) ? { ...move, fact: MoveFact.twice } : move;
+
 /** What the plugin keeps of a move it sent the session on with: a new failing run, head or conversation is a new move. */
 export const sentKeyOf = (move: Pick<Move, "text" | "key">): string => (move.key === undefined ? move.text : `${move.text}\n${move.key}`);
 
@@ -592,6 +605,10 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   // A session told to wait on the plugin's background ticket reads is not sent on: the reads-ended notice wakes it.
   if (task.reads && !thread.working && next.group === "needs-you" && next.action) {
     return { ...move("waiting", TICKET_READS_WAIT), since: task.reads.since };
+  }
+  if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {
+    const stopped = onceSent(thread.sent, next);
+    return stopped.fact ? stopped : move("working", GOES_ON, next.tab);
   }
   return next;
 }

@@ -213,7 +213,7 @@ test("a move the plugin sent notifies only once no background command of the ses
   assert.equal(sent.length, 0);
   state.background = 0;
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Start step 1", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Stopped twice on step 1", threadId: TASK }]);
 });
 
 test("a burst of changes looks once, a settle after the last one", async (t) => {

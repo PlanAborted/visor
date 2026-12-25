@@ -3,7 +3,7 @@
 import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
 import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, onceSent, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
 import { TakenBy } from "./row.js";
 
@@ -36,13 +36,13 @@ const childOf = (row: QueueRow, chief: ChiefState | null): chief is ChiefState =
 
 /**
  * Whether the plugin sends Claude on with this move by itself, so the move is Claude's and not the user's. It holds
- * for a child of the chief whose move only sends it on, until the plugin already sent that move: once the session
- * stopped on it again, the move is the user's, and the chief steers it or brings it.
+ * for every task whose move only sends it on, whoever started it, until the plugin already sent that move: once the
+ * session stopped on it again it is a stop, which is the user's, or the chief's to steer for a child of its own.
  */
 export function chiefSendsOn(row: QueueRow, chief: ChiefState | null): boolean {
   // The plugin sends nothing after a turn that failed for good: the session goes on once somebody says so.
-  if (!childOf(row, chief) || !row.task || row.move.fact) return false;
-  return chiefMay(row.task, row.move, chief.automatic) === "press" && !alreadySent(chief.sent[row.thread.id], row.move);
+  if (row.thread.hasPendingInteraction || !row.task || row.move.fact) return false;
+  return chiefMay(row.task, row.move, chief?.automatic) === "press" && !alreadySent(chief?.sent[row.thread.id], row.move);
 }
 
 /**
@@ -83,7 +83,16 @@ export function takenBy(row: QueueRow, chief: ChiefState | null): TakenBy | null
 /** A task's move as every surface shows it: one the chief's queue leaves to Claude reads as Claude's, never as the user's. */
 export function shownMoveOf(row: QueueRow, chief: ChiefState | null): Move {
   const by = takenBy(row, chief);
-  return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: "working", ask: null } : row.move;
+  return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: "working", ask: null } : onceSent(chief?.sent[row.thread.id], row.move);
+}
+
+/**
+ * The move the plugin last sent this thread's session on with, for the task's own page (ThreadState.sent): none while the
+ * chief steers the stop under Automatic, as the task goes on without the user.
+ */
+export function sentFor(thread: { id: string; parentThreadId: string | null }, chief: ChiefState | null): string | null {
+  const steered = !!chief?.automatic && chief.threadId !== null && thread.parentThreadId === chief.threadId && !chief.brought.some((each) => each.threadId === thread.id);
+  return steered ? null : (chief?.sent[thread.id] ?? null);
 }
 
 /** What an item in the queue asks of the user, as the queue groups it: a move that names no ask is one to do. */
@@ -180,7 +189,7 @@ function restItem<Row extends QueueRow>(rest: Row, whole: Task, chief: ChiefStat
   const may = rest.thread.hasPendingInteraction ? "bring" : chiefMay(rest.task, rest.move, (chief?.automatic ?? false) && rest.thread.parentThreadId === chief?.threadId);
   const kind = rest.task ? (asksOf(rest.task).find((each) => each.text === rest.move.text)?.entry.kind ?? null) : null;
   // The item is read on its share of the task: the panes it opens read the whole.
-  return { ...rest, task: whole, item, kind, may, brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined };
+  return { ...rest, move: onceSent(chief?.sent[rest.thread.id], rest.move), task: whole, item, kind, may, brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined };
 }
 
 /** What waits on the user, one row per task, as the sidebar lists it: in the queue's order, each task on its first item. */

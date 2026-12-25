@@ -454,12 +454,13 @@ test("a move the plugin sends on reads as Claude's in the task's list and the Tr
     assert.deepEqual([chiefSendsOn(start, on), shown.group, shown.text, shown.ask, whoseStage(shown)], [true, "working", SENT_ON, null, "claude"]);
     const sent = { ...on, sent: { thr_start: start.move.text } };
     // Once sent, the move is the user's, but under Automatic, where the chief steers it.
-    const stopped = automatic ? { ...start.move, group: "working", text: CHIEF_STEERS, ask: null } : start.move;
+    const stopped = automatic ? { ...start.move, group: "working", text: CHIEF_STEERS, ask: null } : { ...start.move, fact: "twice" };
     assert.deepEqual([chiefSendsOn(start, sent), shownMoveOf(start, sent)], [false, stopped]);
   }
-  // A task the chief did not start is the user's to send on: the chief neither steers nor brings it.
+  // The plugin sends on a task the chief did not start too. Once it stopped again, no chief steers it: it is the user's.
   const own = { ...start, thread: { ...start.thread, parentThreadId: null } };
-  assert.deepEqual([chiefSendsOn(own, chief), whoseStage(shownMoveOf(own, chief))], [false, "you"]);
+  assert.deepEqual([chiefSendsOn(own, chief), whoseStage(shownMoveOf(own, chief))], [true, "claude"]);
+  assert.equal(whoseStage(shownMoveOf(own, { ...chief, automatic: true, sent: { thr_start: start.move.text } })), "you");
 });
 
 test("under Automatic a move the session stopped on again is the chief's to steer, out of On you until the chief brings it; with Automatic Off it is the user's", () => {
@@ -468,9 +469,9 @@ test("under Automatic a move the session stopped on again is the chief's to stee
   const on = { ...sent, automatic: true };
   const shown = shownMoveOf(start, on);
   assert.deepEqual([chiefSteers(start, on), queueOf([start], on), shown.group, shown.text, whoseStage(shown)], [true, [], "working", CHIEF_STEERS, "claude"]);
-  assert.deepEqual([chiefSteers(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [false, ["thr_start"], start.move]);
+  assert.deepEqual([chiefSteers(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [false, ["thr_start"], { ...start.move, fact: "twice" }]);
   const brought = { ...on, brought: [{ threadId: "thr_start", item: itemOf(start.task!, start.move)!.key, guess: null, why: "The session needs your call.", at: 1 }] };
-  assert.deepEqual([chiefSteers(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [false, ["thr_start"], start.move]);
+  assert.deepEqual([chiefSteers(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [false, ["thr_start"], { ...start.move, fact: "twice" }]);
 });
 
 test("under Automatic a decision the chief takes reads as Claude's, and with Automatic Off it stays the user's", () => {

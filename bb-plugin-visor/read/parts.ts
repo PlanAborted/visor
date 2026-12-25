@@ -5,10 +5,11 @@ import { count, type Pull, type SlackColleague, type Task } from "../model/index
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, hasLanded, isDeferredHold, MoveFact, moveOf, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { differsToSettle, textDiffers } from "./merge.js";
 import { questionPosition } from "./sheets.js";
+import { twiceSaid } from "./row.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
 import { MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
@@ -171,7 +172,7 @@ export function partsOf(task: Task, thread: ThreadState, now: number = Date.now(
     const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
     // A stage in hand that has no word of its own says the move: who it waits on, what the plugin runs.
     const holdsFact = move.fact !== undefined && inHand && (task.kind === "mechanic" || index === handAt);
-    const say = (holdsFact ? move.text : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
+    const say = (holdsFact ? (move.fact === MoveFact.twice ? twiceSaid(task, move) : move.text) : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
     const planned = row.key === "build" && task.plan?.status === "waiting";
     const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));

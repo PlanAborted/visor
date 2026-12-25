@@ -122,21 +122,23 @@ function pullBroken(task: Task): { stands: string; goesOn: string } | null {
   return live.some((pull) => pull.changesAsked) ? { stands: "Changes asked, not made yet", goesOn: "Changes asked: works on them" } : null;
 }
 
-/** A session that rests with work left, and that the plugin does not send on by itself. */
-function stoppedSay(task: Task, move: Move): string {
-  if (move.action!.next.includes(" step ")) return `Claude stopped ${move.action!.next.startsWith("start") ? "before" : "at"} ${lowerFirst(stepSaid(task) ?? "its step")}`;
-  if (task.checking?.state === CheckingState.refused) return "Claude stopped: its checks failed";
-  return pullBroken(task)?.stands ?? `Claude stopped. Next: ${move.action!.next}`;
+/** A session that stopped again where the plugin had sent it on: where, or what it was sent to do. */
+export function twiceSaid(task: Task, move: Pick<Move, "action">): string {
+  const next = move.action?.next ?? "go on";
+  const [step] = / step \d+$/.exec(next) ?? [];
+  if (step) return `Stopped twice on${step}`;
+  const stands = task.checking?.state === CheckingState.refused ? "Its checks failed" : pullBroken(task)?.stands;
+  return stands ? `Stopped twice: ${lowerFirst(stands)}` : `Stopped twice. Next: ${next}`;
 }
 
-/** Whether a move of the user's is a stop: a session that stopped on an error, a workspace bb could not make, or a landing that stopped. */
+/** Whether a move of the user's is a stop: a session that stopped on an error or twice in one place, a workspace bb could not make, or a landing that stopped. */
 export const isStop = (task: Task | undefined, move: Move): boolean =>
-  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
+  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.fact === MoveFact.twice || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
 
 /** What a hold of the session's turn says, with why and until when where bb gives them. */
 export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSaid | null {
   const { fact } = move;
-  if (!fact || fact === MoveFact.runs || fact === MoveFact.prompts || fact === MoveFact.quiet) return null;
+  if (!fact || fact === MoveFact.runs || fact === MoveFact.prompts || fact === MoveFact.quiet || fact === MoveFact.twice) return null;
   const until = turn?.until ? ` at ${clockOf(turn.until)}` : "";
   switch (fact) {
     case MoveFact.failed: return said(RowMark.stop, "Stopped on an error", "stopped");
@@ -156,11 +158,11 @@ export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSai
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.fact === MoveFact.prompts) return said(RowMark.you, `The terminal asks: ${runningGo(task)?.goAsks?.text ?? "an answer"}`, "asks in the terminal");
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
+  if (move.action) return said(RowMark.stop, twiceSaid(task, move), "stopped twice");
   if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
   if (move.text === HELD) return said(RowMark.aside, "Paused by you", "paused");
   const asked = kind ?? asksOf(task).find((each) => each.text === move.text)?.entry.kind;
   if (asked) return said(RowMark.you, ASKED[asked](task, item));
-  if (move.action) return said(RowMark.you, stoppedSay(task, move));
   if (move.text === LANDING_UNSET) return said(RowMark.you, "How does it reach main?");
   if (stoppedShort(task)) return said(RowMark.you, `Left undone: ${task.finished!.left[0]}`);
   const next = progressOf(task.steps, hasLanded(task)).next;
