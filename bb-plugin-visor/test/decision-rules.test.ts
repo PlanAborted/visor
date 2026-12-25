@@ -1,11 +1,9 @@
 // A rule with cases that end differently is a table tied to the done-when lines: the schema refuses a rule that is
-// one sentence, rulesRefusal a case on a line the intent lacks, asBuiltRefusal a report that drops a planned case,
-// and a rule of many conditions draws as a tree.
+// one sentence, rulesRefusal a case on a line the intent lacks, and asBuiltRefusal a report that drops a planned case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { rulesSchema } from "../model/index.js";
-import { rulesMermaid } from "../read/mermaid.js";
 import { asBuiltRefusal, rulesRefusal } from "../read/plan.js";
 
 const RULES = {
@@ -45,21 +43,4 @@ test("a report keeps every case its plan had, its outcome as built, and gives ru
   assert.match(asBuiltRefusal(plan, { ...none, rules: dropped }) ?? "", /rules drops the planned case "the shop, any"/);
   const asBuilt = rulesSchema.parse({ ...RULES, cases: RULES.cases.map((each, index) => (index === 2 ? { ...each, outcome: "A third back" } : each)) });
   assert.equal(asBuiltRefusal(plan, { ...none, rules: asBuilt }), null);
-});
-
-test("a rule of many conditions draws as a tree: one branch per value, shared by the cases under it, one leaf per case", () => {
-  const rules = rulesSchema.parse({
-    conditions: ["Who", "Days", "Paid by", "Member"],
-    cases: [
-      { when: ["shop", "any", "card", "yes"], outcome: "Full", line: 1 },
-      { when: ["shop", "any", "card", "no"], outcome: "Half", change: "added", line: 1 },
-    ],
-  });
-  const source = rulesMermaid(rules);
-  assert.match(source, /^flowchart LR\n/);
-  assert.equal(source.match(/shop"\]/g)?.length, 1);
-  assert.match(source, /o_0\["<span style='--keep:55%;color:color-mix\(in srgb, currentColor 55%[^']*'><b>Full<\/b>/);
-  assert.match(source, /o_1\["<b><span style='color:color-mix\(in srgb, var\(--diff-added[^']*'>Half<\/span><\/b>/);
-  assert.match(source, /class o_1 added/);
-  assert.equal(source.match(/--> o_/g)?.length, 2);
 });

@@ -11,7 +11,7 @@ import { count, TABLE_CONDITIONS, type C4, type Change, type Er, type Flow, type
 import { Diagram } from "./frame";
 import { change as changeInk, INSET, line, MermaidOpener, rhythm, sheetInk, SheetPart, space, tone, Words } from "./ui";
 import { caseGroups, decidesNothing, servesSeveral, whenSaid, type CaseGroup } from "../read/cases";
-import { c4Mermaid, COLOUR, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid, type Drawn as DrawnBody } from "../read/mermaid";
+import { c4Mermaid, COLOUR, erMermaid, flowMermaid, outlineMermaid, statesMermaid, type Drawn as DrawnBody } from "../read/mermaid";
 import { lowerFirst } from "../read/move";
 import { partsOf } from "../read/plan";
 
@@ -157,12 +157,11 @@ function servedBy(groups: readonly CaseGroup[], index: number, requirements: rea
 
 /**
  * The cases of a rule: what happens first, against what happens today, then when. A phone lists each outcome with its
- * cases a step in; a desk draws a table, one cell for the outcome of all its cases. Past TABLE_CONDITIONS a table's
- * columns are too thin to read, so a desk draws the rule as a tree.
+ * cases a step in; a desk draws a table, one cell for the outcome of all its cases, up to TABLE_CONDITIONS: past them its
+ * columns are too thin to read, so a desk draws the list too.
  */
 function Cases({ rules, requirements, built }: { rules: Rules; requirements: readonly string[]; built: boolean }) {
-  const phone = useIsCompactViewport();
-  if (!phone && rules.conditions.length > TABLE_CONDITIONS) return <Drawn label="The cases" summary="" source={rulesMermaid(rules)} />;
+  const compact = useIsCompactViewport();
   const groups = caseGroups(rules);
   const serves = (index: number) => (servesSeveral(rules) ? servedBy(groups, index, requirements) : null);
   const before = (was: string | null) => (was ? <span className={sheetInk[2]}> ({built ? "before" : "today"}: {lowerFirst(was)})</span> : null);
@@ -172,7 +171,7 @@ function Cases({ rules, requirements, built }: { rules: Rules; requirements: rea
       <span data-against="" className={cn("block", sheetInk[2])}><Against group={group} built={built} /></span>
     </>
   );
-  if (phone) {
+  if (compact || rules.conditions.length > TABLE_CONDITIONS) {
     return (
       <SheetPart label="The cases" side={`What decides: ${rules.conditions.map(lowerFirst).join(", ")}`}>
         <div className={cn("flex flex-col", rhythm.inner)}>

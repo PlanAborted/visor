@@ -13,7 +13,7 @@ import { useRead, useReadAgain, useTask, useThreadHost, type Read } from "./data
 import { useLive } from "./live";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
+import { control, Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, rhythm, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
 
 /** A file by its name, its folder quiet after it: the name is what a reader looks for. */
 function FileName({ path }: { path: string }) {
@@ -38,9 +38,11 @@ function FileRow({ path, patch, roots }: { path: string; patch: string; roots: P
         </span>
       }
     >
-      {isRemoved(patch) ? null : <p><CitedPath cited={path} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath></p>}
-      <div className={cn("overflow-hidden", radius.box, line.all)}>
-        <Diff patch={patch} path={path} />
+      <div className={cn("flex min-w-0 flex-col", rhythm.title)}>
+        {isRemoved(patch) ? null : <p className={control.fingerFlush}><CitedPath cited={path} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath></p>}
+        <div className={cn("overflow-hidden", radius.box, line.all)}>
+          <Diff patch={patch} path={path} />
+        </div>
       </div>
     </Fold>
   );

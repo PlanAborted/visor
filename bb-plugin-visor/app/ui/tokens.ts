@@ -234,6 +234,8 @@ export const control = {
   focus: "outline-none focus-visible:ring-1 focus-visible:ring-ring",
   /** The padding that makes a line of text 44 px tall under a finger, as a link is: its padding grows, not its text. */
   fingerPad: "max-md:py-[14px]",
+  /** Around a fingerPad link that stands on a line of its own: its padding is for the finger, and adds no space to the lines beside it. */
+  fingerFlush: "max-md:-my-[14px]",
   /** An icon button set in a line of 16 px glyphs pulls back by its own padding, so its glyph sits in the line: (26 - 16) / 2 at a desk, (44 - 16) / 2 under a finger. */
   iconPull: "-m-[5px] max-md:-m-[14px]",
   /** A link set in a line of text pulls back by its finger padding, so it keeps its 44 px hit and the line keeps its own height. */

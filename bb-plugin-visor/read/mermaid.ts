@@ -213,43 +213,6 @@ export function flowMermaid(flow: Flow, names: ReadonlyMap<string, string>): str
 }
 
 /**
- * A rule of more conditions than a table holds, as a tree read left to right: each level one condition, each branch
- * one of its values, each leaf a case's outcome in its change's colour, with what it was struck before it.
- */
-export function rulesMermaid(rules: Rules): string {
-  const nodes = new Map<string, string>();
-  const edges = new Set<string>();
-  const id = (path: readonly string[]) => `r_${nodes.size}_${word(path.join("_"))}`;
-  const ids = new Map<string, string>();
-  const nodeOf = (path: readonly string[], label: string) => {
-    const key = JSON.stringify(path);
-    const known = ids.get(key);
-    if (known) return known;
-    const made = id(path);
-    ids.set(key, made);
-    nodes.set(made, label);
-    return made;
-  };
-  const leaves: string[] = [];
-  for (const [index, each] of rules.cases.entries()) {
-    let parent: string | null = null;
-    for (const [level, value] of each.when.entries()) {
-      const label = `${styled(KIND_STYLE, quoted(rules.conditions[level] ?? ""))}<br/>${quoted(value)}`;
-      const at = nodeOf(each.when.slice(0, level + 1), label);
-      if (parent) edges.add(`  ${parent} --> ${at}`);
-      parent = at;
-    }
-    const was = each.was ? `${styled(CHANGE_STYLE.removed, quoted(each.was))}<br/>` : "";
-    const leaf = `o_${index}`;
-    leaves.push(`  ${leaf}["${faded(each.change, `${was}<b>${styled(CHANGE_STYLE[each.change], quoted(each.outcome))}</b><br/>${styled(KIND_STYLE, `line ${each.line}`)}`)}"]`);
-    edges.add(`  ${parent} --> ${leaf}`);
-  }
-  const drawn = [...nodes].map(([at, label]) => `  ${at}["${label}"]`);
-  const classes = rules.cases.map((each, index) => `  class o_${index} ${each.change}`);
-  return ["flowchart LR", ...drawn, ...leaves, ...edges, ...CLASSES.map((line) => `  ${line}`), ...classes].join("\n");
-}
-
-/**
  * One field's states as a Mermaid state diagram: each state a box marked as the work touches it, each transition an
  * arrow labelled with its event, its change named after it, as a transition's label takes no HTML colour.
  */

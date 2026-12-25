@@ -2,8 +2,8 @@
 // survive as text colours and classes, and a label's quotes cannot break the source.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { c4Schema, erSchema, flowSchema, outlineSchema, rulesSchema, statesSchema } from "../model/index.js";
-import { c4Mermaid, erMermaid, flowMermaid, outlineMermaid, rulesMermaid, statesMermaid } from "../read/mermaid.js";
+import { c4Schema, erSchema, flowSchema, outlineSchema, statesSchema } from "../model/index.js";
+import { c4Mermaid, erMermaid, flowMermaid, outlineMermaid, statesMermaid } from "../read/mermaid.js";
 
 test("a C4 diagram marks each element's change by colour and class, and a one-way element as one-way", () => {
   const source = c4Mermaid(
@@ -180,15 +180,6 @@ test("no diagram kind fades with opacity, which WebKit draws outside the drawing
       }),
     ),
     er: erMermaid(erSchema.parse({ entities: [{ name: "rows", change: "untouched", fields: [{ name: "id", type: "uuid", key: "pk" }] }, { name: "links", change: "added" }, { name: "mixed", change: "untouched", fields: [{ name: "note", type: "text", change: "changed" }] }] })),
-    rules: rulesMermaid(
-      rulesSchema.parse({
-        conditions: ["Who"],
-        cases: [
-          { when: ["shop"], outcome: "Full", line: 1 },
-          { when: ["customer"], outcome: "Half", change: "removed", line: 1 },
-        ],
-      }),
-    ),
     states: statesMermaid(statesSchema.parse([{ field: "t.s", states: [{ name: "on" }, { name: "off", change: "removed" }], transitions: [{ from: "on", to: "off", event: "stop" }] }])[0]!),
     flow: flowMermaid(flowSchema.parse({ participants: ["a", "b"], messages: [{ from: "a", to: "b", label: "go" }] }), new Map()),
   };
@@ -212,7 +203,5 @@ test("no diagram kind fades with opacity, which WebKit draws outside the drawing
   assert.doesNotMatch(line(sources.outline, "n_m"), fadedLabel(55));
   assert.doesNotMatch(line(sources.er, "n_mixed"), fadedLabel(55));
   assert.match(sources.outline, new RegExp(`e_gone\\(${fadedLabel(45).source}`));
-  assert.match(line(sources.rules, "o_0"), fadedLabel(55));
-  assert.match(line(sources.rules, "o_1"), fadedLabel(45));
   assert.match(sources.states, /state "<span style='--keep:45%;color:color-mix\(in srgb, currentColor 45%, transparent\) '>off<\/span>" as s_2/);
 });
