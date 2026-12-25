@@ -15,17 +15,19 @@ const AT_REST = { working: false, pending: false };
 /** The most a stage on the row may lag behind the landing: the wait the plugin asks of the host, LAND_WAIT_MS in domains/landing/index.ts. */
 const LATEST_STAGE_MS = 5_000;
 
-test("a landing on main records its wait for rest, its turn, rebase, check and fast-forward with times, and the row names the stage it is in", async (t) => {
-  // The landing's check runs until the test removes its gate, so the test reads the task while the check runs.
-  const gate = join(tempDir(t, "gate-"), "gate");
+test("a landing on main records its wait for rest, its turn, rebase, check and fast-forward with times, and the row names the stage it is in and each new last line its check prints", async (t) => {
+  // The landing's check prints a line, then runs until the test removes a gate, twice: the test reads the task while the check runs.
+  const dir = tempDir(t, "gates-");
+  const [first, second] = [join(dir, "first"), join(dir, "second")];
   const { checkout, worktree, harness, taskNow, report, landWaits } = await taskOnMain(t, undefined, undefined, {
-    check: `${whileGate(gate)}`,
+    check: `echo "suite one"; ${whileGate(first)}; printf '\\033[32msuite two\\033[0m\\n\\n'; ${whileGate(second)}`,
     quickCheck: "true",
   });
   commit(worktree, "PRICES.md", "a price\n");
   commit(checkout, "OTHER.md", "main moved on\n");
   const version = await report();
-  writeFileSync(gate, "");
+  writeFileSync(first, "");
+  writeFileSync(second, "");
   await harness.callRpc("built_decide", { threadId: "thr_task", version, decision: "approve", drifts: [], note: null });
 
   const checking = await until(taskNow, (task) => moveOf(task, AT_REST).text === "Landing: check", "the row's check stage");
@@ -37,8 +39,15 @@ test("a landing on main records its wait for rest, its turn, rebase, check and f
     [["rest", "done"], ["turn", "done"], ["rebase", "done"], ["check", "now"], ["fast-forward", "to come"]],
   );
 
-  rmSync(gate);
+  const one = await until(taskNow, (task) => task.land?.line === "suite one", "the check's first line");
+  assert.equal(landingStages(one).find((row) => row.state === "now")?.line, "suite one", "the running stage shows the line");
+  assert.deepEqual(one.land?.lines, ["suite one"], "the record holds the last lines for the Land view");
+  rmSync(first);
+  await until(taskNow, (task) => task.land?.line === "suite two", "the check's next line, its colour codes and the blank line after it left out");
+
+  rmSync(second);
   const landed = await until(taskNow, (task) => task.land?.state === "landed", "the landing's end");
+  assert.deepEqual([landed.land?.line, landed.land?.lines], [null, []], "no line stays once the check ended");
   const stages = landed.landTrail.map((entry) => entry.stage);
   assert.deepEqual(stages, ["rest", "turn", "rebase", "check", "fast-forward"]);
   const times = landed.landTrail.map((entry) => entry.at);
@@ -79,30 +88,6 @@ test("a landing that waits its turn behind another task's landing on its repo na
   assert.equal(landed.land?.ahead, null);
 });
 
-test("while a landing's check runs, the record holds each new last line it printed, with no terminal codes, and none once it ended", async (t) => {
-  const dir = tempDir(t, "gates-");
-  const [first, second] = [join(dir, "first"), join(dir, "second")];
-  const { worktree, harness, taskNow, report } = await taskOnMain(t, undefined, undefined, {
-    check: `[ -e ${first} ] || exit 0; echo "suite one"; ${whileGate(first)}; printf '\\033[32msuite two\\033[0m\\n\\n'; ${whileGate(second)}`,
-    quickCheck: "true",
-  });
-  commit(worktree, "PRICES.md", "a price\n");
-  const version = await report();
-  writeFileSync(first, "");
-  writeFileSync(second, "");
-  await harness.callRpc("built_decide", { threadId: "thr_task", version, decision: "approve", drifts: [], note: null });
-
-  const one = await until(taskNow, (task) => task.land?.line === "suite one", "the check's first line");
-  assert.equal(landingStages(one).find((row) => row.state === "now")?.line, "suite one", "the running stage shows the line");
-  assert.deepEqual(one.land?.lines, ["suite one"], "the record holds the last lines for the Land view");
-  rmSync(first);
-  await until(taskNow, (task) => task.land?.line === "suite two", "the check's next line, its colour codes and the blank line after it left out");
-  rmSync(second);
-  const landed = await until(taskNow, (task) => task.land?.state === "landed", "the landing's end");
-  assert.equal(landed.land?.line, null);
-  assert.deepEqual(landed.land?.lines, []);
-});
-
 /** A land command's landing of the branch: rebase on main, then fast-forward the main checkout. */
 const LAND = `git rebase -q main && git -C "$(git rev-parse --git-common-dir)/.." merge -q --ff-only "$(git rev-parse HEAD)"`;
 
@@ -131,25 +116,6 @@ test("a land command that prints its stage list and each stage is followed stage
   assert.ok(landingStages(landed).every((row) => row.state === "done"));
 });
 
-test("a land command that prints no stage lines shows one stage, the land command runs", async (t) => {
-  const gate = join(tempDir(t, "gate-"), "gate");
-  const { worktree, harness, taskNow, report } = await taskOnMain(t, undefined, undefined, {
-    check: "true",
-    land: `${whileGate(gate)}; ${LAND}`,
-  });
-  commit(worktree, "PRICES.md", "a price\n");
-  const version = await report();
-  writeFileSync(gate, "");
-  await harness.callRpc("built_decide", { threadId: "thr_task", version, decision: "approve", drifts: [], note: null });
-
-  const running = await until(taskNow, (task) => moveOf(task, AT_REST).text === "Landing: land command", "the row's land command stage");
-  await until(taskNow, (task) => task.land?.stages.length !== 0, "the host's stage list");
-  assert.deepEqual((await taskNow()).land?.stages, ["turn", "land"]);
-  assert.equal(landingStages(running).find((row) => row.state === "now")?.label, "Run the land command");
-  rmSync(gate);
-  await until(taskNow, (task) => task.land?.state === "landed", "the landing's end");
-});
-
 test("a failed check's stop shows on the check stage with its cause, and the session's fix starts a fresh list on the next try", async (t) => {
   const marks = tempDir(t, "marks-");
   const fixed = join(marks, "fixed");
@@ -174,21 +140,29 @@ test("a failed check's stop shows on the check stage with its cause, and the ses
   assert.ok(landed.landTrail.slice(1).every((entry) => entry.at >= tryStarted), "the trail is the new try's");
 });
 
-test("a hold's stop shows on the stage it stopped as on purpose, with the hold's reason", async (t) => {
+test("a hold stops a running landing on purpose: the land command's one stage shows the hold's reason, no try counts, the session is told to change no code, and main stays", async (t) => {
   const gate = join(tempDir(t, "gate-"), "gate");
-  const { worktree, harness, taskNow, report } = await taskOnMain(t, undefined, undefined, { check: "true", land: `${whileGate(gate)}; ${LAND}` });
+  // The land command prints no stage lines.
+  const { checkout, worktree, harness, taskNow, report, sent } = await taskOnMain(t, undefined, undefined, { check: "true", land: `${whileGate(gate)}; ${LAND}` });
   t.after(() => rmSync(gate, { force: true }));
   commit(worktree, "PRICES.md", "a price\n");
   const version = await report();
+  const main = git(checkout, "rev-parse", "main");
   writeFileSync(gate, "");
   await harness.callRpc("built_decide", { threadId: "thr_task", version, decision: "approve", drifts: [], note: null });
-  await until(taskNow, (task) => moveOf(task, AT_REST).text === "Landing: land command", "the land command's run");
+  const running = await until(taskNow, (task) => moveOf(task, AT_REST).text === "Landing: land command" && task.land?.stages.length !== 0, "the land command's run and the host's stage list");
+  assert.deepEqual(running.land?.stages, ["turn", "land"]);
+  assert.equal(landingStages(running).find((row) => row.state === "now")?.label, "Run the land command");
 
   await harness.callRpc("task_defer", { threadId: "thr_task" } as never);
-  const held = await until(taskNow, (task) => task.land?.state === "blocked", "the hold's stop");
-  const land = landingStages(held).find((row) => row.stage === "land");
-  assert.equal(land?.state, "stopped");
+  const held = await until(taskNow, (task) => task.land?.state !== "landing", "the hold's stop");
+  assert.deepEqual([held.land?.state, held.land?.tries], ["blocked", 0]);
+  assert.equal(landingStages(held).find((row) => row.stage === "land")?.state, "stopped");
   assert.match(landText(held.land!), /^Stopped on purpose: .+\. It lands again once the hold ends\.$/);
+  assert.equal(git(checkout, "rev-parse", "main"), main);
+  const told = sent.find((text) => text.includes("stopped this task's landing on purpose")) ?? "";
+  assert.match(told, /Change no code/, sent.join("\n---\n"));
+  assert.ok(!sent.some((text) => text.includes("could not land")), sent.join("\n---\n"));
 });
 
 test("a stage a land command starts that its list does not name, or with no list, is a row of its own, the one that runs", () => {
