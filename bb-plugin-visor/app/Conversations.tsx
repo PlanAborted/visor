@@ -9,7 +9,7 @@ import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { kindOf, lastSaid, nameHolds, splitLabel, titleOf, type NamedTalk } from "../read/slack";
 import { titleKeysOf } from "../read/tickets";
 import { agoAt, leftSaid } from "../read/time";
-import { useMinute, useReadAgain, useTaskClosed, type Read } from "./data";
+import { useLastRead, useMinute, useReadAgain, useTaskClosed, type Read } from "./data";
 import { useDraft } from "./draft";
 import { ClosedLine, Reading } from "./frame";
 import { useLive } from "./live";
@@ -21,15 +21,16 @@ export function useTalks() {
   const rpc = useRpc<typeof rpcContract>();
   const [list, setList] = useState<SlackTalkRow[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const lastRead = useLastRead();
   const load = useCallback(() => {
-    rpc.call("slack_talks", {}).then(
+    lastRead(() => rpc.call("slack_talks", {})).then(
       (read) => {
         setList(read);
         setFailed(null);
       },
       (cause) => setFailed(reasonOf(cause)),
     );
-  }, [rpc]);
+  }, [rpc, lastRead]);
   useEffect(load, [load]);
   useLive([SLACK_CHANGED, TASKS_CHANGED], load);
   return { list, failed, retry: load };

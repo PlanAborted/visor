@@ -1,11 +1,12 @@
 // The time in which bb gives this window no answer: when it began, how long the user looked at it, and the reads that wait
 // for its end. Every view draws from this one, so all of them name one moment and turn at once. No React here.
+import { reasonOf } from "./ui/reason.js";
 
-/** A shorter outage is not said: bb replaces a socket the phone cut in 1.5 s after the return to it (bb 0.49's own wait). */
+/** A shorter outage is not said: bb replaces a socket the phone cut in 1.5 s after the return to it (bb 0.52's own wait). */
 const QUIET_S = 2;
 /**
  * In view this long, an outage is no longer a phone that reconnects: on a network that does not answer, three whole tries
- * of bb end in 31.5 s (10 s each, with its pauses of 0.5 and 1 s between them; read in bb 0.49's code).
+ * of bb end in 31.5 s (10 s each, with its pauses of 0.5 and 1 s between them; read in bb 0.52's code).
  */
 const LONG_S = 32;
 const SECOND_MS = 1000;
@@ -23,7 +24,7 @@ export type Stands =
   | { at: "known" }
   /** bb gives no answer, as when a phone wakes: what is shown stays, with its time. */
   | { at: "reconnecting"; asOf: number }
-  /** A real fault: bb gave no answer for long, or refused the read of the tasks, and `why` is then its reason. */
+  /** A real fault: bb gave no answer for long, or refused the read of the tasks. `why` is the reason a server gave, null where none answered. */
   | { at: "lost"; asOf: number; why: string | null };
 
 const KNOWN: Stands = { at: "known" };
@@ -34,10 +35,14 @@ const NO_TRANSPORT = "transport_error";
 const HttpStatus = { badGateway: 502, unavailable: 503, gatewayTimeout: 504 } as const;
 const GATEWAY: ReadonlySet<unknown> = new Set(Object.values(HttpStatus));
 
+/** How each browser words a fetch that reached no server: bb's SDK passes that error on as it is, and bb's app reads the same words. */
+const NO_FETCH = /failed to fetch|load failed|networkerror/i;
+
 /** Whether a call failed with no answer from bb: any other failure is an answer, and asking again would bring it again. */
 function isUnanswered(cause: unknown): boolean {
   const { code, status } = (cause ?? {}) as { code?: unknown; status?: unknown };
-  return code === NO_TRANSPORT || GATEWAY.has(status);
+  if (typeof status === "number") return GATEWAY.has(status);
+  return code === NO_TRANSPORT || (cause instanceof TypeError && NO_FETCH.test(cause.message));
 }
 
 export function createOutage() {
@@ -51,6 +56,8 @@ export function createOutage() {
   const onReturn = new Set<() => void>();
   let wasConnected = false;
   let refusal: string | null = null;
+  /** The reason in the last answer of a server that stood for bb, such as that the plugin does not run. */
+  let gatewaySaid: string | null = null;
   let asOf = 0;
   /** The seconds of this outage the user had the page in view. */
   let seen = 0;
@@ -64,13 +71,21 @@ export function createOutage() {
   /** Notes that the page runs now, and whether it was frozen before. */
   function beat(): void {
     const now = Date.now();
-    if (now - ranAt > FROZEN_MS && ranAt > 0) [frozenAt, wokeAt] = [ranAt, now];
+    if (now - ranAt > FROZEN_MS && ranAt > 0) {
+      [frozenAt, wokeAt] = [ranAt, now];
+      giveTime();
+    }
     ranAt = now;
+  }
+
+  /** Once the user is back, a reconnection has its whole time again. */
+  function giveTime(): void {
+    seen = Math.min(seen, QUIET_S);
   }
 
   function publish(): void {
     const at = refusal !== null || (open.size > 0 && seen >= LONG_S) ? "lost" : open.size > 0 && seen >= QUIET_S ? "reconnecting" : "known";
-    const why = refusal;
+    const why = refusal ?? gatewaySaid;
     if (at === stands.at && (at === "known" || (stands.at !== "known" && stands.asOf === asOf && (stands.at !== "lost" || stands.why === why)))) return;
     stands = at === "known" ? KNOWN : at === "lost" ? { at, asOf, why } : { at, asOf };
     for (const listener of listeners) listener();
@@ -78,14 +93,14 @@ export function createOutage() {
 
   // Ticks and not the clock: a page that is frozen, or a laptop that sleeps, runs none, so that time is not counted.
   function tick(): void {
+    beat();
     if (document.visibilityState === "visible") seen += 1;
     publish();
   }
 
-  /** On the return to the page, the user gives a reconnection its whole time again. */
   function shown(): void {
     if (document.visibilityState !== "visible") return;
-    seen = Math.min(seen, QUIET_S);
+    giveTime();
     publish();
   }
 
@@ -102,6 +117,7 @@ export function createOutage() {
     } else if (open.size === 0 && ticking !== null) {
       clearInterval(ticking);
       ticking = null;
+      gatewaySaid = null;
       document.removeEventListener("visibilitychange", shown);
     }
     publish();
@@ -114,7 +130,7 @@ export function createOutage() {
 
   /**
    * One read of bb, asked again until bb answers it, so no reader takes a lost connection for a failure. An answer that
-   * refuses rejects at once. Once `wanted` says no, a read with no answer asks no more, and never settles.
+   * refuses rejects at once. Once `wanted` says no, a read asks no more, and never settles.
    */
   function read<T>(call: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -134,16 +150,17 @@ export function createOutage() {
           (answer) => {
             if (mine !== tries) return;
             end();
-            resolve(answer);
+            if (wanted()) resolve(answer);
           },
           (cause: unknown) => {
             if (mine !== tries) return;
+            if (!wanted()) return end();
             if (!isUnanswered(cause)) {
               end();
               reject(cause);
               return;
             }
-            if (!wanted()) return end();
+            gatewaySaid = (cause as { status?: unknown }).status === undefined ? null : reasonOf(cause);
             if (!open.has(key)) change(() => open.add(key));
             timer = setTimeout(ask, ASK_AGAIN_MS);
           },
@@ -178,14 +195,15 @@ export function createOutage() {
         // What is shown is as old as before until the tasks are read again.
         if (returned && onReturn.size > 0) open.add(TASKS);
       });
+      // A first connection that took long leaves reads that hang as a lost one does. On a quick one they are on their way.
+      if (returned || (connected && seen >= QUIET_S)) askAgain();
       if (!returned) return;
-      askAgain();
       for (const listener of onReturn) listener();
     },
     /** Hears each return of the connection, to read the tasks again: `tasks` then ends the outage. */
     onReturn: (listener: () => void): void => void onReturn.add(listener),
     /** The read of every task: what the window shows is known once it lands, and is not once bb refuses it. */
-    async tasks<T>(call: () => Promise<T>, reasonOf: (cause: unknown) => string): Promise<T> {
+    async tasks<T>(call: () => Promise<T>): Promise<T> {
       const settle = (why: string | null) =>
         change(() => {
           open.delete(TASKS);
@@ -193,9 +211,12 @@ export function createOutage() {
         });
       try {
         const answer = await read(call);
-        settle(null);
-        // Known since the page woke: an outage from here on began now.
+        // Known as of now: an outage from here on began now, and one that goes on is as of now.
+        beat();
         frozenAt = 0;
+        asOf = ranAt;
+        giveTime();
+        settle(null);
         return answer;
       } catch (cause) {
         settle(reasonOf(cause));

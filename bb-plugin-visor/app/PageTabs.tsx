@@ -11,6 +11,7 @@ import { threadOfPage } from "../read/page";
 import { ChangeTab } from "./ChangePage";
 import { useTask } from "./data";
 import { MessagesTab, useMessagesTabVisible } from "./MessagesTab";
+import { outage } from "./outage";
 
 /** A thread's tab drawn on the task page: it reads the thread from the page's address. */
 function onPage(Tab: ComponentType<ExperimentalThreadTabProps>) {
@@ -59,22 +60,25 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
   const goTerminal = runningGoTerminal(task);
   useEffect(() => {
     let left = false;
-    const read = () =>
-      sdk.terminals.list({ scope: { kind: "thread", threadId } }).then(
+    let asking = false;
+    const read = () => {
+      // One that waits for bb's answer goes on asking by itself.
+      if (asking) return;
+      asking = true;
+      outage.read(() => sdk.terminals.list({ scope: { kind: "thread", threadId } }), () => !left).finally(() => (asking = false)).then(
         ({ sessions }) => {
-          if (left) return;
           setFailed(null);
           const ids = sessions.filter((one) => one.status === "running").map((one) => one.id);
           // The same list keeps its value, so a read that finds nothing new draws nothing.
           setRunning((was) => (was && was.join(" ") === ids.join(" ") ? was : ids));
         },
         (error: unknown) => {
-          if (left) return;
           setFailed(error instanceof Error ? error.message : String(error));
           setRunning((was) => was ?? []);
         },
       );
-    void read();
+    };
+    read();
     const timer = setInterval(read, TERMINALS_READ_MS);
     return () => {
       left = true;

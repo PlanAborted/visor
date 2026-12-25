@@ -1200,6 +1200,7 @@ const OUTAGE_VIEWS = [
   { name: 'calm', surface: 'chief', slot: ['tab', 'chief', CHIEF], seeds: ['working'] },
   { name: 'asks', surface: 'chief', slot: ['tab', 'chief', CHIEF], seeds: ['question', 'pulls'] },
   { name: 'asks', surface: 'task', slot: ['page', 'task', threadOf('question')], seeds: ['question'] },
+  { name: 'about', surface: 'task', slot: ['page', 'task', `${threadOf('question')}/about`], seeds: ['question'] },
 ];
 /** Past the moment an outage is not said, and past the time in view that makes it a fault (app/outage.ts: 2 s and 32 s). */
 const RECONNECTS_S = 6, LOST_S = 33;
@@ -1238,6 +1239,7 @@ async function outageScenes(kind) {
         await says(page, 'reconnecting', /^Reconnecting, as of \d\d:\d\d$/);
         await calmNow(page, 'reconnecting');
         await unmoved('reconnecting');
+        if (await page.locator('#frame [role="alert"]').count()) await fail(page, `outage: ${kind}/${label('reconnecting')}--${surface} draws a failure while bb reconnects`);
         await shoot(page, kind, surface, label('reconnecting'));
         await page.evaluate(() => window.connection('connected'));
         await drawn(page);
