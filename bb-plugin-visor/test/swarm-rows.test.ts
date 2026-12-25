@@ -7,7 +7,7 @@ import { partsOf } from "../read/parts.js";
 import { partsToStart, planLabel, planQuestion } from "../read/presses.js";
 import { questionFollows } from "../read/follows.js";
 import { rowSaid, type RowSaid } from "../read/row.js";
-import { isSwarming, partStands } from "../read/swarm.js";
+import { isSwarming, partStands, withPartsIn } from "../read/swarm.js";
 
 const idle = { working: false, pending: false };
 const part = (name: string, needs: string[] = []) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: needs.map((other) => ({ part: other, step: "Serve it" })) });
@@ -18,11 +18,11 @@ function leadWith(swarm: object, more: object = {}): Task & { swarm: NonNullable
   assert.ok(isSwarming(task));
   return task;
 }
-const NOT_IN = () => taskSchema.parse({});
+const READ = () => true;
 const WORKS: RowSaid = { mark: "work", say: "Step 2 of 3", fact: "step 2 of 3", at: null };
 
 test("a part that is in keeps its row, below those that work and those to come, whether its thread closed or not", () => {
-  const rows = partStands(leadWith({}), (id) => (id === "thr_1" ? null : WORKS), NOT_IN);
+  const rows = partStands(leadWith({}), (id) => (id === "thr_1" ? null : WORKS), READ);
   assert.deepEqual(rows.map((row) => [row.name, row.said.mark, row.said.fact, row.thread]), [
     ["page", "work", "step 2 of 3", "thr_2"],
     ["receipt", "work", "step 2 of 3", "thr_3"],
@@ -33,21 +33,23 @@ test("a part that is in keeps its row, below those that work and those to come, 
 
 test("the question a lead asks for a part marks that part's row, first in the list, until it is answered", () => {
   const ask = (status: string) => ({ decisions: [{ id: "q", question: "Which tax?", options: [{ label: "With", effect: "a" }, { label: "Without", effect: "b" }], status, askedAt: 1, part: "receipt" }] });
-  assert.deepEqual(partStands(leadWith({}, ask("waiting")), () => WORKS, NOT_IN).slice(0, 2).map((row) => [row.name, row.said.fact]), [["receipt", "asks you"], ["page", "step 2 of 3"]]);
-  assert.equal(partStands(leadWith({}, ask("answered")), () => WORKS, NOT_IN)[1]?.said.fact, "step 2 of 3");
+  assert.deepEqual(partStands(leadWith({}, ask("waiting")), () => WORKS, READ).slice(0, 2).map((row) => [row.name, row.said.fact]), [["receipt", "asks you"], ["page", "step 2 of 3"]]);
+  assert.equal(partStands(leadWith({}, ask("answered")), () => WORKS, READ)[1]?.said.fact, "step 2 of 3");
 });
 
 test("a part that closed before its work was in says so", () => {
-  assert.deepEqual(partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), NOT_IN).map((row) => row.said.fact), ["closed", "step 2 of 3", "after page", "done"]);
+  assert.deepEqual(partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), READ).map((row) => row.said.fact), ["closed", "step 2 of 3", "after page", "done"]);
 });
 
 test("a closed part whose own record says it landed is in, before its lead's record holds it, and one not read yet is no fault", () => {
   const landed = taskSchema.parse({ land: { state: "landed", tries: 1, detail: null, at: 9 } });
-  const rows = (task: Task | undefined) => partStands(leadWith({}), (id) => (id === "thr_2" ? null : WORKS), (id) => (id === "thr_2" ? task : NOT_IN()));
+  const lead = (task: Task | undefined) => withPartsIn(leadWith({}), (id) => (id === "thr_2" ? task : taskSchema.parse({}))) as ReturnType<typeof leadWith>;
+  const rows = (task: Task | undefined) => partStands(lead(task), (id) => (id === "thr_2" ? null : WORKS), () => task !== undefined);
   const page = (task: Task | undefined) => rows(task).find((row) => row.name === "page")!.said;
   assert.deepEqual([page(landed).mark, page(landed).fact], ["past", "done"]);
+  assert.equal(moveOf(lead(landed), idle).text, "2 of 4 parts are done", "the lead's count says what its rows do");
   assert.equal(rows(landed).find((row) => row.name === "till")!.said.fact, "starts soon", "the part after it waits for it no more");
-  assert.equal(page(NOT_IN()).mark, "stop");
+  assert.equal(page(taskSchema.parse({})).mark, "stop");
   assert.notEqual(page(undefined).mark, "stop");
 });
 
@@ -68,7 +70,7 @@ test("a part's own row says that its work is in, and never that it is on main", 
 
 test("the lead's page lists its parts under Build, and its own steps after them until all are in", () => {
   const lead = leadWith({});
-  const build = (task: Task) => partsOf(task, idle, 10, null, [], partStands(leadWith({}), () => WORKS, NOT_IN)).find((part) => part.key === "build")!;
+  const build = (task: Task) => partsOf(task, idle, 10, null, [], partStands(leadWith({}), () => WORKS, READ)).find((part) => part.key === "build")!;
   const part = build(lead);
   assert.equal(part.say, "1 of 4 done");
   assert.deepEqual(part.subs.map((row) => [row.key, row.mark, row.text]), [

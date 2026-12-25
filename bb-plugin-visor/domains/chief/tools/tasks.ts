@@ -5,7 +5,6 @@ import { messageOf, refuse } from "../../../kernel/index.js";
 import { NOT_READ, RANK_RULE, type Ranked } from "../../../model/index.js";
 import { isDeferredHold, isWorking, moveOf } from "../../../read/move.js";
 import { automaticOf } from "../state.js";
-import { partIsIn } from "../../../read/swarm.js";
 import { queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
@@ -145,12 +144,11 @@ export function registerTasks(kit: ChiefToolKit): void {
   const { brought, standingOrGone, mayOf } = store;
 
   /** A line for each part of a swarm's split: where it stands, which its lead acts on. */
-  async function partsOf(swarm: Swarm) {
-    const { split, threads } = swarm;
+  async function partsOf({ split, threads, landed }: Swarm) {
     const line = async (name: string) => {
       const thread = threads[name];
+      if (landed.includes(name)) return "in";
       if (!thread) return "not started";
-      if (partIsIn(swarm, name, await deps.readTask(thread))) return "in";
       const each = await standingOrGone(thread);
       return !each || each.thread.archivedAt ? "closed, not in" : each.move.text;
     };

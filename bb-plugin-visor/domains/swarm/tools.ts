@@ -5,7 +5,7 @@ import { z } from "zod";
 import { messageOf, refuse } from "../../kernel/index.js";
 import { count, line, type Decision, type RpcInput, type Task } from "../../model/index.js";
 import { isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
-import { partIsIn } from "../../read/swarm.js";
+import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmHolds } from "./holds.js";
 import type { SwarmDeps } from "./index.js";
@@ -49,7 +49,8 @@ export interface PartActs {
 export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWake, acts: PartActs): void {
   /** The caller's own task, when it leads a swarm. */
   async function leadOf(threadId: string): Promise<(Task & { swarm: NonNullable<Task["swarm"]> }) | null> {
-    const task = await deps.readTask(threadId);
+    const read = await deps.readTask(threadId);
+    const task = read && (await readPartsIn(read, deps.readTask));
     return task?.swarm ? { ...task, swarm: task.swarm } : null;
   }
 
@@ -76,7 +77,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     const thread = swarm.threads[name];
     if (!thread) return { part: name, thread: null, state: "not started" };
     const { thread: listed, task } = await deps.waitTarget(thread);
-    if (partIsIn(swarm, name, task)) return { part: name, thread, state: "in" };
+    if (swarm.landed.includes(name)) return { part: name, thread, state: "in" };
     if (!listed || listed.archivedAt != null) return { part: name, thread, state: "closed, not in" };
     if (!task) return { part: name, thread, state: "its record cannot be read" };
     const working = isWorking({ status: listed.status ?? "" });
@@ -216,8 +217,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
   /** Restart or drop a part of the split, or throw why not. */
   async function takePart(leadId: string, lead: NonNullable<Awaited<ReturnType<typeof leadOf>>>, name: string, drop: boolean, anyway: boolean): Promise<string> {
     const { swarm } = lead;
-    const task = swarm.threads[name] ? await deps.readTask(swarm.threads[name]) : null;
-    if (partIsIn(swarm, name, task)) throw new Error(`The part ${name} is in ${swarm.branch}: it stays in.`);
+    if (swarm.landed.includes(name)) throw new Error(`The part ${name} is in ${swarm.branch}: it stays in.`);
     if (!swarm.split.some((each) => each.name === name)) throw new Error(`No part ${name}: the split names ${swarm.split.map((each) => each.name).join(", ")}.`);
     if (!drop && !swarm.threads[name]) throw new Error(`The part ${name} has not started yet: the plugin starts it once it can run.`);
     const needing = drop ? swarm.split.filter((each) => !swarm.landed.includes(each.name) && each.needs.some((need) => need.part === name)).map((each) => each.name) : [];

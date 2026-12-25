@@ -307,8 +307,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      the same check whole, in quotes, is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
      In the list, each part keeps a row under its lead from the split's approval to the swarm's landing, and what waits on you stands on
-     the lead's row alone (`read/swarm.ts#partStands`). A part is in once its own record says it landed (`read/swarm.ts#partIsIn`), and only one that
-     closed without its work shows the red mark. The lead's page asks you to start the parts, with what each builds, changes and
+     the lead's row alone (`read/swarm.ts#partStands`). A part is in once its own record says it landed (`read/swarm.ts#withPartsIn`), for its row, the lead's
+     count, the chief and the lead's tools alike. Its row then says done, and only one that closed without its work shows the red mark. The lead's page asks you to start the parts, with what each builds, changes and
      waits for (`app/swarm.tsx#SplitRows`). While they build it says how many are in, over a row for each and what comes after them
      (`app/StageSheet.tsx#SwarmSheet`). A question names the part it comes from, and shows how the others go on
      (`app/asks/question.tsx#QuestionSheet`). The report says where the work left the split and how the whole test run ended,

@@ -2,6 +2,7 @@
 // or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
 import type { ChiefState, Deferral, Ranked, Task } from "../model";
 import { reasonOf } from "./ui/reason.js";
+import { withPartsIn } from "../read/swarm.js";
 
 /**
  * Reads of one key, joined: a read asked while one runs joins it. A change asked while one runs reads again
@@ -77,9 +78,12 @@ export function createTaskCache(reads: TaskReads): TaskCache {
   /** Why a read failed, by what it read: a thread, or every task. */
   const failures = new Map<string, string>();
   let allCopy: Record<string, Task> | null = null;
+  /** Each task as its readers draw it, until a read lands: a swarm's lead holds what its parts' own records say is in. */
+  const shown = new Map<string, Task>();
 
   function publish(): void {
     allCopy = null;
+    shown.clear();
     for (const listener of listeners) listener();
   }
 
@@ -127,8 +131,15 @@ export function createTaskCache(reads: TaskReads): TaskCache {
     publish();
   });
 
+  function show(threadId: string, task: Task): Task {
+    const drawnTask = shown.get(threadId) ?? withPartsIn(task, (id) => tasks.get(id));
+    shown.set(threadId, drawnTask);
+    return drawnTask;
+  }
+
   function get(threadId: string, closed = false): Task | null | undefined {
-    if (tasks.has(threadId)) return tasks.get(threadId);
+    const held = tasks.get(threadId);
+    if (held !== undefined) return held && show(threadId, held);
     return allDrawn > 0 && !closed ? null : undefined;
   }
 
@@ -138,7 +149,7 @@ export function createTaskCache(reads: TaskReads): TaskCache {
       if (allDrawn === 0) return null;
       if (allCopy === null) {
         allCopy = {};
-        for (const [threadId, task] of tasks) if (task) allCopy[threadId] = task;
+        for (const [threadId, task] of tasks) if (task) allCopy[threadId] = show(threadId, task);
       }
       return allCopy;
     },
