@@ -98,7 +98,7 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : []), ...(readsReplaced(task) ? (["answer"] as const) : [])];
   const view = viewOf(kept, stages, inHand?.opens ?? "intent");
-  // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it.
+  // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it, or its own on a mechanic task.
   const chosen = selected ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;
   // On arrival the page takes the press of a new ask itself, once: when the read the arrival starts has landed, as
   // the window's copy may be old, and unless the user touched the page before. It never moves under a reader after that.
