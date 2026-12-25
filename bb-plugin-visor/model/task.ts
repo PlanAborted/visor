@@ -250,6 +250,8 @@ export const taskSchema = z.object({
   leftTold: z.boolean().default(false),
   /** Set once a mechanic task's session reported it done: the task then closes by itself. */
   finished: finishedSchema.nullable().default(null),
+  /** When the user ended the task with visor's own press, in ms: finished work that never landed then asks nothing more. Null for a thread closed in bb. */
+  ended: z.number().nullable().default(null),
   /** The last Built report's check: the report is recorded once the check passes, even after a reload of the plugin. */
   checking: checkingSchema.nullable().default(null),
   /** When a step first left todo, in ms; null before. It never goes back, so the Build tab, once shown, stays. */
@@ -325,6 +327,7 @@ export const storedTaskSchema = z.object({
   setupFailed: setupFailedSchema.nullable().catch(null),
   leftTold: z.boolean().catch(false),
   finished: finishedSchema.nullable().catch(null),
+  ended: z.number().nullable().catch(null),
   checking: checkingSchema.nullable().catch(null),
   buildStarted: z.number().nullable().catch(null),
   settling: z.number().nullable().catch(null),

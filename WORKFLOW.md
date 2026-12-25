@@ -392,8 +392,15 @@ When a session rests with work left and nothing to ask, the plugin sends it on b
 started it (`domains/sessions/index.ts#sendOn`, `read/queue.ts#chiefSendsOn`): its row reads as at work. It sends each
 move once. A session that rests again in the same place is a stop: its row turns red in what needs you and says
 "Stopped twice on step 3" (`read/move.ts#onceSent`, `read/row.ts#twiceSaid`), and its sheet shows its last words, with
-one press to go on, or to send what you type (`app/StageSheet.tsx#TwiceSheet`). Under Automatic the chief steers a child
+one press to go on, or to send what you type (`app/StuckSheet.tsx#TwiceSheet`). Under Automatic the chief steers a child
 of its own there first. A task you paused, stopped or deferred is never sent on: it stands in For later.
+
+What nobody is on needs you too, with the mark of an ask or of a stop, and never reads as a calm wait or as done
+(`read/move.ts#Nobody`): a merge a branch rule blocks, a pull request nobody was asked to review, or approved and still a
+draft, checks that run past a day (`read/move.ts#CHECKS_LATE_MS`), a pull request closed without a merge, a step that
+waits on someone with no link that ends the wait, and a thread closed in bb while its finished work never landed
+(`read/move.ts#closedUnlanded`). Each opens on what stands still and your word on it (`app/StuckSheet.tsx#NobodySheet`,
+`#UnlandedSheet`). A task you end with visor's own press asks nothing more.
 
 A thread you defer from its right-click menu (`app/deferrals.ts#deferAction`) stays quiet until its date: the
 sidebar draws it in For later (`read/sidebar.ts#isAside`), and it sends no notification, shows no On you item and
@@ -583,7 +590,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   a usage limit is restarted by bb's provider-retry once the limit lifts, and a held one once its hold ended too, and the chief promises no restart of its own
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
   A child that rests on a step waiting with no `waitsOn` link, which no open wait holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
-  wakes that session, and never reaches your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
+  wakes that session: it can link the wait, while the step stands in your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
   With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefSteers`).
   A turn that ends with no message to that session wakes it once more, and a second such turn brings the steer to
   your On you (`domains/chief/wake.ts#bringLeft`). Once its message reaches that session, a stop on the same move

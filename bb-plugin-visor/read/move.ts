@@ -68,6 +68,8 @@ export interface Move {
    * pull request's failing run, its conflicting head, its open comments, its change request. Absent: the text.
    */
   key?: string;
+  /** Set on a wait or an end that nobody is on, so it is the user's: which of the calm cases it is. */
+  nobody?: Nobody;
   /** What a move read from a fact outside the task's stages is, for the surfaces that say it in words of their own; absent on every other move. */
   fact?: MoveFact;
 }
@@ -79,6 +81,16 @@ export interface Move {
  */
 export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", twice: "twice", ...TurnHold } as const;
 export type MoveFact = (typeof MoveFact)[keyof typeof MoveFact];
+
+/**
+ * The states that read calm while nobody was on them: a merge a branch rule blocks, a pull request nobody was asked to
+ * review or that is not ready, checks that run past a day, a pull request closed without a merge, a wait no link ends,
+ * and a thread closed in bb before its finished work landed.
+ */
+export const Nobody = { blocked: "blocked", unasked: "unasked", checks: "checks", closedPull: "closed-pull", noLink: "no-link", closedThread: "closed-thread" } as const;
+export type Nobody = (typeof Nobody)[keyof typeof Nobody];
+/** How long GitHub's checks run before nobody can be thought to be on them, in ms: a day, past every usual run. */
+export const CHECKS_LATE_MS = 24 * 60 * 60 * 1000;
 
 /** A move's line, with the place of its time when it says one. */
 export type MoveLine = Pick<Move, "text" | "timed">;
@@ -119,6 +131,8 @@ export interface ThreadState {
    * then the plugin's, or a stop. Absent where the plugin's own reads decide what to send, which take the move as it is.
    */
   sent?: string | null;
+  /** The moment the state is read at, in ms, for a wait that lasts too long; now where it is absent. */
+  now?: number;
 }
 
 /** What bb's sidebar says of a thread, as threadStateOf reads it. */
@@ -149,7 +163,7 @@ export const startsTask = (thread: { titleFallback?: string | null; status?: str
   thread?.titleFallback?.split(/\s/, 1)[0] === TASK_COMMAND && inATurn(thread);
 
 /** A thread's state from what the sidebar says of it; a thread it does not hold reads as idle. */
-export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<Omit<ThreadState, "sent">> {
+export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<Omit<ThreadState, "sent" | "now">> {
   return {
     working: isWorking(thread),
     pending: thread?.hasPendingInteraction === true,
@@ -496,10 +510,10 @@ const stepWaitText = (step: Pick<Step, "waitsOnName" | "note">): string => `${ST
  * The step a task rests on when it waits on others with no waitsOn link: nothing wakes the session when what it waits
  * on happens. Null when the move is another's, the step is linked or held by an open wait, or it waits on the user's word.
  */
-export function unlinkedWaitOf(task: Task, at: Pick<Move, "group" | "text">): { step: Step; number: number } | null {
+export function unlinkedWaitOf(task: Task, at: Pick<Move, "nobody">): { step: Step; number: number } | null {
   const { next } = progressOf(task.steps, hasLanded(task));
   if (!next || !isUnlinkedWait(next.step, task.waits)) return null;
-  return at.group === "waiting" && at.text === stepWaitText(next.step) ? next : null;
+  return at.nobody === Nobody.noLink ? next : null;
 }
 
 const move = (
@@ -614,7 +628,7 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
 }
 
 function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
-  if (thread.archived) return move("resting", finalMoveOf(task));
+  if (thread.archived) return task && closedUnlanded(task) ? { ...move("needs-you", CLOSED_UNLANDED), nobody: Nobody.closedThread } : move("resting", finalMoveOf(task));
   // A deferred task asks nothing of anyone until the user's word brings it back, a card in its thread included:
   // it waits on that word alone, once its session ends its turn.
   const hold = task?.hold;
@@ -780,17 +794,20 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     return { ...move("waiting", text, "pulls"), ...timedAtEnd(text), since: outside.at };
   }
   const stageStart = task.landTrail.at(-1)?.stage === stage ? task.landTrail.at(-1)!.at : null;
-  const pullWait = (wait: string): Move => {
+  const pullWait = (wait: string, nobody?: Nobody): Move => {
     const text = named(wait);
-    return stageStart === null ? move("waiting", text, "pulls") : { ...move("waiting", text, "pulls"), ...timedAtEnd(text), since: stageStart };
+    const at = move(nobody ? "needs-you" : "waiting", text, "pulls");
+    return { ...at, ...(stageStart === null ? null : { ...timedAtEnd(text), since: stageStart }), ...(nobody ? { nobody } : null) };
   };
   const blocked = waits.find(({ wait }) => wait === "blocked");
-  if (blocked) return pullWait(`A branch rule blocks ${blocked.pull.repo}`);
+  if (blocked) return pullWait(`A branch rule blocks ${blocked.pull.repo}`, Nobody.blocked);
   if (live.length > 0) {
     const has = (kind: PullWait) => waits.some(({ wait }) => wait === kind);
     // The row has a few words: the reviewer comes first after the stage, so a cut row still names who it waits on.
     const approved = waits.some(({ pull }) => pull.review === "approved");
-    return pullWait(has("checks") ? "running" : has("again") ? "reviewer looks again" : has("review") ? "reviewer's turn" : approved ? "approved" : "no review asked");
+    if (has("checks")) return pullWait("running", stageStart !== null && (thread.now ?? Date.now()) - stageStart >= CHECKS_LATE_MS ? Nobody.checks : undefined);
+    if (has("again") || has("review")) return pullWait(has("again") ? "reviewer looks again" : "reviewer's turn");
+    return pullWait(approved ? "approved" : "no review asked", Nobody.unasked);
   }
   if (allMerged(task) && afterLandingLeft(task).length === 0) {
     return move("resting", "Merged");
@@ -810,6 +827,8 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
       // The word the step waits on is the user's to give the chief. A step stored before onUser existed waits on others.
       return next.step.onUser
         ? move("needs-you", `Tell the chief the word step ${next.number} waits on`)
+        : isUnlinkedWait(next.step, task.waits)
+        ? { ...move("needs-you", stepWaitText(next.step)), since: next.step.since, nobody: Nobody.noLink }
         : { ...move("waiting", stepWaitText(next.step)), since: next.step.since };
     }
     if (next.step.owner === "you") return move("needs-you", `Do your step ${next.number}`);
@@ -828,6 +847,8 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
     });
   }
 
+  // No work is left, and nothing merged it: only the user says whether it ends or opens again.
+  if (task.opened.some((pull) => pull.state === "closed") && !task.reopened) return { ...move("needs-you", CLOSED_PULL, "pulls"), nobody: Nobody.closedPull };
   if (task.answer?.status === "approved") return move("resting", "You agreed with the answer", "answer");
   if (total > 0 && task.kind === "answer") {
     return move("needs-you", task.answer ? "Ask for the answer again" : "Ask for the answer", "task", {
@@ -998,6 +1019,16 @@ export function draftMessage(ahead: readonly string[] | null): string {
   if (ahead === null) return "Draft the pull request of each repo this task changed with visor_propose_pulls, and end your turn.";
   if (ahead.length === 0) return "No repo of this task holds a commit ahead of its base: draft nothing, change no file, and end your turn. The task closes by itself once its after-landing steps, if any, are done: the plugin sends you on to them.";
   return `Draft the pull request of each repo whose branch holds commits ahead of its base, and of no other, with visor_propose_pulls: ${ahead.join(", ")}. Then end your turn.`;
+}
+
+/** The move of a task whose pull request was closed on GitHub without a merge, and of one whose thread was closed in bb before its finished work landed. */
+export const CLOSED_PULL = "Closed without a merge";
+export const CLOSED_UNLANDED = "Closed before it landed";
+
+/** Whether a closed thread leaves finished work behind that never landed, and that nobody ended: visor's own End press, a hold and a landing each settle it. */
+export function closedUnlanded(task: Task): boolean {
+  if (task.ended !== null || task.hold || hasLanded(task)) return false;
+  return task.built?.status === "waiting" || task.built?.status === "approved" || livePulls(task).length > 0;
 }
 
 /** What a closed task ended on: its landing on main, its pull requests all merged, no repo changed, or a close with none of these. */

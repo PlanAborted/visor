@@ -23,7 +23,7 @@ import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockOf, clockStep, lastedFor } from "../read/time";
-import { rowOf, useChief, type TaskRow as Row } from "./chief";
+import { LIFECYCLES, rowOf, useChief, type TaskRow as Row } from "./chief";
 import { useAllTasks, useBlind, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
 import { ago, ReadFailed } from "./frame";
@@ -185,9 +185,6 @@ function useHeldPlaces(places: Places): { places: Places; onPointer: () => void 
   return { places: held ?? places, onPointer };
 }
 
-/** The open threads and the archived ones: a closed task is an archived thread, and Done lists it. */
-const LIFECYCLES = { experimental_lifecycles: ["active", "archived"] } as const;
-
 /** The list in bb's sidebar. */
 export function TaskList(props: PluginThreadListProps) {
   return <Tasks {...props} />;
@@ -253,7 +250,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const { onYou, working: elsewhere, waiting: others, done: resting, other, helpers, deferred } = sidebarGroupsOf(all, chiefId, closedSince, aside);
   // What needs the user is the chief's queue of every thread, a helper's included, in its order, as the chief's pane
   // holds it. A move the chief sends on by itself is not theirs, and a thread set aside asks nothing until its date.
-  const here = all.filter((row) => !isAside(row.thread, aside));
+  const here = all.filter((row) => !isAside(row.thread, aside) && (!row.thread.isArchived || closedInReach(row.thread, chiefId, closedSince)));
   const queue = queueOf(here, chief, ranks);
   const asking = byTask(queue);
   const queued = new Set(queue.map((each) => each.thread.id));

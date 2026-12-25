@@ -367,6 +367,18 @@ export function withSent(ctx, threadId, text, failures) {
   });
 }
 
+/** The task of `threadId` with `change` over its record, as every read of it answers. */
+export function withTask(ctx, threadId, change, failures) {
+  return ctx.route(RPC(['tasks_all', 'task_get']), async (route) => {
+    const one = nameOf(route) === 'task_get';
+    if (one && route.request().postDataJSON().threadId !== threadId) return route.fallback();
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    if (one) json.result = change(json.result); else json.result[threadId] = change(json.result[threadId]);
+    return route.fulfill({ response: res, json });
+  });
+}
+
 /** Leaves the tasks of `threads` alone, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
 export function withOnly(ctx, threads, failures) {
   return ctx.route(RPC(['tasks_all']), async (route) => {

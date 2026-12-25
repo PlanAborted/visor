@@ -101,7 +101,7 @@ export function sidebarGroupsOf<
   Row extends { thread: ListedThread; task: Task | undefined; move: Move },
 >(rows: readonly Row[], chiefId: string | null, closedSince = 0, aside: Aside = NONE_ASIDE) {
   const topLevel = (row: Row) => topLevelOf(row.thread, chiefId);
-  const asks = (row: Row) => !row.thread.archivedAt && row.move.group === "needs-you";
+  const asks = (row: Row) => row.move.group === "needs-you" && (!row.thread.archivedAt || (row.move.nobody !== undefined && closedInReach(row.thread, chiefId, closedSince)));
   const drawn = rows.filter((row) => !isAutomationRun(row.thread) || asks(row));
   const opened = drawn.filter((row) => !row.thread.archivedAt);
   const dated = opened
@@ -115,13 +115,14 @@ export function sidebarGroupsOf<
   const isTask = (row: Row) => Boolean(row.task) || (startsTask(row.thread) && row.move.group === "working");
   const tasks = open.filter((row) => topLevel(row) && isTask(row));
   const by = (group: MoveGroup) => tasks.filter((row) => row.move.group === group);
+  // A thread closed in bb before its finished work landed asks the user, and is not done.
   const closed = drawn.filter((row) => row.task && closedInReach(row.thread, chiefId, closedSince));
   return {
     tasks,
-    onYou: by("needs-you"),
+    onYou: [...by("needs-you"), ...closed.filter(asks)],
     working: by("working"),
     waiting: by("waiting"),
-    done: newestDoneFirst([...by("resting"), ...closed]),
+    done: newestDoneFirst([...by("resting"), ...closed.filter((row) => !asks(row))]),
     other: open.filter((row) => topLevel(row) && !isTask(row)),
     deferred,
     helpers: open.filter((row) => row.thread.id !== chiefId && !topLevel(row)),

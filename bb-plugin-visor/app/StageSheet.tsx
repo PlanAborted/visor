@@ -9,13 +9,13 @@ import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
-import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
+import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, Nobody, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, timedText, type Move, type ThreadState } from "../read/move";
 import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { reportFound, reportRows } from "../read/report";
 import { runningGo } from "../read/goes";
-import { rowSaid, turnSaid, twiceSaid, type RowSaid } from "../read/row";
+import { rowSaid, turnSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
@@ -31,9 +31,10 @@ import { ago } from "./frame";
 import { useSetAside } from "./TaskMenu";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageRecord, STEP_MARK, type StageId } from "./record";
+import { NobodySheet, TwiceSheet, UnlandedSheet } from "./StuckSheet";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
-import { Button, ClaimRow, Claims, Mark, NoteField, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
+import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
 
 /** What waits on the user, in a word or two, by the kind of its ask. */
 const WAITS: Record<AskKind, string> = {
@@ -240,10 +241,7 @@ function HeldSheet({ threadId, task, part, stage, first }: { threadId: string; t
 function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
   const { people } = usePeople();
   const { next } = progressOf(task.steps, hasLanded(task));
-  const pull = task.opened.find((each) => each.state === "open" || each.state === "draft");
   const waits = stage === "land" && !task.hold ? landWaitOf(task, people) : null;
-  // A rule of the branch holds the merge: only its page on GitHub names it.
-  const barred = stage === "land" && !waits && pull && pullWaitOf(pull) === "blocked" ? mergeRefusal(pull) : null;
   const stopped = stage === "land" && task.land?.state === "stopped";
   const step = stage === "build" && !waits ? next?.step : undefined;
   const ticket = step?.state === "waiting" ? step.waitsOnTicket : null;
@@ -265,7 +263,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       sign={task.hold ? "aside" : "wait"}
       quiet={[line, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
       question={question}
-      why={waits ? null : barred ? `${barred} Its page on GitHub names the rule.` : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : (next?.step.note ?? headOf(task))}
+      why={waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : (next?.step.note ?? headOf(task))}
       bar={<TellFoot threadId={threadId} />}
     />
   );
@@ -295,43 +293,6 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : stuck && move.text === CARD_IN_THREAD ? "Claude waits for your answer in the chat" : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you say it is done." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
-    />
-  );
-}
-
-/** The foot of a session that stopped twice in one place: it goes on as it is, or on what the user types. */
-function TwiceBar({ threadId, move }: { threadId: string; move: Move }) {
-  const say = useSay(threadId);
-  const press = useAct();
-  const [text, setText] = useState("");
-  const typed = text.trim();
-  const sent = press.pendingOn() || press.doneOn();
-  return (
-    <SheetBar
-      field={<NoteField value={text} onChange={(event) => setText(event.target.value)} placeholder={TELL} aria-label="What you tell Claude" disabled={sent} />}
-      lines={["Claude was sent on once already, and stopped here again."]}
-      error={press.error}
-    >
-      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || move.action!.message), { keep: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
-    </SheetBar>
-  );
-}
-
-/** A session that stopped again where the plugin had sent it on: its last words, and the user's word to go on. */
-function TwiceSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
-  const { now: live, failed } = useNow(threadId, true);
-  const said = live?.said?.text.replaceAll("`", "");
-  return (
-    <StageRecord
-      threadId={threadId}
-      task={task}
-      stage={stage}
-      asks
-      sign="stop"
-      quiet={["Claude stopped"]}
-      question={twiceSaid(task, move)}
-      why={failed ? `Its last words are not read: ${failed}` : said ? `Its last words: ${said}` : null}
-      bar={<TwiceBar key={move.text} threadId={threadId} move={move} />}
     />
   );
 }
@@ -439,6 +400,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
   const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
   if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
+  if (move.nobody === Nobody.closedThread && part.mark === "stop") return <UnlandedSheet threadId={threadId} task={task} stage={stage as StageId} />;
   if (part.holdsFact && (move.fact === MoveFact.runs || move.fact === MoveFact.prompts)) return <CommandSheet threadId={threadId} task={task} move={move} stage={stage as StageId} />;
   if (asked) return <AskedSheet threadId={threadId} task={task} {...asked} />;
   // A pull request whose text differs from its draft is settled before anything else of the landing is read.
@@ -456,6 +418,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const held = turnSaid({ move, turn: thread.turn });
   if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
   if (inHand && move.group === "needs-you" && put.aside && !put.onWord) return <UntilSheet threadId={threadId} task={task} stage={stage} until={put.until} bringBack={put.bringBack} />;
+  if (inHand && move.nobody) return <NobodySheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;

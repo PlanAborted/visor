@@ -8,7 +8,7 @@ import type { Task } from "../model";
 import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
-import { useChief, useShownMove, useTaskRows } from "./chief";
+import { LIFECYCLES, useChief, useShownMove, useTaskRows } from "./chief";
 import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
 import { untilText } from "./deferrals";
 import { ReadFailed } from "./frame";
@@ -20,8 +20,6 @@ import { control, line, radius, space, Text, type } from "./ui";
 const THREAD_ID = /^thr_[a-z0-9]+$/;
 /** A question's id in a task's record. */
 const DECISION_ID = /^[a-z0-9]+$/;
-/** The threads a message can name: a task closed since the message was written keeps its name. */
-const LIFECYCLES = { experimental_lifecycles: ["active", "archived"] } as const;
 
 /**
  * The frame every status line sits in, apart from the message's prose around it. bb sets a directive in a paragraph's

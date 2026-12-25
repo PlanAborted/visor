@@ -3,7 +3,7 @@
 import { itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
 import { asksOf, goMove, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
-import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, onceSent, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
+import { alreadySent, HELD, isDeferredHold, isWorking, itemOf, Nobody, onceSent, retold, shownPane, type Ask, type Move, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
 import { TakenBy } from "./row.js";
 
@@ -122,7 +122,7 @@ interface Act<Row> {
  */
 function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Row | null } {
   const task = row.task;
-  if (!task || row.thread.hasPendingInteraction || row.move.group !== "needs-you") return { acts: [], rest: row };
+  if (!task || row.thread.hasPendingInteraction || row.move.nobody === Nobody.closedThread || row.move.group !== "needs-you") return { acts: [], rest: row };
   const all = asksOf(task, false);
   const askOfKind = (kind: AskKind) => all.find((each) => each.entry.kind === kind);
   const acts: Act<Row>[] = [];

@@ -579,14 +579,27 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   }
   /** Close a task, as the user's Close press does: refused while a worktree still holds work, unless anyway. */
   async function closeTask(threadId: string, anyway: boolean): Promise<{ closed: boolean; left: Left[] }> {
-    const left = await deps.workLeft(threadId, await readTask(threadId));
+    const task = await readTask(threadId);
+    const end = () => (task ? updateTask(threadId, (latest) => ({ ...latest, ended: Date.now() })) : null);
+    // A thread closed in bb already: the press only says that the work it left is ended too.
+    if ((await bb.sdk.threads.get({ threadId })).archivedAt) {
+      await end();
+      return { closed: true, left: [] };
+    }
+    const left = await deps.workLeft(threadId, task);
     if (left.length > 0 && !anyway) return { closed: false, left };
     await releaseLiveChildren(threadId, new Set(await store.openThreads()));
     // Archived first: bb then refuses every message to the thread. Stopped
     // second, so a session that works ends now and not 30 seconds later.
     await bb.sdk.threads.archive({ threadId });
+    await end();
     await bb.sdk.threads.stop({ threadId });
     return { closed: true, left };
+  }
+  async function openTask(threadId: string): Promise<null> {
+    await bb.sdk.threads.unarchive({ threadId });
+    await updateTask(threadId, (latest) => ({ ...latest, ended: null }));
+    return null;
   }
 
   /**
@@ -623,6 +636,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       return { on: await channelsOn(bb) };
     },
     task_close: ({ threadId, anyway }: z.output<(typeof rpcContract)["task_close"]["input"]>) => closeTask(threadId, anyway),
+    task_open: ({ threadId }: z.output<(typeof rpcContract)["task_open"]["input"]>) => openTask(threadId),
     task_defer: ({ threadId }: z.output<(typeof rpcContract)["task_defer"]["input"]>) => deferTask(threadId),
     step_set: async ({ threadId, index, state }: z.output<(typeof rpcContract)["step_set"]["input"]>) => {
       const task = await store.requireTask(threadId);

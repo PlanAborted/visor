@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withSent, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -629,6 +629,22 @@ async function stoppedTwice(kind) {
     if ((await press.innerText()) !== 'Send it to Claude') failures.push(`${at}: does not send what is typed`);
     await shoot(page, kind, 'task', 'stopped-twice', 'page-typed');
   }));
+}
+
+/** What nobody is on, as a task's page shows it: the pull request of the waiting-review seed, changed so that nobody moves it, and what the sheet must say and offer. */
+const NOBODY = {
+  blocked: { pull: { review: 'approved', blocked: true }, says: 'GitHub blocks the merge', offers: 'Open shop #131 on GitHub' },
+  unasked: { pull: { state: 'draft', review: 'none' }, says: 'Nobody is asked to review it', offers: 'Open shop #131 on GitHub' },
+  closed: { pull: { state: 'closed' }, says: 'shop #131 was closed, not merged', offers: 'Propose it again' },
+};
+async function nobodyOn(kind) {
+  const id = threadOf('waiting-review');
+  await Promise.all(Object.entries(NOBODY).map(([name, { pull, says, offers }]) => scene(`${kind}/nobody-${name}--task`, ['task'], () => withPage(kind, (ctx) => withTask(ctx, id, (task) => ({ ...task, opened: [{ ...task.opened[0], ...pull }] }), failures), async (page) => {
+    await show(page, 'page', 'task', id);
+    await shoot(page, kind, 'task', `nobody-${name}`, 'page');
+    const said = await sheetText(page);
+    for (const words of [says, offers]) if (!said.includes(words)) failures.push(`${kind}/nobody-${name}--task: does not say "${words}"`);
+  }))));
 }
 
 /** The widths the task's page is drawn at: the desk and the phone. */
@@ -1325,6 +1341,7 @@ if (!PRESSES_ONLY) {
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
   if (wanted.includes('task')) await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
+  if (wanted.includes('task')) await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
 }
 await waves(async () => { for (const unit of units) await unit(); });
 await closeBrowser(browser);

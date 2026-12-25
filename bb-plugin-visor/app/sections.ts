@@ -41,6 +41,8 @@ export const TASK_RECORD: FrameMap = {
     "group",
     // Whether the chief heard that work left keeps the task open is the plugin's own record: the chief brings it to the user.
     "leftTold",
+    // A task the user ended stands in Done: that it asks nothing more is all it says.
+    "ended",
     // A wait on the plugin's ticket reads is the move's and the chief's: it ends by itself once the reads end.
     "reads",
     // Answered questions are the Decisions page's records.

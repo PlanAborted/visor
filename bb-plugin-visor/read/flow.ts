@@ -3,7 +3,7 @@
 // the phase they fell in.
 import type { Phase, SlotWait, Task } from "../model/index.js";
 import { asksOf } from "./asks.js";
-import { hasLanded, moveOf } from "./move.js";
+import { hasLanded, moveOf, Nobody } from "./move.js";
 
 /**
  * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, a step
@@ -26,7 +26,9 @@ function waitsOnUser(task: Task): boolean {
  * which is no one else's work.
  */
 export function waitsOnOthers(task: Task): boolean {
-  return !task.hold && moveOf(task, { working: false, pending: false }).group === "waiting";
+  const { group, nobody } = moveOf(task, { working: false, pending: false });
+  // A wait nobody ends asks the user, and its time is still no work of Claude's nor of theirs.
+  return !task.hold && (group === "waiting" || (nobody !== undefined && nobody !== Nobody.closedPull));
 }
 
 /** The task with its phase appended when the phase, or its mark of a wait on others, changed, at a time. */
