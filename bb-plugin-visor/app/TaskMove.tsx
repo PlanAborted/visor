@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { Task } from "../model";
+import { DECIDER } from "../read/decider";
 import { HELD, hasLanded, progressOf, timedText, type Move } from "../read/move";
 import { useMinute, useSay } from "./data";
 import { ago } from "./frame";
@@ -29,7 +30,7 @@ function MoveGlyph({ move }: { move: Pick<Move, "group"> }) {
 
 /** Who paused a task and when, and the chief's reason. */
 export const pausedSaid = (hold: NonNullable<Task["hold"]>): { by: string; why: string | null } =>
-  hold.by === "chief" ? { by: `The chief ${hold.how} it ${ago(hold.at)} ago.`, why: hold.why } : { by: `You ${hold.how} it ${ago(hold.at)} ago.`, why: null };
+  ({ by: `${DECIDER[hold.by]} ${hold.how} it ${ago(hold.at)} ago.`, why: hold.by === "user" ? null : hold.why });
 
 /** The one act a move of the user's takes: a press that tells the thread; null for a move with no press of its own (bb's own card in the thread). */
 export function MoveAction({ threadId, task, move }: { threadId: string; task: Task; move: Move }) {

@@ -15,6 +15,7 @@ import { splitRefusal } from "../read/split.js";
 import plugin from "../server.js";
 import { call, DRAWN, refusal, workHost } from "./support/host.js";
 import { commit, git, tempDir } from "./support/repo.js";
+import { GO } from "./support/tools.js";
 import { until } from "./support/until.js";
 
 const CHIEF = "thr_chief";
@@ -306,7 +307,7 @@ test("the lead answers a part, and a one-way question only with the user's own a
   await tool("visor_swarm_decide", { ...oneWay, asked: "mine" });
   assert.equal((await taskOf("thr_new2")).decisions[0]?.choice, 1);
   assert.match(heard("thr_new2").at(-1)!, /The user answered "EUR"/);
-  assert.match(await refused("visor_go", { command: "aws s3 rm s3://shop", folder: "/tmp", why: "It clears the shop." }, "thr_new2"), /the lead asks the user once/);
+  assert.match(await refused("visor_go", { command: "aws s3 rm s3://shop", folder: "/tmp", why: "It clears the shop.", ...GO }, "thr_new2"), /the lead asks the user once/);
 
   await tool("visor_swarm_tell", { part: ["store", "search"], steer: "Name the currency in the header." });
   assert.match(heard("thr_new2").at(-1)!, /The lead of your swarm steers: Name the currency/);

@@ -8,6 +8,7 @@ import type { rpcContract } from "../server";
 import { BUILD_THIS, CheckingState, count, type AnswerArtifact, type BuiltArtifact, type Pull, type Step, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { draftsLeft, isLive } from "../read/asks";
+import { DECIDER } from "../read/decider";
 import { provenLines } from "../read/interview";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
 import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
@@ -68,7 +69,7 @@ function Notes({ task, stage }: { task: Task; stage: StageId }) {
   const held = { intent: [], build: [task.plan], built: [task.built], answer: [task.answer], land: [task.pulls, task.replies] }[stage];
   return held.map((artifact, index) => {
     if (!artifact) return null;
-    const by = "by" in artifact && artifact.by === "chief" ? "The chief" : "You";
+    const by = "by" in artifact && artifact.by !== "plugin" ? DECIDER[artifact.by] : DECIDER.user;
     if (artifact.status === "sent-back" && artifact.note) return <SheetPart key={index} label={`${by} asked for a change`}><Words>{artifact.note}</Words></SheetPart>;
     // The note of an approval goes with it: Claude takes it into the work.
     if (stage === "build" && artifact.status === "approved" && artifact.note) return <SheetPart key={index} label={`${by} added`}><Words>{artifact.note}</Words></SheetPart>;
