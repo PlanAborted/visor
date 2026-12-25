@@ -6,7 +6,7 @@
 // Colors follow one rule: a box's edge is cyan where the work touches it,
 // magenta where a revert does not undo it, faded where it leaves it alone; its
 // text is green where added, orange where changed, red and struck where removed.
-import type { C4, Change, Er, Flow, Outline, Rules, StateMachine } from "../model/index.js";
+import { count, type C4, type Change, type Er, type Flow, type Outline, type Rules, type StateMachine } from "../model/index.js";
 
 const CYAN = "#4fa6a0";
 const MAGENTA = "#c46fa5";
@@ -276,17 +276,10 @@ export interface Drawn {
   states: readonly StateMachine[];
 }
 
-/** What the drawings of a body show, for the one line they open under: "the messages, the code". */
+/** How much a body draws, for the one line it opens under: "5 cases, 3 drawings". */
 export function drawnOf(body: Drawn): string {
-  const parts = [
-    [body.structure.length > 0, "where it changes"],
-    [body.flow !== null || body.diagram !== null, "the messages"],
-    [body.outline !== null, "the code"],
-    [Boolean(body.er && body.changesData !== false), "the tables"],
-    [body.states.length > 0, "the states"],
-    [body.rules !== null, "the cases"],
-  ] as const;
-  return parts.flatMap(([drawn, words]) => (drawn ? [words] : [])).join(", ");
+  const drawings = body.structure.length + body.states.length + [body.outline !== null, Boolean(body.er && body.changesData !== false), body.flow !== null || body.diagram !== null].filter(Boolean).length;
+  return [body.rules ? count(body.rules.cases.length, "case") : null, drawings > 0 ? count(drawings, "drawing") : null].filter((each) => each !== null).join(", ");
 }
 
 /** Whether there is any diagram to draw. */

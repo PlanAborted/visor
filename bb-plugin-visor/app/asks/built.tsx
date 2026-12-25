@@ -13,6 +13,7 @@ import { didFor } from "../../read/decider";
 import { provenLines } from "../../read/interview";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { openRows, reportChange, type ReportChange } from "../../read/changed";
+import { doneLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
@@ -293,7 +294,7 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
     ),
     behind: [
       partsFold(swarm),
-      said.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? upperFirst(drawnOf(body)) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} /> : null}</> },
+      said.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? drawnOf(body) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} requirements={doneLines(task)} built /> : null}</> },
       body.tryIt.length > 0 ? { title: "Try it yourself", holds: `In ${count(body.tryIt.length, "step")}`, body: <TryIt actions={body.tryIt} /> } : null,
       checked || body.reviewedBy.length > 0
         ? {

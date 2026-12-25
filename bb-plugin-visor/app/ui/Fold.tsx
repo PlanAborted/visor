@@ -1,18 +1,19 @@
 // The one fold of visor: a row on the columns of its neighbours (columns.ts), one press across its width. The row is the
-// same open and closed: only its chevron turns. What it holds slides out on the words' edge, set apart by its type
-// and by space alone, and nothing above the row ever moves. The lint rule design-system/one-fold refuses another one,
+// same open and closed: only its chevron turns. What it holds slides out a step in from the title, ends on more space
+// than stands between two rows in it, and nothing above the row ever moves. On a sheet, the title of an open fold stays
+// at the top of what scrolls until the fold ends (Pinned). The lint rule design-system/one-fold refuses another one,
 // and the gallery measures this one closed, half open and open (measureFold in ui-gallery/checks.mjs).
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { COLUMNS, PROOF } from "./columns";
-import { control, corner, frame, rhythm, sheetInk, sheetType } from "./tokens";
+import { BLEED, COLUMNS, INSET, PROOF } from "./columns";
+import { control, corner, edge, frame, rhythm, sheetInk, sheetType } from "./tokens";
 
 /** How many folds stand around what is drawn: the content of one is quieter than a sheet's own rows (Sheet.tsx). */
 export const FoldDepth = createContext(0);
 
-/** Keeps the page where it stands while a fold shuts, given by the box that scrolls (Sheet.tsx); null outside one. */
-export const HoldPlace = createContext<(() => void) | null>(null);
+/** The box that scrolls (Sheet.tsx), what keeps it where it stands while a fold shuts, and what brings a row to its top; null outside a sheet. */
+export const HoldPlace = createContext<{ box: RefObject<HTMLElement | null>; hold: () => void; toTop: (row: HTMLElement) => void } | null>(null);
 
 /** Room for the signs of the rows it holds, for a place that is no sheet: their words stand past it, as on a sheet. */
 export function Hung({ children }: { children: ReactNode }) {
@@ -22,7 +23,7 @@ export function Hung({ children }: { children: ReactNode }) {
 /** A row that opens something: its sign hangs before the words' edge (HANG), and its ground reaches 8 px past both sides. */
 export const FOLD_ROW = cn(COLUMNS, "-mr-2 -ml-9 min-h-11 w-[calc(100%+44px)] cursor-pointer px-2 py-3 text-left max-md:py-[11px]", sheetType.body, corner.row, control.focus, frame.hover);
 /** The icon of such a row, in the sign's column. */
-export const FOLD_SIGN = cn("h-[1lh] w-4 max-md:w-[18px]", sheetInk[2]);
+const FOLD_SIGN = cn("h-[1lh] w-4 max-md:w-[18px]", sheetInk[2]);
 
 /** The words of such a row, after its icon, on the row's own line height, which centres its sign: its title, in the style of a part's title, and what it holds, on the same line where the place is narrow. */
 export function FoldWords({ title, holds = null }: { title: ReactNode; holds?: ReactNode }) {
@@ -32,6 +33,35 @@ export function FoldWords({ title, holds = null }: { title: ReactNode; holds?: R
       <span data-fold-title className={cn("mr-2 min-w-0 @xl:mr-0", !holds && "@xl:col-span-2", inner ? cn("font-semibold", sheetType.aside, "leading-[inherit] max-md:leading-[inherit]") : sheetType.part, sheetInk[1])}>{title}</span>
       {holds ? <span className={cn(PROOF, "inline-block pt-0 text-pretty @xl:block", sheetType.aside, sheetInk[2])}>{holds}</span> : null}
     </span>
+  );
+}
+
+/** A row laid on a part of a pixel still stands at the top: past it is half a pixel further. */
+const PART_PX = 0.5;
+
+/**
+ * The title of an open fold on one line at the top of the sheet, once its row went past it. It is the row again for the
+ * eye and the finger alone, 44 px tall over its hairline: the row itself keeps its place, so the pin moves nothing, and stays the one stop of the Tab key.
+ */
+function Pinned({ row, title, holds, onShut }: { row: RefObject<HTMLButtonElement | null>; title: ReactNode; holds: ReactNode; onShut: () => void }) {
+  const box = useContext(HoldPlace)?.box;
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    if (!box?.current || !row.current) return;
+    const watch = new IntersectionObserver(([seen]) => setPast(seen!.boundingClientRect.top < seen!.rootBounds!.top - PART_PX), { root: box.current, threshold: [0, 1] });
+    watch.observe(row.current);
+    return () => watch.disconnect();
+  }, [box, row]);
+  return (
+    <div data-fold-pin aria-hidden="true" className={cn("sticky top-0 z-10 -mb-[45px] h-[45px] border-b", BLEED, edge.plain, frame.sheet, !past && "invisible")}>
+      <button type="button" tabIndex={-1} onClick={onShut} className={cn("flex size-full cursor-pointer items-center gap-3 pr-8 pl-8 text-left max-md:gap-2.5 max-md:px-4", sheetType.body, frame.hover)}>
+        <Icon name="ChevronRight" className={cn("size-4 shrink-0 rotate-90 max-md:size-[18px]", sheetInk[2])} />
+        <span className="min-w-0 truncate">
+          <span className={cn("mr-2", sheetType.part, sheetInk[1])}>{title}</span>
+          {holds ? <span className={cn(sheetType.aside, sheetInk[2])}>{holds}</span> : null}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -48,25 +78,32 @@ export function Fold({ title, holds = null, defaultOpen = false, ahead = false, 
   // Drawn at the first press, and kept from then on: it slides shut whole, and what was opened in it stays so.
   const [drawn, setDrawn] = useState(defaultOpen || ahead);
   const depth = useContext(FoldDepth);
-  const holdPlace = useContext(HoldPlace);
+  const place = useContext(HoldPlace);
+  const row = useRef<HTMLButtonElement>(null);
   const turn = () => {
-    if (open) holdPlace?.();
+    if (open) place?.hold();
     setDrawn(true);
     setOpen(!open);
   };
+  // The row takes the place of its pin before the fold shuts, so the title stays under the finger.
+  const shutFromPin = () => {
+    if (row.current) place?.toTop(row.current);
+    turn();
+  };
   return (
     <div data-fold-part className="min-w-0">
-      <button type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
+      {open && place ? <Pinned row={row} title={title} holds={holds} onShut={shutFromPin} /> : null}
+      <button ref={row} type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
         <Icon name="ChevronRight" aria-hidden="true" className={cn(FOLD_SIGN, "transition-transform duration-[180ms] motion-reduce:transition-none", open && "rotate-90")} />
         <FoldWords title={title} holds={holds} />
       </button>
-      {/* The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
+      {/* An item brought into view stops under the pin (scroll-mt). The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
       <div data-fold-body className={cn("-mr-2 -ml-9 grid transition-[grid-template-rows,opacity,visibility] duration-[180ms] ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
         {/* Clipped, not hidden: a hidden box still scrolls sideways when a row in it is brought into view, and shifts every row. */}
         <div className="min-h-0 min-w-0 overflow-clip pr-2 pl-9">
           {drawn ? (
             <FoldDepth.Provider value={depth + 1}>
-              <div className={cn("flex min-w-0 flex-col pb-3", rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>
+              <div data-fold-inside className={cn("flex min-w-0 flex-col pb-9 [&_[data-item]]:scroll-mt-14", INSET, rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>
             </FoldDepth.Provider>
           ) : null}
         </div>

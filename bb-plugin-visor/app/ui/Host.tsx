@@ -6,8 +6,8 @@ import { useContext, useEffect, useRef, useState, type ComponentProps } from "re
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
-import { FOLD_ROW, FOLD_SIGN, FoldDepth, FoldWords } from "./Fold";
-import { line, radius, sheetType, space, surface, tone, type } from "./tokens";
+import { FoldDepth } from "./Fold";
+import { control, corner, frame, line, radius, sheetInk, sheetType, space, surface, tone, type } from "./tokens";
 import { slackMarkdown } from "../../read/slackmark";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
@@ -163,9 +163,12 @@ export function MermaidOpener({ source, label, summary }: { source: string; labe
   return (
     // The press's own padding is the space around it, as in Behind.
     <div className="relative -my-3 flex flex-col">
-      <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={FOLD_ROW}>
-        <Icon name="Maximize2" aria-hidden="true" className={FOLD_SIGN} />
-        <FoldWords title={label} holds={summary} />
+      <button ref={press} type="button" aria-haspopup="dialog" onClick={() => setAsked(true)} className={cn("-mx-2 flex min-h-11 w-[calc(100%+16px)] cursor-pointer items-start gap-3 px-2 py-3 text-left", sheetType.aside, corner.row, control.focus, frame.hover)}>
+        <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", sheetInk[1])}>
+          {label}
+          {summary ? <span className={cn("block", sheetInk[2])}>{summary}</span> : null}
+        </span>
+        <Icon name="Maximize2" aria-hidden="true" className={cn("h-[1lh] w-4 shrink-0 max-md:w-[18px]", sheetInk[2])} />
       </button>
       {/* bb's view hands focus back to its own button on close: it goes on to the press the user saw. */}
       <div

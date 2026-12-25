@@ -5,6 +5,7 @@ export { Card } from "./Card";
 export { Box, Chip, EmptyState, Line, Text } from "./Box";
 export { ExternalLink, INLINE_LINK, LINK, Tag, TextLink, TicketKey } from "./Choice";
 export { Behind, Fold, Hung, type FoldPart } from "./Fold";
+export { INSET } from "./columns";
 export { Dialog } from "./Dialog";
 export { LastPost, Named, Post, Posts } from "./Talk";
 export { Field, NoteField, OnSheet } from "./Field";

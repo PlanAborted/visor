@@ -6,11 +6,11 @@
 //
 // All words stand on one edge, and every sign on another before it (columns.ts). The spaces and the styles of text are few,
 // each with one meaning (tokens.ts: rhythm, sheetType), so a page sets none of its own.
-import { createContext, useCallback, useContext, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Button, InBar, Labels } from "./Button";
-import { COLUMNS, HANG, PROOF, SIGN } from "./columns";
+import { COLUMNS, HANG, PROOF, SIDES, SIGN } from "./columns";
 import { OnSheet } from "./Field";
 import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
 import { Mark, type MarkName } from "./Mark";
@@ -203,9 +203,17 @@ function ScrollBody({ children }: { children: ReactNode }) {
   const follow = () => {
     if (end.current && inView() < end.current.offsetTop) hold();
   };
+  const place = useMemo(() => ({
+    box,
+    hold,
+    toTop: (row: HTMLElement) => {
+      if (box.current) box.current.scrollTop += row.getBoundingClientRect().top - box.current.getBoundingClientRect().top;
+    },
+  }), [hold]);
+  // The space over the first child is its margin: a padding of the box would hold a fold's pinned title that far from the top.
   return (
-    <HoldPlace.Provider value={hold}>
-      <div ref={box} onScroll={follow} data-sheet-body className="[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pt-7 pr-8 pb-8 pl-[60px] [scrollbar-width:thin] max-md:pt-4 max-md:pr-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] max-md:pl-11 [&>*]:shrink-0">
+    <HoldPlace.Provider value={place}>
+      <div ref={box} onScroll={follow} data-sheet-body className={cn("[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 [scrollbar-width:thin] [&>:first-child]:mt-7 max-md:[&>:first-child]:mt-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] [&>*]:shrink-0", SIDES)}>
         {children}
         <span ref={end} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 size-px" />
       </div>
