@@ -81,6 +81,16 @@ fi
 # What a pass depends on beside the files a suite reaches: this script, how files are hashed, and the tools' versions.
 version="node $(node --version), bun $(bun --version 2> /dev/null), bash $BASH_VERSION
 $(grep -E $'\tbin/(check|passes\\.mjs|worktree-files)$' "$work/files")"
+# Each file the change touches, on a line of its own, read once for every question about a path. A renamed file is
+# listed by its old and its new path. With no main to count from, every path counts as changed.
+BASE_READ=false
+CHANGED=""
+if base=$(git merge-base HEAD "$base_branch" 2> /dev/null); then
+    { git diff --name-only --no-renames -z "$base" && git ls-files --others --exclude-standard -z; } > "$work/changed" ||
+        { echo "check: the changed files cannot be read" >&2; exit 1; }
+    BASE_READ=true
+    CHANGED=$'\n'$(tr '\0' '\n' < "$work/changed")$'\n'
+fi
 # The wave this run is in, the suites and the plugin's tests left for the stale one, the recorded suite that runs, and
 # the last suite's output.
 WAVE=due
@@ -156,9 +166,7 @@ reaches() {
 }
 
 changed() {
-    local base
-    base=$(git merge-base HEAD "$base_branch" 2> /dev/null) || return 0
-    ! git diff --quiet "$base" -- "$1" || [ -n "$(git ls-files --others --exclude-standard -- "$1")" ]
+    [ "$BASE_READ" = false ] || [[ "$CHANGED" == *$'\n'"$1"$'\n'* || "$CHANGED" == *$'\n'"$1/"* ]]
 }
 
 # reached <name> <paths> <command...>: a suite that --quick runs only when the change reaches one of its paths.
@@ -237,7 +245,7 @@ suites() {
     tests_of plugins-check
     tests_of heavy-suite
     tests_of npm-ready
-    tests_of practice-bb
+    tests_of practice-bb bin/npm-ready
     tests_of papercut
     # The plugin's name, over every tracked file, at every run: one git grep, under a second.
     always "the plugin's name" bin/name-check

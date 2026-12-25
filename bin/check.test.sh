@@ -81,6 +81,28 @@ expect "an app change runs no show-tell tests" "0" "$(ran bb-app/README.md | gre
 expect "check alone in a session runs the suites the change reaches" "the plugin's name,bb-app tests" "$(ran_in_session bb-app/README.md | paste -sd, -)"
 (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check --all > /dev/null 2>&1)
 expect "check --all in a session is refused" "2" "$?"
+expect "--quick on npm-ready runs the practice-bb tests, which use it" "1" "$(ran bin/npm-ready --quick | grep -c "^practice-bb tests$")"
+
+# A change that is no edit of a tracked file counts too: a rename for its old and its new path, and an untracked file.
+quick() { (cd "$repo" && rm -f .git/passes && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick); }
+git -C "$repo" mv bin/heavy-suite bb-app/heavy-suite
+out=$(quick)
+expect "a renamed file counts for its old path" "1" "$(grep -c '^  ✓ heavy-suite tests' <<< "$out")"
+expect "a renamed file counts for its new path" "1" "$(grep -c '^  ✓ bb-app tests' <<< "$out")"
+git -C "$repo" mv bb-app/heavy-suite bin/heavy-suite
+echo new > "$repo/bb-app/new file.md"
+expect "an untracked file counts" "1" "$(quick | grep -c '^  ✓ bb-app tests')"
+rm "$repo/bb-app/new file.md"
+
+# A list of changed files that git cannot give fails check: it would read as a change that touches nothing.
+for broken in diff ls-files; do
+    printf '#!/usr/bin/env bash\n[ "$1" != %s ] || exit 128\nexec "%s" "$@"\n' "$broken" "$(command -v git)" > "$tmp/tools/git"
+    chmod +x "$tmp/tools/git"
+    out=$(quick 2>&1)
+    status=$?
+    rm "$tmp/tools/git"
+    expect "a failed git $broken fails check" "1,1" "$status,$(grep -c '^check: the changed files cannot be read$' <<< "$out")"
+done
 
 # A part of a swarm counts its change from the swarm's branch: a suite only an earlier part reaches is skipped.
 git -C "$repo" checkout -q -b swarm
