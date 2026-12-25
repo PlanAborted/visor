@@ -10,7 +10,7 @@ import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { isDeferredHold } from "../read/move";
-import { openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf } from "../read/page";
+import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { clockOf } from "../read/time";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
@@ -22,6 +22,7 @@ import { ShowBack, useShowSend } from "./ShowAction";
 import { ListTab } from "./ListTab";
 import { useThreadTerminals } from "./PageTabs";
 import { RowSelector, StageOpener, TELL } from "./panel";
+import { ChangePage } from "./ChangePage";
 import { StageSheet } from "./StageSheet";
 import { Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
 
@@ -43,10 +44,10 @@ export function TaskPage({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
   if (!threadId) return <Text as="p" className={space.m[6]}>No thread in the address.</Text>;
   // bb keeps the page mounted from one task to the next: each task reads its own view.
-  return <TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} />;
+  return <TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} file={fileOfPage(subPath)} />;
 }
 
-function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | null }) {
+function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart | null; file: ChangeFile | null }) {
   const task = useTask(threadId);
   const thread = useThreadState(threadId);
   const closed = useTaskClosed(threadId);
@@ -160,22 +161,25 @@ function TaskOnPage({ threadId, part }: { threadId: string; part: PagePart | nul
   if (task === null) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
   if (!task) return null;
   const chat = part === PagePart.chat;
+  const onChange = part === PagePart.change;
   return (
     <StageOpener.Provider value={show}>
       <RowSelector.Provider value={{ selected: chosen, select }}>
         <FirstBecause.Provider value={because}>
           <Blocks.Provider value={blocks}>
-          <div className={cn("flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
+          <div className={cn("relative flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
+            {/* The task's page stays under its change, so the way back finds it where the user left it. */}
+            {onChange ? <div className="absolute inset-0 z-20"><ChangePage threadId={threadId} file={file} /></div> : null}
             {/* On a phone bb's own bar holds these two; a narrow page at a desk has them here. */}
-            {compact ? null : (
+            {compact || onChange ? null : (
               <PageWord>
                 <TellPress aria-pressed={part === PagePart.about} onClick={() => go(part === PagePart.about ? null : PagePart.about)}>About this task</TellPress>
                 <TellPress aria-pressed={chat} onClick={() => go(chat ? null : PagePart.chat)}>Chat</TellPress>
               </PageWord>
             )}
-            <div className="min-h-0 flex-1">
+            <div inert={onChange} className={cn("min-h-0 flex-1", onChange && "invisible")}>
               <TaskFrame
-                side={part !== null}
+                side={part !== null && !onChange}
                 wide={chat}
                 column={
                   chat ? (

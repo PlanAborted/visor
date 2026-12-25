@@ -4,7 +4,8 @@ export { reasonOf } from "./reason";
 export { Card } from "./Card";
 export { Box, Chip, EmptyState, Line, Text } from "./Box";
 export { ExternalLink, INLINE_LINK, LINK, Tag, TextLink, TicketKey } from "./Choice";
-export { Behind, Fold, Hung, type FoldPart } from "./Fold";
+export { Behind, Fold, GoRow, Hung, type FoldPart } from "./Fold";
+export { ChangeFile, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, Counts } from "./Change";
 export { INSET } from "./columns";
 export { Dialog } from "./Dialog";
 export { LastPost, Named, Post, Posts } from "./Talk";
@@ -16,7 +17,7 @@ export { ClaimRow, Claims, Blocks, DecidedSheet, DidBar, FirstBecause, NextPress
 export { DockedList, FlatList, PageRow, type DockGroup } from "./Dock";
 export { ColumnBody, ColumnHead, ColumnNote, ColumnRow, FactLine, PageRoom, MenuPress, MenuSheet, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
 export { ChiefLine, GroupHead, RowCover, TaskRow, type RowShape } from "./TaskRow";
-export { BackRow, GoRow, Pager, SheetRoom } from "./Queue";
+export { BackRow, Pager, SheetRoom } from "./Queue";
 export { DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListNote, ListUnder, NextUp, Stale } from "./Home";
 export { DayStacks, UsualMark, type ChipParts } from "./Landed";
 export { Drawing, LaneTapes, Legend, LIVE_ROOM, OpenTape, TapeName, TapeRow, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";

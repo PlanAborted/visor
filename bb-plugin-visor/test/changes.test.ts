@@ -195,3 +195,24 @@ test("a merge commit the checkout has not fetched is fetched, and its first pare
   assert.deepEqual(read.files.map((file) => file.path), ["MERGED.md"]);
   assert.equal(read.branch, `${before.slice(0, 7)}..${merge.slice(0, 7)}`);
 });
+
+const sides = (input: { path: string; base: string; head: string | null; was: string; now: string }) =>
+  (entry.handlers.fileSides as unknown as (input: object) => Promise<{ was: string; now: string }>)(input);
+
+test("a changed file is read whole, before and after: a renamed one by both its names, uncommitted work included", async (t) => {
+  const { dir, checkout } = project(t);
+  const worktree = cut(dir, checkout);
+  git(worktree, "mv", "README.md", "GUIDE.md");
+  writeFileSync(join(worktree, "GUIDE.md"), "one\ntwo\n");
+  assert.deepEqual(await sides({ path: worktree, base: "main", head: null, was: "README.md", now: "GUIDE.md" }), { was: "one\n", now: "one\ntwo\n" });
+  await assert.rejects(sides({ path: worktree, base: "main", head: null, was: "README.md", now: "../repo/README.md" }), /is outside/);
+});
+
+test("a landed file is read at both ends of its range, whatever the checkout holds since", async (t) => {
+  const { checkout } = project(t);
+  const base = git(checkout, "rev-parse", "HEAD").trim();
+  commit(checkout, "README.md", "one\ntwo\n");
+  const head = git(checkout, "rev-parse", "HEAD").trim();
+  commit(checkout, "README.md", "moved on\n");
+  assert.deepEqual(await sides({ path: checkout, base, head, was: "README.md", now: "README.md" }), { was: "one\n", now: "one\ntwo\n" });
+});

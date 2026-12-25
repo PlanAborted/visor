@@ -1,7 +1,7 @@
 // A task's repos on the machine: what a branch changed, a linked worktree made and given back, a stray REBASE_HEAD cleared, what a worktree still holds, which files hold a name, where a folder's repo is, and a new repo made.
 import { appendFile, copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import type { HostHandlers } from "../model/index.js";
 import { run, MAX, git, GIT } from "./run.js";
 
@@ -147,7 +147,7 @@ async function repoAbove(path: string): Promise<string | null> {
 /** The spaces a settings profile is indented by, as the profiles in settings/ are written. */
 const PROFILE_INDENT = 2;
 
-export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | "linkRepo" | "unlinkRepo" | "clearStrayRebase" | "workLeft" | "namesIn" | "repoRoot" | "createRepo" | "addProfileProject" | "remoteOf"> = {
+export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | "fileSides" | "linkRepo" | "unlinkRepo" | "clearStrayRebase" | "workLeft" | "namesIn" | "repoRoot" | "createRepo" | "addProfileProject" | "remoteOf"> = {
   // What the branch changed since it left its base, uncommitted work and new files included.
   repoChanges: async ({ path, base }) => {
     const branch = (await git(path, "rev-parse", "--abbrev-ref", "HEAD")).trim();
@@ -169,6 +169,16 @@ export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | 
       files: filesOf(await git(path, "diff", from, head)),
       link: await githubLink(path, from, head),
     };
+  },
+
+  fileSides: async ({ path, base, head, was, now }) => {
+    if (head) {
+      const from = (await git(path, "rev-parse", "--verify", `${base}^{commit}`)).trim();
+      return { was: await git(path, "show", `${from}:${was}`), now: await git(path, "show", `${head}:${now}`) };
+    }
+    const file = resolve(path, now);
+    if (!file.startsWith(`${resolve(path)}${sep}`)) throw new Error(`${now} is outside ${path}`);
+    return { was: await git(path, "show", `${await forkPoint(path, base)}:${was}`), now: await readFile(file, "utf8") };
   },
 
   // A second repo joins a task as a worktree on a branch of the same name,

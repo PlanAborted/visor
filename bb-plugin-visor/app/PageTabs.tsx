@@ -8,10 +8,9 @@ import type { Task } from "../model";
 import { runningGoTerminal } from "../read/goes";
 import { terminalsToOpen } from "../read/move";
 import { threadOfPage } from "../read/page";
+import { ChangeTab } from "./ChangePage";
 import { useTask } from "./data";
 import { MessagesTab, useMessagesTabVisible } from "./MessagesTab";
-import { TaskDiff } from "./TaskDiff";
-import { Hung } from "./ui";
 
 /** A thread's tab drawn on the task page: it reads the thread from the page's address. */
 function onPage(Tab: ComponentType<ExperimentalThreadTabProps>) {
@@ -26,7 +25,7 @@ function onPage(Tab: ComponentType<ExperimentalThreadTabProps>) {
 /** The page's own tabs of bb's side panel, each with its name, icon and whether the task has it. */
 export const PAGE_TABS = [
   { id: "page-info", title: "Info", icon: "Info", layout: "flush", component: onPage(ThreadInfo), useVisible: () => true },
-  { id: "page-diff", title: "Diff", icon: "GitCompare", layout: "padded", component: onPage(({ threadId }) => <Hung><TaskDiff threadId={threadId} /></Hung>), useVisible: ({ subPath }: PluginNavPanelProps) => useTask(threadOfPage(subPath))?.kind === "change" },
+  { id: "page-diff", title: "Diff", icon: "GitCompare", layout: "padded", component: onPage(ChangeTab), useVisible: ({ subPath }: PluginNavPanelProps) => useTask(threadOfPage(subPath))?.kind === "change" },
   {
     id: "page-messages",
     title: "Messages",

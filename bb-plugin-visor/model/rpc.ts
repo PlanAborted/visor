@@ -1,7 +1,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { chiefStateSchema } from "./chief.js";
-import { changesSchema } from "./host-contract.js";
+import { changesSchema, fileSidesSchema } from "./host-contract.js";
 import { deferralSchema } from "./deferrals.js";
 import { seenSchema } from "./seen.js";
 import { slackColleagueSchema, slackPersonSchema, slackTalkReadSchema, slackTalkRowSchema, slackTaskPostSchema, slackTaskSchema, slackThreadPostSchema } from "./slack.js";
@@ -153,6 +153,11 @@ export const rpcContract = defineRpcContract({
   repo_changes: {
     input: z.object({ threadId: z.string(), path: z.string() }),
     output: changesSchema,
+  },
+  /** One changed file of such a repo, whole: as it was at `was` and as it is at `now`, which differ when it was renamed. */
+  file_sides: {
+    input: z.object({ threadId: z.string(), path: z.string(), was: z.string().min(1), now: z.string().min(1) }),
+    output: fileSidesSchema,
   },
   /** The repos whose diff the task shows: once landed or merged, what it put on main; else the thread's own first, then the linked ones. */
   task_repos: { input: z.object({ threadId: z.string() }), output: z.array(diffRepoSchema) },

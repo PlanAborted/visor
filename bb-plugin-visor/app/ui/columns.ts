@@ -13,6 +13,10 @@ export const SIGN = "flex h-[1lh] items-center";
 export const PROOF = "col-start-2 min-w-0 pt-1 font-normal [overflow-wrap:anywhere] @xl:col-start-3 @xl:pt-px @xl:pl-5 [&_a]:text-inherit [&_button]:text-inherit";
 /** How far what a fold holds stands in from the fold's title: 16 px on a phone, where width is short, and 24 on a wider screen. */
 export const INSET = "pl-6 max-md:pl-4";
-/** The sides of a sheet's body, and what takes a row on its words' edge back across them, to both edges of the sheet. */
-export const SIDES = "pr-8 pl-[60px] max-md:pr-4 max-md:pl-11";
-export const BLEED = "-mr-8 -ml-[60px] max-md:-mr-4 max-md:-ml-11";
+/** The sides of what scrolls on a sheet, as wide as its place allows; a phone has one width for both. */
+const PADDED = "pl-[var(--words)] pr-[var(--end)] max-md:[--words:44px] max-md:[--end:16px]";
+export const SIDES = `[--words:60px] [--end:32px] ${PADDED}`;
+export const SIDES_NARROW = `[--words:40px] [--end:16px] ${PADDED}`;
+/** Takes a row on the words' edge across both sides, to the edges of what scrolls, and its content back to where it stood, its sign first. */
+export const BLEED = "-ml-[var(--words)] -mr-[var(--end)]";
+export const BLED = "pl-[calc(var(--words)-28px)] pr-[var(--end)]";

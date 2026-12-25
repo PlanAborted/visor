@@ -437,7 +437,8 @@ async function taskPage(page, kind, name) {
     await drawn(page);
     if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
     await shootParts(page, kind, name);
-    await page.unroute(/\/rpc\/(task_repos|repo_changes)$/);
+    await page.unroute(DIFF_READS);
+    if (name === 'built') await shootChange(page, kind, name, id, opens);
   }
   if (name === CHAT_SEED) await sendBack(page, kind, name);
   if (name === CHAT_SEED) {
@@ -528,11 +529,62 @@ const CHANGED = {
   ],
   shop: [{ path: 'src/calendar.ts', patch: patchOf('src/calendar.ts', [' export const days = (b) =>', '-  [b.day];', '+  b.night ? [b.day, nextDay(b.day)] : [b.day];']) }],
 };
-const withDiff = (page) => page.route(/\/rpc\/(task_repos|repo_changes)$/, (route) => {
+/** The same with more files than a sheet holds, so the change has a page of its own; the first is long enough to scroll. */
+const CHANGED_MANY = {
+  ...CHANGED,
+  kit: [
+    ...CHANGED.kit,
+    { path: 'src/bookings/nights.ts', patch: ['diff --git a/src/bookings/nights.ts b/src/bookings/nights.ts', 'new file mode 100644', '--- /dev/null', '+++ b/src/bookings/nights.ts', '@@ -0,0 +1,60 @@', ...Array.from({ length: 60 }, (_, line) => `+export const night${line + 1} = (booking) => crossesMidnight(booking.start, booking.end) && booking.nights >= ${line + 1};`), ''].join('\n') },
+    { path: 'src/bookings/legacy/old-clash-check.ts', patch: ['diff --git a/src/bookings/legacy/old-clash-check.ts b/src/bookings/legacy/old-clash-check.ts', 'deleted file mode 100644', '--- a/src/bookings/legacy/old-clash-check.ts', '+++ /dev/null', '@@ -1,2 +0,0 @@', '-export const clash = (one, other) =>', '-  one.day === other.day;', ''].join('\n') },
+    ...Array.from({ length: 12 }, (_, at) => ({ path: `test/bookings/case-${at + 1}.test.ts`, patch: patchOf(`test/bookings/case-${at + 1}.test.ts`, [' test("a clash", () => {', '-  expect(clash).toBe(false);', '+  expect(clash).toBe(true);', ' });']) })),
+  ],
+};
+const DIFF_READS = /\/rpc\/(task_repos|repo_changes|file_sides)$/;
+const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => {
   const { path: repo } = route.request().postDataJSON();
-  const result = route.request().url().endsWith('task_repos') ? Object.keys(CHANGED).map((name) => ({ name, path: `/code/${name}`, base: 'main', missing: null })) : { branch: 'fix/SHOP-52-double-bookings', link: null, files: CHANGED[repo.split('/').at(-1)] };
+  // The fixture draws no line around a change, so either side of a file is any text.
+  if (route.request().url().endsWith('file_sides')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: { was: '', now: '' } }) });
+  const result = route.request().url().endsWith('task_repos') ? Object.keys(changed).map((name) => ({ name, path: `/code/${name}`, base: 'main', missing: null })) : { branch: 'fix/SHOP-52-double-bookings', link: null, files: changed[repo.split('/').at(-1)] };
   return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
 });
+/**
+ * The page of a change too large for the sheet: the report's row opens it, a file opens alone with the next one a press
+ * away, and the way back finds the list and the report where the reader left them.
+ */
+async function shootChange(page, kind, name, id, opens) {
+  const at = `${kind}/${name}--page-change`;
+  await withDiff(page, CHANGED_MANY);
+  await show(page, 'page', 'task', id);
+  await drawn(page);
+  if (opens) await pressRow(page, kind, name, `[data-opens="${opens}"]`);
+  const row = page.locator(`${SHOWN_VIEW} [data-sheet] button`).filter({ hasText: /^The change/ });
+  if (!(await row.waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) { failures.push(`no capture: ${at}: the report has no row for its change`); return; }
+  await row.scrollIntoViewIfNeeded();
+  const scrolled = () => page.evaluate((view) => ({ report: document.querySelector(`${view} [data-sheet-body]`)?.scrollTop, list: document.querySelector('[data-sheet="change"] [data-sheet-body]')?.scrollTop }), SHOWN_VIEW);
+  const report = (await scrolled()).report;
+  await row.click(); await drawn(page);
+  await shoot(page, kind, 'task', name, 'page-change');
+  const files = page.locator('[data-change-row]');
+  const pick = files.filter({ hasText: 'case-9.test.ts' });
+  await pick.scrollIntoViewIfNeeded();
+  const list = (await scrolled()).list;
+  await pick.click(); await drawn(page);
+  const shown = () => page.locator('[data-change-file]').getAttribute('data-change-file');
+  if (!(await shown()).endsWith('case-9.test.ts')) failures.push(`${at}: the pressed file is not the one shown: ${await shown()}`);
+  await page.getByRole('navigation', { name: 'Files' }).getByRole('button').last().click(); await drawn(page);
+  if (!(await shown()).endsWith('case-10.test.ts')) failures.push(`${at}: the next file is not shown: ${await shown()}`);
+  await page.evaluate((path) => window.route(path), `${id}/change/kit/src/bookings/nights.ts`); await drawn(page);
+  await shoot(page, kind, 'task', name, 'page-change-file');
+  const close = page.getByRole('button', { name: 'Close the file' });
+  if (await close.isVisible()) { await close.click(); await drawn(page); }
+  const listAfter = (await scrolled()).list;
+  if (Math.abs(listAfter - list) > 1) failures.push(`${at}: the list stood at ${list} px and comes back at ${listAfter}`);
+  await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
+  const back = (await scrolled()).report;
+  if (Math.abs(back - report) > 1) failures.push(`${at}: the report stood at ${report} px and comes back at ${back}`);
+  await page.unroute(DIFF_READS);
+}
+
 /** Pictures each part behind a task's sheet open, alone, its title at the top of the sheet: closed, no one sees how it opens. */
 async function shootParts(page, kind, name) {
   const at = `${kind}/${name}--page-part`;

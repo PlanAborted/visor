@@ -43,6 +43,7 @@ async function plugged(t: TestContext, environment: Environment | null, landed: 
         asked.push({ method, ...(input as object), hostId });
         return { branch: "task", files: [{ path: "a.ts", patch: "+one" }] };
       }
+      if (method === "fileSides") return asked.push({ method, ...(input as object), hostId }), { was: "one", now: "two" };
       if (method === "readFiles") return { files: [] };
       if (method === "landedBase") return { base: (input as { head: string }).head === "head2" ? "base2" : null };
       if (method === "pullMergeCommit") return { commit: "merge9" };
@@ -130,6 +131,13 @@ test("repo_changes reads a landed repo's range in its main checkout, on the host
   const { harness, asked } = await plugged(t, null, { land: LANDED, sources: SOURCES });
   await harness.callRpc("repo_changes", { threadId: TASK, path: "/code/web" });
   assert.deepEqual(asked, [{ method: "landedChanges", path: "/code/web", base: "base1", head: "head1", hostId: "host_2" }]);
+});
+
+test("file_sides reads a file over the range the task's record holds, and refuses a repo that is not the task's", async (t) => {
+  const { harness, asked } = await plugged(t, null, { land: LANDED, sources: SOURCES });
+  assert.deepEqual(await harness.callRpc("file_sides", { threadId: TASK, path: "/code/web", was: "a.ts", now: "b.ts" }), { was: "one", now: "two" });
+  assert.deepEqual(asked, [{ method: "fileSides", path: "/code/web", base: "base1", head: "head1", was: "a.ts", now: "b.ts", hostId: "host_2" }]);
+  await assert.rejects(harness.callRpc("file_sides", { threadId: TASK, path: "/elsewhere", was: "a.ts", now: "a.ts" }), /not one of this task's/);
 });
 
 test("repo_changes refuses a path that is not one of the task's repos, and reads nothing", async (t) => {

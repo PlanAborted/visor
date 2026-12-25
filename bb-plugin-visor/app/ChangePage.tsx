@@ -1,0 +1,129 @@
+// The page of a task's change, /plugins/visor/task/<thread id>/change: its files, and one of them open beside the list,
+// or in its place where the page is narrow (/change/<repo>/<path>). The address names the file, so bb's own way back
+// leads to the list, and from the list to the sheet the change was opened on.
+import { useState } from "react";
+import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
+import { cn } from "@/lib/utils";
+import type { rpcContract } from "../server";
+import { count } from "../model";
+import { changePath, pagePath, TASK_PAGE_PATH, type ChangeFile as FileRef } from "../read/page";
+import { bothSides, isAdded, isRemoved } from "../read/patch";
+import { CitedPath, usePathRoots } from "./CitedPath";
+import { countsOf, useRead } from "./data";
+import { Reading } from "./frame";
+import { FILES_IN_VIEW, sizeSaid, TaskDiff, useChange, type ChangedRepo } from "./TaskDiff";
+import { BackRow, ChangeFile, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, Diff, EmptyState, ExternalLink, Hung, sheetInk, sheetType, space, Words } from "./ui";
+
+/** A file of the change with the repo it is in. */
+interface OpenFile extends FileRef {
+  /** The repo's folder on the thread's machine, which names it in a read. */
+  root: string;
+  patch: string;
+}
+
+const wordOf = (patch: string) => (isAdded(patch) ? "new" : isRemoved(patch) ? "removed" : null);
+
+/** One file's lines. The whole file is read beside its patch, so bb can open the lines around a change; the patch does not wait for it. */
+function Lines({ threadId, file, wrap }: { threadId: string; file: OpenFile; wrap: boolean }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const compact = useIsCompactViewport();
+  const roots = usePathRoots(threadId);
+  // A cited path names a linked repo's file with the repo's name first.
+  const cited = roots.linked.some((repo) => repo.name === file.repo) ? `${file.repo}/${file.path}` : file.path;
+  const sides = bothSides(file.patch);
+  const { was, now } = sides ?? { was: null, now: null };
+  const whole = useRead(async () => (was && now ? rpc.call("file_sides", { threadId, path: file.root, was, now }) : null), [rpc, threadId, file.root, was, now]);
+  const contents = whole.at === "ready" && whole.data && sides ? { old: { path: sides.was, content: whole.data.was }, new: { path: sides.now, content: whole.data.now } } : null;
+  return (
+    <>
+      <Diff patch={file.patch} path={file.path} overflow={wrap ? "wrap" : "scroll"} showLineNumbers={!compact} {...(contents ? { experimental_fullFileContents: contents } : {})} />
+      <div className={cn(space.px[4], space.py[3], sheetType.aside, sheetInk[2])}>
+        {whole.at === "failed" ? <p>The lines around the changes did not load: {whole.why}</p> : null}
+        {isRemoved(file.patch) ? null : <CitedPath cited={cited} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath>}
+      </div>
+    </>
+  );
+}
+
+const filesOf = (repos: readonly ChangedRepo[]): OpenFile[] =>
+  repos.flatMap(({ repo, changes }) => (changes?.files ?? []).map(({ path, patch }) => ({ repo: repo.name, root: repo.path, path, patch })));
+
+/** The files of the change under the repo each is in. */
+function FileRows({ repos, files, open = null, onOpen }: { repos: readonly ChangedRepo[]; files: readonly OpenFile[]; open?: OpenFile | null; onOpen: (file: OpenFile) => void }) {
+  return repos.map(({ repo, changes }) => (
+    <ChangeRepo key={repo.name} name={repo.name} size={changes ? count(changes.files.length, "file") : "not read"} aside={changes?.link ? <ExternalLink url={changes.link}>On GitHub</ExternalLink> : null}>
+      {changes ? null : <Words quiet>{repo.missing}</Words>}
+      {files.filter((each) => each.root === repo.path).map((each) => (
+        <ChangeRow key={each.path} path={each.path} word={wordOf(each.patch)} counts={countsOf(each.patch)} chosen={each === open} onOpen={() => onOpen(each)} />
+      ))}
+    </ChangeRepo>
+  ));
+}
+
+/** The change in bb's side panel: its files while they are few, else the list, whose rows open the page. */
+export function ChangeTab({ threadId }: { threadId: string }) {
+  const read = useChange(threadId);
+  const navigate = useBbNavigate();
+  return (
+    <Reading read={read} what="The change">
+      {(repos) => {
+        const files = filesOf(repos);
+        if (files.length <= FILES_IN_VIEW) return <Hung><TaskDiff threadId={threadId} /></Hung>;
+        return <FileRows repos={repos} files={files} onOpen={(file) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId, file) })} />;
+      }}
+    </Reading>
+  );
+}
+
+export function ChangePage({ threadId, file }: { threadId: string; file: FileRef | null }) {
+  const read = useChange(threadId);
+  return (
+    <Reading read={read} what="The change">
+      {(repos) => <Change threadId={threadId} repos={repos} file={file} />}
+    </Reading>
+  );
+}
+
+function Change({ threadId, repos, file }: { threadId: string; repos: readonly ChangedRepo[]; file: FileRef | null }) {
+  const navigate = useBbNavigate();
+  const compact = useIsCompactViewport();
+  const [wrap, setWrap] = useState(compact);
+  const files = filesOf(repos);
+  const at = file ? files.findIndex((each) => each.repo === file.repo && each.path === file.path) : 0;
+  const open = files[at] ?? null;
+  // A step to the next file takes the place of the one open, so the way back leads to the list from any of them.
+  const show = (to: FileRef | null, replace = false) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId, to), replace });
+  return (
+    <ChangeFrame
+      open={file !== null}
+      list={
+        <>
+          <div>
+            <BackRow onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>Back to the task</BackRow>
+            <ChangeTitle size={sizeSaid(files, new Set(files.map((each) => each.root)).size)} />
+          </div>
+          {files.length === 0 && repos.every((each) => each.changes) ? <EmptyState>This task changed no file.</EmptyState> : null}
+          <FileRows repos={repos} files={files} open={open} onOpen={show} />
+        </>
+      }
+      file={
+        open ? (
+          <ChangeFile
+            path={open.path}
+            word={wordOf(open.patch)}
+            counts={countsOf(open.patch)}
+            wrap={wrap}
+            onWrap={() => setWrap(!wrap)}
+            onClose={() => show(null)}
+            foot={<ChangeSteps before={files[at - 1]?.path ?? null} after={files[at + 1]?.path ?? null} at={at + 1} of={files.length} onStep={(by) => show(files[at + by]!, file !== null)} />}
+          >
+            <Lines key={`${open.root} ${open.path}`} threadId={threadId} file={open} wrap={wrap} />
+          </ChangeFile>
+        ) : file ? (
+          <div className={space.m[6]}><EmptyState>{file.path} is not in this change any more.</EmptyState></div>
+        ) : null
+      }
+    />
+  );
+}

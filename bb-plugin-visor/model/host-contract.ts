@@ -87,6 +87,8 @@ export const changesSchema = z.object({
   /** The same changes on the repo's host (a GitHub commit or compare page), null when the host holds none of them. */
   link: z.string().nullable().default(null),
 });
+/** One file whole, before and after a change. */
+export const fileSidesSchema = z.object({ was: z.string(), now: z.string() });
 export type RepoChanges = z.infer<typeof changesSchema>;
 
 /** Where GitHub finds a repo's single pull request template, in its order; the file name in any case. */
@@ -160,6 +162,12 @@ export const hostContract = defineRpcContract({
   landedChanges: {
     input: z.object({ path: z.string().min(1), base: z.string().min(1), head: z.string().min(1) }).strict(),
     output: changesSchema,
+    experimental_retryable: true,
+  },
+  /** One changed file whole, as it was and as it is, so a pane can show the lines around a change. head: a landed range's; null for a worktree's own changes. */
+  fileSides: {
+    input: z.object({ path: z.string().min(1), base: z.string().min(1), head: z.string().min(1).nullable(), was: z.string().min(1), now: z.string().min(1) }).strict(),
+    output: fileSidesSchema,
     experimental_retryable: true,
   },
   reviewThreads: {

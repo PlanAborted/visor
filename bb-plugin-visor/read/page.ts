@@ -22,15 +22,30 @@ export function threadOfPage(subPath: string): string {
   return decodeURIComponent(subPath.split("/")[0] ?? "");
 }
 
-/** What the address asks the page to show beside or in place of the sheet: the chat, or, on a phone, what stands around the sheet. */
-export const PagePart = { chat: "chat", about: "about" } as const;
+/** What the address asks the page to show beside or in place of the sheet: the chat, the task's change, or, on a phone, what stands around the sheet. */
+export const PagePart = { chat: "chat", about: "about", change: "change" } as const;
 export type PagePart = (typeof PagePart)[keyof typeof PagePart];
 
 /** The part a page's address names after the thread; null for the task's own page. */
 export function partOfPage(subPath: string): PagePart | null {
   const part = subPath.split("/")[1];
-  return part === PagePart.chat || part === PagePart.about ? part : null;
+  return Object.values(PagePart).find((each) => each === part) ?? null;
 }
+
+/** A file of the task's change, by its repo's name and its path there. */
+export interface ChangeFile {
+  repo: string;
+  path: string;
+}
+
+/** The file of the change a page's address names after its part, as /<thread id>/change/<repo>/<path>; null for the list. */
+export function fileOfPage(subPath: string): ChangeFile | null {
+  const [, part, repo, ...path] = subPath.split("/").map(decodeURIComponent);
+  return part === PagePart.change && repo && path.length > 0 ? { repo, path: path.join("/") } : null;
+}
+
+/** The subPath of a task's change, or of one file of it. bb encodes each segment. */
+export const changePath = (threadId: string, file: ChangeFile | null = null): string => [threadId, PagePart.change, ...(file ? [file.repo, file.path] : [])].join("/");
 
 /** The subPath of a task's page, or of a part of it. */
 export const pagePath = (threadId: string, part: PagePart | null = null): string => (part ? `${threadId}/${part}` : threadId);
