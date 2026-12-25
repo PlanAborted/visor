@@ -1,7 +1,7 @@
 // The user's most frequent presses, Go on a go card, Accept on a Built report and Agree on the intent, as one source:
 // the panes build their call and their second-press line here. The server's handlers hold the checks: who decides, a
 // stale version, a card already answered.
-import { count, type BuiltArtifact, type Decision, type Interview, type Landing, type Plan, type RealSystem, type Step } from "../model/index.js";
+import { count, SWARM_PARTS_MAX, type BuiltArtifact, type Decision, type Interview, type Landing, type Plan, type RealSystem, type Step, type Task } from "../model/index.js";
 import { mergeSteps } from "./plan.js";
 
 /** The option of a go card that runs its command (domains/decisions). */
@@ -47,9 +47,12 @@ export const agreeInput = (threadId: string, interview: Pick<Interview, "statedA
 /** How many of a plan's choices the user has not made: Approve waits on them, as plan_decide takes a missing one as the first option. */
 export const choicesLeft = (picks: readonly (number | null)[]): number => picks.filter((pick) => pick === null).length;
 
-export const planLabel = (left: number) => (left > 0 ? `${count(left, "choice")} left` : "Approve the plan");
+/** How many parts an approval of the task's plan starts: those of a swarm's first split, and none on any other plan. */
+export const partsToStart = ({ plan, swarm }: Pick<Task, "plan" | "swarm">): number => (plan && swarm?.split.length === 0 ? plan.body.split.length : 0);
 
-export const planQuestion = ({ purpose }: Pick<Plan, "purpose">) => (purpose ? `Approve the plan to ${purpose.replace(/[.?]$/, "")}?` : "Approve this plan?");
+export const planLabel = (left: number, parts = 0) => (left > 0 ? `${count(left, "choice")} left` : parts > 0 ? `Start the ${parts} parts` : "Approve the plan");
+
+export const planQuestion = ({ purpose }: Pick<Plan, "purpose">, parts = 0) => (parts > 0 ? `Start these ${parts} parts?` : purpose ? `Approve the plan to ${purpose.replace(/[.?]$/, "")}?` : "Approve this plan?");
 
 /** The numbers of the steps a revert does not undo. */
 export const oneWaySteps = ({ steps }: Pick<Plan, "steps">): number[] => steps.flatMap((step, index) => (step.oneWay ? [index + 1] : []));
@@ -81,7 +84,8 @@ export function planUndo(plan: Pick<Plan, "risk" | "steps">): string | null {
 }
 
 /** What follows an approval: whose step is next, and which of the steps that a revert does not undo ask the user again. A step of the user's own, or one that is done, needs no such word. */
-export function planFollows(plan: Pick<Plan, "steps" | "realSystems">, held: readonly Step[]): string {
+export function planFollows(plan: Pick<Plan, "steps" | "realSystems"> & Partial<Pick<Plan, "split">>, held: readonly Step[]): string {
+  if (plan.split?.length) return `Each part starts by itself once what it needs is done, at most ${SWARM_PARTS_MAX} at once.`;
   const next = mergeSteps(held, plan.steps).steps.findIndex((step) => step.state !== "done" && !step.afterLanding) + 1;
   const starts = next === 0 ? "Claude goes on with the plan." : isYours(plan, next) ? `Step ${next} is yours, and comes first.` : `Claude ${next === 1 ? "starts on" : "goes on with"} step ${next}.`;
   const steps = oneWaySteps(plan).filter((number) => !isYours(plan, number) && !isStepDone(plan, held, number));

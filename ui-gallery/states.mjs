@@ -77,6 +77,8 @@ export const SHEETS = [
   { seed: 'x-merge-text', pane: 'land', tick: true, label: /^Update the pull request/, sends: { rpc: 'pull_update', holds: { repo: 'shop', keep: false } } },
   { seed: 'x-pulls-differs-bare', pane: 'land' },
   { seed: 'heavy-plan', pane: 'build', pick: [/^A manager only/, /^Full refunds only/], label: /^Approve the plan/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [1, 0] } } },
+  { seed: 'swarm-split', pane: 'build', label: /^Start the 4 parts/, sendBack: /^Ask for changes/, sends: { rpc: 'plan_decide', holds: { decision: 'approve', choices: [] } } },
+  { seed: 'swarm-asks', pane: 'build', pick: /^The hours it is open/, label: /^Answer: /, twoPresses: true },
   { seed: 'x-built-go', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/, quiet: /^Do not run it/ },
   // A command longer than its box used to be, and than a phone is high.
   { seed: 'x-go-long', pane: 'build', tick: true, command: true, label: /^Run it on the staging database/ },

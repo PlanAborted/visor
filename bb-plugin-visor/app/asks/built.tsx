@@ -6,7 +6,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
-import { count, itemKey, recordKindSchema, type BuiltArtifact, type Land, type Task } from "../../model";
+import { count, itemKey, recordKindSchema, runsNoCheck, type BuiltArtifact, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
 import { headOf } from "../../read/asked";
 import { didFor } from "../../read/decider";
@@ -16,14 +16,15 @@ import { openRows, reportChange, type ReportChange } from "../../read/changed";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
 import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
-import { lastedFor } from "../../read/time";
+import { clockOf, lastedFor } from "../../read/time";
 import { checkKey, doneWhenKey, DRIFTS_KEY, landingKey } from "../../read/workflow";
 import { Checks, Choices, Media, Printed, Reviewed, TryIt } from "../BuiltSections";
-import { ChiefLines, chiefRecordsOf } from "../ChiefLine";
-import { useMinute, useRead, useRecords } from "../data";
+import { DecidedForYou } from "../DecidedLines";
+import { useMinute, useRead } from "../data";
 import { ago, Reading } from "../frame";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
+import { partsFold, useSwarmParts } from "../swarm";
 import { useDiffPart } from "../TaskDiff";
 import { Behind, Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetItems, SheetPart, SheetQuestion, sheetInk, space, useAct, Words, type FoldPart, type Loud } from "../ui";
 import { upperFirst } from "../../read/move";
@@ -97,7 +98,7 @@ const driftRows = (drifts: readonly { text: string; why: string }[], listed = tr
  * A report that came back, for what is new in it: the lines that changed since the one the user decided, then those
  * still not met or not checked. The rest is as they know it, behind one fold.
  */
-function ChangedRows({ threadId, artifact, change, rest }: { threadId: string; artifact: BuiltArtifact; change: ReportChange; rest: ReactNode }) {
+function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: string; artifact: BuiltArtifact; change: ReportChange; differs: string; rest: ReactNode }) {
   const open = openRows(change.rows.same);
   const holdsRow = useHoldsRow();
   const newDrifts = change.drifts.changed.length > 0;
@@ -123,7 +124,7 @@ function ChangedRows({ threadId, artifact, change, rest }: { threadId: string; a
             body: (
               <>
                 {known.length > 0 ? <Claims><SeenRows threadId={threadId} artifact={artifact} rows={known} /></Claims> : null}
-                {change.drifts.same.length > 0 ? <SheetPart label="Differs from the plan"><Claims>{driftRows(change.drifts.same, !newDrifts)}</Claims></SheetPart> : null}
+                {change.drifts.same.length > 0 ? <SheetPart label={differs}><Claims>{driftRows(change.drifts.same, !newDrifts)}</Claims></SheetPart> : null}
                 {rest}
               </>
             ),
@@ -152,13 +153,24 @@ function Told({ label, items, item, toCome = false }: { label: string; items: re
   );
 }
 
-/** What the chief decided on this task in the user's place, each with its reason and the press that takes it back. */
-function DecidedForYou({ threadId, version }: { threadId: string; version: number }) {
-  const { records, failed } = useRecords();
-  const kinds = recordKindSchema.options;
-  const item = itemKey("built", version);
-  if (!failed && chiefRecordsOf(records ?? [], threadId, kinds, item).length === 0) return null;
-  return <SheetPart label="Decided for you"><ChiefLines threadId={threadId} kinds={kinds} item={item} /></SheetPart>;
+/** The whole test run of a swarm, which ran on the branch that holds every part: each repo's check and how it ended. */
+function WholeRun({ ran }: Pick<BuiltArtifact, "ran">) {
+  const runs = ran.filter((check) => !runsNoCheck(check.command));
+  if (runs.length === 0) return null;
+  return (
+    <SheetPart label="The whole test run">
+      <Claims>
+        {runs.map((check) => (
+          <ClaimRow
+            key={check.repo}
+            state={check.exit === 0 ? "seen" : "unmet"}
+            claim={`${check.exit === 0 ? "Every check passed" : "It failed"}${runs.length > 1 ? ` in ${check.repo}` : ""}`}
+            proof={`At ${clockOf(check.at)}, on the branch that holds every part.`}
+          />
+        ))}
+      </Claims>
+    </SheetPart>
+  );
 }
 
 /** The checks behind the sheet, by name and how they went. */
@@ -241,6 +253,8 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
   const change = fresh ? reportChange(artifact, done) : null;
   const uncited = usePictures(threadId, body.media)(uncitedPictures(body));
   const holdsRow = useHoldsRow();
+  const swarm = useSwarmParts(task);
+  const differs = task.swarm ? "Differs from the split" : "Differs from the plan";
   const diff = useDiffPart(threadId);
   const touched = parts.length > 0 ? <SheetPart label="What changed"><PartsLine parts={parts} /></SheetPart> : null;
   // The steps after the landing that are done since are on the task's Build.
@@ -261,18 +275,21 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
             threadId={threadId}
             artifact={artifact}
             change={change}
+            differs={differs}
             rest={<>{change.sameParts ? touched : null}<Told label="Could come later" items={change.followUps.same.map((text) => ({ text }))} /></>}
           />
         ) : null}
         {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{uncited}</SheetPart> : null}
-        {change ? null : <Told label="Differs from the plan" items={body.drifts} item={DRIFTS_KEY} />}
-        <DecidedForYou threadId={threadId} version={version} />
+        {change ? null : <Told label={differs} items={body.drifts} item={DRIFTS_KEY} />}
+        <DecidedForYou threadId={threadId} task={task} kinds={recordKindSchema.options} item={itemKey("built", version)} />
+        {task.swarm ? <WholeRun ran={artifact.ran} /> : null}
         {change?.sameParts ? null : touched}
         <Told label="Left for after the merge" items={pending.map((text) => ({ text }))} toCome />
         <Told label="Could come later" items={(change ? change.followUps.changed : body.followUps).map((text) => ({ text }))} />
       </>
     ),
     behind: [
+      partsFold(swarm),
       said.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? upperFirst(drawnOf(body)) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} /> : null}</> },
       body.tryIt.length > 0 ? { title: "Try it yourself", holds: `In ${count(body.tryIt.length, "step")}`, body: <TryIt actions={body.tryIt} /> } : null,
       checked || body.reviewedBy.length > 0

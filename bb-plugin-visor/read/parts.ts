@@ -9,8 +9,10 @@ import { awaitsAgreement, currentOf } from "./interview.js";
 import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { differsToSettle, textDiffers } from "./merge.js";
+import { countIn, partsLeft } from "./split.js";
+import { partKey, type PartStand } from "./swarm.js";
 import { questionPosition } from "./sheets.js";
-import { twiceSaid } from "./row.js";
+import { twiceSaid, type RowMark } from "./row.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
 import { MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
@@ -43,6 +45,9 @@ export interface PartRow {
 const MARKS: Record<RowState, PartMark> = { done: "past", you: "you", working: "work", other: "wait", stopped: "stop", todo: "todo", skipped: "aside", held: "aside" };
 /** A small row's mark: the one in hand is a plain dot while its stage asks, as the stage's own mark says whose move it is. */
 const SUB_MARKS: Record<RowState, PartMark> = { ...MARKS, you: "here", stopped: "bad" };
+
+/** A swarm's part as a small row, by the mark of its row in the task list. */
+const PART_MARKS: Record<RowMark, PartMark> = { you: "here", saw: "here", stop: "bad", work: "work", wait: "wait", past: "past", aside: "aside", todo: "todo", none: "todo" };
 
 /** The rows of a stage the page lists under it: questions, steps, pull requests, a drafted message and their folds. */
 const LISTED = /^(question-|step-|pull-|draft-pull-|done-before-|to-come-)/;
@@ -83,7 +88,7 @@ function buildSays(task: Task, state: RowState): string | null {
     return `Plan ready${choices > 0 ? `, ${count(choices, "choice")}` : ""}`;
   }
   const { next, total } = progressOf(steps, hasLanded(task));
-  const at = next ? `Step ${next.number} of ${total}` : null;
+  const at = task.swarm && partsLeft(task).length > 0 ? countIn(task.swarm) : next ? `Step ${next.number} of ${total}` : null;
   const asked = waitingDecisions(task);
   const command = asked.some((each) => each.command !== null);
   const what = asked.length === 0 ? null : asked.length > 1 ? `${asked.length} questions` : command ? "a command" : "a question";
@@ -155,8 +160,15 @@ function pullPart(pull: Pull): PartRow {
   return { key: pullKey(pull), mark, text: `${pullName(pull)}, ${stands}`, opens: "land" };
 }
 
-/** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login. */
-export function partsOf(task: Task, state: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = []): Part[] {
+/** A swarm's parts under the lead's Build, then its own steps in one fold: they come once every part is in. */
+function swarmSubs(stands: readonly PartStand[], steps: readonly PartRow[]): PartRow[] {
+  const own = steps.flatMap((row) => row.folded ?? [row]).map((row): PartRow => ({ ...row, mark: "todo" }));
+  const rows = stands.map(({ name, said }): PartRow => ({ key: partKey(name), mark: PART_MARKS[said.mark], text: `${name}, ${said.fact}`, opens: "build" }));
+  return own.length === 0 ? rows : [...rows, { key: "to-come-lead", mark: "todo", text: `${count(own.length, "step")} after them`, opens: null, folded: own }];
+}
+
+/** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login; `stands` holds a swarm's parts. */
+export function partsOf(task: Task, state: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = [], stands: readonly PartStand[] = []): Part[] {
   const thread = { ...state, now };
   const rows = workflowOf(task, thread, now).filter((row) => row.key !== MESSAGE_KEY);
   const move = moveOf(task, thread);
@@ -182,6 +194,7 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
     const asks = row.state === "you";
     const subs = !inHand || planned || row.key === "built" || row.key === "answer" ? [] : listed.length === pulls.length && pulls.length <= 1 ? [] : listed;
+    const swarms = row.key === "build" && inHand && partsLeft(task).length > 0;
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
     // A drafted message is what the stage waits on, unless the task asks something else first.
     const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
@@ -197,7 +210,7 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
       say: sends ? `A message for ${recipient(task, sends.body)}` : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
       opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),
-      subs: [...[...message, ...subs].map((each) => subOf(each, asks || each.key === MESSAGE_KEY)), ...(inHand && row.key === "land" && task.opened.length > 1 ? task.opened.map(pullPart) : [])],
+      subs: [...[...message, ...(swarms ? [] : subs)].map((each) => subOf(each, asks || each.key === MESSAGE_KEY)), ...(swarms ? swarmSubs(stands, subs.map((each) => subOf(each, asks))) : []), ...(inHand && row.key === "land" && task.opened.length > 1 ? task.opened.map(pullPart) : [])],
     };
   });
 }

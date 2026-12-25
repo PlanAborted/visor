@@ -4,7 +4,7 @@ import { useContext, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
-import { CheckingState, count, type Branch, type Now, type Step, type Task } from "../model";
+import { CheckingState, count, type Branch, type Now, type Step, type Swarm, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
@@ -19,6 +19,7 @@ import { rowSaid, turnSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
+import { partsIn, partsLeft } from "../read/split";
 import { landWaitOf } from "../read/wait";
 import { ticketUntilText } from "../read/waits";
 import { DiffersSheet, MergeSheet, ReadAgain } from "./asks/merge";
@@ -165,6 +166,24 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
       why={failed ? `What Claude does now is not read: ${failed}` : said ? `Now: ${said.replaceAll("`", "")}` : null}
       first={live && !checking ? <NowRows live={live} /> : null}
       end={stage === "build" ? `The finished work comes to you after ${total > 1 ? `step ${total}` : "this step"}.` : null}
+      bar={<TellFoot threadId={threadId} />}
+    />
+  );
+}
+
+/** A swarm whose parts build: how many are in, over the rows of its parts (record.tsx). */
+function SwarmSheet({ threadId, task, swarm }: { threadId: string; task: Task; swarm: Swarm }) {
+  const now = useClock(clockStep(false));
+  const parts = count(swarm.split.length, "part");
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage="build"
+      sign="work"
+      quiet={[`A swarm of ${parts}${swarm.startedAt === null ? "" : `, for ${agoAt(swarm.startedAt, now)}`}`]}
+      question={partsIn(swarm)}
+      end={`Nothing here needs you. One report comes to you once the ${parts} work together.`}
       bar={<TellFoot threadId={threadId} />}
     />
   );
@@ -413,7 +432,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
   const step = task.steps[pressed];
   const { next } = progressOf(task.steps, hasLanded(task));
-  const row = parts.flatMap((each) => each.subs).find((each) => each.key === selected);
+  const row = parts.flatMap((each) => each.subs).flatMap((each) => [each, ...(each.folded ?? [])]).find((each) => each.key === selected);
   // The step in hand is on its stage's own sheet: a press on it shows that one. The next step, not begun, has its own.
   if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
   const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
@@ -440,6 +459,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (inHand && move.nobody) return <NobodySheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
+  if (inHand && move.group === "working" && stage === "build" && task.swarm && partsLeft(task).length > 0) return <SwarmSheet threadId={threadId} task={task} swarm={task.swarm} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "waiting") return <WaitSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (part.mark === "todo" && stage !== "intent") return <ComingSheet threadId={threadId} task={task} stage={stage} />;

@@ -3,6 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema, type Task } from "../model/index.js";
 import { moveOf } from "../read/move.js";
+import { partsOf } from "../read/parts.js";
+import { partsToStart, planLabel, planQuestion } from "../read/presses.js";
+import { questionFollows } from "../read/follows.js";
 import { rowSaid, type RowSaid } from "../read/row.js";
 import { isSwarming, partStands } from "../read/swarm.js";
 
@@ -50,4 +53,35 @@ test("a lead whose parts build goes on without the user, and its row counts the 
 test("a part's own row says that its work is in, and never that it is on main", () => {
   const task = taskSchema.parse({ part: { lead: "thr_lead", branch: "swarm/x", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] }, land: { state: "landed", tries: 1, detail: null, at: 9 } });
   assert.deepEqual(rowSaid({ task, move: moveOf(task, { ...idle, archived: true }) }), { mark: "past", say: "In the swarm's branch", fact: "in", at: null });
+});
+
+test("the lead's page lists its parts under Build, and its own steps after them until all are in", () => {
+  const lead = leadWith({});
+  const build = (task: Task) => partsOf(task, idle, 10, null, [], partStands(leadWith({}), () => WORKS)).find((part) => part.key === "build")!;
+  const part = build(lead);
+  assert.equal(part.say, "1 of 4 in");
+  assert.deepEqual(part.subs.map((row) => [row.key, row.mark, row.text]), [
+    ["part-page", "work", "page, step 2 of 3"],
+    ["part-receipt", "work", "receipt, step 2 of 3"],
+    ["part-till", "todo", "till, after page"],
+    ["part-prices", "past", "prices, in"],
+    ["to-come-lead", "todo", "1 step after them"],
+  ]);
+  assert.deepEqual(part.subs.at(-1)?.folded?.map((row) => [row.mark, row.text]), [["todo", "Bring the parts together"]]);
+  const all = build(leadWith({ landed: SPLIT.map((each) => each.name) }));
+  assert.equal(all.say, "Step 1 of 1");
+  assert.ok(all.subs.every((row) => !row.key.startsWith("part-")), "its own steps are the work then");
+});
+
+test("only the approval of a first split says that it starts the parts", () => {
+  const first = leadWith({});
+  first.swarm.split = [];
+  const parts = partsToStart(first);
+  assert.deepEqual([planQuestion(first.plan!.body, parts), planLabel(0, parts), planLabel(2, parts)], ["Start these 4 parts?", "Start the 4 parts", "2 choices left"]);
+  assert.equal(partsToStart(leadWith({})), 0, "a later split changes parts that run");
+});
+
+test("the answer to a question of a part goes on in that part", () => {
+  assert.equal(questionFollows(leadWith({}), { id: "q", part: "receipt" }), "receipt goes on with it.");
+  assert.equal(questionFollows(leadWith({}), { id: "q", part: null }), "Claude goes on with your answer.");
 });

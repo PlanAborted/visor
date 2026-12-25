@@ -10,13 +10,14 @@ import { count, type Plan, type PlanArtifact, type Task } from "../../model";
 import { planChange, type PlanChange } from "../../read/changed";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { buildSteps, upperFirst } from "../../read/move";
-import { asksAgain, choicesLeft, isStepDone, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
+import { asksAgain, choicesLeft, isStepDone, partsToStart, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
 import { spansRepos } from "../glyphs";
 import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../sections";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
+import { HowItRuns, SplitRows } from "../swarm";
 import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
 import { undone, useHoldsRow, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -250,6 +251,7 @@ export function usePlanParts(threadId: string, task: Task): readonly (FoldPart |
           ),
         }
       : null,
+    plan.split.length > 0 ? { title: "The split", holds: count(plan.split.length, "part"), body: <SplitRows split={plan.split} /> } : null,
     { title: "What it touches", body: <Touches plan={plan} task={task} /> },
     leavesOut(plan) ? { title: "Not in this plan", body: <LeftOut plan={plan} roots={roots} /> } : null,
     uncheckedLabel(artifact) ? { title: uncheckedLabel(artifact)!, body: <Unchecked artifact={artifact} /> } : null,
@@ -287,16 +289,19 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const typed = note.trim();
   const undo = planUndo(plan);
   const change = planChange(artifact);
+  const parts = partsToStart(task);
+  const { split } = plan;
   const quiet = useQuietLine("Plan to approve", userPhaseSince(task), artifact.version > 1 ? `Version ${artifact.version}` : null, undo ? warned(undo) : undone("A revert undoes it"));
   const decide = (decision: "approve" | "send-back", words: string | null, showId?: string) =>
     rpc.call("plan_decide", { threadId, version: artifact.version, decision, choices: picks.map((pick) => pick ?? 0), note: words, ...(showId ? { showId } : {}) });
   return (
     <Sheet
       quiet={quiet}
-      question={planQuestion(plan)}
+      question={planQuestion(plan, parts)}
       why={
         <div className={cn("flex flex-col", space.gap[1])}>
-          <p>{undo ? plan.risk.undo : (task.intent ?? plan.intent)}</p>
+          {undo ? <p>{plan.risk.undo}</p> : null}
+          {parts > 0 ? <p>They are built at the same time, on one branch of their own. Main does not change until you accept the whole.</p> : undo ? null : <p>{task.intent ?? plan.intent}</p>}
           {change ? <p>{change.note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{change.note}</b>. </> : null}{change.count === 0 ? "No step changed since you read it." : `${upperFirst(count(change.count, "step"))} changed since you read it.`}</p> : null}
           {planStateLines(artifact).map((line) => <p key={line}>{line}</p>)}
         </div>
@@ -316,15 +321,18 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         </SheetQuestion>
       ))}</SheetQuestions> : null}
       proof={
-        change ? (
+        <>
+        {split.length > 0 ? <><SheetPart label={`The ${split.length} parts`}><SplitRows split={split} /></SheetPart><HowItRuns split={split} /></> : null}
+        {change ? (
           <ChangedPlan plan={plan} task={task} roots={roots} change={change} />
         ) : (
           <>
-            <Steps plan={plan} task={task} />
+            <Steps plan={plan} task={task} label={split.length > 0 ? "What the lead does after them" : undefined} />
             <SheetPart label="What it touches"><Touches plan={plan} task={task} /></SheetPart>
             {leavesOut(plan) ? <SheetPart label="Not in this plan"><LeftOut plan={plan} roots={roots} /></SheetPart> : null}
           </>
-        )
+        )}
+        </>
       }
       behind={backgroundOf(artifact, task, roots)}
       bar={
@@ -350,9 +358,9 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           >
             {left > 0 ? (
               // Not faded: it says what the press waits for, so it must read.
-              <Button aria-disabled="true">{planLabel(left)}</Button>
+              <Button aria-disabled="true">{planLabel(left, parts)}</Button>
             ) : (
-              <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => press.run(() => decide("approve", null))}>{planLabel(left)}</Button>
+              <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => press.run(() => decide("approve", null))}>{planLabel(left, parts)}</Button>
             )}
           </SheetBar>
         )

@@ -10,6 +10,7 @@ import { headOf } from "../read/asked";
 import { draftsLeft, isLive } from "../read/asks";
 import { DECIDER } from "../read/decider";
 import { provenLines } from "../read/interview";
+import { partsLeft } from "../read/split";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
 import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, THREAD_TURN_TEXT, threadTurnOf } from "../read/move";
 import { nameOf } from "../read/people";
@@ -23,10 +24,11 @@ import { DraftLetters } from "./asks/open";
 import { usePlanParts } from "./asks/plan";
 import { repliesPart } from "./asks/post";
 import { LastCheck, Printed } from "./BuiltSections";
-import { ChiefLines, chiefRecordsOf } from "./ChiefLine";
-import { usePeople, useRecords } from "./data";
+import { DecidedForYou } from "./DecidedLines";
+import { usePeople } from "./data";
 import { RowSelector } from "./panel";
 import { withdrawnLine } from "./sections";
+import { AfterTheParts, PartRows, partsFold, useSwarmParts } from "./swarm";
 import { useDiffPart } from "./TaskDiff";
 import { Button, ClaimRow, Claims, ExternalLink, Failed, Mark, ROW_LINK, RowPress, rhythm, Sheet, SheetCode, SheetPart, TextLink, useAct, Words, type FoldPart, type MarkName, type SheetSlots } from "./ui";
 
@@ -50,7 +52,7 @@ export interface StageCard extends Pick<SheetSlots, "sign" | "quiet" | "question
 
 /** The sheet, with what its stage's record adds to it. */
 function Card({ threadId, task, stage, over: _over, asks = false, first = null, proof, behind, ...slots }: StageCard & { proof: ReactNode; behind: readonly (FoldPart | null)[] }) {
-  return <Sheet calm={!asks} {...slots} proof={<>{first}<Notes task={task} stage={stage} />{proof}{stage === "built" ? null : <DecidedForYou threadId={threadId} />}</>} behind={behind} />;
+  return <Sheet calm={!asks} {...slots} proof={<>{first}<Notes task={task} stage={stage} />{proof}{stage === "built" ? null : <DecidedForYou threadId={threadId} task={task} kinds={CHIEF_KINDS} />}</>} behind={behind} />;
 }
 
 export function StageRecord(props: StageCard) {
@@ -76,12 +78,6 @@ function Notes({ task, stage }: { task: Task; stage: StageId }) {
     const withdrawn = withdrawnLine(artifact);
     return withdrawn ? <SheetPart key={index} label="Taken back"><Words>{withdrawn}</Words></SheetPart> : null;
   });
-}
-
-function DecidedForYou({ threadId }: { threadId: string }) {
-  const { records } = useRecords();
-  if (chiefRecordsOf(records ?? [], threadId, CHIEF_KINDS, null).length === 0) return null;
-  return <SheetPart label="Decided for you"><ChiefLines threadId={threadId} kinds={CHIEF_KINDS} /></SheetPart>;
 }
 
 /** What the user asked for, each line beside what was seen once the work was reported. */
@@ -187,6 +183,9 @@ function withdrawnPart({ decisions }: Task): FoldPart | null {
 function BuildCard({ over = false, ...props }: StageCard) {
   const { threadId, task } = props;
   const plan = usePlanParts(threadId, task);
+  const parts = useSwarmParts(task);
+  // The lead's own steps come once every part is in: before that, its parts are the work.
+  const swarms = partsLeft(task).length > 0;
   // Once a report exists, the diff is its proof and stands with it. An answer task changes no repo.
   const diff = useDiffPart(threadId, task.kind === "change" && !task.built && (task.steps.length > 0 || task.plan !== null));
   // Once it passed, the Evaluate stage holds it.
@@ -196,8 +195,8 @@ function BuildCard({ over = false, ...props }: StageCard) {
     <Card
       {...props}
       // Beside the sheet, the stages list the steps still to do; on a phone, where the sheet has the whole screen, it lists them.
-      proof={over ? <StepRows task={task} over works={false} /> : <div className={cn("flex flex-col empty:hidden md:hidden", rhythm.part)}><StepRows task={task} over={false} works={props.sign === "work"} /></div>}
-      behind={[check, ...plan, withdrawnPart(task), diff]}
+      proof={swarms ? <><SheetPart label="The parts"><PartRows parts={parts} /></SheetPart>{over ? null : <AfterTheParts />}</> : over ? <StepRows task={task} over works={false} /> : <div className={cn("flex flex-col empty:hidden md:hidden", rhythm.part)}><StepRows task={task} over={false} works={props.sign === "work"} /></div>}
+      behind={[check, swarms ? null : partsFold(parts), ...plan, withdrawnPart(task), diff]}
     />
   );
 }

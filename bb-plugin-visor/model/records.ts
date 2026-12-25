@@ -42,6 +42,8 @@ export const recordKindSchema = z.enum([
   "outgoing",
 ]);
 export type RecordKind = z.infer<typeof recordKindSchema>;
+/** What a swarm's lead decides for its part that the user reads as decided for them: the plans it lets through and the work it takes in are the part's own progress. */
+export const DECIDED_BY_LEAD: readonly RecordKind[] = ["question", "plan-choice"];
 
 export const recordSchema = z.object({
   id: z.string(),

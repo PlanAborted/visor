@@ -25,7 +25,8 @@ export const TASK_RECORD: FrameMap = {
     column: ["intent", "interview.understanding.purpose", "asked", "keys", "tickets", "cardText", "waits", "slack"],
     intent: ["brief", "grounding", "interview.criteria", "interview.branches", "interview.understanding.done", "interview.understanding.notWanted", "interview.understanding.touches"],
     // A mechanic task's report stands where its steps would.
-    build: ["plan", "tier", "steps", "checking", "repos", "decisions:withdrawn", "finished"],
+    // A swarm's lead lists its parts there while they build.
+    build: ["plan", "swarm", "tier", "steps", "checking", "repos", "decisions:withdrawn", "finished"],
     built: ["built"],
     answer: ["answer", "replaced"],
     land: ["land", "landing", "landTrail", "pulls", "opened", "replies", "phases"],
@@ -38,8 +39,7 @@ export const TASK_RECORD: FrameMap = {
     "kind",
     // A work folder keeps what its tasks ask with the user: the chief's queue reads it.
     "work",
-    // The swarm a lead runs, and the part a session builds: the plugin starts and lands the parts by them.
-    "swarm",
+    // The part of a swarm a session builds: the plugin starts and lands it by it.
     "part",
     // Whether the chief heard that work left keeps the task open is the plugin's own record: the chief brings it to the user.
     "leftTold",
@@ -262,6 +262,8 @@ export const PLAN_SHEET: SheetMap = {
     // Each choice opens on the option the user took in an earlier version, and unpicked where they took none.
     choice: ["body.decisions", "taken"],
     proof: [
+      // On the plan of a swarm's lead: a row for each part, first.
+      "body.split",
       "body.steps:all",
       "body.risk:reach",
       "body.realSystems",
@@ -284,8 +286,7 @@ export const PLAN_SHEET: SheetMap = {
     after: ["status", "by", "choices"],
   },
   // The stakes set the tier, which the task holds.
-  // The split, on a swarm's plan alone, has no drawing of its own here yet.
-  dropped: ["kind", "tier", "body.stakes", "body.split"],
+  dropped: ["kind", "tier", "body.stakes"],
 };
 
 /** A Built report that waits. A stopped landing is on the same file's second sheet, drawn from the task's land. */

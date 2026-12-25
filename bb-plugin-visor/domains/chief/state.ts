@@ -10,6 +10,7 @@ import {
   type ChiefState,
   type DecisionRecord,
   HoldHow,
+  parseItem,
   TAKEN_BACK,
   type Hold,
 } from "../../model/index.js";
@@ -19,13 +20,15 @@ import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
 import { push } from "../../kernel/push.js";
 import { sentOnKey } from "../sessions/index.js";
-import { reopen, setsOff } from "../../read/takeback.js";
+import { askedAgain, overrules, reopen, setsOff } from "../../read/takeback.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { ChiefDeps } from "./index.js";
 import { TaskEvent } from "./events.js";
 
 const CHIEF_KEY = "chief";
 const BROUGHT_KEY = "brought";
+/** Why an answer of a swarm's lead stands: its part's work is in, or a revert does not undo it. */
+const LEAD_STANDS = "The lead's answer stands: its part is taken in, or a revert does not undo it. Tell the lead what to change.";
 const MOVED_ON = "The task moved on since that was decided: nothing waits there to take back.";
 const CARRY_KEY = "chief-carry";
 const AUTOMATIC_KEY = "automatic";
@@ -235,28 +238,49 @@ export async function createState(deps: ChiefDeps) {
       return now.task ?? latest;
     });
     if (refusal) throw new Error(refusal);
+    // An answer of a swarm's lead waits on the user on the lead's own record: nobody follows a part's.
+    const part = record.by === "lead" ? written.part : null;
+    if (part) await deps.updateTask(part.lead, (lead) => askedAgain(lead, { task: written, name: part.name }, record, Date.now()));
     await records.change(record.id, { overruled: true });
     // A decision that waits again is a step back: what came after it is withdrawn, for the session to write again.
     const again = writeAgain(written, task);
     // What the user took back is theirs from now on, Automatic or not: it is brought to them, and the chief may not take it again.
-    await bring({ threadId, item: reopened.key, guess: null, why, at: Date.now() });
+    await bring({ threadId: part?.lead ?? threadId, item: reopened.key, guess: null, why, at: Date.now() });
     const text = [
       ...said,
-      `Stop what depends on it and end your turn. ${reopened.waits} My decision arrives as my next message.`,
+      part ? "Stop what depends on it and end your turn. The question waits on me through the lead of your swarm, who passes my answer on." : `Stop what depends on it and end your turn. ${reopened.waits} My decision arrives as my next message.`,
       ...(again ? [again] : []),
     ].join("\n");
     // The user's press, in the plugin's words around the session's question: never the user's words.
     await deps.keepWords(threadId, text);
     await bb.sdk.threads.send({ threadId, mode, input: [{ type: "text", text, mentions: [] }] });
+    if (part) await tellLead(part, record);
     bb.realtime.publish(CHIEF_CHANGED, {});
   }
 
   /** The record of a decision by its id, or null. */
   const recordOf = async (recordId: string): Promise<DecisionRecord | null> => (await records.all()).find((each) => each.id === recordId) ?? null;
 
-  /** The user takes back a decision the chief took in their place. */
+  /** Tell a swarm's lead that an answer it gave a part is the user's to give again. */
+  async function tellLead({ lead, name }: { lead: string; name: string }, record: DecisionRecord): Promise<void> {
+    const { id } = parseItem(record.item ?? "");
+    const text = [
+      `I take back your answer to ${name}: ${record.question}`,
+      `You chose "${record.choice}". That no longer stands, and ${name} is told to stop what depends on it.`,
+      `The same question waits on me on your record, as ${id}. Once I answered, decide it on ${name} with visor_swarm_decide, with "${id}" as asked. Go on with the other parts meanwhile.`,
+    ].join("\n");
+    await deps.keepWords(lead, text);
+    await bb.sdk.threads.send({ threadId: lead, mode: "queue-if-active", input: [{ type: "text", text, mentions: [] }] });
+  }
+
+  /** The user takes back a decision the chief took in their place, or an answer a swarm's lead gave its part. */
   async function overrule(recordId: string): Promise<void> {
     const record = await recordOf(recordId);
+    if (record?.by === "lead") {
+      if (record.overruled) return;
+      if (!overrules(record.threadId ? await deps.readTask(record.threadId) : null, record)) throw new Error(LEAD_STANDS);
+      return wait(record, TAKEN_BACK, [`I take back what the lead of your swarm answered: ${record.question}`, `It chose "${record.choice}". That no longer stands.`], "steer-if-active");
+    }
     if (record?.by !== "chief") throw new Error("That is not a decision of the chief");
     await wait(record, TAKEN_BACK, [`I take back the chief's decision: ${record.question}`, `It chose "${record.choice}". That no longer stands.`], "queue-if-active");
   }

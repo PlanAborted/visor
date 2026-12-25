@@ -15,6 +15,7 @@ import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useBlindSince, useLive } from "./live";
 import { useChief } from "./chief";
+import { useSwarmParts } from "./swarm";
 import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
 
@@ -244,7 +245,8 @@ export function useParts(threadId: string, task: Task | null | undefined): Part[
   const { people } = usePeople();
   const now = useMinute();
   const acceptedAt = useAcceptedAt(threadId, task);
-  return task ? partsOf(task, thread, now, acceptedAt, people) : [];
+  const stands = useSwarmParts(task);
+  return task ? partsOf(task, thread, now, acceptedAt, people, stands) : [];
 }
 
 /** The machine a thread runs on, null until bb answers: a path its session cites is a path there. */
