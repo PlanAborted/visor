@@ -12,12 +12,13 @@ import {
 } from "./move.js";
 import { runningGo } from "./goes.js";
 import { doneAt } from "./sidebar.js";
+import { countIn, partsIn, partsLeft } from "./split.js";
 import { clockOf } from "./time.js";
 import { A_REVIEWER, reviewersOf } from "./wait.js";
 import { isLimit, type TurnFacts } from "./turn.js";
 
 /** The marks of a row, by the name the design system draws each under (app/ui). */
-export const RowMark = { you: "you", saw: "saw", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", none: "none" } as const;
+export const RowMark = { you: "you", saw: "saw", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", todo: "todo", none: "none" } as const;
 export type RowMark = (typeof RowMark)[keyof typeof RowMark];
 
 export interface RowSaid {
@@ -203,6 +204,7 @@ const WORKING: Record<string, string> = {
 function atWork({ task, move, thread }: SaidRow): RowSaid {
   if (move.fact === MoveFact.runs) return said(RowMark.work, `${commandName(runningGo(task)!)} runs`, "a command runs");
   if (move.fact === MoveFact.quiet) return said(RowMark.work, `${(task && stepSaid(task)) ?? "At work"}, quiet since ${clockOf(move.since!)}`, "quiet");
+  if (task?.swarm && partsLeft(task).length > 0) return said(RowMark.work, partsIn(task.swarm), countIn(task.swarm));
   const own = WORKING[move.text];
   if (own) return said(RowMark.work, own);
   if (!task) return said(RowMark.work, "Working");
@@ -211,6 +213,7 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
     const works = thread === undefined || thread.status === "active" || thread.status === "starting";
     return said(RowMark.work, `Not on main yet: ${works ? "fixing it" : "tries again"}`, works ? "fixing it" : "tries again");
   }
+  if (task.part && move.text.startsWith("Landing:")) return said(RowMark.work, "Joins the other parts");
   if (move.text.startsWith("Landing:")) return said(RowMark.work, "Last check before main", "goes to main");
   if (move.text.startsWith("The plugin pushes")) return said(RowMark.work, "Pushes the fix");
   const step = stepSaid(task);
@@ -267,6 +270,7 @@ function waiting({ task, move, people = [] }: SaidRow): RowSaid {
 function over({ task, move, thread }: SaidRow): RowSaid {
   if (!task) return said(RowMark.none, "Done");
   const at = doneAt(task, { id: "", parentThreadId: null, ...thread });
+  if (task.part && hasLanded(task)) return said(RowMark.past, "In the swarm's branch", "in");
   if (task.land?.state === "landed" || (task.opened.length > 0 && task.opened.every((pull) => pull.state === "merged"))) return said(RowMark.past, "Merged", undefined, at);
   if (task.answer?.status === "approved") return said(RowMark.past, "Answered", undefined, at);
   if (task.finished) return said(RowMark.past, "Done as you asked", "done", at);

@@ -56,7 +56,7 @@ const PLAN = {
 test("a swarm's first split waits at every tier, and a later one waits only when it is no longer what was approved", () => {
   const plan = (more: object = {}) => planSchema.parse({ ...PLAN, split: SPLIT, ...more });
   const kept = (status: string, body = plan()) => planArtifactSchema.parse({ kind: "plan", version: 1, status, body });
-  const swarm = (split: SplitPart[]): Swarm => ({ branch: BRANCH, split, threads: {}, landed: [] });
+  const swarm = (split: SplitPart[]): Swarm => ({ branch: BRANCH, split, threads: {}, startedAt: null, landed: [] });
   for (const level of ["light", "medium", "heavy"] as const) {
     assert.match(planWaits(null, plan(), level, swarm([]))!, /first split waits/, level);
     assert.equal(planWaits(kept("approved"), plan({ split: SPLIT.slice(0, 2) }), level, swarm(SPLIT)), null, level);
@@ -128,7 +128,7 @@ test("the chief starts one lead at high effort, on the user's words alone", asyn
   assert.equal(spawned[0]!.reasoningLevel, "high");
   assert.match(spawned[0]!.prompt, /You lead a swarm/);
   const task = await taskNow();
-  assert.deepEqual([task.swarm, task.part, task.tier?.level, sessionKindOf(task)], [{ branch: BRANCH, split: [], threads: {}, landed: [] }, null, "medium", "lead"]);
+  assert.deepEqual([task.swarm, task.part, task.tier?.level, sessionKindOf(task)], [{ branch: BRANCH, split: [], threads: {}, startedAt: null, landed: [] }, null, "medium", "lead"]);
 });
 
 test("a lead's split is checked, waits on the user, and a later one with the same intent applies at once", async (t) => {

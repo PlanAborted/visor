@@ -133,7 +133,7 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   else await recordRun(bb, child.id, run);
   // The kind, the tier, the swarm and the part are the task's from its first moment, so they come next: a part that
   // names no lead would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {}, landed: [] } : null, part }));
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? { branch: swarmBranch(child.id), split: [], threads: {}, startedAt: null, landed: [] } : null, part }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;

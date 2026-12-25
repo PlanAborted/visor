@@ -1,4 +1,4 @@
-"""The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?}}, from base.py, extreme.py
+"""The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?, parts?}}, from base.py, extreme.py, swarm.py
 and the real-size records in real.json, anonymized and committed as they are. seed.py sets them on the practice bb;
 run as a script, it prints them, the decision records and the chief's own, as JSON, {seeds, records, chiefRecords},
 for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
@@ -16,7 +16,7 @@ def load():
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
-    seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **real()}
+    seeds = {**runpy.run_path(os.path.join(HERE, "base.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "extreme.py"))["SEEDS"], **runpy.run_path(os.path.join(HERE, "swarm.py"))["swarm"](), **real()}
     samples = os.environ.get("VISOR_SEEDS")
     if samples == "day":
         return runpy.run_path(os.path.join(HERE, "day.py"))["day"](seeds)
@@ -119,8 +119,18 @@ def shifted(o, ms):
     return o + ms if is_time else o
 
 
+def parents(seeds):
+    """Each swarm part's seed by its lead's, {part: lead}."""
+    return {part: name for name, seed in seeds.items() for part in seed.get("parts", {}).values()}
+
+
 def task_of(seed, thread_ids, seeds):
-    """The seed's task, with the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title."""
+    """The seed's task: a swarm's lead with its parts' threads, a part with its lead's, and the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title."""
+    if "parts" in seed:
+        return dict(seed["task"], swarm=dict(seed["task"]["swarm"], threads={part: thread_ids[of] for part, of in seed["parts"].items()}))
+    if seed["task"].get("part"):
+        lead = next(name for name, of in seeds.items() if any(seeds[part] is seed for part in of.get("parts", {}).values()))
+        return dict(seed["task"], part=dict(seed["task"]["part"], lead=thread_ids[lead]))
     waits = seed.get("waits")
     if not waits:
         return seed["task"]
@@ -160,4 +170,4 @@ def chief_records(now):
 
 if __name__ == "__main__":
     now = int(time.time() * 1000)
-    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now)}, sys.stdout)
+    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now) + runpy.run_path(os.path.join(HERE, "swarm.py"))["lead_records"](now)}, sys.stdout)

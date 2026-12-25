@@ -18,9 +18,14 @@ export const threadOf = (name) => `thr_${name.replace(/[^a-z0-9]/g, '')}`;
 /** The chief's thread: no seed is named chief. */
 export const CHIEF = threadOf('chief');
 
-/** A seed's task, with the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title. */
-function waiting(seed, seeds) {
-  const { waits, task } = seed;
+/** Each swarm part's lead, by the names of their seeds (seed/swarm.py's parts). */
+const leadsOf = (seeds) => Object.fromEntries(Object.entries(seeds).flatMap(([name, { parts }]) => Object.values(parts ?? {}).map((part) => [part, name])));
+
+/** A seed's task: a swarm's lead with its parts' threads, a part with its lead's, and the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title. */
+function linked(name, seeds) {
+  const { waits, task, parts } = seeds[name];
+  if (parts) return { ...task, swarm: { ...task.swarm, threads: Object.fromEntries(Object.entries(parts).map(([part, of]) => [part, threadOf(of)])) } };
+  if (task.part) return { ...task, part: { ...task.part, lead: threadOf(leadsOf(seeds)[name]) } };
   if (!waits) return task;
   const other = seeds[waits.on];
   const waitsOnName = other.task.keys?.join(', ') || other.title;
@@ -38,10 +43,10 @@ const CLOSED = Date.now() - 60 * 60_000;
 const projectOf = (name) => `proj_${name.replace(/[^a-z0-9]/g, '')}`;
 
 /** A thread as bb's sidebar lists it: read, with no work in the background, at rest or, when working, running a turn; `turn` is what else bb says of its session's turn (a seed's `turn`). */
-function listed(id, title, projectId, working, turn = null) {
+function listed(id, title, projectId, working, turn = null, parentThreadId = null) {
   const status = turn?.status ?? (working ? 'active' : 'idle');
   return {
-    id, projectId, title, titleFallback: null, displayTitle: title, parentThreadId: null, lifecycleOwnerThreadId: null,
+    id, projectId, title, titleFallback: null, displayTitle: title, parentThreadId, lifecycleOwnerThreadId: null,
     parentNotifications: 'auto', sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null, providerId: 'acp-stub',
     status, runtimeStatus: status, queuedWork: turn?.queuedWork ?? 'none', hasPendingInteraction: false,
     activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 }, indicator: working ? 'runtime' : 'none', indicatorLabel: working ? 'Thread working' : null,
@@ -67,6 +72,7 @@ export async function startFixtureHost(pluginDir) {
   const titleOf = { ...Object.fromEntries(names.map((name) => [threadOf(name), seeds[name].title])), [CHIEF]: 'Chief' };
   // The chief runs in the shop project, as the practice bb's does.
   const projectIdOf = { ...Object.fromEntries(names.map((name) => [threadOf(name), projectOf(seeds[name].project)])), [CHIEF]: projectOf('shop') };
+  const parentOf = Object.fromEntries(Object.entries(leadsOf(seeds)).map(([part, lead]) => [threadOf(part), threadOf(lead)]));
   const projects = [...new Set(Object.values(projectIdOf))];
   const open = [...names.filter((name) => !seeds[name].archive).map(threadOf), CHIEF];
   // A task's landing is its project's, read from the projects setting by the project's folder: a project lands as
@@ -93,7 +99,7 @@ export async function startFixtureHost(pluginDir) {
     settings: { slack: JSON.stringify({ enabled: true, mute: [] }), projects: JSON.stringify(landingOf) },
     sdk: {
       threads: {
-        get: async ({ threadId }) => ({ id: threadId, projectId: projectIdOf[threadId], environmentId: null, title: titleOf[threadId] ?? threadId, status: working.has(threadId) ? 'active' : 'idle', archivedAt: open.includes(threadId) ? null : CLOSED, parentThreadId: null }),
+        get: async ({ threadId }) => ({ id: threadId, projectId: projectIdOf[threadId], environmentId: null, title: titleOf[threadId] ?? threadId, status: working.has(threadId) ? 'active' : 'idle', archivedAt: open.includes(threadId) ? null : CLOSED, parentThreadId: parentOf[threadId] ?? null }),
         list: async ({ threadIds = open } = {}) => threadIds.filter((id) => open.includes(id)).map((id) => ({ id, archivedAt: null, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } })),
         update: async () => ({}),
         timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
@@ -124,7 +130,7 @@ export async function startFixtureHost(pluginDir) {
     if (ran.exitCode !== 0) throw new Error(`fixture host: the plugin refuses ${what}: ${ran.stderr}`);
   };
   for (const name of names) {
-    await run(['set', threadOf(name), JSON.stringify(waiting(seeds[name], seeds))], `the seed ${name}`);
+    await run(['set', threadOf(name), JSON.stringify(linked(name, seeds))], `the seed ${name}`);
     if (seeds[name].priority) await run(['priority', threadOf(name), seeds[name].priority], `the priority of ${name}`);
   }
   await run(['record-import', JSON.stringify(records)], 'the decision records');
@@ -143,8 +149,8 @@ export async function startFixtureHost(pluginDir) {
     projectOf: (threadId) => projectIdOf[threadId],
     threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
     // Three threads that hold no task stand beside them, one with words not read yet.
-    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id), turnOf[id])), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
-    archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false), isArchived: true, archivedAt: CLOSED })),
+    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id), turnOf[id], parentOf[id])), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
+    archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false, null, parentOf[id]), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.
     rpc: (method, input) => (method === 'slot_waits' ? Promise.resolve(slotWaits) : method === 'turn_waits' ? Promise.resolve(turnWaits) : method === 'seen_set' ? Promise.resolve(null) : harness.callRpc(method, input)),

@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 from bbcli import STUB, bb, each, listed, refuse_other_providers, register_stub  # noqa: E402
-from seeds import load, task_of  # noqa: E402
+from seeds import load, parents, task_of  # noqa: E402
 
 register_stub()
 bb("settings", "general", "defaultProviderId", STUB)
@@ -74,6 +74,8 @@ def rest(threads):
 
 
 rest(ids)
+for part, lead in parents(SEEDS).items():
+    bb("thread", "update", ids[part], "--parent-thread", ids[lead])
 for name, seed in SEEDS.items():
     bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
     if seed.get("archive"):

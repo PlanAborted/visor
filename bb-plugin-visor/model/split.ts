@@ -32,6 +32,8 @@ export const swarmSchema = z.object({
   split: z.array(splitPartSchema),
   /** The thread each started part last ran on, by the part's name. */
   threads: z.record(z.string(), z.string()),
+  /** When its first part started; null before, and on a swarm started before it was kept. */
+  startedAt: z.number().nullable().default(null),
   /** The parts whose accepted work the branch holds, by name: what the lead still waits on is the rest of the split. */
   landed: z.array(z.string()).default([]),
 });

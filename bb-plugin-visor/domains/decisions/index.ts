@@ -191,7 +191,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   bb.agents.registerTool({
     name: "visor_ask",
-    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- short: the question itself in three to six words, with its question mark, as the task's row in the sidebar says it: "What shows at 0 bakes left?".\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- whyNow: why you ask it now and what it decides, in one sentence; the pane draws it under the question.\n- reason: why the first option is the recommended one, in a few words the pane puts after "Recommended:".\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.`,
+    description: `Ask the user to decide something, as a card in the task's panel. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the pane draws it above the question.\n- question: the whole question in one sentence.\n- short: the question itself in three to six words, with its question mark, as the task's row in the sidebar says it: "What shows at 0 bakes left?".\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- whyNow: why you ask it now and what it decides, in one sentence; the pane draws it under the question.\n- reason: why the first option is the recommended one, in a few words the pane puts after "Recommended:".\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.\n- part: in a swarm's lead alone, the name of the part the question comes from: the user reads whose it is, and that the other parts go on. null when it is of the whole.`,
     presentation: { label: { pending: "Asking the user", completed: "Asked the user" } },
     parameters: z.object({
       plain: line,
@@ -205,20 +205,22 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       rests: z.array(groundingId).max(6).default([]),
       tried: triedSchema,
       whyNot: whyNotSchema,
+      part: line.nullable().default(null),
     }),
-    async execute({ plain, question, short, options, whyNow, reason, reversible, precedent, rests, tried, whyNot }, { threadId }) {
+    async execute({ plain, question, short, options, whyNow, reason, reversible, precedent, rests, tried, whyNot, part }, { threadId }) {
       const task = await readTask(threadId);
+      if (part && !task?.swarm?.split.some((each) => each.name === part)) return refuse(task?.swarm ? `No part ${part}: the split names ${task.swarm.split.map((each) => each.name).join(", ")}.` : "part names a part of the swarm this task leads, and it leads none: leave it out.");
       const asking = proposesAsking([plain, question, ...options.flatMap((option) => [option.label, option.effect])]);
       const refused =
         briefRefusal(task) ?? restsRefusal(task?.grounding ?? null, rests, "The question") ?? (asking ? triedRefusal("The question", tried, whyNot) : null);
       if (refused) return refuse(refused);
-      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, precedent, rests });
+      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, precedent, rests, part });
       const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
       return `The question is in the task's panel.${holds} End your turn now with one line saying so. The answer arrives as the plugin's notice, Answered in the Build tab. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.`;
     },
   });
 
-  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "text" | "toChange">>) {
+  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "text" | "toChange" | "part">>) {
     await updateTask(threadId, (task) => ({
       ...task,
       decisions: [
@@ -232,6 +234,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           go: null,
           text: null,
           toChange: null,
+          part: null,
           ...asked,
           answeredBy: null,
           status: "waiting" as const,

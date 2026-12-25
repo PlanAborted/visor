@@ -13,7 +13,7 @@ const OVER = "over";
 /** What Claude's words say in each stage the Track can mark. */
 const STAGE_WORDS: Record<string, RegExp> = {
   Intent: /intent|ticket|brief|question/,
-  Build: /step \d|plan|sent back|change/,
+  Build: /step \d|parts are in|plan|sent back|change/,
   Research: /step \d|plan|research/,
   Evaluate: /report|check/,
   Answer: /answer/,

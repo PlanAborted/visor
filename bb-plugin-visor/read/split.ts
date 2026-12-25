@@ -1,5 +1,5 @@
 // The rules of a swarm's split (model/split.ts): why one cannot start as written, and what its lead and each part are told.
-import { count, type Part, type SplitPart, type Swarm, type Task } from "../model/index.js";
+import type { Part, SplitPart, Swarm, Task } from "../model/index.js";
 
 /** Whether two owned paths are the same, or one is a folder over the other. */
 const meets = (one: string, other: string) => one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
@@ -77,8 +77,10 @@ export const PART_ACTS_NONE =
 export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
   task.plan?.status === "approved" ? (task.swarm?.split ?? []).filter((part) => !task.swarm!.landed.includes(part.name)) : [];
 
-/** A lead's wait on its parts, as its move says it. */
-export const partsWait = (left: number): string => `Waits on ${count(left, "part")}`;
+/** How many parts of a split are on the swarm's branch, in the few words of a row: "2 of 4 in". */
+export const countIn = ({ split, landed }: Swarm): string => `${split.filter((part) => landed.includes(part.name)).length} of ${split.length} in`;
+/** The same as a sentence, which is a lead's move while its parts build. */
+export const partsIn = (swarm: Swarm): string => countIn(swarm).replace(/ in$/, swarm.split.length === 1 ? " part is in" : " parts are in");
 
 /** What a lead does first once every part is in, whatever its next move: its worktree takes the branch whole. */
 export function takeBranch({ branch, split }: Pick<Swarm, "branch" | "split">, repos: Task["repos"]): string {
