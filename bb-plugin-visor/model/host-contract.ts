@@ -51,6 +51,8 @@ const checkJobSchema = z.object({
 export const CRUNCH_ENV = "BB_CRUNCH";
 /** The branch a swarm's part counts its change from, given to its check: a check with none counts from main. */
 export const CHECK_BASE_ENV = "BB_CHECK_BASE";
+/** Set to 1 for the check of a whole swarm, at its lead's report: visor's own check then asks for a gallery run of every surface. */
+export const CHECK_SWARM_ENV = "BB_CHECK_SWARM";
 /** The full id of the commit the whole check passed on, given to a land command that runs that same check: it skips it while the head is still that commit. */
 export const CHECKED_HEAD_ENV = "BB_CHECKED_HEAD";
 
@@ -402,7 +404,7 @@ export const hostContract = defineRpcContract({
    * and a commit whose check passed answers its end without a new run. With files not committed it starts nothing.
    */
   checkStart: {
-    input: z.object({ path: z.string().min(1), command: z.string().min(1), timeoutMs: z.number().int().min(MIN_TIMEOUT_MS), base: z.string().min(1).nullable().default(null) }).strict(),
+    input: z.object({ path: z.string().min(1), command: z.string().min(1), timeoutMs: z.number().int().min(MIN_TIMEOUT_MS), base: z.string().min(1).nullable().default(null), swarm: z.boolean().default(false) }).strict(),
     output: z.object({ commit: z.string(), files: z.number().int(), job: checkJobSchema }),
   },
   /** A worktree's check job on a commit, once it ends within waitMs, else running; lost when it ended with no exit. */

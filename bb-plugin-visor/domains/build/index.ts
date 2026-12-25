@@ -167,12 +167,12 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     const commits: CheckedRepo[] = [];
     for (const repo of repos) {
       const command = task.swarm ? repo.check : repo.quick;
-      const entry = { repo: repo.name, path: repo.path, command, timeoutMs: repo.timeoutMs, base: task.part?.branch ?? null };
+      const entry = { repo: repo.name, path: repo.path, command, timeoutMs: repo.timeoutMs, base: task.part?.branch ?? null, swarm: task.swarm !== null };
       if (runsNoCheck(command)) {
         commits.push({ ...entry, commit: "" });
         continue;
       }
-      const started = await host.call("checkStart", { path: repo.path, command, timeoutMs: repo.timeoutMs, base: entry.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
+      const started = await host.call("checkStart", { path: repo.path, command, timeoutMs: repo.timeoutMs, base: entry.base, swarm: entry.swarm }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
       if (started.files > 0) {
         return { hostId, commits, refusal: `${started.files} files in ${repo.name} are not committed, so its check would judge files the commit does not hold. Commit them, then report again.` };
       }
@@ -210,7 +210,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
             return { ran, refusal: `The check of ${repo.repo} on ${shortCommit(repo.commit)} ended twice with no exit, so the plugin runs it no more. What it printed last:\n${job.output.slice(-CHECK_OUTPUT_SHOWN)}\nRun it yourself to see why, fix it, commit, and report again.` };
           }
           restartedOnce = true;
-          const restarted = await host.call("checkStart", { path: repo.path, command: repo.command, timeoutMs: repo.timeoutMs, base: repo.base }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
+          const restarted = await host.call("checkStart", { path: repo.path, command: repo.command, timeoutMs: repo.timeoutMs, base: repo.base, swarm: repo.swarm }, { hostId, timeoutMs: CHECK_HOST_MARGIN_MS });
           if (restarted.commit !== repo.commit || restarted.files > 0) {
             return { ran, refusal: `The check of ${repo.repo} on ${shortCommit(repo.commit)} ended with no exit, and the worktree no longer holds that commit as it was. Commit, and report again.` };
           }

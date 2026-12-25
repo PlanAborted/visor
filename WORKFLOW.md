@@ -285,7 +285,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
      (`host/landing.ts#lineOf`). Its quick check counts its change from the swarm's branch, given as `BB_CHECK_BASE`
-     (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). One that changes
+     (`model/host-contract.ts#CHECK_BASE_ENV`). `bin/ui-gallery` refuses a run of every surface in a part (`./bin/ui-gallery#hold_part`),
+     which `bb visor part` tells it, unless the split gives that part `wholeRuns`, and then until one such run passes. A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). One that changes
      another repo starts in that repo's project, from the worktree the plugin links to the lead (`domains/repos/index.ts#leadPlace`). The swarm's
      branch stays on the laptop: the plugin never pushes it. It deletes the branch in each repo whose main holds the swarm's work, once
      the parts are closed (`domains/swarm/index.ts#dropBranch`), and keeps it where that work reached no main (`domains/swarm/rules.ts#reposOnMain`)
@@ -303,7 +304,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      Once every part is in, the lead takes the branch in each repo (`read/split.ts#takeBranch`) and hands over the whole. Its report, its
      Accept and its drafts are refused before that (`read/split.ts#leadRefusal`), and so is a report from a worktree that never held a
      part's commit (`host/landing.ts#neverHeld`). Its report runs the
-     whole check (`domains/build/index.ts#startChecks`), and the landing runs it again only when main moved since: a land command that gives
+     whole check (`domains/build/index.ts#startChecks`), which in visor asks for one gallery run of every surface when the UI changed
+     (`model/host-contract.ts#CHECK_SWARM_ENV`), and the landing runs it again only when main moved since: a land command that gives
      the same check whole, in quotes, is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
      In the list, each part keeps a row under its lead from the split's approval to the swarm's landing, and what waits on you stands on

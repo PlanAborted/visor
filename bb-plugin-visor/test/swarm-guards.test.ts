@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { CAP_WHY } from "../domains/chief/cap.js";
 import { storedTaskSchema, type SplitPart } from "../model/index.js";
 import { planIsUsers } from "../read/asks.js";
-import { leadRefusal, partChanges, partOf, splitRefusal } from "../read/split.js";
+import { leadRefusal, NeedState, partBrief, partChanges, partOf, splitRefusal } from "../read/split.js";
 import { reviewAgents } from "../read/tier.js";
 import { BRIEF, DRAWN, GROUNDING, REASONS, refusal } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
@@ -69,6 +69,12 @@ test("the record keeps what each failed whole test run found, for the report", a
   commit(worktree, "FIXED.md", "fixed\n");
   await report();
   assert.deepEqual((await taskNow()).swarm?.failedRuns.map((run) => run.line), ["the page shows no price"]);
+});
+
+test("the check of a lead's report is told it judges a whole swarm", async (t) => {
+  const { worktree, report } = await leadOnMain(t, ["store", "search"], { check: '[ "$BB_CHECK_SWARM" = 1 ]', quickCheck: "false" });
+  commit(worktree, "PRICES.md", "a price\n");
+  assert.equal(await report(), 1);
 });
 
 test("a part whose restart was refused, then closed by hand, still reaches its lead", async (t) => {
@@ -267,6 +273,16 @@ test("a need whose part is started again is told to the part that took its commi
   assert.deepEqual(partChanges(page(null), page("thr_a")), ["store, whose commits you need, started (thr_a)."]);
   assert.match(partChanges(page("thr_a"), page("thr_b")).join(), /store was started again \(thr_b\): drop each commit you took from its earlier session \(thr_a\)/);
   assert.deepEqual(partChanges(page("thr_a"), page("thr_a")), []);
+});
+
+test("a part is told to leave whole suites to the lead, unless the split gives it one run", () => {
+  const swarmWith = (wholeRuns?: boolean) => ({ ...AT_WORK, split: [STORE, { ...part("page"), wholeRuns }], threads: { page: "thr_page" } }) as never;
+  const briefOf = (wholeRuns?: boolean) => partBrief(swarmWith(wholeRuns), "page", null, () => NeedState.open);
+  assert.match(briefOf(), /never a whole suite or the full gallery: the lead runs the whole once/);
+  assert.match(briefOf(true), /in full, once/);
+  const page = (wholeRuns?: boolean) => partOf(swarmWith(wholeRuns), LEAD, "page")!;
+  assert.deepEqual([page().wholeRuns, page(true).wholeRuns], [false, true]);
+  assert.match(partChanges(page(), page(true)).join(), /in full, once/);
 });
 
 test("a stored swarm that cannot be read hands nothing over and takes no split", () => {

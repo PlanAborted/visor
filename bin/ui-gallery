@@ -43,7 +43,8 @@
 #   ui-gallery [--worktree <path>] --reuse [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
 #   ui-gallery [--worktree <path>] --drop                   remove the bb --keep left
 #   ui-gallery --baseline                          every surface on main's plugin, rendered once per main plugin
-#   ui-gallery --stamped                           exit 0 when a stamp matches this checkout's change to the UI
+#   ui-gallery --stamped [--whole]                 exit 0 when a stamp matches this checkout's change to the UI
+#                                                   (--whole: the stamp of a run of every surface)
 #   ui-gallery --prune                             only delete the old runs, templates, baselines and kept bbs
 #   ui-gallery --help                              print this usage
 #
@@ -123,6 +124,8 @@ case "${1:-}" in
         fi
         ;;
 esac
+whole=false
+[ "$mode" = stamped ] && [ "${1:-}" = --whole ] && { whole=true; shift; }
 for arg; do
     case "$arg" in -*) echo "ui-gallery: $arg is not a flag in this place" >&2; usage >&2; exit 2 ;; esac
 done
@@ -130,6 +133,29 @@ done
 # A draw takes the machine's heavy-suite slot for as long as it runs: the CPU it needs is what parallel draws and
 # suites share. Under a held slot (HEAVY_SUITE_HELD) heavy-suite runs it at once.
 draw() { "$here/bin/heavy-suite" "$@"; }
+
+# A thread that builds a part of a swarm draws only the surfaces it changed: every surface is drawn once, at the swarm's
+# end, by its lead. A part whose own work is the gallery runs every surface when its split says wholeRuns, until one
+# such run passes. The visor plugin says which thread is a part (bb visor part): the swarm's branch, then whole when the
+# split allows it, or no. No answer refuses the run, as nothing then says what the thread builds.
+part_branch=""
+whole_run="$cache/whole-runs/${BB_THREAD_ID:-}"
+hold_part() { # hold_part [surface ...]
+    local answer
+    [ -n "${BB_THREAD_ID:-}" ] || return 0
+    answer="$(bb visor part "$BB_THREAD_ID" 2> /dev/null)" && [ -n "$answer" ] ||
+        { echo "ui-gallery: bb visor part gave no answer for this thread, so nothing says whether it builds a part of a swarm: run it again once bb answers" >&2; return 1; }
+    [ "$answer" = no ] && return 0
+    part_branch="$(head -1 <<< "$answer")"
+    [ $# -gt 0 ] || [ -n "${UI_GALLERY_SEEDS:-}" ] && return 0
+    if [ "$(sed -n 2p <<< "$answer")" != whole ]; then
+        echo "ui-gallery: this thread builds one part of a swarm, and the swarm's lead draws every surface once, at its end. Run bin/ui-gallery --fast <the surfaces your part changed>" >&2
+        return 1
+    elif [ -f "$whole_run" ]; then
+        echo "ui-gallery: this part's run of every surface passed already: $(cat "$whole_run"). Run bin/ui-gallery --fast <the surfaces you changed since>" >&2
+        return 1
+    fi
+}
 
 # The cited runs come from the visor plugin's task records; when they cannot be read, nothing is deleted.
 prune_runs() {
@@ -187,7 +213,8 @@ prune_baselines() {
     done
 }
 
-# What a stamp is named by: the checkout's change since main to the plugin (but its docs, skills and tests, which
+# What a stamp is named by: the checkout's change since main (a part of a swarm: since the swarm's branch, as its check
+# counts it, BB_CHECK_BASE) to the plugin (but its docs, skills and tests, which
 # draw nothing) and to the gallery, its new files included. A rebase keeps the stamp while main changed none of
 # the files the change touches; an edit of the change, or a main that changed one of its files, asks for a new
 # run. The stamp holds the run's folder and the surfaces it captured, which --stamped prints.
@@ -196,7 +223,7 @@ prune_baselines() {
 stamp_key() {
     local base index diff status plugin=bb-plugin-visor
     local paths=("$plugin" ":(exclude)$plugin/docs" ":(exclude)$plugin/skills" ":(exclude)$plugin/test" ui-gallery)
-    base="$(git -C "$1" merge-base HEAD main)" || return 1
+    base="$(git -C "$1" merge-base HEAD "${BB_CHECK_BASE:-${part_branch:-main}}")" || return 1
     index="$(mktemp "${TMPDIR:-/tmp}/ui-gallery-index.XXXXXX")" || return 1
     diff="$(export GIT_INDEX_FILE="$index"
         git -C "$1" read-tree HEAD && git -C "$1" add -A -- "${paths[@]}" &&
@@ -237,9 +264,10 @@ failures() { grep '^- ' "$1" | sed -E 's/ \([^()]*\)$//; s/[0-9]+ px/N px/g; s/\
 # stamp <status> <out> <rendered> [surface ...]: a run that passed, or failed only where main's baseline fails,
 # stamps the change it rendered, unless the change moved during the run. A resumed run stamps the same: its text names
 # the runs its other scenes rest on. A fast run and a full one stamp alike: both
-# draw the same captures with the same checks.
+# draw the same captures with the same checks. A run of every surface writes a second stamp, <key>.whole, which a later
+# run of some surfaces leaves: the check of a whole swarm asks for it (--stamped --whole).
 stamp() {
-    local status="$1" out="$2" rendered="$3" main_holds
+    local status="$1" out="$2" rendered="$3" main_holds said
     shift 3
     main_holds="$(baseline_dir)/report.md" || main_holds=/nonexistent
     # A capture that crashed checked nothing after its throw, so its run stamps nothing, whatever the baseline holds.
@@ -247,7 +275,12 @@ stamp() {
         echo "Not stamped: a capture crashed, so the captures after it were not checked." >&2
     elif [ "$status" = 0 ] || { [ -f "$out/report.md" ] && [ -f "$main_holds" ] && [ -z "$(comm -23 <(failures "$out/report.md") <(failures "$main_holds"))" ]; }; then
         if [ -n "$rendered" ] && [ "$(stamp_key "$worktree")" = "$rendered" ]; then
-            mkdir -p "$cache/stamps" && echo "$out, surfaces: ${*:-all}$([ -f "$out/rests" ] && echo "; $(cat "$out/rests")")" > "$cache/stamps/$rendered" &&
+            said="$out, surfaces: ${*:-all}$([ -f "$out/rests" ] && echo "; $(cat "$out/rests")")"
+            if [ $# = 0 ]; then
+                mkdir -p "$cache/stamps" && echo "$said" > "$cache/stamps/$rendered.whole"
+                [ -z "$part_branch" ] || { mkdir -p "$(dirname "$whole_run")" && echo "$said" > "$whole_run"; }
+            fi
+            mkdir -p "$cache/stamps" && echo "$said" > "$cache/stamps/$rendered" &&
                 echo "Stamped: bin/check takes this run for this change's UI."
         else
             echo "Not stamped: the change moved during the run, or its diff since main cannot be read." >&2
@@ -281,6 +314,11 @@ if [ "$mode" = prune ]; then
     exit 0
 elif [ "$mode" = stamped ]; then
     key="$(stamp_key "$here")" || { echo "ui-gallery: cannot read this checkout's change since main" >&2; exit 1; }
+    if [ "$whole" = true ]; then
+        [ -f "$cache/stamps/$key.whole" ] && { echo "A gallery run of every surface passed on this UI: $(cat "$cache/stamps/$key.whole")"; exit 0; }
+        echo "No gallery run of every surface passed on this UI (stamp $key): this check judges a whole swarm, whose parts drew only what each changed. Run bin/ui-gallery --fast, with no surface named" >&2
+        exit 1
+    fi
     [ -f "$cache/stamps/$key" ] && { echo "A gallery run passed on this UI: $(cat "$cache/stamps/$key")"; exit 0; }
     echo "No gallery run passed on this UI (stamp $key): run bin/ui-gallery --fast <surfaces the change touches>" >&2
     exit 1
@@ -295,6 +333,7 @@ elif [ "$mode" = baseline ]; then
     worktree="$(mktemp -d "${TMPDIR:-/tmp}/ui-gallery-main.XXXXXX")"
     git -C "$here" archive "$sha" bb-plugin-visor ui-gallery | tar -x -C "$worktree" || exit 1
 else
+    case "$mode" in render | fast | keep | reuse) hold_part "$@" || exit 2 ;; esac
     kept="$(kept_of "$worktree")"
     case "$mode" in
         fast | presses)

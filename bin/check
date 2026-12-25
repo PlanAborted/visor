@@ -10,6 +10,8 @@
 # already holds the other parts' work (WORKFLOW.md).
 # A change of the plugin's app/ or components/ also needs a gallery run that passed on that UI (bin/ui-gallery
 # writes the stamp, and --stamped reads it): the gallery takes minutes, so check runs none itself.
+# BB_CHECK_SWARM=1 says the check judges a whole swarm, on its lead's worktree: the plugin sets it, and that gallery run
+# must be one of every surface, as each part drew only what it changed.
 # A change of the plugin or of ui-gallery also has each listed two-press control pressed once (bin/ui-gallery
 # --presses, whose header states its budget): one that the change moved, renamed or hid fails check, wherever in the
 # plugin the change is. A stamp does not say this, as it is asked for the UI's folders alone and a run of any surface makes it.
@@ -264,7 +266,11 @@ suites() {
     fi
     # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
     if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then
-        always "a gallery run passed on this UI" bin/ui-gallery --stamped
+        if [ -n "${BB_CHECK_SWARM:-}" ]; then
+            always "a gallery run of every surface passed on this UI" bin/ui-gallery --stamped --whole
+        else
+            always "a gallery run passed on this UI" bin/ui-gallery --stamped
+        fi
     fi
     # show-tell's Swift tests run on a fresh clone of the commit show-tell.pin names, about a minute, so they run only
     # when the change moves the pin; a pin not on GitHub fails them.

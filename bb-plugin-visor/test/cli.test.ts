@@ -93,6 +93,18 @@ test("edits says yes with no task, and no with why for an answer task", async (t
   assert.match(out(await harness.runCli(["edits", TASK])), /^no\nThis is an answer task/);
 });
 
+test("part names the swarm's branch of a part, says when it runs a suite in full, and says no for any other thread", async (t) => {
+  const { harness } = await host(t);
+  assert.equal(out(await harness.runCli(["part", TASK])), "no");
+  await harness.runCli(["set", TASK, JSON.stringify(STEPS)]);
+  assert.equal(out(await harness.runCli(["part", TASK])), "no");
+  const part = { lead: "thr_lead", branch: "swarm/thr_lead", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] };
+  await harness.runCli(["set", TASK, JSON.stringify({ ...STEPS, part })]);
+  assert.equal(out(await harness.runCli(["part", TASK])), "swarm/thr_lead");
+  await harness.runCli(["set", TASK, JSON.stringify({ ...STEPS, part: { ...part, wholeRuns: true } })]);
+  assert.equal(out(await harness.runCli(["part", TASK])), "swarm/thr_lead\nwhole");
+});
+
 test("edits says no to a change task in force that runs in the project's git checkout, and yes on a worktree of its own", async (t) => {
   const inForce = JSON.stringify({ ...STEPS, interview: { ask: "Build it.", asStated: true, branches: [] } });
   const checkout = await host(t);
