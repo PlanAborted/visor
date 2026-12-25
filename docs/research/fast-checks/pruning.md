@@ -1,14 +1,14 @@
 # Which tests can merge or go, and which faults the checks catch today
 
 Asked: a fixed set of faults that shows whether a faster check still catches what the old one caught, and the tests of visor and the dotfiles that can merge or go, with the proof for each.
-Tried on 25 December 2026, on visor `e793a48` and the dotfiles `0db5b329`, in throwaway copies. No test and no script of either repo changed.
+Tried on 25 December 2026, on visor `e793a48` and the dotfiles `0db5b329`, in throwaway copies. The build that followed the same day did the merges, took out the four tests and repaired every miss, and the script holds its code.
 
 ## The answer
 
-- **The script [`faults`](faults) plants 51 faults, one at a time.** Today's tests catch 43 and miss 8. Run it before and after each change of the build.
+- **The script [`faults`](faults) plants 56 faults, one at a time.** Before the build the tests caught 43 of its first 51 and missed 8. They catch every one now. Run it before and after each change that makes a check faster.
 - **Two merges take three tests out**, and cut `landstages.test.ts` from 39.8 to 28.0 s today. A third takes one run of the whole script out of each `check.test.sh`.
 - **Four tests can go.** For each one, the code it covers was broken, and another named test failed.
-- **Repair the 7 misses that are left before the build changes that code.** One was repaired the same day. Six of them are in the code that finds what changed. Change 6 of [checks.md](checks.md) rewrites that code in both `bin/check`, and idea 2 of [plugin-tests.md](plugin-tests.md) edits `select.mjs` around it.
+- **The 8 misses are repaired.** Six of them were in the code that finds what changed, which decides what a quick check leaves out.
 
 Pruning saves little beside the changes of the other pages. Nearly all the slow tests are slow because they wait, and those waits are fixed at their cause there.
 
@@ -29,53 +29,45 @@ DOTFILES=<checkout> docs/research/fast-checks/faults leak-check   the faults of 
 
 ### What it says today
 
-Each fault ran at least once on the code of that commit, in groups and never as one whole run. So the time of a whole run was not measured. The groups for `check` took 331 s, `landing` about 45 s, `leak-check`, `land-on-main` and `dotfiles check` together 161 s, and `gallery` 87 s, on a busy Mac. Give several short groups to the slot, not one long run.
+Each fault ran on the finished build, in four groups: `check` alone took 207 s, `practice`, `npm-ready`, `gate`, `landing` and `land-on-main` together 69 s, and `gallery` 77 s. The fourth held the rest. Give several short groups to the slot, not one long run.
 
 | Group | Faults | Caught by |
 |---|---|---|
-| `check` | 7: 5 caught, 2 missed | `bin/check.test.sh` |
-| `passes` | 3 caught | `bb-plugin-visor/test/select.test.ts` |
-| `select` | 4: 2 caught, 2 missed | `bb-plugin-visor/test/select.test.ts` |
-| `practice-bb` | 4: 2 caught, 2 missed | `bin/practice-bb.test.sh` |
-| `npm-ready` | 4 caught | `bin/npm-ready.test.sh` |
-| `gate` | 5 caught | `claude/guards/hooks/test/gate-real-systems.test.sh` |
-| `landing` | 5 caught | two named tests of `land.test.ts` and one of `landstages.test.ts`, in `bb-plugin-visor/test/` |
-| `gallery` | 6 caught: a box too wide, a pane not drawn yet (two ways), a press that moves at once and one that moves late, and a scene that keeps a pass it must lose | `bin/ui-gallery --fast message`, `bin/ui-gallery --presses` and `ui-gallery/scenes.test.mjs` |
-| `dotfiles check` | 4: 2 caught, 2 missed | the dotfiles' `bin/check.test.sh` |
-| `leak-check` | 4 caught | `leak-check.test.sh` |
-| `land-on-main` | 5 caught | `land-on-main.test.sh` |
+| `check` | 9 | `bin/check.test.sh` |
+| `passes` | 3 | `bb-plugin-visor/test/select.test.ts` |
+| `select` | 4 | `bb-plugin-visor/test/select.test.ts` |
+| `practice-bb` | 4 | `bin/practice-bb.test.sh` |
+| `npm-ready` | 4 | `bin/npm-ready.test.sh` |
+| `gate` | 5 | `claude/guards/hooks/test/gate-real-systems.test.sh` |
+| `landing` | 5 | two named tests of `land.test.ts` and one of `landstages.test.ts`, in `bb-plugin-visor/test/` |
+| `gallery` | 8: a box too wide, a pane not drawn yet (two ways), a press that moves at once and one that moves late, a scene that keeps a pass it must lose, a Land tab that waits for a read of its own, and what one pane leaves open for the next | `bin/ui-gallery --fast message` and `land`, `bin/ui-gallery --presses`, `ui-gallery/scenes.test.mjs` and `ui-gallery/gallery.test.mjs` |
+| `dotfiles check` | 4 | the dotfiles' `bin/check.test.sh` |
+| `leak-check` | 5 | `leak-check.test.sh` |
+| `land-on-main` | 5 | `land-on-main.test.sh` |
 
-### After the first faster tests
+### The faults no test caught before the build
 
-Tried the same day on the swarm's branch (`1585830`), which holds the faster tests of `practice-bb`, `npm-ready` and `gate-real-systems`: `faults practice-bb npm-ready gate`, 13 faults in 72 s. Every fault the old tests caught is still caught. One known miss is repaired: "a fresh instance starts no bb". The script now expects it caught, so its list holds 44 caught and 7 missed.
-
-### The faults no test catches today
-
-| Fault | Why nothing catches it | Repair |
+| Fault | Why nothing caught it | The test that catches it now |
 |---|---|---|
-| `bin/check` does not see an untracked file | each case of `bin/check.test.sh` edits a tracked file | a case that adds a file to a folder a suite reaches |
-| `bin/check` sees a renamed file by its new name alone | no case renames a file | a case that moves a file out of a folder a suite reaches |
-| the same two in the dotfiles' `bin/check` | the same gap in its `bin/check.test.sh` | the same two cases |
-| `select.mjs` picks no test for a change | `test/select.test.ts` runs only its mode `all`, never `changed` | a case that runs `changed` after an edit |
-| `select.mjs` does not see an untracked file | the same | a case that runs `changed` after a new file |
-| `practice-bb start` starts no bb on an empty folder | in `bin/practice-bb.test.sh`, the half of "a fresh instance runs the pinned bb" after `&&` stands outside the `check` function, so it is never counted | put both halves in the check, and let the stand-in bb start on an empty folder: it crashes there today, with no fault too. Change 2 of [checks.md](checks.md) does both, and is **done** on the swarm's branch |
-| `practice-bb start` starts a copy in which nothing keeps the plugins off | in "a start on a copy with no user's choice fails", the stand-in bb crashes on that copy, so the start fails without the guard too | a stand-in bb that starts on that copy, whose database holds no choice of the user's. Change 2 of [checks.md](checks.md) does not cover it |
+| `bin/check` does not see an untracked file | each case edited a tracked file | "an untracked file counts" |
+| `bin/check` sees a renamed file by its new name alone | no case renamed a file | "a renamed file counts for its old path" |
+| the same two in the dotfiles' `bin/check` | the same gap | "a file git does not track yet runs its suite" and "a file moved out of a suite's folder runs that suite" |
+| `select.mjs` picks no test for a change | the test ran only its mode `all`, never `changed` | "an edit runs the tests that reach the file, committed or not" |
+| `select.mjs` does not see an untracked file | the same | "a new file that git does not track yet runs the tests that reach it" |
+| `practice-bb start` starts no bb on an empty folder | half of the check stood outside the `check` function | "a fresh instance runs the pinned bb" |
+| `practice-bb start` starts a copy in which nothing keeps the plugins off | the stand-in bb crashed on that copy, so the start failed without the guard too | "a start on a copy with no user's choice fails" |
 
-The quick check decides with the code of the first five rows what it leaves out, so a miss there hides every other test.
+**`select.mjs` did hold the rename fault.** It named a moved file by its new path alone, so a test that reached the old path did not run. "a renamed or deleted file runs the tests that reach its old path" now holds it.
 
-**`select.mjs` may already hold the rename fault.** It lists the change with `git diff --name-only`, which names a renamed file by its new path alone. This comes from reading the code. It was not made to happen.
+### Two faults a faster check misses first
 
-### Three faults to keep in view while the build runs
-
-- **The landing's waits.** Idea 1 of [plugin-tests.md](plugin-tests.md) shortens the two 5 s waits in the tests alone. Two faults set the real waits to 10 minutes. After idea 1 the tests' fake host replaces `LAND_WAIT_MS`, so they can no longer see its real length. If the script then reports a miss, add one plain check of the constant. The other wait, `LEFT_COMMAND_LOOK_MS`, is found by its 5 s length, so a wrong one still shows.
-- **A pane that is drawn late and does not say so.** The box comes 80 ms after the pane. Today's wait sees it in all 27 scenes. With looks 10 ms apart, as change 4 of [gallery.md](gallery.md) proposes, 6 of the 27 were captured too early, and the script fails. So that change needs another form, such as two drawn frames between the looks.
-- **A press that moves late.** The fault moves the press 150 ms after it. Change 5 of [gallery.md](gallery.md) looks for 50 ms of rest, so it can miss this fault. That is the test its page asks for.
+- **A pane that is drawn late and does not say so.** The box comes 80 ms after the pane. With looks 10 ms apart and nothing else, 6 of the 27 scenes were captured too early. The page now also counts the timers it holds, and all 27 show the box. So that change needs another form, such as two drawn frames between the looks.
+- **A press that moves late.** The fault moves the press 150 ms after it. A wait for 50 ms of rest alone can miss it, so the wait also counts each short timer and animation (`ui-gallery/fast/still.mjs`).
 
 ### What the script does not cover
 
-- **The full gallery.** Change 1 of [gallery.md](gallery.md) moves between panes inside bb, and a state can then pass from one pane to the next. Only a full draw shows that.
+- **The full gallery on a practice bb.** Its one fault here runs against a small stand-in app.
 - **These have no fault of their own:** the tests of `heavy-suite`, `install`, `setup-bb`, `move-plugin-id`, `name-check`, `papercut`, `plugins-check`, `settings-check`, `bin/ui-gallery` and its nightly run; the `bb-app` tests; the dotfiles' other suites; the hook tests but `gate-real-systems`; the plugin's types and lint; the gallery's `stall`, `states` and `stub-gh` tests; the plugin's tests but the three files above, `landing.test.ts` and `tickets.test.ts` among them. A change that splits one of these, or runs it beside others, needs a fault there first.
-- **Code that does not exist yet.** The list of clean versions of the leak check, the shared passes and the side-by-side suites each need a fault of their own once they are built. The first is a listed word that is added after a clean run.
 
 ## Tests to merge
 
@@ -104,7 +96,7 @@ Tests that repeat one setup, before any test goes. The merged tests were written
 |---|---|---|
 | the host gives no last line: `printedOf` (`host/landing.ts`) returns `{}` | "while a landing's check runs" fails | fails |
 
-**Merges 1 and 2 together:** `landstages.test.ts` ran 9 tests in 39.8 s, then 7 in 28.0 s, side by side with other runs. Once the 5 s waits are short (idea 1 of [plugin-tests.md](plugin-tests.md)), the saving is small. Do idea 1 first.
+**Merges 1 and 2 together:** `landstages.test.ts` ran 9 tests in 39.8 s, then 7 in 28.0 s, side by side with other runs. With the short waits of idea 1 of [plugin-tests.md](plugin-tests.md), the file now takes 6.3 s.
 
 ### 3. The run that reads a suite's seconds
 
