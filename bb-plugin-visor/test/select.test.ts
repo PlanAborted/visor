@@ -4,7 +4,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git, tempDir } from "./support/repo.js";
 import { until } from "./support/until.js";
@@ -163,6 +163,16 @@ test("one wave runs alone when the check asks for it", (t) => {
   write("test/c.test.ts", logs("c"));
   assert.deepEqual(ran({ CHECK_WAVE: "due" }).names, ["c"]);
   assert.deepEqual(ran({ CHECK_WAVE: "stale" }).names, ["a"]);
+});
+
+test("Node keeps the tests' compiled code for its own version alone, and a process a test starts adds none", (t) => {
+  const { plugin, write, run } = pluginOf(t, { "test/a.test.ts": `import { test } from "node:test";\ntest("a", () => { if (process.env.NODE_COMPILE_CACHE) throw new Error("passed on"); });\n` });
+  const compiled = join("node_modules", ".cache", "compiled");
+  write(join(compiled, "v1.0.0", "old"), "of a Node no longer here");
+  const { status, stdout, stderr } = run();
+  assert.equal(status, 0, stdout + stderr);
+  assert.deepEqual(readdirSync(join(plugin, compiled)), [process.version]);
+  assert.ok(readdirSync(join(plugin, compiled, process.version)).length > 0, "the code is kept");
 });
 
 /** Three tests: one imports a file, one names a file by its path, one names a folder. */
