@@ -6,7 +6,8 @@
 #   gate-bb start [<worktree>]     start it from nothing on that worktree (this checkout when none is given): the last one,
 #                                  with every press made on it, goes first
 #                                  GATE_SAMPLES=gate holds the five journeys alone; GATE_SAMPLES=kinds adds the other
-#                                  kinds of ask, to look at and never to press: a message there would go to Slack
+#                                  kinds of ask, to look at and never to press: a message there would go to Slack;
+#                                  GATE_SAMPLES=docs holds the day as the docs picture it, in the theme visor installs
 #   gate-bb reset                  put the sample day back as it began, with every press on it undone; each task keeps
 #                                  its address
 #   gate-bb stop                   stop it; its data stays
@@ -21,8 +22,9 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-# Its own port, outside the range practice-bb claims from and apart from the default instance.
-export PRACTICE_PORT=38970
+# Its own port, outside the range practice-bb claims from and apart from the default instance. bin/ui-gallery --docs
+# gives one it claimed, so the bb it makes and removes is never the one the user walks.
+export PRACTICE_PORT="${GATE_PORT:-38970}"
 practice="$here/bin/practice-bb"
 seed="$here/ui-gallery/seed"
 
@@ -38,14 +40,23 @@ wear_theme() {
     "$practice" bb theme set "$id" > /dev/null
 }
 
+# The theme bin/setup-bb gives a new laptop, from this repo: the pictures show what a new user sees.
+wear_installed() {
+    mkdir -p "$("$practice" bb theme dir)" && cp -R "$here/theme/catppuccin-vivid" "$("$practice" bb theme dir)/" &&
+        "$practice" bb theme set catppuccin-vivid > /dev/null
+}
+
 data="$("$practice" data)"
 repos="$data-repos"
+
+# The samples whose sessions play a scene.
+plays() { [ "$1" = day ] || [ "$1" = docs ]; }
 
 # Sets the samples as they begin, and plays the scenes of the sample day.
 set_samples() {
     local samples="$1"
     VISOR_SEEDS="$samples" python3 -I "$seed/seed.py" "$PRACTICE_PORT" "$data/seeded.json" "$data/thread-storage" || return 1
-    [ "$samples" != day ] || VISOR_SEEDS=day python3 -I "$seed/play.py" play "$PRACTICE_PORT" "$data/seeded.json" "$repos"
+    ! plays "$samples" || VISOR_SEEDS="$samples" python3 -I "$seed/play.py" play "$PRACTICE_PORT" "$data/seeded.json" "$repos"
 }
 
 # The sample day, cleared of every press on it, then set again.
@@ -55,7 +66,7 @@ reset() {
 
 start() {
     local worktree="$1" tools suite="$here/bin/heavy-suite" samples="${GATE_SAMPLES:-day}"
-    [ "$samples" != day ] || suite="$repos/heavy-suite"
+    ! plays "$samples" || suite="$repos/heavy-suite"
     "$practice" remove
     "$practice" start "$worktree" || return 1
     # A Go press asks the real-system hook first, and the plugin's default names it under ~/visor.
@@ -65,7 +76,7 @@ start() {
         "$practice" bb plugin config visor set projects "{\"$repos/kit\":{\"landing\":\"main\",\"check\":\"true\"},\"$repos/shop\":{\"landing\":\"pull-request\",\"check\":\"true\"}}" > /dev/null &&
         "$practice" bb plugin config visor set reviewSources "[]" > /dev/null &&
         "$practice" bb plugin config visor set tools "$tools" > /dev/null || return 1
-    wear_theme || return 1
+    if [ "$samples" = docs ]; then wear_installed; else wear_theme; fi || return 1
     VISOR_SEEDS="$samples" python3 -I "$seed/template.py" "$PRACTICE_PORT" "$repos" || return 1
     set_samples "$samples" || return 1
     echo "The second visor is at http://127.0.0.1:$PRACTICE_PORT, with the plugin of $worktree"

@@ -42,6 +42,7 @@
 #   ui-gallery [--worktree <path>] --presses                press each listed two-press control once, on fixtures; stamps nothing
 #   ui-gallery [--worktree <path>] --reuse [--cold] [--sharp] [surface ...]    capture again on the bb --keep left, with the plugin rebuilt
 #   ui-gallery [--worktree <path>] --drop                   remove the bb --keep left
+#   ui-gallery --docs                              draw the pictures of the README and the guide again, into docs/img
 #   ui-gallery --baseline [--cold]                 every surface on main's plugin, rendered once per main plugin
 #   ui-gallery --stamped [--whole]                 exit 0 when a stamp matches this checkout's change to the UI
 #                                                   (--whole: the stamp of a run of every surface)
@@ -65,6 +66,10 @@
 # Its run folder is a temporary one, so the runs of bin/check push no gallery run past the newest 5, and one that
 # passes deletes it. Each control is a scene of the fast path, in the same record: after a fast run on the same files
 # it has none left to press.
+#
+# --docs draws the pictures the README and the guide show (ui-gallery/docs.mjs) at scale 2 on a second visor of its own
+# (bin/gate-bb, on a port it claims) with the sample day, in about a minute, and removes that bb. The gallery's checks run on them, and docs/img
+# changes only when each one passes. It stamps nothing: the hand-over run is a --fast one.
 #
 # --cold loads bb anew for each pane of a task's page, as a user meets it who opens bb on that task. A plain full run
 # loads it once a lane and moves inside it, in half the time, so it misses a fault that shows only on a first load. The
@@ -116,7 +121,7 @@ usage() { sed -n '/^#   ui-gallery/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //'; }
 for arg; do [ "$arg" = --help ] && { usage; exit 0; }; done
 mode=render
 case "${1:-}" in
-    --prune | --stamped | --baseline) mode="${1#--}"; shift ;;
+    --prune | --stamped | --baseline | --docs) mode="${1#--}"; shift ;;
     *)
         if [ "${1:-}" = --worktree ]; then
             worktree="$(cd "${2:?usage: ui-gallery [--worktree <path>] [surface ...]}" && pwd)" || exit 1
@@ -321,6 +326,21 @@ keeps_passes() {
     return 0
 }
 
+# The pictures of the docs, drawn from nothing: docs/img takes them once every check passed, and drops every other picture.
+draw_docs() {
+    local port out images="$here/docs/img"
+    installed "$here/ui-gallery" || return 1
+    port="$("$here/bin/practice-bb" claim)" || return 1
+    trap "GATE_PORT=$port '$here/bin/gate-bb' remove > /dev/null" EXIT
+    out="$cache/$(date +%Y%m%d-%H%M%S)-$port"
+    mkdir -p "$out"
+    GATE_PORT="$port" GATE_SAMPLES=docs "$here/bin/gate-bb" start > "$out/setup.log" 2>&1 ||
+        { tail -5 "$out/setup.log" >&2; echo "ui-gallery: the docs' bb did not start, so docs/img stays as it was: $out/setup.log" >&2; return 1; }
+    UI_GALLERY_SCALE=2 draw node "$here/ui-gallery/gallery.mjs" "http://127.0.0.1:$port" "$here/bb-plugin-visor" "$(PRACTICE_PORT="$port" "$here/bin/practice-bb" data)/seeded.json" "$out" docs ||
+        { echo "ui-gallery: a check failed, so docs/img stays as it was. Captures and report: $out" >&2; return 1; }
+    rm -f "$images"/*.png && mkdir -p "$images" && cp "$out/docs"/*.png "$images/" && echo "The docs' pictures are drawn again in $images"
+}
+
 baseline=""
 keep_bb=false
 reuse=false
@@ -331,6 +351,10 @@ if [ "$mode" = prune ]; then
     prune_baselines
     prune_kept
     exit 0
+elif [ "$mode" = docs ]; then
+    [ $# = 0 ] || { echo "usage: ui-gallery --docs (it draws every picture of the docs)" >&2; exit 2; }
+    draw_docs
+    exit
 elif [ "$mode" = stamped ]; then
     key="$(stamp_key "$here")" || { echo "ui-gallery: cannot read this checkout's change since ${BB_CHECK_BASE:-main}" >&2; exit 1; }
     if [ "$whole" = true ]; then

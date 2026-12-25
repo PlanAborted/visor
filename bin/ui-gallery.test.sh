@@ -335,5 +335,36 @@ import 'dep';
     fi
 }
 
+# The docs' pictures: a draw that fails leaves docs/img as it was, one that passes replaces it whole, and both remove their bb.
+docs_pictures() {
+    mkdir -p "$repo/docs/img"
+    echo old > "$repo/docs/img/old.png"
+    cat > "$repo/bin/gate-bb" <<STUB
+#!/usr/bin/env bash
+echo "\$1 \$GATE_PORT" >> "$tmp/gate.log"
+STUB
+    chmod +x "$repo/bin/gate-bb"
+    cat > "$repo/ui-gallery/gallery.mjs" <<'STUB'
+import fs from 'node:fs';
+const [out, surface] = process.argv.slice(5);
+if (surface !== 'docs') process.exit(3);
+fs.mkdirSync(`${out}/docs`, { recursive: true });
+fs.writeFileSync(`${out}/docs/new.png`, 'new');
+process.exit(Number(process.env.DRAW_STATUS ?? 0));
+STUB
+    mkdir -p "$tmp/practice" && echo '{}' > "$tmp/practice/seeded.json"
+    for want in "1 old.png" "0 new.png"; do
+        : > "$tmp/gate.log"
+        DRAW_STATUS="${want%% *}" "$repo/bin/ui-gallery" --docs > "$tmp/docs.log" 2>&1
+        got="$? $(ls "$repo/docs/img")"
+        if [[ "$got" == "$want" && "$(cat "$tmp/gate.log")" == $'start 39990\nremove 39990' ]]; then
+            echo "ok    a draw of the docs that exits ${want%% *} leaves ${want#* }, and no bb"
+        else
+            echo "FAIL  want $want, got $got, bb: $(cat "$tmp/gate.log"), log: $(cat "$tmp/docs.log")  a draw of the docs"
+            failed=1
+        fi
+    done
+}
+
 . "$(dirname "$0")/side-by-side"
-side_by_side setup stamps part_of_a_swarm passes_and_baseline installs_and_slots
+side_by_side setup stamps part_of_a_swarm passes_and_baseline installs_and_slots docs_pictures
