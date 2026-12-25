@@ -1,9 +1,8 @@
 // What stops work and no row of the list says: a red main nobody fixes, and a usage window that is spent or runs out soon.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { MainHealth, ProviderUsage } from "../model/index.js";
+import type { MainHealth, UsageAccount } from "../model/index.js";
 import { faultsOf, OUT_SOON_MS } from "../read/faults.js";
-import { usageOf } from "../domains/overview/index.js";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 24, 15, 42).getTime();
@@ -18,7 +17,7 @@ test("a red main is said while no open task fixes it", () => {
   assert.equal(read({ mains: [health(true)] }).length, 0);
 });
 
-const usage = (usedPercent: number, resetsIn: number, lengthMs: number | null = 5 * HOUR): ProviderUsage[] => [{ provider: "claude-code", status: "ok", plan: null, windows: [{ label: "Current session", usedPercent, resetsAt: NOW + resetsIn, lengthMs, model: null }] }];
+const usage = (usedPercent: number, resetsIn: number, lengthMs: number | null = 5 * HOUR): UsageAccount[] => [{ id: "a", provider: "claude-code", name: null, plan: null, state: "ok", why: null, readAt: NOW, serves: true, active: false, refused: false, windows: [{ label: "Current session", usedPercent, resetsAt: NOW + resetsIn, lengthMs, model: null }] }];
 
 test("a usage window is said once it is spent, and shortly before it runs out", () => {
   assert.deepEqual(read({ usage: usage(100, 2 * HOUR) }).map((each) => each.what), ["Current session of Claude Code is spent until 17:42."]);
@@ -31,23 +30,15 @@ test("a usage window is said once it is spent, and shortly before it runs out", 
   assert.equal(read({ usage: usage(50, 4 * 24 * HOUR, 7 * 24 * HOUR) }).length, 0);
 });
 
-test("bb's usage read is parsed at the boundary: a known kind gives the window's length, an unknown one none", () => {
-  const read = {
-    "claude-code": { status: "ok", planLabel: "Team", windows: [{ label: "Current session", usedPercent: 36, resetsAt: "2026-12-16T07:19:59.814Z", kind: "five-hour" }, { label: "Fable", usedPercent: 24, resetsAt: "2026-12-17T19:59:59.814Z", kind: "weekly", model: "fable" }, { label: "Monthly", usedPercent: 3, kind: "monthly" }] },
-    "acp-grok": { status: "not_installed" },
-    codex: { status: "unauthenticated" },
-  };
-  assert.deepEqual(usageOf(read), [
-    {
-      provider: "claude-code",
-      status: "ok",
-      plan: "Team",
-      windows: [
-        { label: "Current session", usedPercent: 36, resetsAt: Date.parse("2026-12-16T07:19:59.814Z"), lengthMs: 5 * HOUR, model: null },
-        { label: "Fable", usedPercent: 24, resetsAt: Date.parse("2026-12-17T19:59:59.814Z"), lengthMs: 7 * 24 * HOUR, model: "fable" },
-        { label: "Monthly", usedPercent: 3, resetsAt: null, lengthMs: null, model: null },
-      ],
-    },
-    { provider: "codex", status: "unauthenticated", plan: null, windows: [] },
-  ]);
+test("with several accounts, a stop is said only once none has room", () => {
+  const [first] = usage(100, 2 * HOUR);
+  const [second] = usage(100, 3 * HOUR);
+  const [room] = usage(20, 1 * HOUR);
+  assert.deepEqual(read({ usage: [first!, room!] }), []);
+  assert.deepEqual(read({ usage: [first!, second!] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code are spent until 17:42.", "No turn starts before that."]]);
+  const [soon] = usage(50, 4 * HOUR);
+  assert.deepEqual(read({ usage: [first!, soon!] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code run out in 1 h.", "At this pace. The first resets at 17:42."]]);
+  assert.deepEqual(read({ usage: [first!, second!, soon!] }).map((each) => each.what), ["All 3 accounts of Claude Code run out in 1 h."]);
+  const fable = (account: UsageAccount): UsageAccount => ({ ...account, windows: account.windows.map((window) => ({ ...window, model: "fable" })) });
+  assert.deepEqual(read({ usage: [fable(first!), fable(second!)] }).map((each) => [each.what, each.detail]), [["Both accounts of Claude Code, for fable, are spent until 17:42.", "No turn on fable starts before that."]]);
 });

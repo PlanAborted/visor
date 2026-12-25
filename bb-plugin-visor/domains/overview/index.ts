@@ -1,8 +1,7 @@
 // The overview domain: what the Overview page reads past the tasks, each part on its own, so a part that cannot be
 // read is said in its place while the others draw. The page's sums are read/overview.ts and read/faults.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
-import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type ProviderUsage, type Task } from "../../model/index.js";
+import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Task, type Usage } from "../../model/index.js";
 import type { ProjectFlow } from "../../read/flow.js";
 
 export interface OverviewDeps {
@@ -10,6 +9,8 @@ export interface OverviewDeps {
   mains(): Promise<MainHealth[]>;
   /** Each project's flow over 14 days (the flow domain). */
   flow(): Promise<ProjectFlow[]>;
+  /** Every account's usage (the usage domain). */
+  usage(): Promise<Usage>;
   readTask(threadId: string): Promise<Task | null>;
   /** Every task the plugin kept, open or closed, and the open ones (the tasks domain). */
   allThreads(): Promise<string[]>;
@@ -21,45 +22,8 @@ const DAY_HOURS = 24;
 const WEEK_DAYS = 7;
 
 const HOUR_MS = 3_600_000;
-const FIVE_HOURS = 5;
 const WEEK_HOURS = WEEK_DAYS * DAY_HOURS;
 export const WEEK_MS = WEEK_HOURS * HOUR_MS;
-/** The window kinds bb names, as `bb settings usage --json` printed them on 2026-12-15, and the length of each. */
-const WINDOW_LENGTH_MS: Record<string, number> = { "five-hour": FIVE_HOURS * HOUR_MS, weekly: WEEK_HOURS * HOUR_MS };
-
-/** bb's usage read, parsed at the boundary: the SDK's type names no window kind, which bb sends. */
-const usageReadSchema = z.record(
-  z.string(),
-  z.object({
-    status: z.string(),
-    planLabel: z.string().nullish(),
-    windows: z
-      .array(z.object({ label: z.string(), usedPercent: z.number(), resetsAt: z.string().nullish(), kind: z.string().nullish(), model: z.string().nullish() }))
-      .default([]),
-  }),
-);
-
-/** The providers' usage as the page reads it: a provider not installed here is left out. */
-export function usageOf(read: unknown): ProviderUsage[] {
-  return Object.entries(usageReadSchema.parse(read)).flatMap(([provider, each]) =>
-    each.status === "not_installed"
-      ? []
-      : [
-          {
-            provider,
-            status: each.status,
-            plan: each.planLabel ?? null,
-            windows: each.windows.map((window) => ({
-              label: window.label,
-              usedPercent: window.usedPercent,
-              resetsAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
-              lengthMs: (window.kind && WINDOW_LENGTH_MS[window.kind]) || null,
-              model: window.model ?? null,
-            })),
-          },
-        ],
-  );
-}
 
 export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
   /** A part read on its own: why it failed goes to the page, and to the log. */
@@ -112,7 +76,7 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
     const now = Date.now();
     const [mains, usage, done, flow] = await Promise.all([
       part("main checks", deps.mains),
-      part("usage limits", async () => usageOf(await bb.sdk.system.usageLimits())),
+      part("usage limits", deps.usage),
       part("tasks of the week", () => doneTasks(now)),
       part("flow", deps.flow),
     ]);
