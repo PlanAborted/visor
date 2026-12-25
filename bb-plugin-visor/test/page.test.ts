@@ -5,7 +5,7 @@ import { taskSchema } from "../model/index.js";
 import { DRAWN } from "./support/host.js";
 import { seedTask } from "./support/seeds.js";
 import type { ThreadState } from "../read/move.js";
-import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, pagePath, partOfPage, readsReplaced, viewOf } from "../read/page.js";
+import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, pagePath, partOfPage, changePath, fileOfPage, readsReplaced, viewOf } from "../read/page.js";
 
 const brief = { problem: "x", build: "x", where: { epic: null, screen: null, before: [], after: [] }, words: [], links: [], version: 1, revision: null, at: 1 };
 const planBody = { intent: "x", changesData: false, renames: [], realSystems: [], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "x", reach: "x" } };
@@ -57,6 +57,7 @@ test("the address names the part of the page it shows", () => {
   assert.equal(partOfPage("thr_1"), null);
   assert.equal(partOfPage("thr_1/chat"), "chat");
   assert.equal(partOfPage("thr_1/about"), "about");
+  assert.equal(partOfPage("thr_1/change/web/src/a.ts"), "change");
   assert.equal(partOfPage("thr_1/junk"), null);
   assert.equal(threadOfPage(pagePath("thr_1", "chat")), "thr_1");
 });
@@ -173,4 +174,12 @@ test("a step of the user's own is an ask beside a question, and another step in 
   assert.equal(openingOf(asksOn({ ...yours("Sign in"), decisions: [question("q1")] }), new Set(["question:q1"]))?.row, "step-1");
   assert.equal(openingOf(asksOn(yours("Sign in")), seenOf(yours("Sign in"))), null);
   assert.equal(openingOf(asksOn(yours("Pay the bill")), seenOf(yours("Sign in")))?.row, "step-1");
+});
+
+test("the address of a changed file gives back its repo and its path, whatever its letters", () => {
+  const file = { repo: "web", path: "src/[id]/a file #1.ts" };
+  const encoded = changePath("thr_1", file).split("/").map(encodeURIComponent).join("/");
+  assert.deepEqual(fileOfPage(encoded), file);
+  assert.equal(fileOfPage(changePath("thr_1")), null);
+  assert.equal(fileOfPage("thr_1/chat/web/a.ts"), null);
 });

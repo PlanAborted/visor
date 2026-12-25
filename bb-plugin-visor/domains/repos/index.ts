@@ -154,6 +154,14 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     return { hostId: environment.hostId, repos: [...own, ...linked] };
   }
 
+  /** One of those repos by its path. Its range is the task's record, never the caller's, who names the repo alone. */
+  async function diffRepoAt(threadId: string, path: string): Promise<{ hostId: string; repo: DiffRepo }> {
+    const { hostId, repos } = await diffRepos(threadId);
+    const repo = repos.find((each) => each.path === path && each.missing === null);
+    if (!repo) throw new Error("That repo is not one of this task's");
+    return { hostId, repo };
+  }
+
   /** The files of the task's repos that hold each name, on their base branch: a linked repo's start with its name. */
   async function namesIn(threadId: string, names: readonly string[]): Promise<Hits[]> {
     const { hostId, repos: listed } = await diffRepos(threadId);
@@ -385,14 +393,15 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
   });
 
   const handlers = {
-    // The range is the task's record, never the caller's: the caller names the repo by its path.
     repo_changes: async ({ threadId, path }: z.output<(typeof rpcContract)["repo_changes"]["input"]>) => {
-      const { hostId, repos } = await diffRepos(threadId);
-      const repo = repos.find((each) => each.path === path && each.missing === null);
-      if (!repo) throw new Error("That repo is not one of this task's");
+      const { hostId, repo } = await diffRepoAt(threadId, path);
       if (!repo.head) return host.call("repoChanges", { path, base: repo.base }, { hostId });
       const changes = await host.call("landedChanges", { path, base: repo.base, head: repo.head }, { hostId });
       return { ...changes, link: repo.link ?? changes.link };
+    },
+    file_sides: async ({ threadId, path, was, now }: z.output<(typeof rpcContract)["file_sides"]["input"]>) => {
+      const { hostId, repo } = await diffRepoAt(threadId, path);
+      return host.call("fileSides", { path, base: repo.base, head: repo.head, was, now }, { hostId });
     },
     task_repos: async ({ threadId }: z.output<(typeof rpcContract)["task_repos"]["input"]>) => (await diffRepos(threadId)).repos,
   };

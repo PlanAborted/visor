@@ -193,7 +193,7 @@ const CLAIM = { seen: "ok", known: "past", unchecked: "gap", unmet: "bad", said:
  * browser would pull the page down under the finger: `end`, a mark of one pixel, keeps the box as long as it was, and
  * goes up with the user's own scroll until the content ends under it again.
  */
-function ScrollBody({ children }: { children: ReactNode }) {
+export function ScrollBody({ sides = SIDES, children }: { sides?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLSpanElement>(null);
   const inView = () => (box.current ? Math.min(box.current.scrollTop + box.current.clientHeight, box.current.scrollHeight) - 1 : 0);
@@ -213,7 +213,7 @@ function ScrollBody({ children }: { children: ReactNode }) {
   // The space over the first child is its margin: a padding of the box would hold a fold's pinned title that far from the top.
   return (
     <HoldPlace.Provider value={place}>
-      <div ref={box} onScroll={follow} data-sheet-body className={cn("[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 [scrollbar-width:thin] [&>:first-child]:mt-7 max-md:[&>:first-child]:mt-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] [&>*]:shrink-0", SIDES)}>
+      <div ref={box} onScroll={follow} data-sheet-body className={cn("[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 [scrollbar-width:thin] [&>:first-child]:mt-7 max-md:[&>:first-child]:mt-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] [&>*]:shrink-0", sides)}>
         {children}
         <span ref={end} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 size-px" />
       </div>

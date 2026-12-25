@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { FOLD_ROW, FoldWords } from "./Fold";
 import { Mark } from "./Mark";
 import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 
@@ -33,17 +32,6 @@ export function Pager({ place, name, onName, onStep, why = null, stale = null }:
       {stale ? <p className={cn("relative mt-1 text-pretty", sheetInk[1])}><span className="absolute top-0 -left-7 flex h-[1lh] items-center"><Mark name="bad" /></span>{stale}</p> : null}
       {why ? <p className="mt-1 text-pretty">{why}</p> : null}
     </div>
-  );
-}
-
-/** A row on the columns of the folds that goes to another page: its sign stands on the right, as a fold's stands on the left. */
-export function GoRow({ title, holds = null, onClick }: { title: string; holds?: ReactNode; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
-      <span aria-hidden="true" />
-      <FoldWords title={title} holds={holds} />
-      <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3 right-2 h-[1lh] w-4", sheetInk[2])} />
-    </button>
   );
 }
 

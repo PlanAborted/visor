@@ -1,29 +1,19 @@
 // A task's diff, each changed file one row that opens on its own changes. A sheet holds it as its last part, and bb's
 // Diff tab on the task's page whole.
 import { useState, type ReactNode } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type DiffRepo, type RepoChanges } from "../model";
-import { countsOf, useRead, useThreadHost } from "./data";
+import { isRemoved } from "../read/patch";
+import { changePath, TASK_PAGE_PATH } from "../read/page";
+import { countsOf, useRead, useThreadHost, type Read } from "./data";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
+import { Counts, Diff, EmptyState, ExternalLink, Fold, line, radius, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
 
-/** Past this many, a repo's other files wait behind one press: the diff ends a sheet, and 400 files stay a short list. */
-const FILES_IN_VIEW = 5;
-
-function Counts({ added, removed }: { added: number; removed: number }) {
-  return (
-    <>
-      {added > 0 ? <span className={tone.ok}>+{added}</span> : null}
-      {removed > 0 ? <span className={tone.bad}>-{removed}</span> : null}
-    </>
-  );
-}
-
-/** A patch that removes its file: the file is gone from the repo, so nothing opens. */
-const REMOVED = /^\+\+\+ \/dev\/null$/m;
+/** The most files a sheet holds: past them, the task's change has a page of its own, and a step's other files wait behind one press. */
+export const FILES_IN_VIEW = 5;
 
 /** A file by its name, its folder quiet after it: the name is what a reader looks for. */
 function FileName({ path }: { path: string }) {
@@ -48,7 +38,7 @@ function FileRow({ path, patch, roots }: { path: string; patch: string; roots: P
         </span>
       }
     >
-      {REMOVED.test(patch) ? null : <p><CitedPath cited={path} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath></p>}
+      {isRemoved(patch) ? null : <p><CitedPath cited={path} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath></p>}
       <div className={cn("overflow-hidden", radius.box, line.all)}>
         <Diff patch={patch} path={path} />
       </div>
@@ -147,37 +137,54 @@ function MissingDiff({ repo }: { repo: DiffRepo }) {
   );
 }
 
-/** How large a repo's change is: "3 files, +24 -9". */
-const sizeSaid = (files: readonly { patch: string }[]): string => {
+/** How large a change is: "3 files, +24 -9", with how many repos it spans past one. */
+export const sizeSaid = (files: readonly { patch: string }[], repos = 1): string => {
   const counts = files.map((file) => countsOf(file.patch));
   const sum = (of: "added" | "removed") => counts.reduce((total, each) => total + each[of], 0);
-  return `${count(files.length, "file")}, +${sum("added")} -${sum("removed")}`;
+  return `${count(files.length, "file")}${repos > 1 ? ` in ${repos} projects` : ""}, +${sum("added")} -${sum("removed")}`;
 };
 
-/** How large the task's change is, by repo and in all, once it is read: a sheet says it over the diff. `none`: every repo was read, and nothing changed. */
-export function useDiffSize(threadId: string, wanted = true): { whole: string | null; of: (repo: string) => string | null; none: boolean } {
+/** One repo of a task's change and what it changed; null where that cannot be read, and the repo then says why (missing). */
+export interface ChangedRepo {
+  repo: DiffRepo;
+  changes: RepoChanges | null;
+}
+
+/** Every repo of the task's change, read whole. */
+export function useChange(threadId: string, wanted = true): Read<ChangedRepo[]> {
   const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(async () => {
-    const all = wanted ? await rpc.call("task_repos", { threadId }) : [];
-    const repos = all.filter((repo) => !repo.missing);
-    const files = await Promise.all(repos.map(async (repo) => ({ repo: repo.name, files: (await rpc.call("repo_changes", { threadId, path: repo.path })).files })));
-    return { files, missing: all.length > repos.length };
+  return useRead(async () => {
+    const repos = wanted ? await rpc.call("task_repos", { threadId }) : [];
+    return Promise.all(repos.map(async (repo) => ({ repo, changes: repo.missing ? null : await rpc.call("repo_changes", { threadId, path: repo.path }) })));
   }, [rpc, threadId, wanted]);
-  const changed = read.at === "ready" ? read.data.files.filter((each) => each.files.length > 0) : [];
+}
+
+/** How large the task's change is, by repo and in all, once it is read: a sheet says it over the diff. `none`: every repo was read, and nothing changed. */
+export function useDiffSize(threadId: string, wanted = true): { whole: string | null; files: number; of: (repo: string) => string | null; none: boolean } {
+  const read = useChange(threadId, wanted);
+  const changed = read.at === "ready" ? read.data.filter((each) => each.changes && each.changes.files.length > 0) : [];
+  const files = changed.flatMap((each) => each.changes!.files);
   return {
-    whole: changed.length === 0 ? null : sizeSaid(changed.flatMap((each) => each.files)),
+    whole: files.length === 0 ? null : sizeSaid(files, changed.length),
+    files: files.length,
     of: (name) => {
-      const found = changed.find((each) => each.repo === name);
-      return found ? sizeSaid(found.files) : null;
+      const found = changed.find((each) => each.repo.name === name);
+      return found ? sizeSaid(found.changes!.files) : null;
     },
-    none: read.at === "loading" || (read.at === "ready" && changed.length === 0 && !read.data.missing),
+    none: read.at === "loading" || (read.at === "ready" && changed.length === 0 && read.data.every((each) => each.changes)),
   };
 }
 
-/** The task's diff, the last part of a sheet, with how large it is; null while nothing says that anything changed. A failed read shows, with its reason. */
+/**
+ * The task's change, the last part of a sheet, with how large it is: its files while they are few, else the row that
+ * opens its page. Null while nothing says that anything changed. A failed read shows, with its reason.
+ */
 export function useDiffPart(threadId: string, wanted = true): FoldPart | null {
-  const { whole, none } = useDiffSize(threadId, wanted);
-  return none ? null : { title: "The diff", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
+  const { whole, files, none } = useDiffSize(threadId, wanted);
+  const navigate = useBbNavigate();
+  if (none) return null;
+  if (files > FILES_IN_VIEW) return { title: "The change", holds: whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
+  return { title: "The change", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
 }
 
 /**

@@ -6,7 +6,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { BLEED, COLUMNS, INSET, PROOF } from "./columns";
+import { BLED, BLEED, COLUMNS, INSET, PROOF } from "./columns";
 import { control, corner, edge, frame, rhythm, sheetInk, sheetType } from "./tokens";
 
 /** How many folds stand around what is drawn: the content of one is quieter than a sheet's own rows (Sheet.tsx). */
@@ -54,7 +54,7 @@ function Pinned({ row, title, holds, onShut }: { row: RefObject<HTMLButtonElemen
   }, [box, row]);
   return (
     <div data-fold-pin aria-hidden="true" className={cn("sticky top-0 z-10 -mb-[45px] h-[45px] border-b", BLEED, edge.plain, frame.sheet, !past && "invisible")}>
-      <button type="button" tabIndex={-1} onClick={onShut} className={cn("flex size-full cursor-pointer items-center gap-3 pr-8 pl-8 text-left max-md:gap-2.5 max-md:px-4", sheetType.body, frame.hover)}>
+      <button type="button" tabIndex={-1} onClick={onShut} className={cn("flex size-full cursor-pointer items-center gap-3 text-left max-md:gap-2.5", BLED, sheetType.body, frame.hover)}>
         <Icon name="ChevronRight" className={cn("size-4 shrink-0 rotate-90 max-md:size-[18px]", sheetInk[2])} />
         <span className="min-w-0 truncate">
           <span className={cn("mr-2", sheetType.part, sheetInk[1])}>{title}</span>
@@ -112,6 +112,17 @@ export function Fold({ title, holds = null, defaultOpen = false, ahead = false, 
   );
 }
 
+/** A row on the columns of the folds that goes to another page: its sign stands on the right, as a fold's stands on the left. */
+export function GoRow({ title, holds = null, onClick }: { title: string; holds?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
+      <span aria-hidden="true" />
+      <FoldWords title={title} holds={holds} />
+      <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3 right-2 h-[1lh] w-4", sheetInk[2])} />
+    </button>
+  );
+}
+
 /** One part of what a sheet is not decided on. `open`: it holds the row the user selected. */
 export interface FoldPart {
   title: string;
@@ -120,6 +131,8 @@ export interface FoldPart {
   ahead?: boolean;
   /** Its content is rows that fold themselves (the files of a diff): it stands open under its title, so no fold stands in another. */
   spread?: boolean;
+  /** It stands on a page of its own: its row, after the others, goes there, and no body is drawn here. */
+  go?: () => void;
   body: ReactNode;
 }
 
@@ -131,9 +144,10 @@ export function Behind({ parts }: { parts: readonly (FoldPart | null)[] }) {
     <div className="flex min-w-0 flex-col">
       {/* A part that comes to hold the selected row mounts again, open, under a key of its own. The rows' own padding is the space over them. */}
       <div className="-my-3 empty:hidden">
-        {kept.filter((part) => !part.spread).map((part) => (
+        {kept.filter((part) => !part.spread && !part.go).map((part) => (
           <Fold key={`${part.index} ${part.open ? "selected" : "shut"}`} title={part.title} holds={part.holds} defaultOpen={part.open} ahead={part.ahead}>{part.body}</Fold>
         ))}
+        {kept.map((part) => (part.go ? <GoRow key={part.index} title={part.title} holds={part.holds} onClick={part.go} /> : null))}
       </div>
       {kept.filter((part) => part.spread).map((part) => (
         <section key={part.index} className={cn("mt-8 flex min-w-0 flex-col first:mt-0", rhythm.title)}>
