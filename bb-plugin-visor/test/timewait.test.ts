@@ -11,7 +11,7 @@ import { moveOf, waitsUntil } from "../read/move.js";
 import { rowSaid } from "../read/row.js";
 import { workflowOf } from "../read/workflow.js";
 import { pageAsks } from "../read/page.js";
-import { dateSaid } from "../read/time.js";
+import { comingSaid, dateSaid } from "../read/time.js";
 import { TIME_WAIT, unlinkedWaits } from "../read/waits.js";
 import plugin from "../server.js";
 import { listedOpen, workHost } from "./support/host.js";
@@ -186,7 +186,7 @@ test("of two times that hold one step or one act, the lines name the one that co
   const act = parsed({ steps: [{ title: "Build it", owner: "claude" }], waits: [{ ...later, holds: null }, { ...TIED, holds: null }] });
   const move = moveOf(act, rest);
   assert.equal(move.text, waitsUntil(AT));
-  assert.equal(rowSaid({ task: act, move, thread: { id: TASK } }).say, `Until ${dateSaid(AT)}`);
+  assert.equal(rowSaid({ task: act, move, thread: { id: TASK } }).say, `Until ${comingSaid(AT)}`);
 });
 
 test("the step's row on the page says until when it waits", () => {
