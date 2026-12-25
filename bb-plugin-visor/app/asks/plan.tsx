@@ -12,6 +12,7 @@ import { doneLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
 import { buildSteps, upperFirst } from "../../read/move";
 import { asksAgain, choicesLeft, isStepDone, partsToStart, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../../read/presses";
+import { plainWords } from "../../read/spoken";
 import { planStepKey } from "../../read/workflow";
 import { CitedPath, Source, usePathRoots, type PathRoots } from "../CitedPath";
 import { spansRepos } from "../glyphs";
@@ -19,7 +20,7 @@ import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { HowItRuns, SplitRows } from "../swarm";
-import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, type FoldPart } from "../ui";
+import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, Written, type FoldPart } from "../ui";
 import { undone, useHoldsRow, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -39,7 +40,7 @@ function StepRows({ plan, task, places = null, gone = [] }: { plan: Plan; task: 
             item={planStepKey(held, step.title, index)}
             claim={
               <div>
-                {step.title}
+                {plainWords(step.title)}
                 {step.owner === "you" ? <span className={cn(space.ml[2], sheetInk[2])}>You do it</span> : null}
                 {step.afterLanding ? <span className={cn(space.ml[2], sheetInk[2])}>After it lands</span> : null}
               </div>
@@ -53,13 +54,13 @@ function StepRows({ plan, task, places = null, gone = [] }: { plan: Plan; task: 
                       Cannot be undone.{isStepDone(plan, held, index + 1) ? " It is done." : asksAgain(plan, held, index + 1) ? " It asks you again before it runs." : ""}
                     </p>
                   ) : null}
-                  {step.check ? <p>{step.check}</p> : null}
+                  {step.check ? <p>{plainWords(step.check)}</p> : null}
                 </>
               ) : null
             }
           />
         )))}
-        {gone.map((title) => <ClaimRow key={title} mark={PLAIN} claim={<s>{title}</s>} proof="No longer in the plan." />)}
+        {gone.map((title) => <ClaimRow key={title} mark={PLAIN} claim={<s>{plainWords(title)}</s>} proof="No longer in the plan." />)}
       </Claims>
   );
 }
@@ -222,7 +223,7 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): rea
         }
       : null,
     worded.length > 0
-      ? { title: "Your choices in Claude's exact words", holds: count(worded.length, "choice"), body: claims(worded.map(({ decision, index }) => <ClaimRow key={index} mark={plan.decisions.length > 1 ? <RowNumber>{index + 1}</RowNumber> : PLAIN} claim={decision.question} />)) }
+      ? { title: "Your choices in Claude's exact words", holds: count(worded.length, "choice"), body: claims(worded.map(({ decision, index }) => <ClaimRow key={index} mark={plan.decisions.length > 1 ? <RowNumber>{index + 1}</RowNumber> : PLAIN} claim={<Written>{decision.question}</Written>} />)) }
       : null,
   ];
 }

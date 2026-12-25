@@ -7,6 +7,7 @@ import { landedAt } from "../read/move";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { takenBy } from "../read/queue";
 import { RowMark, rowSaid, type RowSaid } from "../read/row";
+import { plainWords } from "../read/spoken";
 import { partKey, partStands, PartState, RecordRead, type PartStand } from "../read/swarm";
 import { agoAt, clockOf } from "../read/time";
 import { LIFECYCLES, rowOf, useChief, type TaskRow } from "./chief";
@@ -76,7 +77,7 @@ export function PartRows({ parts }: { parts: readonly PartNow[] }) {
           item={partKey(part.name)}
           mark={<Mark name={part.said.mark} />}
           claim={part.thread ? <RowPress onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(part.thread!) })}>{part.name}</RowPress> : part.name}
-          proof={standSaid(part, now)}
+          proof={<>{standSaid(part, now)}</>}
         />
       ))}
     </Claims>
@@ -97,7 +98,7 @@ export function SplitRows({ split }: { split: readonly SplitPart[] }) {
           <ClaimRow
             key={part.name}
             mark={<RowNumber>{index + 1}</RowNumber>}
-            claim={<><b className="font-semibold">{part.name}</b>: {part.builds}</>}
+            claim={<><b className="font-semibold">{part.name}</b>: {plainWords(part.builds)}</>}
             proof={
               <>
                 <p>Changes {part.owns.join(", ")}{part.repo ? ` in ${part.repo}` : ""}.</p>

@@ -162,7 +162,7 @@ function WholeRun({ ran, failed }: Pick<BuiltArtifact, "ran"> & { failed: Swarm[
     <SheetPart label="The whole test run">
       <Claims>
         {failed.map((run) => (
-          <ClaimRow key={run.at} state="said" claim={`A run failed${runs.length > 1 ? ` in ${run.repo}` : ""}, and was fixed`} proof={`At ${clockOf(run.at)}. It ended with: ${run.line}`} />
+          <ClaimRow key={run.at} state="said" claim={`A run failed${runs.length > 1 ? ` in ${run.repo}` : ""}, and was fixed`} proof={<>At {clockOf(run.at)}. It ended with: {run.line}</>} />
         ))}
         {runs.map((check) => (
           <ClaimRow

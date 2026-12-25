@@ -10,6 +10,7 @@ import { awaitsAgreement, currentOf, interviewCounts } from "../../read/intervie
 import { lowerFirst } from "../../read/move";
 import { agreeInput, answerWords } from "../../read/presses";
 import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, takeReason, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
+import { plainWords } from "../../read/spoken";
 import { ticketUrlOf } from "../../read/tickets";
 import { BRIEF_KEY, CRITERIA_KEY, questionKey } from "../../read/workflow";
 import { useMinute, useSay, useTaskClosed } from "../data";
@@ -19,7 +20,7 @@ import { briefOf } from "../Brief";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
 import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
-import { OwnWords, restsPart, undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
+import { asClaudeAsked, OwnWords, restsPart, undone, useHoldsRow, useWordsField } from "./parts";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -45,7 +46,7 @@ function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: De
         onChange={setText}
         onSend={send}
         placeholder="Your new answer"
-        label={`Your new answer to: ${row.title}`}
+        label={`Your new answer to: ${plainWords(row.title)}`}
         disabled={press.pending}
         beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setText("")} sendBack={change} disabled={press.pending} />}
       />
@@ -73,15 +74,15 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
       item={questionKey(row.id)}
       claim={
         <div className={cn("flex flex-col", space.gap[1])}>
-          <span>{row.title}</span>
+          <span>{plainWords(row.title)}</span>
           {changing && isAnswer ? <div id={field}><NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /></div> : null}
         </div>
       }
       proof={
         <>
-          <p>{DECIDED_BY[row.by]}: {row.answer}</p>
+          <p>{DECIDED_BY[row.by]}: {plainWords(row.answer)}</p>
           {isAnswer ? (
-            <QuietPress aria-expanded={changing} aria-controls={field} aria-label={`Change ${row.title}`} onClick={() => setChanging(!changing)}>
+            <QuietPress aria-expanded={changing} aria-controls={field} aria-label={`Change ${plainWords(row.title)}`} onClick={() => setChanging(!changing)}>
               {changing ? "Cancel" : "Change"}
             </QuietPress>
           ) : null}
@@ -118,7 +119,7 @@ function AnswerPictures({ threadId, task, picks }: { threadId: string; task: Tas
     <SheetPart label="How each answer looks">
       {pictured.map(({ pick, sources }) => (
         <figure key={pick.answer}>
-          <figcaption className={cn(sheetType.body, sheetInk[1])}>{pick.label}</figcaption>
+          <figcaption className={cn(sheetType.body, sheetInk[1])}>{plainWords(pick.label)}</figcaption>
           <div className={cn(sheetType.aside, sheetInk[2])}>
             <SourceProof threadId={threadId} claim={pick.label} sources={sources.map((source) => ({ ...source, again: false }))} />
           </div>
@@ -247,10 +248,10 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
           <QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />
         </>
       }
-      behind={[restsPart(threadId, rests), branch.plain ? wordForWord("The question in Claude's exact words", branch.question) : null]}
+      behind={[restsPart(threadId, rests), branch.plain ? asClaudeAsked(branch.question) : null]}
       bar={
         <SheetBar
-          lines={[after === 1 && last ? `The last question follows: ${last}` : after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
+          lines={[after === 1 && last ? `The last question follows: ${plainWords(last)}` : after > 0 ? `${count(after, "more question")} after this one.` : "The last question. Claude then writes back what you want, for your yes."]}
           error={press.error}
         >
           {sent ? (

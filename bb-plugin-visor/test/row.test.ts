@@ -28,6 +28,12 @@ function saidOf(state: TaskState): RowSaid & { group: MoveGroup } {
   return { ...rowSaid(queued ?? row, by), group: by ? "working" : row.move.group };
 }
 
+test("a row says a question without its marks, and keeps a file's pattern", () => {
+  const state = TASK_STATES.find((each) => each.name === "ask: one question")!;
+  const asked = state.task!.decisions.map((each) => ({ ...each, short: null, plain: null, question: "Does `purge` drop **each** ticket in src/**?" }));
+  assert.equal(saidOf({ ...state, task: { ...state.task!, decisions: asked } }).say, "Does purge drop each ticket in src/**?");
+});
+
 /** A state's group, its mark and its sentence. The group is the one the task stands in today. */
 type Line = [MoveGroup, RowSaid["mark"], string];
 const SAID: Record<string, Line> = {

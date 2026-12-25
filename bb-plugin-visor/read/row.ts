@@ -15,6 +15,7 @@ import { doneAt } from "./sidebar.js";
 import { countIn, partsIn, partsLeft } from "./split.js";
 import { clockOf, comingSaid } from "./time.js";
 import { A_REVIEWER, reviewersOf } from "./wait.js";
+import { plainWords } from "./spoken.js";
 import { isLimit, type TurnFacts } from "./turn.js";
 
 /** The marks of a row, by the name the design system draws each under (app/ui). */
@@ -48,7 +49,8 @@ export interface SaidRow {
   turn?: TurnFacts | null;
 }
 
-const said = (mark: RowMark, say: string, fact: string = lowerFirst(say), at: number | null = null): RowSaid => ({ mark, say, fact, at });
+/** A row's words. A session's own among them (a step's title, a question, a note) lose their marks here, for every row. */
+const said = (mark: RowMark, say: string, fact: string = lowerFirst(say), at: number | null = null): RowSaid => ({ mark, say: plainWords(say), fact: plainWords(fact), at });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Where the steps stand, as a row says it: "Step 2 of 5". Null once every step is done. */

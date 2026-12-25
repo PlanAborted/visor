@@ -17,14 +17,14 @@ const at = (clock: string) => Date.parse(`2026-12-17T${clock}-05:00`);
 test("at 14:42 the turn runs a command while the master baseline runs in the background", () => {
   const now = nowAt(EVENTS, at("14:42:00"));
   assert.equal(now.turn, "running");
-  assert.equal(now.said?.text, "Waiting for master's baseline to judge the `done-when-1` failure.");
+  assert.equal(now.said?.text, "Waiting for master's baseline to judge the done-when-1 failure.");
   assert.equal(now.doing?.what, "command");
   assert.match(now.doing?.code ?? "", /^F=\/private\/tmp\/claude-501\//);
   assert.deepEqual(
     now.jobs.map((each) => each.code),
     ["bin/ui-gallery --baseline 2>&1 | tail -8"],
   );
-  assert.equal(now.earlier[0]?.text.startsWith("The `landed` seed lists no landing row any more"), true);
+  assert.equal(now.earlier[0]?.text.startsWith("The landed seed lists no landing row any more"), true);
 });
 
 test("at 14:56:30 the turn waits on two helper reviews and two commands, and runs nothing itself", () => {
@@ -218,4 +218,11 @@ test("beside its background work, the turn thinks after it ran something, and wa
   assert.deepEqual([nowOf(fold).doing?.label, nowOf(fold).doing?.since, nowOf(fold).jobs.length], ["Thinks", 4_000, 1]);
   foldEvent(fold, { seq: 5, type: "item/completed", createdAt: 5_000, data: { item: { type: "agentMessage", id: "m1", text: "I continue when the review reports." } } });
   assert.deepEqual([nowOf(fold).doing, nowOf(fold).jobs.length], [null, 1]);
+});
+
+test("each line said is plain, and one whose message holds more keeps the seq that opens it", () => {
+  const said = (seq: number, text: string): ThreadEvent => ({ seq, type: "item/completed", createdAt: seq, data: { item: { type: "agentMessage", id: `m${seq}`, text } } });
+  const now = nowAt([said(7, "Four faults stay:\n- **One** note.\n- **Two** cards."), said(8, "The `check` **passes**.")], 9);
+  assert.deepEqual(now.earlier, [{ text: "Four faults stay.", at: 7, messageSeq: 7 }]);
+  assert.deepEqual(now.said, { text: "The check passes.", at: 8, messageSeq: null });
 });

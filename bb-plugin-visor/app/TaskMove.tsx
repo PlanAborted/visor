@@ -7,6 +7,7 @@ import type { rpcContract } from "../server";
 import type { Task } from "../model";
 import { DECIDER } from "../read/decider";
 import { HELD, hasLanded, progressOf, timedText, type Move } from "../read/move";
+import { plainWords } from "../read/spoken";
 import { useMinute, useSay } from "./data";
 import { ago } from "./frame";
 import { Button, Failed, fill, ink, radius, space, tone, type, useAct } from "./ui";
@@ -116,7 +117,7 @@ export function MoveLine({ move }: { move: Pick<Move, "group" | "text"> & Partia
       <span className="inline-flex h-5 items-center">
         <MoveGlyph move={move} />
       </span>
-      <p className={cn("min-w-0 flex-1", type.body, ink[1])}>{text}</p>
+      <p className={cn("min-w-0 flex-1", type.body, ink[1])}>{plainWords(text)}</p>
     </div>
   );
 }

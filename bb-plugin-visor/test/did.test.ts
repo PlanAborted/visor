@@ -61,6 +61,6 @@ test("Claude read the press at its first line or act after it, and what ran befo
   const now = (more: object) => nowSchema.parse({ turn: "running", said: null, doing: null, jobs: [], earlier: [], ...more });
   const runs = (since: number) => ({ what: "command", label: "Tests", code: null, since });
   assert.equal(readAt(now({ doing: runs(5) }), 10), null);
-  assert.deepEqual(readAt(now({ said: { text: "On it", at: 30 }, earlier: [{ text: "I read it", at: 12 }, { text: "Before", at: 8 }] }), 10), { at: 12, works: true });
+  assert.deepEqual(readAt(now({ said: { text: "On it", at: 30, messageSeq: null }, earlier: [{ text: "I read it", at: 12, messageSeq: null }, { text: "Before", at: 8, messageSeq: null }] }), 10), { at: 12, works: true });
   assert.equal(readAt(null, 10), null);
 });
