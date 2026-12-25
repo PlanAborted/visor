@@ -19,7 +19,11 @@ def day(seeds):
 
     def add(name, of, title, change=None, **more):
         seed = {k: v for k, v in taken(seeds, of).items() if k not in ("working", "slotWait")}
-        tasks[name] = {**seed, "title": title, "task": {**seed["task"], **(change or {})}, **more}
+        task = {**seed["task"], **(change or {})}
+        # The page's head says the agreed purpose: a task with an intent of its own agreed that one.
+        if "intent" in (change or {}) and (task.get("interview") or {}).get("understanding"):
+            task["interview"] = {**task["interview"], "ask": title, "understanding": {**task["interview"]["understanding"], "purpose": task["intent"], "done": [task["intent"]]}}
+        tasks[name] = {**seed, "title": title, "task": task, **more}
         return tasks[name]
 
     tasks["question"]["seen"] = True

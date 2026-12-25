@@ -14,11 +14,11 @@ import { cn } from "@/lib/utils";
 import { isWorking, MoveFact, threadStateOf } from "../read/move";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { isBeside, type Beside } from "../read/beside";
-import { blockedUnder, withBeside } from "../read/order";
+import { heldByAsk, withBeside } from "../read/order";
 import { sinceOf } from "../read/overview";
 import { pageThreadOf, TASK_PAGE_PATH, taskPageHref } from "../read/page";
 import { byTask, queueOf, takenBy } from "../read/queue";
-import { RowMark, rowSaid, type RowSaid } from "../read/row";
+import { heldByYou, RowMark, rowSaid, type RowSaid } from "../read/row";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } from "../read/sidebar";
 import { isSeen } from "../read/seen";
 import { titleKeysOf } from "../read/tickets";
@@ -167,8 +167,6 @@ function useOpenGroup(): [string | null, (key: string | null) => void] {
 /** The groups' places, by thread: which rows each one holds, in order. */
 interface Places {
   asks: string[];
-  /** The rows a row that asks holds back, under it. */
-  under: Record<string, string[]>;
   working: string[];
   /** The rows of Working whose move the chief or the plugin took from the user. */
   sentOn: string[];
@@ -270,19 +268,16 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const allWaits = withBeside(asking, besideRead?.beside ?? [], here, ranks);
   const besideOfKey = new Map((besideRead?.beside ?? []).map((entry) => [entry.key, entry]));
   const queued = new Set(queue.map((each) => each.thread.id));
-  const under = blockedUnder(queue, here);
-  const placed = new Set([...under.values()].flat().map((row) => row.thread.id));
-  const waiting = others.filter((row) => !placed.has(row.thread.id));
+  const held = heldByAsk(queue, here);
   const [openGroup, setOpenGroup] = useOpenGroup();
   // What leaves the user's group: a move the plugin sends on itself, or under Automatic a decision the chief takes.
   const sentOn = onYou.filter((row) => !queued.has(row.thread.id));
   const idsOf = (rows: readonly Row[]) => rows.map((row) => row.thread.id);
   const { places, onPointer } = useHeldPlaces({
     asks: allWaits.map((entry) => (isBeside(entry) ? entry.key : entry.thread.id)),
-    under: Object.fromEntries([...under].map(([threadId, rows]) => [threadId, idsOf(rows)])),
     working: idsOf(elsewhere),
     sentOn: idsOf(sentOn),
-    waiting: idsOf(waiting),
+    waiting: idsOf(others),
     done: idsOf(resting),
     later: idsOf(deferred),
     // One that a card of bb's own holds stands in what needs the user.
@@ -295,7 +290,12 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   };
   const since = new Map(asking.map((row) => [row.thread.id, sinceOf(row)]));
   const rowById = new Map(all.map((row) => [row.thread.id, row]));
-  const rowsAt = (ids: readonly string[] = []) => ids.flatMap((threadId) => rowById.get(threadId) ?? []);
+  /** A row that waits: one an ask of the user's holds back names that ask. */
+  const waitSaid = (row: Row): RowSaid => {
+    const ask = rowById.get(held.get(row.thread.id) ?? "");
+    return ask ? heldByYou(titleKeysOf(ask.thread.displayTitle, ask.task?.keys ?? []).rest) : rowSaid(row);
+  };
+  const rowsAt = (ids: readonly string[]) => ids.flatMap((threadId) => rowById.get(threadId) ?? []);
   const rowProps = (row: Row) => ({ row, now, active: row.thread.id === activeThreadId, onNavigate });
   const helpersOf = (row: Row) =>
     helpers
@@ -314,8 +314,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     if (deferralsFailed) return <ReadFailed what="The deferred threads" why={deferralsFailed} onRetry={retryDeferrals} className={space.m[2]} />;
     return failed ? <ReadFailed what="The tasks" why={failed} onRetry={retry} className={space.m[2]} /> : <Text as="p" role="label" ink={3} className={cn(space.px[4], space.py[2])}>Reading the tasks…</Text>;
   }
-  // What the ask over the list holds back stands with what waits, as no row of that ask is here.
-  const [asks, working, taken, waits] = [places.asks.filter((key) => key !== inPage?.skip).flatMap((key): (Row | Beside)[] => { const entry = besideOfKey.get(key); return entry ? [entry] : rowsAt([key]); }), rowsAt(places.working), rowsAt(places.sentOn), [...rowsAt(inPage?.skip ? places.under[inPage.skip] : []), ...rowsAt(places.waiting)]];
+  const [asks, working, taken, waits] = [places.asks.filter((key) => key !== inPage?.skip).flatMap((key): (Row | Beside)[] => { const entry = besideOfKey.get(key); return entry ? [entry] : rowsAt([key]); }), rowsAt(places.working), rowsAt(places.sentOn), rowsAt(places.waiting)];
   const [done, setAside, otherRows] = [rowsAt(places.done), rowsAt(places.later), rowsAt(places.other)];
   // While bb gives no answer, what needs the user is not known: the rest says when it stood so.
   const at = blind.since === null ? "" : ` at ${clockOf(blind.since)}`;
@@ -325,7 +324,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       {working.flatMap((row) => line(row, rowSaid(row), "goes"))}
       {taken.flatMap((row) => line(row, rowSaid(row, takenBy(row, chief)), "goes"))}
       {waits.length > 0 ? <GroupHead label={`Waiting${at}`} count={waits.length} /> : null}
-      {waits.flatMap((row) => line(row, rowSaid(row), "goes"))}
+      {waits.flatMap((row) => line(row, waitSaid(row), "goes"))}
     </>
   );
   const frame = {
@@ -356,7 +355,6 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
           {asks.length > 0 ? <GroupHead label={inPage?.skip ? "Also need you" : "Needs you"} count={asks.length} /> : null}
           {asks.flatMap((row) => "beside" in row ? <BesideRow key={row.key} entry={row} active={page?.path === row.panel && page.subPath === row.subPath} onNavigate={onNavigate} /> : [
             <ListedRow key={row.thread.id} {...rowProps(row)} said={askSaid(row)} shape="asks" age={since.get(row.thread.id) ?? null} />,
-            ...rowsAt(places.under[row.thread.id]).map((held) => <ListedRow key={held.thread.id} {...rowProps(held)} said={{ ...rowSaid(held), fact: "blocked" }} shape="under" />),
             ...helpersOf(row),
           ])}
           {goesOn}

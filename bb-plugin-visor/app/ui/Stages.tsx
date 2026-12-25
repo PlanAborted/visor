@@ -1,6 +1,6 @@
 // What stands around a task's sheet, from the mockup the user approved: its facts, its stages, the small presses under
 // them, and the box that tells Claude something. A stage is one mark, its name and one short line; the stage on the
-// sheet is on the chosen ground. The small rows under the stage in hand have the same mark, a size smaller.
+// sheet is on the chosen ground. The small rows under the stage in hand have the same marks, at the same size.
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -141,7 +141,7 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
                     onClick={() => (row.folded ? setOpened((keys) => new Set([...keys, row.key])) : open({ key: row.key, opens: row.opens ?? part.opens }))}
                     className={cn(ROW, "py-1 pr-2 pl-[34px] text-[13px] leading-[18px] hover:text-foreground max-md:py-2 max-md:pl-9 max-md:text-[15px] max-md:leading-5", sheetInk[2], chosen === row.key ? frame.chosen : frame.hover)}
                   >
-                    <span className="flex h-[1lh] items-center"><Mark name={row.mark} small /></span>
+                    <Mark name={row.mark} />
                     <span className="min-w-0 [overflow-wrap:anywhere]">{row.text}</span>
                   </button>
                 </li>

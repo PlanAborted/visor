@@ -287,7 +287,7 @@ h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 .ctx h2 { font: 600 12px/16px var(--sans); color: var(--quiet); margin: 24px 0 8px; } .ctx h2:first-child { margin-top: 0; }
 .ctx .ask { font-size: 14px; line-height: 20px; } .facts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; line-height: 16px; color: var(--quiet); margin-bottom: 16px; }
 .pt { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 10px; padding: 8px; margin: 0 -8px; border-radius: var(--r); width: calc(100% + 16px); align-items: start; } .pt .mk { margin-top: 2px; } .pt:hover { background: var(--hov); } .pt[aria-current="true"] { background: var(--chosen2); }
-.pt b { font-weight: 600; } .pt.off b { font-weight: 500; color: var(--quiet); } .pt .s { grid-column: 2; color: var(--quiet); } .pt.sub { padding: 4px 8px 4px 34px; font-size: 13px; line-height: 18px; } .pt.sub .mk { width: 14px; height: 14px; }
+.pt b { font-weight: 600; } .pt.off b { font-weight: 500; color: var(--quiet); } .pt .s { grid-column: 2; color: var(--quiet); } .pt.sub { padding: 4px 8px 4px 34px; font-size: 13px; line-height: 18px; }
 .ln { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--r); width: calc(100% + 16px); } button.ln:hover { background: var(--hov); } .ln .icon { color: var(--faint); margin-top: 2px; }
 .acts { display: flex; gap: 16px; font-size: 12px; line-height: 16px; color: var(--quiet); margin-top: 20px; }
 .tell { border: 1px solid var(--edge2); border-radius: 10px; padding: 10px 8px 8px 12px; margin: 8px 8px 0; display: flex; flex-direction: column; gap: 14px; color: var(--quiet); background: var(--ground); } .tell .row { display: flex; align-items: center; justify-content: space-between; } .tell .row button { font-size: 12px; line-height: 16px; display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin-left: -6px; border-radius: 6px; } .tell .row button:hover { background: var(--hov); color: var(--tx); } .tell .icon { width: 14px; height: 14px; vertical-align: 0; }
@@ -1007,18 +1007,18 @@ textarea { font: inherit; color: var(--tx); background: transparent; border: 0; 
   const x = (c, w) => `<path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
   const hands = '<path d="M8 5v3.2l2 1.3" stroke-linecap="round" stroke-linejoin="round"/>';
   const DRAW = {
-    you: ['Needs you', '<circle cx="8" cy="8" r="5" fill="var(--amber)"/>'],
-    saw: ['Needs you, and you saw it', '<circle cx="8" cy="8" r="4.6" fill="none" stroke="var(--amber)" stroke-width="1.8"/>'],
-    stop: ['Stopped, needs you', `<circle cx="8" cy="8" r="7" fill="var(--red)"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="var(--ground)" stroke-width="1.8" stroke-linecap="round"/>`],
+    you: ['Needs you', '<circle cx="8" cy="8" r="6" fill="var(--amber)"/>'],
+    saw: ['Needs you, and you saw it', '<circle cx="8" cy="8" r="5.2" fill="none" stroke="var(--amber)" stroke-width="1.6"/>'],
+    stop: ['Stopped, needs you', `<circle cx="8" cy="8" r="6" fill="var(--red)"/><path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2" stroke="var(--ground)" stroke-width="1.6" stroke-linecap="round"/>`],
     work: ['Claude works on it', '<circle cx="8" cy="8" r="5.25" fill="none" stroke="var(--violet)" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="var(--violet)"/>'],
     wait: ['Waits on someone', `<g fill="none" stroke="var(--quiet)" stroke-width="1.3"><circle cx="8" cy="8" r="5.35"/>${hands}</g>`],
-    late: ['Waits longer than usual', `<g fill="none" stroke="var(--tx)" stroke-width="1.7"><circle cx="8" cy="8" r="5.35"/>${hands}</g>`],
+    late: ['Waits longer than usual', `<g fill="none" stroke="var(--tx)" stroke-width="1.7"><circle cx="8" cy="8" r="5.15"/>${hands}</g>`],
     ok: ['Checked', '<path d="M3.2 8.6l3.1 3.1 6.5-7" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'],
     bad: ['Not met', x('var(--red)', 2)],
-    gap: ['Not checked', '<circle cx="8" cy="8" r="5.35" fill="none" stroke="var(--tx)" stroke-width="1.5" stroke-dasharray="2.4 1.8"/>'],
-    todo: ['Not begun', '<circle cx="8" cy="8" r="5.35" fill="none" stroke="var(--faint)" stroke-width="1.2"/>'],
+    gap: ['Not checked', '<circle cx="8" cy="8" r="5.25" fill="none" stroke="var(--tx)" stroke-width="1.5" stroke-dasharray="2.4 1.8"/>'],
+    todo: ['Not begun', '<circle cx="8" cy="8" r="5.4" fill="none" stroke="var(--faint)" stroke-width="1.2"/>'],
     past: ['Done', '<path d="M3.2 8.6l3.1 3.1 6.5-7" stroke="var(--quiet)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'],
-    here: ['Now', '<circle cx="8" cy="8" r="2.6" fill="var(--tx)"/>'],
+    here: ['Now', '<circle cx="8" cy="8" r="5.25" fill="none" stroke="var(--tx)" stroke-width="1.5"/><path d="M8 2a6 6 0 0 0 0 12z" fill="var(--tx)"/>'],
     none: ['', '<circle cx="8" cy="8" r="1.6" fill="var(--faint)"/>'],
     lock: ['Cannot be undone', '<g fill="none" stroke="var(--tx)" stroke-width="1.5"><rect x="3.4" y="7.2" width="9.2" height="6" rx="1.4"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/></g>'],
     seen: ['Others see it', '<g fill="none" stroke="var(--tx)" stroke-width="1.4"><path d="M1.7 8c1.7-2.8 3.8-4.2 6.3-4.2s4.6 1.4 6.3 4.2c-1.7 2.8-3.8 4.2-6.3 4.2S3.4 10.8 1.7 8z"/><circle cx="8" cy="8" r="1.9"/></g>'],
@@ -1215,19 +1215,19 @@ textarea { font: inherit; color: var(--tx); background: transparent; border: 0; 
     const on = r.id ? r.id === id && path(id).startsWith(r.p === 'task' ? 'task' : r.p) : ['overview', 'chief'].includes(r.p) && !isPhone() && shown() === id;
     const asks = scene().asks.includes(id) && !S.gone[id] && !off, cur = on ? 'aria-current="true"' : '';
     // what needs nothing takes one line: its name, and the one fact that says why it can be left alone
-    if (!asks) { const f = off ? off.replace('Until you bring it back', 'by you').replace('Paused by you', 'paused') : S.again[id] ? 'open again' : d ? (d.redo ? 'changing it' : st.say) : (rev() && DOES[id]) || (c.short ?? c.state); return `<button class="t one ${st.mark === 'late' ? 'late' : ''} ${d ? 'went' : ''}" data-go="${path(id)}" title="${esc(`${tk.title}: ${st.say}`)}" ${cur}>${mark(rev() && quietNow(id) && !d && !off ? 'late' : st.mark)}<span class="name">${esc(tk.title)}</span><span class="age">${esc(f)}</span></button>`; }
-    return `<button class="t ${d ? 'went' : 'asks'}" data-go="${path(id)}" title="${esc([tk.title, tk.key].filter(Boolean).join(', '))}" ${cur}>${mark(st.mark)}<span class="name">${esc(tk.title)}</span><span class="age">${d && !d.failed ? 'answered' : tk.age == null ? '' : ago(tk.age)}</span><span class="say">${esc(st.say)}</span></button>${(alone === true ? [] : holds(id)).map((h) => `<button class="t one sub" data-go="task/${h}" ${r.p === 'task' && r.id === h ? 'aria-current="true"' : ''}>${mark('wait')}<span class="name">${esc(D.tasks[h].title)}</span><span class="age">blocked</span></button>`).join('')}`;
+    if (!asks) { const f = off ? off.replace('Until you bring it back', 'by you').replace('Paused by you', 'paused') : S.again[id] ? 'open again' : d ? (d.redo ? 'changing it' : st.say) : heldBy(id) ? `you, in ${D.tasks[heldBy(id)].title}` : (rev() && DOES[id]) || (c.short ?? c.state); return `<button class="t one ${st.mark === 'late' ? 'late' : ''} ${d ? 'went' : ''}" data-go="${path(id)}" title="${esc(`${tk.title}: ${st.say}`)}" ${cur}>${mark(rev() && quietNow(id) && !d && !off ? 'late' : st.mark)}<span class="name">${esc(tk.title)}</span><span class="age">${esc(f)}</span></button>`; }
+    return `<button class="t ${d ? 'went' : 'asks'}" data-go="${path(id)}" title="${esc([tk.title, tk.key].filter(Boolean).join(', '))}" ${cur}>${mark(st.mark)}<span class="name">${esc(tk.title)}</span><span class="age">${d && !d.failed ? 'answered' : tk.age == null ? '' : ago(tk.age)}</span><span class="say">${esc(st.say)}</span></button>`;
   }
-  // a task that waits for an answer of yours stands under that answer, not among the waits on others
+  // a task that waits for an answer of yours waits like any other, and says whose answer: only what you can answer needs you
   const holds = (id) => (waits(id) && !S.off[id] ? [...scene().wait, ...scene().work].filter((h) => D.ask[id]?.holds === D.tasks[h].title) : []);
-  const isHeld = (h) => scene().asks.some((a) => holds(a).includes(h));
+  const heldBy = (h) => scene().asks.find((a) => holds(a).includes(h));
   // on the phone what moves takes one row, and what stands still leaves it
   const working = (l) => { const still = l.filter((id) => quietNow(id) && !S.done[id]), go1 = l.filter((id) => !still.includes(id)); return `<p class="g"><span>Working</span><b>${l.length}</b></p>${still.map((id) => row(id)).join('')}${go1.length ? fd('working', `${go1.length} working`, 'all moving', () => go1.map((id) => row(id)).join(''), 'lst-f') : ''}`; };
   const laterRows = (aside, ideas) => aside.map((id) => row(id)).join('') + ideas.map(([i, n]) => `<button class="t one" data-go="idea/${n}">${mark('none')}<span class="name">${esc(i.text)}</span><span class="age">an idea</span></button>`).join('');
   const threadRows = () => D.threads.map(([n, m, f]) => `<button class="t one" data-thread="${esc(n)}">${mark(m)}<span class="name">${esc(n)}</span><span class="age">${f}</span></button>`).join('');
   function groups(skip) {
     const s = scene(), moved = (m) => s.asks.filter((id) => S.gone[id] && S.done[id]?.mark === m), off = s.asks.filter((id) => S.off[id]);
-    const you = s.asks.filter((id) => !S.gone[id] && !S.off[id]), work = [...Object.keys(S.again), ...moved('work'), ...s.work], wait = [...s.wait.filter((h) => !isHeld(h)), ...moved('wait')], aside = [...off, ...moved('aside'), ...s.aside], ideas = fresh() ? [] : S.ideas.map((i, n) => [i, n]).filter(([i]) => !i.on && !i.gone), over = s.done + moved('past').length - Object.keys(S.again).length, old = s.stale ? ` at ${s.stale}` : '';
+    const you = s.asks.filter((id) => !S.gone[id] && !S.off[id]), work = [...Object.keys(S.again), ...moved('work'), ...s.work], wait = [...s.wait, ...moved('wait')], aside = [...off, ...moved('aside'), ...s.aside], ideas = fresh() ? [] : S.ideas.map((i, n) => [i, n]).filter(([i]) => !i.on && !i.gone), over = s.done + moved('past').length - Object.keys(S.again).length, old = s.stale ? ` at ${s.stale}` : '';
     const head = (n, c) => `<p class="g"><span>${n}</span><b>${c}</b></p>`;
     if (fresh()) return `<p class="g"><span>Your tasks stand here</span></p>`;
     const rest = isPhone() ? you.filter((id) => id !== (skip ?? first())) : you;

@@ -104,18 +104,18 @@ export function whyFirstText(first: FirstWhy, nameOf: (threadId: string) => stri
 }
 
 /**
- * The tasks that stand under the ask they wait on, by that ask's thread: each once, under the first in the queue's
- * order. A task that asks something itself, or that Claude works on, keeps its own place.
+ * The waiting tasks an ask of the user's holds back, by thread, each with the thread of that ask: the first in the
+ * queue's order. A task that asks something itself, that Claude works on, that is held or that waits on its turn says
+ * that instead.
  */
-export function blockedUnder<Row extends QueueRow>(queue: readonly Queued<Row>[], rows: readonly Row[]): Map<string, Row[]> {
+export function heldByAsk<Row extends QueueRow>(queue: readonly Queued<Row>[], rows: readonly Row[]): Map<string, string> {
   const asks = new Set(queue.map((item) => item.thread.id));
   const waiters = waitersOf(rows);
-  const under = new Map<string, Row[]>();
-  const placed = new Set<string>();
+  const held = new Map<string, string>();
   for (const id of asks) {
-    const mine = (waiters.get(id) ?? []).filter((row) => row.move.group === "waiting" && !asks.has(row.thread.id) && !placed.has(row.thread.id));
-    for (const row of mine) placed.add(row.thread.id);
-    if (mine.length > 0) under.set(id, mine);
+    for (const row of waiters.get(id) ?? []) {
+      if (row.move.group === "waiting" && !row.move.fact && !row.task?.hold && !asks.has(row.thread.id) && !held.has(row.thread.id)) held.set(row.thread.id, id);
+    }
   }
-  return under;
+  return held;
 }

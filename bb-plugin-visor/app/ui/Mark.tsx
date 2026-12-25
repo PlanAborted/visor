@@ -1,27 +1,31 @@
 // The marks: 16 px drawings that say how a thing stands, the same on the task list, a task's stages and a sheet. A
 // filled one is the user's move, an open one is not, and each state has its own shape, so none is told by its colour alone.
+// Every round mark ends on one same edge, whatever its line's width: a list of them reads as one size.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { fillInk, sheetInk, tone } from "./tokens";
 
 const TICK = <path d="M3.2 8.6l3.1 3.1 6.5-7" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />;
-const CLOCK = (
-  <g fill="none" stroke="currentColor">
-    <circle cx="8" cy="8" r="5.35" />
-    <path d="M8 5v3.2l2 1.3" strokeLinecap="round" strokeLinejoin="round" />
-  </g>
-);
+/** The radius each round mark's outer edge stands on, its line included. */
+const EDGE = 6;
+/** A line is drawn half inside its circle and half outside. */
+const INSIDE = 0.5;
+const DISC = <circle cx="8" cy="8" r={EDGE} fill="currentColor" />;
+/** A ring of a line this wide, inside the edge. */
+function Ring({ line, dashes }: { line: number; dashes?: string }) {
+  return <circle cx="8" cy="8" r={EDGE - line * INSIDE} fill="none" stroke="currentColor" strokeWidth={line} strokeDasharray={dashes} />;
+}
 
 const MARK = {
-  you: { label: "Needs you", ink: tone.you, draw: <circle cx="8" cy="8" r="5" fill="currentColor" /> },
-  saw: { label: "Needs you, seen", ink: tone.you, draw: <circle cx="8" cy="8" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6" /> },
+  you: { label: "Needs you", ink: tone.you, draw: DISC },
+  saw: { label: "Needs you, seen", ink: tone.you, draw: <Ring line={1.6} /> },
   stop: {
     label: "Stopped, needs you",
     ink: tone.bad,
     draw: (
       <>
-        <circle cx="8" cy="8" r="7" fill="currentColor" />
-        <path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" className={fillInk.ground} strokeWidth="1.8" strokeLinecap="round" />
+        {DISC}
+        <path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2" className={fillInk.ground} strokeWidth="1.6" strokeLinecap="round" />
       </>
     ),
   },
@@ -30,18 +34,36 @@ const MARK = {
     ink: tone.claude,
     draw: (
       <>
-        <circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <Ring line={1.5} />
         <circle cx="8" cy="8" r="2" fill="currentColor" />
       </>
     ),
   },
-  wait: { label: "Waits on someone", ink: sheetInk[2], draw: <g strokeWidth="1.3">{CLOCK}</g> },
+  wait: {
+    label: "Waits on someone",
+    ink: sheetInk[2],
+    draw: (
+      <>
+        <Ring line={1.3} />
+        <path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+  },
   ok: { label: "Checked", ink: tone.ok, draw: <g strokeWidth="2">{TICK}</g> },
   bad: { label: "Not met", ink: tone.bad, draw: <path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /> },
-  gap: { label: "Not checked", ink: sheetInk[1], draw: <circle cx="8" cy="8" r="5.35" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.4 1.8" /> },
-  todo: { label: "Not begun", ink: sheetInk[3], draw: <circle cx="8" cy="8" r="5.35" fill="none" stroke="currentColor" strokeWidth="1.2" /> },
+  gap: { label: "Not checked", ink: sheetInk[1], draw: <Ring line={1.5} dashes="2.4 1.8" /> },
+  todo: { label: "Not begun", ink: sheetInk[3], draw: <Ring line={1.2} /> },
   past: { label: "Done", ink: sheetInk[2], draw: <g strokeWidth="1.5">{TICK}</g> },
-  here: { label: "Now", ink: sheetInk[1], draw: <circle cx="8" cy="8" r="2.6" fill="currentColor" /> },
+  here: {
+    label: "Now",
+    ink: sheetInk[1],
+    draw: (
+      <>
+        <Ring line={1.5} />
+        <path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor" />
+      </>
+    ),
+  },
   none: { label: "", ink: sheetInk[3], draw: <circle cx="8" cy="8" r="1.6" fill="currentColor" /> },
   lock: {
     label: "Cannot be undone",
@@ -84,7 +106,7 @@ export type MarkName = keyof typeof MARK;
 
 /**
  * One mark. A row's is as tall as one line of the row's text, which centres it on the first line of the words; `small`,
- * a square of 14 px, stands in a line of words or under a stage.
+ * a square of 14 px, stands in a line of words.
  */
 export function Mark({ name, small = false, className }: { name: MarkName; small?: boolean; className?: string }) {
   const { label, ink, draw } = MARK[name];

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { moveOf } from "../read/move.js";
-import { blockedUnder, whyFirst, whyFirstText, type Levels } from "../read/order.js";
+import { heldByAsk, whyFirst, whyFirstText, type Levels } from "../read/order.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 import { TASK_STATES } from "./support/states.js";
 
@@ -74,13 +74,13 @@ test("one task alone gives no reason, whatever it holds", () => {
   assert.equal(why([row("thr_one", both)]), null);
 });
 
-test("a blocked task stands under the first ask it waits on, once, and one that asks or works keeps its place", () => {
+test("a waiting task names the first ask of the user it waits on, and one that asks, works or is held says that instead", () => {
   const twice = { ...waitsOn("thr_a"), waits: [{ on: "thr_b", onName: "B", until: "lands", step: null, holds: null, reason: "x", since: 1 }] } as Task;
   const asks = { ...waitsOn("thr_a"), ...question(3), steps: waitsOn("thr_a").steps } as Task;
   const working = { ...row("thr_works", waitsOn("thr_a")), move: moveOf(waitsOn("thr_a"), { working: true, pending: false }) };
-  const rows = [row("thr_a", question(1)), row("thr_b", question(2)), row("thr_twice", twice), row("thr_asks", asks), working, row("thr_else", waitsOn("thr_far"))];
-  const under = blockedUnder(queueOf(rows, chief), rows);
-  assert.deepEqual([...under].map(([id, held]) => [id, held.map((each) => each.thread.id)]), [["thr_a", ["thr_twice"]]]);
+  const held = { ...waitsOn("thr_a"), hold: { how: "paused", by: "chief", why: "later", at: 1, resumes: "chief", quote: null } } as Task;
+  const rows = [row("thr_a", question(1)), row("thr_b", question(2)), row("thr_twice", twice), row("thr_asks", asks), working, row("thr_held", held), row("thr_else", waitsOn("thr_far"))];
+  assert.deepEqual([...heldByAsk(queueOf(rows, chief), rows)], [["thr_twice", "thr_a"]]);
 });
 
 test("a question the chief may still answer comes last until the chief brings it, with its task's acts after it", () => {
