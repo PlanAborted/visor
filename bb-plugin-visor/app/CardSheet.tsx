@@ -6,7 +6,7 @@ import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, question
 import { agoAt } from "../read/time";
 import { useMinute } from "./data";
 import { useLive } from "./live";
-import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, useAct, Written } from "./ui";
+import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, Written } from "./ui";
 
 type CardRead = { card: BbCard | null | undefined; failed: string | null };
 /** A tap aimed at what stood in a card's place gives no access: its presses take none for this long after it shows. Our choice, not measured. */
@@ -88,7 +88,7 @@ function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCar
     const { selected, text } = picked[question.id] ?? NOTHING;
     const options = question.options ?? [];
     return (
-      <SheetPart key={question.id} label={alone ? "Your answer" : question.prompt}>
+      <SheetQuestion key={question.id} label={alone ? null : question.prompt}>
         {options.length > 0 ? (
           <SheetChoice
             label={question.prompt}
@@ -102,14 +102,14 @@ function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCar
           />
         ) : null}
         {question.allowFreeText || options.length === 0 ? <NoteField value={text} disabled={sent} onChange={(event) => pick(question.id, { text: event.target.value })} placeholder={options.length > 0 ? "Or in your own words" : "Your answer"} aria-label={question.prompt} /> : null}
-      </SheetPart>
+      </SheetQuestion>
     );
   });
   return (
     <Sheet
       quiet={["Claude asks in the chat", age]}
       question={alone ? first!.prompt : `Claude asks ${questions.length} questions`}
-      choice={fields}
+      choice={<SheetQuestions>{fields}</SheetQuestions>}
       bar={
         <SheetBar lines={[FOLLOWS]} error={press.error}>
           {answered(questions, picked) ? <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => send(questionsAnswer(questions, picked))}>Answer</Button> : <Button aria-disabled="true">Answer it first</Button>}

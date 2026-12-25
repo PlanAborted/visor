@@ -11,7 +11,7 @@ import { waitingDecisions } from "../../read/held";
 import { answerConfirm, answerInput } from "../../read/presses";
 import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct } from "../ui";
 import { restsPart, undone, useQuietLine, warned, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -48,7 +48,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
       question={decision.plain ?? decision.question}
       why={decision.whyNow}
       choice={
-        <div className="flex flex-col">
+        <SheetQuestion>
           <SheetChoice
             label={decision.plain ?? decision.question}
             options={decision.options}
@@ -63,7 +63,7 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
           />
           {/* A switch card is made or not: it takes no other answer. */}
           {decision.toChange === null && !writing ? <OwnWordsPress disabled={press.pending} onClick={() => setWriting(true)}>Say it in your own words</OwnWordsPress> : null}
-        </div>
+        </SheetQuestion>
       }
       unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
       behind={[restsPart(threadId, rests), decision.plain ? wordForWord("The question in Claude's exact words", decision.question) : null]}

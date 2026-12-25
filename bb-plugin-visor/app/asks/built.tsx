@@ -24,7 +24,7 @@ import { ago, Reading } from "../frame";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { useDiffPart } from "../TaskDiff";
-import { Behind, Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetItems, SheetPart, sheetInk, space, useAct, Words, type FoldPart, type Loud } from "../ui";
+import { Behind, Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetItems, SheetPart, SheetQuestion, sheetInk, space, useAct, Words, type FoldPart, type Loud } from "../ui";
 import { upperFirst } from "../../read/move";
 import { undone, useHoldsRow, useQuietLine, useWorkName, warned } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -371,17 +371,19 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
       question={cause ? `Not merged: ${plainCause(cause, task.built?.ran.map((check) => check.repo) ?? [])}` : "Not merged: the landing stopped"}
       why={`${task.built?.by === "chief" ? "The chief accepted this work for you" : "You accepted this work"}. It stopped on its way to main, after ${land.tries === 1 ? "1 try" : `${land.tries} tries`}.`}
       choice={
-        <SheetChoice
-          label="What now?"
-          options={ways}
-          recommended={recommended}
-          choice={choice}
-          locked={sent}
-          onChoose={(index) => {
-            setChoice(index);
-            if (armed) press.reset();
-          }}
-        />
+        <SheetQuestion>
+          <SheetChoice
+            label="What now?"
+            options={ways}
+            recommended={recommended}
+            choice={choice}
+            locked={sent}
+            onChoose={(index) => {
+              setChoice(index);
+              if (armed) press.reset();
+            }}
+          />
+        </SheetQuestion>
       }
       proof={
         <>

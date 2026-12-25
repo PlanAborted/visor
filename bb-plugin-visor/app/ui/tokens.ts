@@ -146,9 +146,9 @@ export const sheetType = {
 /**
  * The spaces of a sheet, each with one meaning, so the space inside a group is always smaller than the space around it:
  * 4 px between a line and its detail, 8 between a title and what it heads, 12 between two items, 24 between two parts
- * inside a fold and 32 between two parts of the sheet. A press adds the padding that makes it 44 px tall.
+ * inside a fold, 32 between two parts of the sheet and 40 between two questions the user answers, a hairline in the middle of it. A press adds the padding that makes it 44 px tall.
  */
-export const rhythm = { detail: "gap-1", title: "gap-2", item: "gap-3", inner: "gap-6", part: "gap-8" } as const;
+export const rhythm = { detail: "gap-1", title: "gap-2", item: "gap-3", inner: "gap-6", part: "gap-8", question: "gap-5" } as const;
 
 /**
  * The three inks of the redesigned screens, from bb's foreground: full, quiet and faint. The first two are held far

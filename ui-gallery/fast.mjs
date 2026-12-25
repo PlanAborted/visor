@@ -657,6 +657,18 @@ const CARDS = {
     payload: { kind: 'user_question', questions: [{ id: 'q', prompt: 'Which tips does the checkout offer?', required: true, multiSelect: false, allowFreeText: true, options: [{ value: 'a', label: '10, 15 and 20 percent', description: 'What the ticket names.' }, { value: 'b', label: 'Two, five and ten dollars', description: 'Rounder on a small bill.' }] }] },
     says: ['Which tips does the checkout offer?', 'Answer it first'], pick: '10, 15 and 20 percent', press: 'Answer', answers: { kind: 'user_answer', answers: { q: { selected: ['a'] } } },
   },
+  // Five questions on one card, where a plan holds three at most: names of one word and one that wraps, two to four
+  // answers each, and the last answered in the user's own words.
+  questions: {
+    payload: { kind: 'user_question', questions: [
+      { id: 'q', prompt: 'Which tips does the checkout offer?', required: true, multiSelect: false, allowFreeText: false, options: [{ value: 'a', label: '10, 15 and 20 percent', description: 'What the ticket names.' }, { value: 'b', label: 'Two, five and ten dollars', description: 'Rounder on a small bill.' }] },
+      { id: 'r', prompt: 'When does the customer hear of a tip that failed to go through on their card after they left the shop?', required: false, multiSelect: false, allowFreeText: false, options: [{ value: 'a', label: 'At once', description: 'By email.' }, { value: 'b', label: 'Never', description: 'The shop keeps the loss.' }, { value: 'c', label: 'Only when the tip is more than ten dollars or the customer asked for a receipt that names it', description: 'A small one stays quiet.' }, { value: 'd', label: 'The next day', description: 'It joins the reminder.' }] },
+      { id: 's', prompt: 'Does the receipt name it?', required: false, multiSelect: false, allowFreeText: false, options: [{ value: 'a', label: 'Yes', description: 'On a line of its own.' }, { value: 'b', label: 'No', description: 'In the total alone.' }] },
+      { id: 'u', prompt: 'Where does it show?', required: false, multiSelect: false, allowFreeText: false, options: [{ value: 'a', label: 'The till', description: 'Staff see it.' }, { value: 'b', label: 'The phone app', description: 'The customer sees it.' }, { value: 'c', label: 'Both', description: 'Two screens change.' }] },
+      { id: 'w', prompt: 'Who gets the tip?', required: false, multiSelect: false, allowFreeText: true, options: [{ value: 'a', label: 'The staff on shift', description: 'Shared at the end of the day.' }, { value: 'b', label: 'The shop', description: 'It adds to the till.' }] },
+    ] },
+    says: ['Claude asks 5 questions', 'Who gets the tip?'], pick: '10, 15 and 20 percent', press: 'Answer', answers: { kind: 'user_answer', answers: { q: { selected: ['a'] }, r: { selected: [] }, s: { selected: [] }, u: { selected: [] }, w: { selected: [] } } },
+  },
 };
 async function cardScenes(kind) {
   const id = threadOf('working');
@@ -672,6 +684,31 @@ async function cardScenes(kind) {
     const given = await page.evaluate(() => window.cardAnswered?.resolution);
     if (JSON.stringify(given) !== JSON.stringify(answers)) failures.push(`${at}: one press answers bb's card with ${JSON.stringify(given)}`);
   }))));
+}
+
+/** The sheets whose answers are picked one by one: a plan's three questions, one question alone, the interview's, and a card's five. */
+const PICKED = ['x-plan-medium', 'question', 'interview', 'card'];
+/** A pick moves nothing: each question's first, middle and last answer is picked, and every heading, box and name stays where it was. */
+async function pickScenes(kind) {
+  await Promise.all(PICKED.map((seed) => scene(`${kind}/picks-${seed}--task`, ['task'], () => {
+    const id = threadOf(seed === 'card' ? 'working' : seed);
+    return withPage(kind, seed === 'card' ? (ctx) => withCard(ctx, id, CARDS.questions.payload) : null, async (page) => {
+      await show(page, 'page', 'task', id);
+      const groups = page.locator('[data-sheet] [data-question] [role=radiogroup]');
+      await groups.first().waitFor({ timeout: DRAW_MS });
+      const places = () => page.evaluate(() => { const from = document.querySelector('[data-sheet] h3').getBoundingClientRect().top; return [...document.querySelectorAll('[data-question] :is(h4, [role=radio], [data-name])')].map((el) => { const box = el.getBoundingClientRect(); return `${Math.round(box.top - from)} ${Math.round(box.height)}`; }).join(); });
+      const before = await places();
+      for (const which of ['first', 'middle', 'last']) {
+        for (let index = 0; index < await groups.count(); index++) {
+          const options = groups.nth(index).locator('[role=radio]');
+          const last = (await options.count()) - 1;
+          await options.nth(which === 'first' ? 0 : which === 'last' ? last : Math.floor(last / 2)).click();
+        }
+        if (await places() !== before) failures.push(`${kind}/picks-${seed}--task: a pick of the ${which} answer moves a row`);
+        await shoot(page, kind, 'task', `picks-${seed}-${which}`, 'page');
+      }
+    });
+  })));
 }
 
 /** The widths the task's page is drawn at: the desk and the phone. */
@@ -1371,6 +1408,7 @@ if (!PRESSES_ONLY) {
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
     await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
     await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
+    await timed('picks', () => Promise.all([...PAGE_KINDS, 'light', 'light-phone'].map(pickScenes)));
     await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
   }
 }

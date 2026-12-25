@@ -18,7 +18,7 @@ import { ago } from "../frame";
 import { briefOf } from "../Brief";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
-import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
+import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
 import { OwnWords, restsPart, undone, useHoldsRow, useWordsField, wordForWord } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -204,7 +204,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
         ) : null
       }
       choice={
-        <div className="flex flex-col">
+        <SheetQuestion>
           <SheetChoice
             label={question}
             options={picks}
@@ -239,7 +239,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
             />
           ) : null}
           {typed ? null : <OwnWordsPress disabled={taken} onClick={field.toggle}>{field.open ? "Never mind" : "Say it in your own words"}</OwnWordsPress>}
-        </div>
+        </SheetQuestion>
       }
       proof={
         <>

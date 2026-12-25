@@ -45,7 +45,8 @@
 // - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. A box, a
 //   drawing, a table and bb's own renderers have edges of their own.
 // - sign: a sign on a sheet (a check mark, a bullet, an arrow, a radio) stands off the middle of the first line of its words.
-// - space: on a sheet, a title and what it heads are not 8 px apart, two items not 12, or two parts not 32 (24 in a fold).
+// - space: on a sheet, a title and what it heads are not 8 px apart, two items not 12, or two parts not 32 (24 in a fold);
+//   or a question and its first answer not 8, two answers not 4, or two questions not 40.
 // - style: a text on a sheet has a size that is none of its four styles.
 // bb's own renderers inside a pane (data-host-component: Markdown, Mermaid, a diff) are bb's to lay out, and skipped
 // by every check but heading, which reads the type scale the plugin sets on a Markdown document, host, which reads
@@ -300,6 +301,16 @@ export function craftOf(page, phone) {
         if (next && !boxedFirst && !press(next.el) && first && !apart(first.querySelector('*') ?? first)) { const gap = top(next) - Math.max(...mine.map(bottom)); if (!near(gap, 8, 1.5) && !near(gap, 4, 1.5)) add('space', `${Math.round(gap)} px between a title and what it heads, not 8`, said(head)); }
         const above = lines.filter((each) => !part.contains(each.el) && bottom(each) <= top(mine[0]) + 1).sort((a, b) => bottom(b) - bottom(a))[0];
         if (above && !press(above.el) && part.previousElementSibling && !apart(part.previousElementSibling)) { const gap = top(mine[0]) - bottom(above); if (!near(gap, 32, 1.5) && !near(gap, 24, 1.5) && gap < 60) add('space', `${Math.round(gap)} px between two parts, not 32 or 24`, said(head)); }
+      }
+      // A question and its answers: 8 px from the question to the first answer's box, picked or not, 4 between two boxes,
+      // and 40 between two questions, with the one hairline there.
+      for (const question of body.querySelectorAll('[data-question]')) {
+        if (!shown(question)) continue;
+        const head = question.querySelector('h4'), boxes = [...question.querySelectorAll('[role=radio], [role=checkbox]')].map((el) => el.getBoundingClientRect());
+        if (head && boxes[0]) { const gap = boxes[0].top - head.getBoundingClientRect().bottom; if (!near(gap, 8, 1)) add('space', `${Math.round(gap)} px between a question and its first answer, not 8`, said(head)); }
+        for (const [index, box] of boxes.entries()) if (index > 0 && !near(box.top - boxes[index - 1].bottom, 4, 1)) add('space', `${Math.round(box.top - boxes[index - 1].bottom)} px between two answers, not 4`, said(head ?? question));
+        const above = question.previousElementSibling;
+        if (above?.matches('[data-question]') && head) { const gap = head.getBoundingClientRect().top - above.getBoundingClientRect().bottom; if (!near(gap, 40, 1)) add('space', `${Math.round(gap)} px between two questions, not 40`, said(head)); }
       }
       for (const item of body.querySelectorAll('ul > li + li')) {
         const before = item.previousElementSibling;
