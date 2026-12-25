@@ -1,8 +1,8 @@
-// What a swarm's part asks of its lead, read from the part's own task.
-import type { Task } from "../../model/index.js";
+// What a swarm's part asks of its lead, read from the part's own task, and the repos whose main holds a swarm's work.
+import { CheckingState, type Task } from "../../model/index.js";
 import { tookBack } from "../../read/takeback.js";
 import { builtIsUsers, planIsUsers } from "../../read/asks.js";
-import { alreadySent, itemOf, landingStopped, sentKeyOf, unlinkedWaitOf, type Move } from "../../read/move.js";
+import { alreadySent, hasLanded, itemOf, landingStopped, sentKeyOf, unlinkedWaitOf, type Move } from "../../read/move.js";
 
 /** What waits on the lead: what it is in a few words, and a key that changes when it does. */
 export interface PartWait {
@@ -45,4 +45,25 @@ export function partIsUsers(lead: Task, task: Task, item: NonNullable<ReturnType
     return task.plan.body.risk.reversible ? null : "A revert does not undo this plan.";
   }
   return item.kind === "built" && task.built ? builtIsUsers(task.built.body) : null;
+}
+
+/**
+ * Whether the work of each part was in the swarm's branch when its lead reported, which the plugin takes only from a
+ * lead that holds that whole branch (domains/build/index.ts#notTaken). What landed there later is in nothing the lead
+ * handed over. A part whose record is gone is not known to be in.
+ */
+export function handedOverWhole(lead: Task, parts: readonly (Task | null)[]): boolean {
+  const { checking } = lead;
+  if (checking?.state !== CheckingState.passed) return false;
+  return parts.every((part) => part !== null && (part.land?.state !== "landed" || part.land.at <= checking.at));
+}
+
+/**
+ * The repos whose main holds a landed task's work, by name. A repo the user left out of the pull requests is not one,
+ * and a task that landed with no repo changed has none.
+ */
+export function reposOnMain(task: Task): string[] {
+  if (!hasLanded(task)) return [];
+  if (task.land?.state === "landed") return task.land.commits.map((each) => each.repo);
+  return task.opened.filter((pull) => pull.state === "merged").map((pull) => pull.repo);
 }

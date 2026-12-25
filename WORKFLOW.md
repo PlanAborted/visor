@@ -286,7 +286,9 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`host/landing.ts#lineOf`). Its quick check counts its change from the swarm's branch, given as `BB_CHECK_BASE`
      (`model/host-contract.ts#CHECK_BASE_ENV`). A part links no second repo (`domains/repos/index.ts#PART_LINKS_NONE`). One that changes
      another repo starts in that repo's project, from the worktree the plugin links to the lead (`domains/repos/index.ts#leadPlace`). The swarm's
-     branch stays on the laptop: the plugin never pushes it.
+     branch stays on the laptop: the plugin never pushes it. It deletes the branch in each repo whose main holds the swarm's work, once
+     the parts are closed (`domains/swarm/index.ts#dropBranch`), and keeps it where that work reached no main (`domains/swarm/rules.ts#reposOnMain`)
+     or where a part landed after the lead's last report (`domains/swarm/rules.ts#handedOverWhole`).
      What a part asks, reports or stops on goes to its lead in one notice at the lead's rest, once more when the lead leaves it, then to
      the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part that closed before its work was in is told the
      same way. The lead reads, decides, steers, and restarts, drops or

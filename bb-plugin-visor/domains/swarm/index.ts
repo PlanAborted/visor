@@ -3,7 +3,9 @@
 // lead, on a worktree of that branch: at most SWARM_PARTS_MAX open at once, in the split's order, and a part that needs
 // another's step only once that step is done. A part of another repo starts in that repo's project, on a branch of the
 // same name cut there. No turn of the lead starts a part. What a part asks, reports or stops on
-// goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief.
+// goes to the lead (wake.ts), which decides it with its own tools (tools.ts), never to the user or the chief. Once main
+// holds the swarm's work and its parts are closed, the plugin deletes its branch.
+import { basename } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
 import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
@@ -13,6 +15,7 @@ import { keepingNeeds, NeedState, outsideRefusal, partBrief, partChanges, partOf
 import { worktreeFrom, type TaskStart } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
 import { createSwarmHolds } from "./holds.js";
+import { handedOverWhole, reposOnMain } from "./rules.js";
 import { LEAD_TOOLS, registerLeadTools, type LeadHandlers } from "./tools.js";
 import { createLeadWake } from "./wake.js";
 
@@ -30,6 +33,8 @@ export interface SwarmDeps {
   placeOf(threadId: string): Promise<{ hostId: string; path: string }>;
   /** Cut the swarm's branch from a worktree's own commit, unless the repo holds it already (the host's swarmBranch). */
   cutBranch(at: { hostId: string; worktree: string; branch: string }): Promise<unknown>;
+  /** Delete the swarm's branch from a repo's main checkout, and answer the commit it was on, null when it held none (the host's dropSwarmBranch). */
+  dropBranch(at: { hostId: string; checkout: string; branch: string }): Promise<string | null>;
   /** Start a task, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
   notice: Kernel["notice"];
@@ -68,6 +73,10 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   registerLeadTools(bb, deps, wake, { holds, take });
   /** The threads that lead a swarm: bb asks for a session's tools with no wait, so they are kept here (load, changed). */
   const leads = new Set<string>();
+
+  /** Whether a thread is archived in bb, or gone from it. */
+  const closedIn = ({ thread }: Awaited<ReturnType<SwarmDeps["waitTarget"]>>) => !thread || thread.archivedAt != null;
+  const isClosed = async (threadId: string) => closedIn(await deps.waitTarget(threadId));
 
   /** Whether a started part still builds: open, and not in the swarm's branch yet. */
   async function builds(threadId: string): Promise<boolean> {
@@ -195,10 +204,37 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     }
   }
 
+  /**
+   * Delete the swarm's branch in each repo whose main holds its work. An open part keeps it: the close of a part counts
+   * its commits from that branch. The close of a lead closes its parts. Work that landed on the branch after the lead's
+   * report keeps it too: no main holds that work.
+   */
+  async function dropBranch(leadId: string): Promise<void> {
+    const lead = await deps.readTask(leadId);
+    if (!lead?.swarm) return;
+    const { branch, threads } = lead.swarm;
+    const repos = reposOnMain(lead);
+    if (repos.length === 0) return;
+    const parts = await Promise.all(Object.values(threads).map((threadId) => deps.waitTarget(threadId)));
+    if (!(await isClosed(leadId)) && !parts.every(closedIn)) return;
+    if (!handedOverWhole(lead, parts.map((part) => part.task))) return;
+    const sources = (await bb.sdk.projects.list()).flatMap((project) => project.sources);
+    for (const source of sources) {
+      if (source.type !== "local_path" || !("path" in source) || !repos.includes(basename(source.path))) continue;
+      try {
+        const commit = await deps.dropBranch({ hostId: source.hostId, checkout: source.path, branch });
+        // The commit is what makes the branch again.
+        if (commit) bb.log.info(`${branch} deleted in ${source.path}: it was on ${commit}`);
+      } catch (cause) {
+        bb.log.warn(`${branch} not deleted in ${source.path}: ${messageOf(cause)}`);
+      }
+    }
+  }
+
   let turn: Promise<void> = Promise.resolve();
   /** One start at a time: each reads the threads the one before it kept, so no part starts twice. */
   function startReady(leadId: string): Promise<void> {
-    turn = turn.then(() => holds.follow(leadId)).then(() => keepLanded(leadId)).then(() => writeThrough(leadId)).then(() => start(leadId)).catch((cause: unknown) => bb.log.error(`the parts of ${leadId} not started: ${messageOf(cause)}`));
+    turn = turn.then(() => holds.follow(leadId)).then(() => keepLanded(leadId)).then(() => writeThrough(leadId)).then(() => start(leadId)).then(() => dropBranch(leadId)).catch((cause: unknown) => bb.log.error(`the swarm of ${leadId} not read to its end: ${messageOf(cause)}`));
     return turn;
   }
 
