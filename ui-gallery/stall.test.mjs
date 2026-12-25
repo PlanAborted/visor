@@ -4,7 +4,7 @@
 // Run: node --test ui-gallery/stall.test.mjs
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { patiently, stallClock } from './stall.mjs';
 
 const HOLD_MS = 5000;
@@ -22,28 +22,31 @@ async function server(t) {
 /** A wait that gives back whether `base`/thing answers within WAIT_MS. */
 const answers = (base) => () => fetch(`${base}/thing`, { signal: AbortSignal.timeout(WAIT_MS) }).then(() => true, () => false);
 
-test('the clock reads a held server as a stall of about the hold', async (t) => {
-  const { base, hold } = await server(t);
-  const clock = stallClock(base);
-  t.after(() => clock.stop());
-  await after(1500);
-  assert.equal(clock.stalled(), 0);
-  hold();
-  await after(HOLD_MS + 1500);
-  assert.ok(Math.abs(clock.stalled() - HOLD_MS) < 1000, `read ${clock.stalled()} ms`);
-});
+// Side by side, as each holds a server of its own and only waits.
+describe('a held server', { concurrency: true }, () => {
+  test('the clock reads a held server as a stall of about the hold', async (t) => {
+    const { base, hold } = await server(t);
+    const clock = stallClock(base);
+    t.after(() => clock.stop());
+    await after(1500);
+    assert.equal(clock.stalled(), 0);
+    hold();
+    await after(HOLD_MS + 1500);
+    assert.ok(Math.abs(clock.stalled() - HOLD_MS) < 1000, `read ${clock.stalled()} ms`);
+  });
 
-test('a wait that times out in a stall gets another try and passes', async (t) => {
-  const { base, hold } = await server(t);
-  const clock = stallClock(base);
-  t.after(() => clock.stop());
-  await after(1500);
-  hold();
-  const results = [];
-  const wait = answers(base);
-  const { done, stalled } = await patiently(clock, async () => { results.push(await wait()); return results.at(-1); });
-  assert.deepEqual({ done, results }, { done: true, results: [false, true] }, 'the first try times out in the stall, the second passes');
-  assert.ok(stalled > 0);
+  test('a wait that times out in a stall gets another try and passes', async (t) => {
+    const { base, hold } = await server(t);
+    const clock = stallClock(base);
+    t.after(() => clock.stop());
+    await after(1500);
+    hold();
+    const results = [];
+    const wait = answers(base);
+    const { done, stalled } = await patiently(clock, async () => { results.push(await wait()); return results.at(-1); });
+    assert.deepEqual({ done, results }, { done: true, results: [false, true] }, 'the first try times out in the stall, the second passes');
+    assert.ok(stalled > 0);
+  });
 });
 
 test('a wait that times out with no stall gets no other try', async (t) => {
