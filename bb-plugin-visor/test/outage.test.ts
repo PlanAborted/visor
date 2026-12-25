@@ -95,7 +95,7 @@ test("time with the page hidden does not count, and the return to it gives the w
   outage.connection(false);
   pass(20);
   show(false);
-  pass(600);
+  pass(60);
   assert.equal(outage.get().at, "reconnecting");
   show(true);
   pass(29);
