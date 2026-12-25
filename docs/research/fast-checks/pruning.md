@@ -45,7 +45,7 @@ Each fault ran on the finished build, in groups: `check` took 97 s with `slots`,
 | `stamps` | 2 | `bin/ui-gallery.test.sh` |
 | `side-by-side` | 2 | `bin/side-by-side.test.sh` |
 | `dotfiles check` | 5 | the dotfiles' `bin/check.test.sh` |
-| `leak-check` | 5 | `leak-check.test.sh` |
+| `leak-check` | 6 | `leak-check.test.sh` |
 | `land-on-main` | 5 | `land-on-main.test.sh` |
 
 ### The faults no test caught before the build

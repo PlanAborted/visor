@@ -69,7 +69,7 @@ Two costs do not show in these totals:
 - **The change.** One `git cat-file --batch` and one `git log` write everything out. A file in the shared git folder lists the versions a clean run read, under a hash of the script, the words and the allowed names. The next run reads only the versions the list lacks.
 - **Trial.** 55.8 s today. 24.2 s with one git process alone. 23.1 s for the first run that writes the list, then 0.2 s. A new commit that held a listed word was still found.
 - **Risk.** Security: a wrong list hides a leak. The list is written only after a clean run, and a changed word, allowed name or script starts a new one. Paths and commit messages are still read whole each time. `leak-check.test.sh` needs a case for a word added after a clean run. Not tried: that case, and two runs that write the list at once.
-- **Files.** `~/.config/bb-layer/bin/leak-check`, `leak-check.test.sh`. `--history` gains the same, as it is the same code. `leak-check .` uses the same list since the landing of this build: 2.7 s before, 0.08 s after.
+- **Files.** `~/.config/bb-layer/bin/leak-check`, `leak-check.test.sh`. `--history` gains the same, as it is the same code. `leak-check .` uses the same list since a later change: 2.7 s before, 0.08 s after.
 
 ### 2. The `practice-bb` test proves what it says
 
