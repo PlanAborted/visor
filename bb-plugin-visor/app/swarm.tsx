@@ -7,10 +7,10 @@ import { landedAt } from "../read/move";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { takenBy } from "../read/queue";
 import { RowMark, rowSaid, type RowSaid } from "../read/row";
-import { partKey, partStands, PartState, type PartStand } from "../read/swarm";
+import { partKey, partStands, PartState, RecordRead, type PartStand } from "../read/swarm";
 import { agoAt, clockOf } from "../read/time";
 import { LIFECYCLES, rowOf, useChief, type TaskRow } from "./chief";
-import { useAllTasks, useMinute, useSlotWaits, useTurnWaits } from "./data";
+import { useAllTasks, useMinute, useSlotWaits, useTurnWaits, type AllTasks } from "./data";
 import { useSettling } from "./settling";
 import { ClaimRow, Claims, Mark, RowNumber, RowPress, SheetPart, type FoldPart } from "./ui";
 
@@ -20,11 +20,16 @@ export function partSaid(row: TaskRow | undefined, chief: ChiefState | null): Ro
   return row ? rowSaid(row, takenBy(row, chief)) : { mark: RowMark.work, say: "Starts", fact: "starts", at: null };
 }
 
-/** Read the record of each part of these swarms that is not among the open tasks: it alone says whether its work is in, and since when. */
-export function useClosedParts(leads: readonly (Task | null | undefined)[], tasks: Record<string, Task> | null, readClosed: (threadId: string) => void): void {
+/** Read the record of each part of these swarms that is not among the open tasks: it alone says whether its work is in, and since when. It gives back their threads. */
+export function useClosedParts(leads: readonly (Task | null | undefined)[], tasks: Record<string, Task> | null, readClosed: (threadId: string) => void): string[] {
   const closed = tasks === null ? "" : leads.flatMap((lead) => Object.values(lead?.swarm?.threads ?? {})).filter((threadId) => tasks[threadId] === undefined).join(" ");
   useEffect(() => closed.split(" ").filter(Boolean).forEach((threadId) => readClosed(threadId)), [closed, readClosed]);
+  return closed.split(" ").filter(Boolean);
 }
+
+/** Whether a closed part's record is read, from the window's copy of the tasks. */
+export const recordRead = (threadId: string, { tasks, failedOf }: Pick<AllTasks, "tasks" | "failedOf">): RecordRead =>
+  tasks?.[threadId] ? RecordRead.read : failedOf(threadId) === null ? RecordRead.reading : RecordRead.failed;
 
 export interface PartNow extends PartStand {
   /** When its work came in, or since when it stands so; null when no record says. */
@@ -34,7 +39,7 @@ export interface PartNow extends PartStand {
 /** Each part of the swarm a task leads, from its split's approval on; none on any other task. */
 export function useSwarmParts(task: Task | null | undefined): PartNow[] {
   const { threads } = useSidebarThreads(LIFECYCLES);
-  const { tasks, readClosed } = useAllTasks();
+  const { tasks, readClosed, failedOf } = useAllTasks();
   const chief = useChief();
   const slots = useSlotWaits().waits;
   const turns = useTurnWaits();
@@ -46,7 +51,7 @@ export function useSwarmParts(task: Task | null | undefined): PartNow[] {
     const thread = threads.find((each) => each.id === threadId);
     return thread && rowOf(thread, tasks?.[threadId], { slots, turns, settling });
   };
-  return partStands({ ...task, swarm }, (threadId) => partSaid(rowAt(threadId), chief), (threadId) => Boolean(tasks?.[threadId])).map((part) => {
+  return partStands({ ...task, swarm }, (threadId) => partSaid(rowAt(threadId), chief), (threadId) => recordRead(threadId, { tasks, failedOf })).map((part) => {
     const own = part.thread === null ? undefined : tasks?.[part.thread];
     const since = part.state === PartState.in ? (own ? landedAt(own) : null) : part.state === PartState.open ? (rowAt(part.thread!)?.move.since ?? null) : null;
     return { ...part, since };

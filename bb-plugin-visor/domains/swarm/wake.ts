@@ -4,7 +4,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { code, messageOf, queuedBehind, serial, type Notice } from "../../kernel/index.js";
 import type { Swarm, Task } from "../../model/index.js";
-import { isWorking, moveOf } from "../../read/move.js";
+import { hasLanded, isWorking, moveOf } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmDeps } from "./index.js";
@@ -47,6 +47,8 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
     for (const [part, thread] of Object.entries(swarm.threads)) {
       if (swarm.landed.includes(part)) continue;
       const target = await deps.waitTarget(thread);
+      // It can land between the read of its lead and this one.
+      if (target.task && hasLanded(target.task)) continue;
       if (!target.thread || target.thread.archivedAt != null) {
         waiting.push({ part, thread, key: "closed", what: `it closed before its work was in ${code(swarm.branch)}: start it again, or drop it, with ${code("visor_swarm_part")}` });
         continue;

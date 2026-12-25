@@ -5,9 +5,13 @@ import { waitingDecisions } from "./held.js";
 import { hasLanded, whoOf } from "./move.js";
 import { RowMark, type RowSaid } from "./row.js";
 
-/** What a part's row stands for: a question of its that waits on the user, an open session, one that closed before its work was in, a part to come, or one that is in. */
+/** What a part's row stands for: a question of its that waits on the user, an open session, one that closed before its work was in, a part to come (or a closed one whose record is not read), or one that is in. */
 export const PartState = { asks: "asks", open: "open", closed: "closed", todo: "todo", in: "in" } as const;
 export type PartState = (typeof PartState)[keyof typeof PartState];
+
+/** Whether a closed part's own record is read: it alone says whether the part closed without its work. */
+export const RecordRead = { read: "read", reading: "reading", failed: "failed" } as const;
+export type RecordRead = (typeof RecordRead)[keyof typeof RecordRead];
 
 export interface PartStand {
   name: string;
@@ -53,9 +57,9 @@ export async function readPartsIn(lead: Task, read: (threadId: string) => Promis
 
 /**
  * A row for each part of a swarm, the ones that need the user first. `saidOf` says what an open session's row says, or
- * null when the thread is not open, and `isRead` whether a closed part's own record is read. The lead is one withPartsIn gave.
+ * null when the thread is not open, and `recordOf` whether a closed part's own record is read. The lead is one withPartsIn gave.
  */
-export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: string) => RowSaid | null, isRead: (threadId: string) => boolean): PartStand[] {
+export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: string) => RowSaid | null, recordOf: (threadId: string) => RecordRead): PartStand[] {
   const { split, threads, landed } = lead.swarm;
   const stands = split.map((part): PartStand => {
     const thread = threads[part.name] ?? null;
@@ -70,8 +74,9 @@ export function partStands(lead: Task & { swarm: Swarm }, saidOf: (threadId: str
     if (askedFor(lead, part.name)) return stand(PartState.asks, said(RowMark.you, "Waits on your answer", "asks you"));
     const row = saidOf(thread);
     if (row) return stand(PartState.open, row);
-    // Only its own record says that it closed without its work.
-    return isRead(thread) ? stand(PartState.closed, said(RowMark.stop, "Closed before its work was done", "closed")) : stand(PartState.todo, said(RowMark.todo, "Its thread closed", "closed"));
+    const record = recordOf(thread);
+    if (record === RecordRead.read) return stand(PartState.closed, said(RowMark.stop, "Closed before its work was done", "closed"));
+    return stand(PartState.todo, record === RecordRead.failed ? said(RowMark.none, "Closed, and its record could not be read", "not read") : said(RowMark.none, "Reads its record", "closed"));
   });
   return stands.sort((one, other) => ORDER.indexOf(one.state) - ORDER.indexOf(other.state));
 }
