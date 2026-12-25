@@ -75,15 +75,20 @@ test("a part that cannot start is told to the lead once, and starts at the next 
   assert.equal(spawned.length, 2);
 });
 
-test("the session cap counts each part beside its lead", async (t) => {
-  const { harness, approve, started, settled, taskOf } = await swarmOn(t, ["a", "b", "c"].map((name) => part(name)), { sessionCap: 2 });
+test("the session cap counts none of a swarm's parts, and sends on one it paused before", async (t) => {
+  const { harness, approve, started, settled, taskOf, kept, heard } = await swarmOn(t, ["a", "b", "c"].map((name) => part(name)), { sessionCap: 2 });
   await harness.callRpc("chief_automatic", { on: true });
   await approve();
   await started(3);
   await harness.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: "thr_new3" }) } as never);
   await settled();
   const holds = await Promise.all(["thr_new1", "thr_new2", "thr_new3"].map(async (id) => (await taskOf(id)).hold?.why ?? null));
-  assert.deepEqual(holds, [null, null, CAP_WHY], "two parts hold the two places, and the lead, which waits on them, holds none");
+  assert.deepEqual(holds, [null, null, null], "three parts work under a cap of two");
+  await kept("thr_new2", { hold: { how: "paused", by: "chief", why: CAP_WHY, at: 5, resumes: "chief", quote: null } });
+  const before = heard("thr_new2").length;
+  await harness.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: "thr_new3" }) } as never);
+  await until(async () => (await taskOf("thr_new2")).hold, (hold) => hold === null, "the part's return");
+  await until(async () => heard("thr_new2").length, (count) => count > before, "the word that sends it on");
 });
 
 test("what the parts wait on reaches the lead alone, in one notice at its rest", async (t) => {

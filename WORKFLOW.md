@@ -291,8 +291,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      each part under the lead, on a worktree of that branch, with no turn of the lead (`domains/swarm/index.ts#createSwarm`): at
      most five open at once (`model/split.ts#SWARM_PARTS_MAX`), and a part that needs another's step once that step is done. Each swarm
      starts its parts in a turn of its own (`domains/swarm/index.ts#startReady`), so one never holds up another. Each
-     part takes its lead's place in the order (`read/rank.ts#rankTasks`) and a place of its own under the session cap
-     (`read/supervisor.ts#countsUnderCap`). A
+     part takes its lead's place in the order (`read/rank.ts#rankTasks`), and none under the session cap, where the lead counts as
+     one task (`read/supervisor.ts#countsUnderCap`). A swarm runs its tests in slots of its own (`./bin/heavy-suite#lockOf`). A
      part's plan is refused until it names each step another part waits on (`read/split.ts#givesRefusal`), and its report until each part it needs landed,
      so no landing carries commits no one accepted (`domains/build/index.ts#visor_report_built`). An accepted part is rebased on the
      swarm's branch and moves it forward, with no whole check, no land command and no change to main or its checkout, in a line apart from main's landings
@@ -493,7 +493,7 @@ first (`read/rank.ts#FIT_BAND`: work that removes a goal's limit, work that serv
 work off a goal), then the task nearer to done, then the older one (`read/rank.ts#rankTasks`). A landed, merged or agreed task holds no priority and no place
 (`domains/ranks/index.ts#createRanks`). The task's list shows Urgent or Later after the tier, and nothing for Normal
 (`app/TaskFacts.tsx#TaskFacts`), and `visor_chief_tasks` shows the rule that set it. From the levels the plugin derives one order of open tasks, and writes each
-task's worktree folders and place in it at load and at each change that can move it: a task's write, the set of open
+task's worktree folders, place in it, thread and swarm at load and at each change that can move it: a task's write, the set of open
 tasks, a level and main's health, with no clock (`domains/ranks/index.ts#republish`). The
 heavy-suite slots serve an urgent task's waiter first, then a run an urgent one stopped, then the rest, each by that
 place, a landing first at one place, then in the order they came (`./bin/heavy-suite#placeOf`). When an
@@ -501,6 +501,10 @@ urgent quick or light task's run is first in line for the heavy or the commit sl
 not urgent: it queues again and runs from its start after, the chief hears of it, and a landing's or a check's time
 limit adds back what the stop cost (`domains/ranks/index.ts#yieldSlot`, `host/slots.ts#stoppedMs`). The slots are the heavy slot for suites and a full gallery's draw, the commit slot for
 a project's commit gates, and the gallery slot for a fast gallery's draw, which runs beside the heavy one.
+Each swarm has these three for itself, used by its lead and its parts, and every other task shares one set
+(`./bin/heavy-suite#lockOf`). In a swarm's own slots no place counts: its runs go in the order they came, after an urgent
+task's, a stopped one and a landing. A run is the task's whose thread started it, else the one's whose folder holds it
+(`./bin/heavy-suite#taskOf`).
 `visor_chief_tasks` shows each slot's holder and its waiters in that order, by task, each with its minutes
 (`domains/ranks/index.ts#slots`). heavy-suite records the bb thread that started each run, so a run is named by the
 task whose session started it wherever its folder is, else by the task whose folder holds it; a run no task holds is
@@ -709,7 +713,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   (`domains/chief/tools/start.ts#otherCause`). A start in the setup first fetches origin, and is refused while
   origin's main holds commits the setup's main lacks, or the fetch fails: the sync's pull brings it in step
   (`host/mainhealth.ts#originAhead`).
-- Under Automatic, at most `sessionCap` of its children work at once, by the order of their priority: the cap pauses
+- Under Automatic, at most `sessionCap` of its children work at once, a swarm as one and its parts outside the cap, by the order of their priority: the cap pauses
   the last in that order past it at a safe point, as a hold of the chief's, and resumes it when a place frees (`domains/chief/cap.ts#createCap`).
 - Its standing wishes (act on your latest word, act on small things) are in its instructions
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). They say when it uses each tool, and each tool's description holds the rules of its moment. bb caps the instructions and not a description, and Claude Code gives a description whole to a chief that loads the tool with ToolSearch (with its tool search off, it cuts one at 4,096 characters). A test fails once the instructions pass a budget that leaves room for its notes and its last talk (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS_BUDGET`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end. At a reset, the plugin's or the user's, it names each kept note in keep or drop, as the ask lists them. Its instructions never pass bb's limit of 32768 characters: the oldest talk leaves first, then the oldest notes, and only your standing principles are cut, under a mark that says so (`domains/chief/instructions.ts#chiefContext`). The instructions name each note left out by its number, and `visor_chief_tasks` gives it whole (`domains/chief/instructions.ts#notesLeftOut`). The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).

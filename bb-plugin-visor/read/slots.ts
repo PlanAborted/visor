@@ -13,11 +13,19 @@ const SLOT_WAIT_LONG_MINUTES = 5;
 export const SLOT_WAIT_LONG_MS = SLOT_WAIT_LONG_MINUTES * MS_PER_MINUTE;
 
 /** A run on a slot, named by the task whose folder it runs in, or by none. */
-export type SlotQueueLine = Pick<SlotRun, "slot" | "state" | "since"> & { task: string | null };
+export type SlotQueueLine = Pick<SlotRun, "slot" | "swarm" | "state" | "since"> & { task: string | null };
+
+/** One slot as heavy-suite keeps it: each swarm has a heavy, a commit and a gallery slot of its own, and every other task shares three. */
+export const slotKey = ({ slot, swarm }: Pick<SlotRun, "slot" | "swarm">): string => `${slot}@${swarm}`;
+
+/** The runs on each slot, in the queue's order. */
+export const bySlot = <Line extends SlotQueueLine>(lines: readonly Line[]): Line[][] =>
+  [...new Set(lines.map(slotKey))].map((key) => lines.filter((line) => slotKey(line) === key));
 
 /** One slot's queue: who holds it, and the runs that wait on it from another task than the slot's, in the queue's order. */
 export interface SlotQueue<Line extends SlotQueueLine> {
   slot: SlotRun["slot"];
+  swarm: SlotRun["swarm"];
   holder: Line | undefined;
   waiting: Line[];
   /** A waiter past SLOT_WAIT_LONG_MS: the queue holds other tasks up. Shorter waits are runs that take turns, however many. */
@@ -30,11 +38,12 @@ export interface SlotQueue<Line extends SlotQueueLine> {
  * waiter's, which takes the slot next.
  */
 export function slotQueues<Line extends SlotQueueLine>(lines: readonly Line[], now: number): SlotQueue<Line>[] {
-  return [...new Set(lines.map((line) => line.slot))].map((slot) => {
-    const holder = lines.find((line) => line.slot === slot && line.state === "holds");
-    const queued = lines.filter((line) => line.slot === slot && line.state === "waits");
+  return bySlot(lines).map((own) => {
+    const { slot, swarm } = own[0]!;
+    const holder = own.find((line) => line.state === "holds");
+    const queued = own.filter((line) => line.state === "waits");
     const slotTask = (holder ?? queued[0])?.task ?? null;
     const waiting = queued.filter((line) => line.task === null || line.task !== slotTask);
-    return { slot, holder, waiting, atRisk: waiting.some((line) => now - line.since * MS_PER_SECOND >= SLOT_WAIT_LONG_MS) };
+    return { slot, swarm, holder, waiting, atRisk: waiting.some((line) => now - line.since * MS_PER_SECOND >= SLOT_WAIT_LONG_MS) };
   });
 }

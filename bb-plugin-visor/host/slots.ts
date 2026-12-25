@@ -11,7 +11,7 @@ import { MAX, run } from "./run.js";
 const cache = () => process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
 /** The file heavy-suite reads each task's rank from: its RANKS. */
 const ranksFile = () => join(cache(), "bb-rank.tsv");
-const SLOT_FIELDS = ["slot", "state", "pid", "since", "rank", "folder", "command", "thread"] as const;
+const SLOT_FIELDS = ["slot", "state", "pid", "since", "rank", "folder", "command", "thread", "swarm"] as const;
 /**
  * How long reading the slots may take: --queue reads a few files at once, so a longer read is a heavy-suite that
  * does not know --queue (one from before it, during a sync) and waits for the slot instead. It is stopped then.
@@ -69,7 +69,7 @@ export const slotHandlers: Pick<HostHandlers, "writeRanks" | "slotQueue" | "slot
   writeRanks: async ({ entries }) => {
     const file = ranksFile();
     const written = `${file}.${process.pid}`;
-    await writeFile(written, entries.map((entry) => `${entry.folder}\t${entry.rank}\t${entry.level}\n`).join(""));
+    await writeFile(written, entries.map((entry) => `${entry.folder}\t${entry.rank}\t${entry.level}\t${entry.thread}\t${entry.swarm}\n`).join(""));
     await rename(written, file);
     return { written: entries.length };
   },

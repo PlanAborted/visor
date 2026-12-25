@@ -10,7 +10,7 @@ const URGENT = "thr_urgent";
 const OTHER = "thr_other";
 const folderOf = (threadId: string) => `/work/${threadId}`;
 
-function setUp({ tier = "light", otherUrgent = false }: { tier?: string; otherUrgent?: boolean } = {}) {
+function setUp({ tier = "light", otherUrgent = false, tasks: given = {} }: { tier?: string; otherUrgent?: boolean; tasks?: Record<string, Task> } = {}) {
   const yields: number[] = [];
   const told: string[] = [];
   const ranksWritten: unknown[] = [];
@@ -26,6 +26,7 @@ function setUp({ tier = "light", otherUrgent = false }: { tier?: string; otherUr
   const tasks: Record<string, Task> = {
     [URGENT]: taskSchema.parse({ tier: { level: tier, why: "one repo" } }),
     [OTHER]: taskSchema.parse({ tier: { level: "medium", why: "two repos" } }),
+    ...given,
   };
   const ranks = createRanks(bb, {
     readTask: async (threadId) => tasks[threadId] ?? null,
@@ -45,7 +46,7 @@ function setUp({ tier = "light", otherUrgent = false }: { tier?: string; otherUr
     changed: () => undefined,
     notifyChief: async (_about, notice) => void told.push(notice.title),
   });
-  const run = (slot: SlotRun["slot"], state: SlotRun["state"], pid: number, folder: string): SlotRun => ({ slot, state, pid, since: 1, rank: 1, folder, command: "pnpm test", thread: "" });
+  const run = (slot: SlotRun["slot"], state: SlotRun["state"], pid: number, folder: string, swarm = ""): SlotRun => ({ slot, swarm, state, pid, since: 1, rank: 1, folder, command: "pnpm test", thread: "" });
   return { ranks, yields, told, ranksWritten, setRuns: (given: SlotRun[]) => void (runs = given), run };
 }
 
@@ -74,11 +75,32 @@ test("no yield for an urgent holder, a waiter that is not light, a waiter not fi
   assert.deepEqual([urgentHolder.yields, medium.yields, behind.yields, gallery.yields], [[], [], [], []]);
 });
 
+test("each swarm's slot is a slot of its own: its queue is told by its lead, and no run outside it is stopped for it", async () => {
+  const { ranks, yields, told, setRuns, run } = setUp();
+  const long = { since: 1 };
+  setRuns([
+    { ...run("heavy", "holds", 101, "/elsewhere"), ...long },
+    { ...run("heavy", "waits", 202, folderOf(URGENT), "thr_a"), ...long },
+    { ...run("heavy", "holds", 303, folderOf(OTHER), "thr_b"), ...long },
+    { ...run("heavy", "waits", 404, "/another", "thr_b"), ...long },
+  ]);
+  assert.deepEqual(await ranks.slotWaits(), [], "the urgent run's own set has no holder, whatever holds the others");
+  assert.deepEqual(yields, []);
+  assert.deepEqual(told.map((title) => title.replace(/, the longest.*/, "")), ["1 run waits for the heavy slot of the swarm `thr_b`"]);
+});
+
+test("heavy-suite reads the swarm of a lead and of its part", async () => {
+  const part = { lead: OTHER, branch: "swarm/x", name: "page", repo: null, owns: ["src"], gives: [], needs: [] };
+  const { ranks, ranksWritten } = setUp({ tasks: { [URGENT]: taskSchema.parse({ part }), [OTHER]: taskSchema.parse({ swarm: { branch: "swarm/x", split: [], threads: {} } }) } });
+  await ranks.republish();
+  assert.deepEqual((ranksWritten as { thread: string; swarm: string }[]).map((each) => [each.thread, each.swarm]).sort(), [[OTHER, OTHER], [URGENT, OTHER]]);
+});
+
 test("heavy-suite reads each task's level beside its rank", async () => {
   const { ranks, ranksWritten } = setUp();
   await ranks.republish();
   assert.deepEqual(ranksWritten, [
-    { folder: folderOf(URGENT), rank: 1, level: "urgent" },
-    { folder: folderOf(OTHER), rank: 2, level: "normal" },
+    { folder: folderOf(URGENT), rank: 1, level: "urgent", thread: URGENT, swarm: "" },
+    { folder: folderOf(OTHER), rank: 2, level: "normal", thread: OTHER, swarm: "" },
   ]);
 });

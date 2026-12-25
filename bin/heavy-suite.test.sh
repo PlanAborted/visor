@@ -133,7 +133,7 @@ check "an unknown slot is refused" test $? = 2
 # A waiter of a higher-ranked task goes before a landing of a lower-ranked one that came first, and --queue
 # prints the holder, then the waiters in that order, each with its rank, its folder and the bb thread that started it.
 mkdir -p "$tmp/top" "$tmp/low"
-printf '%s\t%s\n' "$tmp/top" 1 "$tmp/low" 3 > "$XDG_CACHE_HOME/bb-rank.tsv"
+printf '%s\t%s\tnormal\t%s\t\n' "$tmp/top" 1 thr_top "$tmp/low" 3 thr_low > "$XDG_CACHE_HOME/bb-rank.tsv"
 order="$tmp/rank-order"
 BB_THREAD_ID=thr_holder "$suite" sh -c "touch $tmp/rank-held; while [ ! -e $tmp/rank-free ]; do sleep 0.1; done" > /dev/null &
 holder=$!
@@ -192,5 +192,44 @@ check "a wait holds when it started and when it got the slot, in epoch seconds" 
 : > "$waits"
 "$suite" true
 check "a run that took the slot at once records no wait" test ! -s "$waits"
+
+# Two swarms, a and b, each with two parts, and a task outside them. The parts of a rank below and above each other.
+mkdir -p "$tmp/a1" "$tmp/a2" "$tmp/b1" "$tmp/out" "$tmp/storage"
+printf '%s\t%s\t%s\t%s\t%s\n' "$tmp/a1" 1 normal thr_a1 thr_a "$tmp/a2" 2 normal thr_a2 thr_a "$tmp/b1" 3 normal thr_b1 thr_b "$tmp/out" 4 normal thr_out "" > "$XDG_CACHE_HOME/bb-rank.tsv"
+in_() { # in_ <folder> <thread> <command...>: a run started from a folder by a thread, in the background
+    (cd "$tmp/$1" && BB_THREAD_ID="$2" exec "$suite" "${@:3}") > /dev/null &
+}
+until_() { echo "touch $tmp/$1-held; while [ ! -e $tmp/$1-free ]; do sleep 0.1; done"; }
+order="$tmp/swarm-order"
+in_ a2 thr_a2 sh -c "$(until_ a)"; a=$!
+waitFor test -e "$tmp/a-held"
+in_ b1 thr_b1 sh -c "$(until_ b)"; b=$!
+check "a run of one swarm starts while another swarm's holds its slot" waitFor test -e "$tmp/b-held"
+in_ out thr_out sh -c "$(until_ out)"; out=$!
+check "and so does a run of a task outside them" waitFor test -e "$tmp/out-held"
+lock="$XDG_CACHE_HOME/heavy-suite@thr_a.lock"
+# The lower-ranked part's run comes first, from its thread's storage folder, which no task's worktree holds.
+in_ storage thr_a2 sh -c "echo a2 >> $order"; first=$!
+waitFor ticketsAre 1
+check "a run from a thread's storage folder waits in its swarm's slots, with its task's rank" \
+    test "$("$suite" --queue | awk -F '\t' '$2 == "waits" { print $5, $9 }')" = "2 thr_a"
+sleep 1
+in_ a1 thr_a1 sh -c "echo a1 >> $order"; second=$!
+waitFor ticketsAre 2
+sleep 1
+HEAVY_SUITE_PRIORITY=landing in_ a1 "" sh -c "echo landing >> $order"; landing=$!
+waitFor ticketsAre 3
+check "--queue prints the shared slot, then each swarm's, its waiters with a landing first, then in the order they came" \
+    test "$("$suite" --queue | awk -F '\t' '$1 == "heavy" { print $2, $6, $9 }' | sed "s|$tmp/||")" = "$(printf 'holds out \nholds a2 thr_a\nwaits a1 thr_a\nwaits storage thr_a\nwaits a1 thr_a\nholds b1 thr_b')"
+touch "$tmp/a-free"
+wait "$a" "$first" "$second" "$landing"
+check "a swarm's runs go in the order they came, whatever their parts' ranks, after a landing" test "$(tr '\n' ' ' < "$order")" = "landing a2 a1 "
+touch "$tmp/b-free" "$tmp/out-free"
+wait "$b" "$out"
+check "a swarm's slots leave no file behind" test -z "$(ls "$XDG_CACHE_HOME" | grep @)"
+sh -c 'exit 0' & gone=$!
+wait "$gone"
+printf '%s\t%s\t%s\t\n' "$gone" "$tmp/a1" "a killed run" > "$lock"
+check "--queue drops the lock a killed run left in a swarm's slot" test -z "$("$suite" --queue | grep "^heavy")" -a ! -e "$lock"
 
 exit $failed
