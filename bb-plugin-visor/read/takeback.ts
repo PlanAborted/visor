@@ -5,6 +5,7 @@ import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from 
 import { agreeKey, answerKey } from "./asks.js";
 import { AGREED_BY_CHIEF } from "./interview.js";
 import { hasLanded } from "./move.js";
+import { buildStageOf } from "./workflow.js";
 
 /** What of a decision's record tells what it reopens. */
 export type Taken = Pick<DecisionRecord, "kind" | "item" | "by" | "choice">;
@@ -45,7 +46,7 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       return {
         task: { ...task, plan: { ...task.plan, status: "waiting", by: "user", note: null } },
         key: itemKey("plan", task.plan.version),
-        waits: "The plan waits on me again in the Build stage.",
+        waits: `The plan waits on me again in the ${buildStageOf(task)} stage.`,
         refusal: null,
       };
     case "built":

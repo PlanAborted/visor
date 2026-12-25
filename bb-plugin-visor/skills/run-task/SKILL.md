@@ -35,7 +35,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
   quoted word that a step of yours waits on (`onUser`) is that word: go on with it. One that
   asks for what is the user's alone (a decision, a push, an open, a merge, a post): do not do it, and say so in your final response.
 - **A task that landed or merged closes by itself** once its after-landing steps are done. No tool closes one, and a change
-  asked after the landing opens it again (`stages/land.md`). When the user says the task is over before that, report and draft nothing more: say in one line that Close is at the foot of the task's list.
+  asked after the landing opens it again (`stages/land.md`). When the user says the task is over before that, report and draft nothing more: say in one line that End the task is in the menu on its page.
 - **Anything visual is one page in your reply.** Mockups, a before and after, gallery proof, options to choose between: build it with `node <plugin>/visual/page.mjs <spec.json> <out-dir>`, where `<plugin>` is the visor plugin's folder that `bb plugin source visor` names after `path:` (its header gives the spec) and put the line it prints in your reply. In an answer task, also name its page in the answer's `mockups`, so the Answer sheet draws it.
   A choice between mockups puts the options as columns and the cases as chips, in the reply as its question reaches the task's page (your one line, then the mockups' page), and the sheet keeps its own pictures.
 

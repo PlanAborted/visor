@@ -4,7 +4,7 @@ import { HELD_DETAIL, LAND_TRIES, LandMark, LandStage, landsOn, shortCommit, typ
 import { commentsOnYou, draftsOf, livePulls } from "./asks.js";
 import { allMerged, awaitsLanding, LANDS_AFTER, LANDS_AFTER_WHO_MAX, lowerFirst, timedAtEnd, whoOf, type MoveLine } from "./move.js";
 
-/** Each stage as the Evaluate sheet lists it, but the two that name the branch it lands on (stageLabel). A stage this plugin does not know shows as its own name. */
+/** Each stage as the Land sheet lists it, but the two that name the branch it lands on (stageLabel). A stage this plugin does not know shows as its own name. */
 const LABEL: Record<string, string> = {
   [LandStage.rest]: "Wait for Claude to rest",
   [LandStage.turn]: "Wait for the repo's turn",
@@ -22,7 +22,7 @@ const SHORT: Record<string, string> = {
 };
 /** A stage its land command named, by the name it printed. */
 const named = (stage: string) => (stage.startsWith(LandMark.prefix) ? stage.slice(LandMark.prefix.length) : null);
-/** A stage as the Evaluate sheet lists it: a wait for the repo's turn names the task ahead, when one is. */
+/** A stage as the Land sheet lists it: a wait for the repo's turn names the task ahead, when one is. */
 function stageLabel(stage: string, ahead: string | null, onto: string): string {
   if (stage === LandStage.turn && ahead) return `Wait for the repo's turn, behind ${ahead}`;
   if (stage === LandStage.rebase) return `Rebase on ${onto}`;
@@ -80,7 +80,7 @@ export function landingNow(task: Landing): LandEntry | null {
 export const StageState = { done: "done", now: "now", stopped: "stopped", skipped: "skipped", toCome: "to come" } as const;
 export type StageState = (typeof StageState)[keyof typeof StageState];
 /**
- * One stage of the landing as the Evaluate sheet lists it: ms is its time once it ended, since its start while it runs,
+ * One stage of the landing as the Land sheet lists it: ms is its time once it ended, since its start while it runs,
  * and line the last line its command printed while it runs. Once it ran, command is what it ran, result what came of
  * it and lines the last lines its command printed. A stop's cause is the landing's detail, not its stage's result.
  */
@@ -152,7 +152,7 @@ export function waysOut(land: Land): { ways: readonly WayOut[]; recommended: num
 }
 
 /**
- * What the Evaluate sheet says of a landing that landed or stopped: what landed, or why it stopped, with what its command
+ * What the Land sheet says of a landing that landed or stopped: what landed, or why it stopped, with what its command
  * printed last. A hold's stop is on purpose, and costs no try.
  */
 export function landText(land: Land, onto = "main"): string {

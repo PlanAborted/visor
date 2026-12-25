@@ -204,6 +204,7 @@ async function sizedAnswer(t: TestContext) {
 test("an answer task that reads two repos stays light: it changes none", async (t) => {
   const { sized } = await sizedAnswer(t);
   assert.match(String(sized), /Plan v1 \(light\) proceeds/);
+  assert.match(String(sized), /the Research stage shows it/, "a plan of an answer task is in Research, the row its page shows");
 });
 
 test("an answer task links no repo and reports nothing as built", async (t) => {
