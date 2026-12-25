@@ -204,12 +204,35 @@ async function expandAll(page) {
   }
 }
 
+/** What bb draws in place of a piece of HTML until its renderer loads, and the text of a diagram it did not render yet. */
+const STAND_IN = '[aria-label="Loading embedded HTML"]';
+const MERMAID_LOADING = 'Rendering diagram';
+/**
+ * The most a capture waits for bb's own blocks. They land within 400 ms on a practice bb (2026-12-25). bb alone decides
+ * when a diagram is enough in view to render, so one it leaves unrendered is captured as it stands.
+ */
+const BLOCKS_MS = 2000;
+/** Waits, up to BLOCKS_MS, until bb drew the HTML of the plugin's regions and each diagram in view: it renders no other. */
+async function blocksDrawn(page) {
+  await page.waitForFunction(({ standIn, loading }) => {
+    const inPlugin = (selector) => [...document.querySelectorAll(`[data-bb-plugin="visor"] ${selector}`)];
+    if (inPlugin(standIn).length > 0) return false;
+    const unrendered = inPlugin('*').filter((el) => el.children.length === 0 && el.textContent.startsWith(loading));
+    if (unrendered.length === 0) return true;
+    return new Promise((done) => {
+      const watch = new IntersectionObserver((seen) => { watch.disconnect(); done(!seen.some((each) => each.intersectionRatio === 1)); });
+      for (const el of unrendered) watch.observe(el);
+    });
+  }, { standIn: STAND_IN, loading: MERMAID_LOADING }, { timeout: BLOCKS_MS }).catch(() => {});
+}
+
 async function shoot(page, kind, surface, name, variant = 'seen') {
   const file = `${kind}/${name}--${surface}${variant === 'seen' ? '' : '--' + variant}.png`;
   fs.mkdirSync(path.join(OUT, kind), { recursive: true });
   // The read states' loading capture holds the page's list read in flight on purpose, and waits for every other one.
   const held = name === 'state-loading' ? (PAGE_READ[surface] ?? 'tasks_all') : null;
   if (!(await drawn(page, held))) { failures.push(`still loading: ${file}: ${notLanded(page, held)}, so nothing was captured`); return; }
+  if (!held) await blocksDrawn(page);
   const read = await collect(page, isPhone(kind) ? MIN_TARGET : 0);
   // A capture whose plugin regions all lie off screen checks nothing: a sidebar or panel that never opened.
   if (read.regions === 0) { failures.push(`no capture: ${file} holds no region of the plugin in view, so nothing was captured`); return; }
@@ -344,10 +367,8 @@ const DIAGRAMS_PART = /^How it will work/;
  * every run. settle() does not wait on a request a route holds.
  */
 const HTML_RENDERER = /\/markdown-html-[\w-]+\.js/;
-const STAND_IN = '[aria-label="Loading embedded HTML"]';
 const MERMAID_VIEW = 'Expanded Mermaid diagram preview';
-/** bb's Mermaid block: its loading text, the source it shows when its render throws, and its full-screen press. */
-const MERMAID_LOADING = 'Rendering diagram';
+/** bb's Mermaid block: the source it shows when its render throws, and its full-screen press. */
 const MERMAID_SOURCE = 'code.language-mermaid';
 const MERMAID_OPEN = 'button[aria-label="Open Mermaid diagram"]';
 /** The plugin's note beside a diagram bb could not draw (Host.tsx, MermaidOpener). */

@@ -1,5 +1,6 @@
 // The full gallery draws a task's panes inside the app its lane loaded, each on the task's page drawn anew, and loads the
-// app again only after a scene that failed: by a failure it said, or by one the checks found on its captures.
+// app again only after a scene that failed: by a failure it said, or by one the checks found on its captures. A capture
+// waits for a diagram in view that bb still renders.
 // Run: node --test ui-gallery/gallery.test.mjs (it needs the gallery's node_modules and Chrome).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,6 +17,8 @@ const SIZES = 3;
 const PANES = ['task', 'build'];
 /** The seed whose row is under a phone's touch target: a finding on a phone, and on no other size. */
 const SMALL = 'small';
+/** How long the stand-in's diagram renders: far past the frames a capture waits for after a fold opens. */
+const RENDER_MS = 300;
 
 /** Stands in for bb: one app that keeps its task page mounted until the address leaves that task, as bb's router does. */
 const app = `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><main></main><script>
@@ -28,8 +31,11 @@ const app = `<!doctype html><meta name="viewport" content="width=device-width"><
       '<button data-opens="build" style="display:block;width:200px;height:' + (task === '${SMALL}' ? 20 : 60) + 'px">Build</button><button data-fold-row aria-expanded="false" style="display:block;width:100%;height:60px"><b data-fold-title>Fold</b></button><div data-task-page-shows="task">The sheet</div>') + '</div>';
     if (task === null) return;
     document.querySelector('[data-opens]').onclick = () => { document.querySelector('[data-task-page-shows]').dataset.taskPageShows = 'build'; };
-    // The fold stays open for as long as the page is mounted, and shows one step, which the checks count.
-    document.querySelector('[aria-expanded]').onclick = ({ currentTarget }) => { currentTarget.setAttribute('aria-expanded', 'true'); currentTarget.insertAdjacentHTML('afterend', '<p data-step style="font-size:12px">A step</p>'); };
+    // The fold stays open for as long as the page is mounted, and shows a diagram that renders late, as one step, which the checks count.
+    document.querySelector('[aria-expanded]').onclick = ({ currentTarget }) => { currentTarget.setAttribute('aria-expanded', 'true'); currentTarget.insertAdjacentHTML('afterend', '<p style="font-size:12px">Rendering diagram...</p>');
+      const diagram = currentTarget.nextElementSibling;
+      setTimeout(() => { diagram.dataset.step = ''; diagram.textContent = 'A step'; }, ${RENDER_MS});
+    };
     fetch('/mounted/' + task);
   };
   addEventListener('popstate', draw);
