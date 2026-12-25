@@ -122,11 +122,17 @@ export function partOf({ branch, split, threads }: Swarm, lead: string, name: st
   const own = split.find((part) => part.name === name);
   if (!own) return null;
   const needs = [...new Set(own.needs.map((need) => need.part))].map((part) => ({ part, thread: threads[part] ?? null }));
-  return { lead, branch, name, builds: own.builds, repo: own.repo, owns: own.owns, gives: givesOf(split, name), needs };
+  return { lead, branch, name, builds: own.builds, repo: own.repo, owns: own.owns, gives: givesOf(split, name), needs, wholeRuns: own.wholeRuns ?? false };
 }
 
 /** A part as the split now gives it, each part it needs under its earlier thread until the new one starts: the start then tells it to drop the earlier commits. */
 export const keepingNeeds = (was: Part, now: Part): Part => ({ ...now, needs: now.needs.map((need) => ({ ...need, thread: need.thread ?? was.needs.find((each) => each.part === need.part)?.thread ?? null })) });
+
+/** What a part may run of the project's gallery and suites. */
+const wholeRunsLine = (allowed: boolean) =>
+  allowed
+    ? "You can run the gallery or the suite that is your own work in full, once: after that, only what your change reaches."
+    : "Run only the tests and the surfaces your change reaches, never a whole suite or the full gallery: the lead runs the whole once, at the swarm's end.";
 
 /** What a changed split, or a part started again, changes for a part, a line each. */
 export function partChanges(was: Part, now: Part): string[] {
@@ -136,6 +142,7 @@ export function partChanges(was: Part, now: Part): string[] {
   const added = <T,>(before: readonly T[], after: readonly T[]) => after.filter((each) => !before.includes(each));
   if (was.builds !== null && was.builds !== now.builds) lines.push(`You now build: ${now.builds}`);
   if (added(was.owns, now.owns).length + added(now.owns, was.owns).length > 0) lines.push(`You now change only ${quoted(now.owns)}.`);
+  if (was.wholeRuns !== now.wholeRuns) lines.push(wholeRunsLine(now.wholeRuns));
   for (const step of added(was.gives, now.gives)) lines.push(`Another part now waits on your step "${step}": give your plan a step with exactly that title, by a revision if your plan is in force.`);
   for (const step of added(now.gives, was.gives)) lines.push(`No part waits on your step "${step}" any more.`);
   for (const part of added(names(was), names(now))) lines.push(`You now need the commits of ${part} (${threadOf(now, part) ?? "not started yet"}): report once it landed on \`${now.branch}\`, rebased on that branch when it changes your repo.`);
@@ -184,6 +191,7 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
     ...others,
     `- Your branch is cut from \`${branch}\`, the swarm's branch on this laptop. The plugin lands your accepted report there, never on main; the swarm's lead brings that branch to main, with the whole check.`,
     `- Count your change from the swarm's branch: \`BB_CHECK_BASE=${branch}\` before a check you run by hand, and \`git diff ${branch}...HEAD\` for a review.`,
+    `- ${wholeRunsLine(own.wholeRuns ?? false)}`,
     ...own.needs.map((need) => needLine(branch, need, threads[need.part]!, stateOf(need), elsewhere(need))),
     ...(own.needs.some((need) => !elsewhere(need) && stateOf(need) !== NeedState.landed)
       ? [`- To take a part's commits before it lands, find its worktree in \`git worktree list\` by its thread id in the folder's name, and rebase your branch on that worktree's branch. The plugin takes your report only once each part you need landed: rebase on \`${branch}\` then.`]

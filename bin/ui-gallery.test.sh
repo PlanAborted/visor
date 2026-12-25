@@ -12,6 +12,8 @@
 # stub that writes the report and exits as FAST_STATUS and FAST_FAILURE say. seed/age.py ages a small plugin_kv table.
 # A plain fast run names the worktree whose record keeps its passes, a run of --sharp or --seeds names none, and a
 # resumed run's stamp names the runs it rests on.
+# In a thread that builds a part of a swarm, a run of every surface is refused, and allowed once when its split says so;
+# such a run leaves a stamp of its own, which the check of the whole swarm asks for. bb is a stub that says who is a part.
 # A full run's template follows the plugin code that stores the seeds, never a pane's.
 # Run: bin/ui-gallery.test.sh
 set -uo pipefail
@@ -21,7 +23,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 export XDG_CACHE_HOME="$tmp/cache"
-unset HEAVY_SUITE_HELD HEAVY_SUITE_LOCK
+unset HEAVY_SUITE_HELD HEAVY_SUITE_LOCK BB_THREAD_ID BB_CHECK_BASE BB_CHECK_SWARM
 mkdir -p "$repo/bin" "$repo/bb-plugin-visor/app" "$repo/ui-gallery"
 echo "// checks" > "$repo/ui-gallery/gallery.mjs"
 mkdir -p "$repo/bb-plugin-visor/test/support" "$repo/bb-plugin-visor/node_modules" "$repo/ui-gallery/node_modules"
@@ -124,6 +126,49 @@ else
     echo "FAIL  the stamp says $("$repo/bin/ui-gallery" --stamped)  the stamp of a resumed run names the runs its other scenes rest on"
     failed=1
 fi
+# A part of a swarm: the stub bb prints PART, or fails when it is empty, as bb does when it gives no answer.
+mkdir -p "$tmp/home/.bb/bin"
+printf '#!/usr/bin/env bash\n[ "$*" = "visor part thr_part" ] && [ -n "${PART:-}" ] && echo "$PART"\n' > "$tmp/home/.bb/bin/bb"
+chmod +x "$tmp/home/.bb/bin/bb"
+says() { # says <exit code> <what it prints> <label> <PART> <argument ...>
+    local want="$1" holds="$2" label="$3" part="$4" got out
+    shift 4
+    out=$(HOME="$tmp/home" BB_THREAD_ID=thr_part PART="$part" "$repo/bin/ui-gallery" "$@" 2>&1)
+    got=$?
+    if [[ "$got" == "$want" && "$out" == *"$holds"* ]]; then echo "ok    exit $want  $label"; else echo "FAIL  want exit $want and '$holds', got $got: $out  $label"; failed=1; fi
+}
+echo '{}' > "$tmp/seeds.json"
+drawn() { ls "$XDG_CACHE_HOME/ui-gallery" | grep -c -- -fast-; }
+git branch swarm/thr_lead
+git checkout -q -b part
+echo 'export const p = 1' > "$repo/bb-plugin-visor/app/part.tsx"
+runs_before=$(drawn)
+says 2 "--fast <the surfaces your part changed>" "a part is refused a fast run of every surface" swarm/thr_lead --fast
+says 2 "--fast <the surfaces your part changed>" "a part is refused a full gallery" swarm/thr_lead
+says 2 "gave no answer" "a thread bb says nothing of is refused" "" --fast task
+if [[ "$(drawn)" == "$runs_before" ]]; then echo "ok    a refused run leaves no run folder"; else echo "FAIL  a refused run left a run folder"; failed=1; fi
+says 0 "Captures and report" "a part draws the surfaces it names" swarm/thr_lead --fast task
+says 0 "Captures and report" "a part draws every surface of a file of seeds" swarm/thr_lead --fast --seeds "$tmp/seeds.json"
+BB_CHECK_BASE=swarm/thr_lead expect 0 "a part's run stamps its change since the swarm's branch"
+expect 1 "and not the change since main, which holds the other parts"
+says 0 "Captures and report" "a task that is no part draws every surface" no --fast
+says 0 "Stamped" "a part whose split says so draws every surface" $'swarm/thr_lead\nwhole' --fast
+says 2 "passed already" "and only until one such run passed" $'swarm/thr_lead\nwhole' --fast
+whole() { # whole <exit code> <label>
+    "$repo/bin/ui-gallery" --stamped --whole > /dev/null 2>&1
+    local got=$?
+    if [[ "$got" == "$1" ]]; then echo "ok    exit $1  $2"; else echo "FAIL  want exit $1, got $got  $2"; failed=1; fi
+}
+echo 'export const p = 2' > "$repo/bb-plugin-visor/app/part.tsx"
+"$repo/bin/ui-gallery" --fast task > /dev/null 2>&1
+expect 0 "a run of some surfaces stamps the change"
+whole 1 "and is no proof for a whole swarm"
+"$repo/bin/ui-gallery" --fast > /dev/null 2>&1
+whole 0 "a run of every surface is"
+"$repo/bin/ui-gallery" --fast task > /dev/null 2>&1
+whole 0 "and a later run of some surfaces leaves it"
+rm "$repo/bb-plugin-visor/app/part.tsx"
+git checkout -q change
 # keeps <want> <name> [flag...]: whose record a fast run with these flags keeps its passes in.
 keeps() {
     local want="$1" name="$2" got

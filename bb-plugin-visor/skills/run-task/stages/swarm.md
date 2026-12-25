@@ -9,6 +9,7 @@ ask, and hand over the whole. The user sees one task: yours.
 - Your plan holds the `split`: each part, what it builds, the files and folders it alone changes, and the steps of
   other parts it needs, by their exact titles. Two parts share a file only when one needs the other. A part can change another
   `repo`: name it, and the plugin links it to your task. Its project lands the same way as yours and names a `quickCheck`. Fewer, larger parts beat many that wait on each other.
+- Give `wholeRuns` only to a part whose own work is the gallery or a whole suite: it runs that in full once, and no other part does.
 - Your own steps are what comes once every part is in: bring the branches together, check, hand over.
 - The first split waits for approval. The plugin then starts the parts, five at most, in order. Commit nothing before all are in.
 
@@ -32,7 +33,7 @@ ask, and hand over the whole. The user sees one task: yours.
   only when the fix changed a file it reaches, and no last run of everything confirms the end. When two fixes on one idea fail the same check,
   test that idea before a third.
 - Once all pass, one review reads the whole diff with the fixes (`stages/handover.md`). Only a finding that changes behaviour or security comes back to you.
-- Your Built report runs the project's whole check, once for the swarm. When it fails, fix, commit and report again: visor's own check goes on from the
+- Your Built report runs the project's whole check, once for the swarm. In visor, a swarm that changed the UI first needs `bin/ui-gallery --fast` with no surface named, once every part is in. When it fails, fix, commit and report again: visor's own check goes on from the
   suite that failed. The landing runs it again only when main moved since.
 - Write one Built report on the whole, with each difference from the split that matters. On a project with pull requests, its Accept
   leads to one draft for each repo.

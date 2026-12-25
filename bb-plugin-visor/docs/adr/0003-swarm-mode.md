@@ -14,6 +14,7 @@ A swarm is one task. Its session is the lead, and each session under it builds o
 - **The plugin runs the parts, the lead decides on them.** The plugin starts, orders and merges the parts, writes a changed split through to them and holds them with their lead (`domains/swarm/`). It takes no turn of the lead. The lead wakes only for what needs a decision.
 - **A part belongs to its lead** (`read/supervisor.ts`). Its questions, plan, report and faults go to the lead, never to the user or the chief. The user keeps what a revert does not undo, and a card of bb's in a part's thread.
 - **The parts meet on a branch of the laptop**, `swarm/<lead's thread>`, one in each repo a part changes. No part reaches main or opens a pull request.
+- **The whole is tested once, at the swarm's end.** A part runs what its change reaches, and the tools refuse it the full gallery (`bin/ui-gallery`, asking `bb visor part`), unless the split gives it one such run as its own work. The lead's check then asks for a gallery run of every surface.
 - **A part that changed a file the split does not give it is refused** at the merge, in code (`read/split.ts`).
 
 ## Considered

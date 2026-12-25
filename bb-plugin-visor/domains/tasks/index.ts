@@ -713,6 +713,18 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       },
     },
     {
+      // bin/ui-gallery reads it: a part of a swarm draws only the surfaces it changed, and counts its change from the swarm's branch.
+      name: "part",
+      usage: [["bb visor part <thread-id>", "Print the swarm's branch when the thread builds a part of one, then whole when its split lets it run a suite in full; else no"]],
+      help: { summary: "Print whether a thread builds a part of a swarm, and its swarm's branch", usage: "bb visor part <thread-id>" },
+      reads: true,
+      thread: true,
+      async run([threadId]) {
+        const part = (await readTask(threadId!))?.part;
+        return { exitCode: 0, stdout: part ? [part.branch, ...(part.wholeRuns ? ["whole"] : [])].join("\n") : "no" };
+      },
+    },
+    {
       name: "keys",
       usage: [["bb visor keys <thread-id> <KEY>...", "Set the task's ticket keys"]],
       help: { summary: "Set a task's ticket keys", usage: "bb visor keys <thread-id> <KEY>..." },

@@ -27,7 +27,7 @@ function setUp(t: TestContext) {
 type Handlers = typeof buildHandlers;
 const checkStart = buildHandlers.checkStart as unknown as (input: Parameters<Handlers["checkStart"]>[0]) => ReturnType<Handlers["checkStart"]>;
 const checkWait = buildHandlers.checkWait as unknown as (input: Parameters<Handlers["checkWait"]>[0]) => ReturnType<Handlers["checkWait"]>;
-const start = (path: string, command: string, timeoutMs = TIMEOUT_MS, base: string | null = null) => checkStart({ path, command, timeoutMs, base });
+const start = (path: string, command: string, timeoutMs = TIMEOUT_MS, base: string | null = null, swarm = false) => checkStart({ path, command, timeoutMs, base, swarm });
 const wait = (path: string, commit: string, waitMs = 0) => checkWait({ path, commit, waitMs });
 
 async function until(ok: () => boolean): Promise<void> {
@@ -220,4 +220,15 @@ test("a part's check reads its swarm's branch as its base, and a check with none
   assert.match((await wait(repo, part.commit, TIMEOUT_MS)).output, /from \[swarm\/prices\]/);
   const alone = await start(repo, 'echo "from  [$BB_CHECK_BASE]"');
   assert.match((await wait(repo, alone.commit, TIMEOUT_MS)).output, /from {2}\[\]/);
+});
+
+test("the check of a whole swarm says so to its command, and any other never inherits it", async (t) => {
+  const { repo } = setUp(t);
+  const outer = process.env.BB_CHECK_SWARM;
+  process.env.BB_CHECK_SWARM = "1";
+  t.after(() => (outer === undefined ? delete process.env.BB_CHECK_SWARM : (process.env.BB_CHECK_SWARM = outer)));
+  const whole = await start(repo, 'echo "swarm [$BB_CHECK_SWARM]"', TIMEOUT_MS, null, true);
+  assert.match((await wait(repo, whole.commit, TIMEOUT_MS)).output, /swarm \[1\]/);
+  const alone = await start(repo, 'echo "swarm  [$BB_CHECK_SWARM]"');
+  assert.match((await wait(repo, alone.commit, TIMEOUT_MS)).output, /swarm {2}\[\]/);
 });

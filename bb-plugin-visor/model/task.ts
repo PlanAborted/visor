@@ -43,7 +43,7 @@ export const finishedSchema = z.object({ report: z.string(), at: z.number(), lef
 export const CheckingState = { running: "running", passed: "passed", refused: "refused" } as const;
 
 /** One repo's check job of a Built report: where it runs, what, on which commit, and the swarm's branch a part's change counts from; command "none" when the project names none on purpose. */
-export const checkedRepoSchema = z.object({ repo: z.string(), path: z.string(), command: z.string(), commit: z.string(), timeoutMs: z.number(), base: z.string().nullable().default(null) });
+export const checkedRepoSchema = z.object({ repo: z.string(), path: z.string(), command: z.string(), commit: z.string(), timeoutMs: z.number(), base: z.string().nullable().default(null), swarm: z.boolean().default(false) });
 export type CheckedRepo = z.infer<typeof checkedRepoSchema>;
 
 /**

@@ -6,7 +6,7 @@
 # Run: bin/check.test.sh
 set -uo pipefail
 # A part's check runs this test with its own base set: the runs below name theirs.
-unset BB_CHECK_BASE
+unset BB_CHECK_BASE BB_CHECK_SWARM
 
 src="$(cd "$(dirname "$0")" && pwd)/check"
 tmp=$(mktemp -d)
@@ -31,6 +31,7 @@ echo "0000000000000000000000000000000000000000" > "$repo/show-tell.pin"
 echo 'import "node:test";' > "$repo/bb-app/patch-page.test.mjs"
 echo 'import "node:test";' > "$repo/ui-gallery/states.test.mjs"
 echo "readme" > "$repo/bb-plugin-visor/README.md"
+mkdir -p "$repo/bb-plugin-visor/app" && echo "// row" > "$repo/bb-plugin-visor/app/row.tsx"
 mkdir -p "$repo/bb-plugin-visor/read" "$repo/bb-plugin-visor/test/support"
 # The plugin's test run logs its wave, and names a stale test when STALE is set.
 cat > "$repo/bb-plugin-visor/test/support/select.mjs" <<EOF
@@ -89,6 +90,10 @@ git -C "$repo" checkout -q -b part
 expect "a part's quick check from main runs the suites of the parts before it" "heavy-suite tests,the plugin's name,ui-gallery tests,bb-app tests" "$(ran bb-app/README.md --quick | paste -sd, -)"
 expect "a part's quick check from its swarm's branch runs its own suites alone" "the plugin's name,bb-app tests" "$(BB_CHECK_BASE=swarm ran bb-app/README.md --quick | paste -sd, -)"
 git -C "$repo" checkout -q main
+
+# The check of a whole swarm asks for a gallery run of every surface, and any other for a run that stamped the change.
+expect "a UI change asks for a gallery run" "a gallery run passed on this UI" "$(ran bb-plugin-visor/app/row.tsx | grep "gallery run")"
+expect "a whole swarm's UI change asks for a run of every surface" "a gallery run of every surface passed on this UI" "$(BB_CHECK_SWARM=1 ran bb-plugin-visor/app/row.tsx | grep "gallery run")"
 
 # Each suite prints its seconds.
 rm -f "$repo/.git/passes"

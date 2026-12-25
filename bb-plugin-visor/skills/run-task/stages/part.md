@@ -10,7 +10,7 @@
   in another repo is read there: its commits never reach your branch.
 - `visor_ask` goes to the lead. A command on a real system and a message in the user's name are the lead's to ask for: name them in your final response.
 - Follow what the user types in your thread at once. The plugin tells the lead.
-- Run only the tests your change reaches, counted from the swarm's branch (`BB_CHECK_BASE=<branch> bin/check`), and have one reviewer read it. The
-  whole check runs once, at the swarm's end.
+- Run only the tests your change reaches, counted from the swarm's branch (`BB_CHECK_BASE=<branch> bin/check`), and have one reviewer read it. Draw only the surfaces
+  you changed (`bin/ui-gallery --fast <surfaces>`): it refuses a full run in a part, unless `wholeRuns` in your `part` allows one. The whole runs once, at the swarm's end.
 - The plugin takes your report once each part in `needs` landed: rebase on the swarm's `branch` then. Your work lands there, never on main, and no pull request is yours.
 - A notice that the split changed is the lead's: take it into your work. A hold of the lead ends by itself, and the plugin sends you on.
