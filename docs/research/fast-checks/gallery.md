@@ -1,27 +1,27 @@
 # Where the gallery's time goes, and what shortens it
 
-**The full gallery loads bb's page anew for each pane of each task, and that takes over 80% of its thread time.** A move inside the open app, in place of a new load, drew the same panes in 39% of the time at 700 px and 55% on a phone. **The fast gallery draws its surfaces one after another, and takes a picture of each capture.** Without these two costs it drew three surfaces in 21.8 s, not 45.1 s. No check read anything different.
+**The full gallery loads bb's page anew for each pane of each task, and that load takes about 80% of a pane's time at 700 px and 60% on a phone.** A move inside the open app, in place of a new load, drew the same panes in 39% of the time at 700 px and 55% on a phone. **The fast gallery draws its surfaces one after another, and takes a picture of each capture.** Without these two costs it drew three surfaces in 21.8 s, not 45.1 s. No check read anything different.
 
 Build these, in this order:
 
 | # | Change | Loop | Trial: before, after | Risk | Files |
 |---|---|---|---|---|---|
 | 1 | Open the next pane inside the app, with no page load | Full | 24.6 to 9.6 s (700 px), 22.0 to 12.1 s (phone) | Medium | `ui-gallery/gallery.mjs` |
-| 2 | Draw surfaces side by side, from one queue | Fast | 45.1 to 31.8 s | Medium | `ui-gallery/fast.mjs` |
+| 2 | Draw surfaces side by side, 3 at once | Fast | 45.1 to 31.8 s | Medium | `ui-gallery/fast.mjs` |
 | 3 | Take no picture of a capture nobody opens | Fast, then full | 31.8 to 21.8 s, on top of 2 | Low, but a person loses the pictures | `ui-gallery/fast.mjs`, `ui-gallery/gallery.mjs`, `bin/ui-gallery` |
 | 4 | Look for a drawn page every 10 ms, not every 50 ms | Fast | 45.1 to 35.7 s alone, 21.8 to 18.1 s on top of 2 and 3 | Low to medium | `ui-gallery/fast.mjs` |
 | 5 | Wait for a still layout after a press, not 300 and 450 ms | `--presses`, fast | 1.5 to 0.9 s of drawing | Medium | `ui-gallery/checks.mjs`, `ui-gallery/fast.mjs` |
 
-**What this gives, as an estimate and not a measure.** Change 1 takes the full run from 21 minutes to about 11, when the three size waves shrink as their trials did. Changes 2 to 4 take a fast run of the size of 2026-12-20 from 102 s to about 45 s.
+**What this gives, as an estimate and not a measure.** Change 1 cuts the phone and 700 px waves from 817 to about 390 s, so a full run from 21 to about 14 minutes. If the desktop wave shrinks as the 700 px one did, it is about 11. That wave was not tried, and its pages and chief states can hold it back. Changes 2 to 4 take a fast run of the size of 2026-12-20 from 102 s to about 45 s.
 
 **Start from the branch of Swarm leftovers.** On main at `7990abf` the full gallery fails every phone pane, each after its full 60 s wait: `listPress` in `ui-gallery/gallery.mjs` looks for a press that `d2b40fe` removed. In run A, 12 phone panes took 187 s that way. Commit `8171565`, on `swarm/thr_v9whnkdvve`, changes how the gallery reads a task's page, and changes 1 and 3 edit the same file.
 
 ## How it was measured
 
-- All trials ran on 2026-12-25 on a 12-core Mac that other sessions used too. Each batch held one slot of `bin/heavy-suite` and ran its variants one after another.
+- All trials ran on 2026-12-25 on a 12-core Mac that other sessions used too. Runs B, C, E and H each held one slot of `bin/heavy-suite` and ran their variants one after another. Run D took the slot once per variant, beside run A.
 - "Draw" is the time from the first page to the last capture, without the build and the start.
 - "Same reads" means that each capture of the two runs holds the same results of the checks (`captures.json`). Pictures were not compared.
-- The full-path trials drew part of the tasks on a practice bb left up by `--keep`. Main's known faults (above, and stage lists that no longer match the seeds) failed the same way in every variant.
+- The full-path trials drew part of the tasks on a practice bb left up by `--keep`. Main's known faults (stage lists that no longer match the seeds, and a fold check) failed the same way in every variant. For the phone fault above, both phone variants held a patch: `openPane` opened the task's `/about` address first.
 - The switches were edits of this worktree, never committed. No full gallery ran.
 
 ## Where the time goes today
@@ -40,9 +40,9 @@ Read from the capture times of run F, a past run. The template was ready before 
 | Last checks, then the second pass over scenes a changed file made due | 62 |
 | **All** | **1,279** |
 
-The rest is the time between waves. When the seeds or the code that stores them change, the first run also builds the template: about 80 s more (two runs of 2026-12-25).
+The rest is the time between waves. When the seeds or the code that stores them change, the first run also builds the template. Its first capture then came at 114 and 117 s, against 10.7 s: about 105 s more (`20261225-091758-39002` and `20261225-084422-39000`). The build is about 80 s of it. The rest is a slower start of the draw, whose cause was not looked for.
 
-The three waves draw 669 task panes each. A pane takes about 2 s in its lane: 2.14 s (desktop), 2.19 s (phone) and 1.96 s (700 px) from the load to the first capture, at the median. The full capture then takes 0.12 to 0.30 s, and the sideways one 0.40 s. So pictures and checks are the small part here.
+The three waves draw 669 task panes each. A pane takes about 2 s in its lane: 2.14 s (desktop), 2.19 s (phone) and 1.96 s (700 px) from the last capture of the pane before to its own first, at the median. The full capture then takes 0.12 to 0.30 s, and the sideways one 0.40 s. The load and its settling alone took 1.67 to 1.88 s a pane at 700 px and 1.62 s on a phone (runs E and H, their unchanged variants), of 2.13 and 2.76 s a pane in run F.
 
 Each surface, in lane-seconds (4 lanes ran at once, so divide by 4 for the wait):
 
@@ -104,13 +104,13 @@ The seeds have grown since. On today's code:
 - **Alternative tried:** one load per task, with its panes opened in turn: 10.3 s, same reads. It is as fast, but a fold or a kept state can pass from one pane to the next. Take the first one.
 - **Risk:** a state the app keeps in memory can reach the next task. Load the page anew for the first task of each lane, and after a scene that failed. Desktop was not tried.
 
-### 2. Draw surfaces side by side, from one queue (fast)
+### 2. Draw surfaces side by side (fast)
 
 `waves` awaits the units one at a time, and `LANES` splits each unit's seeds in 3 fixed parts. The `sheets` unit is the worst case: 17.8 s of run B on one page per size, while nothing else draws.
 
 - **Trial, run B:** 3 units at once, 45.1 to 31.8 s, same reads. On `built` (run D), 4 units at once: 20.1 and 21.2 to 13.1 s.
 - **One queue inside a surface:** 23.1 s against 32.5 and 25.8 s (run C). The machine was too busy for this to prove a saving. With 3 units at once it took 14.9 s.
-- **What to build:** one queue of all scenes for a few pages of each size, the scenes of `sheets` among them. The trial only started whole units together, so one queue was not measured.
+- **What to build:** 3 units at once, each with one queue inside, as tried. One queue of all scenes, those of `sheets` among them, goes further, as `sheets` alone sets the floor at 17.8 s here. It was not tried: time it against the form above before it replaces it.
 - **Risk:** units share the fixture server. The trials held every sending press back, as today, and nothing leaked. The time per surface in the report then overlaps, so report the scene's time instead.
 - **More lanes alone give little:** 6 lanes 17.2 s, 10 lanes 16.9 s, against 20.1 and 21.2 s (run D). With 3 units at once, 6 lanes were slower than 3 (23.9 against 21.8 s, run B).
 
@@ -130,7 +130,7 @@ The checks read the page, never the picture.
 
 `drawn` wants two quiet looks 50 ms apart, before each capture. 10 ms apart gave 35.7 s against 45.1 s, and 18.1 s against 21.8 s on top of changes 2 and 3 (run B, same reads).
 
-**Risk:** a page that pauses for more than 10 ms between two reads passes as drawn. Keep the two looks, and add two drawn frames between them.
+**Risk:** a page that pauses for more than 10 ms between two reads passes as drawn. Keep the two looks. Two drawn frames between them would be safer, but take about 33 ms and give back most of the saving. That form was not tried.
 
 ### 5. Wait for a still layout after a press
 
@@ -138,6 +138,19 @@ The checks read the page, never the picture.
 
 - **Trial, run P:** 1.5 to 1.0 and 0.9 s of drawing for one press, no fault found in either. On `built` (run C): 18.8 s against 32.5 and 25.8 s, on a busy machine.
 - **Risk:** a control that moves late, after 50 ms of rest, passes. Before this lands, a test must move a control late and see the check fail.
+
+## Every fixed wait
+
+| Wait | Where | What to do |
+|---|---|---|
+| 500 ms of quiet after each load | `QUIET_MS`, `gallery.mjs` | Keep. Change 1 removes most of the loads |
+| 50 ms between two looks | `drawn`, `fast.mjs` | Change 4 |
+| 300 and 450 ms around a press | `measurePress`, `checks.mjs` | Change 5 |
+| 300 ms after a press, 5 places | `fast.mjs` | Change 5 |
+| 100 ms after a fold, 200 ms after typed words | `taskPage`, `fast.mjs` | The same wait as change 5. Not tried here |
+| 400 ms after the pane narrows | `SETTLE_MS`, `fast.mjs` | The same. Not tried here |
+| 300 ms after a review's option | `ui-gallery/states.mjs` | The same. Not tried here |
+| 2 s, while a read is held for 6 s | `tabWhileReadLags`, both paths | Keep: the 2 s are the check. It is most of the 2.4 s of read lags, so run it beside other units |
 
 ## Tried, and not worth its own change
 
@@ -152,7 +165,7 @@ The checks read the page, never the picture.
 - **The phone wave beside the wide ones.** bb keeps one layout on its server, so it needs a second practice bb.
 - **The pages and the chief's states in the full run.** They open a context per state. Measure them after change 1, as they can then be the longest part of the first wave.
 
-One server and one seeding already serve a whole run, and the template already saves about 77 s a run.
+One server and one seeding already serve a whole run, and the template already saves about 105 s a run.
 
 ## The runs
 
@@ -161,7 +174,7 @@ One server and one seeding already serve a whole run, and the template already s
 | A | First draw of `answer` on the kept bb, main at `7990abf` | `~/.cache/ui-gallery/20261225-101215-39002` |
 | B | Fast, `answer message land`, 858 captures, 7 variants | trial batch, 10:16 to 10:21 |
 | C | Fast, `built`, 316 captures, 8 variants, load 13 to 21 | trial batch, 10:23 to 10:27 |
-| D | Fast, `built`, 316 captures, 6 variants | `~/.cache/ui-gallery/20261225-101159-fast-31364` to `20261225-101459-fast-30048` |
+| D | Fast, `built`, 316 captures, 6 variants, beside run A | `~/.cache/ui-gallery/20261225-101159-fast-31364` to `20261225-101459-fast-30048` |
 | E | Full path, 700 px, 38 panes, 76 captures, 8 variants | trial batch, 10:20 to 10:23. Its first unchanged run (28.3 s) overlapped the end of run B |
 | F | Full, 5,246 captures, no failure | `~/.cache/ui-gallery/20261225-092519-39002` |
 | G | Fast, 2,811 captures, no failure | `~/.cache/ui-gallery/20261220-182629-fast-46453` |
