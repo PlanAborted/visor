@@ -56,6 +56,7 @@ apply() { "$repo/bin/install" --apply > "$tmp/out" 2>&1; }
 echo "[{\"id\":\"guards@bb-setup\",\"readFromFolder\":\"$repo/claude/guards\"}]" > "$tmp/plugins" # name-check: stored text
 "$repo/bin/install" --dry-run > "$tmp/out" 2>&1
 check "a dry run moves no guards" [ ! -e "$tmp/claude-calls" ]
+check "a dry run makes no state folder" [ ! -e "$state" ]
 apply
 moved=$(printf '%s\n' "plugin uninstall guards@bb-setup --scope user" "plugin marketplace remove bb-setup") # name-check: stored text
 moved+=$(printf '\n%s' "plugin marketplace add $repo/claude --scope user" "plugin install guards@visor --scope user")
