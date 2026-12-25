@@ -35,7 +35,7 @@ export const REPORT: Record<TaskKind, string> = {
 };
 
 /**
- * A step of the user's changes on their press in the Build tab, or, to done, on
+ * A step of the user's changes on their press on the Build sheet, or, to done, on
  * their own words saying so (quote), which said.ts found in what they wrote.
  * Never on a session's judgment. Its proof says which, and keeps their words whole.
  */
@@ -303,7 +303,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       if (held && kind && held.kind !== kind) {
         return refuse(
           held.kind === "answer" && kind === "change"
-            ? "This is an answer task, and visor_begin keeps its kind. To build a change it found, name it as the answer's change line, which the Answer pane offers to build with its Build it press, or call visor_switch with the user's words asking for it as quote."
+            ? "This is an answer task, and visor_begin keeps its kind. To build a change it found, name it as the answer's change line, which the Answer sheet offers to build with its Build it press, or call visor_switch with the user's words asking for it as quote."
             : `This is ${KIND_NAME[held.kind]}, and its kind stays. Give kind null, or end with what you found and let the user start ${KIND_NAME[kind]}.`,
         );
       }

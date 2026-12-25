@@ -1,5 +1,5 @@
 // The stages of a landing on main, as the task records them while the plugin lands it: the row names the stage it is
-// in, and the Evaluate tab lists each one with its time.
+// in, and the Evaluate sheet lists each one with its time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
@@ -58,7 +58,7 @@ test("a landing on main records its wait for rest, its turn, rebase, check and f
   assert.ok(landWaits.length > 0 && landWaits.every((ms) => ms <= LATEST_STAGE_MS), `the plugin asked for waits of ${landWaits.join(", ")} ms`);
 });
 
-test("a landing that waits its turn behind another task's landing on its repo names that task on the row and in the Evaluate tab", async (t) => {
+test("a landing that waits its turn behind another task's landing on its repo names that task on the row and on the Evaluate sheet", async (t) => {
   const gate = join(tempDir(t, "gate-"), "gate");
   writeFileSync(gate, "");
   t.after(() => rmSync(gate, { force: true }));
@@ -91,7 +91,7 @@ test("a landing that waits its turn behind another task's landing on its repo na
 /** A land command's landing of the branch: rebase on main, then fast-forward the main checkout. */
 const LAND = `git rebase -q main && git -C "$(git rev-parse --git-common-dir)/.." merge -q --ff-only "$(git rev-parse HEAD)"`;
 
-test("a land command that prints its stage list and each stage is followed stage by stage, on the row and in the Evaluate tab", async (t) => {
+test("a land command that prints its stage list and each stage is followed stage by stage, on the row and on the Evaluate sheet", async (t) => {
   const gate = join(tempDir(t, "gate-"), "gate");
   const { worktree, harness, taskNow, report } = await taskOnMain(t, undefined, undefined, {
     check: "true",

@@ -7,6 +7,6 @@ export function homePane(entry: QueueItem): TaskTabId {
   const { item } = entry;
   if (item.kind === "plan" || item.kind === "built" || item.kind === "answer" || item.kind === "pulls") return item.kind;
   if (item.kind === "replies") return "pulls";
-  // A merge is taken in the Land tab; the interview in the Intent tab; a question or a step of the user's, in the pane of the task's stage.
+  // A merge is taken on the Land sheet; the interview on the Intent sheet; a question or a step of the user's, in the pane of the task's stage.
   return entry.move.tab;
 }

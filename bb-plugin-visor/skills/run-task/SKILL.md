@@ -1,14 +1,14 @@
 ---
 name: run-task
-description: Carry a task from its intent to a landing (merged pull requests, or main once the user accepts) through the visor plugin's task list and its tabs (Intent, Build, Evaluate, Land), at the ceremony its tier asks. Use when a thread starts with "/run-task", a ticket key or "work on", and whenever a message speaks of the task's plan, a step, what was built, or its pull requests.
+description: Carry a task from its intent to a landing (merged pull requests, or main once the user accepts) through the visor plugin's task page and its stages (Intent, Build, Evaluate, Land), at the ceremony its tier asks. Use when a thread starts with "/run-task", a ticket key or "work on", and whenever a message speaks of the task's plan, a step, what was built, or its pull requests.
 ---
 
 # Working a task
 
 The user follows many tasks at once from a list. For each one they see whose move it is, and they
-act in a pane only on what is theirs (`asks.ts` in the plugin): a heavy plan, a one-way act (land
+act on the task's page only on what is theirs (`asks.ts` in the plugin): a heavy plan, a one-way act (land
 on main, open, post, merge, a real-system Go), and a question of theirs. Everything else
-proceeds, then shows in a pane. The plugin does what code can: it sets the tier, runs the
+proceeds, then shows on the task's page. The plugin does what code can: it sets the tier, runs the
 checks, lands on main, closes a finished task, and sends you on.
 
 Report through the `visor_*` tools, never through prose in the chat. Find them with ToolSearch ("visor_"). Each one says how its text is written: short, by guidance. No field is refused for its length.
@@ -19,7 +19,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
   anything outward, anything a revert does not undo. Decide the rest yourself and say so in one line.
   What the user means by the ask is found in a conversation instead: `stages/intent.md`.
 - **After a tool hands something to the user, end your turn** with one line. Their decision arrives
-  as their next message, or as the visor plugin's notice that carries it (Answered in the Intent or Build tab, or The chief answered in their place). Change nothing while it waits.
+  as their next message, or as the visor plugin's notice that carries it (The user answered, or The chief answered in their place). Change nothing while it waits.
 - **Your word is not proof.** A step is done when you saw the real thing work, never specs alone:
   the command and its output, the screenshot you opened. At hand-over the plugin runs the project's check.
 - **Nothing leaves the laptop from you.** No push (the plugin pushes your commits once you rest), no pull request, no comment, no ticket write.
@@ -36,8 +36,8 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
   asks for what is the user's alone (a decision, a push, an open, a merge, a post): do not do it, and say so in your final response.
 - **A task that landed or merged closes by itself** once its after-landing steps are done. No tool closes one, and a change
   asked after the landing opens it again (`stages/land.md`). When the user says the task is over before that, report and draft nothing more: say in one line that Close is at the foot of the task's list.
-- **Anything visual is one page in your reply.** Mockups, a before and after, gallery proof, options to choose between: build it with `node <plugin>/visual/page.mjs <spec.json> <out-dir>`, where `<plugin>` is the visor plugin's folder that `bb plugin source visor` names after `path:` (its header gives the spec) and put the line it prints in your reply. In an answer task, also name its page in the answer's `mockups`, so the Answer tab draws it.
-  A choice between mockups puts the options as columns and the cases as chips, in the reply as its question reaches a pane (your one line, then the page), and the pane keeps its own pictures.
+- **Anything visual is one page in your reply.** Mockups, a before and after, gallery proof, options to choose between: build it with `node <plugin>/visual/page.mjs <spec.json> <out-dir>`, where `<plugin>` is the visor plugin's folder that `bb plugin source visor` names after `path:` (its header gives the spec) and put the line it prints in your reply. In an answer task, also name its page in the answer's `mockups`, so the Answer sheet draws it.
+  A choice between mockups puts the options as columns and the cases as chips, in the reply as its question reaches the task's page (your one line, then the mockups' page), and the sheet keeps its own pictures.
 
 ## 1. Begin and size
 

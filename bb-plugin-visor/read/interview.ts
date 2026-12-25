@@ -110,7 +110,7 @@ export function sizingRefusal(task: Task | null): string | null {
   }
   if (isAgreed(interview)) return null;
   return statedOf(interview)
-    ? "The user did not agree the intent yet: the Intent tab shows it to them."
+    ? "The user did not agree the intent yet: the Intent stage shows it to them."
     : "No question is open: write the intent back with visor_intent's understanding, as it stands after the last answer.";
 }
 
@@ -123,7 +123,7 @@ export function editRefusal(task: Task): string | null {
   if (unsized) return `This change task edits no repo until its intent is found. ${unsized} Notes go under $BB_THREAD_STORAGE or the temp folder.`;
   if (task.steps.length === 0) {
     return task.plan?.status === "waiting"
-      ? "This change task edits no repo until the user approves its plan in the Build tab."
+      ? "This change task edits no repo until the user approves its plan in the Build stage."
       : "This change task edits no repo until it is sized: record its plan with visor_propose_plan.";
   }
   return null;
@@ -141,8 +141,8 @@ export function nextOf(interview: Interview): string {
   const rewrite = stale.length > 0 ? ` The take of ${list(stale)} was written before the answers given since: map each again with a new take, or keep it as it is.` : "";
   if (interview.branches.some(open)) {
     const ready = readyOf(interview).length;
-    return `${ready} ${ready === 1 ? "question is" : "questions are"} ready in the Intent tab, where the user answers them one after the other; each answer reaches you as a notice.${rewrite}${find} Keep the rest of the tree right as answers come in, and write the understanding again after the last answer. Write no question in the thread, and end your turn with one short line.`;
+    return `${ready} ${ready === 1 ? "question is" : "questions are"} ready in the Intent stage, where the user answers them one after the other; each answer reaches you as a notice.${rewrite}${find} Keep the rest of the tree right as answers come in, and write the understanding again after the last answer. Write no question in the thread, and end your turn with one short line.`;
   }
-  if (statedOf(interview)) return "The intent stands in the Intent tab, waiting for the user's yes. End your turn with one short line.";
+  if (statedOf(interview)) return "The intent stands in the Intent stage, waiting for the user's yes. End your turn with one short line.";
   return "No question is open. Write the intent back now: understanding (purpose, how they judge it done, what they do not want, who else it touches).";
 }

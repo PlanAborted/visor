@@ -379,7 +379,7 @@ async function threads(kind, names) {
 /** A seeded task's page, where every way into a task lands. */
 const taskPageUrl = (name) => `${BASE}/plugins/visor/task/${seeded.threads[name]}`;
 
-/** The seed whose plan, in its Build tab, the phone presses a diagram row on. */
+/** The seed whose plan, on its Build sheet, the phone presses a diagram row on. */
 const DIAGRAM_SEED = 'heavy-plan';
 /** The part of the plan's sheet that holds its diagrams. */
 const DIAGRAMS_PART = /^How it will work/;
@@ -651,7 +651,7 @@ async function tabWhileReadLags() {
     const asked = page.waitForRequest(read, { timeout: DRAW_MS }).then(() => true, () => false);
     await row.evaluate((link) => link.click());
     const land = page.locator('[data-task-page-shows="land"]').filter({ hasText: 'Open 2 pull requests' }).first();
-    const wrong = await land.waitFor({ state: 'attached', timeout: LAG_DRAW_MS }).then(() => null, () => `the Land tab did not draw within ${LAG_DRAW_MS / 1000} s while a read of a task had not landed`);
+    const wrong = await land.waitFor({ state: 'attached', timeout: LAG_DRAW_MS }).then(() => null, () => `the Land sheet did not draw within ${LAG_DRAW_MS / 1000} s while a read of a task had not landed`);
     return (await asked) ? wrong : 'the page read no task, so no read was held';
   };
   try {

@@ -120,7 +120,7 @@ export const interviewSchema = z.object({
   understanding: understandingSchema.nullable().default(null),
   /** When the understanding was last written. */
   statedAt: z.number().nullable().default(null),
-  /** The user's yes to the understanding: their own words, or their press in the Intent tab. */
+  /** The user's yes to the understanding: their own words, or their press on the Intent sheet. */
   agreed: z.object({ quote: z.string(), at: z.number() }).nullable().default(null),
 });
 export type Interview = z.infer<typeof interviewSchema>;

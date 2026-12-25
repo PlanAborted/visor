@@ -145,7 +145,7 @@ test("each Go waits in On you as its own item, after the task's question and bef
   // A plan waiting behind a Go is its own item too.
   const withPlan = { ...taskSchema.parse({ decisions: [go("g1", "Move SHOP-1 to Blocked")] }), plan: { status: "waiting", version: 2, body: { steps: [] } } } as unknown as Task;
   assert.deepEqual(queueOf([row("thr_plan", withPlan)], chief).map((each) => each.item.key), ["question:g1", "plan:2"]);
-  // Before the first step a Go is taken on the pane of the task's stage, as the Build tab is not there yet.
+  // Before the first step a Go is taken on the pane of the task's stage, as the Build sheet is not there yet.
   assert.deepEqual(queue.map((each) => each.move.tab), ["intent", "intent"]);
   assert.deepEqual(queueOf([row("thr_plan", withPlan)], chief).map((each) => each.move.tab), ["plan", "plan"]);
 });
@@ -574,7 +574,7 @@ test("On you lists a question of the interview, and the chief neither brings nor
   const queue = queueOf(rows, chief);
   assert.deepEqual(queue.map((each) => each.thread.id), ["thr_step", "thr_word", "thr_asking", "thr_built"]);
   assert.equal(queue[2]?.may, null);
-  // Its item opens the Intent tab, where the question is answered.
+  // Its item opens the Intent sheet, where the question is answered.
   assert.equal(queue[2]?.move.tab, "intent");
 });
 

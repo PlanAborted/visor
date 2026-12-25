@@ -62,7 +62,7 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
   const moving = state === "doing" || state === "done";
   // A changed intent is agreed again before more is built on it.
   if (moving && step.owner === "claude" && task.interview && task.interview.branches.length > 0 && !isAgreed(task.interview)) {
-    return "The intent changed and is not agreed again: a question is open, or the intent waits for the user's yes in the Intent tab. Build on it once they agreed.";
+    return "The intent changed and is not agreed again: a question is open, or the intent waits for the user's yes in the Intent stage. Build on it once they agreed.";
   }
   // A plan a step back withdrew was written on the old state: its steps wait until it is proposed again.
   if (moving && step.owner === "claude" && task.plan?.status === "withdrawn") {

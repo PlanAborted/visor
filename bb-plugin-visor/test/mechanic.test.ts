@@ -104,7 +104,7 @@ test("a mechanic task with no brief asks a question card, which waits on the use
   await call(harness, "visor_chief_start", { goal: { fit: "none" }, project: "api", title: "Start a task", summary: "The work you asked for is done.", ask: ASK, kind: "mechanic", quote: ASK }, { threadId: CHIEF });
   const on = { threadId: "thr_new1" };
   const asked = await harness.callAgentTool("visor_ask", { ...REASONS, plain: "Which status do you want?", question: "Which status?", options: [{ label: "Blocked", effect: "a" }, { label: "On hold", effect: "b" }], reversible: true }, on);
-  assert.match(String(asked), /The question is in the task's panel/);
+  assert.match(String(asked), /The question is on the task's page/);
   const task = await taskNow("thr_new1");
   assert.equal(task.brief, null);
   assert.equal(task.decisions[0]?.status, "waiting");

@@ -110,7 +110,7 @@ test("a long quote stays whole in the proof, and the task stays readable", async
   assert.equal((await stepOfTheUser())?.proof, `Done on your words: "${LONG}"`);
 });
 
-test("the user's tick in the Build tab still reads as their press", async (t) => {
+test("the user's tick on the Build sheet still reads as their press", async (t) => {
   const { harness, stepOfTheUser } = await taskWithAStepOfTheUser(t, SESSION_SAID);
   await harness.callRpc("step_set", { threadId: TASK, index: 1, state: "done" });
   assert.equal((await stepOfTheUser())?.proof, "Marked done by you.");
@@ -152,7 +152,7 @@ test("a card answer reaches the session as the plugin's notice, and the user's n
   const told = (timelines[TASK] ?? []).slice(before) as { senderThreadId: string | null; text: string }[];
   assert.equal(told.length, 1, JSON.stringify(told));
   assert.ok(told[0]?.senderThreadId, "a notice comes from the plugin's sender thread, not in the user's name");
-  assert.match(told[0]?.text ?? "", /^\*\*Answered in the Build tab: Is the Belgian price list uploaded on your side\?\*\*/);
+  assert.match(told[0]?.text ?? "", /^\*\*The user answered: Is the Belgian price list uploaded on your side\?\*\*/);
   assert.match(told[0]?.text ?? "", /The answer: Yes\.\nThe user's note: Uploaded the Belgian file on Tuesday morning/);
   assert.doesNotMatch(told[0]?.text ?? "", /You asked|My answer/);
   // The session's own words about the card are not the user's: only the note they typed is.

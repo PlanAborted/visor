@@ -12,7 +12,7 @@ What follows the report is how the project lands, as the `projects` setting name
   them; write the rest yourself, and say why a section does not apply. Tick only the checklist
   items the change meets. The plugin keeps the template's headings, comments and checklist, and
   adds the merge danger and the change outline after its last section. A repo with none takes no
-  sections, and the pane says so.
+  sections, and the sheet says so.
 - **main**: the user's Accept lands it (or the chief's, under their Automatic switch): the plugin rebases,
   rechecks and fast-forwards main, or runs the project's land command with your report's `landTitle` set as git
   config `branch.<branch>.landTitle`. Change no file meanwhile. When it hands you a conflict or a failing check, fix

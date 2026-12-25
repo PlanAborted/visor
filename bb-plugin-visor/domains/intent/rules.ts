@@ -5,7 +5,7 @@
 //
 // Two writers share the record. The session maps the tree and keeps it right
 // in the background: it adds, rewrites and drops questions, finds facts, and
-// drafts the intent. The user answers in the Intent tab, one frontier question
+// drafts the intent. The user answers on the Intent sheet, one frontier question
 // after the other, with no turn of the session in between. This file decides
 // what each writer may change, which question the user sees next, and when
 // the task may be sized.
@@ -117,7 +117,7 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
     if (!branch) return refused(`No branch ${given.id}.`);
     if (branch.whose === "session") return refused(`Branch ${given.id} is a fact for you to find: record it in settled, with where you read it.`);
     if (branch.state !== "open") {
-      return refused(`Branch ${given.id} is ${branch.state}: an answer the user gave stays theirs to change in the pane. Map it again to ask it again.`);
+      return refused(`Branch ${given.id} is ${branch.state}: an answer the user gave stays theirs to change on the sheet. Map it again to ask it again.`);
     }
     if (open(branch) && !frontierOf({ branches }).some((each) => each.id === given.id)) {
       return refused(`Branch ${given.id} waits on ${list(branch.dependsOn.filter((id) => byId(id)?.state === "open"))}: its question is not one the user could answer yet.`);
@@ -162,7 +162,7 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
   return { interview, refusal: null };
 }
 
-// ── What the user's presses in the Intent tab write ───────────────────────
+// ── What the user's presses on the Intent sheet write ───────────────────────
 
 /** The user's answer to a question, from the pane: their own words, or null to take the session's take. */
 export function answerInPane(current: Interview | null, id: string, words: string | null, now: number, by: Actor = "user"): Applied {

@@ -1,4 +1,4 @@
-// A go card: visor_go puts one exact command in the Build tab, and the user's press on Go runs that
+// A go card: visor_go puts one exact command on the Build sheet, and the user's press on Go runs that
 // command in the thread's bb terminal. The session never runs it, and the user never types it. The decisions
 // domain runs alone here, on a task seeded with its brief.
 import { test, type TestContext } from "node:test";
@@ -134,7 +134,7 @@ test("the user's press on Go runs the card's exact command in the thread's bb te
   assert.equal(answered?.options[answered.choice ?? -1]?.label, "Go");
   assert.equal(answered?.terminal, "term_go00000001");
   // The answer and its terminal are one notice: the terminal reaches the turn the answer starts.
-  const answer = sent.filter((text) => text.startsWith("**Answered in the Build tab:"));
+  const answer = sent.filter((text) => text.startsWith("**The user answered:"));
   assert.equal(answer.length, 1, sent.join("\n---\n"));
   assert.match(answer[0] ?? "", /The answer: Go\.\n.*terminal `term_go00000001`/);
   assert.match(answer[0] ?? "", /\*\*Next:\*\* Wait for nothing: the plugin tells you once the command ends/);
@@ -204,7 +204,7 @@ test("a Go pressed with a show ends with a notice that carries none of the show,
   // Real timers: a mocked timer runs its callback in the context of whoever ticks it, which hides what a real one carries.
   const deadline = Date.now() + 2 * GO_READ_MS;
   while (!end() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, GO_POLL_MS));
-  assert.equal(sends.find((each) => each.text.startsWith("**Answered in the Build tab:"))?.parts, 2, "the press's notice carries the show");
+  assert.equal(sends.find((each) => each.text.startsWith("**The user answered:"))?.parts, 2, "the press's notice carries the show");
   assert.equal(end()?.parts, 1, JSON.stringify(sends));
   assert.equal(end()?.visibility, "agent-only");
   assert.equal(end()?.mode, "steer-if-active");
@@ -540,7 +540,7 @@ test("a card with text posts exactly its words: the press writes them to the fil
   assert.equal(execFileSync("/bin/zsh", ["-c", body], { encoding: "utf8" }), `${text}\n`);
 });
 
-test("a pull request's open or merge is refused on a Go: it is a card of the Land tab", async (t) => {
+test("a pull request's open or merge is refused on a Go: it is a card of the Land sheet", async (t) => {
   const { harness } = await goHost(t, {
     sdk: {
       threads: {

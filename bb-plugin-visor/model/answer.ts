@@ -19,7 +19,7 @@ const storageHtml = z
   .regex(/^[\w][\w./ -]*\.html?$/i, "An HTML page, by its path inside the thread's storage folder.")
   .refine((file) => !file.split("/").includes(".."), "A path inside the storage folder, with no '..'.");
 
-/** The most mockups an answer shows: each is a tab of the Answer pane, and a row of tabs past 6 wraps on a phone. */
+/** The most mockups an answer shows: each is a tab of the Answer sheet, and a row of tabs past 6 wraps on a phone. */
 const MAX_MOCKUPS = 6;
 
 /** The press on a waiting answer that builds its change, which makes its task a change task. */
@@ -52,7 +52,7 @@ export const answerSchema = z
     unknowns: z.array(line).max(3).default([]),
     /** What was read to find it. */
     read: z.array(line).min(1).max(8),
-    /** The change the answer leads to, in one line, which the Answer pane offers to build; null when it leads to none. */
+    /** The change the answer leads to, in one line, which the Answer sheet offers to build; null when it leads to none. */
     change: line.nullable().default(null),
   })
   .refine((body) => body.findings.length > 0 || body.document !== null, "Give the findings, the document, or both: an answer holds what was found or drafted.");

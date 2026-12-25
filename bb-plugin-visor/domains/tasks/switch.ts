@@ -12,7 +12,7 @@ export class SwitchRefused extends Error {}
 /** Why an answer task does not become a change task, or null when it does. */
 export function switchRefusal(task: Task, quote: string | null, heard: boolean): string | null {
   if (task.kind !== "answer") return `Only an answer task becomes a change task: this is ${task.kind === "change" ? "a change task already" : "a mechanic task"}.`;
-  if (task.answer?.status === "approved") return `The user agreed with the answer, which closed this task: a change starts as a new task. Tell the user in your final response that the ${BUILD_THIS} press in the Answer tab starts it.`;
+  if (task.answer?.status === "approved") return `The user agreed with the answer, which closed this task: a change starts as a new task. Tell the user in your final response that the ${BUILD_THIS} press on the Answer sheet starts it.`;
   if (quote && !heard) return "Those words are not in what the user typed in this thread, or passed on through the chief, since the research began: the ask that started it never asks for a change. Quote their own words asking for the change, or put the switch on a card with no quote.";
   return null;
 }
@@ -32,7 +32,7 @@ export function switchedText(change: string): string {
     `This is a change task now: ${change}`,
     "Find the change's intent with visor_intent, its ask the user's words asking for the change (or, on their press, the line of the card or of the answer's change), then size it with visor_propose_plan: it edits no repo until both are in force.",
     "Write the brief again with visor_brief and revision when the change's problem is not the research's.",
-    "The research answer stays readable in the Answer tab, and its document in thread storage.",
+    "The research answer stays readable in the Answer stage, and its document in thread storage.",
   ].join(" ");
 }
 

@@ -124,7 +124,7 @@ From a session, the guards hold this command: **Ask** the person to approve it, 
 want done. Tell them that the visor plugin then walks them through it: it asks what they mean, plans, builds, and
 asks them to accept it before anything lands.
 
-**Check:** the thread shows the task's Intent tab.
+**Check:** the task's page opens on its Intent stage.
 
 ## Updating
 

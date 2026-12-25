@@ -249,7 +249,7 @@ function chiefRecords(threads) {
 }
 /**
  * The window's task list holds what tasks_all answers and every task_get that lands, and bb has every page read a task
- * again with task_get when it changes (a Land tab that opens on another page refreshes its task): so `only`
+ * again with task_get when it changes (a Land sheet that opens on another page refreshes its task): so `only`
  * trims both, and a task_get of a thread outside it answers no task. A read of the server that fails goes in `failures`.
  */
 export function stubChief(ctx, state, threads, failures) {

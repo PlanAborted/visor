@@ -1,5 +1,5 @@
 // What a task's open pull requests are now: each read from GitHub on the task's and the pulls schedule's
-// demand, the user's merge from the Land tab, and the plugin's push of a resting session's commits. A merge that
+// demand, the user's merge from the Land sheet, and the plugin's push of a resting session's commits. A merge that
 // finishes a task closes it.
 // A session records here that a pull request's failed checks wait on someone outside the task (visor_checks_wait).
 import { isDeepStrictEqual } from "node:util";

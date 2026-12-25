@@ -251,9 +251,9 @@ async function answered(t: TestContext) {
   return { ...sized, reported, task };
 }
 
-test("an answer waits on the user in the Answer tab, as one ask of the closed list", async (t) => {
+test("an answer waits on the user on the Answer sheet, as one ask of the closed list", async (t) => {
   const { reported, task } = await answered(t);
-  assert.match(String(reported), /The answer, v1 is in the Answer tab/);
+  assert.match(String(reported), /The answer, v1 is in the Answer stage/);
   const now = await task();
   assert.deepEqual(asksOf(now).map((ask) => [ask.entry.kind, ask.text, ask.entry.pane]), [["agree", "End the task on its answer, or reply", "answer"]]);
   const next = moveOf(now, { working: false, pending: false });
@@ -393,12 +393,12 @@ test("a reply sends the answer back with the user's words, and the session is as
   assert.deepEqual([next.text, next.group], ["Ask for the answer again", "needs-you"]);
   assert.match(next.action?.message ?? "", /The user replied to the answer/);
   // The revised answer waits on the user again, as v2.
-  assert.match(String(await harness.callAgentTool("visor_report_answer", ANSWER, { threadId: thread })), /v2 is in the Answer tab/);
+  assert.match(String(await harness.callAgentTool("visor_report_answer", ANSWER, { threadId: thread })), /v2 is in the Answer stage/);
 });
 
-// ── What the Answer tab reads from the thread's storage ─────────────────
+// ── What the Answer sheet reads from the thread's storage ─────────────────
 
-test("the Answer tab reads the answer's document from the thread's storage folder", async (t) => {
+test("the Answer sheet reads the answer's document from the thread's storage folder", async (t) => {
   const { harness, thread } = await answered(t);
   assert.deepEqual(await harness.callRpc("answer_document", { threadId: thread } as never), { root: "/storage", file: "drafts.md", text: DRAFTS });
 });
@@ -435,7 +435,7 @@ test("the user's typed words make an answer task a change task, whose answer sta
   const now = await task();
   assert.deepEqual([now.kind, now.answer, now.replaced?.answer.version, now.replaced?.answer.status, now.interview, now.tier, now.plan, now.steps], ["change", null, 1, "waiting", null, null, null, []]);
   assert.deepEqual(asksOf(now).map((ask) => ask.entry.kind), [], "no Agree waits on the replaced answer");
-  assert.ok(panesOf(now).includes("answer"), "the Answer tab still shows");
+  assert.ok(panesOf(now).includes("answer"), "the Answer stage still shows");
   assert.deepEqual(await harness.callRpc("answer_document", { threadId: thread } as never), { root: "/storage", file: "drafts.md", text: DRAFTS });
   assert.match((await harness.runCli(["edits", thread])).stdout ?? "", /^no\nThis change task edits no repo until its intent is found/);
   // The change finds its own intent and plan, at a tier of its own.
@@ -453,7 +453,7 @@ test("the user's typed words make an answer task a change task, whose answer sta
   );
   assert.match(String(sized), /Plan v1 \(light\) proceeds/);
   assert.equal((await harness.runCli(["edits", thread])).stdout, "yes");
-  // The Answer tab reads the research against its own done-when lines, never the change's, and decides nothing.
+  // The Answer sheet reads the research against its own done-when lines, never the change's, and decides nothing.
   const shown = answerShown(await task());
   assert.deepEqual([shown?.replaced, shown?.artifact.version], [true, 1]);
 });
@@ -506,7 +506,7 @@ test("visor_switch refuses a change task and an answer the user agreed with", as
 
 test("a switch the session proposes waits on a card only the user presses: the first option switches, the second keeps the answer", async (t) => {
   const { harness, thread, task, sent } = await answered(t);
-  assert.match(String(await harness.callAgentTool("visor_switch", SWITCH, { threadId: thread })), /on a card in the task's panel/);
+  assert.match(String(await harness.callAgentTool("visor_switch", SWITCH, { threadId: thread })), /on a card on the task's page/);
   assert.match(refusal(await harness.callAgentTool("visor_switch", SWITCH, { threadId: thread })) ?? "", /A switch card of yours already waits/);
   const card = (await task()).decisions.find((each) => each.status === "waiting");
   assert.equal(card?.toChange, SWITCH.change);

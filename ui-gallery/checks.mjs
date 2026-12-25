@@ -22,9 +22,9 @@
 //   no box between them that clips it (a wide table that runs out of its pane).
 // - zoom: on a phone (390 wide, or 844 wide held sideways), a field (an input or a textarea) has text under 16 px,
 //   which makes the iPhone zoom in when it gets the cursor.
-// - folded: as first seen, a seed's Build tab, once it draws the steps (data-step), shows fewer than the seed holds: a fold hides some.
-// - picture: with its folds open, a seed's Evaluate tab shows a number of pictures (data-picture) other than its report
-//   holds: one is lost, or drawn twice; as first seen, a seed's Intent tab that names its count
+// - folded: as first seen, a seed's Build sheet, once it draws the steps (data-step), shows fewer than the seed holds: a fold hides some.
+// - picture: with its folds open, a seed's Evaluate sheet shows a number of pictures (data-picture) other than its report
+//   holds: one is lost, or drawn twice; as first seen, a seed's Intent sheet that names its count
 //   (intentPictures) shows another number, so a mock is hidden or drawn twice. And on any pane, a picture source's line in view (the
 //   grounding's "Page: " line, or a "File: " line whose path is an image) holds no picture (data-picture) in view
 //   under it, nor says it shows beside its answer (data-picture-elsewhere): the screenshot or the mock is hidden.
@@ -639,7 +639,7 @@ export async function measurePress(page, button, at, out, file, settle = (ms) =>
 /**
  * The failure lines of what collect() read on each capture and of each first press; seeded holds each seed's step
  * count (steps), the pictures its Built report holds (pictures), and for a seed that names it, the pictures its
- * Intent tab shows (intentPictures).
+ * Intent sheet shows (intentPictures).
  */
 export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf, intentPictures = {} }) {
   const lines = [];
@@ -666,9 +666,9 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const k of c.read.cut) lines.push(`cut: ${k.what} "${k.label}" clips its text ${k.where ?? 'inside a draft'} (${at})`);
     for (const d of c.read.doubled) lines.push(`doubled: the working line "${d.label}" shows twice (${at})`);
     for (const o of c.read.hostSpill) lines.push(`host: ${o.what} "${o.label}" spills ${o.by} px past bb's renderer (${at})`);
-    if (c.surface === 'build' && c.variant === 'seen' && c.read.steps > 0 && c.read.steps < stepsOf[c.name]) lines.push(`folded: the Build tab shows ${c.read.steps} of the seed's ${stepsOf[c.name]} steps (${at})`);
-    if (c.surface === 'built' && c.variant === 'full' && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate tab shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
-    if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent tab shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
+    if (c.surface === 'build' && c.variant === 'seen' && c.read.steps > 0 && c.read.steps < stepsOf[c.name]) lines.push(`folded: the Build sheet shows ${c.read.steps} of the seed's ${stepsOf[c.name]} steps (${at})`);
+    if (c.surface === 'built' && c.variant === 'full' && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate sheet shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
+    if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent sheet shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
     for (const u of c.read.unpictured ?? []) lines.push(`picture: the source "${u.label}" shows no picture under its line (${at})`);
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);

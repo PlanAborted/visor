@@ -852,9 +852,9 @@ if [[ -z "${BB_THREAD_ID:-}" ]]; then
     decide ask "This command waits for the user's yes ($what). It runs only on their yes (working rules §1)."
 fi
 case "$kind" in
-    press) decide deny "This presses $what, which is the user's alone: they press it in the visor plugin's pane. No session presses it, on a Go or not. End your turn, and say in one line what waits on them." ;;
+    press) decide deny "This presses $what, which is the user's alone: they press it in the visor plugin. No session presses it, on a Go or not. End your turn, and say in one line what waits on them." ;;
     hide) decide deny "This hides $what, which the guards read to keep what is the user's. No session hides it: run the command as it is, and follow what a refusal of it says." ;;
-    running) decide deny "This ends or types into $what. A Go command may wait on the user's answer there, and only the user answers or ends it. Leave it: tell the user its tab is in this thread's side pane, and read its output with bb terminal output. Once it ends, the plugin tells you." ;;
+    running) decide deny "This ends or types into $what. A Go command may wait on the user's answer there, and only the user answers or ends it. Leave it: tell the user its tab is in bb's side panel, and read its output with bb terminal output. Once it ends, the plugin tells you." ;;
     shell) decide deny "This runs $what, which carries no thread, so the guard on visor's main does not see it. Run git in your own shell." ;;
 esac
 # Words posted in the user's name go on the card itself: the command reads them from the file the press writes.

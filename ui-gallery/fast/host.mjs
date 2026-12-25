@@ -93,7 +93,7 @@ export async function startFixtureHost(pluginDir) {
   const projects = [...new Set(Object.values(projectIdOf))];
   const open = [...names.filter((name) => !seeds[name].archive).map(threadOf), CHIEF];
   // A task's landing is its project's, read from the projects setting by the project's folder: a project lands as
-  // its seeds name it (seeds.py's landing), so a Evaluate tab on one that lands on main reads Accept and merge into main.
+  // its seeds name it (seeds.py's landing), so an Evaluate sheet on one that lands on main reads Accept and merge into main.
   const folderOf = (projectId) => `/practice/${projectId.slice('proj_'.length)}`;
   const landingOf = Object.fromEntries(names.filter((name) => seeds[name].task.landing).map((name) => [folderOf(projectOf(seeds[name].project)), { landing: seeds[name].task.landing }]));
   const channels = { mobileEnabled: true, webEnabled: true, desktopEnabled: true };

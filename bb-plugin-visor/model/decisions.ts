@@ -80,7 +80,7 @@ export const decisionSchema = z.object({
   reason: line.nullable().default(null),
   /** Whether a revert undoes the choice; null when it changes no code. */
   reversible: z.boolean().nullable().default(null),
-  /** waiting: in the Build tab. answered: the user or the chief answered it. withdrawn: the session took it back, and why says why. */
+  /** waiting: on the Build sheet. answered: the user or the chief answered it. withdrawn: the session took it back, and why says why. */
   status: z.enum(["waiting", "answered", "withdrawn"]),
   /** The ids of the grounding's facts, consumers or sources the question rests on; empty on a go card. */
   rests: z.array(groundingId).max(6).default([]),
@@ -92,7 +92,7 @@ export const decisionSchema = z.object({
   note: z.string().nullable().default(null),
   /** The user's own words that answered it: their note on the card, their words in the thread, or their words to the chief that it passed on. */
   quote: z.string().nullable().default(null),
-  /** Why the session withdrew it, or the step back that did: the user reads it in the Build tab. */
+  /** Why the session withdrew it, or the step back that did: the user reads it on the Build sheet. */
   why: z.string().nullable().default(null),
   /** The phase the task stood in when it was asked; null on a card asked before phases were stamped, which no step back withdraws. */
   phase: askPhaseSchema.nullable().default(null),

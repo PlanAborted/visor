@@ -17,7 +17,7 @@ on a mechanic task.
    and shown in the card's command, with why in `whyNow`: the press is the user's word on it.
    A choice only the user can make (which target, a value no reading settles) is a `visor_ask` card.
    Ask every card the ask needs, then end your turn with one line. Each press or answer comes back
-   as the visor plugin's notice, Answered in the Build tab; once a Go's command ends, the plugin tells you its exit code.
+   as the visor plugin's notice, The user answered; once a Go's command ends, the plugin tells you its exit code.
 4. Read each write back from the system you wrote to.
 5. `visor_finish` with what you did and what you read back, in one or two sentences, and `left` empty,
    then end your turn with that line. The task closes once your turn ends.

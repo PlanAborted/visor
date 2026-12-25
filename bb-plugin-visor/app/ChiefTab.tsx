@@ -1,4 +1,4 @@
-// The chief's side pane: what waits on the user across every task, one sheet at a time, from edge to edge. All that is
+// The chief's pane: what waits on the user across every task, one sheet at a time, from edge to edge. All that is
 // not the ask or its press scrolls with it: where it stands among the others, and the way to what the chief decided in
 // the user's place, on the Decisions page.
 import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";

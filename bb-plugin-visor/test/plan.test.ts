@@ -184,7 +184,7 @@ test("a plan that newly changes a settings profile or the policy file waits on t
 // ── In the real plugin ───────────────────────────────────────────────────
 
 const TASK = "thr_task";
-/** Send back the waiting plan, as the user does in the Build tab: set by host(). */
+/** Send back the waiting plan, as the user does on the Build sheet: set by host(). */
 let sendBack: (version: number) => Promise<void> = async () => undefined;
 
 async function host(t: TestContext) {
@@ -237,7 +237,7 @@ test("a plan with no decision of the user's proceeds at once, changes in place w
   await setUp("visor_brief", BRIEF);
   await setUp("visor_intent", { ask: "Add an export of the time entries", asStated: true });
   assert.match((await call("visor_propose_plan", BODY)).text, /Plan v1 \(light\) proceeds/);
-  // The Build tab says the plugin let it proceed, not that the user approved it.
+  // The Build sheet says the plugin let it proceed, not that the user approved it.
   assert.deepEqual([(await task()).plan?.status, (await task()).plan?.by], ["approved", "plugin"]);
   await setUp("visor_step", { number: 1, state: "doing" });
   await setUp("visor_step", { number: 1, state: "done", proof: "The export test passed." });
