@@ -82,7 +82,7 @@ export const isAside = (thread: { id: string; parentThreadId: string | null }, a
  * The sidebar's groups. A task is a thread with a task record, of its own or a child of the chief: it goes in On you,
  * Working, Waiting or Done by its move. A thread started with /run-task whose record has not come yet (startsTask) goes in
  * Working as a task that starts. Any other thread with no task record (a routine, a one-off session, a starting thread
- * that a card of bb's own holds, which the chief's queue takes only from a task) goes in Other threads, below the
+ * that a card of bb's own holds, which the queue takes to what needs the user) goes in Other threads, below the
  * tasks. Any other child is a helper, drawn under the thread that started it, or in On you when the chief's queue holds it.
  *
  * An archived thread is a closed task when it holds a task record: it goes in Done with the open tasks

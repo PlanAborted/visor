@@ -41,6 +41,10 @@ Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).
 The sidebar lists your tasks (`app/TaskList.tsx#TaskList`). Under the chief's row, which says what it did last
 (`read/chief-last.ts#chiefLastOf`), a line writes to it. Needs you, Working and Waiting scroll above. Done, For later and
 Other threads keep their names at the foot, and one of them opens upward at a time (`app/ui/Dock.tsx#DockedList`). A
+colleague's review to send, a Slack conversation that waits on your reply and a card of bb's own stand in Needs you
+too, on the Overview and the chief's page as in the list, each where its wait puts it (`read/beside.ts#besideOf`,
+`read/order.ts#withBeside`). A card is answered on its sheet, and the session goes on (`app/CardSheet.tsx#CardSheet`).
+Nothing of them is sent or posted without your press, and the chief takes none of them. A
 row that needs you has a filled mark, and a ring once you looked at its ask on any device, until the ask changes or a
 day passes (`read/seen.ts#isSeen`). While your pointer is on the list, no row changes its place. A long press on a row opens the menu of its
 task's page (`app/ui/useLongPress.ts#useLongPress`).

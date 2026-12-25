@@ -5,7 +5,7 @@ import { useBbNavigate, type ExperimentalThreadTabProps } from "@get-bb/plugin-s
 import { cn } from "@/lib/utils";
 import { BY_CHIEF } from "../read/decided";
 import { chiefDecided } from "../read/home";
-import { useChief, useQueue, useTaskRows } from "./chief";
+import { useChief, useTaskRows, useWaits } from "./chief";
 import { useBlind, useRecords } from "./data";
 import { DECISIONS_PATH, recordPath } from "./DecisionsPage";
 import { EmptyPane, ReadFailed } from "./frame";
@@ -15,7 +15,7 @@ import { WaitsOnYou } from "./WaitsOnYou";
 export function ChiefTab(_props: ExperimentalThreadTabProps) {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
-  const items = useQueue();
+  const items = useWaits();
   const recordsRead = useRecords();
   const blind = useBlind();
   const navigate = useBbNavigate();

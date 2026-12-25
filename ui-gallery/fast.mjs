@@ -44,7 +44,7 @@ import { openScenes } from './scenes.mjs';
 import { MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -644,6 +644,33 @@ async function nobodyOn(kind) {
     await shoot(page, kind, 'task', `nobody-${name}`, 'page');
     const said = await sheetText(page);
     for (const words of [says, offers]) if (!said.includes(words)) failures.push(`${kind}/nobody-${name}--task: does not say "${words}"`);
+  }))));
+}
+
+/** A card of bb's own, answered on the sheet: an access a session asks for, and a question it asks in its chat. */
+const CARDS = {
+  access: {
+    payload: { kind: 'approval', reason: 'The test needs the payment sandbox.', availableDecisions: ['allow_once', 'allow_for_session', 'deny'], subject: { kind: 'command', itemId: 'i', command: "curl -s https://sandbox.stripe.com/v1/refunds -d charge=ch_3Kx9 -d amount=2300", cwd: null, actions: [], sessionGrant: null } },
+    says: ['Let Claude run this command?', 'curl -s https://sandbox.stripe.com'], press: 'Allow once', answers: { decision: 'allow_once', grantedPermissions: null },
+  },
+  question: {
+    payload: { kind: 'user_question', questions: [{ id: 'q', prompt: 'Which tips does the checkout offer?', required: true, multiSelect: false, allowFreeText: true, options: [{ value: 'a', label: '10, 15 and 20 percent', description: 'What the ticket names.' }, { value: 'b', label: 'Two, five and ten dollars', description: 'Rounder on a small bill.' }] }] },
+    says: ['Which tips does the checkout offer?', 'Answer it first'], pick: '10, 15 and 20 percent', press: 'Answer', answers: { kind: 'user_answer', answers: { q: { selected: ['a'] } } },
+  },
+};
+async function cardScenes(kind) {
+  const id = threadOf('working');
+  await Promise.all(Object.entries(CARDS).map(([name, { payload, says, pick, press, answers }]) => scene(`${kind}/card-${name}--task`, ['task'], () => withPage(kind, (ctx) => withCard(ctx, id, payload), async (page) => {
+    const at = `${kind}/card-${name}--task`;
+    await show(page, 'page', 'task', id);
+    await page.locator('[data-sheet]').getByText(says[0]).first().waitFor({ timeout: DRAW_MS }).catch(() => {});
+    await shoot(page, kind, 'task', `card-${name}`, 'page');
+    const said = await sheetText(page);
+    for (const words of says) if (!said.includes(words)) failures.push(`${at}: does not say "${words}"`);
+    if (pick) await page.locator('[data-sheet] [role=radio]').filter({ hasText: pick }).click();
+    await page.locator('[data-sheet-bar] button').filter({ hasText: press }).first().click();
+    const given = await page.evaluate(() => window.cardAnswered?.resolution);
+    if (JSON.stringify(given) !== JSON.stringify(answers)) failures.push(`${at}: one press answers bb's card with ${JSON.stringify(given)}`);
   }))));
 }
 
@@ -1341,6 +1368,7 @@ if (!PRESSES_ONLY) {
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
   if (wanted.includes('task')) await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
+  if (wanted.includes('task')) await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
   if (wanted.includes('task')) await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
 }
 await waves(async () => { for (const unit of units) await unit(); });

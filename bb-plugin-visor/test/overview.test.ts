@@ -1,10 +1,9 @@
 // The Overview's words: the day since the user left, the question of the first ask, what comes next, and how many Slack conversations wait.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doneTaskSchema, recordSchema, taskSchema, type ChiefState, type SlackTalkRow, type Task } from "../model/index.js";
+import { doneTaskSchema, recordSchema, taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionOf } from "../read/home.js";
 import { moveOf } from "../read/move.js";
-import { repliesOwed } from "../read/overview.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 import { leftSaid } from "../read/time.js";
 import { DRAWN } from "./support/host.js";
@@ -81,9 +80,4 @@ test("GitHub's age is that of its oldest read of an open pull request", () => {
   const task = (...opened: object[]) => taskSchema.parse({ opened });
   assert.equal(githubReadAt([task(pull(NOW - HOUR)), task(pull(NOW), pull(1, "merged"))]), NOW - HOUR);
   assert.equal(githubReadAt([task(pull(NOW, "merged"))]), null);
-});
-
-test("a Slack conversation waits when a colleague wrote last and the user did not see it", () => {
-  const talk = (waits: boolean, last: object | null) => ({ channel: "D1", waits, last, at: NOW }) as unknown as SlackTalkRow;
-  assert.equal(repliesOwed([talk(true, { author: "Alex" }), talk(false, { author: "Alex" }), talk(true, null)]), 1);
 });

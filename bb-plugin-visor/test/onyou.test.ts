@@ -615,7 +615,7 @@ test("a task the user stopped or paused stands in For later, asks nothing in On 
   assert.equal(moveOf(asking, idle).ask, "decide");
 });
 
-test("a thread with no task never joins a task group or the queue: it has its own sidebar group", () => {
+test("a thread with no task never joins a task group, and joins the queue only while a card of bb's own waits in it", () => {
   const thread = (id: string, parentThreadId: string | null = null, hasPendingInteraction = false) => ({ id, parentThreadId, hasPendingInteraction, status: "idle" });
   const step = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] });
   const rows = [
@@ -633,8 +633,8 @@ test("a thread with no task never joins a task group or the queue: it has its ow
   assert.deepEqual([ids(groups.onYou), ids(groups.working), ids(groups.waiting), ids(groups.done)], [["thr_task"], [], [], []]);
   assert.deepEqual(ids(groups.other), ["thr_routine", "thr_asking", "thr_plain"]);
   assert.deepEqual(ids(groups.helpers), ["thr_helper"]);
-  // The chief's pane reads the queue: no thread without a task is in it, even one with a card.
-  assert.deepEqual(ids(queueOf(rows, chief)), []);
+  // The queue holds the one a card stops, as nothing else would say it.
+  assert.deepEqual(ids(queueOf(rows, chief)), ["thr_asking"]);
 });
 
 test("a thread set aside sits in Deferred, soonest back first, and returns to its group once its date passes", () => {

@@ -295,19 +295,22 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   recommended?: number | null;
   /** Why the recommended option is, after the word. */
   reason?: string | null;
-  choice: number | null;
+  /** The option picked, or each one where several can be. */
+  choice: number | null | readonly number[];
   locked?: boolean;
   onChoose: (index: number) => void;
 }) {
+  const many = typeof choice === "object" && choice !== null;
+  const isChosen = (index: number) => (many ? choice.includes(index) : index === choice);
   return (
-    <div role="radiogroup" aria-label={label} className="-my-2 flex flex-col gap-2.5">
+    <div role={many ? "group" : "radiogroup"} aria-label={label} className="-my-2 flex flex-col gap-2.5">
       {options.map((option, index) => {
-        const chosen = index === choice;
+        const chosen = isChosen(index);
         return (
           <button
             key={index}
             type="button"
-            role="radio"
+            role={many ? "checkbox" : "radio"}
             aria-checked={chosen}
             disabled={locked}
             onClick={() => {
@@ -319,7 +322,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
               "relative -mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:min-h-11", sheetType.body,
               // The hairline over an option stops at its text, and gives way around the chosen one.
               "before:absolute before:-top-[5.5px] before:right-3 before:left-10 before:h-px before:bg-border first:before:hidden",
-              (chosen || (choice !== null && index === choice + 1)) && "before:bg-transparent",
+              (chosen || (index > 0 && isChosen(index - 1))) && "before:bg-transparent",
               corner.row,
               control.focus,
               chosen && frame.chosen,

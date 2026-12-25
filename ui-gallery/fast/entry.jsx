@@ -139,7 +139,7 @@ function Probe({ threadIds, tabs }) {
 }
 
 try {
-  const { threads, archived, all, projects, projectOf } = await (await fetch('/sidebar')).json();
+  const { threads, archived, all, projects, projectOf, cards = {} } = await (await fetch('/sidebar')).json();
   const app = await loadPluginApp(() => import('/app.js'));
   // bb's sidebar lists the threads that are not archived: a pane reads a thread it does not list as closed. The test
   // runtime gives one list to every caller, whatever lifecycles it asks, so the task list, which asks the archived
@@ -150,7 +150,11 @@ try {
   // bb's own reads a pane makes past the plugin's rpc: a thread's machine, where a cited file opens (host.mjs answers
   // the same), and its terminals, which the seeds have none of.
   const sdk = {
-    threads: { storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }) },
+    threads: {
+      storageLocation: async ({ threadId }) => ({ hostId: 'host_1', storageRootPath: `/storage/${threadId}` }),
+      // The cards of bb's own that wait, which a scene puts in the sidebar's answer; what the page answers is kept for it.
+      interactions: { list: async ({ threadId }) => cards[threadId] ?? [], resolve: async (answer) => { window.cardAnswered = answer; return {}; } },
+    },
     terminals: { list: async () => ({ sessions: [] }) },
   };
   // bb Desktop on its own Mac, as the user runs it, draws the presses only the Mac has, such as Show; a phone, the

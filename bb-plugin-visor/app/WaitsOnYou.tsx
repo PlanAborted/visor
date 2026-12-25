@@ -5,16 +5,19 @@ import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { TAKEN_BACK, type Task } from "../model";
 import type { AskKind } from "../read/asks";
 import { awaitsAgreement, provenLines } from "../read/interview";
-import { threadStateOf } from "../read/move";
+import { BesideKind, isBeside, type Beside } from "../read/beside";
+import { CARD_IN_THREAD, threadStateOf } from "../read/move";
 import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
-import { titleKeysOf } from "../read/tickets";
 import { clockOf } from "../read/time";
 import { tabOfPane } from "../read/workflow";
 import { homePane } from "./acts";
+import { keyOf, nameOf, useOpenEntry } from "./entries";
 import { AskedSheet, NextPlace, useAsked } from "./AskedSheet";
 import { briefPart } from "./Brief";
-import { useBlocks, useFirstBecause, type QueueItem } from "./chief";
+import { BesideSheet } from "./BesideSheet";
+import { CardSheet } from "./CardSheet";
+import { useBeside, useBlocks, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
 import { useBlind, useParts, useTask } from "./data";
 import { StageOpener } from "./panel";
 import { useMarkSeen } from "./seen";
@@ -23,10 +26,6 @@ import { StageSheet } from "./StageSheet";
 import { useDiffPart } from "./TaskDiff";
 import { openOnStage } from "./TaskPage";
 import { Blocks, ClaimRow, Claims, FirstBecause, NextPress, Pager, SheetAround, SheetLink, type Around, type FoldPart } from "./ui";
-
-/** An item's place-independent name: its task and what waits there. */
-const keyOf = (entry: QueueItem): string => `${entry.thread.id}:${entry.item.key}`;
-export const nameOf = (entry: QueueItem): string => titleKeysOf(entry.thread.displayTitle, entry.task?.keys ?? []).rest;
 
 /** The acts whose own sheet does not hold the task's diff. */
 const NO_DIFF: ReadonlySet<AskKind | null> = new Set<AskKind | null>(["go", "post", "send"]);
@@ -47,6 +46,25 @@ function linesPart(task: Task): FoldPart | null {
 function WithDiff({ threadId, around, children }: { threadId: string; around: Around; children: ReactNode }) {
   const diff = useDiffPart(threadId);
   return <SheetAround.Provider value={{ ...around, behind: [diff, ...(around.behind ?? [])] }}>{children}</SheetAround.Provider>;
+}
+
+/** What waits beside the tasks, on its sheet: a review stays once it is sent, and a conversation leaves once it is answered. */
+function BesideItem({ entry, live, around, next, onGone }: { entry: Beside; live: boolean; around: Around; next: ReactNode; onGone: () => void }) {
+  const read = useBeside();
+  const gone = !live && entry.beside === BesideKind.message;
+  useEffect(() => {
+    if (gone) onGone();
+  });
+  if (gone || !read) return null;
+  return <SheetAround.Provider value={live ? around : { ...around, after: <>{next}{around.after}</> }}><BesideSheet entry={entry} reviews={read.reviews} talks={read.talks} /></SheetAround.Provider>;
+}
+
+/** A card of bb's own on its sheet: once it is answered it leaves. */
+function CardItem({ entry, live, around, onGone }: { entry: QueueItem; live: boolean; around: Around; onGone: () => void }) {
+  useEffect(() => {
+    if (!live) onGone();
+  });
+  return live ? <SheetAround.Provider value={around}><CardSheet threadId={entry.thread.id} /></SheetAround.Provider> : null;
 }
 
 /** One item on its sheet. `live`: it still waits. `onGone` once it does not, and the user did not decide it here. */
@@ -84,18 +102,19 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
 }
 
 /** The first line of a page that steps through all that waits: the place, the task, and the ways to step. */
-function PagerOf({ entry, live, place, onStep }: { entry: QueueItem; live: boolean; place: string; onStep: ((by: 1 | -1) => void) | null }) {
-  const navigate = useBbNavigate();
+function PagerOf({ entry, live, place, onStep }: { entry: WaitsEntry; live: boolean; place: string; onStep: ((by: 1 | -1) => void) | null }) {
+  const open = useOpenEntry();
   const { since } = useBlind();
-  const brought = entry.brought?.why === TAKEN_BACK ? `${TAKEN_BACK}.` : `Chief: ${entry.brought?.why}`;
+  const chiefs = isBeside(entry) ? undefined : entry.brought;
+  const brought = chiefs?.why === TAKEN_BACK ? `${TAKEN_BACK}.` : `Chief: ${chiefs?.why}`;
   return (
     <Pager
       place={place}
       name={nameOf(entry)}
-      onName={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(entry.thread.id) })}
+      onName={() => open(entry)}
       onStep={onStep}
       stale={since === null ? null : `Not read since ${clockOf(since)}: visor gets no answer from bb.`}
-      why={live && entry.brought ? brought : null}
+      why={live && chiefs ? brought : null}
     />
   );
 }
@@ -105,7 +124,7 @@ function PagerOf({ entry, live, place, onStep }: { entry: QueueItem; live: boole
  * task's name, and `onLeave` is called once they go on from what they decided. `empty` stands where nothing waits.
  */
 export function WaitsOnYou({ items: all, steps = false, over = null, after = null, empty, onLeave }: {
-  items: QueueItem[];
+  items: WaitsEntry[];
   steps?: boolean;
   /** What stands over the sheet's first line, and after its last part: both scroll with it. */
   over?: ReactNode;
@@ -113,22 +132,23 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after = nul
   empty: ReactNode;
   onLeave?: () => void;
 }) {
-  const navigate = useBbNavigate();
+  const open = useOpenEntry();
   const [at, setAt] = useState<{ key: string; index: number } | null>(null);
   // The item last shown while it waited: decided, it stays in view until the user goes on.
-  const [held, setHeld] = useState<QueueItem | null>(null);
+  const [held, setHeld] = useState<WaitsEntry | null>(null);
   const decided = held !== null && !all.some((each) => keyOf(each) === keyOf(held));
   // Once an ask is decided its task goes on: a move that only sends Claude on is not what waits next.
-  const items = decided ? all.filter((each) => each.kind !== null || each.thread.id !== held.thread.id) : all;
+  const heldTask = held !== null && !isBeside(held) ? held : null;
+  const items = decided && heldTask ? all.filter((each) => isBeside(each) || each.kind !== null || each.thread.id !== heldTask.thread.id) : all;
   const keys = items.map(keyOf);
   const index = placeIn(keys, at);
   const here = at === null ? undefined : items[keys.indexOf(at.key)];
   // An answer to the interview brings its next question in its place, as on the task's page.
-  const follows = !here && held?.kind === "answer" ? items.find((each) => each.thread.id === held.thread.id && each.kind === "answer") : undefined;
+  const follows = !here && heldTask?.kind === "answer" ? items.find((each) => !isBeside(each) && each.thread.id === heldTask.thread.id && each.kind === "answer") : undefined;
   const live = here ?? follows ?? (held ? undefined : items[index]);
   const entry = live ?? held;
-  const because = useFirstBecause(live?.thread.id ?? "");
-  useShowOnHome(steps ? null : (entry?.thread.id ?? null));
+  const because = useFirstBecause(live && !isBeside(live) ? live.thread.id : "");
+  useShowOnHome(steps || !entry || isBeside(entry) ? null : entry.thread.id);
   if (live && (at?.key !== keyOf(live) || at.index !== keys.indexOf(keyOf(live)))) setAt({ key: keyOf(live), index: keys.indexOf(keyOf(live)) });
   if (live && held !== live) setHeld(live);
   if (!entry) {
@@ -136,7 +156,7 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after = nul
     if (at !== null) setAt(null);
     return empty;
   }
-  const go = (to: QueueItem | undefined) => {
+  const go = (to: WaitsEntry | undefined) => {
     setAt(to ? { key: keyOf(to), index: items.indexOf(to) } : null);
     setHeld(to ?? null);
   };
@@ -144,25 +164,21 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after = nul
   const step = (by: 1 | -1) => go(items[(index + (live || by < 0 ? by : 0) + items.length) % items.length]);
   // With no way to step, what comes next is the first that waits.
   const next = items[steps ? index : 0];
-  const leave = (to: QueueItem | undefined) => {
+  const leave = (to: WaitsEntry | undefined) => {
     go(to);
     onLeave?.();
   };
   const around: Around = {
-    lead: steps ? null : <SheetLink onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(entry.thread.id) })}>{nameOf(entry)}</SheetLink>,
+    lead: steps ? null : <SheetLink onClick={() => open(entry)}>{nameOf(entry)}</SheetLink>,
     over: steps ? <PagerOf entry={entry} live={live !== undefined} place={live ? `${index + 1} of ${items.length}` : `${items.length} left`} onStep={items.length > (live ? 1 : 0) ? step : null} /> : over,
     after,
   };
+  const shown = { live: live !== undefined, around, next: <NextPress name={next ? nameOf(next) : null} onClick={() => leave(next)} />, onGone: () => leave(undefined) };
   return (
     <FirstBecause.Provider value={steps ? null : because}>
-      <ItemSheet
-        key={keyOf(entry)}
-        entry={entry}
-        live={live !== undefined}
-        around={around}
-        next={<NextPress name={next ? nameOf(next) : null} onClick={() => leave(next)} />}
-        onGone={() => leave(undefined)}
-      />
+      {isBeside(entry) ? <BesideItem key={keyOf(entry)} entry={entry} {...shown} />
+      : !entry.task || entry.move.text === CARD_IN_THREAD ? <CardItem key={keyOf(entry)} entry={entry} {...shown} />
+      : <ItemSheet key={keyOf(entry)} entry={entry} {...shown} />}
     </FirstBecause.Provider>
   );
 }

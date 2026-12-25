@@ -7,11 +7,12 @@ import type { rpcContract } from "../server";
 import type { DecisionRecord, Task } from "../model";
 import type { AskKind } from "../read/asks";
 import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack, type Did } from "../read/did";
-import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
-import { titleKeysOf } from "../read/tickets";
+import { isBeside } from "../read/beside";
+import { pageAsks } from "../read/page";
 import { clockOf } from "../read/time";
 import { askSheet } from "./asks";
-import { useQueue } from "./chief";
+import { useWaits } from "./chief";
+import { nameOf, useOpenEntry } from "./entries";
 import { useNow, useRecords, useTaskClosed, useThreadState } from "./data";
 import { StageOpener } from "./panel";
 import { Button, DecidedSheet, DidBar, NextPress, useAct, type Decided, type MarkName } from "./ui";
@@ -65,17 +66,18 @@ export const NextPlace = createContext<ReactNode>(null);
 /** What waits on the user next, and the press that goes there. */
 function useNext(threadId: string, task: Task): ReactNode {
   const place = useContext(NextPlace);
-  const queue = useQueue();
+  const waits = useWaits();
+  const goTo = useOpenEntry();
   const thread = useThreadState(threadId);
   const open = useContext(StageOpener);
   const navigate = useBbNavigate();
   if (place !== null) return place;
-  if (queue === null) return null;
+  if (waits === null) return null;
   const [here] = pageAsks(task, thread);
   if (here && open) return <NextPress name="More on this task" onClick={() => open(here.opens)} />;
-  const next = queue.find((each) => each.thread.id !== threadId);
+  const next = waits.find((each) => isBeside(each) || each.thread.id !== threadId);
   return next
-    ? <NextPress name={titleKeysOf(next.thread.displayTitle, next.task?.keys ?? []).rest} onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(next.thread.id) })} />
+    ? <NextPress name={nameOf(next)} onClick={() => goTo(next)} />
     : <NextPress name={null} onClick={() => navigate.toPluginPanel(OVERVIEW)} />;
 }
 

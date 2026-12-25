@@ -379,9 +379,22 @@ export function withTask(ctx, threadId, change, failures) {
   });
 }
 
-/** Leaves the tasks of `threads` alone, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
+/** A card of bb's own waits in `threadId`: bb's sidebar says so, and its kit answers with the card. */
+export function withCard(ctx, threadId, payload) {
+  return ctx.route('**/sidebar', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.threads = json.threads.map((thread) => (thread.id === threadId ? { ...thread, hasPendingInteraction: true } : thread));
+    json.cards = { [threadId]: [{ id: 'int_1', threadId, status: 'pending', createdAt: Date.now() - 4 * 60_000, payload }] };
+    return route.fulfill({ response: res, json });
+  });
+}
+
+/** Leaves the tasks of `threads` alone, with no review and no message, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
 export function withOnly(ctx, threads, failures) {
-  return ctx.route(RPC(['tasks_all']), async (route) => {
+  return ctx.route(RPC(['tasks_all', 'reviews_list', 'slack_talks']), async (route) => {
+    const none = { reviews_list: { reviews: [], problems: [] }, slack_talks: [] }[nameOf(route)];
+    if (none) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: none }) });
     const res = await fetchFresh(route, failures); if (!res) return;
     const json = await res.json();
     json.result = Object.fromEntries(Object.entries(json.result).filter(([threadId]) => threads.includes(threadId)));
