@@ -75,34 +75,23 @@ if not chief:
 chief = chief.group(0)
 
 
+# The stages each kind of task lists on its page.
+STAGES = {"change": ["intent", "build", "built", "land"], "answer": ["intent", "build", "answer"], "mechanic": ["build"]}
+
+
 def panes(name):
-    """The tabs a seed's task reaches as bb stores it, its defaults filled in, by the plugin's rules (the rows of the
-    task's list that open a tab, read/workflow.ts), its step count and its Built report's picture count: the gallery
-    visits only the seeds that reach a tab it asks for, fails a visit whose tabs differ, fails a Build tab that shows
-    fewer steps, and fails an Evaluate tab that, with its folds open, shows another number of pictures. Every task has its list (task); Intent
-    opens on every task that is not mechanic; Build once a plan exists or the steps started (taskPaneShows in
-    read/move.ts), and on a mechanic task from a Go of the user's; Answer on an answer task once it holds its answer, and
-    on a task switched from research, from the link under its list;
-    Land once a pull request is drafted or a landing on main started; Message while a drafted one waits."""
+    """What a seed's task page reaches, by the plugin's rules (partsOf in read/parts.ts, and the stages of TaskPage.tsx), its
+    step count and its Built report's picture count: the gallery visits only the seeds that reach a pane it asks for,
+    fails a visit whose panes differ, fails a Build pane that shows fewer steps, and fails an Evaluate pane that, with
+    its folds open, shows another number of pictures. Every task has its list (task). A stage's row opens its sheet
+    before the stage holds anything, so a task reaches every stage of its kind; a mechanic task has the one sheet of its
+    work. A task switched from research also reaches the research's Answer, from the link under its list. Message shows
+    while a drafted one waits, on a task that is neither closed nor deferred; a mechanic task's list has no row for it."""
     task = json.loads(bb("visor", "show", ids[name]))
-    shown = ["task"]
-    handed = any(task[part] for part in ("built", "answer", "pulls", "opened", "land"))
-    started = task.get("buildStarted") or any(s["state"] != "todo" for s in task["steps"]) or handed
-    if task["kind"] == "mechanic":
-        if task["decisions"]:
-            shown.append("build")
-    else:
-        shown.append("intent")
-        if task["plan"] is not None or started:
-            shown.append("build")
-    # A stage at work opens its view before it holds anything (TaskPage.tsx): Evaluate while the report's check runs.
-    if task["built"] is not None or (task.get("checking") or {}).get("state") == "running":
-        shown.append("built")
-    if (task["kind"] == "answer" and task["answer"] is not None) or (task["kind"] != "answer" and task.get("replaced")):
+    shown = ["task", *STAGES[task["kind"]]]
+    if task["kind"] != "answer" and task.get("replaced"):
         shown.append("answer")
-    if task["pulls"] is not None or task["opened"] or task["land"] is not None:
-        shown.append("land")
-    if (task.get("outgoing") or {}).get("status") == "waiting" and (task.get("hold") or {}).get("how") != "deferred":
+    if task["kind"] != "mechanic" and (task.get("outgoing") or {}).get("status") == "waiting" and (task.get("hold") or {}).get("how") != "deferred" and not SEEDS[name].get("archive"):
         shown.append("message")
     return shown, len(task["steps"]), len(task["built"]["body"]["media"]) if task["built"] else 0
 

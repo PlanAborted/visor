@@ -26,7 +26,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
+import { MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, REVIEW_SHEETS, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -244,19 +244,21 @@ async function panes(page, kind) {
   return ['task', ...opens].map((surface) => ({ surface, open: () => openPane(page, surface) }));
 }
 
-/** The page's press that puts its list in front where the list and the view swap (a phone). */
-const listPress = (page) => page.locator('[data-bb-plugin="visor"] [aria-label="What shows"] button').filter({ hasText: /^Task/ }).filter({ visible: true });
+/** A stage's row in the list, once it is in view; every task's list draws one. */
+const stageRow = (page, surface = null) => page.locator(`[data-bb-plugin="visor"] [data-opens${surface === null ? '' : `="${surface}"`}]`).filter({ visible: true }).first();
 
 /**
  * Shows a pane on the task's page, as the user does, and waits until it shows; false when it never does. The list is
- * always in view at a desk and behind its press on a phone; a stage shows on a press of its row.
+ * always in view at a desk, and behind the task's name in bb's title bar where the page is narrow; a stage shows on a
+ * press of its row.
  */
 async function openPane(page, surface) {
   // Script clicks, as a press of bb's strip was: the full captures open every fold, bb's navigation drawer among them,
   // which would hold a pointer's press.
-  if (await listPress(page).count()) { await listPress(page).first().evaluate((button) => button.click()); await frames(page); }
-  if (surface === 'task') return true;
-  const row = page.locator(`[data-bb-plugin="visor"] [data-opens="${surface}"]`).filter({ visible: true }).first();
+  const name = page.locator(`${PAGE_NAME}[aria-expanded="false"]`);
+  if (await name.count()) await name.evaluate((button) => button.click());
+  if (surface === 'task') return attached(stageRow(page));
+  const row = stageRow(page, surface);
   if (!(await attached(row))) return false;
   await row.evaluate((button) => button.click());
   return attached(page.locator(`[data-task-page-shows="${surface}"]`).filter({ visible: true }));
@@ -295,6 +297,8 @@ const taskPageUrl = (name) => `${BASE}/plugins/visor/task/${seeded.threads[name]
 
 /** The seed whose plan, in its Build tab, the phone presses a diagram row on. */
 const DIAGRAM_SEED = 'heavy-plan';
+/** The part of the plan's sheet that holds its diagrams. */
+const DIAGRAMS_PART = /^Drawn/;
 /**
  * bb draws Markdown that holds HTML with a plain stand-in until its HTML renderer's chunk loads, then draws it again:
  * a view opened on the stand-in's drawing closes then. The press holds that chunk until the tap, so the race happens on
@@ -336,8 +340,10 @@ async function diagramPress() {
   page.on('requestfailed', (request) => { if (request.resourceType() === 'script') errors.push(`${request.url()} failed to load: ${request.failure()?.errorText}`); });
   await page.goto(taskPageUrl(DIAGRAM_SEED));
   const at = `phone/${DIAGRAM_SEED}--build`;
-  // The page opens on the plan's sheet, which draws its diagram at once. The press comes as soon as the row shows: waiting
-  // for the page to settle would hold the renderer's read so long that Playwright drops it.
+  // The page opens on the plan's sheet, whose diagrams stand in a closed part. The press comes as soon as the row shows:
+  // waiting for the page to settle would hold the renderer's read so long that Playwright drops it.
+  const part = page.locator(`${SHOWN_VIEW} button[data-fold-row]`).filter({ hasText: DIAGRAMS_PART }).first();
+  if (await part.waitFor({ timeout: DRAW_MS }).then(() => true, () => false)) await part.tap();
   const row = page.locator('[data-bb-plugin="visor"] button[aria-haspopup="dialog"]').filter({ visible: true }).first();
   if (!(await row.waitFor({ timeout: DRAW_MS }).then(() => true, () => false))) failures.push(`no capture: ${at}: the plan's sheet shows no diagram row`);
   else {
