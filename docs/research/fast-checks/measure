@@ -16,8 +16,10 @@
 #              already rendered renders nothing: its time is then the time of a cached read.
 #   landing    not run here, as it pushes main: the task's record holds each landing's stages and times
 #
-# A pass the record keeps (bin/passes.mjs) makes a rerun short. So a loop that reads the record starts without it, and
-# the record is put back once the loop ends. MEASURE_KEEP_PASSES=1 leaves it in place, to time a rerun.
+# A pass the record keeps (bin/passes.mjs) makes a rerun short, and bin/check also takes the passes other worktrees share.
+# So quick and whole run in a throwaway clone of what this checkout has committed, which holds neither. Any other loop that
+# reads the record starts without it, and the record is put back once the loop ends. MEASURE_KEEP_PASSES=1 runs each loop
+# in place with its passes, to time a rerun.
 #
 # It prints:
 #   wall        from start to end
@@ -53,11 +55,22 @@ case "$loop" in
     run) folder=$PWD; [ $# -gt 0 ] || { usage >&2; exit 2; } ;;
     *) usage >&2; exit 2 ;;
 esac
+clone=""
+trap '[ -z "$clone" ] || rm -rf "$clone"' EXIT
+if [[ "$loop" == quick || "$loop" == whole ]] && [ -z "${MEASURE_KEEP_PASSES:-}" ]; then
+    clone=$(mktemp -d) || exit 1
+    folder=$clone/visor
+    git clone -q "$root" "$folder" && { git -C "$folder" rev-parse -q --verify main > /dev/null || git -C "$folder" branch -q main origin/main; } || exit 1
+    for packages in bb-plugin-visor ui-gallery; do
+        # A clone of the files on disk, no older than the lock beside it, so npm-ready installs nothing.
+        cp -cR "$root/$packages/node_modules" "$folder/$packages/node_modules" && touch "$folder/$packages/node_modules/.package-lock.json" || exit 1
+    done
+fi
 cd "$folder" || exit 1
 
 # The record of passes is set aside for the run, and put back whatever ends it.
 passes=""
-if [ "$loop" != run ] && [ "$loop" != dotfiles ] && [ -z "${MEASURE_KEEP_PASSES:-}" ]; then
+if [ "$loop" != run ] && [ -z "$clone" ] && [ -z "${MEASURE_KEEP_PASSES:-}" ]; then
     passes=$(git rev-parse --path-format=absolute --git-dir)/passes || exit 1
     trap '[ -f "$passes.measure.$$" ] && mv "$passes.measure.$$" "$passes"' EXIT
     [ -f "$passes" ] && { mv "$passes" "$passes.measure.$$" || exit 1; }
