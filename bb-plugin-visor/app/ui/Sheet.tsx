@@ -555,6 +555,17 @@ export function SheetFoot({ sign = null, children, href = null, onClick }: { sig
   return href ? <a data-sheet-foot href={href} target="_blank" rel="noreferrer" className={row}>{inside}</a> : <button type="button" data-sheet-foot onClick={onClick} className={row}>{inside}</button>;
 }
 
+/** The foot of a calm sheet that says how a setting stands, and the quiet press that turns it. */
+export function SheetSays({ says, error = null, children }: { says: string; error?: string | null; children: ReactNode }) {
+  return (
+    <footer data-sheet-says className={cn("flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 py-3 pr-5 pl-[60px] max-md:justify-between max-md:px-4 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[1])}>
+      <span>{says}</span>
+      {children}
+      {error ? <span role="alert" className={cn("basis-full", sheetType.aside, tone.bad)}>{error}</span> : null}
+    </footer>
+  );
+}
+
 /** The foot of a calm sheet on a phone while the task is open: a line to type to Claude in. */
 export function SheetTell({ children }: { children: ReactNode }) {
   return <footer className={cn("shrink-0 px-4 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden", line.top)}>{children}</footer>;

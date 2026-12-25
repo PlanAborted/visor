@@ -259,9 +259,9 @@ export function craftOf(page, phone) {
       const seen = new Map();
       for (const [block, words] of blocks) {
         if (words.length < 15) continue;
-        const before = seen.get(words), list = block.closest('[data-proof], [data-letters]') && block.closest('ul');
+        const before = seen.get(words), list = block.closest('[data-proof], [data-letters], [data-row-state]') && block.closest('ul');
         // Two rows of one list can stand the same way: that is their state, and no line of its own.
-        if (before && !(list && before.closest('[data-proof], [data-letters]') && before.closest('ul') === list)) add('twice', 'says the same twice', words.slice(0, 60));
+        if (before && !(list && before.closest('[data-proof], [data-letters], [data-row-state]') && before.closest('ul') === list)) add('twice', 'says the same twice', words.slice(0, 60));
         seen.set(words, block);
       }
       const overlaps = (a, b) => a.top < b.bottom - 2 && a.bottom > b.top + 2;

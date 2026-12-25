@@ -1,13 +1,22 @@
 # To do: the chief's page and the Decisions page
 
-The chief's page is built (`app/ChiefTab.tsx`, `app/ui/Queue.tsx`). The Decisions page has a brief and no code yet. Bring it to the mockup of the redesign, as a whole page.
+The chief's page is built (`app/ChiefTab.tsx`, `app/ui/Queue.tsx`). The Decisions page is built (`app/DecisionsPage.tsx`, `read/decided.ts`, `app/ui/Answers.tsx`).
 
 The chief's page, against the mockup, each difference with its reason:
 
 - One line holds the place, the task and the two arrows, on a laptop too: the mockup puts the task's name in the quiet line there. One form serves both widths.
-- "The chief decided 4 for you" opens a list inside the chief's page, with Take it back. It moves to the Decisions page once that page has the press.
+- "The chief decided 4 for you" opens the Decisions page on the chief's answers, each with Take it back while its task still allows it.
 - A decided sheet stays until the user presses Next, with Take it back, as on a task's page. The line that named the last decision for four seconds is gone.
 - "The chief keeps in mind", the task cards in the chat and the box "Tell the chief" are not drawn: bb owns the chat beside the page.
+
+The Decisions page, against the mockup, each difference with its reason:
+
+- It lists the eight kinds of ask the record can tell apart, not the mockup's seven: a record does not say whether finished work had a gap, nor whether a question was about wording.
+- A kind has no switch of its own (slice 4.4). One press at the foot turns all of them, the chief's Automatic switch.
+- A kind's name lists its answers, and keeps the filters of the old page.
+- A plan's choices and a report's departures are listed once a kind or a search asks for them: they go with their plan or report.
+- The list draws 40 answers, then more on a press. The number is a choice, not a measure.
+- The reason under the title says what holds today: the chief guesses only on what it brings.
 
 The user, on 24 December 2026, on a first part that looked too much like the old screens: "well it doesn't quite look like the mockups you showed me, it looks alot like what we have today". The mockup is the target.
 

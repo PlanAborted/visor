@@ -96,6 +96,10 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
   }
 }
 
+/** Whether the user can still take back what the chief decided for them: its task is open, and nothing came after it that a press cannot undo. */
+export const overrules = (task: Task | null | undefined, record: DecisionRecord): boolean =>
+  record.by === "chief" && !record.overruled && !!task && !task.finished && reopen(task, record).task !== null;
+
 /** Whether the work is handed over: a report or an answer beyond the one decided, or anything on GitHub. */
 const handedOver = (task: Task, item: string | null): boolean =>
   (["built", "answer"] as const).some((kind) => {

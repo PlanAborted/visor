@@ -224,15 +224,20 @@ export function TellLine({ placeholder, send, small = false }: { placeholder: st
   );
 }
 
+/** The room of a page that holds a TaskFrame. */
+export function PageRoom({ children }: { children: ReactNode }) {
+  return <div className={cn("flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)}>{children}</div>;
+}
+
 /**
  * The page of a task: what is around it at the start, its sheet beside it. Where the place is narrow only one shows:
  * the sheet, or the column when `side` asks for it. A `wide` column holds the chat.
  */
-export function TaskFrame({ side, wide, column, children }: { side: boolean; wide: boolean; column: ReactNode; children: ReactNode }) {
+export function TaskFrame({ label = "About the task", side, wide, column, children }: { label?: string; side: boolean; wide: boolean; column: ReactNode; children: ReactNode }) {
   return (
     <div className="@container h-full min-h-0">
       <div className={cn("grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] md:pb-6 md:pl-4 md:pr-6 @2xl:pl-0", wide ? "@2xl:grid-cols-[min(452px,46%)_minmax(0,1fr)]" : "@2xl:grid-cols-[304px_minmax(0,1fr)]")}>
-        <aside aria-label={wide ? "The chat" : "About the task"} className={cn("min-h-0 min-w-0 flex-col md:pt-1 @2xl:flex @2xl:pr-5 @2xl:pl-4", side ? "flex" : "hidden")}>{column}</aside>
+        <aside aria-label={wide ? "The chat" : label} className={cn("min-h-0 min-w-0 flex-col md:pt-1 @2xl:flex @2xl:pr-5 @2xl:pl-4", side ? "flex" : "hidden")}>{column}</aside>
         <div className={cn("min-h-0 min-w-0 flex-col @2xl:flex", side ? "hidden" : "flex")}>{children}</div>
       </div>
     </div>
