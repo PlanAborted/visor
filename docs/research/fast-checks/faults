@@ -139,7 +139,8 @@ const FAULTS = [
   { name: "npm-ready: it empties the folder a link points to", run: NPM_READY, in: "bin/npm-ready", from: `    rm "$dir/node_modules"\n`, to: "", by: "keeps the files a linked node_modules points to" },
   // gate-real-systems.sh
   { name: "gate: a delete on the dev account passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `DEV_LOSS = re.compile(r"^(delete|`, to: `DEV_LOSS = re.compile(r"^(`, by: "aws rds delete-db-instance --profile acme-dev" },
-  { name: "gate: a command behind a wrapper passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `"npx", "bunx", "timeout"}`, to: `"npx", "bunx"}`, by: "timeout 30 aws s3 rm s3://b/k" },
+  { name: "gate: a command behind a wrapper passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `"bunx", "timeout",`, to: `"bunx",`, by: "timeout 30 aws s3 rm s3://b/k" },
+  { name: "gate: a command in a loop passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `OPENERS = {"do", `, to: `OPENERS = {`, by: "for i in 1 2; do aws s3 rm s3://b/k --profile acme-prod; done" },
   { name: "gate: a comment on a pull request passes", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `GH_READS = {"view",`, to: `GH_READS = {"comment", "view",`, by: "gh pr comment 12 --body hi" },
   { name: "gate: a grep that names a deploy waits", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: `READERS = {"grep", "rg",`, to: `READERS = {"rg",`, by: "grep -rn deploy ." },
   { name: "gate: a policy file it cannot read lets commands through", run: GATE, in: "claude/guards/hooks/gate-real-systems.sh", from: "print(POLICY_ERROR or classify(TEXT)", to: "print(classify(TEXT)", by: "  ls" },

@@ -134,14 +134,14 @@ held='aws s3 rm s3://b/k --profile acme-prod'
 for c in 'for i in 1 2; do W; done' 'while read -r k; do W; done < keys' 'until W; do :; done' 'if true; then W; fi' \
     'if W; then :; fi' 'if false; then :; elif W; then :; fi' 'if false; then :; else W; fi' \
     $'for i in 1\ndo\nif true\nthen\n\tW\nfi\ndone' 'for ((i = 0; i < 2; i++)); do W; done' 'select x in a; do W; done' \
-    'case a in a) W;; esac' 'case a in (a) if true; then W; fi;; esac' '{ W; }' '( W )' '! W' '! { ! W; }' 'f() { W; }; f' \
+    'case a in a) W;; esac' 'case a in (a) if true; then W; fi;; esac' '{ W; }' '{W;}' 'f() {W}; f' 'for i in 1; do {W;}; done' '( W )' '! W' '! { ! W; }' 'f() { W; }; f' \
     'function f { W; }; f' 'f() { for x do W; done; }' 'coproc W' 'coproc NAME { W; }' 'time -p W' 'time { W; }' \
     'x=$(W)' 'x=`W`' 'echo "$(W)"' 'echo "`W`"' 'echo "x $(for i in 1; do W; done) y"' 'echo "$(case a in a) W;; esac)"' \
     'echo "${x:-$(W)}"' 'echo ${x:-$(W)}' 'cat <(W)' 'echo x > >(W)' 'echo $(date) && W' \
     "sh -c 'for i in 1; do W; done'" "bash -c \$'for i in 1; do\\nW\\ndone'" "eval 'if true; then W; fi'" "trap 'W' EXIT" \
     "sudo sh -c 'if true; then W; fi'" 'bb terminal run --thread thr_x -- sh -c "for i in 1; do W; done"' \
     "bb terminal create --thread thr_x --command 'for i in 1; do W; done'" 'echo x | xargs W' \
-    $'true && \\\n  W' $'aws s3 \\\n  rm s3://b/k' '>/dev/null W' '> log 2>&1 W' '< keys W' 'X=1 2>/dev/null W' \
+    $'true && \\\n  W' $'aws s3 \\\n  rm s3://b/k' '>/dev/null W' '> log 2>&1 W' '< keys W' 'X=1 2>/dev/null W' 'env 2>/dev/null W' '{fd}>log W' 'x+=1 W' 'a[1]=1 W' \
     $'cat <<EOF | W\nbody\nEOF' $'cat <<\'EOF\' && W\nbody\nEOF' $'cat <<EOF\n$(W)\nEOF' $'cat <<EOF\n`W`\nEOF' \
     $'cat <<A <<\'B\'\n$(W)\nA\nbody\nB' $'cat <<EOF\nEOF\nW\ncat <<EOF\nx\nEOF' $'# don\'t\nW # can\'t' \
     'noglob W' 'builtin eval "W"' 'repeat 3 W' 'repeat 3 { W }' 'if [[ a ]] { W }' 'if [[ a && b ]] W' \

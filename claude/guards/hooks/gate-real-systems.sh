@@ -93,7 +93,7 @@
 #
 # It guards against a session's honest shortcut around a refusal, not against deliberate evasion. The known holes: a
 # script file that makes the call, since this hook reads only the command typed (named in WORKFLOW.md), a script a shell
-# reads from its input (bash <<EOF, echo ... | sh), find -exec, and a command whose name is a variable.
+# reads from its input or from what a command prints (bash <<EOF, echo ... | sh, eval "$(...)"), find -exec, and a command whose name is a variable.
 # Silent (exit 0) whenever nothing matches.
 set -uo pipefail
 
@@ -117,7 +117,7 @@ decide() {
 what=$(GATE_RAW="$cmd" GATE_CWD="$cwd" GATE_MODE="$mode" GATE_HOOKS="$hooks" python3 -I -c '
 import configparser, datetime, hashlib, json, os, re, subprocess, sys, time
 
-ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
+ASSIGN = re.compile(r"^[A-Za-z_]\w*(\[[^\]]*\])?\+?=")
 HELP = {"help", "--help", "-h", "--version"}
 FLAGS = {"--debug", "--no-verify-ssl", "--no-paginate", "--no-sign-request", "--no-cli-pager",
          "--cli-auto-prompt", "--no-cli-auto-prompt", "--reveal", "--raw", "--no-newline", "--force",
@@ -347,7 +347,7 @@ def read(text, i, out, inner):
         if target:
             target = False
             return
-        redirect = REDIRECT.match(w) if all(ASSIGN.match(x) for x in words) else None
+        redirect = REDIRECT.match(w) if all(ASSIGN.match(x) or os.path.basename(x) in WRAPPERS for x in words) else None
         if redirect:
             target = not redirect.group(1)
             return
@@ -381,6 +381,9 @@ def read(text, i, out, inner):
             end = text.find("\n", i)
             i = len(text) if end < 0 else end
             continue
+        elif c == "{" and word is None and not words and not REDIRECT.match(text, i):
+            # zsh opens a group with no blank after its brace: {ls;}.
+            end_command()
         elif c == "(":
             end_command()
             opened.append(c)
