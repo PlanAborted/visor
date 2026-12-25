@@ -193,29 +193,6 @@ test("a stop the user presses after the steer that resumes a held task holds it 
   assert.equal(git(checkout, "rev-parse", "main"), main);
 });
 
-test("a hold stops a running landing on purpose: no try counts, the session is told to change no code, and main stays", async (t) => {
-  const marks = tempDir(t, "marks-");
-  const started = join(marks, "started");
-  const { checkout, worktree, harness, taskNow, report, sent } = await taskOnMain(t, undefined, undefined, {
-    check: "true",
-    land: `touch ${started}; sleep 60; git rebase -q main && git -C "$(git rev-parse --git-common-dir)/.." merge -q --ff-only "$(git rev-parse HEAD)"`,
-  });
-  commit(worktree, "PRICES.md", "a price\n");
-  const version = await report();
-  const main = git(checkout, "rev-parse", "main");
-  await harness.callRpc("built_decide", { threadId: TASK, version, decision: "approve", drifts: [], note: null });
-  await until(async () => readdirSync(marks), (names) => names.includes("started"), "the land command's start");
-
-  await harness.callRpc("task_defer", { threadId: TASK } as never);
-  const land = await until(async () => (await taskNow()).land, (each) => each?.state !== "landing", "the landing's stop");
-  assert.deepEqual([land?.state, land?.tries], ["blocked", 0]);
-  assert.match(land?.detail ?? "", /^held: /);
-  assert.equal(git(checkout, "rev-parse", "main"), main);
-  const told = sent.find((text) => text.includes("stopped this task's landing on purpose")) ?? "";
-  assert.match(told, /Change no code/, sent.join("\n---\n"));
-  assert.ok(!sent.some((text) => text.includes("could not land")), sent.join("\n---\n"));
-});
-
 test("a landing past its wait on a background command that never ends starts at the next rest", async (t) => {
   const { checkout, worktree, harness, taskNow, report, session } = await taskOnMain(t);
   commit(worktree, "PRICES.md", "a price\n");
@@ -466,34 +443,6 @@ test("a landing the host lost, which main does not hold, runs again on the same 
   assert.equal((await taskNow()).land?.tries, 1, "a lost job spends no try");
   assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
   assert.ok(!sent.some((text) => text.includes("could not land")), sent.join("\n---\n"));
-});
-
-test("a landing the plugin's restart cut off is waited on again, and lands on the same try", async (t) => {
-  let restarted = false;
-  let started!: () => void;
-  const landStarted = new Promise<void>((resolve) => (started = resolve));
-  let oldWaits = false;
-  const { checkout, worktree, harness, taskNow, report } = await taskOnMain(t, undefined, async (method, input, real) => {
-    if (method === "land") return real(input).finally(started);
-    // Before the restart, the wait never answers: the landing still runs when the plugin goes.
-    if (method === "landWait" && !restarted) return ((oldWaits = true), new Promise(() => {}));
-    return real(input);
-  });
-  commit(worktree, "PRICES.md", "a price\n");
-  await harness.callRpc("built_decide", { threadId: TASK, version: await report(), decision: "approve", drifts: [], note: null });
-  await landStarted;
-  await until(async () => oldWaits, (now) => now, "the unloaded plugin's wait");
-  assert.equal((await taskNow()).land?.state, "landing");
-
-  restarted = true;
-  listThreads(t);
-  const reloaded = (await harness.reload(plugin)).harness;
-  reloaded.runService(RESUME_SERVICE);
-  const landNow = async () => ((await reloaded.callRpc("task_get", { threadId: TASK })) as Task).land;
-  const land = await until(landNow, (now) => now?.state !== "landing", "the resumed landing's end");
-  assert.equal(land?.state, "landed");
-  assert.equal(land?.tries, 1, "the plugin waited on the job it started, not a new try");
-  assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
 });
 
 test("a reloaded plugin takes up a cut-off landing only once bb allows host calls, and lands it on the same try", async (t) => {

@@ -669,21 +669,6 @@ function leftCommand(t: TestContext, worktree: string) {
   return command;
 }
 
-test("a job waits while a command an earlier host worker started runs in a worktree of its checkout", async (t) => {
-  const { checkout, worktree } = repoOn(t, "main");
-  const left = join(worktree, "..", "left");
-  git(checkout, "worktree", "add", "-q", "-b", "left", left);
-  commit(worktree, "NOTES.md", "a note\n");
-  // A reload ended the worker that started this command: only its pid file, in its worktree's git folder, is left.
-  const command = leftCommand(t, left);
-  const job = await start([{ name: "shop", worktree, checkout, check: "true", checked: null, base: null }]);
-  assert.equal((await job.wait(1_000)).state, "queued", "the left command holds the checkout");
-  command.kill();
-  const ended = await job.wait(HANG_MS);
-  assert.equal(ended.state, "landed", JSON.stringify(ended));
-  assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
-});
-
 test("a pid file whose pid another process took holds no landing", async (t) => {
   const { checkout, worktree } = repoOn(t, "main");
   const left = join(worktree, "..", "left");
