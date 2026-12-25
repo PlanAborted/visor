@@ -15,7 +15,7 @@ takes over. A plan above quick with no brief is refused.
 1. Make the named edit, and nothing beside it. Mark the step `doing` with `visor_step` first.
 2. Run one scoped check: the repo's lint and the tests of what you touched (in the visor plugin,
    `npm run lint` and `npm run test:changed`), and for a change that shows on a screen, one capture
-   of that surface (`bin/ui-gallery --fast <surface>`). Look at the capture.
+   of that surface (`bin/ui-gallery --fast --sharp <surface>`: a plain run keeps a picture of what failed alone). Look at the capture.
 3. Commit, and mark the step `done`: `proof` says in one plain sentence what it did, `detail` holds what you ran and saw.
 4. Unless every repo of the task is in crunch mode, spawn `verification-skeptic` alone, briefed as `stages/handover.md` says. Fix each unambiguous
    blocker; copy each drift into the report's `drifts` and each internal choice into `internals`.
