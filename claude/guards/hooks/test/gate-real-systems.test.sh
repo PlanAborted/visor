@@ -2,6 +2,8 @@
 # gate-real-systems.sh refuses what waits for the user's yes (a real system, a write by hand to the visor
 # plugin), refuses a press of the user's button in the visor plugin outright, and passes a local or
 # read-only command. It never allows: the user's Go press runs the command in a bb terminal.
+# Its cases run side by side: expect, says and classed only queue a case. So wrap every change of what the cases share (a
+# file under $stub or $HOME) in change, and call settle before a read of a file the hook writes and before the end.
 # Run: claude/guards/hooks/test/gate-real-systems.test.sh
 set -uo pipefail
 
@@ -77,13 +79,34 @@ reason() {
     jq -n --arg c "$1" --arg d "${GATE_TEST_CWD:-}" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' | "$hook" | jq -r '.hookSpecificOutput.permissionDecisionReason'
 }
 failed=0
-expect() { # expect <decision> <command>
+AT_ONCE=6 # the cases that run at once: they keep about 5 of the Mac's 12 cores busy (2026-12-25)
+running=()
+queue() { # queue <case...>: runs the case beside the others, its output kept in a file
+    "$@" > "$stub/case.${#running[@]}" 2>&1 &
+    running+=($!)
+    [[ ${#running[@]} -lt $AT_ONCE ]] || settle
+}
+settle() { # waits for each queued case, and prints them in the order they were queued
+    local i
+    for ((i = 0; i < ${#running[@]}; i++)); do
+        wait "${running[i]}" || failed=1
+        cat "$stub/case.$i"
+    done
+    running=()
+}
+change() { # change <command...>: runs the command once no case runs
+    settle
+    "$@"
+}
+expect() { queue decides "$@"; } # expect <decision> <command>
+says() { queue gives_reason "$@"; } # says <pattern> <command>: the refusal's reason matches
+decides() {
     local got
     got=$(decision "$2")
-    if [[ "$got" == "$1" ]]; then echo "ok    $1  $2"; else echo "FAIL  want $1, got $got  $2"; failed=1; fi
+    if [[ "$got" == "$1" ]]; then echo "ok    $1  $2"; else echo "FAIL  want $1, got $got  $2"; return 1; fi
 }
-says() { # says <pattern> <command>: the refusal's reason matches
-    if reason "$2" | grep -qE "$1"; then echo "ok    says /$1/  $2"; else echo "FAIL  reason lacks /$1/  $2"; failed=1; fi
+gives_reason() {
+    if reason "$2" | grep -qE "$1"; then echo "ok    says /$1/  $2"; else echo "FAIL  reason lacks /$1/  $2"; return 1; fi
 }
 
 # A real-system command is refused, behind any wrapper.
@@ -239,9 +262,9 @@ for c in 'gh run rerun 2 -R o/r --failed' 'gh run rerun 3 -R o/r' 'gh run rerun 
     'gh run delete 1 -R o/r' 'gh run rerun 1 -R o/r && gh pr comment 7 --body x'; do
     expect deny "$c"
 done
-touch "$stub/down"
+change touch "$stub/down"
 expect deny 'gh run rerun 1 -R o/r --failed'
-rm "$stub/down"
+change rm "$stub/down"
 # A Go terminal whose command still runs is the user's to answer or end: no session, of its thread or another (the chief),
 # closes, restarts or types into it, as the share-setup session closed one that waited at gh's Y/n prompt. Once the task
 # records its end, or for a terminal that is no Go, a session may. A terminal word it cannot name, and a terminal or task
@@ -262,10 +285,10 @@ for c in 'T=term_go; bb terminal close $T' 'bb terminal close "$(echo term_go)"'
     expect deny "$c"
 done
 says 'Name its id itself' 'bb terminal close $T'
-touch "$stub/down"
+change touch "$stub/down"
 expect deny 'bb terminal close term_other'
 says 'cannot read whether' 'bb terminal close term_other'
-rm "$stub/down"
+change rm "$stub/down"
 # The Slack token and Slack's Web API are the plugin host's alone: a session reads neither, and posts nothing as the user.
 for c in 'security find-generic-password -s bb-work-slack -a user-token -w' \
     'curl -H "Authorization: Bearer x" -d channel=C1 -d text=hi https://slack.com/api/chat.postMessage' \
@@ -363,9 +386,9 @@ for c in 'trelly cards comment abc --text hi' 'trelly cards move other --list L'
     'trelly cards update own1 --params "name=x"' 'trelly cards delete-attachment own1 att1' 'trelly cards comment --text own1 abc'; do
     expect deny "$c"
 done
-touch "$stub/down"
+change touch "$stub/down"
 expect deny 'trelly cards comment own1 --text hi'
-rm "$stub/down"
+change rm "$stub/down"
 
 # An account setup script with --apply writes IAM, Organizations or billing: it waits on any account, dev included.
 for c in 'infra/accounts/github-deploy-role.sh dev --apply' 'infra/accounts/05-permission-sets.sh --apply' \
@@ -410,6 +433,7 @@ expect deny 'aws sqs receive-message --queue-url https://sqs.ca-central-1.amazon
 
 # An SSO profile whose login is gone is refused first, naming the login; a login with time left passes
 # with no call to AWS, and an expired token passes when sts renews it through the refresh token.
+settle
 cat > "$HOME/.aws/config" <<'EOF2'
 [sso-session s]
 sso_start_url = https://s.example/start
@@ -423,6 +447,7 @@ sso_start_url = https://legacy.example/start
 region = ca-central-1
 EOF2
 cache() { # cache <key> <expiresAt>: the token cache file aws sso login writes for that session or start URL
+    settle
     printf '{"accessToken": "t", "refreshToken": "r", "expiresAt": "%s"}' "$2" > "$HOME/.aws/sso/cache/$(printf %s "$1" | shasum | cut -d' ' -f1).json"
 }
 printf '#!/bin/sh\ntouch %s/aws-called\n[ -e %s/aws-renews ]\n' "$stub" "$stub" > "$stub/aws"
@@ -443,57 +468,61 @@ for c in "$gone" 'aws ecs update-service --profile acme-dev --cluster c --servic
     'aws sts get-caller-identity --profile legacy'; do
     expect pass "$c"
 done
+settle
 if [[ -e "$stub/aws-called" ]]; then echo "FAIL  a fresh login called aws"; failed=1; else echo "ok    a fresh login calls no aws"; fi
 cache s "$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ)"
 expect deny "$gone"
-touch "$stub/aws-renews"
+change touch "$stub/aws-renews"
 expect pass "$gone"
-rm "$stub/aws-renews"
+change rm "$stub/aws-renews"
 cache s "$(date -u -v+30S +%Y-%m-%dT%H:%M:%SZ)"
 expect deny "$gone"
-rm "$HOME/.aws/sso/cache/"*
+change rm "$HOME/.aws/sso/cache/"*
 
 # A varlock run loads an environment this hook cannot read: it waits for the Go.
 says 'waits for the user.s yes: varlock run' 'npx varlock run -- npx ts-node src/x.ts'
 # With the 1Password app closed, or its CLI unable to reach it, a varlock run or an op write is refused first, naming the
 # fix; an op read and help still pass, and --asked gives the state to the runner of a Go.
-touch "$stub/op-closed"
+change touch "$stub/op-closed"
 for c in 'npx varlock run -- npx ts-node src/x.ts' 'op item delete abc' 'op run -- node x.js'; do
     says 'cannot work yet: the 1Password app is not running. Fix: open 1Password at the Mac' "$c"
 done
 for c in 'op read op://vault/item/field' 'varlock load' 'op --help'; do
     expect pass "$c"
 done
+settle
 asked=$(jq -n '{tool_name: "Bash", tool_input: {command: "varlock run -- node x.js"}, cwd: ""}' | "$hook" --asked)
 [[ "$asked" == "state:the 1Password app is not running. Fix: open 1Password at the Mac" ]] && echo "ok    --asked names the closed 1Password app" || { echo "FAIL  --asked on a closed 1Password app printed: $asked"; failed=1; }
-rm "$stub/op-closed"
-touch "$stub/op-unreachable"
+change rm "$stub/op-closed"
+change touch "$stub/op-unreachable"
 says 'the 1Password CLI cannot reach the 1Password app. Fix: quit and open 1Password at the Mac' 'varlock run -- node x.js'
-rm "$stub/op-unreachable"
+change rm "$stub/op-unreachable"
 
 # With no policy file no standing yes passes; a file that cannot be read, or holds another shape, refuses every command.
-mv "$HOME/.claude/bb-policy.json" "$HOME/.claude/policy.saved"
+change mv "$HOME/.claude/bb-policy.json" "$HOME/.claude/policy.saved"
 for c in 'aws ecs update-service --profile acme-dev --cluster c --service s --force-new-deployment' \
     'gh workflow run deploy-dev.yml --ref main -R acme-org/acme'; do
     expect deny "$c"
 done
 expect pass 'aws --version'
 for bad in 'not json' '[1]' '{"awsDevProfiles": "acme-dev"}' '{"deployWorkflows": [{"repo": "acme-org/acme"}]}'; do
+    settle
     printf '%s' "$bad" > "$HOME/.claude/bb-policy.json"
     expect deny 'ls'
     says 'policy file .*bb-policy.json' 'ls'
 done
-mv "$HOME/.claude/policy.saved" "$HOME/.claude/bb-policy.json"
+change mv "$HOME/.claude/policy.saved" "$HOME/.claude/bb-policy.json"
 
 # --asked prints the class of a command for the runner of an act the user's typed words asked for: pass (a session runs it),
 # asked (the words can be its yes), or press (only a press is its yes, whatever the words say). A session's shell still waits.
 class_of() {
     jq -n --arg c "$1" --arg d "${GATE_TEST_CWD:-}" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' | "$hook" --asked | cut -d: -f1
 }
-classed() { # classed <class> <command>
+classed() { queue has_class "$@"; } # classed <class> <command>
+has_class() {
     local got
     got=$(class_of "$2")
-    if [[ "$got" == "$1" ]]; then echo "ok    $1  $2"; else echo "FAIL  want $1, got $got  $2"; failed=1; fi
+    if [[ "$got" == "$1" ]]; then echo "ok    $1  $2"; else echo "FAIL  want $1, got $got  $2"; return 1; fi
 }
 for c in 'acli jira workitem assign --key SHOP-2735 --assignee @me' 'acli jira workitem edit --key SHOP-2735 --sprint 812' \
     'trelly cards move other1 --list l1' 'gh pr comment 12 --body hi' 'gh issue edit 3 --add-label bug' \
@@ -534,4 +563,5 @@ expect ask 'bb plugin rpc call visor decision_answer --input-file f'
 expect ask 'gh pr comment 12 --body hi'
 expect deny "$gone"
 
+settle
 exit $failed
