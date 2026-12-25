@@ -30,6 +30,9 @@ const ORDER: readonly PartState[] = [PartState.asks, PartState.closed, PartState
 
 const said = (mark: RowMark, say: string, fact: string): RowSaid => ({ mark, say, fact, at: null });
 
+/** Whether a task is one part of a swarm: its lead stands for it wherever tasks are counted. Its own record says so, whatever became of its lead. */
+export const isPart = (task: Pick<Task, "part">): boolean => task.part !== null;
+
 /** Whether a task is a swarm whose split is in force and whose work is not on main yet. */
 export const isSwarming = (task: Task | null | undefined): task is Task & { swarm: NonNullable<Task["swarm"]> } => Boolean(task?.swarm && task.swarm.split.length > 0 && !hasLanded(task));
 

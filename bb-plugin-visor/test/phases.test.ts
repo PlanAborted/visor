@@ -93,6 +93,17 @@ test("a task that waits on someone else gets a building entry marked on others, 
   assert.deepEqual([partOf({ phase: "building", at: 1, on: "others" }), partOf({ phase: "building", at: 1 })], ["others", "building"]);
 });
 
+test("a swarm's lead that waits on its parts is at work, and waits on others only once every part is in", async () => {
+  const { withPhase } = await import("../read/flow.js");
+  const part = (name: string) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: [] });
+  const split = [part("prices"), part("page")];
+  const plan = { kind: "plan", version: 1, status: "approved", body: { purpose: "read one price", intent: "One price.", context: [], approach: [], diagram: null, steps: [{ title: "Bring the parts together", owner: "claude", check: "It runs.", serves: [1] }], risk: { reversible: true, undo: "A revert.", reach: "One page.", unverified: [] }, notDoing: [], stakes: { approachOpen: false, wideReach: false }, split } };
+  const lead = (landed: string[]) =>
+    taskSchema.parse({ plan, steps: [{ title: "Bring the parts together", owner: "claude", state: "waiting", onUser: false, since: 1, note: "the page", waitsOn: "thr_page", waitsOnName: "Page" }], swarm: { branch: "swarm/x", split, threads: { prices: "thr_prices", page: "thr_page" }, landed } });
+  assert.deepEqual(withPhase(lead(["prices"]), 5).phases, [{ phase: "building", at: 5 }]);
+  assert.deepEqual(withPhase(lead(["prices", "page"]), 5).phases, [{ phase: "building", at: 5, on: "others" }]);
+});
+
 test("a phase entry marked on others reads as building to a reader that knows only the five phases", async () => {
   const { z } = await import("zod");
   const { PHASES } = await import("../model/index.js");
