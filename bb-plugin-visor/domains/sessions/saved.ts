@@ -48,6 +48,8 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
 
   /** The reason the last take-up of a task failed, as its waiting message shows it. */
   const failures = new Map<string, string>();
+  /** The start of each task on its way: a second word on the task shares it, and hears how it ends. */
+  const starts = new Map<string, Promise<void>>();
 
   const isAsk = (row: { state: string; content: readonly { type: string; text?: string }[] }) =>
     row.state !== FAILED && row.content.some((part) => part.type === "text" && (part.text ?? "").startsWith(`${TASK_COMMAND} `));
@@ -63,8 +65,12 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
     await bb.experimental_hooks.recheck("message.dispatch");
   }
 
-  /** Release the ask of a task marked taken up, then end its hold. A failure takes the mark back: the task stays saved. */
+  /**
+   * Release a saved task's ask, then end its hold. The mark is written first: the send rule lets the ask go on it, and a
+   * reload in between finds it and goes on. A failure takes the mark back: the task stays saved.
+   */
   async function start(threadId: string): Promise<void> {
+    await updateTask(threadId, (latest) => (latest.hold?.saved ? { ...latest, hold: { ...latest.hold, takenUp: true } } : latest));
     try {
       const stale = await deps.staleSetup((await bb.sdk.threads.get({ threadId })).projectId);
       if (stale) throw new Error(stale);
@@ -75,19 +81,17 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
       throw cause;
     }
     failures.delete(threadId);
-    await updateTask(threadId, (latest) => (latest.hold?.saved ? { ...latest, hold: null } : latest));
+    await endHold(threadId);
   }
 
-  /**
-   * Start a saved task on the user's word: its ask goes to its session. False for a task that is not saved. The mark is
-   * written first: the send rule lets the ask go on it, and a reload in between finds it and goes on.
-   */
+  const endHold = (threadId: string) => updateTask(threadId, (latest) => (latest.hold?.saved ? { ...latest, hold: null } : latest));
+
+  /** Start a saved task on the user's word: its ask goes to its session. False for a task that is not saved. */
   async function takeUp(threadId: string): Promise<boolean> {
-    let claimed = false;
-    const held = await readTask(threadId);
-    if (!held?.hold?.saved) return false;
-    await updateTask(threadId, (latest) => (latest.hold?.saved && !latest.hold.takenUp ? ((claimed = true), { ...latest, hold: { ...latest.hold, takenUp: true } }) : latest));
-    if (claimed) await start(threadId);
+    if (!(await readTask(threadId))?.hold?.saved) return false;
+    const starting = starts.get(threadId) ?? start(threadId).finally(() => starts.delete(threadId));
+    starts.set(threadId, starting);
+    await starting;
     return true;
   }
 
@@ -112,7 +116,7 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
   async function started(threadId: string): Promise<void> {
     if (!(await readTask(threadId))?.hold?.saved) return;
     if (await askOf(threadId)) return;
-    await updateTask(threadId, (latest) => (latest.hold?.saved ? { ...latest, hold: null } : latest));
+    await endHold(threadId);
   }
 
   /** Do this for each saved task: one that fails leaves the others theirs. */
@@ -127,17 +131,30 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
     }
   }
 
-  /** Move the send date of a saved task's ask ahead, before it comes. An ask with no date is on its way. */
+  /** Move the send date of a saved task's ask ahead, before it comes. An ask whose date came gets a new one. */
   async function moveAhead(threadId: string): Promise<void> {
     const now = Date.now();
     const ask = await askOf(threadId);
-    if (!ask || ask.sendAt === null || ask.sendAt >= now + MOVE_AHEAD_MS) return;
+    if (!ask || (ask.sendAt !== null && ask.sendAt >= now + MOVE_AHEAD_MS)) return;
+    // Read after the ask: a start marks the task before it releases the ask, and a date would hold a released ask back.
+    const hold = (await readTask(threadId))?.hold;
+    if (!hold?.saved || hold.takenUp) return;
     await queue.update({ threadId, queuedMessageId: ask.id, expectedUpdatedAt: ask.updatedAt, sendAt: now + SAVE_AHEAD_MS });
   }
-  bb.background.schedule("saved-tasks", SLOW_READ_CRON, () => eachSaved((threadId, hold) => (hold.takenUp ? Promise.resolve() : moveAhead(threadId))));
 
-  /** At the plugin's start: go on with each take-up a reload cut, and move the other dates ahead. */
-  const load = () => eachSaved((threadId, hold) => (hold.takenUp ? start(threadId) : moveAhead(threadId)));
+  /** Keep a saved task in step with bb: one whose session ran while the plugin was away is saved no more. */
+  async function keep(threadId: string): Promise<void> {
+    if ((await bb.sdk.threads.get({ threadId })).status === PENDING) await moveAhead(threadId);
+    else await endHold(threadId);
+  }
+  bb.background.schedule("saved-tasks", SLOW_READ_CRON, () => eachSaved(keep));
+
+  /** At the plugin's start: keep each saved task, and go on with each take-up a reload cut. */
+  const load = () =>
+    eachSaved(async (threadId, hold) => {
+      await keep(threadId);
+      if (hold.takenUp) await takeUp(threadId);
+    });
 
   const withFirst = (task: Task, first: First, metAt: number | null): Task => (task.asked ? { ...task, asked: { ...task.asked, first: { ...first, metAt } } } : task);
 
