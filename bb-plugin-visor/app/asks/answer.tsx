@@ -21,6 +21,7 @@ import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
 import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
 import { asClaudeAsked, OwnWords, restsPart, undone, useHoldsRow, useWordsField } from "./parts";
+import { roundParts } from "./react";
 import type { AskSheet } from "./sheet";
 
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
@@ -305,6 +306,7 @@ export function useIntentParts(threadId: string, task: Task, shown: { quotes?: b
   const criteria = (interview?.criteria ?? []).filter((each) => !(shown.quotes && stated.includes(each.line)));
   const settled = interview && !shown.settled ? decidedOf(interview) : [];
   return [
+    ...roundParts(threadId, interview, null, (key) => holdsRow([key])),
     settled.length > 0
       ? { title: "Already settled", holds: count(settled.length, "answer"), open: holdsRow(settled.map((row) => questionKey(row.id))), body: <DecidedRows threadId={threadId} rows={settled} /> }
       : null,

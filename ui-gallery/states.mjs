@@ -89,6 +89,7 @@ export const SHEETS = [
   { seed: 'x-go-early', pane: 'intent', tick: true, command: true, label: /^Run it/ },
   { seed: 'interview', pane: 'intent', pick: /^Claude's own answer/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: null } },
     typed: { open: /^Say it in your own words/, words: 'Only for a manager.', label: /^Answer/, sends: { rpc: 'intent_answer', holds: { words: (words) => words.includes('Only for a manager.') } } } },
+  { seed: 'brainstorm', pane: 'intent', pick: /^More of this/, label: /^Send what I think/, sends: { rpc: 'brainstorm_react', holds: { words: null } } },
   { seed: 'interview-pictures', pane: 'intent', pick: /^A: hairline/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: 'A: hairline rail under the title' } } },
   { seed: 'understanding', pane: 'intent', label: /^Yes, build this/, sends: { rpc: 'intent_agree', holds: { statedAt: (at) => at > 0 } },
     typed: { open: /^Change something/, words: 'Only for a manager.' } },

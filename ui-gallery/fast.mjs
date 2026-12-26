@@ -1505,7 +1505,7 @@ async function choose(page, act, beforePick = async () => {}) {
   if (!act.tick) {
     for (const pick of [act.pick ?? []].flat()) {
       await beforePick();
-      await page.locator('[data-sheet] [role="radio"]').filter({ hasText: pick }).first().click();
+      await page.locator('[data-sheet] :is([role="radio"], [aria-pressed])').filter({ hasText: pick }).first().click();
     }
   }
   else if ((await target.getAttribute('aria-checked')) === 'false') await target.click();

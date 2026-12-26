@@ -1,6 +1,7 @@
 // The task's one list (read/workflow.ts) on every task the UI gallery seeds (ui-gallery/seed/seeds.py): its stages,
 // what is yellow, where each press goes, and how long it grows. Each seed is a task as bb's `work set` takes it.
 import { test } from "node:test";
+import { brainstormRuns } from "../read/brainstorm.js";
 import assert from "node:assert/strict";
 import { outgoingArtifactSchema, taskSchema, type Task } from "../model/index.js";
 import { asksOf } from "../read/asks.js";
@@ -33,7 +34,7 @@ test("a task's list is its four stages in order, an answer task's three, a mecha
     const { task } = seeded(name);
     const titles = rowsOf(name).map((row) => row.title);
     if (task.kind === "mechanic") assert.equal(titles.at(-1 - (task.finished?.left.length ?? 0)), "Report", name);
-    else assert.deepEqual(titles, task.kind === "answer" ? ["Intent", "Research", "Answer"] : ["Intent", "Build", "Evaluate", "Land"], name);
+    else assert.deepEqual(titles, task.kind === "answer" ? ["Intent", "Research", "Answer"] : [brainstormRuns(task.interview) ? "Brainstorm" : "Intent", "Build", "Evaluate", "Land"], name);
   }
 });
 

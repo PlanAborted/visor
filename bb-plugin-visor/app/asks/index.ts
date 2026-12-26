@@ -15,10 +15,11 @@ import { open } from "./open";
 import { plan } from "./plan";
 import { post } from "./post";
 import { question } from "./question";
+import { react } from "./react";
 import { send } from "./send";
 import type { AskSheet } from "./sheet";
 
-const SHEETS: Record<AskKind, AskSheet> = { question, go, answer, plan, built, agree, open, post, send, merge };
+const SHEETS: Record<AskKind, AskSheet> = { question, go, react, answer, plan, built, agree, open, post, send, merge };
 
 /** Draws a kind of ask on its sheet. `decision` names the command, where the caller draws one of several that wait. */
 export function askSheet(kind: AskKind, threadId: string, task: Task, decision?: string): ReactNode {

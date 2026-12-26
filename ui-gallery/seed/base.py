@@ -4,7 +4,7 @@ Defines SEEDS: {name: {"project": ..., "title": ..., "task": {...}, "working"?: 
 """
 import os
 
-from shapes import H, M, NOW, base, branch, brief, go, grounding, interview, step, thread
+from shapes import H, M, NOW, base, branch, brief, given, go, grounding, interview, step, thread
 
 
 LIGHT = {"level": "light", "why": "one repo that a revert undoes"}
@@ -127,6 +127,31 @@ seeds["interview-pictures"] = ("shop", "Meeting progress", base(
 # The pictures the Intent tab draws for this question as first seen, each once: a mock beside each of its three
 # answers. The gone source it also rests on is named in the fold of what Claude read.
 INTENT_PICTURES = {"interview-pictures": 3}
+
+# ── On you: a round of a brainstorm ─────────────────────────────────────
+def scene(name, moment, picture=None, possible=None, couldFail=None, reaction="none"):
+    """One possibility of a round; with no picture it is a small idea."""
+    return given(name=name, moment=moment, picture=os.path.join(SEED_DIR, "scene-%s.png" % picture) if picture else None, possible=possible, couldFail=couldFail, reaction=reaction)
+
+
+def round_one(tray="none", neighbour="none", baker="none", shelf="none", **more):
+    return {"title": "What could bring people back to the bakery?", "why": "Three possibilities. Say what strikes you. No answer is the right one.",
+            "scenes": [scene("The warm tray", "Tuesday, 16:40. Ana leaves work.", "tray", "Bread is bought in the ten minutes it is best.", "Two messages on a quiet day, and she mutes the shop.", tray),
+                       scene("Bread for a neighbour", "Saturday, 9:10. Two loaves, one name.", "neighbour", "One customer brings the next one, with no advert.", "Nobody comes for the second loaf, and it is thrown away.", neighbour),
+                       scene("The baker asks you", "Thursday, 20:00. Tomorrow is not baked yet.", "baker", "The shop bakes what is already sold.", "Choosing every evening is one more chore.", baker),
+                       scene("The empty shelf", "At 18:00 the shop shows what is left, at half price.", reaction=shelf),
+                       scene("Your usual", "You walk in, and it is already in the bag.")], "shownAt": NOW - 30 * M, **more}
+
+
+BAKERY = {"ask": "Show me what could bring people back to the bakery.", "changedAt": NOW - 30 * M}
+BAKERY_BASE = base(
+    brief=brief("Regulars buy bread once a week, and nobody knows what would bring them back sooner.", "A brainstorm that finds what would bring a regular back."),
+    grounding=grounding(sources=[("till", "file", "/code/shop/till.md", None, "A regular comes 1.2 times a week.")], consumers=[("regular", "A regular customer", "the shop", ["till"])],
+                        facts=[("once", "Most regulars come on Saturday alone.", ["till"])], end=("A regular customer", "Comes on Saturday.", "Has a reason to come sooner.", ["till"])))
+seeds["brainstorm"] = ("shop", "Bring people back", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [round_one()]}}})
+# Claude draws the second round from what the user said.
+seeds["brainstorm-drawing"] = ("shop", "Bring people back, next", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [
+    round_one("more", "none", "not", "more", words="The warm tray is how I buy bread. But never more than one message a day.", reactedAt=NOW - 5 * M)]}}})
 
 # ── On you: the intent written back ──────────────────────────────────────
 # A page source's screenshot: one the repo holds, and one that is gone, which the pane names in a line.
@@ -825,7 +850,7 @@ seeds["done-mechanic"] = ("shop", "SHOP-74 Move sync ticket to Done", base(
 ))
 
 # The seeds whose session runs a turn now: the fast path lists their thread as active.
-WORKING = {"working", "interview-writing", "interview-preparing", "slot-wait"}
+WORKING = {"working", "interview-writing", "interview-preparing", "brainstorm-drawing", "slot-wait"}
 assert WORKING <= seeds.keys(), "a working seed is missing: %s" % (WORKING - seeds.keys())
 
 # The seeds the user set a priority on: the task's list names a level other than normal.

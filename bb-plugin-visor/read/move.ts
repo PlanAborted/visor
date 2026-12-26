@@ -3,8 +3,9 @@
 // steps, the decisions and the pull requests say where the task stands. What
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
-import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, RestOn, type Rest, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
-import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
+import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, RestOn, type Rest, type AnswerArtifact, type Hold, type Interview, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
+import { brainstormRuns, drawsSaid, nextNumber, waitingRound } from "./brainstorm.js";
+import { agreeKey, AGREE_MOVE, reactKey, reactMove, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
@@ -354,6 +355,7 @@ export function claudeDoes(task: Task, stage: number): string {
   if (stage === INTENT_STAGE) {
     if (!task.grounding) return READS_CODE;
     if (!task.brief) return "Claude writes the brief";
+    if (brainstormRuns(task.interview)) return waitingRound(task.interview) ? READS_REACTION : drawsSaid(task.interview);
     return task.interview && checkingOf(task.interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude finds the intent";
   }
   if (stage === BUILD_STAGE) {
@@ -445,6 +447,8 @@ export function holdPressOf(task: Pick<Task, "hold"> | null | undefined, closed:
 /** The moves of the user's whose words are fixed, which a task's row says in a sentence of its own (row.ts). */
 export const CARD_IN_THREAD = "Answer the card in the thread";
 export const FIND_INTENT = "Send Claude on to find the intent";
+/** The move of a brainstorm whose next round Claude has to draw. */
+export const DRAW_ROUND = "Send Claude on to draw the next round";
 export const SIZE_TASK = "Send Claude on to size the task";
 export const FINISH_ASK = "Send Claude on to finish the ask";
 export const STOPPED_SHORT = "Stopped short: end it, or start what is left";
@@ -486,6 +490,8 @@ export const WHO_MAX = 18;
 const STEP_WAIT = "Waits on";
 /** Who a wait waits on while its thread has no ticket key and no title yet: never its raw thread id. */
 export const UNNAMED_WAIT = "a task not named";
+/** The move of a session that works while a round waits: it may be reading what the user typed in the thread. */
+export const READS_REACTION = "Claude reads what you said";
 /** The move of a session that read nothing yet. */
 export const READS_CODE = "Claude reads the ticket and the code";
 /** The move of a session that waits on the plugin's background ticket reads. */
@@ -737,6 +743,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   // The interview that finds the intent, with nothing for the user to answer:
   // the session prepares the next question, or works on the answers.
   const interview = task.interview;
+  if (brainstormRuns(interview)) return thread.working ? move("working", claudeDoes(task, INTENT_STAGE), "intent") : drawNext(interview);
   if (interviewRuns(interview)) {
     const open = interview.branches.some((branch) => branch.state === "open");
     const preparing = checkingOf(interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude prepares the next question";
@@ -1129,6 +1136,16 @@ function mechanicMove(task: Task, thread: ThreadState): Move {
   });
 }
 
+/** The move that sends the session on to draw the next round: a new one for each round, so round three is no second stop on round two. */
+function drawNext(interview: Interview): Move {
+  const next = nextNumber(interview);
+  return keyed(`round ${next}`, "needs-you", DRAW_ROUND, "task", {
+    label: `Draw round ${next}`,
+    next: `draw round ${next}`,
+    message: `This task is a brainstorm, and round ${next} is not shown yet. Read what the user said with visor_show, draw round ${next}, and show it with visor_brainstorm (the run-task skill's stages/brainstorm.md). Ask no question.`,
+  });
+}
+
 /** The move of a task that holds no step: find its intent, or size it once the intent is found. */
 function unsized(task: Task, thread: ThreadState): Move {
   if (thread.working) return move("working", claudeDoes(task, stageInHand(task, false)));
@@ -1176,8 +1193,9 @@ export function waitingKey(task: Task | null | undefined): string {
 }
 
 const ANSWER_ASK = ASK_LIST.find((entry) => entry.kind === "answer") as AskEntry;
-/** The interview's question or the intent to agree, when one waits on the user: the Intent sheet takes it. */
-const intentAsk = (task: Task | null | undefined): string | null => (task ? ANSWER_ASK.waits(task) : null);
+const REACT_ASK = ASK_LIST.find((entry) => entry.kind === "react") as AskEntry;
+/** A round of scenes, the interview's question or the intent to agree, when one waits on the user: the Intent sheet takes it. */
+const intentAsk = (task: Task | null | undefined): string | null => (task ? (REACT_ASK.waits(task) ?? ANSWER_ASK.waits(task)) : null);
 
 /**
  * Each pane that holds something waiting on the user, as On you lists it: every ask, and the move on the user, such as
@@ -1218,6 +1236,8 @@ export function itemOf(task: Task | null | undefined, move: Move): WaitingItem |
 export function moveKey(task: Task, text: string): string {
   const interview = task.interview;
   if (interview && text === AGREE_MOVE) return agreeKey(interview.statedAt);
+  const round = waitingRound(interview);
+  if (round && text === reactMove(round.number)) return reactKey(round.round.shownAt);
   const current = currentOf(interview);
   if (current && text === answerMove(current.plain ?? current.question)) return answerKey(current);
   return itemKey("move", text);

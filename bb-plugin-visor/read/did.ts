@@ -2,6 +2,7 @@
 // says it in, and when Claude took it up. The sheet stays as it was pressed (app/AskedSheet.tsx) until the user goes on.
 import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Now, type RecordKind, type Task, TurnState } from "../model/index.js";
 import { mergeable, type AskKind } from "./asks.js";
+import { saidOf, waitingRound } from "./brainstorm.js";
 import { goFollows, questionFollows } from "./follows.js";
 import { waitingDecisions } from "./held.js";
 import { AGREED_BY_CHIEF, awaitsAgreement, currentOf } from "./interview.js";
@@ -17,6 +18,10 @@ export function askedItem(task: Task, kind: AskKind, decision?: string): string 
     case "go": {
       const asked = waitingDecisions(task).find((each) => (decision ? each.id === decision : (each.command !== null) === (kind === "go")));
       return asked ? itemKey("question", asked.id) : null;
+    }
+    case "react": {
+      const waits = waitingRound(task.interview);
+      return waits && itemKey("round", waits.round.shownAt);
     }
     case "answer": {
       if (awaitsAgreement(task.interview)) return INTENT_ITEM;
@@ -93,6 +98,12 @@ export function didOf(task: Task, item: string): Did | null {
       const branch = task.interview?.branches.find((each) => each.id === id);
       if (branch?.state !== "answered" || branch.answeredBy !== "user" || branch.answer === null) return null;
       return { how: Pressed.yes, ...answered(branch.answer), verb: "Answered", follows: "Claude asks the next question here, or writes back what you want.", kind: "intent", choice: branch.answer };
+    }
+    case "round": {
+      const round = task.interview?.brainstorm?.rounds.find((each) => String(each.shownAt) === id);
+      if (!round || round.reactedAt === null) return null;
+      const said = saidOf(round);
+      return { how: Pressed.yes, answer: null, words: { label: "You said", text: said }, verb: "Sent", follows: "Claude draws the next round from it.", kind: "intent", choice: said };
     }
     case INTENT_ITEM:
       if (!task.interview?.agreed || task.interview.agreed.quote === AGREED_BY_CHIEF) return null;

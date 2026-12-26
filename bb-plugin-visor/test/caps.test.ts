@@ -32,6 +32,7 @@ const IDENTIFIERS = new Set([
   "visor_chief_act.task",
   ...["sources[].id", "sources[].ref", "sources[].image", "consumers[].id", "consumers[].sources[]", "facts[].id", "facts[].sources[]", "end.sources[]", "dismissed[].key"].map((path) => `visor_ground.${path}`),
   ...["where.screen.figma", "where.before[].key", "where.after[].key", "links[].url"].map((path) => `visor_brief.${path}`),
+  "visor_brainstorm.round.scenes[].picture",
   "visor_intent.branches[].id",
   "visor_intent.branches[].dependsOn[]",
   "visor_intent.branches[].rests[]",

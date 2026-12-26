@@ -4,10 +4,11 @@
 // kind: an iteration of what asks the user is one edit here, with one test.
 import { count, itemKey, WaitsOn, type Branch, type Built, type DecidedKind, type KeptDraft, type Plan, type PlanArtifact, type Pull, type Swarm, type Task, type TierLevel } from "../model/index.js";
 import { heldBy, isHeld, questionHoldRefusal } from "./held.js";
+import { brainstormRuns, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf, interviewRuns } from "./interview.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 
-export type AskKind = "question" | "go" | "answer" | "plan" | "built" | "agree" | "open" | "post" | "send" | "merge";
+export type AskKind = "question" | "go" | "react" | "answer" | "plan" | "built" | "agree" | "open" | "post" | "send" | "merge";
 
 /** A one-way act's presses: the first arms it, the second sends it (WORKFLOW.md, What leaves the laptop). */
 const TWO_PRESSES = 2;
@@ -115,9 +116,13 @@ export const SEND_MOVE = "Send or drop the message";
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
 /** The On you item of the intent written back, by its version: an intent stated again is a new item. */
 export const agreeKey = (statedAt: number | null) => itemKey("move", `${AGREE_MOVE}@${statedAt}`);
+/** The move of a round of scenes that waits: the user reacts to all of it at once. */
+export const reactMove = (number: number) => `React to round ${number}`;
+/** The On you item of a round, by when it was shown: a round drawn again is a new item. */
+export const reactKey = (shownAt: number) => itemKey("round", shownAt);
 /** The items of a task that its session can write again under the same name: each interview question, the intent written back, the plan and the report, by the version read now. */
 export const versionsOf = ({ interview, plan, built }: Pick<Task, "interview" | "plan" | "built">): string[] => [
-  ...(interview ? [...interview.branches.map(answerKey), agreeKey(interview.statedAt)] : []),
+  ...(interview ? [...interview.branches.map(answerKey), agreeKey(interview.statedAt), ...(interview.brainstorm?.rounds ?? []).map((round) => reactKey(round.shownAt))] : []),
   ...(plan ? [itemKey("plan", plan.version)] : []),
   ...(built ? [itemKey("built", built.version)] : []),
 ];
@@ -148,6 +153,21 @@ export const ASK_LIST: readonly AskEntry[] = [
     waits: (task) => {
       const open = waitingQuestions(task, true);
       return open.length === 0 ? null : open.length === 1 ? goMove(open[0]?.question ?? "") : `Go or no on ${open.length} commands`;
+    },
+  },
+  {
+    // A round of scenes: what the user likes is theirs to say, so the chief never takes it. It leaves their list while
+    // the session works, as a message they typed in the thread can be their reaction, which the session is recording.
+    kind: "react",
+    automatic: false,
+    is: "a question of yours",
+    pane: "intent",
+    presses: 1,
+    whileWorking: false,
+    act: "answer",
+    waits: (task) => {
+      const waits = brainstormRuns(task.interview) ? waitingRound(task.interview) : null;
+      return waits && reactMove(waits.number);
     },
   },
   {

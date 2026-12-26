@@ -15,7 +15,7 @@ import { AGREED_BY_USER, frontierOf, isAgreed, list, open, statedOf, takeIsStale
 
 export type Applied = { interview: Interview; refusal: null } | { interview: null; refusal: string };
 
-const refused = (refusal: string): Applied => ({ interview: null, refusal });
+export const refused = (refusal: string): Applied => ({ interview: null, refusal });
 
 /** A branch that depends on itself, through any path, never reaches the frontier. */
 function cycleIn(branches: readonly Branch[]): string | null {
@@ -145,6 +145,7 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
       understanding: current?.understanding ?? null,
       statedAt: current?.statedAt ?? null,
       agreed: current?.agreed ?? null,
+      brainstorm: current?.brainstorm ?? null,
     },
     now,
   );

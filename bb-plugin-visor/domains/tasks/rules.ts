@@ -5,7 +5,7 @@
 // only once this rule passed. visor_wait reads its target first and passes it in.
 import { NEEDS_MAX, RestOn, type Rest, isDay, isHeldByWait, ticketAt, timeOf, type Step, type StepState, type Task, type TicketWait, type ThreadWait, type Wait } from "../../model/index.js";
 import { readWaitEnd, untilText, type WaitTarget } from "../../read/waits.js";
-import { doneLines, isAgreed } from "../../read/interview.js";
+import { doneLines, interviewRuns } from "../../read/interview.js";
 import { planCovers } from "../../read/tier.js";
 import { planShapeRefusal } from "../../read/plan.js";
 import { hasLanded, WHO_MAX, whoOfNote, type Move } from "../../read/move.js";
@@ -65,7 +65,7 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
   // A step starts, or is done, only on the plan its tier needs: done without doing passes neither.
   const moving = state === "doing" || state === "done";
   // A changed intent is agreed again before more is built on it.
-  if (moving && step.owner === "claude" && task.interview && task.interview.branches.length > 0 && !isAgreed(task.interview)) {
+  if (moving && step.owner === "claude" && interviewRuns(task.interview)) {
     return "The intent changed and is not agreed again: a question is open, or the intent waits for the user's yes in the Intent stage. Build on it once they agreed.";
   }
   // A plan a step back withdrew was written on the old state: its steps wait until it is proposed again.

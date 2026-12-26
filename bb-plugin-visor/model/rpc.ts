@@ -8,6 +8,7 @@ import { seenSchema } from "./seen.js";
 import { slackColleagueSchema, slackPersonSchema, slackTalkReadSchema, slackTalkRowSchema, slackTaskPostSchema, slackTaskSchema, slackThreadPostSchema } from "./slack.js";
 import { turnWaitSchema } from "./turns.js";
 import { prioritySchema, rankedSchema, taskSlotWaitSchema } from "./rank.js";
+import { reactionSchema } from "./interview.js";
 import { nowSchema } from "./now.js";
 import { overviewSchema } from "./overview.js";
 import { recordSchema } from "./records.js";
@@ -39,6 +40,20 @@ export const rpcContract = defineRpcContract({
   intent_answer: {
     /** `at`: when the question the user read was written, so an answer never lands on one Claude rewrote since; absent on an answer the chief passes on. */
     input: z.object({ threadId: z.string(), id: z.string(), at: z.number().optional(), words: z.string().trim().min(1).nullable(), showId: decideInput.shape.showId }),
+    output: taskSchema,
+  },
+  /**
+   * The user's reaction to a round of scenes, from the Brainstorm sheet: a press on any of its scenes, by name, and their words
+   * on all of it. `round`: when the round they saw was shown, so a reaction never lands on one Claude drew again since.
+   */
+  brainstorm_react: {
+    input: z.object({
+      threadId: z.string(),
+      round: z.number(),
+      reactions: z.array(z.object({ name: z.string(), reaction: reactionSchema })),
+      words: z.string().trim().min(1).nullable(),
+      showId: decideInput.shape.showId,
+    }),
     output: taskSchema,
   },
   /** The user's yes to the intent as the pane showed it: the moment it was written, so a newer one is not agreed blind. */

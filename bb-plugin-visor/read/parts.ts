@@ -6,6 +6,7 @@ import { count, type OutgoingArtifact, type Pull, type SlackColleague, type Task
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { didFor } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
+import { brainstormRuns, drawnOf, nextNumber, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
 import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
@@ -54,7 +55,7 @@ const HAND_MARKS: Record<RowMark, PartMark> = { you: "you", saw: "you", stop: "s
 const PART_MARKS: Record<RowMark, PartMark> = { you: "here", saw: "here", stop: "bad", work: "work", wait: "wait", past: "past", aside: "aside", todo: "todo", none: "todo" };
 
 /** The rows of a stage the page lists under it: questions, steps, pull requests, a drafted message and their folds. */
-const LISTED = /^(question-|step-|pull-|draft-pull-|done-before-|to-come-)/;
+const LISTED = /^(question-|round-|step-|pull-|draft-pull-|done-before-|to-come-)/;
 
 const subOf = (row: StepRow, asks: boolean): PartRow => ({
   key: row.key,
@@ -72,6 +73,10 @@ function intentSays(task: Task, state: RowState, now: number): string | null {
     if (task.kind === "answer" && interview?.agreed) return `You asked it ${whenSaid(interview.agreed.at, now)}`;
     const lines = interview?.understanding?.done.length ?? 0;
     return lines > 0 ? `You agreed ${count(lines, "requirement")}` : interview?.asStated ? "Taken as you said it" : null;
+  }
+  if (brainstormRuns(interview)) {
+    const waits = waitingRound(interview);
+    return waits ? `Round ${waits.number}, ${count(drawnOf(waits.round).length, "scene")}` : `Claude draws round ${nextNumber(interview)}`;
   }
   if (interview && currentOf(interview)) return questionPosition(interview);
   if (awaitsAgreement(interview)) return "Is this what you want?";
