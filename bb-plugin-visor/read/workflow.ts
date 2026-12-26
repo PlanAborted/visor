@@ -16,6 +16,7 @@ import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type Ask
 import { textDiffers } from "./merge.js";
 import { DECIDER } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
+import { brainstormRuns, saidOf, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
 import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, stepTimeOf, taskPaneShows, waitsUntil, type Move, type TaskTabId, type ThreadState } from "./move.js";
@@ -100,6 +101,8 @@ const repoOfDraftPull = (key: string) => key.slice(DRAFT_PULL.length);
 /** The keys of the Intent stage's rows: the brief, each question of the user's, the intent written back, the ticket's criteria. */
 export const BRIEF_KEY = "intent-brief";
 export const questionKey = (id: string) => `question-${id}`;
+/** A round of a brainstorm, by its number. */
+export const roundKey = (number: number) => `round-${number}`;
 export const UNDERSTANDING_KEY = "intent-understanding";
 export const CRITERIA_KEY = "intent-criteria";
 /** The key of the row of a drafted message, under the stage in hand: its view's own id, as a stage's row has its stage's. */
@@ -161,6 +164,10 @@ function intentRows(task: Task): StepRow[] {
   const opens = "intent" as const;
   const current = currentOf(interview);
   const rows: StepRow[] = brief ? [{ key: BRIEF_KEY, state: "done", title: "What this task is about", trailing: brief.version > 1 ? `v${brief.version}` : undefined, opens }] : [];
+  const waits = waitingRound(interview);
+  for (const [index, round] of (interview?.brainstorm?.rounds ?? []).entries()) {
+    rows.push({ key: roundKey(index + 1), state: round === waits?.round ? "you" : "done", title: `Round ${index + 1}`, about: round === waits?.round ? undefined : saidOf(round), opens });
+  }
   for (const branch of interview?.branches ?? []) {
     if (branch.whose !== "user") continue;
     const title = branch.title ?? branch.plain ?? branch.question;
@@ -178,8 +185,11 @@ function intentRow(on: On): StepRow {
   const { task } = on;
   const { interview } = task;
   const sub = intentRows(task);
-  const base = { key: "intent", title: "Intent", opens: "intent" as const, rows: sub.length > 0 ? sub : undefined };
+  // The stage is named for what runs in it: a brainstorm ends at the moment the intent is agreed.
+  const base = { key: "intent", title: brainstormRuns(interview) ? "Brainstorm" : "Intent", opens: "intent" as const, rows: sub.length > 0 ? sub : undefined };
   if (on.at > INTENT) return { ...base, state: "done" };
+  const round = brainstormRuns(interview) ? waitingRound(interview) : null;
+  if (round && on.move.group === "needs-you") return { ...base, state: "you", lead: `Round ${round.number}, for you to react to.`, about: round.round.title, cta: "See the scenes" };
   const current = currentOf(interview);
   if (current && interview) {
     const asked = interview.branches.filter((branch) => branch.whose === "user");

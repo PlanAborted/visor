@@ -47,6 +47,7 @@ import { WholeMessage } from "./WholeMessage";
 const WAITS: Record<AskKind, string> = {
   question: "A question",
   go: "A command to run",
+  react: "Scenes to look at",
   answer: "What you want",
   plan: "Plan to approve",
   built: "Finished work",

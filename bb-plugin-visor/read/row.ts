@@ -4,6 +4,7 @@
 import { CheckingState, HoldHow, LandStage, timeOf, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, livePulls, pullsToUpdate, type AskKind } from "./asks.js";
 import { waitingDecisions } from "./held.js";
+import { drawnOf, waitingRound } from "./brainstorm.js";
 import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
@@ -83,6 +84,10 @@ const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => stri
     const asked = open.find((each) => item?.kind === "question" && each.id === item.id) ?? open[0];
     // A Go kept before its target was read says what it does, in the session's words.
     return asked?.go ? `A command for ${asked.go.target.name}` : (asked?.question ?? "A command to run");
+  },
+  react: (task) => {
+    const waits = waitingRound(task.interview);
+    return `${plural(waits ? drawnOf(waits.round).length : 0, "scene")} to look at`;
   },
   answer: (task) => {
     const current = task.interview && currentOf(task.interview);

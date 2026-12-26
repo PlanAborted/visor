@@ -117,7 +117,7 @@ function BackFoot({ threadId, task }: { threadId: string; task: Task }) {
 }
 
 /** The kinds whose sheet holds its presses once one was taken: taken back, it is drawn anew. */
-const HOLDS_PRESS: ReadonlySet<AskKind> = new Set<AskKind>(["answer", "agree"]);
+const HOLDS_PRESS: ReadonlySet<AskKind> = new Set<AskKind>(["react", "answer", "agree"]);
 
 export function AskedSheet({ threadId, task, asked, stands, backs, onBack }: { threadId: string; task: Task } & NonNullable<ReturnType<typeof useAsked>>) {
   const { records } = useRecords();

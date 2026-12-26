@@ -2,6 +2,7 @@
 // decide it in the user's place, or bring it to the user.
 import type { Decision, Task } from "../model/index.js";
 import { automaticTakes, builtIsUsers, planIsUsers, workIsUsers, type AskKind } from "./asks.js";
+import { brainstormRuns } from "./brainstorm.js";
 import { chiefRunStopped, itemOf, landingStopped, MoveFact, type Move, type WaitingItem } from "./move.js";
 
 /**
@@ -34,7 +35,7 @@ function askKindOf(task: Task, item: WaitingItem, move: Move): AskKind | null {
     case "outgoing":
       return "send";
     case "move":
-      return move.ask === "answer" ? "answer" : null;
+      return move.ask === "answer" ? (brainstormRuns(task.interview) ? "react" : "answer") : null;
   }
 }
 
@@ -63,6 +64,8 @@ export function chiefMay(task: Task | null | undefined, move: Move, automatic = 
     return question && !chiefMayNot(question, automatic) ? "decide" : "bring";
   }
   if (item.kind === "move") {
+    // What the user likes is theirs, Automatic or not: the chief neither reacts, brings nor guesses it.
+    if (kind === "react") return null;
     // The interview's question is the user's own words while Automatic is Off: the chief neither brings nor guesses it.
     if (kind === "answer") return mayDecide ? "decide" : null;
     // A stopped landing runs again on a Try again: under Automatic the chief presses it, and a stop on its own run is the user's.

@@ -22,6 +22,7 @@ import {
   pullSchema,
   recordSchema,
   repliesArtifactSchema,
+  roundSchema,
   taskSchema,
   understandingSchema,
 } from "../model/index.js";
@@ -43,6 +44,7 @@ import {
   planStateLines,
   POST_SHEET,
   QUESTION_SHEET,
+  REACT_SHEET,
   REVIEW_SHEET,
   SEND_SHEET,
   TASK_RECORD,
@@ -99,6 +101,7 @@ test("each kind of ask has a file, and its sheet places every field of its recor
   const maps: Record<AskKind, [SheetMap, string[]]> = {
     question: [QUESTION_SHEET, decision],
     go: [GO_SHEET, decision],
+    react: [REACT_SHEET, keysOf(roundSchema)],
     answer: [ANSWER_SHEET, [...keysOf(interviewSchema).filter((key) => key !== "understanding"), ...keysOf(understandingSchema, "understanding.")]],
     plan: [PLAN_SHEET, keysOf(planArtifactSchema, "", { body: planSchema })],
     built: [BUILT_SHEET, keysOf(builtArtifactSchema, "", { body: builtSchema })],

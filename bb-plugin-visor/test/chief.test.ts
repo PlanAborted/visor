@@ -2436,6 +2436,7 @@ test("every item kind reaches the chief or the user, Automatic Off and On, and o
     "question, a revert does not undo": card(false),
     "question, its meaning": card(null),
     go: card(false, "git push"),
+    react: taskSchema.parse({ interview: { ask: "Show me what is possible", brainstorm: { rounds: [{ title: "Warm bread", scenes: [{ name: "The warm tray", moment: "Tuesday.", picture: "/tmp/tray.png" }], shownAt: 1 }] } } }),
     answer: interviewing(false),
     intent: interviewing(true),
     plan: planWaiting(),

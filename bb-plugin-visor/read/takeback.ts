@@ -2,7 +2,8 @@
 // again, as if nobody had taken it, and withdraw.ts then withdraws what was written after it. A one-way act (a command,
 // a landing, a pull request opened or merged, a message sent) is never taken back: what it did stands outside visor.
 import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from "../model/index.js";
-import { agreeKey, answerKey } from "./asks.js";
+import { agreeKey, answerKey, reactKey } from "./asks.js";
+import { brainstormRuns, roundNow } from "./brainstorm.js";
 import { AGREED_BY_CHIEF } from "./interview.js";
 import { hasLanded } from "./move.js";
 import { buildStageOf } from "./workflow.js";
@@ -66,6 +67,13 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       if (what === INTENT_ITEM) {
         if (!interview.agreed || (interview.agreed.quote === AGREED_BY_CHIEF) !== (by === "chief")) return none;
         return { task: { ...task, interview: { ...interview, agreed: null } }, key: agreeKey(interview.statedAt), waits: "The intent waits for my yes in the Intent stage.", refusal: null };
+      }
+      if (what === "round") {
+        // Only the last round can wait again: once Claude showed the next one, what it was drawn from stands.
+        const last = roundNow(interview);
+        if (!brainstormRuns(interview) || !last || String(last.round.shownAt) !== which || last.round.reactedAt === null) return none;
+        const rounds = [...interview.brainstorm.rounds.slice(0, -1), { ...last.round, reactedAt: null }];
+        return { task: { ...task, interview: { ...interview, brainstorm: { ...interview.brainstorm, rounds } } }, key: reactKey(last.round.shownAt), waits: "The round waits for me again in the Intent stage.", refusal: null };
       }
       const branch = interview.branches.find(
         (each) => what === "branch" && each.id === which && each.state === "answered" && each.answeredBy === by && each.answer === record.choice,

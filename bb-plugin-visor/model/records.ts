@@ -6,8 +6,8 @@ import { z } from "zod";
 export const DECIDED_KINDS = ["plan", "built", "answer", "pulls", "replies", "outgoing"] as const;
 export type DecidedKind = (typeof DECIDED_KINDS)[number];
 
-/** What a thing that waits on the user is, and its key's prefix: the key names a version, a question's or a branch's id, or a move's words. */
-export const ITEM_KINDS = ["question", "move", "branch", ...DECIDED_KINDS] as const;
+/** What a thing that waits on the user is, and its key's prefix: the key names a version, a question's or a branch's id, when a round of scenes was shown, or a move's words. */
+export const ITEM_KINDS = ["question", "move", "branch", "round", ...DECIDED_KINDS] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 /** The key of the agreed intent, which has no id. */
 export const INTENT_ITEM = "intent";

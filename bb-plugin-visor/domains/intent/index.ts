@@ -3,7 +3,7 @@
 // may change is in rules.ts; the reads of the interview are in read/interview.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { briefInputSchema, changeRowSchema, criterionSchema, groundingInputSchema, type HostClient, INTENT_ITEM, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MIN_CHANGE_ROWS, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
+import { briefInputSchema, changeRowSchema, criterionSchema, groundingInputSchema, type HostClient, INTENT_ITEM, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MAX_IDEAS, MAX_SCENES, MIN_CHANGE_ROWS, MIN_SCENES, Reaction, type Round, shownRoundSchema, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
 import { code, deciderOf, quoted, refuse, typedSince, USER_ANSWERED, type Kernel } from "../../kernel/index.js";
 import { isAgreed, nextOf } from "../../read/interview.js";
 import { writeAgain } from "../../read/withdraw.js";
@@ -13,6 +13,8 @@ import type { Settings } from "../settings/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { AGREED_BY_CHIEF, AGREED_BY_USER } from "../../read/interview.js";
+import { drawnOf, reactionSaid, roundNow, saidOf } from "../../read/brainstorm.js";
+import { react, reactInThread, showRound } from "./brainstorm.js";
 import { agreeInPane, answerInPane, applyIntent } from "./rules.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { briefRefusal } from "../../read/brief.js";
@@ -20,6 +22,7 @@ import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "..
 import { figmaFrames, figmaRefusal } from "../../read/figma.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
+export { react, reactInThread, showRound } from "./brainstorm.js";
 export { agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
 
 /** The intent the user agreed, which a plan's or a step list's own line never replaces. */
@@ -266,7 +269,82 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
     },
   });
 
+  bb.agents.registerTool({
+    name: "visor_brainstorm",
+    description: `Find what the user wants by showing them possibilities, when their ask asks to see what is possible or holds no clear picture yet (the run-task skill's stages/brainstorm.md). It stands in for visor_intent's questions. The user reacts to a whole round at once, on the Intent stage's sheet or in this thread, and you draw the next round from what they said.\n- ask: the user's own words, word for word. The first call gives it.\n- reaction: what the user typed in this thread on the last round, as quote, exactly as they wrote it, whole; the plugin checks it. A reaction given on the sheet is recorded already.\n- round: the scenes to show. title: what they are all about, as the sheet's heading. why: one line on what they come from. scenes: ${MIN_SCENES} to ${MAX_SCENES} drawn possibilities, each with a name the user can say back, moment (who, when, what happens, from a real day), picture (the absolute path of the image you drew, which you opened and looked at), possible (what it makes possible) and couldFail (why it could fail). ideas: up to ${MAX_IDEAS} smaller ones, a name and one moment each, which the user can ask you to draw. Mark none as the best: a taste has no recommended answer.\nA round shown before the user reacted to the last one replaces it. After it, end your turn: a round that waits is the user's.`,
+    presentation: { label: { pending: "Showing possibilities", completed: "Showed possibilities" } },
+    parameters: z.object({
+      ask: z.string().trim().min(1).nullable().default(null),
+      reaction: z.object({ quote: z.string().trim().min(1) }).nullable().default(null),
+      round: shownRoundSchema.nullable().default(null),
+    }),
+    async execute({ ask, reaction, round }, { threadId }) {
+      const task = await readTask(threadId);
+      const refusal = mechanicRefusal(task) ?? briefRefusal(task);
+      if (refusal) return refuse(refusal);
+      if (!task) return refuse("No task yet. Name it with visor_begin first.");
+      if (!round && !reaction) return refuse("Give a round to show, or the user's reaction to the last one.");
+      if (round) {
+        const shown = [round.title, round.why, ...round.scenes.flatMap((scene) => [scene.name, scene.moment, scene.possible, scene.couldFail]), ...round.ideas.flatMap((idea) => [idea.name, idea.moment])];
+        const words = await wordsRefusalFor(threadId, { texts: shown.filter((text) => text !== null) });
+        if (words) return refuse(words);
+        const storage = await bb.sdk.threads.storageLocation({ threadId });
+        const { missing } = await host.call("unseenFiles", { paths: round.scenes.map((scene) => scene.picture), folders: false }, { hostId: storage.hostId });
+        if (missing.length > 0) return refuse(`Not found, or empty, on the thread's machine: ${missing.join(", ")}. Draw each scene's picture and look at it before you show it.`);
+      }
+      const last = roundNow(await interviewOf(threadId));
+      if (reaction && !(last && quoted(await typedSince(bb, threadId, last.round.shownAt), reaction.quote, true))) {
+        return refuse("That quote is not in what the user typed in this thread since the last round was shown. Quote their own words exactly, or wait for them; a reaction given on the sheet is recorded already.");
+      }
+      type Reply = string | ReturnType<typeof refuse>;
+      let reacted = null as Round | null;
+      const reply = await updateInterview<Reply>(threadId, (current) => {
+        if (reaction && roundNow(current)?.round.shownAt !== last?.round.shownAt) return { interview: null, out: refuse("The round changed while you recorded the reaction: read it again with visor_show.") };
+        const now = Date.now();
+        const heard = reaction ? reactInThread(current, reaction.quote, now) : null;
+        if (heard && heard.refusal !== null) return { interview: null, out: refuse(heard.refusal) };
+        const held = heard ? heard.interview : current;
+        reacted = heard ? (roundNow(held)?.round ?? null) : null;
+        const applied = round ? showRound(held, ask, round, now) : null;
+        if (applied && applied.refusal !== null) return { interview: null, out: refuse(applied.refusal) };
+        const interview = applied ? applied.interview : held;
+        return interview ? { interview, out: nextOf(interview) } : { interview: null, out: refuse("No round was shown yet.") };
+      });
+      if (reaction && reacted && typeof reply === "string") await rememberReaction(threadId, task, reacted, `Said in the task's thread: "${reaction.quote}"`);
+      return reply;
+    },
+  });
+
+  /** Keep the user's reaction to a round in the decision record. */
+  const rememberReaction = (threadId: string, task: Task, round: Round, source?: string) =>
+    remember(threadId, task, [{ item: itemKey("round", round.shownAt), kind: "intent", question: round.title, choice: saidOf(round), ...(source ? { source } : {}) }]);
+
   const handlers = {
+    // The user's reaction to a round of scenes. No chief path reaches it: what the user likes is theirs to say.
+    brainstorm_react: async ({ threadId, round: shownAt, reactions, words }: RpcInput<"brainstorm_react">) => {
+      if (deciderOf(said) !== "user") throw new Error("Only the user reacts to a scene");
+      const { round, number } = await updateInterview(threadId, (current) => {
+        const applied = react(current, shownAt, reactions, words, Date.now());
+        if (applied.refusal !== null) throw new Error(applied.refusal);
+        return { interview: applied.interview, out: roundNow(applied.interview)! };
+      });
+      await rememberReaction(threadId, await requireTask(threadId), round);
+      const silent = drawnOf(round).filter((scene) => scene.reaction === Reaction.none).map((scene) => scene.name);
+      await notice(
+        threadId,
+        {
+          title: `The user reacted to round ${number}`,
+          lines: [
+            ...round.scenes.map(reactionSaid).filter((each) => each !== null),
+            ...(round.words ? [`In their own words: ${round.words}`] : []),
+            ...(silent.length > 0 ? [`They pressed nothing on ${silent.join(", ")}: that rules nothing out.`] : []),
+          ],
+          next: `Draw round ${number + 1} from it, and show it with visor_brainstorm.`,
+        },
+        { mode: "steer-if-active" },
+      );
+      return (await readTask(threadId)) ?? taskSchema.parse({});
+    },
     // The user's presses in the interview: recorded at once, so the pane moves on with no turn of the session,
     // and told to the session in its running turn, so it keeps the rest of the tree right behind them.
     intent_answer: async ({ threadId, id, at, words }: RpcInput<"intent_answer">) => {

@@ -23,7 +23,7 @@ export const TASK_RECORD: FrameMap = {
   slots: {
     // The column beside the sheet (ListTab.tsx): what the task is for, its tickets and its stages.
     column: ["intent", "interview.understanding.purpose", "asked", "keys", "tickets", "cardText", "waits", "slack"],
-    intent: ["brief", "grounding", "interview.criteria", "interview.branches", "interview.understanding.done", "interview.understanding.notWanted", "interview.understanding.touches"],
+    intent: ["brief", "grounding", "interview.criteria", "interview.branches", "interview.brainstorm", "interview.understanding.done", "interview.understanding.notWanted", "interview.understanding.touches"],
     // A mechanic task's report stands where its steps would.
     // A swarm's lead lists its parts there while they build.
     build: ["plan", "swarm", "tier", "steps", "checking", "repos", "decisions:withdrawn", "finished"],
@@ -237,6 +237,19 @@ export const GO_SHEET: SheetMap = {
   ],
 };
 
+/** A round of scenes: the last one of a brainstorm. */
+export const REACT_SHEET: SheetMap = {
+  slots: {
+    quiet: ["shownAt"],
+    question: ["title"],
+    why: ["why"],
+    choice: ["scenes"],
+    presses: ["words"],
+  },
+  // The sheet shows a round that waits.
+  dropped: ["reactedAt"],
+};
+
 /** The interview's question, and the intent written back. */
 export const ANSWER_SHEET: SheetMap = {
   slots: {
@@ -244,7 +257,7 @@ export const ANSWER_SHEET: SheetMap = {
     // The question that waits fills the question, its choice and its proof; the ones before it are what was decided.
     question: ["branches:waiting", "understanding.purpose"],
     proof: ["understanding.done", "understanding.notWanted", "understanding.touches", "criteria"],
-    decided: ["branches:decided"],
+    decided: ["branches:decided", "brainstorm"],
   },
   dropped: [
     // The ask is in the chat, as the task's first message.

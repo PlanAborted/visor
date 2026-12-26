@@ -10,6 +10,7 @@ export { ChangeAside, ChangeFile, ChangeFoot, ChangeFrame, ChangeRepo, ChangeRow
 export { LinedDiff, NoteCard } from "./LinedDiff";
 export type { DiffLine } from "./lines";
 export { INSET } from "./columns";
+export { Idea, ReactionPress, Reactions, Scene, Scenes } from "./Scene";
 export { Dialog } from "./Dialog";
 export { LastPost, Named, Post, Posts } from "./Talk";
 export { Field, NoteField, OnSheet } from "./Field";

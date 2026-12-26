@@ -1,6 +1,7 @@
 // Reading the interview that finds a task's intent: which question the user sees next, whether the
 // intent is agreed, and whether the task may be sized or edit a repo. The interview's writes are the
 // intent domain's (domains/intent/rules.ts); these reads serve every domain and the app.
+import { brainstormRuns, nextNumber, waitingRound } from "./brainstorm.js";
 import type { Branch, Interview, Task, Understanding } from "../model/index.js";
 
 /** What an agreed intent keeps as its yes, when no typed word gave it. */
@@ -66,9 +67,9 @@ export function statedOf(interview: Interview | null | undefined): Understanding
   return interview.branches.some(open) ? null : interview.understanding;
 }
 
-/** Whether the interview runs: it has questions, and the user has not agreed the intent yet. */
+/** Whether the intent is being asked, by questions or by a brainstorm, and the user has not agreed it yet. */
 export function interviewRuns(interview: Interview | null | undefined): interview is Interview {
-  return Boolean(interview && interview.branches.length > 0 && !isAgreed(interview));
+  return Boolean(interview && (interview.branches.length > 0 || interview.brainstorm !== null) && !isAgreed(interview));
 }
 
 /** Whether the user agreed the understanding that stands. A yes to an older one agrees nothing. */
@@ -103,9 +104,10 @@ export function sizingRefusal(task: Task | null): string | null {
     if (task && (task.plan !== null || task.steps.length > 0)) return null;
     return "Record the intent first with visor_intent: the ask word for word, taken as stated when two careful readers would build the same thing, or else its branches (the run-task skill's stages/intent.md).";
   }
+  if (brainstormRuns(interview)) return "The brainstorm runs, and the user did not agree what they want yet: go on with visor_brainstorm.";
   const openNow = interview.branches.filter(open).map((branch) => branch.id);
   if (openNow.length > 0) return `The intent is not found yet: ${openNow.length === 1 ? "branch" : "branches"} ${list(openNow)} still open.`;
-  if (interview.branches.length === 0) {
+  if (interview.branches.length === 0 && !isAgreed(interview)) {
     return interview.asStated ? null : "The ask is recorded, and nothing says how it reads: map the branches that make it unclear, or record it as stated, with visor_intent.";
   }
   if (isAgreed(interview)) return null;
@@ -131,7 +133,13 @@ export function editRefusal(task: Task): string | null {
 
 /** What the session does next, said after each call so the record drives the interview. */
 export function nextOf(interview: Interview): string {
-  if (interview.branches.length === 0) {
+  if (brainstormRuns(interview)) {
+    const waits = waitingRound(interview);
+    return waits
+      ? `Round ${waits.number} waits for the user in the Intent stage. Their reaction reaches you as a notice, or as their message in this thread, which you record in reaction. End your turn with one short line, and ask nothing.`
+      : `Draw round ${nextNumber(interview)} from ${nextNumber(interview) === 1 ? "the ask" : "what the user said"}, and show it with visor_brainstorm (the run-task skill's stages/brainstorm.md).`;
+  }
+  if (interview.branches.length === 0 && !isAgreed(interview)) {
     return interview.asStated ? "The ask is taken as stated. Size the task." : "Map the branches, or record the ask as stated.";
   }
   if (isAgreed(interview)) return "The intent is agreed. Size the task with visor_propose_plan.";

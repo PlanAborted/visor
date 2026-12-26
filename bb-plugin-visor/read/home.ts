@@ -6,6 +6,7 @@ import { livePulls } from "./asks.js";
 import { postWords } from "./going.js";
 import { standsAlone } from "./decided.js";
 import { waitingDecisions } from "./held.js";
+import { waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf, provenLines } from "./interview.js";
 import { progressOf, type Move } from "./move.js";
 import { partsToStart, planQuestion } from "./presses.js";
@@ -65,6 +66,7 @@ function writtenQuestion({ task, kind, item }: Queued<QueueRow>, name: string, p
       const asked = open.find((each) => item.kind === "question" && each.id === item.id) ?? open[0];
       return asked?.plain ?? asked?.question ?? null;
     }
+    case "react": return waitingRound(task.interview)?.round.title ?? null;
     case "answer": {
       if (awaitsAgreement(task.interview)) return task.interview?.understanding?.purpose.replace(/\.$/, "") ?? null;
       const current = task.interview && currentOf(task.interview);
@@ -93,6 +95,7 @@ export function questionOf(entry: Queued<QueueRow>, name: string, people: readon
 const OPENS: Record<AskKind, string> = {
   question: "Answer it",
   go: "Read the command",
+  react: "Look at them",
   answer: "Answer it",
   plan: "Read the plan",
   built: "Read the result",

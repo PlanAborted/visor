@@ -106,6 +106,75 @@ export const understandingSchema = z.object({
 });
 export type Understanding = z.infer<typeof understandingSchema>;
 
+// ── The brainstorm: what the user wants, found from their reactions to drawn possibilities ──
+
+/** What the user said of a scene with a press. On a small idea, `more` asks Claude to draw it. */
+export const Reaction = { none: "none", more: "more", mix: "mix", not: "not" } as const;
+export type Reaction = (typeof Reaction)[keyof typeof Reaction];
+export const reactionSchema = z.enum(Reaction);
+
+/** The fewest and the most scenes of a round: with one there is nothing to compare, and past six a phone's page is too long to say it all once. */
+export const MIN_SCENES = 2;
+export const MAX_SCENES = 6;
+/** The most small ideas under a round's scenes: one line each. */
+export const MAX_IDEAS = 8;
+
+/** One drawn possibility, as the session shows it. */
+export const shownSceneSchema = z.object({
+  /** A name the user can say back; no two of a round share one. */
+  name: line,
+  /** A real moment: who, when, what happens. */
+  moment: line,
+  /** The absolute path of its picture on the thread's machine. */
+  picture: z.string().trim().regex(/^\/.+\.(png|jpe?g|gif|webp)$/i, "A scene's picture is the absolute path of an image file: png, jpg, gif or webp."),
+  /** What it makes possible. */
+  possible: line,
+  /** Why it could fail. */
+  couldFail: line,
+});
+/** A possibility in one line, with no picture yet. */
+export const shownIdeaSchema = shownSceneSchema.pick({ name: true, moment: true });
+
+/** A scene as the record keeps it: a small idea holds no picture, and nothing it makes possible yet. */
+export const sceneSchema = z.object({
+  name: line,
+  moment: line,
+  picture: z.string().nullable().default(null),
+  possible: line.nullable().default(null),
+  couldFail: line.nullable().default(null),
+  reaction: reactionSchema.default(Reaction.none),
+});
+export type Scene = z.infer<typeof sceneSchema>;
+
+/** A few scenes shown together, which the user reacts to at once. */
+export const shownRoundSchema = z.object({
+  title: line,
+  /** One line under the title: what the scenes come from. */
+  why: line.nullable().default(null),
+  scenes: z.array(shownSceneSchema).min(MIN_SCENES).max(MAX_SCENES),
+  ideas: z.array(shownIdeaSchema).max(MAX_IDEAS).default([]),
+});
+export type ShownRound = z.infer<typeof shownRoundSchema>;
+
+export const roundSchema = z.object({
+  title: line,
+  why: line.nullable().default(null),
+  scenes: z.array(sceneSchema),
+  shownAt: z.number(),
+  /** The user's own words on the whole round; null when they only pressed. */
+  words: z.string().nullable().default(null),
+  /** When the user reacted; null while the round waits on them. */
+  reactedAt: z.number().nullable().default(null),
+});
+export type Round = z.infer<typeof roundSchema>;
+
+export const brainstormSchema = z.object({
+  rounds: z.array(roundSchema).default([]),
+  /** When the user agreed what they want, which ends it: a question of meaning that opens later is the interview's. Null while it runs. */
+  endedAt: z.number().nullable().default(null),
+});
+export type Brainstorm = z.infer<typeof brainstormSchema>;
+
 export const interviewSchema = z.object({
   /** The ask as the user or the ticket wrote it, word for word. */
   ask: z.string(),
@@ -122,5 +191,7 @@ export const interviewSchema = z.object({
   statedAt: z.number().nullable().default(null),
   /** The user's yes to the understanding: their own words, or their press on the Intent sheet. */
   agreed: z.object({ quote: z.string(), at: z.number() }).nullable().default(null),
+  /** The rounds of scenes that find the intent in place of questions; null on a task that runs none. */
+  brainstorm: brainstormSchema.nullable().default(null),
 });
 export type Interview = z.infer<typeof interviewSchema>;
