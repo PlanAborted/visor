@@ -193,7 +193,7 @@ const WORKING: Record<string, string> = {
   [DEFERRED_ENDING]: "Put off by you, Claude is stopping",
   "Claude is working": "Working",
   [GOES_ON]: "Goes on by itself",
-  "Claude writes the intent back": "Writes back what you want",
+  "Claude works on your answers": "Works on your answers",
   "Claude revises the plan": "Changes what you asked",
   "Claude proposes the plan again": "Writes the plan again",
   "Claude drafts the plan": "Plans the change",

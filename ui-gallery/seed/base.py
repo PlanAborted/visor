@@ -175,7 +175,7 @@ seeds["understanding"] = ("shop", "Booking reminders", base(
     },
 ))
 
-# ── Working: the session writes the intent back, every question answered ──
+# ── Working: the session works on the answers, every question answered ──
 seeds["interview-writing"] = ("shop", "Credits, written back", base(
     **{**seeds["interview"][2],
        "interview": {**seeds["interview"][2]["interview"],

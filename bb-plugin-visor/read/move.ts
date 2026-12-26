@@ -713,12 +713,12 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   // A report whose check still runs: the plugin records it, or sends the refusal to the session.
   if (task.checking?.state === CheckingState.running && !thread.working) return move("working", CHECK_RUNS, "task");
   // The interview that finds the intent, with nothing for the user to answer:
-  // the session prepares the next question, or writes the intent back.
+  // the session prepares the next question, or works on the answers.
   const interview = task.interview;
   if (interviewRuns(interview)) {
     const open = interview.branches.some((branch) => branch.state === "open");
     const preparing = checkingOf(interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude prepares the next question";
-    if (thread.working) return move("working", open ? preparing : "Claude writes the intent back");
+    if (thread.working) return move("working", open ? preparing : "Claude works on your answers");
     // A session that stopped there is sent on: a sized task's steps wait on the intent too.
     return move("needs-you", FIND_INTENT, "task", {
       label: "Go on with the intent",
