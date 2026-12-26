@@ -35,13 +35,15 @@ async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain
   const stored = new Set(["drafts.md", "gone.md", "mock/index.html", "now.png"]);
   /** What the user typed in each thread, after the ask. */
   const typed: string[] = [];
+  /** What the user typed to the chief, and when. */
+  const toChief: { text: string; at: number }[] = [{ text: ASK, at: 1 }];
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_notes", parentThreadId: CHIEF, status: "idle", archivedAt: null }),
-        timeline: async () => ({
+        timeline: async ({ threadId }: { threadId: string }) => ({
           // The ask came first; what the user typed since is stamped now, after every step started.
-          rows: [{ text: ASK, at: 1 }, ...typed.map((text) => ({ text, at: Date.now() }))].map(({ text, at }) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: at })),
+          rows: (threadId === CHIEF ? toChief : [{ text: ASK, at: 1 }, ...typed.map((text) => ({ text, at: Date.now() }))]).map(({ text, at }) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: at })),
           timelinePage: { olderCursor: null },
         }),
         list: async () => [],
@@ -79,7 +81,7 @@ async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain
   await plugin(bb);
   const show = async (threadId: string) => JSON.parse(String(await harness.callAgentTool("visor_show", {}, { threadId }))) as { kind: string };
   const gitIs = (now: NotesGit) => void (git = now);
-  return { harness, spawned, show, sent, closed, typed, gitIs };
+  return { harness, spawned, show, sent, closed, typed, toChief, gitIs };
 }
 
 test("the chief starts no task in a frozen repo, and names its live folder", async (t) => {
@@ -191,7 +193,7 @@ const refusal = (result: unknown) => ((result as Refusal).isError ? ((result as 
 
 /** An answer task with its intent taken as stated, sized with steps that read two repos. */
 async function sizedAnswer(t: TestContext) {
-  const { harness, show, sent, closed, typed, spawned, gitIs } = await host(t);
+  const { harness, show, sent, closed, typed, toChief, spawned, gitIs } = await host(t);
   const thread = "thr_answer";
   await call(harness, "visor_begin", { title: "Compare app logins", kind: "answer" }, { threadId: thread });
   await call(harness, "visor_ground", GROUNDING, { threadId: thread });
@@ -211,7 +213,7 @@ async function sizedAnswer(t: TestContext) {
     },
     { threadId: thread },
   );
-  return { harness, show, thread, sized, sent, closed, typed, spawned, gitIs };
+  return { harness, show, thread, sized, sent, closed, typed, toChief, spawned, gitIs };
 }
 
 test("an answer task that reads two repos stays light: it changes none", async (t) => {
@@ -470,6 +472,28 @@ test("the user's typed words make an answer task a change task, whose answer sta
   // The Answer sheet reads the research against its own done-when lines, never the change's, and decides nothing.
   const shown = answerShown(await task());
   assert.deepEqual([shown?.replaced, shown?.artifact.version], [true, 1]);
+});
+
+test("the words the chief passed on once the research began make the switch, and never the chief's own or what the user told it before", async (t) => {
+  const { harness, thread, task, toChief } = await answered(t);
+  const switchOn = async (quote: string) => refusal(await harness.callAgentTool("visor_switch", { ...SWITCH, quote }, { threadId: thread }));
+  const EARLY = "one day the Android password must go";
+  const UNTOLD = "drop the iOS password as well";
+  const STEER = "Build it on the Android app first";
+  toChief.push({ text: EARLY, at: 1 }, { text: `Tell the login task: ${ASKED}`, at: Date.now() + 1000 }, { text: UNTOLD, at: Date.now() + 1000 });
+  assert.match((await switchOn(ASKED)) ?? "", /passed on through the chief/, "the chief did not pass it on yet");
+  const goal = { fit: "none" };
+  for (const told of [{ quote: ASKED, steer: STEER, goal }, { quote: EARLY }]) {
+    const before = (await task()).messages.length;
+    assert.equal(refusal(await harness.callAgentTool("visor_chief_tell", { task: thread, ...told }, { threadId: CHIEF })), null);
+    while ((await task()).messages.length === before) await new Promise((resolve) => setImmediate(resolve));
+  }
+  for (const quote of [EARLY, UNTOLD, STEER]) assert.match((await switchOn(quote)) ?? "", /passed on through the chief/, quote);
+  assert.equal((await task()).kind, "answer");
+  assert.equal(await switchOn(ASKED), null);
+  assert.equal((await task()).kind, "change");
+  const recorded = (await harness.callRpc("records_all", null as never)) as { source: string | null }[];
+  assert.equal(recorded[0]?.source, `Said to the chief: "${ASKED}"`);
 });
 
 test("a switch typed while a switch card waits closes the card, and a mechanic task never switches", async (t) => {

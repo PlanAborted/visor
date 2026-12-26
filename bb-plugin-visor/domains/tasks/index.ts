@@ -4,7 +4,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
-import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
+import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, typedSince, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { brainstorms } from "../../read/brainstorm.js";
 import { editRefusal, frontierOf, nextOf, ROUND_ONE } from "../../read/interview.js";
 import { afterLandingLeft, hasLanded, inATurn, isWorking, moveOf, OLD_TASK_COMMANDS, progressOf, sentKeyOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
@@ -144,12 +144,24 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   const { readTask, updateTask } = store;
   const nameRefusal = createNameCheck();
   /**
-   * Whether the user wrote the quote to the task: in its thread, through the chief, or on a card they answered.
-   * A card answer reaches the session as the plugin's notice, so its words are read from the task, not the thread.
+   * Whether the user wrote the quote to the task, wherever they wrote it: in its thread, through the chief, in its
+   * ask, on a card, or in an answer or a reaction their sheets sent. It is the one source of what counts as their
+   * words to a task. A check that asks for their answer to one thing just shown reads typedSince instead.
+   * whole: a short quote ("yes") counts as the whole of any one of these, not only of their latest message.
    */
-  async function saidToTask(threadId: string, task: Task, quote: string): Promise<boolean> {
-    const onCards = task.decisions.flatMap((each) => (each.answeredBy === "user" && each.quote ? [each.quote] : []));
-    return quoted(onCards, quote) || (await userSaid(bb, threadId, quote));
+  async function saidToTask(threadId: string, task: Task, quote: string, whole = false): Promise<boolean> {
+    // A press or a note on a sheet reaches the session as the plugin's notice, so its words are read from the task, not the thread.
+    const recorded = [
+      ...task.decisions.flatMap((each) => (each.answeredBy === "user" && each.quote ? [each.quote] : [])),
+      ...(task.asked?.quote ? [task.asked.quote] : []),
+      ...(task.interview?.branches ?? []).flatMap((each) => (each.answeredBy === "user" && each.answer ? [each.answer] : [])),
+      ...(task.interview?.brainstorm?.rounds ?? []).flatMap((each) => each.words ?? []),
+    ];
+    if (quoted(recorded, quote, whole) || (await userSaid(bb, threadId, quote))) return true;
+    if (whole && quoted(await typedSince(bb, threadId, 0), quote, true)) return true;
+    // The ask holds the chief's words around the user's: those in it that the user typed to the chief are theirs.
+    const chiefId = deps.chief()?.id();
+    return Boolean(chiefId && task.asked && quoted([task.asked.ask], quote) && (await userSaid(bb, chiefId, quote)));
   }
 
   /** A thread a wait is on, as bb lists it now (null once deleted), and its task. */
@@ -828,7 +840,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     return version;
   }
 
-  return { ...store, notifier, handlers, commands, propose, closeTask, waitTargetOf, nameUnnamedWaits, switchToChange };
+  return { ...store, notifier, handlers, commands, propose, closeTask, waitTargetOf, nameUnnamedWaits, switchToChange, saidToTask };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;

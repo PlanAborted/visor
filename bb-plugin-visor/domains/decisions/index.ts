@@ -52,8 +52,8 @@ export interface DecisionsDeps {
   notify: (threadId: string) => void;
   openThreads: Tasks["openThreads"];
   switchToChange: Tasks["switchToChange"];
-  /** What the chief brought to the user, and how a fault reaches it (the chief domain), or null before it loads. */
-  chief: () => { brought(): Promise<Brought[]>; fault(text: string): Promise<void> } | null;
+  /** The chief's thread, what it brought to the user, and how a fault reaches it (the chief domain), or null before it loads. */
+  chief: () => { id(): string | null; brought(): Promise<Brought[]>; fault(text: string): Promise<void> } | null;
   /** Whether the real-system hook holds a command for the user's Go, asked as on the thread, in its folder. */
   gateHolds: (threadId: string, command: string, folder: string) => Promise<boolean>;
   /** What the laptop lacks for a command, as the real-system hook names it with its fix, or null when it is ready. */
@@ -583,6 +583,13 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     }));
   }
 
+  /** Whether the chief passed the quote on to the task after a moment, and the user typed it to the chief after that moment too. */
+  async function passedOnSince(task: Task, quote: string, since: number): Promise<boolean> {
+    const chiefId = deps.chief()?.id();
+    const passedOn = task.messages.flatMap((each) => (each.by === "user" && each.at > since ? [each.text] : []));
+    return Boolean(chiefId && quoted(passedOn, quote) && quoted(await typedSince(bb, chiefId, since), quote));
+  }
+
   // An answer task becomes a change task on the user's word, so the research stays in the same thread (domains/tasks/switch.ts).
   bb.agents.registerTool({
     name: "visor_switch",
@@ -593,9 +600,10 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     async execute({ change, quote }, { threadId }) {
       const task = await readTask(threadId);
       if (!task) return refuse("This thread carries no task.");
-      // Only words typed here once the research began ask for the change: the ask that started the research never does.
+      // Only words typed once the research began ask for the change: the ask that started the research never does.
       const since = task.buildStarted;
-      const heard = quote !== null && since !== null && quoted(await typedSince(bb, threadId, since), quote, true);
+      const typedHere = quote !== null && since !== null && quoted(await typedSince(bb, threadId, since), quote, true);
+      const heard = typedHere || (quote !== null && since !== null && (await passedOnSince(task, quote, since)));
       const refusal = switchRefusal(task, quote, heard);
       if (refusal) return refuse(refusal);
       if (!quote) {
@@ -620,7 +628,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const said = await switchOrRefusal(threadId, change);
       if (said.refused !== null) return refuse(said.refused);
       await closeSwitchCards(threadId, quote);
-      await remember(threadId, task, [{ kind: "question", question: switchQuestion(change), choice: SWITCH_LABEL, source: `Said in the task's thread: "${quote}"` }]);
+      await remember(threadId, task, [{ kind: "question", question: switchQuestion(change), choice: SWITCH_LABEL, source: `${typedHere ? "Said in the task's thread" : "Said to the chief"}: "${quote}"` }]);
       return said.text;
     },
   });

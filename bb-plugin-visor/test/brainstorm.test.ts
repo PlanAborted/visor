@@ -18,7 +18,7 @@ import { partsOf } from "../read/parts.js";
 import { RowMark, rowSaid } from "../read/row.js";
 import { reopen } from "../read/takeback.js";
 import plugin from "../server.js";
-import { BRIEF, briefed, GROUNDING, workHost } from "./support/host.js";
+import { BRIEF, briefed, GROUNDING, REASONS, workHost } from "./support/host.js";
 
 const scene = (name: string, picture = "/tmp/scene.png") => ({ name, moment: `Tuesday, 16:40. ${name}.`, picture, possible: "Bread is bought while it is warm.", couldFail: "Two messages on a quiet day, and she mutes the shop." });
 const ROUND: ShownRound = {
@@ -277,13 +277,14 @@ test("an answer task a brainstorm started becomes a change task whose intent is 
 // ── In the plugin ────────────────────────────────────────────────────────
 
 const TASK = "thr_task";
+const CHIEF = "thr_chief";
 async function host(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), "brainstorm-"));
   t.after(() => rmSync(folder, { recursive: true }));
   const picture = join(folder, "scene.png");
   writeFileSync(picture, "png");
   const sent: string[] = [];
-  const rows: unknown[] = [];
+  const timelines: Record<string, unknown[]> = { [TASK]: [], [CHIEF]: [] };
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
@@ -291,12 +292,13 @@ async function host(t: TestContext) {
         update: async () => ({}),
         list: async () => [],
         send: async (given: { input: { text: string }[] }) => void sent.push(given.input[0]?.text ?? ""),
-        timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
+        timeline: async ({ threadId }: { threadId: string }) => ({ rows: timelines[threadId] ?? [], timelinePage: { olderCursor: null } }),
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
       projects: { list: async () => [] },
     } as never,
   });
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
   await plugin(bb);
   await briefed(harness, TASK);
   const call = async (given: Record<string, unknown>) => {
@@ -305,9 +307,17 @@ async function host(t: TestContext) {
   };
   const press = (given: Record<string, unknown>) => harness.callRpc("brainstorm_react", { threadId: TASK, reactions: [], words: null, ...given } as never) as Promise<Task>;
   const read = () => harness.callRpc("task_get", { threadId: TASK } as never) as Promise<Task>;
-  const userWrites = (text: string) => void rows.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: Date.now() });
+  const writes = (threadId: string, text: string, sender: string | null) => void timelines[threadId]!.push({ kind: "conversation", role: "user", initiator: sender ? "agent" : "user", senderThreadId: sender, text, createdAt: Date.now() });
+  const userWrites = (text: string) => writes(TASK, text, null);
+  const userTellsChief = (text: string) => writes(CHIEF, text, null);
+  const chiefTells = (text: string) => writes(TASK, text, CHIEF);
+  /** Keep the task as `change` gives it. */
+  const setTask = async (change: (task: Task) => Task) => {
+    const set = await harness.runCli(["set", TASK, JSON.stringify(change(await read()))]);
+    assert.equal(set.exitCode, 0, set.stderr);
+  };
   const round = { ...ROUND, scenes: ROUND.scenes.map((each) => ({ ...each, picture })) };
-  return { call, press, read, harness, sent, userWrites, round };
+  return { call, press, read, harness, sent, userWrites, userTellsChief, chiefTells, setTask, round };
 }
 
 test("a round shown by the session reaches the page, and a press with words reaches the session", async (t) => {
@@ -400,4 +410,88 @@ test("a yes comes alone, and a draft holds at most four lines of each state", as
   assert.match(await call({ agreed: { quote: "Yes, that is what I want" }, round }), /^refused: .*record agreed alone/);
   const five = Array.from({ length: 5 }, (_, index) => ({ state: DraftState.open, text: `Point ${index}`, scene: null, quote: null }));
   assert.match(second({ ...DRAFT, lines: five }).refusal ?? "", /more than 4 lines/);
+});
+
+// ── Where the user's words behind a draft line can stand ─────────────────
+
+/** A task whose first round the user reacted to with a press alone, and a draft of one line that rests on a quote. */
+async function drafting(t: TestContext) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const given = await host(t);
+  await given.call({ ask: ASK, round: given.round });
+  t.mock.timers.tick(1000);
+  await given.press({ round: waitingRound((await given.read()).interview)!.round.shownAt, reactions: [{ name: "The warm tray", reaction: "more" }] });
+  t.mock.timers.tick(1000);
+  const draftOn = (quote: string) => given.call({ draft: { purpose: DRAFT.purpose, lines: [{ state: "wanted", text: "Rye on Fridays", scene: null, quote }] } });
+  return { ...given, draftOn };
+}
+const DRAWN_ON = /Round \d+ waits for the user|[Tt]he draft/;
+const taken = (reply: string) => (assert.doesNotMatch(reply, /^refused/), assert.match(reply, DRAWN_ON));
+const NOT_THEIRS = /^refused: The quote under "Rye on Fridays" is not in what the user wrote/;
+
+test("a draft line quotes the words the user wrote to the chief, once the chief passed them on, and never the chief's own", async (t) => {
+  const { draftOn, userTellsChief, chiefTells } = await drafting(t);
+  userTellsChief("Tell the bakery task: rye bread belongs to Friday");
+  assert.match(await draftOn("rye bread belongs to Friday"), NOT_THEIRS);
+  chiefTells(`The chief passes on the user's own words: "rye bread belongs to Friday"\nThe chief steers: keep the oven out of the message`);
+  assert.match(await draftOn("keep the oven out of the message"), NOT_THEIRS);
+  taken(await draftOn("rye bread belongs to Friday"));
+});
+
+test("a draft line quotes any words of the user's in the task's ask, past the ask's own quote, and never the chief's words around them", async (t) => {
+  const { draftOn, userTellsChief, setTask } = await drafting(t);
+  userTellsChief("Bring people back to the bakery. Rye bread belongs to Friday. My oven at home is broken.");
+  await setTask((task) => ({
+    ...task,
+    asked: { quote: "Bring people back to the bakery.", ask: 'The user wrote: "Bring people back to the bakery. Rye bread belongs to Friday." Start with the regulars.', summary: null, brainstorm: true },
+  }));
+  assert.match(await draftOn("Start with the regulars"), NOT_THEIRS);
+  // What they told the chief about something else is not in the ask.
+  assert.match(await draftOn("My oven at home is broken"), NOT_THEIRS);
+  taken(await draftOn("Rye bread belongs to Friday"));
+});
+
+test("a draft line quotes the user's note on a card, and never the card's own question", async (t) => {
+  const { draftOn, harness, read } = await drafting(t);
+  const asked = await harness.callAgentTool(
+    "visor_ask",
+    { ...REASONS, plain: "Which bread comes on which day?", question: "Does the shop bake wheat every day?", options: [{ label: "Yes", effect: "Wheat is always there." }, { label: "No", effect: "Wheat has its days." }], rests: ["today"] },
+    { threadId: TASK },
+  );
+  assert.equal(typeof asked, "string", JSON.stringify(asked));
+  await harness.callRpc("decision_answer", { threadId: TASK, id: (await read()).decisions[0]!.id, choice: 0, note: "Rye bread belongs to Friday" } as never);
+  assert.match(await draftOn("the shop bake wheat every day"), NOT_THEIRS);
+  taken(await draftOn("Rye bread belongs to Friday"));
+});
+
+test("a draft line quotes the words a round's sheet sent, a short whole answer included", async (t) => {
+  const { press, read, round, call } = await drafting(t);
+  taken(await call({ round, draft: { purpose: DRAFT.purpose, lines: [DRAFT.lines[0]] } }));
+  await press({ round: waitingRound((await read()).interview)!.round.shownAt, words: "Rye" });
+  assert.match(await call({ round, draft: { purpose: DRAFT.purpose, lines: [{ state: "wanted", text: "Rye on Fridays", scene: null, quote: "Rye" }] } }), /waits for the user/);
+});
+
+test("a draft line quotes a short whole message of the thread, though the user wrote again since", async (t) => {
+  const { draftOn, userWrites } = await drafting(t);
+  userWrites("Rye.");
+  userWrites("And the queue is long on Saturday");
+  taken(await draftOn("Rye"));
+});
+
+test("words the user wrote to the chief are no reaction to a round, no yes to a draft and no end of the brainstorm", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const { call, press, read, userTellsChief, chiefTells, round } = await host(t);
+  await call({ ask: ASK, round });
+  t.mock.timers.tick(1000);
+  const said = "Yes, that is what I want";
+  userTellsChief(said);
+  chiefTells(`The chief passes on the user's own words: "${said}"`);
+  assert.match(await call({ reaction: { quote: said } }), /^refused: That quote is not/);
+  assert.match(await call({ ends: { quote: said } }), /^refused: That quote is not/);
+  await press({ round: waitingRound((await read()).interview)!.round.shownAt, reactions: [{ name: "The warm tray", reaction: "more" }] });
+  await call({ draft: { purpose: DRAFT.purpose, lines: [DRAFT.lines[0]] } });
+  t.mock.timers.tick(1000);
+  userTellsChief(said);
+  chiefTells(`The chief passes on the user's own words: "${said}"`);
+  assert.match(await call({ agreed: { quote: said } }), /^refused: That quote is not/);
 });
