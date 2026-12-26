@@ -589,7 +589,7 @@ test("the chief starts a task from a show with the show in its ask and records i
   assert.match(prompt, /0:04 "ici": frame \S+frame-2\.jpg, pointer at 415,432 over bb · Chief, zoom \S+frame-2-zoom\.jpg/);
   // The task keeps the user's words, the chief's ask and its summary, without the show the session reads from its prompt.
   const { asked } = (await harness.callRpc("task_get", { threadId: "thr_new1" })) as Task;
-  assert.deepEqual(asked, { quote: ASK, ask: CHIEF_ASK, summary: "The work you asked for is done." });
+  assert.deepEqual(asked, { quote: ASK, ask: CHIEF_ASK, summary: "The work you asked for is done.", first: null });
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "43" }, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", start, { threadId: "thr_chief" }), /Name the project/);
   assert.match(await refusal(harness, "visor_chief_start", { ...start, show: "44" }, { threadId: "thr_chief" }), /Cannot read show 44/);
