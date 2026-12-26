@@ -1,4 +1,4 @@
-// What a task's row says, state by state: the 77 states of the redesign's table, through the plugin's own reads.
+// What a task's row says, state by state: the redesign's 77 states and one saved for later, through the plugin's own reads.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,6 +49,7 @@ const SAID: Record<string, Line> = {
   "thread closed, landed": ["resting", "past", "Merged"],
   "deferred, the session still works": ["working", "work", "Put off by you, Claude is stopping"],
   deferred: ["waiting", "aside", "Put off by you"],
+  "saved for later, never begun": ["waiting", "aside", "Not started yet"],
   "a card of bb's own waits in the chat": ["needs-you", "you", "Asks you in its chat"],
   "the thread starts, no record yet": ["working", "work", "Reads what you asked"],
   "a thread with no task, at work": ["working", "work", "Working"],
@@ -134,8 +135,8 @@ const LATER_RULE: Record<string, string> = {
   "the plugin reads tickets for it": "Working",
 };
 
-test("each of the 77 states is said in one plain sentence, in the group it stands in", () => {
-  assert.equal(TASK_STATES.length, 77);
+test("each of the 78 states is said in one plain sentence, in the group it stands in", () => {
+  assert.equal(TASK_STATES.length, 78);
   assert.deepEqual(
     Object.fromEntries(TASK_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])),
     SAID,
