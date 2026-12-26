@@ -1178,7 +1178,7 @@ async function swarmList() {
 /**
  * Who has each open item under Automatic, one row for each case: the chief was told of the report, at a rest and while
  * the session works on, the plan waits for a chief at work, and nobody was told of the question, so it is the user's.
- * Then a swarm whose lead was told of one part's question.
+ * Then a swarm whose part asks its lead, before the lead was told and after it.
  */
 async function handedLists() {
   const seedsOf = { decides: 'built', works: 'x-built-back', waits: 'heavy-plan', user: 'question' };
@@ -1196,7 +1196,8 @@ async function handedLists() {
   };
   const threads = (names = []) => names.map(threadOf);
   await Promise.all(['desktop', 'phone'].flatMap((kind) => Object.entries(lists).map(([name, { only, says, hands }]) => scene(`${kind}/${name}--sidebar`, ['sidebar'], () => withPage(kind, async (ctx) => {
-    await withOnly(ctx, threads(only), failures);
+    // The lead asks the user nothing here, so the part's own question is its row's.
+    await withOnly(ctx, threads(only), failures, (threadId, task) => (threadId === threadOf('swarm-asks') ? { ...task, decisions: [] } : task));
     await withHands(ctx, { chief: CHIEF, children: threads(hands.children), working: threads(hands.working), handed: Object.fromEntries(Object.entries(hands.handed).map(([seed, one]) => [threadOf(seed), one])) }, failures);
   }, async (page) => {
     await show(page, 'list', 'tasks');
