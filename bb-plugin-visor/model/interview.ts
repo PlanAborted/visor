@@ -193,6 +193,8 @@ export const roundSchema = z.object({
   words: z.string().nullable().default(null),
   /** When the user reacted; null while the round waits on them. */
   reactedAt: z.number().nullable().default(null),
+  /** Whether what they said was the yes to its draft, which became the intent. */
+  agreed: z.boolean().default(false),
 });
 export type Round = z.infer<typeof roundSchema>;
 

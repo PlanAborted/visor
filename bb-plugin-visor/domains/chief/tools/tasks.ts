@@ -41,17 +41,17 @@ const TOLD_SHOWN = 3;
 const standing = (artifact: { version: number; status: string; note: string | null } | null) =>
   artifact ? { version: artifact.version, status: artifact.status, note: artifact.note } : null;
 
-/**
- * One task as the chief decides on it most often: its move, steps, open questions, where each artifact stands, the
- * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
- * SHOP-13's whole record passed 100,000 characters (2026-12-08), more than the chief's tool output holds.
- */
 /** The round of a brainstorm that stands, for the chief to say where it is; null on a task that runs none. */
 function roundOf(interview: Task["interview"]) {
   const last = roundNow(interview);
   return last && { number: last.number, title: last.round.title, scenes: drawnOf(last.round).length, waitsOnUser: last.round.reactedAt === null, draft: last.round.draft?.purpose ?? null };
 }
 
+/**
+ * One task as the chief decides on it most often: its move, steps, open questions, where each artifact stands, the
+ * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
+ * SHOP-13's whole record passed 100,000 characters (2026-12-08), more than the chief's tool output holds.
+ */
 function summaryOf(task: Task) {
   return {
     kind: task.kind,

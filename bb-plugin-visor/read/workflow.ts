@@ -16,7 +16,7 @@ import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type Ask
 import { textDiffers } from "./merge.js";
 import { DECIDER } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
-import { agreedRound, brainstormRuns, brainstorms, saidOf, waitingRound } from "./brainstorm.js";
+import { brainstormRuns, brainstorms, saidOf, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
 import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, stepTimeOf, taskPaneShows, waitsUntil, type Move, type TaskTabId, type ThreadState } from "./move.js";
@@ -166,7 +166,7 @@ function intentRows(task: Task): StepRow[] {
   const rows: StepRow[] = brief ? [{ key: BRIEF_KEY, state: "done", title: "What this task is about", trailing: brief.version > 1 ? `v${brief.version}` : undefined, opens }] : [];
   const waits = waitingRound(interview);
   for (const [index, round] of (interview?.brainstorm?.rounds ?? []).entries()) {
-    rows.push({ key: roundKey(index + 1), state: round === waits?.round ? "you" : "done", title: `Round ${index + 1}`, about: round === waits?.round ? undefined : agreedRound(interview, round) ? "Agreed as what you want" : saidOf(round), opens });
+    rows.push({ key: roundKey(index + 1), state: round === waits?.round ? "you" : "done", title: `Round ${index + 1}`, about: round === waits?.round ? undefined : round.agreed ? "Agreed as what you want" : saidOf(round), opens });
   }
   for (const branch of interview?.branches ?? []) {
     if (branch.whose !== "user") continue;

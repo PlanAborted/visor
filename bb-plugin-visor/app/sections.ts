@@ -249,7 +249,7 @@ export const REACT_SHEET: SheetMap = {
     presses: ["words"],
   },
   // The sheet shows a round that waits.
-  dropped: ["reactedAt"],
+  dropped: ["reactedAt", "agreed"],
 };
 
 /** The interview's question, and the intent written back. */

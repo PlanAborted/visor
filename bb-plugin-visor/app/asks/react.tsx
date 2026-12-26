@@ -5,14 +5,14 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { count, DraftState, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
-import { agreeable, agreedRound, draftLines, draftSource, drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
+import { agreeable, draftLines, draftSource, drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
 import { roundKey } from "../../read/workflow";
 import { useMinute } from "../data";
 import { useDraft } from "../draft";
 import { ago } from "../frame";
 import { ShowBack } from "../ShowAction";
 import { Button, ClaimRow, Claims, Idea, Picture, ReactionPress, Reactions, Scene, Scenes, rhythm, Sheet, SheetBar, SheetPart, SoFar, SoFarLine, useAct, Words, type FoldPart } from "../ui";
-import { OwnWords } from "./parts";
+import { OwnWords, useHoldsRow } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** A scene's picture is an absolute path, which bb serves from the thread's machine. */
@@ -66,13 +66,15 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
   useMinute();
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
-  const draftKey = `work.react.${threadId}.${round.shownAt}`;
+  const holdsRow = useHoldsRow();
+  // By the scenes themselves: what is pressed and typed stays when Claude writes the draft under them again, and goes with them when it draws others.
+  const draftKey = `work.react.${threadId}.${number}.${round.scenes.map((scene) => `${scene.name}@${scene.picture ?? ""}`).join("|")}`;
   const [draft, setDraft, forgetDraft] = useDraft(draftKey, round.words ?? "");
   const [kept, setKept, forgetKept] = useDraft(`${draftKey}.presses`, recorded(round));
   const pressed = JSON.parse(kept) as Pressed;
   const typed = draft.trim();
   const taken = press.pending || press.doneOn(SEND) || press.doneOn(AGREE);
-  const holds = typed !== "" || Object.values(pressed).some((reaction) => reaction !== Reaction.none);
+  const holds = typed !== "" || round.scenes.some((scene) => (pressed[scene.name] ?? Reaction.none) !== Reaction.none);
   const [drawn, ideas] = [drawnOf(round), ideasOf(round)];
   // A second press on the same reaction takes it back.
   const toggle = (scene: SceneRecord, reaction: Reaction) => setKept(JSON.stringify({ ...pressed, [scene.name]: pressed[scene.name] === reaction ? Reaction.none : reaction }));
@@ -148,7 +150,7 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
           </SheetPart>
         </>
       }
-      behind={roundParts(threadId, interview, round)}
+      behind={roundParts(threadId, interview, round, (key) => holdsRow([key]))}
       bar={
         <SheetBar lines={lines} shown={agrees ? 1 : 0} error={press.error}>
           {agrees ? (
@@ -169,27 +171,27 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
 }
 
 /** The rounds the user reacted to, each with its scenes and what they said, one part for each; `now` is the round the sheet itself shows. */
-export function roundParts(threadId: string, interview: Interview | null, now: Round | null = null, open: (key: string) => boolean = () => false): FoldPart[] {
+export function roundParts(threadId: string, interview: Interview | null, now: Round | null, open: (key: string) => boolean): FoldPart[] {
   return (interview?.brainstorm?.rounds ?? []).flatMap((round, index) => {
     if (round === now) return [];
     return [{
       title: `Round ${index + 1}: ${round.title}`,
-      holds: count(drawnOf(round).length, "scene"),
+      holds: round.scenes.length === 0 ? null : count(drawnOf(round).length, "scene"),
       open: open(roundKey(index + 1)),
       body: (
         <div data-item={roundKey(index + 1)} className={cn("flex flex-col", rhythm.inner)}>
           {round.words ? <SheetPart label="You said"><Words>{round.words}</Words></SheetPart> : null}
-          <Claims>
+          {round.scenes.length === 0 ? null : <Claims>
             {round.scenes.map((scene) => <ClaimRow key={scene.name} state="said" claim={reactionSaid(scene) ?? scene.name} proof={<>{scene.moment}<ScenePicture threadId={threadId} scene={scene} /></>} />)}
-          </Claims>
-          {interview && agreedRound(interview, round) ? <DraftParts interview={interview} round={round} /> : null}
+          </Claims>}
+          {interview && (round.agreed || round.scenes.length === 0) ? <DraftParts interview={interview} round={round} /> : null}
         </div>
       ),
     }];
   });
 }
 
-/** The round that waits. Each is mounted anew, so no press carries to the next. */
+/** The round that waits, mounted anew each time it is shown. What was pressed is kept by its scenes, so none carries to others. */
 export const react: AskSheet = ({ threadId, task }: { threadId: string; task: Task }) => {
   const waits = waitingRound(task.interview);
   return waits && task.interview ? <RoundSheet key={waits.round.shownAt} threadId={threadId} task={task} interview={task.interview} {...waits} /> : null;
