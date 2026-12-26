@@ -109,7 +109,7 @@ test("after a reaction Claude draws the next round, and is sent on once for each
   // Sent for round two, it is a stop on round two alone: round three is a new send.
   const second = done(react(done(showRound(reacted(), null, ROUND, DRAFT, 3)), 3, [], "Closer", 4));
   assert.equal(moveOf(withInterview(second), { ...REST, sent: sentKeyOf(rest) }).fact, undefined);
-  assert.equal(partsOf(task, { ...REST, working: true })[0]?.say, "Claude draws round 2");
+  assert.equal(partsOf(task, { ...REST, working: true })[0]?.say, "Draws round 2 from what you said");
 });
 
 test("no task is sized, and no chief reacts, while a brainstorm runs, Automatic or not", () => {
@@ -212,7 +212,7 @@ test("a task started as a brainstorm reads as one before its first round, and is
   const task = taskSchema.parse({ ...withInterview(shownAt1()), interview: null, asked: { quote: ASK, ask: ASK, brainstorm: true } });
   const working = { ...REST, working: true };
   assert.equal(rowSaid({ task, move: moveOf(task, working) }).say, "Draws possibilities for you");
-  assert.deepEqual([partsOf(task, working)[0]?.name, partsOf(task, working)[0]?.say], ["Brainstorm", "Claude draws round 1"]);
+  assert.deepEqual([partsOf(task, working)[0]?.name, partsOf(task, working)[0]?.say], ["Brainstorm", "Draws possibilities for you"]);
   assert.deepEqual([moveOf(task, REST).text, moveOf(task, REST).action?.next], [DRAW_ROUND, "draw round 1"]);
   assert.match(sizingRefusal(task) ?? "", /show round one/);
 });

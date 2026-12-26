@@ -1,4 +1,4 @@
-// Every state a task can stand in, one record each: the 76 states of the redesign's table ("Whose turn a task is"),
+// Every state a task can stand in, one record each: the states of the redesign's table ("Whose turn a task is") and a brainstorm's,
 // under the names the table gives them. A test that reads each of them holds a surface to the whole shape of a task.
 import { taskSchema, type Rest, type Task } from "../../model/index.js";
 import type { ThreadState } from "../../read/move.js";
@@ -22,6 +22,11 @@ const plan = (status: string, extra = {}) => ({ kind: "plan", version: 1, status
 const built = (status: string, extra = {}) => ({ kind: "built", version: 1, status, body: BUILT, ...extra });
 const step = (extra = {}) => ({ title: "Build the export", owner: "claude", state: "todo", ...extra });
 const base = { grounding: { ...GROUNDING, at: 1 }, brief: { ...BRIEF, version: 1, at: 1 }, interview: agreed };
+const round = (fields = {}) => ({ title: "What could bring people back?", scenes: [{ name: "The warm tray", moment: "Tuesday, 16:40.", picture: "/tmp/tray.png", possible: "Warm bread.", couldFail: "Two messages a day." }], shownAt: 2, ...fields });
+const DRAFTED = { purpose: "Bread is warm.", lines: [{ state: "wanted", text: "Warm bread", scene: "The warm tray", quote: null }] };
+/** A task whose intent a brainstorm finds, by the rounds shown so far. */
+const drawing = (...rounds: object[]) => ({ ...base, interview: { ask: "Show me what is possible", changedAt: 2, brainstorm: { rounds } } });
+const REACTED = round({ reactedAt: 3, words: "The tray." });
 const PULLS = { kind: "pulls", version: 1, status: "waiting", body: { pulls: [{ repo: "shop", title: "feat: export", why: "x", changes: ["x"], ...DRAWN, risk: { reversible: true, undo: "x", reach: "x" } }] } };
 const doneBuild = { ...base, plan: plan("approved"), steps: [step({ state: "done", proof: "ok" })], buildStarted: 1 };
 const acceptedPR = { ...doneBuild, built: built("approved"), landing: "pull-request" };
@@ -62,6 +67,13 @@ const CASES: [string, object | null, ThreadState][] = [
   ["ask: an interview question", { ...base, interview: { ask: "x", branches: [{ id: "b1", question: "Which plants get a reminder?", whose: "user", state: "open", at: 2, take: "All of them", why: "x", options: [], after: [] }], changedAt: 2 } }, rest],
   ["ask: the intent written back", { ...base, interview: { ...agreed, agreed: null, branches: [{ id: "b1", question: "Which plants get a reminder?", whose: "user", state: "answered", answer: "All", answeredBy: "user", at: 1, settledAt: 2, take: "All of them", why: "x", options: [], after: [] }] } }, rest],
   ["the intent written back, the session works", { ...base, interview: { ...agreed, agreed: null, branches: [{ id: "b1", question: "Which plants get a reminder?", whose: "user", state: "answered", answer: "All", answeredBy: "user", at: 1, settledAt: 2, take: "All of them", why: "x", options: [], after: [] }] } }, work],
+  ["brainstorm: round one is drawn", { ...base, interview: null, asked: { quote: "Show me what is possible", ask: "Show me what is possible", brainstorm: true } }, work],
+  ["brainstorm: the session rests before round one", { ...base, interview: null, asked: { quote: "Show me what is possible", ask: "Show me what is possible", brainstorm: true } }, rest],
+  ["ask: a round of a brainstorm", drawing(round()), rest],
+  ["a round of a brainstorm waits, the session works", drawing(round()), work],
+  ["brainstorm: the next round is drawn", drawing(REACTED), work],
+  ["brainstorm: the session rests before the next round", drawing(REACTED), rest],
+  ["ask: the draft of a brainstorm, alone", drawing(REACTED, round({ scenes: [], shownAt: 4, draft: DRAFTED })), rest],
   ["ask: the plan", { ...base, plan: plan("waiting") }, rest],
   ["ask: the report, lands by pull request", { ...doneBuild, landing: "pull-request", built: built("waiting") }, rest],
   ["ask: the report, lands on main", { ...doneBuild, landing: "main", built: built("waiting") }, rest],

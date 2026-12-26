@@ -6,7 +6,7 @@ import { count, type OutgoingArtifact, type Pull, type SlackColleague, type Task
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { didFor } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
-import { brainstorms, drawnOf, nextNumber, waitingRound } from "./brainstorm.js";
+import { drawnOf, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
 import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
@@ -74,11 +74,8 @@ function intentSays(task: Task, state: RowState, now: number): string | null {
     const lines = interview?.understanding?.done.length ?? 0;
     return lines > 0 ? `You agreed ${count(lines, "requirement")}` : interview?.asStated ? "Taken as you said it" : null;
   }
-  if (brainstorms(task)) {
-    const waits = waitingRound(interview);
-    if (waits && waits.round.scenes.length === 0) return "Is this what you want?";
-    return waits ? `Round ${waits.number}, ${count(drawnOf(waits.round).length, "scene")}` : `Claude draws round ${nextNumber(interview)}`;
-  }
+  const waits = waitingRound(interview);
+  if (waits) return waits.round.scenes.length === 0 ? "Is this what you want?" : `Round ${waits.number}, ${count(drawnOf(waits.round).length, "scene")}`;
   if (interview && currentOf(interview)) return questionPosition(interview);
   if (awaitsAgreement(interview)) return "Is this what you want?";
   return state === "working" ? "Claude reads what you ask" : null;
