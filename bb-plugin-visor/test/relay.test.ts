@@ -116,7 +116,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     askReset: async () => false,
     isDeferred: async () => false,
     refreshPulls: async () => undefined,
-    ranks: { ranks: async () => [], setByUser: async () => undefined, setByChief: async () => undefined, setFits: async () => undefined, fits: async () => ({}), slots: async () => [] },
+    ranks: { ranks: async () => [], setByUser: async () => undefined, setByChief: async () => undefined, setFits: async () => undefined, fits: async () => ({}), slots: async () => [] , slotWaits: async () => []},
     mainHealth: async () => [],
     sessionCap: async () => 0,
     goals: createGoals(bb),

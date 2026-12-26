@@ -341,7 +341,7 @@ request you opened. You set the others. The [safety model](safety.md) lists them
 ## 8. The chief, and how it wakes
 
 The chief does not watch every step. The plugin wakes it once for each item it can act on: a decision it may take for you, a
-session that stopped twice in one place, a wait that nothing ends, or a Built report that is yours, which it brings with
+session that rests for its word or with no reason given, a wait that nothing ends, or a Built report that is yours, which it brings with
 its guess. Everything else that is yours goes straight to your On you, with no turn of the chief.
 
 A decision it may take reaches it as soon as it opens, also while the session works on. Each task's row says who has it:

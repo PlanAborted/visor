@@ -4,7 +4,9 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
-import { moveOf } from "../read/move.js";
+import { moveOf, sentKeyOf } from "../read/move.js";
+import { saidOf } from "../read/queue.js";
+import { FACT_STATES, TASK_STATES } from "./support/states.js";
 import { createNotifier, onYouItem } from "../domains/tasks/notify.js";
 import { channelsOn, setChannels } from "../kernel/index.js";
 import { waitsOnBackground } from "../domains/sessions/index.js";
@@ -309,4 +311,34 @@ test("a push that fails leaves its item unnotified, and the next check sends it"
   fail = false;
   await settle();
   assert.deepEqual(sent, [{ title: "Paint the shed", body: "Which colour?", threadId: TASK }]);
+});
+
+test("a notification says the task's row, word for word, in every state that asks", async (t) => {
+  const { state, sent, settle, bb } = notifierOn(t);
+  const asked = [...TASK_STATES, ...FACT_STATES].filter(({ task, thread }) => task && !thread.archived && !thread.turn && !thread.settling && !thread.slotWait);
+  let told = 0;
+  for (const { name, task: record, thread } of asked) {
+    const task = { ...record!, work: false };
+    const again = moveOf(task, thread).action ? sentKeyOf(moveOf(task, thread)) : undefined;
+    Object.assign(state, { task, card: thread.pending, status: thread.working ? "active" : "idle", background: thread.background ? 1 : 0, chief: chief(again ? { sent: { [TASK]: again } } : {}) });
+    const read = { thread: { id: TASK, parentThreadId: CHIEF, hasPendingInteraction: thread.pending, status: state.status }, task, move: moveOf(task, thread) };
+    await bb.storage.kv.delete(`notified:${TASK}`);
+    sent.length = 0;
+    await settle();
+    const wanted = onYouItem(read, state.chief) ? [saidOf(read, state.chief).say] : [];
+    told += wanted.length;
+    assert.deepEqual(sent.map((each) => (each as { body: string }).body), wanted, name);
+  }
+  assert.ok(told > 30, `${told} states ask`);
+});
+
+test("a rest whose session still runs a command notifies once the command ended", async (t) => {
+  const { state, sent, settle } = notifierOn(t);
+  const task = TASK_STATES.concat(FACT_STATES).find((each) => each.name === "it rests on the user's reaction")!.task!;
+  Object.assign(state, { task: { ...task, work: false }, background: 1 });
+  await settle();
+  assert.deepEqual(sent, []);
+  state.background = 0;
+  await settle();
+  assert.deepEqual(sent.map((each) => (each as { body: string }).body), ["Your reaction to round two"]);
 });

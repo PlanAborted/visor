@@ -179,7 +179,7 @@ export interface ChiefDeps {
   /** Whether the user set the thread aside until a date (the deferrals domain): the chief is not woken for it until then. */
   isDeferred(threadId: string): Promise<boolean>;
   /** Each open task's priority and place, the chief's and the user's levels, and the chief's goal fit (the ranks domain). */
-  ranks: Pick<Ranks, "ranks" | "setByUser" | "setByChief" | "setFits" | "fits" | "slots">;
+  ranks: Pick<Ranks, "ranks" | "setByUser" | "setByChief" | "setFits" | "fits" | "slots" | "slotWaits">;
   /** Whether main passes each repo's main check, as last read, and which open task fixes it (the main health domain). */
   mainHealth(): Promise<MainHealth[]>;
   /** How many of the chief's children may work at once under Automatic; 0 sets no cap (the settings). */

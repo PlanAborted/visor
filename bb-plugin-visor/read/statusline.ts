@@ -1,6 +1,6 @@
 // A task's status line: where the task stands, read from its record each time it is drawn. The chief's messages
 // carry a reference to a task, and bb draws this line in its place, so no message holds a copy of the state that ages.
-// The task's move, which leads the line, is the sidebar's (shownMoveOf); this file reads what the line says under it.
+// The sentence that leads the line is the task's row in the list (queue.ts, saidOf); this file reads what the line says under it.
 import type { Decision, Hold, Step, Task } from "../model/index.js";
 import { DECIDER } from "./decider.js";
 import { landNowOf, PULL_STAGES, pullStageOf, PullStage } from "./landing.js";

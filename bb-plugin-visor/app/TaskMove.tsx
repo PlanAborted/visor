@@ -1,33 +1,14 @@
 // A task's move on the pane of its stage: whose it is, and the one act a move of the user's takes.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { Task } from "../model";
 import { DECIDER } from "../read/decider";
-import { HELD, hasLanded, progressOf, timedText, type Move } from "../read/move";
-import { plainWords } from "../read/spoken";
-import { useMinute, useSay } from "./data";
+import { HELD, hasLanded, progressOf, type Move } from "../read/move";
+import { useSay } from "./data";
 import { ago } from "./frame";
-import { Button, Failed, fill, ink, radius, space, tone, type, useAct } from "./ui";
-
-function MoveGlyph({ move }: { move: Pick<Move, "group"> }) {
-  if (move.group === "needs-you") {
-    return (
-      <span className="inline-flex size-4 shrink-0 items-center justify-center" aria-label="On you">
-        <span className={cn("size-2", radius.dot, fill.you)} />
-      </span>
-    );
-  }
-  if (move.group === "working") {
-    return <Icon name="Spinner" aria-label="Working" className={cn("size-4 shrink-0 animate-spin", ink[2])} />;
-  }
-  if (move.group === "waiting") {
-    return <Icon name="Clock" aria-label="Waiting" className={cn("size-4 shrink-0", tone.warn)} />;
-  }
-  return <Icon name="CircleCheck" aria-label="Resting" className={cn("size-4 shrink-0", ink[3])} />;
-}
+import { Button, Failed, space, useAct } from "./ui";
 
 /** Who paused a task and when, and the chief's reason. */
 export const pausedSaid = (hold: NonNullable<Task["hold"]>): { by: string; why: string | null } =>
@@ -103,21 +84,6 @@ function HoldPress({ threadId, label }: { threadId: string; label: string }) {
         </Button>
       </div>
       <Failed reason={press.error} />
-    </div>
-  );
-}
-
-/** A move that is not the user's: whose it is. How far the steps are is the task's list (ListTab.tsx). */
-export function MoveLine({ move }: { move: Pick<Move, "group" | "text"> & Partial<Pick<Move, "since" | "timed">> }) {
-  // A landing's line says how long its stage has run, counted again each minute.
-  useMinute();
-  const text = move.timed && move.since != null ? timedText({ text: move.text, timed: move.timed }, ago(move.since)) : move.text;
-  return (
-    <div className={cn("flex items-start", space.gap[2])}>
-      <span className="inline-flex h-5 items-center">
-        <MoveGlyph move={move} />
-      </span>
-      <p className={cn("min-w-0 flex-1", type.body, ink[1])}>{plainWords(text)}</p>
     </div>
   );
 }

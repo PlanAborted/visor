@@ -18,7 +18,7 @@ import {
   RestOn,
   type Task,
 } from "../../model/index.js";
-import { alreadySent, isWorking, itemOf, MoveFact, moveOf, type Move } from "../../read/move.js";
+import { alreadySent, isWorking, itemOf, MoveFact, moveOf, readsBackground, type Move } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { isAutomaticAsk, pastGoes } from "../../read/asks.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
@@ -185,8 +185,7 @@ export async function createState(deps: ChiefDeps) {
     const own = task && pastGoes(task);
     const atRest = moveOf(own, { ...state, working: false });
     const now: Move = automatic && working && own && isAutomaticAsk(own, atRest) ? atRest : moveOf(own, state);
-    // Only a send-on waits on a background command: no other move reads it.
-    const background = now.action !== null && (await deps.waitsOnBackground(threadId));
+    const background = readsBackground(now) && (await deps.waitsOnBackground(threadId));
     const move = background ? moveOf(own, { ...state, background }) : now;
     const item = itemOf(own, move);
     // A task whose workspace bb could not set up takes no message: the chief neither presses nor decides on it.
@@ -203,9 +202,12 @@ export async function createState(deps: ChiefDeps) {
     );
     return gone ? null : standing(threadId);
   }
-  /** What the chief may do, in its own words: a move the plugin sends on is the chief's to steer once the session stopped on it again. */
-  const mayOf = async (id: string, each: { may: ChiefMay | null; move: Move; task: Task | null }) =>
-    each.move.fact === MoveFact.rests && each.task?.rest?.on === RestOn.chief ? "steer" : each.may !== "press" ? each.may : alreadySent(await bb.storage.kv.get<string>(sentOnKey(id)), each.move) ? "steer" : null;
+  /** What the chief may do, in its own words: a rest for its word is its to answer, and a move the plugin sends on is its to steer once the session rests on it again. */
+  const mayOf = async (id: string, each: { may: ChiefMay | null; move: Move; task: Task | null }) => {
+    if (each.move.fact === MoveFact.rests && each.task?.rest?.on === RestOn.chief) return "steer";
+    if (each.may !== "press") return each.may;
+    return alreadySent(await bb.storage.kv.get<string>(sentOnKey(id)), each.move) ? "steer" : null;
+  };
   /** Whose word a new hold of the chief's waits on: under Automatic, the chief's own. */
   const resumesOf = async (): Promise<Hold["resumes"]> => ((await automaticOf(bb)) ? "chief" : "user");
 

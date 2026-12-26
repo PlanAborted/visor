@@ -503,7 +503,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   async function endRest(threadId: string): Promise<void> {
     const task = await readTask(threadId);
     if (!task?.rest || !(await reachedSince(bb, threadId, task.rest.at, [await deps.senderId()]))) return;
-    await forgetSent(threadId);
+    await forgetSent(threadId, task.rest.at);
   }
 
   /**
@@ -614,10 +614,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   async function moved(threadId: string): Promise<void> {
     if (!(await sendOn(threadId))) await deps.wakeChief(threadId);
   }
-  /** Forget the move the session was last sent on, so the same move later is sent again, and the reason it rested with. */
-  async function forgetSent(threadId: string): Promise<void> {
-    const rest = (await readTask(threadId))?.rest;
-    if (rest) await updateTask(threadId, (latest) => (latest.rest?.at === rest.at ? { ...latest, rest: null } : latest));
+  /** Forget the move the session was last sent on, so the same move later is sent again, and the reason it rested with: the one given at `restAt`, or the one that stands. */
+  async function forgetSent(threadId: string, restAt?: number): Promise<void> {
+    const at = restAt ?? (await readTask(threadId))?.rest?.at;
+    if (at !== undefined) await updateTask(threadId, (latest) => (latest.rest?.at === at ? { ...latest, rest: null } : latest));
     await bb.storage.kv.set(sentOnKey(threadId), "");
   }
 

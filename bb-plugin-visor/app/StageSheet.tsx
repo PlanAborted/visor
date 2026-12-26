@@ -338,7 +338,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       stage={stage}
       asks
       sign={held ? "stop" : paused ? "aside" : "you"}
-      quiet={part.say === move.text || held ? [kind] : [kind, part.say]}
+      quiet={part.say === move.text || held || paused || stuck || yours ? [kind] : [kind, part.say]}
       question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you press it." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}

@@ -572,6 +572,9 @@ export function unlinkedWaitOf(task: Task, at: Pick<Move, "nobody">): { step: St
 export const restOn = (task: Pick<Task, "rest"> | null | undefined, move: Pick<Move, "text" | "key" | "action">): Rest | null =>
   task?.rest && move.action && alreadySent(task.rest.move, move) ? task.rest : null;
 
+/** Whether a background command of the session changes the move: it goes on past a send-on and past a reason to rest, and no other move reads it. */
+export const readsBackground = (move: Pick<Move, "action" | "fact">): boolean => move.action !== null || move.fact === MoveFact.rests;
+
 /** Who a rest on the chief waits for: a part's supervisor is its lead. */
 export const supervisorName = (task: Pick<Task, "part">): string => (task.part ? "lead" : "chief");
 

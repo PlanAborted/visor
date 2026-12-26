@@ -12,13 +12,12 @@ import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
 import { AskInMessage } from "./ChiefAsk";
-import { LIFECYCLES, useChief, useShownMove, useTaskRows } from "./chief";
+import { LIFECYCLES, useChief, useRowSaid, useTaskRows } from "./chief";
 import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
 import { untilText } from "./deferrals";
 import { ReadFailed } from "./frame";
 import { KeyedTaskLink } from "./KeyedTitle";
-import { MoveLine } from "./TaskMove";
-import { control, line, radius, space, Text, type } from "./ui";
+import { control, line, Mark, radius, space, Text, type, type MarkName } from "./ui";
 
 /** A task reference: a bb thread id. Directive attributes are untrusted text. */
 const THREAD_ID = /^thr_[a-z0-9]+$/;
@@ -53,10 +52,10 @@ function TaskName({ threadId, task }: { threadId: string; task: Task }) {
   );
 }
 
-/** One task's line, read live: its name, its move as On you reads it, then its step, landing, hold, date set aside and question. */
+/** One task's line, read live: its name, its row's sentence as the task list says it, then its step, landing, hold, date set aside and question. */
 function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId: string | null }) {
   const task = useTask(threadId);
-  const move = useShownMove(threadId, task);
+  const said = useRowSaid(threadId, task);
   const { failedOf, retry, readClosed } = useAllTasks();
   const deferred = useDeferrals();
   const now = useMinute();
@@ -71,7 +70,12 @@ function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId
   return (
     <Frame>
       <TaskName threadId={threadId} task={task} />
-      <MoveLine move={move} />
+      {said ? (
+        <div className={cn("flex", space.gap[2])}>
+          <Mark name={said.mark as MarkName} />
+          <Text as="p">{said.say}</Text>
+        </div>
+      ) : null}
       {statusWords(status, untilText).map((words) => (
         <Text key={words} as="p" ink={2}>{words}</Text>
       ))}

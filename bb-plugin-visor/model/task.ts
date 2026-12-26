@@ -177,7 +177,7 @@ export type Reads = z.infer<typeof readsSchema>;
 
 /** Whose word or act ends a rest: the user's, the chief's (a swarm lead's on its part), or someone or something no link names. */
 export const RestOn = { user: "user", chief: "chief", other: "other" } as const;
-/** The most characters of a rest's needs: the longest a phone's task row shows whole beside its title (the gallery's cut check measures it). */
+/** The most characters of a rest's needs: "Your reaction to the new drawings" fits it, and a row of a rest on the user holds nothing else. */
 export const NEEDS_MAX = 32;
 /**
  * Why a session rests where its record alone would send it on, as the session said it with visor_rest or the chief as it

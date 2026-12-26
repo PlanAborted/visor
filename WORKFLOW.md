@@ -466,7 +466,7 @@ shows (`model/task.ts#restSchema`, `app/StuckSheet.tsx#RestSheet`). The chief sa
 (`domains/chief/tools/bring.ts#restsFor`). The plugin sends no session on past its reason (`read/move.ts#restMove`). The
 reason explains one move: it ends once the task's record shows another (`read/rest.ts#withoutPastRest`) or a message
 reaches the session from anyone but the plugin (`domains/sessions/index.ts#endRest`), and a cleared context keeps it. One on the
-chief wakes the chief, and so does one on someone no link names (`domains/chief/wake.ts#unlinkedWakeOf`).
+chief wakes the chief, and so does one on someone no link names (`domains/chief/wake.ts#unlinkedWakeOf`): a rest the chief leaves becomes yours, as any item it leaves (`domains/chief/wake.ts#bringLeft`).
 
 A session that rests again in the same place with no reason needs you, and its row says so: "Rests on step 3, no reason
 given" (`read/move.ts#onceSent`, `read/row.ts#unsaidSaid`). Its sheet shows its last words, with one press to go on, or to
@@ -475,10 +475,11 @@ sent on either: its row reads *Stopped on an error* until you or the chief send 
 deferred is never sent on: it stands in For later.
 
 **One text for each state.** The row's sentence (`read/queue.ts#saidOf`) is what the list, the stage in hand of the
-task's page (`read/parts.ts#partsOf`), the notification and the chief's `visor_chief_tasks` say. The page keeps words of
+task's page (`read/parts.ts#partsOf`), the notification, the chief's `visor_chief_tasks` and the task lines in its messages say. The chief's tool names a reviewer by login, and does not say that a turn went quiet. The page keeps words of
 its own only where an ask of yours waits, on the stage that holds it. A red cross marks a failure alone
-(`read/row.ts#isStop`). `./bb-plugin-visor/test/says.test.ts` reads every state on each surface: it fails on a state with no words, on two
-surfaces that differ, and on a red cross on anything that is no failure.
+(`read/row.ts#isStop`). `./bb-plugin-visor/test/says.test.ts` reads every state on the list and the page: it fails on a state with no words, on two
+that differ, and on a red cross on anything that is no failure. `./bb-plugin-visor/test/notify.test.ts` and
+`./bb-plugin-visor/test/chief.test.ts` hold the notification and the chief's tool to the same sentence in every state.
 
 What nobody is on needs you too, with the mark of an ask or of a stop, and never reads as a calm wait or as done
 (`read/move.ts#Nobody`): a merge a branch rule blocks, a pull request nobody was asked to review, or approved and still a
