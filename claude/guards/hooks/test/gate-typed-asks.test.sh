@@ -90,7 +90,7 @@ asks_nothing=(
     'The rename is deferred to January. Your word starts it sooner.'
     'The task is parked. Only your word resumes it.'
     'The change is built. It lands only when you say "deploy".'
-    'I keep the report back until you tell me which rate you choose.'
+    'I keep the report back until you tell me, then I send it.'
     # The answer is a press.
     'Nothing else runs: I am waiting for your answer in the Task pane.'
     'Nothing else runs: I am waiting for your answer on the card.'
@@ -107,6 +107,12 @@ for reply in 'The export can hold the old rows too. If you want it, say so.' \
     'The old rows are still there, and I delete them only if you say so.' \
     'The fix is ready. I deploy it when you say so.' \
     'If you say so, I start the import.' \
+    'Next: your yes or no on the new bucket.' \
+    '**For you:** the hook can refuse it. Say if you want that.' \
+    'I am blocked until you tell me which rate you choose.' \
+    "I'm asking you to tell me whether it loads." \
+    'Open the page, it should show three rows, and tell me whether it does.' \
+    'Everything is ready, and the import starts once you say "go".' \
     'I cannot start until you tell me which rate you choose.' \
     'I need you to reply "go" before the import.' \
     'I want you to tell me whether the page loads.' \
