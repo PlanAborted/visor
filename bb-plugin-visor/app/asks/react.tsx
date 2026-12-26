@@ -4,8 +4,8 @@
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { count, DraftState, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
-import { againSaid, agreeable, draftLines, draftsApart, draftSource, drawnOf, ideasOf, reactionSaid, STATE_SAID, waitingRound, type DraftApart, type Stands } from "../../read/brainstorm";
+import { count, DraftState, Reaction, type DraftLine, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
+import { againSaid, agreeable, draftLines, draftsApart, draftSource, drawnOf, ideasOf, reactionSaid, STATE_SAID, stoodUnder, waitingRound, type DraftApart, type Stands } from "../../read/brainstorm";
 import { draftFollows, intentYes } from "../../read/presses";
 import { roundKey } from "../../read/workflow";
 import { useMinute } from "../data";
@@ -34,22 +34,28 @@ const recorded = (round: Round): string => JSON.stringify(Object.fromEntries(rou
 const ScenePicture = ({ threadId, scene }: { threadId: string; scene: SceneRecord }) =>
   scene.picture === null ? null : <Picture threadId={threadId} root={MACHINE_ROOT} file={scene.picture} caption={scene.name} />;
 
-/** What the user wants so far, each line over what of theirs it comes from. */
-const DraftParts = ({ interview, round }: { interview: Interview; round: Round }) =>
-  Object.values(DraftState).map((state) => {
+/** What the user wants so far, each line over what of theirs it comes from, and the heading an earlier draft had it under. */
+const DraftParts = ({ interview, round }: { interview: Interview; round: Round }) => {
+  const earlier = (interview.brainstorm?.rounds ?? []).filter((each) => each !== round);
+  const from = (line: DraftLine): string | null => {
+    const before = stoodUnder(earlier, line);
+    return [draftSource(interview, line), before && `Stood under ${before} before`].filter(Boolean).join(". ") || null;
+  };
+  return Object.values(DraftState).map((state) => {
     const lines = draftLines(round, state);
     return lines.length === 0 ? null : (
       <SheetPart key={state} label={STATE_SAID[state]}>
         <Claims>
-          {lines.map((line) => <SoFarLine key={line.text} text={line.text} from={draftSource(interview, line)} />)}
+          {lines.map((line) => <SoFarLine key={line.text} text={line.text} from={from(line)} />)}
         </Claims>
       </SheetPart>
     );
   });
+};
 
 /** What an earlier round's draft said that stands nowhere later, each line beside the heading it stood under. */
-function DraftBefore({ apart, number }: { apart: DraftApart; number: number }) {
-  const again = againSaid(apart, number);
+function DraftBefore({ apart, number, agreed }: { apart: DraftApart; number: number; agreed: boolean }) {
+  const again = againSaid(apart, number, agreed);
   return (
     <>
       {apart.purpose !== null || apart.lines.length > 0 ? (
@@ -192,7 +198,7 @@ export function roundParts(threadId: string, interview: Interview | null, now: R
           {round.scenes.length === 0 ? null : <Claims>
             {round.scenes.map((scene) => <ClaimRow key={scene.name} state="said" claim={reactionSaid(scene) ?? scene.name} proof={<>{scene.moment}<ScenePicture threadId={threadId} scene={scene} /></>} />)}
           </Claims>}
-          {apart ? <DraftBefore apart={apart} number={index + 1} /> : null}
+          {apart ? <DraftBefore apart={apart} number={index + 1} agreed={round.agreed} /> : null}
         </div>
       ),
     };

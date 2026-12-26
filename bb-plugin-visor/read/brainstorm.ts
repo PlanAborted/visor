@@ -1,7 +1,7 @@
 // Reading a brainstorm: the round that stands, whether it waits on the user, and what comes next. The brainstorm finds a
 // task's intent backwards: the session shows a few drawn possibilities, and what the user wants is written down from
 // their reactions. Its writes are the intent domain's (domains/intent/brainstorm.ts).
-import { count, DraftState, Reaction, type Brainstorm, type DraftLine, type Interview, type Round, type Scene, type Task } from "../model/index.js";
+import { count, DraftState, Reaction, type Brainstorm, type DraftLine, type IntentDraft, type Interview, type Round, type Scene, type Task } from "../model/index.js";
 import { plainWords } from "./spoken.js";
 
 type Holds = Pick<Interview, "brainstorm"> | null | undefined;
@@ -45,6 +45,16 @@ export interface Stands {
   lines: readonly { text: string; state: DraftState | null }[];
 }
 
+/** What a sheet says of what the user wants, by the lists it draws. */
+export const standsOf = ({ purpose, done, notWanted, touches }: { purpose: string | null; done: readonly string[]; notWanted: readonly string[]; touches: readonly string[] }): Stands => ({
+  purpose,
+  lines: [
+    ...done.map((text) => ({ text, state: DraftState.wanted })),
+    ...notWanted.map((text) => ({ text, state: DraftState.ruledOut })),
+    ...touches.map((text) => ({ text, state: null })),
+  ],
+});
+
 /** What an earlier round's draft said that neither a later draft nor the sheet says. */
 export interface DraftApart {
   /** Its sentence; null when it is said later. */
@@ -58,6 +68,22 @@ export interface DraftApart {
 
 /** Two lines say the same whatever their marks, their capitals and their last stop. */
 const sameWords = (text: string): string => plainWords(text).replace(/\s+/g, " ").trim().replace(/[.?!]+$/, "").toLowerCase();
+
+/** The first line of a draft that says again what its sentence or another line says; null when each says its own. */
+export function saidTwice({ purpose, lines }: Pick<IntentDraft, "purpose" | "lines">): string | null {
+  const seen = new Set([sameWords(purpose)]);
+  for (const { text } of lines) {
+    if (seen.has(sameWords(text))) return text;
+    seen.add(sameWords(text));
+  }
+  return null;
+}
+
+/** The heading a line stood under in the last earlier draft that said it, when it was another; else null. */
+export function stoodUnder(earlier: readonly Pick<Round, "draft">[], { text, state }: Pick<DraftLine, "text" | "state">): string | null {
+  const before = earlier.flatMap(({ draft }) => draft?.lines ?? []).filter((line) => sameWords(line.text) === sameWords(text)).at(-1);
+  return before && before.state !== state ? STATE_SAID[before.state] : null;
+}
 
 /** What each earlier round's draft said differently, so that no line stands twice; null for a round with no draft. */
 export function draftsApart(earlier: readonly Pick<Round, "draft">[], stands: Stands | null): (DraftApart | null)[] {
@@ -89,13 +115,13 @@ export function draftsApart(earlier: readonly Pick<Round, "draft">[], stands: St
   return [...earlier].reverse().map(apartOf).reverse();
 }
 
-/** How much of a round's draft is said later, and where that stood when it stands elsewhere now; null when none is. */
-export function againSaid({ purpose, lines, again, moved }: DraftApart, number: number): string | null {
+/** How much of a round's draft is said later, and where that stood when the next to say it has it elsewhere; null when none is. `agreed`: its draft became the intent. */
+export function againSaid({ purpose, lines, again, moved }: DraftApart, number: number, agreed = false): string | null {
   if (again === 0) return null;
   const more = purpose !== null || lines.length > 0 ? "more line" : "line";
   const stood = Object.values(DraftState).flatMap((state) => (moved[state] ? [{ heading: STATE_SAID[state], held: moved[state] }] : []));
   const from = stood.map(({ heading, held }) => (again === 1 ? `It stood under ${heading}.` : `${held} of them stood under ${heading}.`));
-  return [`${count(again, more)} of round ${number}'s draft ${again === 1 ? "stands" : "stand"} again later.`, ...from].join(" ");
+  return [`${count(again, more)} of round ${number}'s draft ${again === 1 ? "stands" : "stand"} ${agreed ? "in the intent" : "again later"}.`, ...from].join(" ");
 }
 
 /** Whether the user can agree the round's draft as what they want: it holds something wanted. */

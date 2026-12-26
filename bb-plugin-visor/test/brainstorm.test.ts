@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DraftState, type IntentDraft, itemKey, Reaction, taskSchema, type Interview, type ShownRound, type Task } from "../model/index.js";
 import { agreeDraft, applyIntent, endBrainstorm, react, reactInThread, showRound, type Applied } from "../domains/intent/index.js";
-import { againSaid, brainstormRuns, brainstorms, draftsApart, draftSource, roundNow, saidOf, waitingRound, type Stands } from "../read/brainstorm.js";
+import { againSaid, brainstormRuns, brainstorms, draftsApart, draftSource, roundNow, saidOf, standsOf, stoodUnder, waitingRound } from "../read/brainstorm.js";
 import { switched } from "../domains/tasks/switch.js";
 import { AGREE_MOVE } from "../read/asks.js";
 import { chiefMay } from "../read/chief.js";
@@ -572,21 +572,40 @@ test("a draft written again with no change to a line says only that its lines st
   assert.equal(againSaid(apart!, 2), "2 lines of round 2's draft stand again later.");
 });
 
+test("a line that moves twice is read against the next draft to say it, and stands beside the heading it had last", () => {
+  const say = (state: DraftState) => ({ draft: draftOf(`They want it ${state}.`, wanted("A bell"), { ...wanted("Half price at six"), state }) });
+  const held = drawn(say(DraftState.wanted), say(DraftState.open), say(DraftState.wanted));
+  assert.deepEqual(before(held).map((apart) => apart?.moved), [undefined, { wanted: 1 }, { open: 1 }]);
+  const earlier = held.brainstorm!.rounds.slice(0, -1);
+  assert.equal(stoodUnder(earlier, wanted("half price at six.")), "Still open");
+  assert.equal(stoodUnder(earlier, wanted("A bell")), null);
+  assert.equal(stoodUnder(earlier, wanted("A loyalty card")), null);
+});
+
+test("a draft that says one thing twice is refused, under one heading, two, or in its own sentence", () => {
+  for (const twice of [wanted("a message a day."), open("A message a day"), wanted("Warm bread brings them back")])
+    assert.match(showRound(reacted(), null, null, { ...FIRST, lines: [...FIRST.lines, twice] }, 3).refusal ?? "", /twice: give each line once/);
+});
+
 test("a line that a draft holds twice, or that is its own sentence, shows once", () => {
   const [apart] = draftsApart([{ draft: draftOf("Warm bread", wanted("Warm bread."), wanted("A bell"), open("A bell")) }], null);
   assert.deepEqual(texts(apart), ["Warm bread", "A bell"]);
 });
 
 test("an agreed draft leaves the intent's own lines out, and with nothing said later the last draft shows whole", () => {
-  const waits = done(showRound(drawn({ draft: FIRST }), null, null, SECOND, 30));
+  const ruled = { ...wanted("A loyalty card"), state: DraftState.ruledOut };
+  const shown = { ...SECOND, lines: [...SECOND.lines, ruled] };
+  const waits = done(showRound(drawn({ draft: FIRST }), null, null, shown, 30));
   const agreed = done(agreeDraft(waits, 30, 31));
-  const { purpose, done: lines } = agreed.understanding!;
-  const stands: Stands = { purpose, lines: lines.map((text) => ({ text, state: DraftState.wanted })) };
-  const [, first, last] = draftsApart(agreed.brainstorm!.rounds, stands);
+  const [, first, last] = draftsApart(agreed.brainstorm!.rounds, standsOf(agreed.understanding!));
+  assert.deepEqual(last?.moved, {});
+  // Written again since, the intent holds one of them as a thing it only touches.
+  const touched = standsOf({ ...agreed.understanding!, done: ["A message a day"], touches: ["Half price at six"] });
+  assert.deepEqual(draftsApart(agreed.brainstorm!.rounds, touched).at(-1)?.moved, { wanted: 1 });
   assert.deepEqual(texts(last), [null, "Bread for a neighbour"]);
-  assert.equal(againSaid(last!, 3), "2 more lines of round 3's draft stand again later.");
+  assert.equal(againSaid(last!, 3, true), "3 more lines of round 3's draft stand in the intent.");
   assert.deepEqual(texts(first), [FIRST.purpose]);
-  assert.deepEqual(texts(draftsApart(waits.brainstorm!.rounds, null).at(-1)), [SECOND.purpose, ...SECOND.lines.map((line) => line.text)]);
+  assert.deepEqual(texts(draftsApart(waits.brainstorm!.rounds, null).at(-1)), [shown.purpose, ...shown.lines.map((line) => line.text)]);
 });
 
 test("one line that stands again is said in the singular", () => {
