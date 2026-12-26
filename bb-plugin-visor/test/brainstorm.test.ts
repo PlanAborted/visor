@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DraftState, type IntentDraft, itemKey, Reaction, taskSchema, type Interview, type ShownRound, type Task } from "../model/index.js";
 import { agreeDraft, applyIntent, react, reactInThread, showRound, type Applied } from "../domains/intent/index.js";
-import { brainstormRuns, draftSource, roundNow, saidOf, waitingRound } from "../read/brainstorm.js";
+import { brainstormRuns, brainstorms, draftSource, roundNow, saidOf, waitingRound } from "../read/brainstorm.js";
+import { switched } from "../domains/tasks/switch.js";
+import { AGREE_MOVE } from "../read/asks.js";
 import { chiefMay } from "../read/chief.js";
 import { askedItem, didOf } from "../read/did.js";
 import { doneLines, sizingRefusal } from "../read/interview.js";
@@ -94,7 +96,7 @@ test("a round that waits is the user's to look at: it is never sent on, and neve
 test("while the session works on what the user typed, the round leaves their list, and comes back if it rests with nothing recorded", () => {
   const task = withInterview(shownAt1());
   const working = moveOf(task, { ...REST, working: true });
-  assert.deepEqual([working.group, rowSaid({ task, move: working }).say], ["working", "Reads what you said"]);
+  assert.deepEqual([working.group, rowSaid({ task, move: working }).say], ["working", "Works on round 1"]);
   assert.equal(moveOf(task, REST).group, "needs-you");
 });
 
@@ -155,9 +157,19 @@ test("a wanted or ruled out line with no reaction or quote behind it is refused,
   assert.equal(second(withLine({ ...line, state: open, scene: "Bread for a neighbour" })).refusal, null);
 });
 
+test("a draft written again while its round waits keeps the scenes, and a yes to the one before is refused", () => {
+  const grown = { ...DRAFT, lines: [...DRAFT.lines, { state: DraftState.open, text: "Who bakes on Sunday", scene: null, quote: null }] };
+  const again = done(showRound(done(second()), null, null, grown, 5));
+  assert.equal(again.brainstorm?.rounds.length, 2);
+  assert.deepEqual([waitingRound(again)?.round.scenes.length, waitingRound(again)?.round.draft?.lines.length], [4, 5]);
+  assert.match(agreeDraft(again, 3, 6).refusal ?? "", /wrote this again/);
+});
+
 test("each line reads back what it comes from", () => {
   const held = done(second());
-  assert.deepEqual(DRAFT.lines.map((line) => draftSource(held, line)), ["You said more of The warm tray", "“never more than one message a day”", "You said not this to The baker asks you", "You said nothing of Bread for a neighbour"]);
+  assert.deepEqual(DRAFT.lines.map((line) => draftSource(held, line)), ["You said more of The warm tray", "“never more than one message a day”", "You said not this to The baker asks you", "You pressed nothing on Bread for a neighbour"]);
+  const pressedOnly = done(showRound(done(react(shownAt1(), 1, [{ name: "The warm tray", reaction: Reaction.more }], null, 2)), null, ROUND, { ...DRAFT, lines: [DRAFT.lines[0]!] }, 3));
+  assert.equal(draftSource(pressedOnly, { scene: "Bread for a neighbour", quote: null }), "You said nothing of Bread for a neighbour");
 });
 
 test("a yes makes the draft the agreed intent, ends the brainstorm, and lets the task be sized", () => {
@@ -206,13 +218,34 @@ test("a task started as a brainstorm reads as one before its first round, and is
 });
 
 const INTENT = { ask: null, criteria: null, asStated: false, branches: [], keep: [], drop: [], settled: [], answers: [], understanding: null, agreed: null };
-const branch = (whose: "user" | "session") => ({ id: "who", title: null, plain: null, question: "Who bakes?", why: null, changes: null, take: "Rosa", dependsOn: [], rests: [], whose, tried: null, whyNot: null }) as never;
+const branch = (whose: "user" | "session") => ({ id: "who", title: null, plain: null, question: "Who bakes?", why: null, changes: null, take: "Rosa", dependsOn: [], rests: [], whose, tried: [], whyNot: null }) as never;
 
 test("no question of the user's is asked while a brainstorm runs, and an interview's open ones are dropped when it starts", () => {
   assert.match(applyIntent(shownAt1(), { ...INTENT, branches: [branch("user")] }, 2).refusal ?? "", /A brainstorm runs/);
   assert.equal(applyIntent(shownAt1(), { ...INTENT, branches: [branch("session")] }, 2).refusal, null);
   const asked = done(applyIntent(null, { ...INTENT, ask: ASK, branches: [branch("user")] }, 1));
   assert.deepEqual(done(showRound(asked, null, ROUND, null, 2)).branches.map((each) => [each.state, each.answer]), [["dropped", "Claude shows possibilities instead of asking it."]]);
+});
+
+test("a fact the session still looks for holds no yes back, and no round drops it", () => {
+  const looking = done(applyIntent(done(second()), { ...INTENT, branches: [branch("session")] }, 4));
+  assert.equal(done(showRound(looking, null, ROUND, DRAFT, 5)).branches[0]?.state, "open");
+  assert.equal(doneLines(withInterview(done(agreeDraft(looking, 3, 6)))).length, 2);
+});
+
+test("an agreed intent of a brainstorm changes only with the user's yes again", () => {
+  const agreed = done(agreeDraft(done(second()), 3, 4));
+  assert.match(applyIntent(agreed, { ...INTENT, ask: "Send it by mail", asStated: true }, 5).refusal ?? "", /waits for their yes again/);
+  const restated = done(applyIntent(agreed, { ...INTENT, ask: "Send it by mail", understanding: { ...agreed.understanding!, done: ["A mail when your bread leaves the oven"] } }, 5));
+  assert.match(sizingRefusal(withInterview(restated)) ?? "", /did not agree the intent yet/);
+  assert.equal(moveOf(withInterview(restated), REST).text, AGREE_MOVE);
+  assert.equal(sizingRefusal(withInterview(done(applyIntent(restated, { ...INTENT, agreed: "Yes, by mail" }, 6)))), null);
+});
+
+test("an answer task a brainstorm started becomes a change task whose intent is found as any other", () => {
+  const task = taskSchema.parse({ kind: "answer", asked: { quote: ASK, ask: ASK, brainstorm: true } });
+  assert.equal(brainstorms(task), true);
+  assert.equal(brainstorms(switched(task)), false);
 });
 
 // ── In the plugin ────────────────────────────────────────────────────────
@@ -310,4 +343,35 @@ test("a yes typed in the thread agrees the draft in the user's own words", async
   userWrites(yes);
   assert.match(await call({ agreed: { quote: yes } }), /Size the task/);
   assert.equal((await read()).interview?.agreed?.quote, yes);
+});
+
+test("the whole message is kept as the reaction, though the session quotes a part of it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const { call, read, userWrites, round } = await host(t);
+  await call({ ask: ASK, round });
+  t.mock.timers.tick(1000);
+  userWrites(WORDS);
+  await call({ reaction: { quote: "The warm tray is how I buy bread" } });
+  assert.equal(roundNow((await read()).interview)?.round.words, WORDS);
+});
+
+test("only the user's own words end a brainstorm, and the interview then takes what they want", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const { call, read, harness, userWrites, round } = await host(t);
+  await call({ ask: ASK, round });
+  t.mock.timers.tick(1000);
+  const no = "No, just build the one message a day";
+  assert.match(await call({ ends: { quote: no } }), /^refused: That quote is not/);
+  userWrites(no);
+  assert.match(await call({ ends: { quote: no } }), /ended on the user's word/);
+  assert.equal(waitingRound((await read()).interview), null);
+  assert.match(String(await harness.callAgentTool("visor_intent", { ask: no, asStated: true }, { threadId: TASK })), /taken as stated/);
+});
+
+test("a yes comes alone, and a draft holds at most four lines of each state", async (t) => {
+  const { call, round } = await host(t);
+  await call({ ask: ASK, round });
+  assert.match(await call({ agreed: { quote: "Yes, that is what I want" }, round }), /^refused: .*record agreed alone/);
+  const five = Array.from({ length: 5 }, (_, index) => ({ state: DraftState.open, text: `Point ${index}`, scene: null, quote: null }));
+  assert.match(second({ ...DRAFT, lines: five }).refusal ?? "", /more than 4 lines/);
 });

@@ -12,6 +12,9 @@ export const brainstormRuns = (interview: Interview | null | undefined): intervi
 /** Whether the task's intent is found by a brainstorm that did not end: one that runs, or one the ask starts with no round shown yet. */
 export const brainstorms = (task: Pick<Task, "asked" | "interview">): boolean => brainstormRuns(task.interview) || (task.interview === null && task.asked?.brainstorm === true);
 
+/** Whether the user agreed an intent that a brainstorm found. It holds no question, so an intent written again on it still needs their yes. */
+export const foundByBrainstorm = (interview: Interview | null | undefined): boolean => interview?.brainstorm != null && interview.understanding !== null;
+
 /** The drawn scenes of a round, and its small ideas: a scene with no picture is an idea in one line. */
 export const drawnOf = (round: Pick<Round, "scenes">): Scene[] => round.scenes.filter((scene) => scene.picture !== null);
 export const ideasOf = (round: Pick<Round, "scenes">): Scene[] => round.scenes.filter((scene) => scene.picture === null);
@@ -26,11 +29,8 @@ export function roundNow(interview: Holds): { round: Round; number: number } | n
 /** The round the user has not reacted to yet; null when the next move is Claude's. */
 export function waitingRound(interview: Holds): { round: Round; number: number } | null {
   const now = roundNow(interview);
-  return now && now.round.reactedAt === null ? now : null;
+  return now && now.round.reactedAt === null && interview?.brainstorm?.endedAt === null ? now : null;
 }
-
-/** Whether the user's yes to this round's draft ended the brainstorm: the round then holds no reaction of its own. */
-export const agreedRound = (interview: Holds, round: Round): boolean => interview?.brainstorm?.endedAt != null && interview.brainstorm.endedAt === round.reactedAt;
 
 /** The lines of a round's draft that stand one way; none on a round with no draft. */
 export const draftLines = (round: Pick<Round, "draft">, state: DraftState): DraftLine[] => round.draft?.lines.filter((line) => line.state === state) ?? [];
@@ -44,6 +44,10 @@ export function sceneNamed(interview: Holds, name: string): Scene | null {
   return shown.filter((scene) => scene.reaction !== Reaction.none).at(-1) ?? shown.at(-1) ?? null;
 }
 
+/** Whether the user wrote something on a round that shows the scene: their words can speak of it, though they pressed nothing on it. */
+export const wordsMaySpeakOf = (interview: Holds, name: string): boolean =>
+  (interview?.brainstorm?.rounds ?? []).some((round) => round.words !== null && round.scenes.some((scene) => scene.name.toLowerCase() === name.toLowerCase()));
+
 /** What a line of the draft comes from, as the sheet says it beside the line; null on an open line that names nothing. */
 export function draftSource(interview: Holds, { quote, scene: name }: Pick<DraftLine, "quote" | "scene">): string | null {
   if (quote !== null) return `“${quote}”`;
@@ -53,7 +57,7 @@ export function draftSource(interview: Holds, { quote, scene: name }: Pick<Draft
     case Reaction.more: return scene.picture === null ? `You asked to see ${scene.name} drawn` : `You said more of ${scene.name}`;
     case Reaction.mix: return `You asked to mix in ${scene.name}`;
     case Reaction.not: return `You said not this to ${scene.name}`;
-    case Reaction.none: return `You said nothing of ${scene.name}`;
+    case Reaction.none: return wordsMaySpeakOf(interview, scene.name) ? `You pressed nothing on ${scene.name}` : `You said nothing of ${scene.name}`;
   }
 }
 

@@ -355,7 +355,10 @@ export function claudeDoes(task: Task, stage: number): string {
   if (stage === INTENT_STAGE) {
     if (!task.grounding) return READS_CODE;
     if (!task.brief) return "Claude writes the brief";
-    if (brainstorms(task)) return waitingRound(task.interview) ? READS_REACTION : drawsSaid(task.interview);
+    if (brainstorms(task)) {
+      const waits = waitingRound(task.interview);
+      return waits ? `Claude works on round ${waits.number}` : drawsSaid(task.interview);
+    }
     return task.interview && checkingOf(task.interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude finds the intent";
   }
   if (stage === BUILD_STAGE) {
@@ -490,8 +493,6 @@ export const WHO_MAX = 18;
 const STEP_WAIT = "Waits on";
 /** Who a wait waits on while its thread has no ticket key and no title yet: never its raw thread id. */
 export const UNNAMED_WAIT = "a task not named";
-/** The move of a session that works while a round waits: it may be reading what the user typed in the thread. */
-export const READS_REACTION = "Claude reads what you said";
 /** The move of a session that read nothing yet. */
 export const READS_CODE = "Claude reads the ticket and the code";
 /** The move of a session that waits on the plugin's background ticket reads. */

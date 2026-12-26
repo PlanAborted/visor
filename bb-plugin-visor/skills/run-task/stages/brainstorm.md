@@ -31,6 +31,9 @@ them react, and write the intent down from their reactions. `visor_brainstorm` k
 - **`draft` grows under the scenes.** `purpose` says what the scenes they liked share, which they may never have said. Each line is `wanted`, `ruledOut` or
   `open`, from the `scene` they reacted to or their words as `quote`; the plugin refuses a wanted or ruled out line with nothing of theirs behind it. What
   they said nothing of stands under `open`, or is left out. Word each `wanted` line so they can see it is true once the work is done: it becomes a requirement. A `ruledOut` line names the thing itself ("Bread held for you"), never "no" before it.
+- Words that react to no scene (where the idea lives, what it must not touch) need no round: give the `draft` again, alone, with those words as `quote` and
+  no `reaction`. The scenes stay for them to react to.
+- When they ask for no brainstorm after all, give their words in `ends`, then follow `stages/intent.md`.
 - A correction brings a new round or a new draft, never a defence of the old one. Never ask them to fill the draft in.
 - **The end.** Once nothing that matters is open, give the `draft` alone. Their yes, a press or their words in `agreed`, makes it the agreed intent: size the
   task as any other, and settle each open point in the plan, as a choice with your recommendation when it is theirs. When no idea is worth having, say so.

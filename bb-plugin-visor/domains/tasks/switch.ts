@@ -19,11 +19,11 @@ export function switchRefusal(task: Task, quote: string | null, heard: boolean):
 
 /**
  * The answer task as a change task: its answer kept for reading, its intent, tier, plan and steps cleared for the
- * change's own. The brief, the grounding and the decisions stay: they are the research the change starts from.
+ * change's own, which is found by questions even where a brainstorm found the research's. The brief, the grounding and the decisions stay: they are the research the change starts from.
  */
 export function switched(task: Task): Task {
   const replaced = task.answer && { answer: task.answer, intent: task.intent, done: doneLines(task) };
-  return { ...task, kind: "change", answer: null, replaced, intent: null, tier: null, plan: null, steps: [] };
+  return { ...task, kind: "change", answer: null, replaced, intent: null, tier: null, plan: null, steps: [], asked: task.asked && { ...task.asked, brainstorm: false } };
 }
 
 /** What the session does once the task is a change task. */

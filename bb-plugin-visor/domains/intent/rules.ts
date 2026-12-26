@@ -10,7 +10,7 @@
 // what each writer may change, which question the user sees next, and when
 // the task may be sized.
 import { MAX_BRANCHES, type Actor, type Branch, type Criterion, type Interview, type MappedBranch, type Ticket, type Understanding } from "../../model/index.js";
-import { brainstormRuns } from "../../read/brainstorm.js";
+import { brainstormRuns, foundByBrainstorm } from "../../read/brainstorm.js";
 import { criteriaRefusal } from "./criteria.js";
 import { AGREED_BY_USER, frontierOf, isAgreed, list, open, statedOf, takeIsStale } from "../../read/interview.js";
 
@@ -66,6 +66,9 @@ export interface IntentInput {
 export function applyIntent(current: Interview | null, input: IntentInput, now: number, tickets: readonly Ticket[] = []): Applied {
   if (brainstormRuns(current) && (input.asStated || input.understanding || input.agreed || input.branches.some((branch) => branch.whose === "user"))) {
     return refused("A brainstorm runs: what the user wants is written down from their reactions, in visor_brainstorm's draft, never asked here. Only a fact you find goes in this tree meanwhile.");
+  }
+  if (foundByBrainstorm(current) && input.asStated) {
+    return refused("The user agreed this intent from a brainstorm: what changes in it waits for their yes again. Write it back in understanding, with their words as the ask.");
   }
   if (!current && input.ask === null) return refused("Give the ask first: the user's or the ticket's own words, word for word, in ask.");
   if (tickets.length > 0 && input.ask !== null && (input.criteria ?? []).length === 0) {
@@ -156,7 +159,7 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
 
   if (input.understanding) {
     if (input.agreed) return refused("The user agrees the understanding after they read it: record their words in a later call.");
-    if (branches.length === 0) return refused("An ask with no branch is taken as stated: record asStated instead, or map the branches that make it unclear.");
+    if (branches.length === 0 && !foundByBrainstorm(current)) return refused("An ask with no branch is taken as stated: record asStated instead, or map the branches that make it unclear.");
     // Written while questions are open, it is a draft: it stands only once written after the last answer.
     interview = { ...interview, understanding: input.understanding, statedAt: now };
   }

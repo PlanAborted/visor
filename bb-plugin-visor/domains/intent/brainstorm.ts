@@ -3,7 +3,7 @@
 // thread's words. No reaction is ever the session's own: it passes on only words the caller found in the thread.
 import { type DraftLine, DraftState, type IntentDraft, MAX_DRAFT_LINES, Reaction, type Interview, type Round, type ShownRound } from "../../model/index.js";
 import { AGREED_BY_USER, isAgreed } from "../../read/interview.js";
-import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, waitingRound } from "../../read/brainstorm.js";
+import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
 import { refused, type Applied } from "./rules.js";
 
 /** One press on a scene, by the scene's name. */
@@ -34,6 +34,9 @@ const DRAFT_TITLE = "Is this what you want?";
 /** What becomes of a question a brainstorm takes the place of. */
 const DRAWN_INSTEAD = "Claude shows possibilities instead of asking it.";
 
+/** What becomes of a fact not found yet when the user agrees the draft. */
+const AGREED_WITHOUT = "The user agreed what they want before it was found.";
+
 /** The reactions that carry a line of each state. A silent scene carries none: it can only stand open. */
 const CARRIES: Record<Exclude<DraftState, "open">, readonly Reaction[]> = { wanted: [Reaction.more, Reaction.mix], ruledOut: [Reaction.not] };
 const STATE_SAID: Record<DraftState, string> = { wanted: "Wanted", ruledOut: "Ruled out", open: "Still open" };
@@ -45,6 +48,7 @@ function lineRefusal(interview: Interview, line: DraftLine): string | null {
   if (line.scene !== null && !scene) return `${named} names ${line.scene}, which no round shows: give the scene's own name.`;
   if (line.state === DraftState.open || line.quote !== null) return null;
   if (!scene) return `${named} comes from nothing the user said. Give the scene they reacted to, or quote their own words; else put it under open, or leave it out.`;
+  if (scene.reaction === Reaction.none && wordsMaySpeakOf(interview, scene.name)) return `${named} rests on ${scene.name}, and the user pressed nothing on it. Quote their own words when they speak of it; else silence is no reaction: put it under open, or leave it out.`;
   if (scene.reaction === Reaction.none) return `${named} rests on ${scene.name}, and the user said nothing of it: silence is no reaction. Put it under open, or leave it out.`;
   if (scene.picture === null) return `${named} rests on ${scene.name}, which the user only asked to see drawn. Put it under open, or quote their own words.`;
   if (!CARRIES[line.state].includes(scene.reaction)) return `${named} says the reverse of what the user pressed on ${scene.name}.`;
@@ -61,27 +65,32 @@ function draftRefusal(interview: Interview, draft: IntentDraft): string | null {
 /**
  * The session's round, shown to the user, or why it is refused. A round they did not react to yet is replaced: they see
  * one round at a time. `ask` starts the record of a task that holds none. From round two on the draft of what they want
- * stands under the scenes, or alone, with no new scene. Questions still open are dropped: the rounds ask in their place.
+ * stands under the scenes, or alone, with no new scene: under a round that still waits, its scenes stay. Questions still open are dropped: the rounds ask in their place.
  */
 export function showRound(current: Interview | null, ask: string | null, shown: ShownRound | null, draft: IntentDraft | null, now: number): Applied {
   if (!current && ask === null) return refused("Give the ask first: the user's own words, word for word, in ask.");
   if (current && isAgreed(current)) return refused("The intent is agreed already. A question that opens later about what the user means goes through visor_intent.");
   const shared = shown && sharedName(shown);
   if (shared) return refused(`Two scenes are called ${shared}: give each a name of its own, as the user says it back.`);
-  const round: Round = {
-    title: shown?.title ?? DRAFT_TITLE,
-    why: shown?.why ?? null,
-    scenes: [
-      ...(shown?.scenes ?? []).map((scene) => ({ ...scene, reaction: Reaction.none })),
-      ...(shown?.ideas ?? []).map((idea) => ({ ...idea, picture: null, possible: null, couldFail: null, reaction: Reaction.none })),
-    ],
-    draft,
-    shownAt: now,
-    words: null,
-    reactedAt: null,
-  };
   const held: Interview = current ?? {
     ask: "", asStated: false, branches: [], criteria: [], changedAt: now, understanding: null, statedAt: null, agreed: null, brainstorm: null,
+  };
+  // The draft written again while its scenes wait, from words that react to none of them: the scenes stay.
+  const kept = shown ? null : (waitingRound(held)?.round ?? null);
+  const round: Round = {
+    title: shown?.title ?? kept?.title ?? DRAFT_TITLE,
+    why: shown?.why ?? kept?.why ?? null,
+    scenes: shown
+      ? [
+          ...shown.scenes.map((scene) => ({ ...scene, reaction: Reaction.none })),
+          ...shown.ideas.map((idea) => ({ ...idea, picture: null, possible: null, couldFail: null, reaction: Reaction.none })),
+        ]
+      : (kept?.scenes ?? []),
+    draft,
+    shownAt: now,
+    words: kept?.words ?? null,
+    reactedAt: null,
+    agreed: false,
   };
   const rounds = held.brainstorm?.rounds ?? [];
   const before = waitingRound(held) ? rounds.slice(0, -1) : rounds;
@@ -89,7 +98,7 @@ export function showRound(current: Interview | null, ask: string | null, shown: 
   if (!draft && before.length > 0) return refused("From round two on, give draft with the round: what the user wants so far, each line with the reaction it comes from.");
   const unfounded = draft && draftRefusal({ ...held, brainstorm: { endedAt: null, rounds: before } }, draft);
   if (unfounded) return refused(unfounded);
-  const branches = held.branches.map((branch) => (branch.state === "open" ? { ...branch, state: "dropped" as const, answer: DRAWN_INSTEAD, settledAt: now } : branch));
+  const branches = held.branches.map((branch) => (branch.state === "open" && branch.whose === "user" ? { ...branch, state: "dropped" as const, answer: DRAWN_INSTEAD, settledAt: now } : branch));
   return {
     interview: { ...held, ask: ask ?? held.ask, asStated: false, branches, changedAt: now, brainstorm: { endedAt: null, rounds: [...before, round] } },
     refusal: null,
@@ -104,10 +113,13 @@ export function agreeDraft(current: Interview | null, shownAt: number, now: numb
   if (round.shownAt !== shownAt) return refused("Claude wrote this again since you read it: read it again, then agree.");
   if (!round.draft || !agreeable(round)) return refused("Nothing stands under Wanted yet, so there is nothing to agree: say what strikes you.");
   const texts = (state: DraftState) => draftLines(round, state).map((line) => line.text);
-  const ended = withLast(current, { ...round, reactedAt: now });
+  const ended = withLast(current, { ...round, reactedAt: now, agreed: true });
+  // A fact the session still looked for holds no yes back: what matters of it stands under open, for the plan.
+  const branches = current.branches.map((branch) => (branch.state === "open" ? { ...branch, state: "dropped" as const, answer: AGREED_WITHOUT, settledAt: now } : branch));
   return {
     interview: {
       ...ended,
+      branches,
       brainstorm: ended.brainstorm && { ...ended.brainstorm, endedAt: now },
       understanding: { purpose: round.draft.purpose, done: texts(DraftState.wanted), notWanted: texts(DraftState.ruledOut), touches: [] },
       statedAt: now,
@@ -142,3 +154,6 @@ export function reactInThread(current: Interview | null, quote: string, now: num
   const words = round.words === null ? quote : `${round.words}\n${quote}`;
   return { interview: withLast(current, { ...round, words, reactedAt: round.reactedAt ?? now }), refusal: null };
 }
+
+/** The brainstorm ended on the user's word, with no draft agreed: what they want is found by questions, or taken as stated. */
+export const endBrainstorm = (current: Interview, now: number): Interview => ({ ...current, changedAt: now, brainstorm: current.brainstorm && { ...current.brainstorm, endedAt: now } });

@@ -2,7 +2,7 @@
 // says it in, and when Claude took it up. The sheet stays as it was pressed (app/AskedSheet.tsx) until the user goes on.
 import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Now, type RecordKind, type Task, TurnState } from "../model/index.js";
 import { mergeable, type AskKind } from "./asks.js";
-import { agreedRound, saidOf, waitingRound } from "./brainstorm.js";
+import { saidOf, waitingRound } from "./brainstorm.js";
 import { goFollows, questionFollows } from "./follows.js";
 import { waitingDecisions } from "./held.js";
 import { AGREED_BY_CHIEF, awaitsAgreement, currentOf } from "./interview.js";
@@ -75,7 +75,7 @@ function answered(text: string, note: string | null = null): Pick<Did, "answer" 
   return { answer: short ? sentence(text) : null, words: short ? (note ? { label: "You added", text: note } : null) : { label: "You answered", text: note ? `${text}\n${note}` : text } };
 }
 
-const YES_FOLLOWS = "Claude plans it and starts.";
+const yesFollows = (task: Task) => (task.kind === "answer" ? "Claude looks into it and answers." : "Claude plans it and starts.");
 const RETURNS = "It returns here once it is changed.";
 const YES = { how: Pressed.yes, answer: "Yes.", words: null, choice: "" } as const;
 const back = (note: string | null) => ({ how: Pressed.back, answer: "Not yet.", words: note ? { label: "You asked", text: note } : null, verb: "Sent back", follows: RETURNS, choice: "" }) as const;
@@ -103,13 +103,13 @@ export function didOf(task: Task, item: string): Did | null {
     case "round": {
       const round = task.interview?.brainstorm?.rounds.find((each) => String(each.shownAt) === id);
       if (!round || round.reactedAt === null) return null;
-      if (agreedRound(task.interview, round)) return { ...YES, answer: null, verb: "Agreed", follows: YES_FOLLOWS, kind: "intent" };
+      if (round.agreed) return { ...YES, answer: null, verb: "Agreed", follows: yesFollows(task), kind: "intent" };
       const said = saidOf(round);
       return { how: Pressed.yes, answer: null, words: { label: "You said", text: said }, verb: "Sent", follows: "Claude draws the next round from it.", kind: "intent", choice: said };
     }
     case INTENT_ITEM:
       if (!task.interview?.agreed || task.interview.agreed.quote === AGREED_BY_CHIEF) return null;
-      return { ...YES, answer: null, verb: "Agreed", follows: YES_FOLLOWS, kind: "intent" };
+      return { ...YES, answer: null, verb: "Agreed", follows: yesFollows(task), kind: "intent" };
     case "plan": {
       const { plan } = task;
       if (!plan || String(plan.version) !== id || plan.by !== "user") return null;

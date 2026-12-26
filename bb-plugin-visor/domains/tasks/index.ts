@@ -344,6 +344,8 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
         ...(ticketsSay ? [ticketsSay] : []),
         task.kind === "mechanic"
           ? `Named. ${MECHANIC_RUNS}`
+          : brainstorms(task)
+            ? `Named. ${ROUND_ONE}`
           : task.kind === "answer"
             ? "Named, as an answer task: it reads repos and edits none, outside its thread storage and the temp folder. Now record the intent with visor_intent, then size the task with visor_propose_plan."
             : task.tier?.level === "quick"
