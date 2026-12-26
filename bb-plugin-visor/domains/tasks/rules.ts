@@ -83,7 +83,7 @@ export function stepRefusal(task: Task, step: Step, move: StepMove): string | nu
     return `Step ${number} is the user's: it is done on their press on its page (I did it), or when they write so. Mark it done with their words as quote, or end your turn.`;
   }
   if (theirs && !heard) {
-    return "That quote is not in what the user wrote to you, to the chief or on a card they answered. Quote their own words exactly, or wait for them.";
+    return "That quote is not in what the user wrote to this task: to you, through the chief, in the ask, on a card or on a sheet. Quote their own words exactly, or wait for them.";
   }
   if (state === "done" && !theirs && !proof) return "A step is done only with its proof: what it did and what showed it, in one plain line.";
   // An answer task's proof is the source it read (a path, a link): only a change task's step reads as a plain line.

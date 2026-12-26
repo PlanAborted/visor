@@ -23,7 +23,7 @@ export function reopenRefusal(task: Task, ground: ReopenGround, closed: boolean)
   }
   if (task.reopened) return "This task is already open again: build the change, and report it with visor_report_built.";
   if (!hasLanded(task)) return "This task has not landed: nothing to open again. Take the change in as the work goes, with a plan revision when it changes the plan.";
-  if (ground.quote && !ground.heard) return "Those words are not in what the user wrote, here, through the chief or on a card they answered. Quote their own words asking for the change, exactly as they wrote them.";
+  if (ground.quote && !ground.heard) return "Those words are not in what the user wrote to this task: here, through the chief, in the ask, on a card or on a sheet. Quote their own words asking for the change, exactly as they wrote them.";
   return null;
 }
 

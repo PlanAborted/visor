@@ -471,6 +471,36 @@ test("a draft line quotes the words a round's sheet sent, a short whole answer i
   assert.match(await call({ round, draft: { purpose: DRAFT.purpose, lines: [{ state: "wanted", text: "Rye on Fridays", scene: null, quote: "Rye" }] } }), /waits for the user/);
 });
 
+test("a draft line quotes the answer the user typed or picked on the Intent sheet, and never Claude's reading of one; a picked option closes no step", async (t) => {
+  const { draftOn, harness, read, userWrites } = await drafting(t);
+  const ids = ["oven", "days", "queue"];
+  const questions = ids.map((id) => ({ ...(branch("user") as object), id, at: Date.now(), take: "Bake in the old oven", changes: [{ answer: "Bake each loaf twice", effect: "More bread." }, { answer: "Bake in the old oven", effect: "Same bread.", isTake: true }] }));
+  const interview = { ...(await read()).interview!, branches: questions };
+  const set = await harness.runCli(["set", TASK, JSON.stringify({ ...(await read()), interview })]);
+  assert.equal(set.exitCode, 0, set.stderr);
+  const answer = (id: string, words: string | null) => harness.callRpc("intent_answer", { threadId: TASK, id, words } as never);
+  await answer("oven", null);
+  await answer("days", "Bake each loaf twice\nRye bread belongs to Friday");
+  t.mock.timers.tick(1000);
+  userWrites("The line is long on Saturday");
+  const heard = await harness.callAgentTool("visor_intent", { answers: [{ id: "queue", answer: "Open a second counter on Saturday", quote: "The line is long on Saturday" }] }, { threadId: TASK });
+  assert.equal(typeof heard, "string", JSON.stringify(heard));
+  assert.match(await draftOn("Open a second counter on Saturday"), NOT_THEIRS);
+  for (const quote of ["Bake in the old oven", "Bake each loaf twice", "Rye bread belongs to Friday"]) taken(await draftOn(quote));
+  const steps = taskSchema.parse({ steps: [{ title: "Clean the oven", owner: "you", inPerson: "device" }] }).steps;
+  assert.equal((await harness.runCli(["set", TASK, JSON.stringify({ ...(await read()), steps })])).exitCode, 0);
+  const closes = async (quote: string) => typeof (await harness.callAgentTool("visor_step", { number: 1, state: "done", quote }, { threadId: TASK })) === "string";
+  for (const quote of ["Bake in the old oven", "Bake each loaf twice", "Open a second counter on Saturday"]) assert.equal(await closes(quote), false, quote);
+  assert.equal(await closes("Rye bread belongs to Friday"), true);
+});
+
+test("a draft line never quotes the card a task was started on: the press is the user's, its words are not", async (t) => {
+  const { draftOn, setTask } = await drafting(t);
+  const pressed = 'On the card "Does rye bread belong to Friday?" the user chose "Yes, every Friday" (decision ab12).';
+  await setTask((task) => ({ ...task, asked: { quote: pressed, ask: "Plan the rye bread", summary: null, brainstorm: true } }));
+  assert.match(await draftOn("rye bread belong to Friday"), NOT_THEIRS);
+});
+
 test("a draft line quotes a short whole message of the thread, though the user wrote again since", async (t) => {
   const { draftOn, userWrites } = await drafting(t);
   userWrites("Rye.");

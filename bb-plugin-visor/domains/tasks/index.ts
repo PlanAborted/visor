@@ -3,10 +3,11 @@
 // set a task by hand.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
+import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait, type DecisionRecord, itemKey } from "../../model/index.js";
 import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, typedSince, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { brainstorms } from "../../read/brainstorm.js";
 import { editRefusal, frontierOf, nextOf, ROUND_ONE } from "../../read/interview.js";
+import { picksOf } from "../../read/sheets.js";
 import { afterLandingLeft, hasLanded, inATurn, isWorking, moveOf, OLD_TASK_COMMANDS, progressOf, sentKeyOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
 import type { SessionKind } from "../sessions/index.js";
 import type { Context } from "../context/index.js";
@@ -99,6 +100,8 @@ export interface TasksDeps {
   chief: () => { id(): string | null; adopt(threadId: string): Promise<void> } | null;
   /** The chief's state as the On you reads it, with the moves the plugin sent each session on; null with no chief. */
   chiefState: () => Promise<ChiefState | null>;
+  /** Every decision of the record (the decisions domain). */
+  records: () => Promise<DecisionRecord[]>;
   handContext: Context["handContext"];
   missingContext: Context["missingContext"];
   brokenNow: Context["brokenNow"];
@@ -144,24 +147,45 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
   const { readTask, updateTask } = store;
   const nameRefusal = createNameCheck();
   /**
+   * The answers the user gave on the Intent sheet: what they typed, and the options they picked, which the session
+   * wrote. The interview keeps an answer without who worded it, so the decision record tells: one with a source was
+   * given in the thread or through the chief, and holds the session's or the chief's reading of it.
+   */
+  async function sheetAnswers(threadId: string, task: Task): Promise<{ typed: string[]; picked: string[] }> {
+    const branches = (task.interview?.branches ?? []).filter((each) => each.answeredBy === "user");
+    const records = branches.length > 0 ? (await deps.records()).filter((each) => each.threadId === threadId && each.by === "user" && each.source === null) : [];
+    const typed: string[] = [];
+    const picked: string[] = [];
+    for (const branch of branches) {
+      const sent = records.find((each) => each.item === itemKey("branch", branch.id) && each.choice === branch.answer)?.choice.split("\n") ?? [];
+      const offered = new Set([branch.take, ...picksOf(branch).map((pick) => pick.answer)].flatMap((text) => text.split("\n").map((each) => each.trim())));
+      picked.push(...sent.filter((each) => offered.has(each.trim())));
+      typed.push(sent.filter((each) => !offered.has(each.trim())).join("\n"));
+    }
+    return { typed, picked };
+  }
+
+  /**
    * Whether the user wrote the quote to the task, wherever they wrote it: in its thread, through the chief, in its
    * ask, on a card, or in an answer or a reaction their sheets sent. It is the one source of what counts as their
    * words to a task. A check that asks for their answer to one thing just shown reads typedSince instead.
-   * whole: a short quote ("yes") counts as the whole of any one of these, not only of their latest message.
+   * asSource: the quote is what a line of their draft rests on, and claims nothing was just said. An option they picked on
+   * the Intent sheet then counts too, and a short quote ("yes") as the whole of any one of these, not only of their latest message.
    */
-  async function saidToTask(threadId: string, task: Task, quote: string, whole = false): Promise<boolean> {
+  async function saidToTask(threadId: string, task: Task, quote: string, asSource = false): Promise<boolean> {
     // A press or a note on a sheet reaches the session as the plugin's notice, so its words are read from the task, not the thread.
+    const { typed, picked } = await sheetAnswers(threadId, task);
     const recorded = [
       ...task.decisions.flatMap((each) => (each.answeredBy === "user" && each.quote ? [each.quote] : [])),
-      ...(task.asked?.quote ? [task.asked.quote] : []),
-      ...(task.interview?.branches ?? []).flatMap((each) => (each.answeredBy === "user" && each.answer ? [each.answer] : [])),
+      ...typed,
+      ...(asSource ? picked : []),
       ...(task.interview?.brainstorm?.rounds ?? []).flatMap((each) => each.words ?? []),
     ];
-    if (quoted(recorded, quote, whole) || (await userSaid(bb, threadId, quote))) return true;
-    if (whole && quoted(await typedSince(bb, threadId, 0), quote, true)) return true;
-    // The ask holds the chief's words around the user's: those in it that the user typed to the chief are theirs.
+    if (quoted(recorded, quote, asSource) || (await userSaid(bb, threadId, quote))) return true;
+    if (asSource && quoted(await typedSince(bb, threadId, 0), quote, true)) return true;
+    // The ask holds the chief's words around the user's, and its quote can be a card's text: those the user typed to the chief are theirs.
     const chiefId = deps.chief()?.id();
-    return Boolean(chiefId && task.asked && quoted([task.asked.ask], quote) && (await userSaid(bb, chiefId, quote)));
+    return Boolean(chiefId && task.asked && quoted([task.asked.ask, task.asked.quote ?? ""], quote) && (await userSaid(bb, chiefId, quote)));
   }
 
   /** A thread a wait is on, as bb lists it now (null once deleted), and its task. */

@@ -860,9 +860,10 @@ class, and the read-back in the reply and in `bb visor acts`, bound what such a 
 **The quote limit**, on purpose. The check that a quote is yours finds four or more of your
 characters anywhere you wrote to the thread or the chief (`kernel/said.ts#quoted`). For a task's step, its
 reopening and a line of its draft, one check says what counts (`domains/tasks/index.ts#saidToTask`): your words
-in its thread, those you wrote to the chief once the chief wrote to it, those of yours in its ask, your note on a card, and your answers and reactions on its sheets. The chief's own words never count. A shorter
+in its thread, those you wrote to the chief once the chief wrote to it, those of yours in its ask, your note on a card, and what you typed on its sheets. The chief's own words never count, nor does
+the text of a card. An option you picked on the Intent sheet stands behind a draft's line, and closes no step. A shorter
 quote, such as yes or ok, counts only as the whole of your latest message there, or in a thread whose
-message reached it (`kernel/said.ts#userSaid`). It stops a quote no one wrote. A long quote is not
+message reached it (`kernel/said.ts#userSaid`), and a draft's line also takes it as the whole of any message in the task's thread or on its sheets. It stops a quote no one wrote. A long quote is not
 tied to the decision at hand, and it stays that way until a case shows it must. A press is tied to its card, but the
 check reads words, not meaning: an ask that holds the words you chose can ask for more beside them. The interview is such a case: `visor_intent` counts only what you
 typed in the task's thread after the question was written (`kernel/said.ts#typedSince`), and `visor_brainstorm` does the same for
