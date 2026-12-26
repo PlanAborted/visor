@@ -521,6 +521,10 @@ test("a report handed over while its session works stays in view under Automatic
   // The task's page asks the same thing the list does.
   const pages = (state: ChiefState) => pageAsks(task, openState(task, "thr_built", works, state)).map((each) => each.key);
   assert.deepEqual([pages({ ...on, handed }), pages({ ...on, brought }), pages(on)], [["built:1"], ["built:1"], []]);
+  // A plan behind a question the chief has stays hidden: the session may be replacing it.
+  const both = { ...task, decisions: question(true).decisions, built: null, plan: { status: "waiting", version: 1, body: { steps: [], decisions: [] } } } as unknown as Task;
+  const asked = itemOf(both, moveOf(both, idle))!.key;
+  assert.deepEqual([asked, openState(both, "thr_built", works, { ...on, handed: { thr_built: { item: asked, state: "told" } } }).open], ["question:q1", undefined]);
   // Only an ask the chief may take: an answer, which is the user's alone, stays hidden while its session writes.
   const answer = { ...taskSchema.parse({}), kind: "answer", answer: { status: "waiting", version: 1, body: { change: null } } } as unknown as Task;
   assert.deepEqual([asksOf(answer, false).length, asksOf(answer, true, true).length], [1, 0]);

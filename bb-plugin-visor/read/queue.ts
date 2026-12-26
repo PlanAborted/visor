@@ -76,6 +76,8 @@ export function chiefHas(row: QueueRow, chief: ChiefState | null): TakenBy | nul
 export function openState(task: Task | null | undefined, threadId: string, state: ThreadState, chief: ChiefState | null): ThreadState {
   if (!task || !state.working || !chief?.automatic) return state;
   const own = pastGoes(task);
+  // An ask that shows while the session works, as a question does, brings none of those behind it into view.
+  if (moveOf(own, state).group === "needs-you") return state;
   const rest = moveOf(own, { ...state, working: false });
   const item = isAutomaticAsk(own, rest) ? itemOf(own, rest) : null;
   return item && (chief.handed[threadId]?.item === item.key || broughtFor(chief, threadId, item.key)) ? { ...state, open: true } : state;

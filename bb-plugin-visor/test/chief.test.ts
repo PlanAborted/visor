@@ -1856,6 +1856,28 @@ test("an ask the chief left reaches the user though bb failed the read at its tu
   assert.deepEqual((await chief.brought()).map((each) => each.item), ["plan:2"]);
 });
 
+test("an ask that waited for a chief at work reaches it though bb fails a read at its turn's end or as the ask opens", async (t) => {
+  for (const [name, failing, opensLate] of [["the task's read", CHILD, false], ["the chief's read", CHIEF, false], ["as it opens", CHIEF, true]] as const) {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
+    const { sent, tasks, chief, threads } = await setUp();
+    await chief.setAutomatic(true);
+    tasks.set(CHILD, planWaiting());
+    threads[CHIEF]!.status = opensLate ? "idle" : "active";
+    if (!opensLate) await chief.wakeOnAsk(CHILD);
+    threads[CHIEF]!.status = "idle";
+    const thread = threads[failing]!;
+    Object.defineProperty(threads, failing, { configurable: true, get: () => { throw new Error("bb is down"); } });
+    if (opensLate) await assert.rejects(chief.wakeOnAsk(CHILD), /bb is down/);
+    else await chief.turnEnded("thread.idle");
+    assert.equal(sent.length, 0, name);
+    Object.defineProperty(threads, failing, { configurable: true, writable: true, value: thread });
+    t.mock.timers.tick(LOOK_AGAIN_MS);
+    await settle();
+    assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "told" }, 1], name);
+    t.mock.timers.reset();
+  }
+});
+
 test("an ask whose notice bb took only as the chief's turn on it ended reaches the user, and one the chief works on does not", async (t) => {
   for (const works of [false, true]) {
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });

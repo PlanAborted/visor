@@ -134,6 +134,9 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
       }
       const wake = await wakeOf(threadId);
       if (wake) await tell(threadId, wake);
+    }).catch((cause: unknown) => {
+      lookAgain();
+      throw cause;
     });
   }
 
@@ -310,13 +313,18 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     const wakes: [string, Wake][] = [];
     for (const id of await deps.openThreads()) {
       const wake = await wakeOf(id).catch((cause) => {
+        lookAgain();
         bb.log.warn(`the chief is not woken for ${id}: ${messageOf(cause)}`);
         return null;
       });
       if (wake) wakes.push([id, wake]);
     }
     if (wakes.length === 0) return;
-    if (await chiefBusy(chiefId)) {
+    const busy = await chiefBusy(chiefId).catch((cause: unknown) => {
+      lookAgain();
+      throw cause;
+    });
+    if (busy) {
       for (const [id, wake] of wakes) await waitFor(id, wake);
       return;
     }
@@ -337,11 +345,11 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   }
 
   let again: ReturnType<typeof setTimeout> | undefined;
-  /** Look at what the chief left once more, a while after a turn's end that could not settle it: no other event may come. */
+  /** Look at what waits on the chief once more, as at its turn's end, a while after a failure left some of it on nobody: no other event may come. */
   function lookAgain(): void {
     clearTimeout(again);
     again = setTimeout(() => {
-      turn(LANE, () => bringAllLeft("a second look", Date.now() - LOOK_AGAIN_MS)).catch((cause: unknown) => bb.log.warn(`what the chief left is not looked at again: ${messageOf(cause)}`));
+      turnEnded("a second look", Date.now() - LOOK_AGAIN_MS).catch((cause: unknown) => bb.log.warn(`what the chief left is not looked at again: ${messageOf(cause)}`));
     }, LOOK_AGAIN_MS);
     again.unref?.();
   }
