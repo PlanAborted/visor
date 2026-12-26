@@ -8,7 +8,7 @@ one, `visor_show` gives the interview and what comes next.
 - **A ticket's criteria quote the ticket.** With an `ask` on a ticket, `criteria` restate each acceptance criterion over the ticket's own words; a line from grooming, Figma or another ticket is a question of the user's, never a criterion.
 - **A clear ask is taken as stated.** When two careful readers of the ask would build the same
   thing: `visor_intent` with the `ask`, word for word, and `asStated: true`. Then size the task.
-- **Any other ask is grilled.** Invoke the `grilling` skill with the Skill tool and follow it.
+- **An ask to see what is possible is a brainstorm**: `stages/brainstorm.md`. **Any other ask is grilled.** Invoke the `grilling` skill with the Skill tool and follow it.
   The skill is Matt Pocock's, unchanged. Its rounds are not written in the thread: the Intent
   sheet shows the frontier to the user one question after the other, and this file binds the
   rest to the record.

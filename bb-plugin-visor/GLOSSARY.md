@@ -52,6 +52,15 @@ the panes use these words and define none of them again. Each term serves one li
 - **Intent**: what you mean, agreed before the task is sized. A clear ask is taken as stated.
   Any other ask is found by the *interview*: one question at a time in the Intent stage, each with the
   session's *take*, which the user picks and sends with Answer. It ends on the *understanding* you agree.
+  An ask to see what is possible is found by a *brainstorm* instead.
+- **Brainstorm**: a way to find the intent by showing you possibilities instead of asking questions. The first stage
+  bears its name until you agree. It goes in *rounds*, a few scenes shown together, which you react to at once.
+- **Scene**: one drawn possibility: a name, a real moment, what it makes possible and why it could fail. A *smaller
+  idea* is one with no picture yet, in one line.
+- **Reaction**: what you say of a round: *More of this*, *Mix it in* or *Not this* on a scene, *Draw it* on a smaller
+  idea, and your own words on all of it. Silence is no reaction.
+- **Draft**, of a brainstorm: what you want so far, under the scenes from round two on: wanted, ruled out and still
+  open, each line with the reaction it comes from. Your yes makes it the intent.
 - **Done-when line**: one way you judge the work done, from the agreed intent. Each step serves
   one. The proof answers each. The panes call it a *requirement*.
 - **Stakes**: whether a revert undoes the work, whether the approach is open, and whether a
@@ -159,7 +168,7 @@ the panes use these words and define none of them again. Each term serves one li
   the chief until your message, your *Bring it back* press or words you wrote the chief since bring it back.
 - **Saved for later**: a deferred task that never ran, made by the chief from an idea or work you put off as you gave it.
   It costs nothing until you bring it back, and then starts like a new task, with its whole ask.
-- **Decision**: what is yours alone, from one closed list (`asks.ts`): a question card, the interview's question and
+- **Decision**: what is yours alone, from one closed list (`asks.ts`): a question card, the interview's question, a round of a brainstorm and
   the intent to agree, a plan that waits, a Built report or an answer to accept, and each one-way act.
 - **On you**: every decision and act of yours, across the tasks, in one queue, which the task list shows under
   *Needs you* and the chief's pane one at a time. What is urgent comes first, then what stopped, then what another task waits
