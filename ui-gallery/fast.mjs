@@ -47,6 +47,7 @@ import { chromium } from 'playwright-core';
 import { openScenes } from './scenes.mjs';
 import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
+import { clockStep } from '../bb-plugin-visor/read/time.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
@@ -1141,6 +1142,8 @@ async function sidebar() {
 async function sidebarList() {
   const rooms = {};
   await Promise.all(['desktop', 'mid', 'phone'].map((kind) => withPage(kind, null, async (page) => {
+    // An age that grows a digit can wrap the name beside it and move the rows under it, so the list reads no new minute while its rows are measured.
+    await page.addInitScript((step) => { const every = window.setInterval.bind(window); window.setInterval = (run, ms, ...rest) => (ms === step ? 0 : every(run, ms, ...rest)); }, clockStep(false));
     await show(page, 'list', 'tasks');
     // Measured once the list is drawn, which the capture waits for.
     await shoot(page, kind, 'sidebar', 'list');
