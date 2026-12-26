@@ -192,11 +192,11 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     if ((await bb.storage.kv.get<string>(sentOnKey(threadId))) === sentKeyOf(each.move)) await deps.refreshPulls(threadId);
   }
 
-  /** The same for every open task. One that cannot be read is woken for on its stored read. */
+  /** The same for every open task, at once, so what waits at a turn's end waits for one read at most. One that cannot be read is woken for on its stored read. */
   async function freshenAll(): Promise<void> {
-    for (const id of await deps.openThreads()) {
-      await freshen(id).catch((cause) => bb.log.warn(`the pull requests of ${id} are not read before the chief is woken: ${messageOf(cause)}`));
-    }
+    await Promise.all((await deps.openThreads()).map((id) =>
+      freshen(id).catch((cause: unknown) => bb.log.warn(`the pull requests of ${id} are not read before the chief is woken: ${messageOf(cause)}`)),
+    ));
   }
 
   /** Why the chief is woken for a task now, once per item, or null. */
@@ -345,6 +345,7 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   }
 
   let again: ReturnType<typeof setTimeout> | undefined;
+  bb.onDispose(() => clearTimeout(again));
   /** Look at what waits on the chief once more, as at its turn's end, a while after a failure left some of it on nobody: no other event may come. */
   function lookAgain(): void {
     clearTimeout(again);
