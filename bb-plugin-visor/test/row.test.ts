@@ -32,6 +32,7 @@ test("a row whose taker was not told yet waits for it, by name", () => {
   const row = rowFor(TASK_STATES.find((each) => each.name === "ask: the plan")!);
   const said = (by: TakenBy) => { const { mark, say, fact } = rowSaid(row, by); return [mark, say, fact]; };
   assert.deepEqual(said(TakenBy.waits), ["wait", "Waits for the chief", "for the chief"]);
+  assert.deepEqual(said(TakenBy.lead), ["work", "The lead decides it", "with the lead"]);
   assert.deepEqual(said(TakenBy.leadWaits), ["wait", "Waits for the lead", "for the lead"]);
 });
 

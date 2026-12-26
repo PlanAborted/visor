@@ -286,7 +286,7 @@ function over({ task, move, thread }: SaidRow): RowSaid {
 /** What a move the chief's queue took from the user says: what Claude does with it, or who decides it. */
 function taken(row: SaidRow, by: TakenBy): RowSaid {
   if (by === TakenBy.decides) return said(RowMark.work, "The chief decides it for you", "the chief decides");
-  if (by === TakenBy.lead) return said(RowMark.work, "The lead decides it", "the lead decides");
+  if (by === TakenBy.lead) return said(RowMark.work, "The lead decides it", "with the lead");
   if (by === TakenBy.waits) return said(RowMark.wait, "Waits for the chief", "for the chief");
   if (by === TakenBy.leadWaits) return said(RowMark.wait, "Waits for the lead", "for the lead");
   if (by === TakenBy.steers) return said(RowMark.work, "The chief helps Claude go on", "the chief helps");
