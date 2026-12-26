@@ -41,6 +41,7 @@ async function taskWithAStepOfTheUser(t: TestContext, sessionRows: unknown[]) {
       projects: { list: async () => [] },
     } as never,
   });
+  await bb.storage.kv.set("chief", { threadId: CHIEF });
   await plugin(bb);
   await call(harness, "visor_begin", { title: "Check the price lists" }, { threadId: TASK });
   await call(harness, "visor_ground", GROUNDING, { threadId: TASK });
@@ -87,6 +88,16 @@ test("words the user wrote to the chief count once the chief's message reached t
   const result = await passedOn.markTheirs("the French list is uploaded");
   assert.ok(result.ok, result.text);
   assert.equal((await passedOn.stepOfTheUser())?.proof, `Done on your words: "the French list is uploaded"`);
+});
+
+test("the user's words in the task's ask count before the chief wrote to the session, and the chief's words around them do not", async (t) => {
+  const { harness, markTheirs, stepOfTheUser, taskNow } = await taskWithAStepOfTheUser(t, SESSION_SAID);
+  const asked = { quote: "Check the price lists", ask: 'The user wrote: "the French list is uploaded". Start with the Belgian one.' };
+  assert.equal((await harness.runCli(["set", TASK, JSON.stringify({ ...(await taskNow()), asked })])).exitCode, 0);
+  assert.equal((await markTheirs("Start with the Belgian one")).ok, false);
+  const result = await markTheirs("the French list is uploaded");
+  assert.ok(result.ok, result.text);
+  assert.equal((await stepOfTheUser())?.state, "done");
 });
 
 test("no quote, the session's own words, the chief's words and its first prompt leave the step the user's", async (t) => {

@@ -858,12 +858,15 @@ quote that names a ticket key names every act on that ticket (`domains/acts/trac
 class, and the read-back in the reply and in `bb visor acts`, bound what such a slip reaches.
 
 **The quote limit**, on purpose. The check that a quote is yours finds four or more of your
-characters anywhere you wrote to the thread or the chief (`kernel/said.ts#quoted`), or in your note on a card you answered (`domains/tasks/index.ts#saidToTask`). A shorter
+characters anywhere you wrote to the thread or the chief (`kernel/said.ts#quoted`). For a task's step, its
+reopening and a line of its draft, one check says what counts (`domains/tasks/index.ts#saidToTask`): your words
+in its thread, those you wrote to the chief once the chief wrote to it, those of yours in its ask, your note on a card, and your answers and reactions on its sheets. The chief's own words never count. A shorter
 quote, such as yes or ok, counts only as the whole of your latest message there, or in a thread whose
 message reached it (`kernel/said.ts#userSaid`). It stops a quote no one wrote. A long quote is not
 tied to the decision at hand, and it stays that way until a case shows it must. A press is tied to its card, but the
 check reads words, not meaning: an ask that holds the words you chose can ask for more beside them. The interview is such a case: `visor_intent` counts only what you
-typed in the task's thread after the question was written (`kernel/said.ts#typedSince`).
+typed in the task's thread after the question was written (`kernel/said.ts#typedSince`), and `visor_brainstorm` does the same for
+a reaction, a yes to the draft and the end of a brainstorm. `visor_switch` also takes words the chief passed on, both typed and passed on after the research began.
 
 ## What a session knows
 

@@ -39,6 +39,7 @@ export interface IntentDeps {
   requireTask: Tasks["requireTask"];
   interviewOf: Tasks["interviewOf"];
   updateInterview: Tasks["updateInterview"];
+  saidToTask: Tasks["saidToTask"];
   remember: Decisions["remember"];
   quotableTickets: Tickets["quotableTickets"];
   storedReads: Tickets["storedReads"];
@@ -49,7 +50,7 @@ export interface IntentDeps {
 }
 
 export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
-  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, remember, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
+  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask, remember, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
 
   /**
    * Whether one of a task's tickets sits under one of the epics, its parent or its parent's parent, or why the
@@ -272,7 +273,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
 
   bb.agents.registerTool({
     name: "visor_brainstorm",
-    description: `Find what the user wants by showing them possibilities, when their ask asks to see what is possible or holds no clear picture yet (the run-task skill's stages/brainstorm.md). It stands in for visor_intent's questions. The user reacts to a whole round at once, on the Intent stage's sheet or in this thread, and you draw the next round from what they said.\n- ask: the user's own words, word for word. The first call gives it.\n- reaction: what the user typed in this thread on the last round, as quote, exactly as they wrote it, whole; the plugin checks it. A reaction given on the sheet is recorded already.\n- round: the scenes to show. title: what they are all about, as the sheet's heading. why: one line on what they come from. scenes: ${MIN_SCENES} to ${MAX_SCENES} drawn possibilities, each with a name the user can say back, moment (who, when, what happens, from a real day), picture (the absolute path of the image you drew, which you opened and looked at), possible (what it makes possible) and couldFail (why it could fail). ideas: up to ${MAX_IDEAS} smaller ones, a name and one moment each, which the user can ask you to draw. Mark none as the best: a taste has no recommended answer.\n- draft: from round two on, with every round: what the user wants so far, written from their reactions, which they correct or agree under the scenes. purpose: one sentence on what the scenes they liked share. lines: at most ${MAX_DRAFT_LINES} of each state, wanted, ruledOut or open, each with what it comes from: scene (the name of the scene they reacted to) or quote (their own words, exactly). A wanted or ruledOut line with neither is refused, and silence on a scene is no reaction: what they said nothing of stands under open, or is left out. With nothing left to draw, give the draft alone, with no round; given alone while a round waits, it replaces that round's draft and its scenes stay.\n- agreed: when the user agreed the draft in this thread, their own words saying it, exactly. A yes pressed on the sheet is recorded already.\n- ends: when the user asks for no brainstorm in this thread ('no, just build X'), their own words saying it, exactly: it ends, and visor_intent takes what they want.\nA round shown before the user reacted to the last one replaces it. After it, end your turn: a round that waits is the user's.`,
+    description: `Find what the user wants by showing them possibilities, when their ask asks to see what is possible or holds no clear picture yet (the run-task skill's stages/brainstorm.md). It stands in for visor_intent's questions. The user reacts to a whole round at once, on the Intent stage's sheet or in this thread, and you draw the next round from what they said.\n- ask: the user's own words, word for word. The first call gives it.\n- reaction: what the user typed in this thread on the last round, as quote, exactly as they wrote it, whole; the plugin checks it. A reaction given on the sheet is recorded already.\n- round: the scenes to show. title: what they are all about, as the sheet's heading. why: one line on what they come from. scenes: ${MIN_SCENES} to ${MAX_SCENES} drawn possibilities, each with a name the user can say back, moment (who, when, what happens, from a real day), picture (the absolute path of the image you drew, which you opened and looked at), possible (what it makes possible) and couldFail (why it could fail). ideas: up to ${MAX_IDEAS} smaller ones, a name and one moment each, which the user can ask you to draw. Mark none as the best: a taste has no recommended answer.\n- draft: from round two on, with every round: what the user wants so far, written from their reactions, which they correct or agree under the scenes. purpose: one sentence on what the scenes they liked share. lines: at most ${MAX_DRAFT_LINES} of each state, wanted, ruledOut or open, each with what it comes from: scene (the name of the scene they reacted to) or quote (their own words, exactly, wherever they wrote them to this task: here, through the chief, in its ask or on a sheet). A wanted or ruledOut line with neither is refused, and silence on a scene is no reaction: what they said nothing of stands under open, or is left out. With nothing left to draw, give the draft alone, with no round; given alone while a round waits, it replaces that round's draft and its scenes stay.\n- agreed: when the user agreed the draft in this thread, their own words saying it, exactly. A yes pressed on the sheet is recorded already.\n- ends: when the user asks for no brainstorm in this thread ('no, just build X'), their own words saying it, exactly: it ends, and visor_intent takes what they want.\nA round shown before the user reacted to the last one replaces it. After it, end your turn: a round that waits is the user's.`,
     presentation: { label: { pending: "Showing possibilities", completed: "Showed possibilities" } },
     parameters: z.object({
       ask: z.string().trim().min(1).nullable().default(null),
@@ -321,17 +322,10 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         const open = await agree(threadId, last.round.shownAt, agreed.quote);
         return open.refusal !== null ? refuse(open.refusal) : [open.next, ...open.lines].join("\n");
       }
-      // A line's quote is the user's own words, from the ask on, or from the reactions their sheets sent.
-      if (draft) {
-        const held = await interviewOf(threadId);
-        const theirs = [
-          ...(await typedSince(bb, threadId, 0)),
-          ...(task.asked?.quote ? [task.asked.quote] : []),
-          ...(held?.branches ?? []).flatMap((each) => (each.answeredBy === "user" && each.answer ? [each.answer] : [])),
-          ...(held?.brainstorm?.rounds ?? []).flatMap((each) => each.words ?? []),
-        ];
-        const unsaid = draft.lines.find((line) => line.quote !== null && !quoted(theirs, line.quote, true));
-        if (unsaid) return refuse(`The quote under "${unsaid.text}" is not in what the user wrote: quote their own words exactly, or name the scene they reacted to.`);
+      for (const { text, quote } of draft?.lines ?? []) {
+        if (quote !== null && !(await saidToTask(threadId, task, quote, true))) {
+          return refuse(`The quote under "${text}" is not in what the user wrote to this task, here, through the chief, in the ask or on a sheet: quote their own words exactly, or name the scene they reacted to.`);
+        }
       }
       if (reaction && !(last && quoted(typed, reaction.quote, true))) {
         return refuse("That quote is not in what the user typed in this thread since the last round was shown. Quote their own words exactly, or wait for them; a reaction given on the sheet is recorded already.");
