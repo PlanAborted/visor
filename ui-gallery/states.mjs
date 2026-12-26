@@ -397,12 +397,13 @@ export function withSent(ctx, threadId, text, failures) {
 /**
  * Who has each open item, under Automatic: `children` are the chief's, `working` have a session at work, and `handed` says
  * by thread which item was handed over, and whether the chief (or the part's lead) was told of it. An item that no
- * hand-over names is the user's, or waits for the part's lead.
+ * hand-over names is the user's, or waits for the part's lead. The closed threads are left out, so every row shows.
  */
 export async function withHands(ctx, { chief, children = [], working = [], handed }, failures) {
   await ctx.route('**/sidebar', async (route) => {
     const res = await route.fetch();
     const json = await res.json();
+    json.archived = [];
     json.threads = json.threads.map((thread) => ({
       ...thread,
       ...(children.includes(thread.id) ? { parentThreadId: chief } : {}),
@@ -441,14 +442,14 @@ export function withCard(ctx, threadId, payload) {
   });
 }
 
-/** Leaves the tasks of `threads` alone, with no review and no message, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
-export function withOnly(ctx, threads, failures) {
+/** Leaves the tasks of `threads` alone, each as `change` makes it, with no review and no message, so what they ask is all that waits. A read of the server that fails goes in `failures`. */
+export function withOnly(ctx, threads, failures, change = (_threadId, task) => task) {
   return ctx.route(RPC(['tasks_all', 'reviews_list', 'slack_talks']), async (route) => {
     const none = { reviews_list: { reviews: [], problems: [] }, slack_talks: [] }[nameOf(route)];
     if (none) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: none }) });
     const res = await fetchFresh(route, failures); if (!res) return;
     const json = await res.json();
-    json.result = Object.fromEntries(Object.entries(json.result).filter(([threadId]) => threads.includes(threadId)));
+    json.result = Object.fromEntries(Object.entries(json.result).filter(([threadId]) => threads.includes(threadId)).map(([threadId, task]) => [threadId, change(threadId, task)]));
     return route.fulfill({ response: res, json });
   });
 }
