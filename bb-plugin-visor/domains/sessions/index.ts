@@ -24,7 +24,7 @@ import { sessionKindOf } from "../../read/tier.js";
 import { createBackgroundWatch } from "./background.js";
 export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
-export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
+export { FolderGit, folderGitOf, freshWorktree, setupStale, whereTaskRuns, worktreeFrom, type FolderGitOf, type SetupReads, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
 import { createSaved, SAVE_AHEAD_MS } from "./saved.js";
 import { createTurns } from "./turns.js";
@@ -194,6 +194,8 @@ export interface SessionsDeps {
   notifyChief(threadId: string, content: Notice): Promise<void>;
   /** Refuse a message bb is about to send when the rule says so (the kernel). */
   gateSends(rule: SendRule): void;
+  /** Why a task started in a bb project now would build on old code, or null (where.ts, setupStale). */
+  staleSetup(projectId: string): Promise<string | null>;
   /** Run a stopped landing again once the fix it waited on landed (the landing domain). */
   landAfterFix(threadId: string): Promise<void>;
   /** Land or close a task whose session rests (the landing domain). */
@@ -717,7 +719,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         .then(() => saved.readFirst(threadId))
         .catch((cause) => bb.log.warn(`waits not read at load for ${threadId}: ${String(cause)}`));
     }
-    await saved.keepAhead();
+    await saved.load();
   }
   // A session that works for a long stretch never reaches a turn's end: look at it once a minute while it runs.
   const lookedAt = new Map<string, number>();
@@ -739,5 +741,12 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     }
   }
 
-  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  /** Start a task, or save one: what a saved one waits for first can have happened while it was made. */
+  async function start(task: TaskStart): Promise<string> {
+    const threadId = await startTask(bb, { ...deps, sessions: read }, task);
+    if (task.saved) await saved.readFirst(threadId).catch((cause) => bb.log.warn(`what ${threadId} waits for first not read: ${String(cause)}`));
+    return threadId;
+  }
+
+  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

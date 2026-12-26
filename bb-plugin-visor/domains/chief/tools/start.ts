@@ -7,6 +7,7 @@ import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, PRESS_DESCRIPTION, PRESS_OR_QUOTE, pressLine, pressSchema, quoteSchema, type ChiefToolKit, type Press } from "./kit.js";
 import { frozenRefusal } from "../../settings/index.js";
 import { freshWorktree } from "../../sessions/index.js";
+import { readWaitEnd, waitOfStep } from "../../../read/waits.js";
 import { pullsToReview } from "../../../read/review.js";
 import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
@@ -42,7 +43,8 @@ const noSwarmAsked = ({ id }: Press) => `The user's press (${id}) asks for no sw
 
 /** Why a press of the user's does not cover the start, or null when it does. */
 function uncovered(press: Press, ask: string, swarm: boolean, later: boolean): string | null {
-  if (later && PUTS_OFF.test(press.choice)) return swarm && !asksSwarm(press) ? noSwarmAsked(press) : null;
+  if (later && !PUTS_OFF.test(press.choice)) return `The user chose "${press.choice}": that puts no work off. Start it without later if it asks for the work, or give their words that put it off as quote.`;
+  if (later) return swarm && !asksSwarm(press) ? noSwarmAsked(press) : null;
   if (STARTS_NOTHING.test(press.choice)) return `The user chose "${press.choice}": that starts no work.`;
   if (!wordsOf(ask).includes(wordsOf(press.choice))) return `The ask does not hold what the user chose, "${press.choice}": a press covers that choice alone. Put its words in the ask, or give the user's words for other work as quote.`;
   return swarm && !asksSwarm(press) ? noSwarmAsked(press) : null;
@@ -96,6 +98,9 @@ export function registerStart(kit: ChiefToolKit): void {
     if (!on) return { text, on: null, onName: null, metAt: null };
     const thread = await bb.sdk.threads.get({ threadId: on }).catch(() => null);
     if (!thread || thread.archivedAt || !(await deps.readTask(on))) return `${on} holds no open task: later.on names the open task whose landing the saved one waits for. Leave on out when no open task makes it true.`;
+    const target = await deps.waitTarget(on);
+    const ended = readWaitEnd(waitOfStep(target), target);
+    if (ended) return `${on} ${ended} already, so nothing holds the work back: ask the user whether it starts now, or save it with later {} on their word.`;
     return { text, on, onName: thread.title ?? null, metAt: null };
   }
 
@@ -228,26 +233,11 @@ export function registerStart(kit: ChiefToolKit): void {
         return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    const ask = [later ? savedAsk(asked, quote, later.first) : asked, ...(pressed ? [`${pressLine(pressed)} Their press asks for that choice alone.`] : []), ...(shown ? [showBrief(shown)] : [])].join("\n\n");
+    const ask = [later ? savedAsk(asked, quote, later.first) : asked, ...(pressed ? [`${pressLine(pressed)} ${later ? "That press saved this task for later, and the user has taken it up since." : "Their press asks for that choice alone."}`] : []), ...(shown ? [showBrief(shown)] : [])].join("\n\n");
     const projects = await bb.sdk.projects.list();
     const holdsTheSetup = (each: (typeof projects)[number]) =>
       anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
     const listed = `The projects are: ${projects.map((each) => each.name).join(", ")}.`;
-    /** Why a task in the setup would start on old code, or null: its main lacks commits origin's holds, or the fetch failed. */
-    const setupStale = async (each: (typeof projects)[number]): Promise<string | null> => {
-      for (const source of each.sources) {
-        if (!("path" in source) || !(await deps.holdsSetup({ hostId: source.hostId, path: source.path }))) continue;
-        try {
-          const { base, ahead } = await deps.originAhead({ hostId: source.hostId, path: source.path });
-          if (ahead > 0) {
-            return `${source.path}'s ${base} lacks ${count(ahead, "commit")} that origin's ${base} holds: a task there would build on old code. The sync's pull brings it in step; start the task once it has.`;
-          }
-        } catch (cause) {
-          return `Cannot read whether ${source.path} is in step with origin: ${messageOf(cause)}. A task there could build on old code: start it once the fetch reads.`;
-        }
-      }
-      return null;
-    };
     let found: (typeof projects)[number] | undefined;
     if (newRepo) {
       if (kind !== "change") return refuse(`newRepo starts only a change task: ${KIND_NAME[kind]} writes no repo.`);
@@ -319,8 +309,8 @@ export function registerStart(kit: ChiefToolKit): void {
     }
     const first = later?.first ? await firstOf(later.first, later.on) : null;
     if (typeof first === "string") return refuse(first);
-    // A saved task's worktree is made when the user takes it up, from what origin holds then.
-    const stale = found && !later ? await setupStale(found) : null;
+    // A saved task's worktree is cut when the user takes it up, which checks this then (domains/sessions/saved.ts).
+    const stale = found && !later ? await deps.staleSetup(found.id) : null;
     if (stale) return refuse(stale);
     const served = await readGoal(goal);
     if (typeof served === "string") return refuse(served);
@@ -373,7 +363,7 @@ export function registerStart(kit: ChiefToolKit): void {
     for (const message of slack) {
       await deps.routeSlack(message, childId).catch((cause: unknown) => unrouted.push(` Slack message ${message} is not routed to it (${messageOf(cause)}): route it with visor_chief_slack_route.`));
     }
-    await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: served.fit } });
+    await deps.ranks.setFits({ [childId]: { serves: served.projectId, fit: later && served.fit === GOAL_FIT.limit ? GOAL_FIT.goal : served.fit } });
     // The stuck task waits on its fix as visor_wait ties a wait: the order makes the fix urgent while it holds.
     // The new task has no key yet: its visor_begin names this wait again.
     const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };

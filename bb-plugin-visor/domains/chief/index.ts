@@ -120,8 +120,8 @@ export interface ChiefDeps {
   projectAt: Settings["projectAt"];
   /** The folders in crunch mode (the settings domain). */
   crunchFolders: Settings["crunchFolders"];
-  /** How many commits origin's default branch holds that a folder's own lacks, after a fetch; a failed fetch throws. */
-  originAhead(source: { hostId: string; path: string }): Promise<{ base: string; ahead: number }>;
+  /** Why a task started in a bb project now would build on old code, or null (the sessions domain, setupStale). */
+  staleSetup(projectId: string): Promise<string | null>;
   /** Whether a project's folder holds the setup itself: the visor folder, where the visor plugin lives. */
   holdsSetup(source: { hostId: string; path: string }): Promise<boolean>;
   /** A show sent in a thread, read again from its folder; refused when it was not sent (the show domain). */

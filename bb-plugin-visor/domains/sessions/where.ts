@@ -4,7 +4,7 @@
 // pull request but its own. A folder with no git takes an answer or mechanic task in place, and refuses a change task,
 // which could write no file there. A missing folder takes no task.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { KIND_NAME, type HostClient, type TaskKind } from "../../model/index.js";
+import { count, KIND_NAME, type HostClient, type TaskKind } from "../../model/index.js";
 import { messageOf } from "../../kernel/index.js";
 import type { SpawnEnvironment } from "./index.js";
 
@@ -86,4 +86,28 @@ export async function whereTaskRuns({ project, projects, kind, gitOf }: TaskAt &
     case FolderGit.missing:
       return `The bb project ${project.name} is at ${folder.path}, which does not exist: no task can start there. Point the project at its folder in bb, or start the task in another project.`;
   }
+}
+
+/** What says whether a folder holds the setup, and how far its main is behind origin. */
+export interface SetupReads {
+  holdsSetup(source: Folder): Promise<boolean>;
+  originAhead(source: Folder): Promise<{ base: string; ahead: number }>;
+}
+
+/** Why a task in the setup would start on old code, or null: its main lacks commits origin's holds, or the fetch failed. */
+export async function setupStale({ holdsSetup, originAhead }: SetupReads, project: { sources: readonly object[] }): Promise<string | null> {
+  for (const source of project.sources as readonly (Folder | { hostId: string })[]) {
+    if (!("path" in source)) continue;
+    const { hostId, path } = source;
+    if (!(await holdsSetup({ hostId, path }))) continue;
+    try {
+      const { base, ahead } = await originAhead({ hostId, path });
+      if (ahead > 0) {
+        return `${path}'s ${base} lacks ${count(ahead, "commit")} that origin's ${base} holds: a task there would build on old code. The sync's pull brings it in step; start the task once it has.`;
+      }
+    } catch (cause) {
+      return `Cannot read whether ${path} is in step with origin: ${messageOf(cause)}. A task there could build on old code: start it once the fetch reads.`;
+    }
+  }
+  return null;
 }
