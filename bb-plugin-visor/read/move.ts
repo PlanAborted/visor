@@ -4,7 +4,7 @@
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
 import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, RestOn, type Rest, type AnswerArtifact, type Hold, type Interview, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
-import { brainstormRuns, drawsSaid, nextNumber, waitingRound } from "./brainstorm.js";
+import { brainstormRuns, brainstorms, drawsSaid, nextNumber, waitingRound } from "./brainstorm.js";
 import { agreeKey, AGREE_MOVE, reactKey, reactMove, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
@@ -355,7 +355,7 @@ export function claudeDoes(task: Task, stage: number): string {
   if (stage === INTENT_STAGE) {
     if (!task.grounding) return READS_CODE;
     if (!task.brief) return "Claude writes the brief";
-    if (brainstormRuns(task.interview)) return waitingRound(task.interview) ? READS_REACTION : drawsSaid(task.interview);
+    if (brainstorms(task)) return waitingRound(task.interview) ? READS_REACTION : drawsSaid(task.interview);
     return task.interview && checkingOf(task.interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude finds the intent";
   }
   if (stage === BUILD_STAGE) {
@@ -1137,18 +1137,19 @@ function mechanicMove(task: Task, thread: ThreadState): Move {
 }
 
 /** The move that sends the session on to draw the next round: a new one for each round, so round three is no second stop on round two. */
-function drawNext(interview: Interview): Move {
+function drawNext(interview: Interview | null): Move {
   const next = nextNumber(interview);
   return keyed(`round ${next}`, "needs-you", DRAW_ROUND, "task", {
     label: `Draw round ${next}`,
     next: `draw round ${next}`,
-    message: `This task is a brainstorm, and round ${next} is not shown yet. Read what the user said with visor_show, draw round ${next}, and show it with visor_brainstorm (the run-task skill's stages/brainstorm.md). Ask no question.`,
+    message: `This task is a brainstorm, and round ${next} is not shown yet. Read the task and what the user said with visor_show, draw round ${next}, and show it with visor_brainstorm (the run-task skill's stages/brainstorm.md). Ask no question.`,
   });
 }
 
 /** The move of a task that holds no step: find its intent, or size it once the intent is found. */
 function unsized(task: Task, thread: ThreadState): Move {
   if (thread.working) return move("working", claudeDoes(task, stageInHand(task, false)));
+  if (brainstorms(task)) return drawNext(task.interview);
   if (sizingRefusal(task)) {
     return move("needs-you", FIND_INTENT, "task", {
       label: "Go on with the intent",

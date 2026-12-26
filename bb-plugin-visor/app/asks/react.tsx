@@ -4,14 +4,14 @@
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { count, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
-import { drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
+import { count, DraftState, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
+import { agreeable, agreedRound, draftLines, draftSource, drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
 import { roundKey } from "../../read/workflow";
 import { useMinute } from "../data";
 import { useDraft } from "../draft";
 import { ago } from "../frame";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Idea, Picture, ReactionPress, Reactions, Scene, Scenes, rhythm, Sheet, SheetBar, SheetPart, useAct, Words, type FoldPart } from "../ui";
+import { Button, ClaimRow, Claims, Idea, Picture, ReactionPress, Reactions, Scene, Scenes, rhythm, Sheet, SheetBar, SheetPart, SoFar, SoFarLine, useAct, Words, type FoldPart } from "../ui";
 import { OwnWords } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -33,7 +33,36 @@ const recorded = (round: Round): string => JSON.stringify(Object.fromEntries(rou
 const ScenePicture = ({ threadId, scene }: { threadId: string; scene: SceneRecord }) =>
   scene.picture === null ? null : <Picture threadId={threadId} root={MACHINE_ROOT} file={scene.picture} caption={scene.name} />;
 
-function RoundSheet({ threadId, interview, round, number }: { threadId: string; interview: Interview; round: Round; number: number }) {
+const DRAFT_PARTS = [
+  { state: DraftState.wanted, label: "Wanted" },
+  { state: DraftState.ruledOut, label: "Ruled out" },
+  { state: DraftState.open, label: "Still open" },
+] as const;
+
+/** What the user wants so far, each line over what of theirs it comes from. */
+const DraftParts = ({ interview, round }: { interview: Interview; round: Round }) =>
+  DRAFT_PARTS.map(({ state, label }) => {
+    const lines = draftLines(round, state);
+    return lines.length === 0 ? null : (
+      <SheetPart key={state} label={label}>
+        <Claims>
+          {lines.map((line) => <SoFarLine key={line.text} text={line.text} from={draftSource(interview, line)} />)}
+        </Claims>
+      </SheetPart>
+    );
+  });
+
+/** What follows the yes: the plan takes up what is still open, or the research in a task that answers. */
+function followsYes(task: Task, round: Round): string {
+  const open = draftLines(round, DraftState.open).length;
+  if (task.kind === "answer") return open > 0 ? `${count(open, "point")} still open. Claude looks into ${open === 1 ? "it" : "them"} and answers.` : "Claude looks into it and answers.";
+  return open > 0 ? `${count(open, "point")} still open. Claude proposes ${open === 1 ? "it" : "them"} in the plan.` : "Claude plans it and starts.";
+}
+
+const SEND = "send";
+const AGREE = "agree";
+
+function RoundSheet({ threadId, task, interview, round, number }: { threadId: string; task: Task; interview: Interview; round: Round; number: number }) {
   useMinute();
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
@@ -42,7 +71,7 @@ function RoundSheet({ threadId, interview, round, number }: { threadId: string; 
   const [kept, setKept, forgetKept] = useDraft(`${draftKey}.presses`, recorded(round));
   const pressed = JSON.parse(kept) as Pressed;
   const typed = draft.trim();
-  const taken = press.pending || press.doneOn();
+  const taken = press.pending || press.doneOn(SEND) || press.doneOn(AGREE);
   const holds = typed !== "" || Object.values(pressed).some((reaction) => reaction !== Reaction.none);
   const [drawn, ideas] = [drawnOf(round), ideasOf(round)];
   // A second press on the same reaction takes it back.
@@ -61,16 +90,22 @@ function RoundSheet({ threadId, interview, round, number }: { threadId: string; 
         forgetKept();
       });
   const send = () => {
-    if (holds && !taken) press.run(() => react(typed || null), { keep: true });
+    if (holds && !taken) press.run(() => react(typed || null), { key: SEND, keep: true });
   };
+  const agree = () => press.run(() => rpc.call("brainstorm_agree", { threadId, round: round.shownAt }), { key: AGREE, keep: true });
+  const { draft: soFar } = round;
+  // The draft alone, with nothing left to draw: the sheet asks for the yes to it.
+  const alone = soFar !== null && round.scenes.length === 0;
+  const agrees = !holds && agreeable(round);
+  const lines = [`Claude ${alone ? "writes it again" : `draws round ${number + 1}`} from this.`, followsYes(task, round)];
   return (
     <Sheet
-      quiet={[`Round ${number}`, count(drawn.length, "scene"), ago(round.shownAt)]}
-      question={round.title}
-      why={round.why ?? "Say what strikes you. No answer is the right one."}
+      quiet={[...(alone ? ["What you want, so far"] : [`Round ${number}`, count(drawn.length, "scene")]), ago(round.shownAt)]}
+      question={alone ? soFar.purpose.replace(/\.$/, "") : round.title}
+      why={alone ? "Is this what you want? Everything is built and judged from this page." : (round.why ?? "Say what strikes you. No answer is the right one.")}
       choice={
         <>
-          <Scenes>
+          {alone ? null : <Scenes>
             {drawn.map((scene) => (
               <Scene
                 key={scene.name}
@@ -88,7 +123,7 @@ function RoundSheet({ threadId, interview, round, number }: { threadId: string; 
                 }
               />
             ))}
-          </Scenes>
+          </Scenes>}
           {ideas.length > 0 ? (
             <SheetPart label="Smaller ideas">
               <Claims>
@@ -98,12 +133,14 @@ function RoundSheet({ threadId, interview, round, number }: { threadId: string; 
               </Claims>
             </SheetPart>
           ) : null}
+          {soFar && !alone ? <SoFar title="What you want, so far" purpose={soFar.purpose}><DraftParts interview={interview} round={round} /></SoFar> : null}
+          {alone ? <DraftParts interview={interview} round={round} /> : null}
           <SheetPart label="In your own words">
             <OwnWords
               value={draft}
               onChange={setDraft}
               onSend={send}
-              placeholder="What strikes you, what to mix, or an idea of your own"
+              placeholder={alone ? "What to change" : soFar ? "What to change, here or in the scenes" : "What strikes you, what to mix, or an idea of your own"}
               label="In your own words"
               disabled={taken}
               beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setDraft("")} sendBack={react} disabled={taken} />}
@@ -113,8 +150,12 @@ function RoundSheet({ threadId, interview, round, number }: { threadId: string; 
       }
       behind={roundParts(threadId, interview, round)}
       bar={
-        <SheetBar lines={[`Claude draws round ${number + 1} from this.`]} error={press.error}>
-          {holds ? (
+        <SheetBar lines={lines} shown={agrees ? 1 : 0} error={press.error}>
+          {agrees ? (
+            <Button kind="primary" pending={taken} disabled={taken} onClick={agree}>
+              Yes, this is what I want
+            </Button>
+          ) : holds ? (
             <Button kind="primary" pending={taken} disabled={taken} onClick={send}>
               Send what I think
             </Button>
@@ -141,6 +182,7 @@ export function roundParts(threadId: string, interview: Interview | null, now: R
           <Claims>
             {round.scenes.map((scene) => <ClaimRow key={scene.name} state="said" claim={reactionSaid(scene) ?? scene.name} proof={<>{scene.moment}<ScenePicture threadId={threadId} scene={scene} /></>} />)}
           </Claims>
+          {interview && agreedRound(interview, round) ? <DraftParts interview={interview} round={round} /> : null}
         </div>
       ),
     }];
@@ -150,5 +192,5 @@ export function roundParts(threadId: string, interview: Interview | null, now: R
 /** The round that waits. Each is mounted anew, so no press carries to the next. */
 export const react: AskSheet = ({ threadId, task }: { threadId: string; task: Task }) => {
   const waits = waitingRound(task.interview);
-  return waits && task.interview ? <RoundSheet key={waits.round.shownAt} threadId={threadId} interview={task.interview} {...waits} /> : null;
+  return waits && task.interview ? <RoundSheet key={waits.round.shownAt} threadId={threadId} task={task} interview={task.interview} {...waits} /> : null;
 };

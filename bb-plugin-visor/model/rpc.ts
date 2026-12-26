@@ -56,6 +56,8 @@ export const rpcContract = defineRpcContract({
     }),
     output: taskSchema,
   },
+  /** The user's yes to the draft under a round, which becomes the intent: `round` is when the one they read was shown. */
+  brainstorm_agree: { input: z.object({ threadId: z.string(), round: z.number() }), output: taskSchema },
   /** The user's yes to the intent as the pane showed it: the moment it was written, so a newer one is not agreed blind. */
   intent_agree: { input: z.object({ threadId: z.string(), statedAt: z.number() }), output: taskSchema },
   decision_answer: {

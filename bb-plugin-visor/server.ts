@@ -430,6 +430,7 @@ export default async function plugin(bb: BbPluginApi) {
     replies_decide: show.withShow(pulls.handlers.replies_decide, "note"),
     outgoing_decide: show.withShow(slack.handlers.outgoing_decide, "note"),
     intent_answer: show.withShow(intent.handlers.intent_answer, "words"),
+    brainstorm_agree: intent.handlers.brainstorm_agree,
     brainstorm_react: show.withShow(intent.handlers.brainstorm_react, "words"),
     decision_answer: show.withShow(decisions.handlers.decision_answer, "note"),
   };

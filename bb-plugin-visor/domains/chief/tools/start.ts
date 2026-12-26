@@ -11,6 +11,7 @@ import { readWaitEnd, waitOfStep } from "../../../read/waits.js";
 import { pullsToReview } from "../../../read/review.js";
 import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
+import { ROUND_ONE } from "../../../read/interview.js";
 import { leadBrief } from "../../../read/split.js";
 import { taskRef } from "./tasks.js";
 
@@ -187,6 +188,7 @@ export function registerStart(kit: ChiefToolKit): void {
       .refine(({ first, on }) => first !== null || on === null, "later.on needs first: say in one line what the task waits for.")
       .nullable()
       .default(null),
+    brainstorm: z.boolean().default(false),
   });
   bb.agents.registerTool({
     name: "visor_chief_start",
@@ -200,6 +202,7 @@ export function registerStart(kit: ChiefToolKit): void {
       " show, the id of a show the user sent you (its detail names it): its words, its frames, the pointer on each with what lay under it and its zoom, and its video join the ask, so the session reads the show itself. Start its task at once. Read the zoom of each frame a word or a click pointed at, the screen around the pointer at twice its size with the pointer ringed in red; read the whole frame only when a zoom leaves the target unclear. Judge from the zooms and the windows what they point at and in which project: bb's window is named by its open thread and tab. The ask names the target as you read it and what they want of it, with their words as quote. Never read code or look for the cause first: the show goes into the ask whole, and the session finds the cause. With a show whose pointing frames all lie over bb, project may be left out: the task starts in the project that holds the setup." +
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
       " swarm, true when the user asks for a swarm, says yes to the one you propose for a large piece of work, or presses an option of a card that names one: the task's session leads it, and starts the sessions that build its parts. Its plan holds the split, who builds what. Start one task for the whole of it, and never a task for each part." +
+      " brainstorm, true when the user asks to see what is possible, or has an idea with no clear picture yet (show me what could be possible, give me a few ideas, help me see it, I do not know what I want): the session shows rounds of drawn possibilities, and the intent is written from the user's reactions. False when they say what they want, however short: the interview asks what is unclear. In doubt, false: the session can still turn to a brainstorm when they ask it to. Give kind change when the idea is to be built, else answer. The user alone reacts to a round and agrees what it found." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " later, when the user puts the work off in the same words that give it (an idea for later, a piece of work for after another): saves it as a task under their For later at once, in this one call, never a start and then a hold, and never a note of yours. It runs no turn, makes no worktree, and takes or makes no ticket or card. Only their word starts it, on current code then, so its ask holds all you know now. Give {} alone, or first, one line on what it waits for first, when they name that, with on, the thread of the task that makes it true: the plugin tells you once that task lands or closes. With no on, compare it with heard. Either way tell the user once that it happened, and never start it. Not with newRepo, unblocks or slack." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
@@ -208,7 +211,7 @@ export function registerStart(kit: ChiefToolKit): void {
     execute: (input, { threadId }) => start(input, threadId),
   });
 
-  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm, later }: z.output<typeof startSchema>, threadId: string) {
+  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm, later, brainstorm }: z.output<typeof startSchema>, threadId: string) {
     const denied = notChief(threadId);
     if (denied) return denied;
     if (quote && press) return refuse(PRESS_OR_QUOTE);
@@ -261,6 +264,9 @@ export function registerStart(kit: ChiefToolKit): void {
     if (swarm && kind !== "change") return refuse(`swarm starts only a change task: ${KIND_NAME[kind]} builds nothing.`);
     if (swarm && !word) return refuse("A swarm never starts on its own: give the user's words that ask for it, or that say yes to it, as quote, or their press on a card that names it as press.");
     if (swarm && quick) return refuse("A swarm is no quick change: start it with quick false.");
+    if (brainstorm && kind === "mechanic") return refuse(`brainstorm starts a change or an answer task: ${KIND_NAME[kind]} finds no intent.`);
+    if (brainstorm && (swarm || quick)) return refuse(`A brainstorm finds what the user wants first, so nothing is split or named yet: start it with ${swarm ? "swarm" : "quick"} false.`);
+    if (brainstorm && !word) return refuse("A brainstorm starts only on the user's words or their press: what is possible is shown to someone who asked to see it.");
     if (quick && kind !== "change") return refuse(`quick flags only a change task: ${KIND_NAME[kind]} has no tier.`);
     for (const stuck of unblocks) {
       if (!(await isOpenTask(stuck))) return refuse(`${stuck} holds no open task: unblocks names the open tasks stuck on the fault.`);
@@ -342,9 +348,9 @@ export function registerStart(kit: ChiefToolKit): void {
       tier,
       environment,
       title,
-      ask: swarm ? `${ask}\n\n${leadBrief()}` : ask,
+      ask: swarm ? `${ask}\n\n${leadBrief()}` : brainstorm ? `${ask}\n\n${ROUND_ONE}` : ask,
       lead: swarm,
-      asked: { quote: word, ask: asked, summary, first },
+      asked: { quote: word, ask: asked, summary, first, brainstorm },
       ...(later ? { saved: { how: HoldHow.deferred, by: "chief" as const, why: SAVED_WHY, at: Date.now(), resumes: "user" as const, quote, saved: true } } : {}),
       named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
     });

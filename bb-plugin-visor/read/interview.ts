@@ -1,7 +1,7 @@
 // Reading the interview that finds a task's intent: which question the user sees next, whether the
 // intent is agreed, and whether the task may be sized or edit a repo. The interview's writes are the
 // intent domain's (domains/intent/rules.ts); these reads serve every domain and the app.
-import { brainstormRuns, nextNumber, waitingRound } from "./brainstorm.js";
+import { brainstormRuns, brainstorms, nextNumber, waitingRound } from "./brainstorm.js";
 import type { Branch, Interview, Task, Understanding } from "../model/index.js";
 
 /** What an agreed intent keeps as its yes, when no typed word gave it. */
@@ -97,11 +97,15 @@ export function awaitsAgreement(interview: Interview | null | undefined): boolea
 
 // ── The gate, and what the session hears ─────────────────────────────────
 
+/** What a task whose ask starts a brainstorm does first. */
+export const ROUND_ONE = "The ask starts a brainstorm: show round one with visor_brainstorm (the run-task skill's stages/brainstorm.md). No question of what the user wants is asked.";
+
 /** Why a task cannot be sized yet, or null when its intent is found. A task sized before interviews keeps going. */
 export function sizingRefusal(task: Task | null): string | null {
   const interview = task?.interview ?? null;
   if (!interview) {
     if (task && (task.plan !== null || task.steps.length > 0)) return null;
+    if (task && brainstorms(task)) return ROUND_ONE;
     return "Record the intent first with visor_intent: the ask word for word, taken as stated when two careful readers would build the same thing, or else its branches (the run-task skill's stages/intent.md).";
   }
   if (brainstormRuns(interview)) return "The brainstorm runs, and the user did not agree what they want yet: go on with visor_brainstorm.";

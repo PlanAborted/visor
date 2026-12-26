@@ -10,6 +10,7 @@
 // what each writer may change, which question the user sees next, and when
 // the task may be sized.
 import { MAX_BRANCHES, type Actor, type Branch, type Criterion, type Interview, type MappedBranch, type Ticket, type Understanding } from "../../model/index.js";
+import { brainstormRuns } from "../../read/brainstorm.js";
 import { criteriaRefusal } from "./criteria.js";
 import { AGREED_BY_USER, frontierOf, isAgreed, list, open, statedOf, takeIsStale } from "../../read/interview.js";
 
@@ -63,6 +64,9 @@ export interface IntentInput {
  * tickets are the change task's tickets whose text a criterion can quote: with any, an ask comes with its criteria.
  */
 export function applyIntent(current: Interview | null, input: IntentInput, now: number, tickets: readonly Ticket[] = []): Applied {
+  if (brainstormRuns(current) && (input.asStated || input.understanding || input.agreed || input.branches.some((branch) => branch.whose === "user"))) {
+    return refused("A brainstorm runs: what the user wants is written down from their reactions, in visor_brainstorm's draft, never asked here. Only a fact you find goes in this tree meanwhile.");
+  }
   if (!current && input.ask === null) return refused("Give the ask first: the user's or the ticket's own words, word for word, in ask.");
   if (tickets.length > 0 && input.ask !== null && (input.criteria ?? []).length === 0) {
     return refused("Give criteria with the ask: each acceptance criterion as you restate it, the ticket it comes from, the ticket's own words it restates, and the fields it asks for.");

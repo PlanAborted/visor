@@ -244,6 +244,8 @@ export const REACT_SHEET: SheetMap = {
     question: ["title"],
     why: ["why"],
     choice: ["scenes"],
+    // From round two on, what the user wants so far stands under the scenes, each line with what it comes from.
+    proof: ["draft"],
     presses: ["words"],
   },
   // The sheet shows a round that waits.

@@ -5,7 +5,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
 import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
-import { editRefusal, frontierOf, nextOf } from "../../read/interview.js";
+import { brainstorms } from "../../read/brainstorm.js";
+import { editRefusal, frontierOf, nextOf, ROUND_ONE } from "../../read/interview.js";
 import { afterLandingLeft, hasLanded, inATurn, isWorking, moveOf, OLD_TASK_COMMANDS, progressOf, sentKeyOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
 import type { SessionKind } from "../sessions/index.js";
 import type { Context } from "../context/index.js";
@@ -233,6 +234,8 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
           intent: task.intent,
           brief: task.brief,
           grounding: task.grounding,
+          // Before its first round, a task started as a brainstorm holds no interview that says so.
+          ...(task.interview === null && brainstorms(task) ? { brainstorm: ROUND_ONE } : {}),
           interview: task.interview && { ...task.interview, frontier: frontierOf(task.interview).map((branch) => branch.id), next: nextOf(task.interview) },
           tier: task.tier,
           swarm: task.swarm,

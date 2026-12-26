@@ -115,9 +115,10 @@ export type First = z.infer<typeof firstSchema>;
 /**
  * What the chief started a task on: the user's own words or, for their press on a card, the plugin's line of what they
  * chose, in quote (null for a fault the chief found under Automatic), its ask,
- * and what the task does, in a sentence or two for the user; null on a task started with no summary.
+ * and what the task does, in a sentence or two for the user; null on a task started with no summary. `brainstorm`: the
+ * ask is to see what is possible, so rounds of scenes find its intent.
  */
-export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null), first: firstSchema.nullable().optional() });
+export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null), first: firstSchema.nullable().optional(), brainstorm: z.boolean().default(false) });
 export type Asked = z.infer<typeof askedSchema>;
 
 /**

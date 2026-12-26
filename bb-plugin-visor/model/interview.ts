@@ -119,6 +119,31 @@ export const MAX_SCENES = 6;
 /** The most small ideas under a round's scenes: one line each. */
 export const MAX_IDEAS = 8;
 
+/** How a line of the draft stands: what the user wants, what they ruled out, and what nothing they said settles yet. */
+export const DraftState = { wanted: "wanted", ruledOut: "ruledOut", open: "open" } as const;
+export type DraftState = (typeof DraftState)[keyof typeof DraftState];
+/** The most lines each state of the draft holds: what is wanted becomes the requirements the user agrees. */
+export const MAX_DRAFT_LINES = MAX_DONE_LINES;
+
+/** One line of the draft, with what of the user's it comes from. */
+export const draftLineSchema = z.object({
+  state: z.enum(DraftState),
+  text: line,
+  /** The scene or the small idea whose reaction it comes from, by name. */
+  scene: line.nullable().default(null),
+  /** The user's own words it comes from, exactly as they wrote them. */
+  quote: line.nullable().default(null),
+});
+export type DraftLine = z.infer<typeof draftLineSchema>;
+
+/** What the user wants so far, as the session reads it from their reactions. It becomes the intent once they agree it. */
+export const intentDraftSchema = z.object({
+  /** In one sentence, what they want: what the scenes they liked share. */
+  purpose: line,
+  lines: z.array(draftLineSchema).min(1).max(MAX_DRAFT_LINES * Object.keys(DraftState).length),
+});
+export type IntentDraft = z.infer<typeof intentDraftSchema>;
+
 /** One drawn possibility, as the session shows it. */
 export const shownSceneSchema = z.object({
   /** A name the user can say back; no two of a round share one. */
@@ -159,7 +184,10 @@ export type ShownRound = z.infer<typeof shownRoundSchema>;
 export const roundSchema = z.object({
   title: line,
   why: line.nullable().default(null),
+  /** Empty on a round that shows the draft alone. */
   scenes: z.array(sceneSchema),
+  /** What the user wants so far, shown under the scenes from round two on. */
+  draft: intentDraftSchema.nullable().default(null),
   shownAt: z.number(),
   /** The user's own words on the whole round; null when they only pressed. */
   words: z.string().nullable().default(null),
