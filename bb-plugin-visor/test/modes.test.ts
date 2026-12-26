@@ -70,6 +70,7 @@ test("the chief starts in its project's mode, and its wake and notices carry tha
   const bb = {
     storage: { kv: { get: async (key: string) => kv.get(key), set: async (key: string, value: unknown) => void kv.set(key, value) } },
     realtime: { publish: () => undefined },
+    onDispose: () => undefined,
     events: { on: () => undefined },
     agents: { registerTool: () => undefined, configure: () => undefined },
     background: { schedule: () => undefined },
