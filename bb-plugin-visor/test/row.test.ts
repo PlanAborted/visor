@@ -61,6 +61,13 @@ const SAID: Record<string, Line> = {
   "ask: an interview question": ["needs-you", "you", "Which plants get a reminder?"],
   "ask: the intent written back": ["needs-you", "you", "Is this what you want?"],
   "the intent written back, the session works": ["working", "work", "Works on the answers"],
+  "brainstorm: round one is drawn": ["working", "work", "Draws possibilities for you"],
+  "brainstorm: the session rests before round one": ["working", "work", "Goes on by itself"],
+  "ask: a round of a brainstorm": ["needs-you", "you", "1 scene to look at"],
+  "a round of a brainstorm waits, the session works": ["working", "work", "Works on round 1"],
+  "brainstorm: the next round is drawn": ["working", "work", "Draws round 2 from what you said"],
+  "brainstorm: the session rests before the next round": ["working", "work", "Goes on by itself"],
+  "ask: the draft of a brainstorm, alone": ["needs-you", "you", "Is this what you want?"],
   "ask: the plan": ["needs-you", "you", "Plan ready"],
   "ask: the report, lands by pull request": ["needs-you", "you", "Finished, all checked"],
   "ask: the report, lands on main": ["needs-you", "you", "Finished, all checked"],
@@ -135,8 +142,8 @@ const LATER_RULE: Record<string, string> = {
   "the plugin reads tickets for it": "Working",
 };
 
-test("each of the 78 states is said in one plain sentence, in the group it stands in", () => {
-  assert.equal(TASK_STATES.length, 78);
+test("each of the 85 states is said in one plain sentence, in the group it stands in", () => {
+  assert.equal(TASK_STATES.length, 85);
   assert.deepEqual(
     Object.fromEntries(TASK_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])),
     SAID,
@@ -229,7 +236,7 @@ test("no sentence names the machine, and each fits its row", () => {
 const SENT_ON_STATES = TASK_STATES.filter((state) => takenBy(rowFor(state), CHIEF) === "plugin");
 
 test("the plugin sends on every task that rests with work left, whoever started it, and asks nothing of the user", () => {
-  assert.equal(SENT_ON_STATES.length, 17);
+  assert.equal(SENT_ON_STATES.length, 19);
   for (const state of SENT_ON_STATES) {
     const own = { ...rowFor(state), thread: { ...rowFor(state).thread, parentThreadId: null } };
     for (const chief of [CHIEF, { ...CHIEF, automatic: true }, null]) assert.deepEqual([takenBy(own, chief), queueOf([own], chief)], ["plugin", []], state.name);
