@@ -177,6 +177,26 @@ seeds["brainstorm-draft"] = ("shop", "Bring people back, agreed", {**BAKERY_BASE
     "title": "Is this what you want?", "scenes": [], "draft": {**BAKERY_DRAFT, "lines": BAKERY_DRAFT["lines"][:3]}, "shownAt": NOW - 10 * M}]}}})
 # The same draft on a task that answers: the yes builds nothing.
 seeds["brainstorm-draft-answer"] = ("shop", "Bring people back, idea", {**seeds["brainstorm-draft"][2], "kind": "answer"})
+# The draft alone was corrected in words, so an earlier round holds it: its purpose, one line and where another stood changed since.
+BAKERY_CORRECTED = {"title": "Is this what you want?", "scenes": [], "draft": BAKERY_DRAFT, "shownAt": NOW - 18 * M, "reactedAt": NOW - 15 * M,
+                    "words": "Tell me an hour before, not when it is out. And yes, sell the last loaves for less."}
+BAKERY_AGAIN = {"purpose": "Regulars plan their way home around warm bread.", "lines": [
+    draft_line("wanted", "A message an hour before the bread is out", quote="Tell me an hour before"),
+    BAKERY_DRAFT["lines"][1],
+    draft_line("wanted", "Whether the last loaves cost less", quote="sell the last loaves for less"),
+    *BAKERY_DRAFT["lines"][2:3], *BAKERY_DRAFT["lines"][4:]]}
+seeds["brainstorm-corrected"] = ("shop", "Bring people back, corrected", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, BAKERY_CORRECTED, {
+    "title": "Closer: an hour to plan", "why": "Both scenes come from your correction.", "draft": BAKERY_AGAIN, "shownAt": NOW - 10 * M,
+    "scenes": [scene("An hour's notice", "Tuesday, 15:40. Ana still has a meeting.", "one-message", "She leaves on time, and the bread is warm.", "The oven runs late, and she waits at the door."),
+               scene("The last three loaves", "Tuesday, 18:00. The shelf is almost empty.", "shelf", "Nothing is thrown away.", "Regulars stop paying the full price.")]}]}}})
+# Corrected twice, each time with nothing left to draw, then agreed: the intent holds the last draft's lines.
+BAKERY_AGREED = {"purpose": BAKERY_AGAIN["purpose"], "lines": [*BAKERY_AGAIN["lines"][:2], draft_line("wanted", "The last loaves at half price", quote="half price, then"), BAKERY_AGAIN["lines"][3]]}
+seeds["brainstorm-agreed"] = ("shop", "Bring people back, settled", {**BAKERY_BASE, "intent": BAKERY_AGREED["purpose"], "interview": {
+    **BAKERY, "understanding": {"purpose": BAKERY_AGREED["purpose"], "touches": [], **{field: [line["text"] for line in BAKERY_AGREED["lines"] if line["state"] == state] for field, state in (("done", "wanted"), ("notWanted", "ruledOut"))}},
+    "statedAt": NOW - 5 * M, "agreed": {"quote": "Agreed in the Intent tab", "at": NOW - 5 * M},
+    "brainstorm": {"endedAt": NOW - 5 * M, "rounds": [*BAKERY_ROUNDS, BAKERY_CORRECTED,
+        {"title": "Is this what you want?", "scenes": [], "draft": BAKERY_AGAIN, "shownAt": NOW - 12 * M, "reactedAt": NOW - 9 * M, "words": "Then half price, then done."},
+        {"title": "Is this what you want?", "scenes": [], "draft": BAKERY_AGREED, "shownAt": NOW - 8 * M, "reactedAt": NOW - 5 * M, "agreed": True}]}}})
 
 # ── On you: the intent written back ──────────────────────────────────────
 # A page source's screenshot: one the repo holds, and one that is gone, which the pane names in a line.
