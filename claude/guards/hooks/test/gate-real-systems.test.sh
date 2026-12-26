@@ -335,6 +335,37 @@ done
 for c in 'git grep -n slack.com/api' 'grep -rn bb-work-slack visor' 'git commit -m "name slack.com/api in the ADR"'; do
     expect pass "$c"
 done
+# Text that holds a link to a Slack page runs: the scheme of a link is no network tool.
+page=https://slack.com/help/articles/1
+for c in $'cat > notes.md <<\'EOF\'\n# Sources\n- The help page: '"$page"$'\nEOF' $'cat >> notes.md <<EOF\n- '"$page"$'\nEOF' \
+    $'mkdir -p notes && tee notes/a.md <<\'EOF\'\nHTTPS://Acme.Slack.com/help\nEOF' "echo 'Source: $page' >> notes.md" \
+    "printf '%s\\n' $page > notes.md" "git add notes.md && git commit -m 'cite $page'"; do
+    expect pass "$c"
+done
+# A call to Slack is refused by each tool, in any case, and in a heredoc that a shell or an interpreter runs.
+api=https://slack.com/api/chat.postMessage
+for c in "curl $api" "wget $api" "xh post $api" "http post $api" "https post $api" 'http slack.com/api/x' 'https slack.com/api/x' \
+    "HTTPS post $api"; do
+    expect deny "$c"
+    expect deny $'bash <<\'EOF\'\n'"$c"$'\nEOF'
+    expect deny $'cat <<\'EOF\' | sh\n'"$c"$'\nEOF'
+done
+for c in "fetch('$api')" "requests.post('$api')" "urllib.request.urlopen('$api')" "axios.post('$api')" "got('$api')"; do
+    expect deny "node -e \"$c\""
+    expect deny $'python3 - <<\'EOF\'\n'"$c"$'\nEOF'
+done
+# A tool's name is enough on its own: these hold no link, or stand in text a command only writes.
+for c in 'curl slack.com/api/x' 'wget slack.com/api/x' 'xh slack.com/api/x' "node -e 'fetch(\"//slack.com/api/x\")'" \
+    $'cat > a.sh <<\'EOF\'\ncurl '"$api"$'\nEOF' $'cat > a.sh <<\'EOF\'\nhttps post '"$api"$'\nEOF'; do
+    expect deny "$c"
+done
+# A link is refused where a command may call it: apart from its tool, by a tool the hook does not list, once the text is
+# written, in a substitution, and in a command the hook cannot read.
+for c in "U=$api; curl \"\$U\"" $'python3 - <<\'EOF\'\nimport httpx\nhttpx.post("'"$api"$'")\nEOF' "aria2c $api" \
+    $'cat > a.py <<\'EOF\'\nimport httpx\nhttpx.post("'"$api"$'")\nEOF\npython3 a.py' "echo $api | xargs open" \
+    "echo \"\$(aria2c $api)\"" $'cat <<EOF\n$(aria2c '"$api"$')\nEOF' "git clone $api" "echo $api 'open"; do
+    expect deny "$c"
+done
 # Opening and merging a pull request are cards of the visor plugin: no Go runs them.
 says 'Pull requests card of the visor plugin' 'gh pr create --title x --body-file b.md'
 says 'Pull requests card of the visor plugin' 'gh pr merge 12 --squash'
