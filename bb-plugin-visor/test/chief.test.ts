@@ -213,7 +213,7 @@ async function setUp({
     showStarted: async () => assert.fail("no show in this test"),
     whereTaskRuns: (at) => whereTaskRuns({ ...at, gitOf: async () => FolderGit.repo }),
     readFile: async (path) => files[path] ?? null,
-    originAhead: async () => ({ base: "main", ahead: 0 }),
+    staleSetup: async () => null,
     landOnMain: async () => assert.fail("no new repo in this test"),
     createRepo: async () => assert.fail("no new repo in this test"),
     loginFor: async () => "",
@@ -417,7 +417,7 @@ test("the user's press on Later saves the work the card names, and a press that 
   assert.equal(saved.ok, true, saved.text);
   assert.equal(tasks.get("thr_started")?.hold?.saved, true);
   const no = await setUp({ folder: "/code/orbit", kept: [card("No thanks")] });
-  assert.match((await no.call("visor_chief_start", { ...start, later: {} })).text, /that starts no work/);
+  assert.match((await no.call("visor_chief_start", { ...start, later: {} })).text, /that puts no work off/);
 });
 
 test("the chief's own card waits in its state, and the user's press on it reaches the chief and starts the work it names", async () => {
@@ -1020,11 +1020,11 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   const { sent, tasks, chief } = await setUp({ working: false });
   const waitingOn = (step: Record<string, unknown>) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "waiting", since: 1, ...step }] });
   // A step linked to the thread that makes its fact true is woken by that thread: the chief sleeps.
-  tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER, holdsWork: false }));
+  tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER }));
   assert.equal(await chief.wakeFor(CHILD), false);
   assert.equal(sent.length, 0);
   // A step that waits on something no link names: nothing wakes it, so the chief is woken once.
-  tasks.set(CHILD, waitingOn({ note: "the API task", holdsWork: false }));
+  tasks.set(CHILD, waitingOn({ note: "the API task" }));
   assert.equal(await chief.wakeFor(CHILD), true);
   assert.equal(await chief.wakeFor(CHILD), false);
   assert.equal(sent.length, 1);
@@ -1033,27 +1033,27 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   assert.doesNotMatch(sent[0]?.text ?? "", /API task/);
   // While the command of a Go runs, the wait is on that command, whatever its note says: the chief sleeps.
   const go = { id: "g", question: "Run it?", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], status: "answered", choice: 0, askedAt: 1, answeredAt: 2, terminal: "term_1", goEnd: null, command: "sleep 9" };
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "two exit codes", holdsWork: false }), decisions: [go] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "two exit codes" }), decisions: [go] }));
   assert.equal(await chief.wakeFor(CHILD), false);
   // Held by an open visor_wait, the step wakes no chief; once that wait ended with the step still waiting, it does again.
   const heldBy = { on: STRANGER, onName: "API", until: "lands", holds: "Build it", reason: "build on the API", since: 1 };
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task", holdsWork: false }), waits: [heldBy] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task" }), waits: [heldBy] }));
   assert.equal(await chief.wakeFor(CHILD), false);
-  tasks.set(CHILD, waitingOn({ note: "the API task", holdsWork: false }));
+  tasks.set(CHILD, waitingOn({ note: "the API task" }));
   assert.equal(await chief.wakeFor(CHILD), true);
   sent.pop();
   // Held by a wait on a time, it wakes no chief either.
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "tonight's run", holdsWork: false }), waits: [{ until: "time", at: 9, holds: "Build it", reason: "read the run", since: 1 }] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "tonight's run" }), waits: [{ until: "time", at: 9, holds: "Build it", reason: "read the run", since: 1 }] }));
   assert.equal(await chief.wakeFor(CHILD), false);
   // A wait that names no step covers none.
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing", holdsWork: false }), waits: [{ ...heldBy, holds: null }] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing" }), waits: [{ ...heldBy, holds: null }] }));
   assert.equal(await chief.wakeFor(CHILD), true);
   sent.pop();
   // Its turn's end brings nothing to the user: the wait is no move of theirs.
   await chief.turnEnded("thread.idle");
   assert.deepEqual(await chief.brought(), []);
   // The same step waiting on something else is a new wait: the chief is woken once more.
-  tasks.set(CHILD, waitingOn({ note: "the vendor's reply", holdsWork: false }));
+  tasks.set(CHILD, waitingOn({ note: "the vendor's reply" }));
   assert.equal(await chief.wakeFor(CHILD), true);
   assert.equal(sent.length, 2);
 });
@@ -1407,8 +1407,11 @@ test("visor_chief_carry_over asks for short-lived state, and sends a correction 
 
 test("the chief is told to save work put off as it is given, in its instructions and in each tool it could reach for", async () => {
   const { tools } = await setUp();
-  const texts = [CHIEF_INSTRUCTIONS, ...["visor_chief_start", "visor_chief_carry_over", "visor_chief_hold"].map((name) => tools.get(name)?.description ?? "")];
-  for (const text of texts) assert.match(text, /(?:For later|visor_chief_start with later)/i);
+  const said = (name: string) => tools.get(name)?.description ?? "";
+  assert.match(CHIEF_INSTRUCTIONS, /idea or work for later[^]*`visor_chief_start` with `later` at once/);
+  assert.match(said("visor_chief_start"), /later, when the user puts the work off in the same words that give it/);
+  assert.match(said("visor_chief_carry_over"), /never a note[^.]*save it with visor_chief_start and later/);
+  assert.match(said("visor_chief_hold"), /one visor_chief_start with later, never a start and then a hold/);
 });
 
 test("the chief names a task whose session asks the user a question, and cannot bring or guess it", async () => {

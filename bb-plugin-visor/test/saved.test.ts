@@ -9,7 +9,7 @@ import { until } from "./support/until.js";
 import { moveOf } from "../read/move.js";
 import { rowSaid } from "../read/row.js";
 import { workflowOf } from "../read/workflow.js";
-import { call, refusal, workHost } from "./support/host.js";
+import { aRepo, call, refusal, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const SAVED = "thr_new1";
@@ -24,11 +24,14 @@ const DAY_MS = 24 * 60 * 60_000;
 type Row = ReturnType<typeof makeQueueEntry>;
 const typedRow = (text: string, createdAt: number) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt });
 
-async function host(t: TestContext) {
+const askRow = (text: string, sendAt: number): Row => makeQueueEntry({ id: "queued_ask", threadId: SAVED, sendAt, state: "scheduled", content: [{ type: "text", text, mentions: [] }] } as never);
+
+/** The plugin over a bb, with the saved task as it was kept when the plugin loads, if any. */
+async function host(t: TestContext, kept: { hold: object; sendAt: number } | null = null) {
   const spawned: { prompt?: string; sendAt?: number }[] = [];
   const sent: { threadId: string; input: { text: string }[] }[] = [];
   // bb's queue of the saved thread, its status, what the user wrote to the chief, and what bb refuses.
-  const now = { queue: [] as Row[], status: "pending", closed: [] as string[], said: [typedRow(IDEA, 1)], refuses: false };
+  const now = { queue: [] as Row[], status: "pending", closed: [] as string[], said: [typedRow(IDEA, 1)], refuses: false, claimed: false, behind: 0, holdsSetup: false };
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
@@ -38,13 +41,14 @@ async function host(t: TestContext) {
         update: async () => ({}),
         spawn: async (args: { prompt?: string; sendAt?: number }) => {
           spawned.push(args);
-          if (args.sendAt) now.queue.push(makeQueueEntry({ id: "queued_ask", threadId: SAVED, sendAt: args.sendAt, state: "scheduled", content: [{ type: "text", text: args.prompt!, mentions: [] }] } as never));
+          if (args.sendAt) now.queue.push(askRow(args.prompt!, args.sendAt));
           return { id: `thr_new${spawned.length}` };
         },
         send: async (args: (typeof sent)[number]) => (sent.push(args), {}),
+        archive: async ({ threadId }: { threadId: string }) => ({ archivedThreadIds: [threadId] }),
         interactions: { list: async () => [] },
         queuedMessages: {
-          list: async ({ threadId }: { threadId: string }) => (threadId === SAVED ? now.queue : []),
+          list: async ({ threadId }: { threadId: string }) => (threadId === SAVED && !now.claimed ? now.queue : []),
           update: async ({ queuedMessageId, sendAt }: { queuedMessageId: string; sendAt: number | null }) => {
             if (now.refuses) throw new Error("bb is busy");
             now.queue = now.queue.map((row) => (row.id === queuedMessageId ? { ...row, sendAt } : row));
@@ -56,15 +60,30 @@ async function host(t: TestContext) {
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: "/code/shop", isDefault: true }] }] },
     } as never,
     settings: { projects: "{}" },
+    experimental_callHostRpc: (async ({ method, input }: { method: string; input: unknown }) => {
+      if (method === "repoRoot") return aRepo(input);
+      if (method === "originAhead") return { base: "main", ahead: now.behind };
+      if (method === "missingFiles") return { missing: now.holdsSetup ? [] : ["bb-plugin-visor/package.json"] };
+      return {};
+    }) as never,
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
   await bb.storage.kv.set(`task:${OTHER}`, taskSchema.parse({ hold: { how: "paused", by: "user", why: "Later", at: 1 } }));
-  await bb.storage.kv.set("index", [OTHER]);
+  await bb.storage.kv.set("index", kept ? [OTHER, SAVED] : [OTHER]);
+  if (kept) {
+    await bb.storage.kv.set(`task:${SAVED}`, taskSchema.parse({ hold: { how: "deferred", by: "chief", why: "Later", at: 1, quote: IDEA, saved: true, ...kept.hold } }));
+    now.queue.push(askRow(`/run-task ${ASK}`, kept.sendAt));
+  }
   await plugin(bb);
   const task = async (id = SAVED) => (await harness.callRpc("task_get", { threadId: id } as never)) as Task;
   /** What the plugin answers bb on a message to the saved thread: the ask itself, or one typed or sent by another. */
-  const onSend = (from: object, ask = false) =>
-    harness.registrations.hooks["message.dispatch"]!(makeMessageDispatchHookContext({ thread: makeThreadResponse({ id: SAVED, parentThreadId: CHIEF, status: now.status } as never), queuedMessages: ask ? now.queue : [], ...from } as never));
+  const onSend = async (from: object, ask = false) => {
+    // bb claims a queued message before it asks about it, and its queue then leaves the message out.
+    now.claimed = ask;
+    const decision = await harness.registrations.hooks["message.dispatch"]!(makeMessageDispatchHookContext({ thread: makeThreadResponse({ id: SAVED, parentThreadId: CHIEF, status: now.status } as never), queuedMessages: ask ? now.queue : [], ...from } as never));
+    now.claimed = false;
+    return decision;
+  };
   const save = (change: object = {}) => call(harness, "visor_chief_start", { ...START, ...change }, { threadId: CHIEF });
   return { bb, harness, spawned, sent, task, now, onSend, save };
 }
@@ -115,13 +134,14 @@ test("a start with no later sends its ask at once and holds nothing", async (t) 
 });
 
 test("the user's own message on a saved task starts it with its ask first, and goes behind it", async (t) => {
-  const { now, onSend, save, task } = await host(t);
+  const { now, onSend, save, task, harness } = await host(t);
   await save();
   assert.equal((await onSend({}, true)).action, "wait", "the ask goes with no word of the user's");
   const typed = await onSend({});
   assert.equal(typed.action, "wait");
   await until(() => now.queue[0]!.sendAt, (sendAt) => sendAt === null, "bb is told to send the ask now");
-  assert.equal((await task()).hold, null);
+  await until(async () => (await task()).hold, (hold) => hold === null, "the deferral ends");
+  assert.ok(harness.recheckCount > 0, "an ask that waits on the plugin is asked about again");
   assert.equal((await onSend({}, true)).action, "proceed", "the ask still waits");
   assert.equal((await onSend({})).action, "wait", "the message overtakes the ask");
   now.queue = [];
@@ -147,8 +167,8 @@ test("a saved task bb refuses to start stays saved, and starts once the user's m
   assert.equal((await task()).hold?.saved, true);
   now.refuses = false;
   await onSend({});
-  await until(() => now.queue[0]!.sendAt, (sendAt) => sendAt === null, "bb is told to send the ask now");
-  assert.equal((await task()).hold, null);
+  await until(async () => (await task()).hold, (hold) => hold === null, "the deferral ends");
+  assert.equal(now.queue[0]!.sendAt, null);
 });
 
 test("the press that brings a saved task back sends its ask alone", async (t) => {
@@ -191,6 +211,10 @@ test("the send date of a saved task moves ahead before it comes, and a far one s
   now.queue[0]!.sendAt = Date.now() + DAY_MS;
   await harness.runSchedule("saved-tasks");
   assert.ok(now.queue[0]!.sendAt! >= far);
+  // An ask with no date is on its way: a date would hold it back.
+  now.queue[0]!.sendAt = null;
+  await harness.runSchedule("saved-tasks");
+  assert.equal(now.queue[0]!.sendAt, null);
 });
 
 test("the chief hears once that what a saved task waits for first happened, and the task stays saved", async (t) => {
@@ -232,4 +256,48 @@ test("a saved task's row says that it never started, or what it waits for first,
   assert.deepEqual(read(null), ["Not started yet", lead, `“${IDEA}”`]);
   assert.deepEqual(read(first), ["First: The new prices are in", lead, `“${IDEA}” First: The new prices are in.`]);
   assert.deepEqual(read({ ...first, metAt: at }), ["Ready to start", lead, `“${IDEA}” It happened: The new prices are in.`]);
+});
+
+test("at its load the plugin goes on with a start its reload cut, and moves the near date of a saved task ahead", async (t) => {
+  const cut = await host(t, { hold: { takenUp: true }, sendAt: Date.now() + 20 * DAY_MS });
+  await until(async () => (await cut.task()).hold, (hold) => hold === null, "the start goes on");
+  assert.equal(cut.now.queue[0]!.sendAt, null);
+  const saved = await host(t, { hold: {}, sendAt: Date.now() + DAY_MS });
+  await until(() => saved.now.queue[0]!.sendAt!, (sendAt) => sendAt > Date.now() + 20 * DAY_MS, "the date moves ahead");
+  assert.equal((await saved.task()).hold?.saved, true);
+});
+
+test("a saved task of the setup starts only once its main is in step with origin, and says why until then", async (t) => {
+  const { now, harness, save, task, onSend } = await host(t);
+  now.holdsSetup = true;
+  now.behind = 2;
+  await save();
+  await assert.rejects(harness.callRpc("task_take_up", { threadId: SAVED } as never), /lacks 2 commits that origin's main holds/);
+  const { hold } = await task();
+  assert.deepEqual([hold?.saved, hold?.takenUp], [true, false]);
+  const told = await onSend({});
+  assert.match(told.action === "wait" ? (told.reason ?? "") : "", /lacks 2 commits/);
+  await until(async () => (await task()).hold?.takenUp, (taken) => taken === false, "that start fails too");
+  now.said.push(typedRow(GO, Date.now() + 1000));
+  assert.match(await refusal(harness, "visor_chief_tell", { task: SAVED, quote: GO }, { threadId: CHIEF }), /does not start: .*lacks 2 commits/);
+  now.behind = 0;
+  await harness.callRpc("task_take_up", { threadId: SAVED } as never);
+  assert.equal((await task()).hold, null);
+});
+
+test("a wait that is over already, or that says nothing, saves no task", async (t) => {
+  const { bb, now, harness, spawned } = await host(t);
+  await bb.storage.kv.set(`task:${OTHER}`, taskSchema.parse({ land: { state: "landed", tries: 1, at: 5, detail: null } }));
+  assert.match(await refusal(harness, "visor_chief_start", { ...START, later: { first: "The new prices are in", on: OTHER } }, { threadId: CHIEF }), /landed its work on main already/);
+  now.closed.push(OTHER);
+  assert.match(await refusal(harness, "visor_chief_start", { ...START, later: { first: "The new prices are in", on: OTHER } }, { threadId: CHIEF }), /holds no open task/);
+  await assert.rejects(call(harness, "visor_chief_start", { ...START, later: { on: OTHER } }, { threadId: CHIEF }), /later\.on needs first/);
+  assert.ok(!spawned.some((each) => each.prompt?.startsWith("/run-task")), "a task was made");
+});
+
+test("the chief archives a saved task on the user's words, with no stop", async (t) => {
+  const { save, harness, now } = await host(t);
+  await save();
+  now.said.push(typedRow("Drop the price table idea", Date.now() + 1000));
+  assert.match(await call(harness, "visor_chief_hold", { task: SAVED, reason: "They drop it", now: true, archive: true, quote: "Drop the price table idea" }, { threadId: CHIEF }), /^Archived thr_new1, which was saved for later and never ran/);
 });

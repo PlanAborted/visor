@@ -24,7 +24,7 @@ import { createMainHealth } from "./domains/mainhealth/index.js";
 import { createRanks } from "./domains/ranks/index.js";
 import { createPulls } from "./domains/pulls/index.js";
 import { createReviews, REVIEW_TOOLS } from "./domains/reviews/index.js";
-import { createNow, createSessions, folderGitOf, whereTaskRuns, type WhereTaskRuns } from "./domains/sessions/index.js";
+import { createNow, createSessions, folderGitOf, setupStale, whereTaskRuns, type SetupReads, type WhereTaskRuns } from "./domains/sessions/index.js";
 import { createSwarm } from "./domains/swarm/index.js";
 import { createShow } from "./domains/show/index.js";
 import { createChief, isCapHold, setupHeld, type Chief } from "./domains/chief/index.js";
@@ -233,7 +233,13 @@ export default async function plugin(bb: BbPluginApi) {
   });
   // The model and effort each session runs on, the resets, the send-on and the waits woken (domains/sessions/).
   // Its thread.idle and thread.archived handlers run after the landing and the repos ones: handlers of one event run in the order they were registered.
+  const setupReads: SetupReads = { holdsSetup: setupHeld(host), originAhead: ({ hostId, path }) => host.call("originAhead", { checkout: path }, { hostId }) };
+  const staleSetup = async (projectId: string) => {
+    const project = (await bb.sdk.projects.list()).find((each) => each.id === projectId);
+    return project ? setupStale(setupReads, project) : null;
+  };
   const sessions = createSessions(bb, {
+    staleSetup,
     host,
     settings: () => settings.get(),
     ignored: settings.ignored,
@@ -443,8 +449,8 @@ export default async function plugin(bb: BbPluginApi) {
     runAsked: acts.runAsked,
     startReview: reviews.start,
     takesReview: reviews.takes,
-    holdsSetup: setupHeld(host),
-    originAhead: ({ hostId, path }) => host.call("originAhead", { checkout: path }, { hostId }),
+    holdsSetup: setupReads.holdsSetup,
+    staleSetup,
     sentShow: show.sentResult,
     showStarted: show.started,
     whereTaskRuns: whereRuns,

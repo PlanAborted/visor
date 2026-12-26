@@ -93,6 +93,8 @@ export const holdSchema = z.object({
   whole: z.boolean().optional(),
   /** On a deferral: the task was saved for later as it was given, so its session never ran and bb still holds its ask. */
   saved: z.boolean().optional(),
+  /** On a saved task: the user's word took it up, and its ask is on its way to its session. */
+  takenUp: z.boolean().optional(),
 });
 export type Hold = z.infer<typeof holdSchema>;
 
