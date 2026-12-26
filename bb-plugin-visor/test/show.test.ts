@@ -254,7 +254,7 @@ test("each decide bar's Send back, an Intent answer and a card's answer with a s
     ["replies_decide", "replies", { kind: "replies", ...waiting, body: { repo: "shop", replies: [{ thread: "t1", where: "a.ts:1", comment: "x", reply: "Done." }] } }, { kept: [] }],
     ["outgoing_decide", "outgoing", { kind: "outgoing", ...waiting, body: { channel: "C1", thread: "2.0", to: "#shop", text: "Merged." } }, { text: "" }],
   ] as const;
-  const userBranch = { id: "format", title: "The format", plain: "Which format?", question: "What format?", why: "It decides the format.", changes: null, take: "CSV.", dependsOn: [], rests: [], whose: "user" as const, tried: [], whyNot: null };
+  const userBranch = { id: "format", title: "The format", plain: "Which format?", question: "What format?", why: "It decides the format.", changes: null, take: "CSV.", dependsOn: [], rests: [], precedent: null, whose: "user" as const, tried: [], whyNot: null };
   const { interview } = applyIntent(null, { ask: "Add an export", criteria: null, asStated: false, branches: [userBranch], keep: [], drop: [], settled: [], answers: [], understanding: null, agreed: null }, 1);
   const card = { id: "q1", question: "Which format?", options: [{ label: "CSV", effect: "One file." }, { label: "PDF", effect: "A page." }], reversible: true, status: "waiting", askedAt: 900 };
   const answers = [

@@ -50,6 +50,8 @@ export const mappedBranchSchema = z.object({
   dependsOn: z.array(branchId).max(8).default([]),
   /** The ids of the grounding's facts, consumers or sources a question of the user's rests on; the pane draws them under it. */
   rests: z.array(groundingId).max(MAX_RESTS).default([]),
+  /** On a question of the user's, the earlier decision they must know of to answer it, by its id in the record; null when none matters. */
+  precedent: z.string().trim().min(1).nullable().default(null),
   /** user: a decision, put to the user. session: a fact the session finds in the code, never asked. */
   whose: z.enum(["user", "session"]).default("user"),
   /** On a question that proposes asking a person: what the session tried to settle the fact itself (read/tried.ts). */

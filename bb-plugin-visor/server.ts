@@ -160,11 +160,11 @@ export default async function plugin(bb: BbPluginApi) {
   // The questions put to the user, their answers, a Go's command, and the decision record (domains/decisions/).
   const onHost = onThreadHost(bb, host, async () => (await settings.tools()).realSystemHook);
   const decisions = createDecisions(bb, { said, outward, notice, readTask, updateTask, requireTask, notify: (threadId) => notifier.schedule(threadId), openThreads, switchToChange: tasks.switchToChange, chief: () => chief, gateHolds: gateHeld(bb, host, settings.tools), gateUnready: gateUnreadyOn(bb, host, settings.tools), gateStores: gateStoresOn(bb, host, settings.tools), workAccounts: accountsOf(bb, host), ...onHost });
-  const { records, remember } = decisions;
+  const { records, remember, precedents } = decisions;
   // An act the user's typed words asked for, run with no press and read back (domains/acts/).
   const acts = createActs(bb, { outward, readTask, ...onHost });
   // The interview that finds a task's intent, and the user's answers and yes on the Intent sheet (domains/intent/).
-  const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask: tasks.saidToTask, remember, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
+  const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask: tasks.saidToTask, remember, precedents, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
   // A task's plan and the tier it gives the task (domains/plan/).
   const plan = createPlan(bb, {
     said,

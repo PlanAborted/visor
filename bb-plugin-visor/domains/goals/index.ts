@@ -4,12 +4,10 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Command } from "../../kernel/index.js";
 import { goalSchema, type Goal } from "../../model/index.js";
+import { isoDay } from "../../read/time.js";
 
 const PREFIX = "goal:";
 const goalKey = (projectId: string) => `${PREFIX}${projectId}`;
-/** The length of a day in ISO form, YYYY-MM-DD. */
-const ISO_DAY_LENGTH = 10;
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, ISO_DAY_LENGTH);
 
 export function createGoals(bb: BbPluginApi) {
   /** Each project's goal, by its project id. */
@@ -38,10 +36,10 @@ export function createGoals(bb: BbPluginApi) {
     return goals
       .map(([projectId, goal]) =>
         [
-          `${names.get(projectId) ?? projectId} (set ${dayOf(goal.setAt)})`,
+          `${names.get(projectId) ?? projectId} (set ${isoDay(goal.setAt)})`,
           `  Purpose: ${goal.purpose}`,
           `  Measure: ${goal.measure}`,
-          `  End sign: ${goal.endSign}${goal.endAskedAt ? ` (asked ${dayOf(goal.endAskedAt)})` : ""}`,
+          `  End sign: ${goal.endSign}${goal.endAskedAt ? ` (asked ${isoDay(goal.endAskedAt)})` : ""}`,
           `  Limit: ${goal.limit ?? "none named"}${goal.owner ? `, owned by ${goal.owner}` : ""}`,
         ].join("\n"),
       )

@@ -50,6 +50,7 @@ const branch = (id: string, dependsOn: string[] = [], whose: "user" | "session" 
   changes: whose === "user" ? [{ answer: "Yes", effect: `The app's users get the ${id} you pick.`, rests: [], isTake: false }, { answer: "No", effect: `The app's users keep today's ${id}.`, rests: [], isTake: false }] : null,
   take: `Yes for ${id}.`,
   dependsOn,
+  precedent: null,
   // A question of the user's rests on a fact of the grounding every test task records (GROUNDING).
   rests: whose === "user" ? ["today"] : [],
   whose,
