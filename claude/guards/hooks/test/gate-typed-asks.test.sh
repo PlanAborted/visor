@@ -104,7 +104,7 @@ for reply in 'The export can hold the old rows too. If you want it, say so.' \
     'The deploy is on hold. I need your answer on the bucket.' \
     'The page is up.
 
-Tell me what you see.'; do
+Confirm that it loads.'; do
     expect block "$reply"
     BB_THREAD_ID=thr_chief expect block "$reply"
 done
