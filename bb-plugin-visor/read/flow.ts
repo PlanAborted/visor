@@ -3,12 +3,12 @@
 // the phase they fell in.
 import type { Phase, SlotWait, Task } from "../model/index.js";
 import { asksOf } from "./asks.js";
-import { hasLanded, moveOf, Nobody } from "./move.js";
+import { hasLanded, moveOf, MoveFact, Nobody } from "./move.js";
 import { partsLeft } from "./split.js";
 
 /**
- * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, or a hold
- * only they resume), or else building.
+ * The phase a task is in: landed, landing, a stopped landing, waiting on the user (an ask of theirs open on it, a hold
+ * only they resume, or a rest on their word), or else building.
  */
 export function phaseOf(task: Task): Phase["phase"] {
   if (hasLanded(task)) return "landed";
@@ -18,7 +18,9 @@ export function phaseOf(task: Task): Phase["phase"] {
 }
 
 function waitsOnUser(task: Task): boolean {
-  return asksOf(task).length > 0 || task.hold?.resumes === "user";
+  if (asksOf(task).length > 0 || task.hold?.resumes === "user") return true;
+  const { group, fact, nobody } = moveOf(task, { working: false, pending: false });
+  return fact === MoveFact.rests && group === "needs-you" && !nobody;
 }
 
 /**

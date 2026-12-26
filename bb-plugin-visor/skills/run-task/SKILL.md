@@ -20,6 +20,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
   What the user means by the ask is found in a conversation instead: `stages/intent.md`.
 - **After a tool hands something to the user, end your turn** with one line. Their decision arrives
   as their next message, or as the visor plugin's notice that carries it (The user answered, or The chief answered in their place). Change nothing while it waits.
+- **When you rest with work left, say why.** A tool that hands something over, a waiting step and a `visor_wait` say it already. For any other rest call `visor_rest` last: with no reason the plugin sends you on, and the user then reads that you rest with none.
 - **Your word is not proof.** A step is done when you saw the real thing work, never specs alone:
   the command and its output, the screenshot you opened. At hand-over the plugin runs the project's check.
 - **Nothing leaves the laptop from you.** No push (the plugin pushes your commits once you rest), no pull request, no comment, no ticket write.

@@ -38,6 +38,8 @@ function pressable({ task }: TaskState, move: Move): boolean {
   if (move.fact === MoveFact.prompts) return true;
   if (move.action) return move.action.label !== "";
   if (move.nobody) return draws(NOBODY[move.nobody]);
+  // A rest on the user's word takes their answer, or goes on without one.
+  if (move.fact === MoveFact.rests) return draws(["Send it to Claude", "StuckSheet.tsx"]);
   // Each ask's own sheet is held by sections.test.ts, which reads every file of app/asks.
   if (task && asksOf(task).some((ask) => ask.text === move.text)) return true;
   if (task && landingStopped(task)) return draws(LAND_AGAIN);

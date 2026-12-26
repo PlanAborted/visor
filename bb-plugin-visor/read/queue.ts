@@ -6,7 +6,7 @@ import { chiefMay, type ChiefMay } from "./chief.js";
 import { alreadySent, isDeferredHold, isWorking, itemOf, moveOf, Nobody, onceSent, pausedByUser, retold, shownPane, type Ask, type Move, type ThreadState, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
 import { partWait } from "./partwait.js";
-import { TakenBy } from "./row.js";
+import { rowSaid, TakenBy, type RowSaid, type SaidRow } from "./row.js";
 
 /** A task's thread as the queue reads it: the sidebar's thread, or anything with these fields. */
 export interface QueueRow {
@@ -38,7 +38,7 @@ const childOf = (row: QueueRow, chief: ChiefState | null): chief is ChiefState =
 /**
  * Whether the plugin sends Claude on with this move by itself, so the move is Claude's and not the user's. It holds
  * for every task whose move only sends it on, whoever started it, until the plugin already sent that move: once the
- * session stopped on it again it is a stop, which is the user's, or the chief's to steer for a child of its own.
+ * session rests on it again, the move is the user's, or the chief's to steer for a child of its own.
  */
 export function chiefSendsOn(row: QueueRow, chief: ChiefState | null): boolean {
   // The plugin sends nothing after a turn that failed for good: the session goes on once somebody says so.
@@ -253,6 +253,12 @@ function restItem<Row extends QueueRow>(rest: Row, whole: Task, chief: ChiefStat
   const kind = rest.task ? (asksOf(rest.task).find((each) => each.text === rest.move.text)?.entry.kind ?? null) : null;
   // The item is read on its share of the task: the panes it opens read the whole.
   return { ...rest, move: onceSent(chief?.sent[rest.thread.id], rest.move), task: whole, item, kind, may, brought: chief ? broughtFor(chief, rest.thread.id, item.key) : undefined };
+}
+
+/** A task's row as the task list says it: its first item in On you, or who has it. Every other surface that says where the task stands in a line takes these words. */
+export function saidOf(row: QueueRow & SaidRow, chief: ChiefState | null): RowSaid {
+  const [queued] = queueOf([row], chief);
+  return queued ? rowSaid(queued) : rowSaid(row, takenBy(row, chief));
 }
 
 /** What waits on the user, one row per task, as the sidebar lists it: in the queue's order, each task on its first item. */

@@ -7,7 +7,7 @@ import { waitingDecisions } from "./held.js";
 import { currentOf } from "./interview.js";
 import { textDiffers } from "./merge.js";
 import {
-  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf,
+  CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf, supervisorName,
   pullWaitOf, READS_CODE, SETUP_FAILED, SLOT_WAIT, STARTS_TASK, leadWait, stepTimeOf, stoppedShort, TICKET_READS_WAIT, UNNAMED_WAIT, commandName, MoveFact, Nobody, TURN_TEXT, upperFirst, whoOf, whoOfNote, type Move, type WaitingItem,
 } from "./move.js";
 import { runningGo } from "./goes.js";
@@ -125,23 +125,25 @@ function pullBroken(task: Task): { stands: string; goesOn: string } | null {
   return live.some((pull) => pull.changesAsked) ? { stands: "Changes asked, not made yet", goesOn: "Changes asked: works on them" } : null;
 }
 
-/** A session that stopped again where the plugin had sent it on: where, or what it was sent to do. */
-export function twiceSaid(task: Task, move: Pick<Move, "action">): string {
-  const next = move.action?.next ?? "go on";
-  const [step] = / step \d+$/.exec(next) ?? [];
-  if (step) return `Stopped twice on${step}`;
+/** A session that rests again where the plugin had sent it on, with no reason given: where, or what stands still meanwhile. */
+export function unsaidSaid(task: Task, move: Pick<Move, "action">): string {
+  const [step] = / step \d+$/.exec(move.action?.next ?? "") ?? [];
+  if (step) return `Rests on${step}, no reason given`;
   const stands = task.checking?.state === CheckingState.refused ? "Its checks failed" : pullBroken(task)?.stands;
-  return stands ? `Stopped twice: ${lowerFirst(stands)}` : `Stopped twice. Next: ${next}`;
+  return stands ? `${stands}, Claude rests` : "Rests, no reason given";
 }
 
-/** Whether a move of the user's is a stop: a session that stopped on an error or twice in one place, a workspace bb could not make, or a landing that stopped. */
+/**
+ * Whether a move of the user's is a failure, the one thing the red cross means: a turn that ended on an error, a message
+ * that did not reach the session, a workspace bb could not make, a landing that stopped, and an end that landed nothing.
+ */
 export const isStop = (task: Task | undefined, move: Move): boolean =>
-  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.fact === MoveFact.twice || move.nobody === Nobody.closedPull || move.nobody === Nobody.closedThread || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
+  move.group === "needs-you" && (move.fact === MoveFact.failed || move.fact === MoveFact.undelivered || move.nobody === Nobody.closedPull || move.nobody === Nobody.closedThread || move.text === SETUP_FAILED || (task?.land?.state === "stopped" && move.tab === "built" && move.ask === "do"));
 
 /** What a hold of the session's turn says, with why and until when where bb gives them. */
 export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSaid | null {
   const { fact } = move;
-  if (!fact || fact === MoveFact.runs || fact === MoveFact.prompts || fact === MoveFact.quiet || fact === MoveFact.twice) return null;
+  if (!fact || fact === MoveFact.runs || fact === MoveFact.prompts || fact === MoveFact.quiet || fact === MoveFact.rests || fact === MoveFact.unsaid) return null;
   const until = turn?.until ? ` at ${clockOf(turn.until)}` : "";
   switch (fact) {
     case MoveFact.failed: return said(RowMark.stop, "Stopped on an error", "stopped");
@@ -157,6 +159,11 @@ export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSai
   }
 }
 
+/** The longest who a sentence names whole: a name and what it owes fit it, where a note stored as prose gives way to its short form. */
+const WHO_SAID_MAX = 40;
+/** Who a wait is on, as a sentence names them. */
+const whoSaid = (note: string | null): string => (whoOfNote(note).length > WHO_SAID_MAX ? whoOf(note) : whoOfNote(note) || "someone else");
+
 /** What nobody is on, so it is the user's: what stands still, in a few words. */
 function nobodySaid(task: Task, { nobody }: Pick<Move, "nobody">): RowSaid {
   switch (nobody!) {
@@ -165,7 +172,7 @@ function nobodySaid(task: Task, { nobody }: Pick<Move, "nobody">): RowSaid {
     case Nobody.checks: return said(RowMark.you, "GitHub's checks run past a day");
     case Nobody.closedPull: return said(RowMark.stop, "Closed, not merged");
     case Nobody.closedThread: return said(RowMark.stop, "Closed before it landed");
-    case Nobody.noLink: return said(RowMark.you, `${upperFirst(whoOfNote(progressOf(task.steps, hasLanded(task)).next?.step.note ?? null)) || "Someone else"}: did it come?`);
+    case Nobody.noLink: return said(RowMark.you, `${upperFirst(whoSaid(progressOf(task.steps, hasLanded(task)).next?.step.note ?? null))}: did it come?`);
   }
 }
 
@@ -173,7 +180,8 @@ function nobodySaid(task: Task, { nobody }: Pick<Move, "nobody">): RowSaid {
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.fact === MoveFact.prompts) return said(RowMark.you, `The terminal asks: ${runningGo(task)?.goAsks?.text ?? "an answer"}`, "asks in the terminal");
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
-  if (move.action) return said(RowMark.stop, twiceSaid(task, move), "stopped twice");
+  if (move.fact === MoveFact.rests) return said(RowMark.you, move.nobody ? `${move.text}: did it come?` : move.text);
+  if (move.action) return said(RowMark.you, unsaidSaid(task, move), "no reason given");
   if (move.nobody) return nobodySaid(task, move);
   if (isStop(task, move)) return said(RowMark.stop, move.text === SETUP_FAILED ? "Did not start" : notMerged(task));
   if (pausedByUser(task, move)) return said(RowMark.aside, "Paused by you", "paused");
@@ -258,6 +266,7 @@ function savedSaid(task: Task): RowSaid {
 function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (!task) return said(RowMark.wait, move.text);
   if (task.hold?.saved) return savedSaid(task);
+  if (move.fact === MoveFact.rests) return said(RowMark.wait, `The ${supervisorName(task)}: ${lowerFirst(task.rest!.needs)}`, `the ${supervisorName(task)}`);
   if (task.hold?.how === HoldHow.deferred) return said(RowMark.aside, "Put off by you", "by you");
   if (task.hold) return task.hold.by === "user" ? said(RowMark.aside, "Paused by you", "paused") : said(RowMark.wait, `Paused by the ${task.hold.by}: ${task.hold.why}`, `the ${task.hold.by}`);
   if (move.text === TICKET_READS_WAIT) return said(RowMark.work, "Reads the tickets");
@@ -274,7 +283,7 @@ function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   const who = next?.state === "waiting" ? (next.waitsOnName ?? next.note) : tied ? (tied.onName ?? UNNAMED_WAIT) : null;
   if (who === null) return said(RowMark.wait, "For someone else", "someone else");
   const after = task.land?.state === "stopped" ? ", then it merges" : "";
-  return said(RowMark.wait, `For ${whoOfNote(who) || "someone else"}${after}`, whoOf(who));
+  return said(RowMark.wait, `For ${whoSaid(who)}${after}`, whoOf(who));
 }
 
 /** How it ended. */

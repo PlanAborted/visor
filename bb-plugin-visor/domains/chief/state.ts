@@ -15,8 +15,10 @@ import {
   parseItem,
   TAKEN_BACK,
   type Hold,
+  RestOn,
+  type Task,
 } from "../../model/index.js";
-import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
+import { alreadySent, isWorking, itemOf, MoveFact, moveOf, type Move } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { isAutomaticAsk, pastGoes } from "../../read/asks.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
@@ -202,8 +204,8 @@ export async function createState(deps: ChiefDeps) {
     return gone ? null : standing(threadId);
   }
   /** What the chief may do, in its own words: a move the plugin sends on is the chief's to steer once the session stopped on it again. */
-  const mayOf = async (id: string, each: { may: ChiefMay | null; move: Move }) =>
-    each.may !== "press" ? each.may : alreadySent(await bb.storage.kv.get<string>(sentOnKey(id)), each.move) ? "steer" : null;
+  const mayOf = async (id: string, each: { may: ChiefMay | null; move: Move; task: Task | null }) =>
+    each.move.fact === MoveFact.rests && each.task?.rest?.on === RestOn.chief ? "steer" : each.may !== "press" ? each.may : alreadySent(await bb.storage.kv.get<string>(sentOnKey(id)), each.move) ? "steer" : null;
   /** Whose word a new hold of the chief's waits on: under Automatic, the chief's own. */
   const resumesOf = async (): Promise<Hold["resumes"]> => ((await automaticOf(bb)) ? "chief" : "user");
 

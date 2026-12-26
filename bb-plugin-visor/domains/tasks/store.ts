@@ -5,6 +5,7 @@ import { interviewSchema, storedTaskSchema, taskSchema, TASKS_CHANGED, type Inte
 import { serial } from "../../kernel/index.js";
 import { isAgreed } from "../../read/interview.js";
 import { withPhase } from "../../read/flow.js";
+import { withoutPastRest } from "../../read/rest.js";
 import { withLandTrail } from "../../read/landing.js";
 import { settlingOf } from "../../read/held.js";
 import { withdrawLater } from "../../read/withdraw.js";
@@ -88,10 +89,11 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
         await bb.storage.kv.set(interviewKey(threadId), interview);
         if (stored == null) await putTask(threadId, taskSchema.parse({}));
         else {
-          // A question opened again withdraws the later asks, a write of the whole task. Otherwise a question opened or
+          // A question opened again withdraws the later asks, and an interview that moves on ends the reason of a rest:
+          // each a write of the whole task. Otherwise a question opened or
           // answered can move the task to or from the user: its phase is written beside it.
           const task = await readTask(threadId);
-          if (task && withdrawLater(task) !== task) await putTask(threadId, task);
+          if (task && (withdrawLater(task) !== task || withoutPastRest(task) !== task)) await putTask(threadId, task);
           else {
             const phased = task ? withPhase(task, Date.now()) : task;
             if (phased && phased !== task) await bb.storage.kv.set(taskKey(threadId), { ...(stored as object), phases: phased.phases });
@@ -143,7 +145,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   /** Write a thread's task. Runs inside the thread's turn. */
   async function putTask(threadId: string, given: Task): Promise<Task> {
     // A step back to an earlier phase withdraws the later asks before the phase is read: they no longer wait on the user.
-    const phased = withLandTrail(withPhase(withdrawLater(given), Date.now()), Date.now());
+    const phased = withLandTrail(withPhase(withoutPastRest(withdrawLater(given)), Date.now()), Date.now());
     const before = await bb.storage.kv.get<Pick<Task, "kind" | "tier" | "swarm">>(taskKey(threadId));
     const factsBefore = before ? storedTaskSchema.safeParse(before) : null;
     // A question that stops waiting, however it was answered, holds what was handed over before it until the session rests.

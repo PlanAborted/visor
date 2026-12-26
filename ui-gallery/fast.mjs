@@ -855,19 +855,30 @@ const PAGE_WORDS = {
   'land/land-stopped': ['Not merged', 'Let Claude fix it', 'Try again as it is'],
   'land/waiting-review': ['pull request'],
 };
-/** A session that stopped twice in one place: its page says where, in red, with one press to go on, or to send what the user types. */
-async function stoppedTwice(kind) {
-  const name = 'x-message-sent', at = `${kind}/stopped-twice--task`;
-  await scene(at, ['task'], () => withPage(kind, (ctx) => withSent(ctx, threadOf(name), 'Go on with step 1', failures), async (page) => {
-    await show(page, 'page', 'task', threadOf(name));
-    await shoot(page, kind, 'task', 'stopped-twice', 'page');
-    const said = await sheetText(page);
-    if (!said.includes('Stopped twice on step 1')) await fail(page, `${at}: does not say where Claude stopped twice`);
-    const press = page.locator('[data-sheet] [data-sheet-bar] button');
-    if ((await press.innerText()) !== 'Go on') await fail(page, `${at}: offers no "Go on"`);
-    await page.locator('[data-sheet] textarea').fill('Leave the website out.');
-    if ((await press.innerText()) !== 'Send it to Claude') await fail(page, `${at}: does not send what is typed`);
-    await shoot(page, kind, 'task', 'stopped-twice', 'page-typed');
+/** Why a session rests, as its page says it: with no reason given, where; with one, what it needs and why. Each has one press to go on, or to send what the user types. */
+const RESTS = {
+  unsaid: { rest: null, says: ['Rests on step 1, no reason given'] },
+  reason: { rest: { on: 'user', needs: 'Your reaction to round two', why: 'Round two is on the page, and what you like decides round three.', by: 'session', at: Date.now() - 20 * 60_000, move: 'Go on with step 1' }, says: ['Your reaction to round two', 'what you like decides round three'] },
+};
+async function restsOn(kind) {
+  const id = threadOf('x-message-sent');
+  await Promise.all(Object.entries(RESTS).map(([name, { rest, says }]) => {
+    const at = `${kind}/rests-${name}--task`;
+    const route = async (ctx) => {
+      await withSent(ctx, id, 'Go on with step 1', failures);
+      if (rest) await withTask(ctx, id, (task) => ({ ...task, rest }), failures);
+    };
+    return scene(at, ['task'], () => withPage(kind, route, async (page) => {
+      await show(page, 'page', 'task', id);
+      await shoot(page, kind, 'task', `rests-${name}`, 'page');
+      const said = await sheetText(page);
+      for (const words of says) if (!said.includes(words)) await fail(page, `${at}: does not say "${words}"`);
+      const press = page.locator('[data-sheet] [data-sheet-bar] button');
+      if ((await press.innerText()) !== 'Go on') await fail(page, `${at}: offers no "Go on"`);
+      await page.locator('[data-sheet] textarea').fill('Leave the website out.');
+      if ((await press.innerText()) !== 'Send it to Claude') await fail(page, `${at}: does not send what is typed`);
+      await shoot(page, kind, 'task', `rests-${name}`, 'page-typed');
+    }));
   }));
 }
 
@@ -1820,7 +1831,7 @@ if (!PRESSES_ONLY) {
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
   // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
-    await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
+    await timed('rests', () => Promise.all(PAGE_KINDS.map(restsOn)));
     await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
     await timed('picks', () => Promise.all([...PAGE_KINDS, 'light', 'light-phone'].map(pickScenes)));
     await timed('nobody on it', () => Promise.all(PAGE_KINDS.flatMap((kind) => [nobodyOn(kind), broughtAtWork(kind)])));

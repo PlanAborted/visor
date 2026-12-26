@@ -1,6 +1,6 @@
 // Every state a task can stand in, one record each: the 76 states of the redesign's table ("Whose turn a task is"),
 // under the names the table gives them. A test that reads each of them holds a surface to the whole shape of a task.
-import { taskSchema, type Task } from "../../model/index.js";
+import { taskSchema, type Rest, type Task } from "../../model/index.js";
 import type { ThreadState } from "../../read/move.js";
 import { withoutTypedWaits } from "../../read/typedwait.js";
 import { TurnHold, type TurnFacts } from "../../read/turn.js";
@@ -33,6 +33,8 @@ const work = { working: true, pending: false };
 /** A Go the user pressed whose command runs in the terminal, and what its terminal asks. */
 const running = (goAsks: object | null = null) => ({ ...q("go", "gallery update"), status: "answered", choice: 0, answeredAt: NOW - 40_000, terminal: "term_1", goEnd: null, goAsks, go: { target: { name: "the gallery", id: "gallery-1", read: "cat gallery.json", at: 1 }, changes: "It draws each picture again.", takes: "about a minute", wayBack: null, checks: [] } });
 const doing = { ...doneBuild, steps: [step({ state: "doing" })] };
+/** A step in hand whose session, or the chief, said why it rests. */
+const resting = (on: Rest["on"], needs: string, why: string) => ({ ...doing, rest: { on, needs, why, by: "session", at: NOW - 2 * H, move: "Go on with step 1" } });
 /** What bb says holds the session's turn. */
 const held = (hold: TurnHold, more: Partial<TurnFacts> = {}): ThreadState => ({ ...rest, turn: { hold, reason: null, until: null, since: NOW - 60_000, ...more } });
 
@@ -146,6 +148,13 @@ const FACTS: [string, object | null, ThreadState][] = [
   ["the session stops", doing, held(TurnHold.stopping)],
   ["bb makes the task's folder", doing, { ...held(TurnHold.setsUp), working: true }],
   ["the task's machine does not answer", doing, { ...held(TurnHold.host), working: true }],
+  ["it rests on the user's reaction", resting("user", "Your reaction to round two", "Round two is on the page."), rest],
+  ["it rests on the user, a moment after its turn", resting("user", "Your reaction to round two", "Round two is on the page."), { ...rest, settling: true }],
+  ["it rests on the chief's word", resting("chief", "A steer on the scope", "The export could hold the prices too."), rest],
+  ["a mechanic task rests on the user", { ...resting("user", "Your reaction to the drawing", "It is in the chat."), kind: "mechanic", steps: [], rest: { ...resting("user", "Your reaction to the drawing", "It is in the chat.").rest, move: "Send Claude on to finish the ask" } }, rest],
+  ["a mechanic task stopped on an error", { kind: "mechanic" }, held(TurnHold.failed)],
+  ["it rests on someone no link ends", resting("other", "The supplier's answer", "They hold the key."), rest],
+  ["it said why it rests, and works again", resting("user", "Your reaction to round two", "Round two is on the page."), work],
   ["a thread with no task stopped on an error", null, held(TurnHold.failed)],
 ];
 

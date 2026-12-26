@@ -22,7 +22,7 @@ import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, M
 import { runningGo } from "./goes.js";
 import { agoAt, lastedFor } from "./time.js";
 import { claimOf } from "./proof.js";
-import { twiceSaid } from "./row.js";
+import { unsaidSaid } from "./row.js";
 
 /**
  * A row's state: whose it is, or how it ended. todo: to come. working: Claude or the plugin works on it. you: it waits
@@ -569,15 +569,15 @@ function factState(move: Move): RowState {
   return move.group === "needs-you" ? "you" : move.group === "working" ? "working" : "other";
 }
 
-/** A session that stopped again where the plugin had sent it on: it goes on once the user says so. */
-const stoppedTwice = (task: Task, move: Move): Said => ({ state: "stopped", lead: sentence(twiceSaid(task, move)), about: "Let it go on, or tell it something.", cta: "Go on", acts: "send" });
+/** A session that rests again where the plugin had sent it on, with no reason given: it goes on once the user says so. */
+const restsUnsaid = (task: Task, move: Move): Said => ({ state: "you", lead: sentence(unsaidSaid(task, move)), about: "Let it go on, or tell it something.", cta: "Go on", acts: "send" });
 
 /**
  * What sets the whole task aside, on the row of the stage in hand: a hold, a deferral, a workspace bb could not set up,
  * a card in the thread, a command that runs in the terminal, or what holds the session's turn.
  */
 function setAside({ task, thread, move, now }: On): Said | null {
-  if (move.fact === MoveFact.twice) return stoppedTwice(task, move);
+  if (move.fact === MoveFact.unsaid) return restsUnsaid(task, move);
   if (move.fact) return { state: factState(move), live: move.group === "working", lead: sentence(move.text) };
   const hold = task.hold;
   const deferred = isDeferredHold(hold) ? hold : null;
@@ -640,6 +640,9 @@ export function messageStage(task: Task): string | null {
 /** The index of the stage in hand among a list's stages: the last one once every stage is over. */
 const stageIndex = (at: number, count: number) => Math.min(at, count - 1);
 
+/** Where a mechanic task's report stands before it is written: on whatever holds the task, unless an act of the user's waits first. */
+const reportState = (move: Move, asks: boolean): RowState => (asks ? "todo" : move.group === "resting" ? "todo" : factState(move));
+
 /** A mechanic task has no stages: its acts, each a Go of the user's, and its report. */
 function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
   const move = moveOf(task, thread);
@@ -655,10 +658,13 @@ function mechanicRows(task: Task, thread: ThreadState): StepRow[] {
   const message = thread.archived ? null : messageRow(task);
   const report: StepRow = task.finished
     ? { key: "report", state: "done", title: "Report", about: task.finished.report }
-    : { key: "report", title: "Report", ...(move.fact === MoveFact.twice ? stoppedTwice(task, move) : { state: move.group === "working" ? "working" : "todo", live: thread.working }) };
-  const left = (task.finished?.left ?? []).map((item, index): StepRow => ({ key: `left-${index}`, state: "you", title: item, lead: "Left undone: start a task for it." }));
+    : { key: "report", title: "Report", ...(move.fact === MoveFact.unsaid ? restsUnsaid(task, move) : { state: reportState(move, task.decisions.some((each) => each.status === "waiting")), live: thread.working }) };
+  const left = (task.finished?.left ?? []).map((item, index): StepRow => ({ key: `${LEFT_KEY}${index}`, state: "you", title: item, lead: "Left undone: start a task for it." }));
   return [...acts, ...(message ? [message] : []), report, ...left];
 }
+
+/** How the key of a row starts that names what a mechanic task left undone. */
+export const LEFT_KEY = "left-";
 
 const isLeft = (row: StepRow) => row.state !== "done" && row.state !== "skipped";
 

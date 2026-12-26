@@ -343,7 +343,7 @@ test("words typed in a part are the part's to follow, and its lead is told them 
   assert.doesNotMatch(told()[1]!, /Sort the prices/);
   await rest("thr_new1");
   assert.equal(told().filter((text) => /The user typed/.test(text)).length, 2, told().join("\n---\n"));
-  assert.match(told().slice(2).join(), /^$|it stopped again on what the plugin sent it on with/);
+  assert.match(told().slice(2).join(), /^$|it rests again on what the plugin sent it on with/);
   assert.deepEqual(heard(CHIEF), []);
 });
 

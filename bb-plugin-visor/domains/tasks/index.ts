@@ -3,21 +3,22 @@
 // set a task by hand.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
+import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait } from "../../model/index.js";
 import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { editRefusal, frontierOf, nextOf } from "../../read/interview.js";
-import { afterLandingLeft, hasLanded, inATurn, isWorking, OLD_TASK_COMMANDS, progressOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
+import { afterLandingLeft, hasLanded, inATurn, isWorking, moveOf, OLD_TASK_COMMANDS, progressOf, sentKeyOf, TASK_COMMAND, WHO_MAX } from "../../read/move.js";
 import type { SessionKind } from "../sessions/index.js";
 import type { Context } from "../context/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
 import { createNameCheck, NAME_RULE } from "./name.js";
 import { createNotifier, type NotifierDeps } from "./notify.js";
-import { isTheirs, momentOf, noMoment, stepRefusal, timeWaitRefusal, waitRefusal } from "./rules.js";
+import { isTheirs, momentOf, noMoment, restRefusal, stepRefusal, timeWaitRefusal, waitRefusal } from "./rules.js";
 import { REOPENED, reopenRefusal, reopened } from "./reopen.js";
 import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.js";
 import { createStore } from "./store.js";
 import { readWaitEnd, stepWaits, TIME_WAIT, unheldLine, unlinkedLine, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
+import { supervisorOf } from "../../read/supervisor.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { PLAIN_RULE } from "../../read/plain.js";
@@ -240,6 +241,8 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
           steps: task.steps.map((step, index) => ({ number: index + 1, ...step })),
           waits: task.waits.map((wait, index) => ({ number: index + 1, ...wait })),
           reads: task.reads,
+          // Why the session rests, as it or the chief said it: whose word ends it, what it waits for, and why.
+          rest: task.rest,
           openDecisions: task.decisions.filter((each) => each.status === "waiting"),
           plan: task.plan && { version: task.plan.version, status: task.plan.status, note: task.plan.note },
           built: task.built && {
@@ -471,6 +474,24 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       if (refusal) return refuse(refusal);
       const wait = { on, onName: await waitNameOf(on), until, step: step !== null ? (target.task?.steps[step - 1]?.title ?? null) : null, reason, ...held };
       return tie(wait, `You wait on ${on} until ${untilText(wait)}. The plugin tells you when it does, or when the thread closes or is deleted first.`);
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "visor_rest",
+    description:
+      `Say why you rest when the task's record does not show it: without a reason the plugin sends you on, and the user then reads that you rest with none. on is whose word or act ends the rest: user for an open reaction to something you showed them (a choice, a yes or a look at a screen is a visor_ask instead), chief for the chief's word, or your lead's on a swarm's part, and other for someone or something no bb thread, ticket or time stands for (those are visor_step's waitsOn and waitsOnTicket, and visor_wait). needs is what the task waits for, in the words its row shows, at most ${NEEDS_MAX} characters: "Your reaction to round two" on the user, "A steer on the scope" on the chief, "The supplier's answer" on other. why is one plain sentence with the reason. Call it last, then end your turn. The reason ends once a message reaches you, or once the task's record moves on. Never rest on work you can do now.`,
+    presentation: { label: { pending: "Saying why it rests", completed: "Said why it rests" } },
+    parameters: z.object({ on: restSchema.shape.on, needs: line, why: line }),
+    async execute({ on, needs, why }, { threadId }) {
+      const task = await readTask(threadId);
+      if (!task) return refuse("This thread carries no task.");
+      const at = moveOf({ ...task, rest: null }, { working: false, pending: false });
+      const refusal = restRefusal(at, { on, needs, supervised: supervisorOf(task, deps.chief()?.id() ?? null) !== null });
+      if (refusal) return refuse(refusal);
+      const rest = { on, needs, why, by: "session" as const, at: Date.now(), move: sentKeyOf(at) };
+      await updateTask(threadId, (latest) => ({ ...latest, rest }));
+      return "Kept: every list of the user's says it, and the plugin does not send you on past it. End your turn now.";
     },
   });
 

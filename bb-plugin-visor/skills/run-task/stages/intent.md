@@ -34,7 +34,7 @@ one, `visor_show` gives the interview and what comes next.
   judge it done, what they do not want, who else it touches. One written before stands for
   nothing. The sheet shows it for their yes. A correction comes as their message.
 - **Never a card, and never a question in the thread.** A branch is never a `visor_ask`; its
-  presets are its `changes` rows. End each turn with one short line.
+  presets are its `changes` rows. End each turn with one short line. When you showed something and wait for how they react to it, with no question open, say so with `visor_rest`.
 - **A question of meaning that opens later**, while you plan or build, runs the same way, and
   so does a steer that asks for what the agreed intent does not cover. A changed tree ends the
   agreement: the intent is written back and agreed again, and the plugin withdraws every later ask still waiting (a plan, its questions): write each again once it is agreed. Do not guess what the user meant.
