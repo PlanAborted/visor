@@ -133,6 +133,8 @@ export interface ThreadState {
    * then the plugin's, or a stop. Absent where the plugin's own reads decide what to send, which take the move as it is.
    */
   sent?: string | null;
+  /** An ask that the session's work hides stays in view: the chief has it under Automatic, or the user does (queue.ts, openState). */
+  open?: boolean;
   /** The moment the state is read at, in ms, for a wait that lasts too long; now where it is absent. */
   now?: number;
 }
@@ -165,7 +167,7 @@ export const startsTask = (thread: { titleFallback?: string | null; status?: str
   thread?.titleFallback?.split(/\s/, 1)[0] === TASK_COMMAND && inATurn(thread);
 
 /** A thread's state from what the sidebar says of it; a thread it does not hold reads as idle. */
-export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<Omit<ThreadState, "sent" | "now">> {
+export function threadStateOf(thread: ThreadFacts | undefined, archived: boolean, slotWait: ThreadState["slotWait"] = null, turnWait: TurnWait | null = null, settling = false): Required<Omit<ThreadState, "sent" | "now" | "open">> {
   return {
     working: isWorking(thread),
     pending: thread?.hasPendingInteraction === true,
@@ -700,7 +702,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   if (task.setupFailed && !thread.working) return { ...move("needs-you", SETUP_FAILED), since: task.setupFailed.at };
 
   // What asks the user comes from one closed list (asks.ts): most of it shows even while the session works.
-  const [ask] = asksOf(task, thread.working);
+  const [ask] = asksOf(task, thread.working, thread.open);
   if (ask) return move("needs-you", ask.text, ask.entry.pane, null, ask.entry.act);
   // A held task: the plugin sends it on no more. A hold the chief took under Automatic waits on the chief, never on the user.
   if (task.hold && !thread.working) {
@@ -1163,7 +1165,7 @@ export function waitingPanes(task: Task | null | undefined, thread: ThreadState)
   if (!task || isDeferredHold(task.hold)) return [];
   // What waits on a swarm's part is its lead's to take, but for a card of bb's, which only the user answers.
   if (task.part && !thread.pending) return [];
-  const asked = asksOf(task, thread.working).map((ask) => shownPane(task, ask.entry.pane));
+  const asked = asksOf(task, thread.working, thread.open).map((ask) => shownPane(task, ask.entry.pane));
   const next = moveOf(task, thread);
   return [...new Set(next.group === "needs-you" ? [...asked, next.tab] : asked)];
 }

@@ -10,7 +10,7 @@ import { sentOnKey } from "../sessions/index.js";
 import type { ChiefDeps } from "./index.js";
 import { isWorking, itemOf, landingStopped, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
 import { chiefMay } from "../../read/chief.js";
-import { asksOf, automaticTakes, isAutomaticAsk, livePulls } from "../../read/asks.js";
+import { asksOf, automaticTakes, isAutomaticAsk, livePulls, pastGoes } from "../../read/asks.js";
 import { automaticOf, type ChiefStore, type Woken } from "./state.js";
 
 /** What a fault the setup reports asks of the chief: its instructions on a fault in the setup say how. */
@@ -37,6 +37,8 @@ const LEFT_STEER =
 export const LEFT_BY_CHIEF = "The chief was woken for it and left it waiting.";
 /** The start of the item of a step that waits with no waitsOn link: no item of the needs-you group shares it. */
 const UNLINKED_WAIT = "unlinked";
+/** How long after a chief's turn end what could not be settled then is looked at again: a failed read of bb, or a notice sent as that turn ended. bb starts a sent notice's turn, or holds it queued, well within it. */
+export const LOOK_AGAIN_MS = 10_000;
 /** Every wake reads and writes what the chief was handed in this one lane, each after the one before it. */
 const LANE = "chief";
 
@@ -104,8 +106,9 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    * the user's, which the chief brings with its guess. Any other move that is the user's goes to their On you with no chief turn, and
    * bb itself wakes the chief when a child fails, is interrupted or blocks on a card. Once per item.
    */
-  const wakeFor = (threadId: string): Promise<boolean> =>
-    turn(LANE, async () => {
+  const wakeFor = async (threadId: string): Promise<boolean> => {
+    await freshen(threadId);
+    return turn(LANE, async () => {
       const wake = (await wakeOf(threadId)) ?? (await wakeAgainOnLanding(threadId));
       if (wake) return tell(threadId, wake);
       // A session the chief steered can rest after the chief's turn ended, on the item the chief was woken for. An ask it
@@ -114,6 +117,7 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
       if (each && !isOpenAsk(each) && (await bringLeft(threadId, "the session's rest", Date.now()))) bb.realtime.publish(CHIEF_CHANGED, {});
       return false;
     });
+  };
 
   /**
    * A task was written: an ask the chief may take reaches it as it opens, while the session works on or its background
@@ -157,19 +161,39 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     const last = await woken(threadId);
     if (last?.item !== wake.key || last.state !== HandOver.waits || last.automatic !== wake.automatic) await setWoken(threadId, kept(wake, HandOver.waits));
   }
-  /** Send a notice of these items: each is on its way before it and told after it. One that is not sent leaves each to the user, who may be notified. */
+  /** Send a notice of these items: each is on its way before it and told after it. One that is not sent leaves each to the user, who may be notified, until a later wake tells it. */
   async function handTo(items: readonly (readonly [string, Wake])[], send: () => Promise<void>): Promise<void> {
     for (const [id, wake] of items) await waitFor(id, wake);
     try {
       await send();
     } catch (cause) {
-      for (const [id] of items) {
-        await setWoken(id, null);
+      for (const [id, wake] of items) {
+        await setWoken(id, kept(wake, HandOver.unsent));
         deps.brought?.(id);
       }
       throw cause;
     }
     for (const [id, wake] of items) await setWoken(id, kept(wake, HandOver.told));
+  }
+
+  /**
+   * Read a task's pull requests from GitHub before the chief is woken for a move on one: the task's stored read can
+   * predate the post that answered it. It runs outside the lane, so a slow read holds up no other task's wake. An item
+   * the chief was woken for or brought is not read again: every turn's end and the plugin's start ask.
+   */
+  async function freshen(threadId: string): Promise<void> {
+    const chiefId = store.id();
+    if (!chiefId || threadId === chiefId) return;
+    const each = await waiting(threadId, chiefId);
+    if (each?.may !== "press" || livePulls(each.task).length === 0 || (await settled(threadId, each.item.key))) return;
+    if ((await bb.storage.kv.get<string>(sentOnKey(threadId))) === sentKeyOf(each.move)) await deps.refreshPulls(threadId);
+  }
+
+  /** The same for every open task. One that cannot be read is woken for on its stored read. */
+  async function freshenAll(): Promise<void> {
+    for (const id of await deps.openThreads()) {
+      await freshen(id).catch((cause) => bb.log.warn(`the pull requests of ${id} are not read before the chief is woken: ${messageOf(cause)}`));
+    }
   }
 
   /** Why the chief is woken for a task now, once per item, or null. */
@@ -178,17 +202,9 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     if (!chiefId || threadId === chiefId) return null;
     const unlinked = await unlinkedWakeOf(threadId, chiefId);
     if (unlinked !== undefined) return unlinked;
-    let each = await waiting(threadId, chiefId);
+    const each = await waiting(threadId, chiefId);
     if (!each) return null;
-    const sentOn = await bb.storage.kv.get<string>(sentOnKey(threadId));
-    // A move on a pull request is read from GitHub at the wake: the task's stored read can predate the post that answered it.
-    // An item the chief was woken for or brought is not read again: every turn's end and the plugin's start ask.
-    if (each.may === "press" && sentOn === sentKeyOf(each.move) && livePulls(each.task).length > 0 && !(await settled(threadId, each.item.key))) {
-      await deps.refreshPulls(threadId);
-      each = await waiting(threadId, chiefId);
-      if (!each) return null;
-    }
-    const sent = sentOn === sentKeyOf(each.move);
+    const sent = (await bb.storage.kv.get<string>(sentOnKey(threadId))) === sentKeyOf(each.move);
     const automatic = await automaticOf(bb);
     const why =
       each.may === "decide"
@@ -268,18 +284,21 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    * chief brought while Automatic was Off was the user's for that reason alone: one the chief may now decide is its own
    * again, whether its session rests or works. One the user took back, or one brought under On, stays theirs.
    */
-  const wakeAll = (): Promise<void> =>
-    turn(LANE, async () => {
+  const wakeAll = async (): Promise<void> => {
+    await freshenAll();
+    return turn(LANE, async () => {
       for (const one of await store.brought()) {
         if (one.automatic !== false || one.why === TAKEN_BACK) continue;
         const each = await store.standingOrGone(one.threadId);
         if (!each?.task || each.thread.parentThreadId !== store.id()) continue;
-        const atRest = moveOf(each.task, { working: false, pending: false });
-        const item = itemOf(each.task, atRest);
-        if (item?.kind === "built" && item.key === one.item && chiefMay(each.task, atRest, true) === "decide") await store.unbring(one.threadId, one.item);
+        const own = pastGoes(each.task);
+        const atRest = moveOf(own, { working: false, pending: false });
+        const item = itemOf(own, atRest);
+        if (item?.kind === "built" && item.key === one.item && chiefMay(own, atRest, true) === "decide") await store.unbring(one.threadId, one.item);
       }
       await wakeWaiting(["The user turned their Automatic switch On."]);
     });
+  };
 
   /**
    * Wake a resting chief, in one notice, for each task that waits on a move it can take and it was not woken for yet.
@@ -311,11 +330,20 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    * one notice, for what came to wait on it while it worked and still waits. endedAt: an item the chief was told of
    * after that moment is its next turn's.
    */
-  function turnEnded(trigger: string, endedAt = Date.now()): Promise<void> {
-    return turn(LANE, async () => {
-      await bringAllLeft(trigger, endedAt);
-      await wakeWaiting();
-    });
+  async function turnEnded(trigger: string, endedAt = Date.now()): Promise<void> {
+    await turn(LANE, () => bringAllLeft(trigger, endedAt));
+    await freshenAll();
+    await turn(LANE, () => wakeWaiting());
+  }
+
+  let again: ReturnType<typeof setTimeout> | undefined;
+  /** Look at what the chief left once more, a while after a turn's end that could not settle it: no other event may come. */
+  function lookAgain(): void {
+    clearTimeout(again);
+    again = setTimeout(() => {
+      turn(LANE, () => bringAllLeft("a second look", Date.now() - LOOK_AGAIN_MS)).catch((cause: unknown) => bb.log.warn(`what the chief left is not looked at again: ${messageOf(cause)}`));
+    }, LOOK_AGAIN_MS);
+    again.unref?.();
   }
 
   /**
@@ -324,13 +352,19 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    */
   async function bringAllLeft(trigger: string, endedAt: number): Promise<void> {
     let any = false;
+    let unsettled = false;
     for (const id of await deps.openThreads()) {
+      // Told as the turn ended: a chief at rest later on left it, and one that works ends its turn.
+      const last = await woken(id);
+      if (last?.state === HandOver.told && last.at > endedAt) unsettled = true;
       const left = await bringLeft(id, trigger, endedAt).catch((cause) => {
+        unsettled = true;
         bb.log.warn(`what the chief left on ${id} is not brought to the user: ${messageOf(cause)}`);
         return false;
       });
       any = left || any;
     }
+    if (unsettled) lookAgain();
     if (any) bb.realtime.publish(CHIEF_CHANGED, {});
   }
 

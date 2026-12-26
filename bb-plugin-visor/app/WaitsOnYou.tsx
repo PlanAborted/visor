@@ -80,7 +80,7 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
   // A move that is no ask, such as a workspace that failed, stands on the stage that marks it.
   const stage = (kind === null ? parts.find((part) => part.mark === "you" || part.mark === "stop")?.opens : undefined) ?? tabOfPane(homePane(entry));
   const asked = useAsked(task, live ? kind : null, 0, kind === "go" && item.kind === "question" ? item.id : undefined);
-  const waits = live && entry.task ? pageAsks(entry.task, threadStateOf(thread, false)) : [];
+  const waits = live && entry.task ? pageAsks(entry.task, { ...threadStateOf(thread, false), open: entry.open }) : [];
   useMarkSeen(thread.id, waits.filter((ask) => ask.opens === stage).map((ask) => ask.key), waits.map((ask) => ask.key));
   const gone = !live && asked === null;
   useEffect(() => {

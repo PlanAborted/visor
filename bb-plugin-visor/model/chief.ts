@@ -37,8 +37,8 @@ export type ChiefAsk = z.infer<typeof chiefAskSchema>;
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;
-/** Where the hand-over of an item stands: the chief was not told of it yet, or whoever takes it was. */
-export const HandOver = { waits: "waits", told: "told" } as const;
+/** Where the hand-over of an item stands: the chief was not told of it yet, whoever takes it was, or bb did not take the notice, so the item is the user's. */
+export const HandOver = { waits: "waits", told: "told", unsent: "unsent" } as const;
 export type HandOver = (typeof HandOver)[keyof typeof HandOver];
 /** The item of a task that is with the chief, or of a swarm's part that is with its lead, by its key. */
 export const handedSchema = z.object({ item: z.string(), state: z.enum(HandOver) });

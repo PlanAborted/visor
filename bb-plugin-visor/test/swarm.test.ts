@@ -118,7 +118,10 @@ async function chiefOn(t: TestContext, project: Record<string, unknown> = {}) {
     refusedStart: (more: object) => refusal(harness, "visor_chief_start", input(more), asChief),
     propose: (more: object = {}) => call(harness, "visor_propose_plan", { ...PLAN, split: SPLIT, ...more }, asLead),
     refusedPlan: (more: object) => refusal(harness, "visor_propose_plan", { ...PLAN, split: SPLIT, ...more }, asLead),
-    decide: () => harness.callAgentTool("visor_chief_decide", { goal: { fit: "none" }, task: LEAD, decision: "approve", reason: "It serves the agreed intent." }, asChief),
+    decide: async () => {
+      await harness.callAgentTool("visor_chief_tasks", { task: LEAD }, asChief);
+      return harness.callAgentTool("visor_chief_decide", { goal: { fit: "none" }, task: LEAD, decision: "approve", reason: "It serves the agreed intent." }, asChief);
+    },
   };
 }
 

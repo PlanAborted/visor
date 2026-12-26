@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { taskSchema, type ChiefState } from "../model/index.js";
 import { moveOf, Nobody, sentKeyOf, type MoveGroup } from "../read/move.js";
 import { byTask, queueOf, takenBy, type QueueRow } from "../read/queue.js";
-import { isStop, rowSaid, type RowSaid } from "../read/row.js";
+import { isStop, rowSaid, TakenBy, type RowSaid } from "../read/row.js";
 import { MoveFact } from "../read/move.js";
 import { HOLD_OF_QUEUE, HOLD_OF_STATUS, TurnHold, turnOf } from "../read/turn.js";
 import { partsOf } from "../read/parts.js";
@@ -27,6 +27,13 @@ function saidOf(state: TaskState): RowSaid & { group: MoveGroup } {
   const [queued] = byTask(queueOf([row], CHIEF));
   return { ...rowSaid(queued ?? row, by), group: by ? "working" : row.move.group };
 }
+
+test("a row whose taker was not told yet waits for it, by name", () => {
+  const row = rowFor(TASK_STATES.find((each) => each.name === "ask: the plan")!);
+  const said = (by: TakenBy) => { const { mark, say, fact } = rowSaid(row, by); return [mark, say, fact]; };
+  assert.deepEqual(said(TakenBy.waits), ["wait", "Waits for the chief", "for the chief"]);
+  assert.deepEqual(said(TakenBy.leadWaits), ["wait", "Waits for the lead", "for the lead"]);
+});
 
 test("a row says a question without its marks, and keeps a file's pattern", () => {
   const state = TASK_STATES.find((each) => each.name === "ask: one question")!;

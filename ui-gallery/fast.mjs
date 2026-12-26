@@ -887,6 +887,20 @@ async function nobodyOn(kind) {
   }))));
 }
 
+/** A report the chief brought to the user under Automatic while its session still works: the page asks it, as the list does. */
+async function broughtAtWork(kind) {
+  const seed = 'x-built-back';
+  if (!(seed in host.seeds)) return;
+  const id = threadOf(seed);
+  const item = `built:${host.seeds[seed].task.built.version}`;
+  const hands = { chief: CHIEF, children: [id], working: [id], handed: { [id]: { item, state: 'told' } }, brought: [{ threadId: id, item, guess: null, why: 'It drops a page the intent asks for.', at: 1 }] };
+  await scene(`${kind}/brought-at-work--task`, ['task'], () => withPage(kind, (ctx) => withHands(ctx, hands, failures), async (page) => {
+    await show(page, 'page', 'task', id);
+    await shoot(page, kind, 'task', 'brought-at-work', 'page');
+    if (!(await sheetText(page)).includes('Accept')) await fail(page, `${kind}/brought-at-work--task: the report offers no Accept`);
+  }));
+}
+
 /** A card of bb's own, answered on the sheet: an access a session asks for, and a question it asks in its chat. */
 const CARDS = {
   access: {
@@ -1809,7 +1823,7 @@ if (!PRESSES_ONLY) {
     await timed('stopped twice', () => Promise.all(PAGE_KINDS.map(stoppedTwice)));
     await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
     await timed('picks', () => Promise.all([...PAGE_KINDS, 'light', 'light-phone'].map(pickScenes)));
-    await timed('nobody on it', () => Promise.all(PAGE_KINDS.map(nobodyOn)));
+    await timed('nobody on it', () => Promise.all(PAGE_KINDS.flatMap((kind) => [nobodyOn(kind), broughtAtWork(kind)])));
   }
 }
 await waves(() => inLanes(UNITS_AT_ONCE, units, async () => (unit) => unit()));

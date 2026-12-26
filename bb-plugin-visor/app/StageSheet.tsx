@@ -63,7 +63,7 @@ const stageOfAsk = (task: Task, entry: { kind: AskKind; pane: Parameters<typeof 
 /** The ask of the user's in a stage, by its kind: the first in the order they take them; null when it holds none. */
 function askIn(task: Task, thread: ThreadState, stage: ListTab): AskKind | null {
   if (thread.archived || isDeferredHold(task.hold)) return null;
-  const ask = asksOf(task, thread.working).find(({ entry }) => stageOfAsk(task, entry) === stage);
+  const ask = asksOf(task, thread.working, thread.open).find(({ entry }) => stageOfAsk(task, entry) === stage);
   if (ask) return ask.entry.kind;
   // A landing that stopped is no ask of the closed list, and is the user's all the same, unless it waits on another task's fix.
   return stage === "land" && task.land?.state === "stopped" && threadWaits(task.waits).length === 0 ? "built" : null;
@@ -75,7 +75,7 @@ function AskFoot({ threadId, task }: { threadId: string; task: Task }) {
   const open = useContext(StageOpener);
   const parts = useParts(threadId, task);
   if (thread.archived || isDeferredHold(task.hold) || !open) return null;
-  const [ask] = asksOf(task, thread.working);
+  const [ask] = asksOf(task, thread.working, thread.open);
   if (!ask) {
     // Claude rests, or the user has a step to do: the stage in hand holds the press.
     const move = moveOf(task, thread);
@@ -461,7 +461,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (stage === "answer" && readsReplaced(task)) return <ReplacedSheet threadId={threadId} task={task} />;
   if (task.kind === "mechanic" && task.finished) return <FinishedSheet threadId={threadId} task={task} report={task.finished.report} left={task.finished.left} />;
   const inHand = part.mark === "you" || part.mark === "work" || part.mark === "wait" || part.mark === "stop" || part.mark === "aside";
-  const asks = thread.archived || isDeferredHold(task.hold) ? [] : asksOf(task, thread.working);
+  const asks = thread.archived || isDeferredHold(task.hold) ? [] : asksOf(task, thread.working, thread.open);
   if (inHand && asks[0] && move.text !== CARD_IN_THREAD) return <HeldSheet threadId={threadId} task={task} part={part} stage={stage} first={asks[0].entry.kind} />;
   // Nobody is asked to review it and nothing holds it: the merge is the user's to take, though no ask says so.
   const free = stage === "land" && !thread.archived && !thread.working && !task.hold ? task.opened.find((pull) => pull.state === "open" && pullWaitOf(pull) === null && mergeRefusal(pull) === null) : undefined;

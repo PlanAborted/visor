@@ -121,9 +121,9 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
   const read = new Map<string, ReadonlySet<string>>();
   /** Keep what the chief reads of a task now. */
   const keepRead = (threadId: string, task: Task): void => void read.set(threadId, new Set(versionsOf(task)));
-  /** The refusal of a decision on an item the session wrote again since the chief read the task, or null. A task it did not read since the plugin's load is not checked. */
+  /** The refusal of a decision on an item the session wrote again since the chief read the task, or that it did not read, or null. The reads are kept in memory: after the plugin's load, the chief reads the task again first. */
   const unreadRefusal = (threadId: string, item: string) =>
-    read.get(threadId)?.has(item) === false ? refuse("The session wrote this again after you read the task: read it with visor_chief_tasks and its task, then decide.") : null;
+    read.get(threadId)?.has(item) ? null : refuse("You did not read this version, or the session wrote it again since: read it with visor_chief_tasks and its task, then decide.");
 
   const saidByUser = async (quote: string) => {
     const chiefId = store.id();

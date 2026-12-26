@@ -201,7 +201,7 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
     const swarms = row.key === "build" && inHand && partsLeft(task).length > 0;
     const message = (row.rows ?? []).filter((each) => each.key === MESSAGE_KEY);
     // A drafted message is what the stage waits on, unless the task asks something else first.
-    const sends = message.length > 0 && asksOf(task, thread.working).every(({ entry }) => entry.kind === "send") && task.outgoing;
+    const sends = message.length > 0 && asksOf(task, thread.working, thread.open).every(({ entry }) => entry.kind === "send") && task.outgoing;
     // A stage a closed task never passed says so, with no tick, and asks nothing more.
     const unread = row.key === "answer" && thread.archived === true && task.answer?.status !== "approved";
     const closedShort = unread || (row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null)));

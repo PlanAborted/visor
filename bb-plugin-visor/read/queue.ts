@@ -1,7 +1,7 @@
 // The chief's queue: what waits on the user across tasks, in the order they
 // take it, and how each task's move reads once the chief takes it from them.
 import { HandOver, itemKey, type Brought, type ChiefState, type Task } from "../model/index.js";
-import { asksOf, goMove, isAutomaticAsk, type AskKind } from "./asks.js";
+import { asksOf, goMove, isAutomaticAsk, pastGoes, type AskKind } from "./asks.js";
 import { chiefMay, type ChiefMay } from "./chief.js";
 import { alreadySent, isDeferredHold, isWorking, itemOf, moveOf, Nobody, onceSent, pausedByUser, retold, shownPane, type Ask, type Move, type ThreadState, type WaitingItem } from "./move.js";
 import { inOrder, type Levels } from "./order.js";
@@ -46,10 +46,10 @@ export function chiefSendsOn(row: QueueRow, chief: ChiefState | null): boolean {
   return chiefMay(row.task, row.move, chief?.automatic) === "press" && !alreadySent(chief?.sent[row.thread.id], row.move);
 }
 
-/** Where the hand-over of a task's item to the chief stands, or null when the chief was never handed that item, or a hold took it back. */
+/** Where the hand-over of a task's item to the chief stands, or null when the chief was never handed that item, bb did not take its notice, or a hold took it back. */
 export function handedOver(row: Pick<QueueRow, "thread" | "task">, chief: ChiefState | null, key: string): HandOver | null {
   const handed = chief?.handed[row.thread.id];
-  return handed?.item === key && !row.task?.hold ? handed.state : null;
+  return handed?.item === key && handed.state !== HandOver.unsent && !row.task?.hold ? handed.state : null;
 }
 
 /**
@@ -69,16 +69,20 @@ export function chiefHas(row: QueueRow, chief: ChiefState | null): TakenBy | nul
 }
 
 /**
- * The move a task's row is read on. A plan, a report or an intent written back is hidden while its session works, as
- * the session may replace it. Under Automatic, one that the chief has or brought to the user stays in view: it is open.
+ * The thread's state as every surface reads a task on it. A plan, a report or an intent written back is hidden while its
+ * session works, as the session may replace it. Under Automatic, one that was handed over or brought to the user stays
+ * in view: the chief has it, or the user does.
  */
-export function openMove(task: Task | null | undefined, threadId: string, state: ThreadState, chief: ChiefState | null): Move {
-  const now = moveOf(task, state);
-  if (!task || !state.working || !chief?.automatic || now.group === "needs-you") return now;
-  const rest = moveOf(task, { ...state, working: false });
-  const item = isAutomaticAsk(task, rest) ? itemOf(task, rest) : null;
-  return item && (chief.handed[threadId]?.item === item.key || broughtFor(chief, threadId, item.key)) ? rest : now;
+export function openState(task: Task | null | undefined, threadId: string, state: ThreadState, chief: ChiefState | null): ThreadState {
+  if (!task || !state.working || !chief?.automatic) return state;
+  const own = pastGoes(task);
+  const rest = moveOf(own, { ...state, working: false });
+  const item = isAutomaticAsk(own, rest) ? itemOf(own, rest) : null;
+  return item && (chief.handed[threadId]?.item === item.key || broughtFor(chief, threadId, item.key)) ? { ...state, open: true } : state;
 }
+
+/** The move a task's row is read on, in the state openState gives. */
+export const openMove = (task: Task | null | undefined, threadId: string, state: ThreadState, chief: ChiefState | null): Move => moveOf(task, openState(task, threadId, state, chief));
 
 /** What the plugin's send-on and the chief's Automatic take from the user: the move reads as Claude's. */
 export const SENT_ON = "The plugin sends Claude on";
@@ -120,6 +124,13 @@ export function shownMoveOf(row: QueueRow, chief: ChiefState | null): Move {
   return by ? { ...retold(row.move, TAKEN_TEXT[by]), group: NOT_TOLD.has(by) ? "waiting" : "working", ask: null } : onceSent(chief?.sent[row.thread.id], row.move);
 }
 
+/** The rows whose move is a user's but stands in no queue of theirs: those that go on, and those on their way to a chief at work, which wait as nobody works on them. */
+export function takenRows<Row extends QueueRow>(rows: readonly Row[], queued: ReadonlySet<string>, chief: ChiefState | null): { sentOn: Row[]; waitsForChief: Row[] } {
+  const left = rows.filter((row) => !queued.has(row.thread.id));
+  const waits = (row: Row) => shownMoveOf(row, chief).group === "waiting";
+  return { sentOn: left.filter((row) => !waits(row)), waitsForChief: left.filter(waits) };
+}
+
 /** Whether an item the chief brought is the move the plugin last sent: what it brought of the task before does not count. */
 const isMoveSent = (item: string, sent: string | undefined): boolean =>
   sent !== undefined && item.startsWith(MOVE_ITEM) && alreadySent(sent.split("\n")[0], { text: item.slice(MOVE_ITEM.length) });
@@ -130,7 +141,8 @@ const MOVE_ITEM = itemKey("move", "");
  * chief has the stop under Automatic, as the task goes on without the user.
  */
 export function sentFor(thread: { id: string; parentThreadId: string | null }, chief: ChiefState | null): string | null {
-  const handed = chief?.handed[thread.id]?.item;
+  const last = chief?.handed[thread.id];
+  const handed = last?.state === HandOver.unsent ? undefined : last?.item;
   const steered = !!chief?.automatic && chief.threadId !== null && thread.parentThreadId === chief.threadId && handed !== undefined && isMoveSent(handed, chief.sent[thread.id]) && !chief.brought.some((each) => each.threadId === thread.id && isMoveSent(each.item, chief.sent[thread.id]));
   return steered ? null : (chief?.sent[thread.id] ?? null);
 }
@@ -160,7 +172,7 @@ interface Act<Row> {
  * does a push or a merge that is the row's own move. What else waits is one row of its own, read on the task without
  * those acts: queueOf puts a question before them, and anything else after. A push or a merge behind another ask comes once the asks before it are answered.
  */
-function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Row | null } {
+function splitActs<Row extends QueueRow>(row: Row, chief: ChiefState | null): { acts: Act<Row>[]; rest: Row | null } {
   const task = row.task;
   if (!task || row.thread.hasPendingInteraction || row.move.nobody === Nobody.closedThread || row.move.group !== "needs-you") return { acts: [], rest: row };
   const all = asksOf(task, false);
@@ -191,8 +203,9 @@ function splitActs<Row extends QueueRow>(row: Row): { acts: Act<Row>[]; rest: Ro
     replies: post ? null : task.replies,
     outgoing: send ? null : task.outgoing,
   };
+  const { working, open: inView } = openState(task, row.thread.id, { working: isWorking(row.thread), pending: false }, chief);
   const actTexts = new Set(all.filter((each) => ACTS.has(each.entry.kind)).map((each) => each.text));
-  const restMove = actTexts.has(row.move.text) ? askedMove(row.move, task, asksOf(rest, isWorking(row.thread)).find((each) => !ACTS.has(each.entry.kind))) : row.move;
+  const restMove = actTexts.has(row.move.text) ? askedMove(row.move, task, asksOf(rest, working, inView).find((each) => !ACTS.has(each.entry.kind))) : row.move;
   return { acts, rest: restMove ? { ...row, task: rest, move: restMove } : null };
 }
 
@@ -216,7 +229,7 @@ export function queueOf<Row extends QueueRow>(rows: readonly Row[], chief: Chief
     if (isDeferredHold(whole.task.hold)) continue;
     // Nor does a paused one with nothing else on it: it stands in For later, where the user resumes it.
     if (pausedByUser(whole.task, whole.move)) continue;
-    const { acts, rest } = splitActs(whole);
+    const { acts, rest } = splitActs(whole, chief);
     const own = rest && restItem(rest, whole.task, chief);
     const taken = acts.map(({ row, item, kind }): Queued<Row> => ({ ...row, item, kind, may: "bring", brought: chief ? broughtFor(chief, row.thread.id, item.key) : undefined }));
     if (own?.kind === "question") items.push(own, ...taken.map((act) => ({ ...act, after: own })));

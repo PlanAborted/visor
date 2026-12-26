@@ -42,12 +42,14 @@ export async function swarmOn(t: TestContext, split: SplitPart[], settings: Reco
   const say = (id: string, text: string) => typed.set(id, [...(typed.get(id) ?? []), { kind: "conversation", role: "user", initiator: "user", text, createdAt: Date.now() + 1 }]);
   /** A thread's status when it is not the usual one, and a part's own worktree. */
   const status = new Map<string, "idle" | "active">();
+  /** The background commands a thread still runs after its turn. */
+  const background = new Map<string, number>();
   const worktrees = new Map<string, string>();
   const threadOf = (id: string) => ({
     ...makeThreadResponse({ id }),
     title: id, projectId: "proj_shop", environmentId: `env_${id}`, status: status.get(id) ?? (id === CHIEF || isLead(id) ? ("idle" as const) : ("active" as const)),
     parentThreadId: id === CHIEF ? null : isLead(id) ? CHIEF : LEAD, archivedAt: archived.has(id) ? 1 : null, createdAt: 1,
-    activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 },
+    activity: { activeBackgroundCommandCount: background.get(id) ?? 0, activeBackgroundAgentCount: 0 },
   });
   // A second project, whose repo the lead's task does not hold yet.
   const api = join(dir, "api");
@@ -127,7 +129,7 @@ export async function swarmOn(t: TestContext, split: SplitPart[], settings: Reco
   const tool = (name: string, input: object, threadId = LEAD) => call(harness, name, input, { threadId });
   const refused = (name: string, input: object, threadId = LEAD) => refusal(harness, name, input, { threadId });
   return {
-    bb, say, status, rest, partTree, kept, heard, tool, refused,
+    bb, say, status, background, rest, partTree, kept, heard, tool, refused,
     api, checkout, worktree, spawned, archived, told, failing, harness, taskOf, settled, change,
     approve: () => harness.callRpc("plan_decide", { threadId: LEAD, version: 1, decision: "approve", choices: [], note: null }),
     started: (count: number) => until(async () => spawned.length, (now) => now >= count, `${count} parts to start`),

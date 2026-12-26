@@ -125,7 +125,7 @@ test("what the parts wait on reaches the lead alone, in one notice at its rest",
 });
 
 test("a part's question reaches its lead as it opens, while the part works on, and its report waits for the part's rest", async (t) => {
-  const { status, rest, kept, tool, heard, approve, started, settled, harness } = await swarmOn(t, [STORE, part("search")]);
+  const { status, background, rest, kept, tool, heard, approve, started, settled, harness } = await swarmOn(t, [STORE, part("search")]);
   /** Keep more on a part's record, then have its session write it, as every write of a task tells who takes its ask. */
   const asked = async (id: string, more: object) => {
     await kept(id, more);
@@ -150,13 +150,27 @@ test("a part's question reaches its lead as it opens, while the part works on, a
   assert.equal(heard(LEAD).length, before + 1, "the part may still replace its report");
   await rest("thr_new2");
   assert.equal(heard(LEAD).length, before + 2);
+  // A step that waits with nothing to wake it is no ask: it waits until the part's own command ended.
+  status.set("thr_new2", "idle");
+  background.set("thr_new2", 1);
+  await kept("thr_new2", { built: null, steps: [{ title: "Serve it", owner: "claude", state: "waiting", note: "the vendor" }] });
+  await rest("thr_new2");
+  assert.equal(heard(LEAD).length, before + 2, "its command still runs");
+  background.delete("thr_new2");
+  await rest("thr_new2");
+  assert.equal(heard(LEAD).length, before + 3);
+  // A held part asks its lead nothing while it works: its hold is told once it rests.
+  status.set("thr_new2", "active");
+  await asked("thr_new2", { ...asks("q2"), hold: { how: "paused", by: "user", why: "x", at: 1, resumes: "user", quote: null } });
+  assert.equal(heard(LEAD).length, before + 3, "a held part");
 });
 
 test("what the lead leaves undecided is told once more, then goes to the chief, and not while the lead waits on the user", async (t) => {
-  const { rest, kept, heard, approve, started, settled } = await swarmOn(t, [STORE, part("search")]);
+  const { rest, kept, heard, approve, started, settled, harness } = await swarmOn(t, [STORE, part("search")]);
   await approve();
   await started(2);
   await settled();
+  const handed = async () => ((await harness.callRpc("chief_get", null)) as ChiefState).handed.thr_new1?.state;
   const before = heard(LEAD).length;
   const told = () => heard(LEAD).slice(before);
   await kept("thr_new1", asks("q1"));
@@ -175,6 +189,7 @@ test("what the lead leaves undecided is told once more, then goes to the chief, 
   assert.equal(told().length, 2);
   assert.equal(heard(CHIEF).length, 1);
   assert.match(heard(CHIEF)[0]!, /The lead of a swarm left its parts waiting[^]*store/);
+  assert.equal(await handed(), "waits", "the lead left it twice: its row waits for the lead");
 });
 
 test("a fault on a part reaches its lead at the lead's rest, and never the chief", async (t) => {

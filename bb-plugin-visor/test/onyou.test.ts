@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { alreadySent, ASKS, HELD, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
-import { draftsEffect, draftsPress } from "../read/asks.js";
-import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, CHIEF_WAITS, chiefHas, chiefSendsOn, openMove, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
+import { asksOf, draftsEffect, draftsPress } from "../read/asks.js";
+import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, CHIEF_WAITS, chiefHas, chiefSendsOn, openMove, openState, placeIn, queueOf, SENT_ON, shownMoveOf, takenRows, type QueueRow } from "../read/queue.js";
 import { pageAsks } from "../read/page.js";
 import { rowSaid } from "../read/row.js";
 import { chiefMayNot } from "../read/chief.js";
@@ -500,6 +500,9 @@ test("a row says that the chief has an item only once the chief was handed that 
       assert.deepEqual([shownMoveOf(each, { ...on, handed }).group, queueOf([each], { ...on, handed }).length], ["needs-you", 1]);
     }
     const waits = { ...on, handed: handing([each], "waits") };
+    assert.deepEqual(takenRows([each], new Set(), waits), { sentOn: [], waitsForChief: [each] });
+    assert.deepEqual(takenRows([each], new Set(), { ...on, handed: handing([each]) }), { sentOn: [each], waitsForChief: [] });
+    assert.deepEqual(takenRows([each], new Set([each.thread.id]), waits), { sentOn: [], waitsForChief: [] });
     assert.deepEqual([chiefHas(each, waits), shownMoveOf(each, waits).group, shownMoveOf(each, waits).text, queueOf([each], waits)], ["waits", "waiting", CHIEF_WAITS, []]);
   }
   // A hold takes the item back: the chief can take nothing of a held task.
@@ -515,6 +518,14 @@ test("a report handed over while its session works stays in view under Automatic
   const brought = [{ threadId: "thr_built", item: "built:1", why: "Yours", at: 1, guess: null }];
   const shows = (state: ChiefState) => openMove(task, "thr_built", works, state).text === moveOf(task, idle).text;
   assert.deepEqual([shows({ ...on, handed }), shows({ ...on, brought })], [true, true]);
+  // The task's page asks the same thing the list does.
+  const pages = (state: ChiefState) => pageAsks(task, openState(task, "thr_built", works, state)).map((each) => each.key);
+  assert.deepEqual([pages({ ...on, handed }), pages({ ...on, brought }), pages(on)], [["built:1"], ["built:1"], []]);
+  // Only an ask the chief may take: an answer, which is the user's alone, stays hidden while its session writes.
+  const answer = { ...taskSchema.parse({}), kind: "answer", answer: { status: "waiting", version: 1, body: { change: null } } } as unknown as Task;
+  assert.deepEqual([asksOf(answer, false).length, asksOf(answer, true, true).length], [1, 0]);
+  const { group, text } = openMove(task, "thr_built", works, { ...on, brought });
+  assert.deepEqual([group, text], ["needs-you", moveOf(task, idle).text]);
   // With no hand-over, on an older report, or with Automatic Off, the session may be replacing it.
   assert.deepEqual([shows(on), shows({ ...on, handed: { thr_built: { item: "built:0", state: "told" } } }), shows({ ...chief, handed, brought })], [false, false, false]);
 });
