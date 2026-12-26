@@ -36,7 +36,7 @@ import { ago } from "./frame";
 import { useSetAside } from "./TaskMenu";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { StageRecord, STEP_MARK, type StageId } from "./record";
-import { NobodySheet, TwiceSheet, UnlandedSheet } from "./StuckSheet";
+import { NobodySheet, RestSheet, UnlandedSheet } from "./StuckSheet";
 import { CloseNotice, useClose } from "./TaskClose";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
@@ -296,7 +296,9 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
   });
   const slot = move.text.startsWith(SLOT_WAIT) ? rowSaid({ task, move }).say : null;
   const ahead = stage === "land" && move.text.startsWith(LANDS_AFTER) ? (task.land?.ahead?.title ?? null) : null;
-  const question = waits ? waits.question : step ? step.title : ahead ? `It lands after ${ahead}` : move.text;
+  const question = waits ? waits.question : step && move.fact !== MoveFact.rests ? step.title : ahead ? `It lands after ${ahead}` : move.text;
+  // A rest on the chief or the lead: what the session needs of them, and why, in its own words.
+  const rest = move.fact === MoveFact.rests ? task.rest : null;
   const line = waits
     ? `Waits on ${waits.who}${move.since ? ` for ${ago(move.since)}` : ""}`
     : ticket || slot ? `${slot ?? `Waits on ${ticket!.key}`}${move.since ? `, for ${ago(move.since)}` : ""}`
@@ -310,8 +312,8 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       stage={stage}
       sign={task.hold ? "aside" : "wait"}
       quiet={[line, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
-      question={question}
-      why={waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : timed ? "Claude goes on by itself at that time." : (next?.step.note ?? headOf(task))}
+      question={rest?.needs ?? question}
+      why={rest ? rest.why : waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : timed ? "Claude goes on by itself at that time." : (next?.step.note ?? headOf(task))}
       bar={<TellFoot threadId={threadId} />}
     />
   );
@@ -496,7 +498,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   if (inHand && move.group === "waiting" && task.hold?.saved) return <SavedSheet threadId={threadId} task={task} stage={stage} saved={task.hold} bringBack={put.bringBack} />;
   if (inHand && move.text === CARD_IN_THREAD) return <CardSheet threadId={threadId} />;
   if (inHand && move.nobody) return <NobodySheet threadId={threadId} task={task} move={move} stage={stage} />;
-  if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;
+  if (inHand && move.group === "needs-you" && (move.fact === MoveFact.rests || move.fact === MoveFact.unsaid)) return <RestSheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.group === "needs-you") return <MoveSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;
   if (inHand && move.group === "working" && stage === "build" && task.swarm && partsLeft(task).length > 0) return <SwarmSheet threadId={threadId} task={task} swarm={task.swarm} />;
   if (inHand && move.group === "working") return <WorkSheet threadId={threadId} task={task} move={move} part={part} stage={stage} />;

@@ -234,7 +234,7 @@ export function createKernel(bb: BbPluginApi) {
     },
   ];
 
-  return { said, showing, outward, acts, tell, notice, keepWords, gateSends, commands };
+  return { said, showing, outward, acts, tell, notice, senderId, keepWords, gateSends, commands };
 }
 
 export type Kernel = ReturnType<typeof createKernel>;

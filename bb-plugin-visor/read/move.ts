@@ -3,7 +3,7 @@
 // steps, the decisions and the pull requests say where the task stands. What
 // the chief may do with a move is in chief.ts, the chief's queue of moves in
 // queue.ts, and the sidebar's groups in sidebar.ts.
-import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
+import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, RestOn, type Rest, type AnswerArtifact, type Hold, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
 import { agreeKey, AGREE_MOVE, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
 import { awaitsMerge, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
@@ -78,10 +78,10 @@ export interface Move {
 
 /**
  * The facts a move is read from beside the task's stages: the command of a Go that runs or asks for input, what holds the
- * session's turn, a turn that said and did nothing for long (longNowOf, now.ts), or a session that stopped again where
- * the plugin had sent it on (onceSent).
+ * session's turn, a turn that said and did nothing for long (longNowOf, now.ts), the reason a session or the chief gave
+ * for a rest (restMove), or a session that rests again where the plugin had sent it on, and gave no reason (onceSent).
  */
-export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", twice: "twice", ...TurnHold } as const;
+export const MoveFact = { runs: "runs", prompts: "prompts", quiet: "quiet", rests: "rests", unsaid: "unsaid", ...TurnHold } as const;
 export type MoveFact = (typeof MoveFact)[keyof typeof MoveFact];
 
 /**
@@ -467,11 +467,11 @@ export function alreadySent(sent: string | null | undefined, move: Pick<Move, "t
 }
 
 /**
- * A move that sends Claude on, once the plugin sent it: the session stopped there again, so it is a stop, and going on
+ * A move that sends Claude on, once the plugin sent it: the session rests there again and nobody said why, so going on
  * is the user's word. Any other move stays as it is.
  */
 export const onceSent = (sent: string | null | undefined, move: Move): Move =>
-  move.action && move.group === "needs-you" && !move.fact && alreadySent(sent, move) ? { ...move, fact: MoveFact.twice } : move;
+  move.action && move.group === "needs-you" && !move.fact && alreadySent(sent, move) ? { ...move, fact: MoveFact.unsaid } : move;
 
 /** What the plugin keeps of a move it sent the session on with: a new failing run, head or conversation is a new move. */
 export const sentKeyOf = (move: Pick<Move, "text" | "key">): string => (move.key === undefined ? move.text : `${move.text}\n${move.key}`);
@@ -568,6 +568,23 @@ export function unlinkedWaitOf(task: Task, at: Pick<Move, "nobody">): { step: St
   return at.nobody === Nobody.noLink ? next : null;
 }
 
+/** Why the session rests on a move that would send it on, or null when nobody said, or said it of another move. */
+export const restOn = (task: Pick<Task, "rest"> | null | undefined, move: Pick<Move, "text" | "key" | "action">): Rest | null =>
+  task?.rest && move.action && alreadySent(task.rest.move, move) ? task.rest : null;
+
+/** Who a rest on the chief waits for: a part's supervisor is its lead. */
+export const supervisorName = (task: Pick<Task, "part">): string => (task.part ? "lead" : "chief");
+
+/** The move of a rest whose reason was given: whoever it names has it, and the session is not sent on. */
+function restMove(task: Task, rest: Rest): Move {
+  const said = { since: rest.at, fact: MoveFact.rests };
+  switch (rest.on) {
+    case RestOn.user: return { ...move("needs-you", rest.needs), ...said };
+    case RestOn.chief: return { ...move("waiting", `Waits for the ${supervisorName(task)}`), ...said };
+    case RestOn.other: return { ...move("needs-you", rest.needs), ...said, nobody: Nobody.noLink };
+  }
+}
+
 const move = (
   group: MoveGroup,
   text: string,
@@ -652,7 +669,8 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
   if (command) return command;
   const turned = thread.turn ? turnMove(thread.turn, thread, next) : null;
   if (turned) return turned;
-  if (thread.settling && !thread.working && next.action) return move("working", GOES_ON);
+  const rest = thread.working ? null : restOn(task, next);
+  if (thread.settling && !thread.working && next.action && !rest) return move("working", GOES_ON);
   // A session whose run only waits for a heavy-suite slot waits on its holder, unless the user has something to take.
   const asksUser = next.group === "needs-you" && !next.action;
   if (thread.slotWait && (thread.working || thread.background) && !asksUser) {
@@ -678,6 +696,7 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
     if (partsLeft(task).length > 0) return { ...move("working", partsIn(task.swarm)), since: task.swarm.startedAt };
     if (sentOn && task.plan?.status === "approved" && !task.built) next = { ...next, action: { ...sentOn, message: `${takeBranch(task.swarm, task.repos)} ${sentOn.message}` } };
   }
+  if (rest) return restMove(task, rest);
   if (thread.sent !== undefined && !thread.working && next.group === "needs-you" && next.action) {
     const stopped = onceSent(thread.sent, next);
     return stopped.fact ? stopped : move("working", GOES_ON, next.tab);

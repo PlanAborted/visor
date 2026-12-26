@@ -116,7 +116,7 @@ test("an item notifies once while it stays in the On you", async (t) => {
   const { sent, settle } = notifierOn(t);
   await settle();
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Decide: Which colour?", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Which colour?", threadId: TASK }]);
 });
 
 test("a report the chief brought, or never heard of, notifies while its session still works", async (t) => {
@@ -185,7 +185,7 @@ test("a thread set aside notifies nothing until it returns, and then once", asyn
   state.deferred = false;
   await settle();
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Decide: Which colour?", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Which colour?", threadId: TASK }]);
 });
 
 test("an item notified before its thread was set aside notifies once more at its return", async (t) => {
@@ -212,7 +212,7 @@ test("while every channel is off nothing notifies, and turning them on sends not
   // A new item, once the channels are on, notifies.
   state.task = taskSchema.parse({ ...asking(false), decisions: [{ ...asking(false).decisions[0], id: "q2" }] });
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Decide: Which colour?", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Which colour?", threadId: TASK }]);
 });
 
 test("the channels count as on while any one of them is on", async (t) => {
@@ -233,7 +233,7 @@ test("a move the plugin sent notifies only once no background command of the ses
   assert.equal(sent.length, 0);
   state.background = 0;
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Stopped twice on step 1", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Rests on step 1, no reason given", threadId: TASK }]);
 });
 
 test("a burst of changes looks once, a settle after the last one", async (t) => {
@@ -308,5 +308,5 @@ test("a push that fails leaves its item unnotified, and the next check sends it"
   assert.match(warned.join("\n"), /push service down/);
   fail = false;
   await settle();
-  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Decide: Which colour?", threadId: TASK }]);
+  assert.deepEqual(sent, [{ title: "Paint the shed", body: "Which colour?", threadId: TASK }]);
 });

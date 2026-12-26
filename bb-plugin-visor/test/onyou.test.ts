@@ -459,7 +459,7 @@ test("a move the plugin sends on reads as Claude's in the task's list and the Tr
     assert.deepEqual([chiefSendsOn(start, on), shown.group, shown.text, shown.ask, whoseStage(shown)], [true, "working", SENT_ON, null, "claude"]);
     const sent = { ...on, sent: { thr_start: start.move.text }, handed: handing([start]) };
     // Once sent, the move is the user's, but under Automatic, where the chief steers it.
-    const stopped = automatic ? { ...start.move, group: "working", text: CHIEF_STEERS, ask: null } : { ...start.move, fact: "twice" };
+    const stopped = automatic ? { ...start.move, group: "working", text: CHIEF_STEERS, ask: null } : { ...start.move, fact: "unsaid" };
     assert.deepEqual([chiefSendsOn(start, sent), shownMoveOf(start, sent)], [false, stopped]);
   }
   // The plugin sends on a task the chief did not start too. Once it stopped again, no chief steers it: it is the user's.
@@ -474,9 +474,9 @@ test("under Automatic a move the session stopped on again is the chief's to stee
   const on = { ...sent, automatic: true, handed: handing([start]) };
   const shown = shownMoveOf(start, on);
   assert.deepEqual([chiefHas(start, on), queueOf([start], on), shown.group, shown.text, whoseStage(shown)], ["steers", [], "working", CHIEF_STEERS, "claude"]);
-  assert.deepEqual([chiefHas(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [null, ["thr_start"], { ...start.move, fact: "twice" }]);
+  assert.deepEqual([chiefHas(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [null, ["thr_start"], { ...start.move, fact: "unsaid" }]);
   const brought = { ...on, brought: [{ threadId: "thr_start", item: itemOf(start.task!, start.move)!.key, guess: null, why: "The session needs your call.", at: 1 }] };
-  assert.deepEqual([chiefHas(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [null, ["thr_start"], { ...start.move, fact: "twice" }]);
+  assert.deepEqual([chiefHas(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [null, ["thr_start"], { ...start.move, fact: "unsaid" }]);
 });
 
 test("under Automatic a decision the chief takes reads as Claude's, and with Automatic Off it stays the user's", () => {

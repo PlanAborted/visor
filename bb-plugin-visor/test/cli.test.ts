@@ -229,7 +229,7 @@ test("a card of bb's own in a task's thread notifies the user once it settles", 
   t.mock.timers.reset();
   for (let wait = 0; wait < 100 && pushed.length === 0; wait += 1) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(pushed.length, 1);
-  assert.match(JSON.stringify(pushed[0]), /Answer the card in the thread/);
+  assert.match(JSON.stringify(pushed[0]), /Asks you in its chat/);
 });
 
 test("a task's thread gets the session's tools, skills and instructions", async (t) => {

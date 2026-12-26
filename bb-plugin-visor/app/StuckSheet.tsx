@@ -1,42 +1,46 @@
-// The sheets of a task that stands still with nobody on it: a session that stopped twice in one place, a wait or an end
+// The sheets of a task that stands still with nobody on it: a session that rests on the user's word or with no reason given, a wait or an end
 // nobody moves (Nobody, move.ts), and finished work whose thread was closed in bb before it landed.
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { Task } from "../model";
 import { isLive } from "../read/asks";
-import { hasLanded, Nobody, progressOf, pullName, pullWaitOf, upperFirst, whoOfNote, type Move } from "../read/move";
-import { twiceSaid } from "../read/row";
+import { hasLanded, MoveFact, Nobody, progressOf, pullName, pullWaitOf, upperFirst, whoOfNote, type Move } from "../read/move";
+import { unsaidSaid } from "../read/row";
 import { ReadAgain } from "./asks/merge";
 import { useNow, useSay } from "./data";
 import { ago } from "./frame";
+import { GO_ON } from "./TaskMove";
 import { TELL } from "./panel";
 import { StageRecord, type StageId } from "./record";
 import { CloseNotice, useClose } from "./TaskClose";
 import { Button, NoteField, SheetBar, SheetFoot, useAct } from "./ui";
 import { WholeMessage } from "./WholeMessage";
 
-/** The foot of a session that stopped twice in one place: it goes on as it is, or on what the user types. */
-function TwiceBar({ threadId, move }: { threadId: string; move: Move }) {
+/** The foot of a session that rests: the user's words to it, or, where nobody said why it rests, the press that lets it go on. */
+function RestBar({ threadId, task, move }: { threadId: string; task: Task; move: Move }) {
   const say = useSay(threadId);
   const press = useAct();
   const [text, setText] = useState("");
   const typed = text.trim();
   const sent = press.pendingOn() || press.doneOn();
+  const goesOn = move.action?.message ?? GO_ON;
+  const given = move.fact === MoveFact.rests && task.rest !== null;
   return (
     <SheetBar
-      field={<NoteField value={text} onChange={(event) => setText(event.target.value)} placeholder={TELL} aria-label="What you tell Claude" disabled={sent} />}
-      lines={["Claude was sent on once already, and stopped here again."]}
+      field={<NoteField value={text} onChange={(event) => setText(event.target.value)} placeholder={given ? "Your answer" : TELL} aria-label={given ? "Your answer to Claude" : "What you tell Claude"} disabled={sent} />}
+      lines={[given ? "Claude goes on with what you say." : "Claude was sent on once already, and rests here again."]}
       error={press.error}
     >
-      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || move.action!.message), { keep: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
+      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || goesOn), { keep: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
     </SheetBar>
   );
 }
 
-/** A session that stopped again where the plugin had sent it on: its last words, and the user's word to go on. */
-export function TwiceSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
-  const { now: live, failed } = useNow(threadId, true);
+/** A session that rests on the user's word: what it needs and why, as it or the chief said, or with no reason given its last words. */
+export function RestSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
+  const given = move.fact === MoveFact.rests ? task.rest : null;
+  const { now: live, failed } = useNow(threadId, given === null);
   const said = live?.said ?? null;
   return (
     <StageRecord
@@ -44,11 +48,11 @@ export function TwiceSheet({ threadId, task, move, stage }: { threadId: string; 
       task={task}
       stage={stage}
       asks
-      sign="stop"
-      quiet={["Claude stopped"]}
-      question={twiceSaid(task, move)}
-      why={failed ? `Its last words are not read: ${failed}` : said ? <>Its last words: {said.text}<WholeMessage threadId={threadId} line={said} /></> : null}
-      bar={<TwiceBar key={move.text} threadId={threadId} move={move} />}
+      sign="you"
+      quiet={[`Claude rests${move.since ? `, for ${ago(move.since)}` : ""}`]}
+      question={given ? given.needs : unsaidSaid(task, move)}
+      why={given ? given.why : failed ? `Its last words are not read: ${failed}` : said ? <>Its last words: {said.text}<WholeMessage threadId={threadId} line={said} /></> : null}
+      bar={<RestBar key={move.text} threadId={threadId} task={task} move={move} />}
     />
   );
 }
@@ -69,7 +73,8 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
   const tell = (text: string, label: string, kind: "primary" | "quiet" = "primary") => <Button kind={kind} pending={kind === "primary" && press.pending} disabled={sent || close.busy} onClick={() => press.run(() => say(text), { keep: true })}>{label}</Button>;
   const quiet = [`Nobody is on it${move.since ? `, for ${ago(move.since)}` : ""}`];
   if (move.nobody === Nobody.noLink) {
-    const who = whoOfNote(next?.step.note ?? null) || "someone else";
+    const rest = move.fact === MoveFact.rests ? task.rest : null;
+    const who = rest?.needs ?? (whoOfNote(next?.step.note ?? null) || "someone else");
     return (
       <StageRecord
         threadId={threadId}
@@ -79,8 +84,8 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
         sign="you"
         quiet={quiet}
         question={`${upperFirst(who)}: did it come?`}
-        why="Nothing tells Claude when it does: only you can see it."
-        bar={<SheetBar lines={["Claude checks it, then goes on with the step."]} error={press.error}>{tell(`What step ${next?.number} waited on has come: ${who}. Check it, then go on with the step.`, "It came, go on")}</SheetBar>}
+        why={rest?.why ?? "Nothing tells Claude when it does: only you can see it."}
+        bar={<SheetBar lines={[rest ? "Claude checks it, then goes on." : "Claude checks it, then goes on with the step."]} error={press.error}>{tell(rest ? `What you waited for has come: ${who}. Check it, then go on.` : `What step ${next?.number} waited on has come: ${who}. Check it, then go on with the step.`, "It came, go on")}</SheetBar>}
       />
     );
   }

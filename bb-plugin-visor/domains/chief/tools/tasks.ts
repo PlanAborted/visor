@@ -3,17 +3,17 @@ import { z } from "zod";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { NOT_READ, RANK_RULE, timeOf, type Ranked } from "../../../model/index.js";
-import { isDeferredHold, isWorking, moveOf } from "../../../read/move.js";
+import { isDeferredHold, isWorking, MoveFact, moveOf } from "../../../read/move.js";
 import { automaticOf } from "../state.js";
 import { useLine } from "../../../read/tokens.js";
 import { chiefAsksOf, isBeside } from "../../../read/beside.js";
 import { withBeside } from "../../../read/order.js";
 import { askRef } from "./ask.js";
-import { openMove, queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
+import { openMove, queueOf, saidOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
 import type { ChiefToolKit } from "./kit.js";
-import type { Swarm, Task } from "../../../model/index.js";
+import type { ChiefState, Swarm, Task } from "../../../model/index.js";
 import { stepWaits, targetStateOf, TIME_WAIT, ticketUntilText, ticketWaits, unlinkedWaits, untilText, waitOfStep } from "../../../read/waits.js";
 
 /** How visor_chief_tasks names a wait on the plugin's background ticket reads, which no thread ends. */
@@ -138,6 +138,7 @@ function ruleText(place: Ranked): string {
 const READING = `
 
 How you read it.
+- says is the task's row word for word as the user reads it, and onWhom, asks and move are read from the same move. rest says why its session rests, once it or you said so: on chief waits for your word, so steer it or bring it.
 - notesLeftOut: your oldest notes, whole and under their numbers, that your instructions have no room for: they hold as much as the ones your instructions show.
 - may steer: with Automatic On, a steer is out of the user's On you: it reaches them only when you bring it.
 - One task's summary is enough for where it stands; add full true for its grounding, interview or an artifact's body, or the plugin's whole read of its tickets, comments and attachments included. To explain what a task is about, read its brief: the problem, what it builds, where it sits and its words.
@@ -165,6 +166,29 @@ export function registerTasks(kit: ChiefToolKit): void {
     return Promise.all(split.map(async ({ name }) => ({ part: name, thread: threads[name] ?? null, stands: await line(name) })));
   }
 
+  /** A task's row as On you reads it, with a card its session holds in its thread, as the sidebar does (domains/tasks/notify). */
+  async function rowOf(id: string, each: NonNullable<Awaited<ReturnType<typeof standingOrGone>>>, chief: ChiefState) {
+    const pending = (await bb.sdk.threads.interactions.list({ threadId: id })).some((card) => card.status === "pending");
+    return {
+      thread: { id, parentThreadId: each.thread.parentThreadId ?? null, hasPendingInteraction: pending, status: each.thread.status },
+      task: each.task ?? undefined,
+      move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : openMove(each.task, id, each.state, chief),
+      turn: each.state.turn,
+    };
+  }
+  /** Where a task stands, all from the one move its row shows: who has it, what it asks, and the row's sentence as the user reads it. */
+  function standsOf(row: Awaited<ReturnType<typeof rowOf>>, chief: ChiefState) {
+    const shown = shownMoveOf(row, chief);
+    return {
+      onWhom: shown.group === "needs-you" ? "the user" : shown.group,
+      says: saidOf(row, chief).say,
+      asks: shown.ask,
+      move: shown.text,
+      // Why its session rests, as it or you said it.
+      rest: shown.fact === MoveFact.rests && row.task?.rest ? { on: row.task.rest.on, needs: row.task.rest.needs, why: row.task.rest.why, by: row.task.rest.by } : null,
+    };
+  }
+
   bb.agents.registerTool({
     name: "visor_chief_tasks",
     description:
@@ -180,8 +204,9 @@ export function registerTasks(kit: ChiefToolKit): void {
         if (!each?.task) return refuse(`No task on thread ${one}.`);
         const { task } = each;
         keepRead(one, task);
+        const chief = await store.state();
         return JSON.stringify(
-          { name: each.thread.title, move: each.move.text, waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(task) : summaryOf(task)) },
+          { name: each.thread.title, ...standsOf(await rowOf(one, each, chief), chief), waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(task) : summaryOf(task)) },
           null,
           1,
         );
@@ -210,16 +235,8 @@ export function registerTasks(kit: ChiefToolKit): void {
           if (each.task?.part) continue;
           const place = ranked.get(id);
           const taskName = each.thread.title ?? each.task?.keys.join(" ") ?? "(unnamed)";
-          // A card the session holds in its thread is On you's item, as the sidebar reads it (domains/tasks/notify).
-          const pending = (await bb.sdk.threads.interactions.list({ threadId: id })).some((card) => card.status === "pending");
-          const queueRow = {
-            thread: { id, parentThreadId: each.thread.parentThreadId ?? null, hasPendingInteraction: pending, status: each.thread.status },
-            task: each.task ?? undefined,
-            move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : openMove(each.task, id, each.state, chief),
-            name: taskName,
-          };
+          const queueRow = { ...(await rowOf(id, each, chief)), name: taskName };
           queueRows.push(queueRow);
-          const shownGroup = shownMoveOf(queueRow, chief).group;
           rows.push({
             task: id,
             ref: taskRef(id),
@@ -230,9 +247,7 @@ export function registerTasks(kit: ChiefToolKit): void {
             fit: fits[id]?.fit ?? null,
             serves: fits[id]?.serves ? (projectNames.get(fits[id].serves) ?? fits[id].serves) : null,
             yourChild: each.thread.parentThreadId === store.id(),
-            onWhom: shownGroup === "needs-you" ? "the user" : shownGroup,
-            asks: each.move.ask,
-            move: each.move.text,
+            ...standsOf(queueRow, chief),
             waits: each.item?.key ?? null,
             use: each.move.group === "resting" ? useLine(Object.values(await deps.usesOf([id, ...Object.values(each.task?.swarm?.threads ?? {})]))) : null,
             may: await mayOf(id, each),

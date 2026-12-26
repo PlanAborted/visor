@@ -458,11 +458,27 @@ A command typed into a terminal by hand, with no Go, shows nowhere: bb does not 
 
 When a session rests with work left and nothing to ask, the plugin sends it on by itself, on every task, whoever
 started it (`domains/sessions/index.ts#sendOn`, `read/queue.ts#chiefSendsOn`): its row reads as at work. It sends each
-move once. A session that rests again in the same place is a stop: its row turns red in what needs you and says
-"Stopped twice on step 3" (`read/move.ts#onceSent`, `read/row.ts#twiceSaid`), and its sheet shows its last words, with
-one press to go on, or to send what you type (`app/StuckSheet.tsx#TwiceSheet`). Under Automatic the chief steers a child
-of its own there first. A turn that failed for good is not sent on either: its row reads *Stopped on an error* until you or the chief send it
-on. A task you paused, stopped or deferred is never sent on: it stands in For later.
+move once, and tells the session to say why when nothing is left for it to do.
+
+**A session says why it rests** (`domains/tasks/index.ts#visor_rest`): whose word ends the rest (yours, the chief's or its
+lead's, or someone no link names), what it needs in the few words of its row, and why in a sentence, which its sheet
+shows (`model/task.ts#restSchema`, `app/StuckSheet.tsx#RestSheet`). The chief says it for a session as it brings you the task
+(`domains/chief/tools/bring.ts#restsFor`). The plugin sends no session on past its reason (`read/move.ts#restMove`). The
+reason explains one move: it ends once the task's record shows another (`read/rest.ts#withoutPastRest`) or a message
+reaches the session from anyone but the plugin (`domains/sessions/index.ts#endRest`), and a cleared context keeps it. One on the
+chief wakes the chief, and so does one on someone no link names (`domains/chief/wake.ts#unlinkedWakeOf`).
+
+A session that rests again in the same place with no reason needs you, and its row says so: "Rests on step 3, no reason
+given" (`read/move.ts#onceSent`, `read/row.ts#unsaidSaid`). Its sheet shows its last words, with one press to go on, or to
+send what you type. Under Automatic the chief steers a child of its own there first. A turn that failed for good is not
+sent on either: its row reads *Stopped on an error* until you or the chief send it on. A task you paused, stopped or
+deferred is never sent on: it stands in For later.
+
+**One text for each state.** The row's sentence (`read/queue.ts#saidOf`) is what the list, the stage in hand of the
+task's page (`read/parts.ts#partsOf`), the notification and the chief's `visor_chief_tasks` say. The page keeps words of
+its own only where an ask of yours waits, on the stage that holds it. A red cross marks a failure alone
+(`read/row.ts#isStop`). `./bb-plugin-visor/test/says.test.ts` reads every state on each surface: it fails on a state with no words, on two
+surfaces that differ, and on a red cross on anything that is no failure.
 
 What nobody is on needs you too, with the mark of an ask or of a stop, and never reads as a calm wait or as done
 (`read/move.ts#Nobody`): a merge a branch rule blocks, a pull request nobody was asked to review, or approved and still a
@@ -731,7 +747,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   as a card already (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). A reply that names a task in
   prose, by its thread id, key or title, or states a task's state by hand, is logged in the plugin's log and never
   sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`;
-  `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`).
+  `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`), and a bring of a task whose record asks you nothing must say what it needs of you.
 - It starts a task only on your quoted ask, on your press on a card, or with Automatic On to fix a fault in a project that
   holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`),
   one such task per project at a time (`domains/chief/tools/start.ts#selfStarted`). An answer or mechanic task whose

@@ -8,9 +8,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { ChiefState, Task } from "../../model/index.js";
 import { asksOf } from "../../read/asks.js";
-import { isWorking, MoveFact, moveOf, onceSent, type ThreadState } from "../../read/move.js";
-import { handedOver, openMove, queueOf, type QueueRow } from "../../read/queue.js";
-import { twiceSaid } from "../../read/row.js";
+import { isWorking, moveOf, type ThreadState } from "../../read/move.js";
+import { handedOver, openMove, queueOf, saidOf, type QueueRow } from "../../read/queue.js";
 import { SETTLE_MS, type TurnFacts } from "../../read/turn.js";
 import { channelsOn, push, PUSH } from "../../kernel/index.js";
 
@@ -75,7 +74,7 @@ export function createNotifier({ bb, readTask, chief, waitsOnBackground, turnOf,
       return;
     }
     // The item counts as notified only once the push returns, so a failed push is sent again on the next check.
-    const channels = await push(bb, { title: thread.title ?? (task.keys.join(" ") || "A task"), body: onceSent(state?.sent[threadId], move).fact === MoveFact.twice ? twiceSaid(task, move) : move.text, threadId });
+    const channels = await push(bb, { title: thread.title ?? (task.keys.join(" ") || "A task"), body: saidOf({ ...row, turn: threadState.turn }, state).say, threadId });
     await bb.storage.kv.set(notifiedKey(threadId), key);
     bb.log.info(`On you notified for ${threadId} (${key}) on ${channels.length > 0 ? channels.join(", ") : "no channel"}`);
   }

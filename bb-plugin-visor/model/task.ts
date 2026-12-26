@@ -175,6 +175,27 @@ export const readsSchema = z.object({
 });
 export type Reads = z.infer<typeof readsSchema>;
 
+/** Whose word or act ends a rest: the user's, the chief's (a swarm lead's on its part), or someone or something no link names. */
+export const RestOn = { user: "user", chief: "chief", other: "other" } as const;
+/** The most characters of a rest's needs: the longest a phone's task row shows whole beside its title (the gallery's cut check measures it). */
+export const NEEDS_MAX = 32;
+/**
+ * Why a session rests where its record alone would send it on, as the session said it with visor_rest or the chief as it
+ * brought the task. It explains one move of the task: once the record shows another, it is over (read/rest.ts).
+ */
+export const restSchema = z.object({
+  on: z.enum([RestOn.user, RestOn.chief, RestOn.other]),
+  /** What the task waits for, in the words of its row: "Your reaction to round two". */
+  needs: z.string(),
+  /** Why, in one sentence, as its sheet shows it. */
+  why: z.string(),
+  by: z.enum(["session", "chief"]),
+  at: z.number(),
+  /** The move at rest it explains, as the plugin names a move it sends (sentKeyOf). */
+  move: z.string(),
+});
+export type Rest = z.infer<typeof restSchema>;
+
 /** Where a task's time goes: its session builds, it waits on the user, the plugin lands it, a landing stopped, or it landed. */
 export const PHASES = ["building", "user", "landing", "stop", "landed"] as const;
 /**
@@ -214,6 +235,8 @@ export const taskSchema = z.object({
   waits: z.array(waitSchema).default([]),
   /** Set while the session waits on the plugin's background ticket reads; null otherwise. */
   reads: readsSchema.nullable().default(null),
+  /** Why the session rests, once it or the chief said so; null while the record alone says it. */
+  rest: restSchema.nullable().default(null),
   decisions: z.array(decisionSchema).default([]),
   /** When a question last stopped waiting beside a report, an answer or drafts, until the session rests on it: they are held meanwhile (read/held.ts). */
   settling: z.number().nullable().default(null),
@@ -307,6 +330,7 @@ export const storedTaskSchema = z.object({
   steps: z.array(stepSchema).catch([]),
   waits: z.array(waitSchema).catch([]),
   reads: readsSchema.nullable().catch(null),
+  rest: restSchema.nullable().catch(null),
   decisions: z.array(decisionSchema).catch([]),
   plan: planArtifactSchema.nullable().catch(null),
   // A report a review thread held when reviews moved into the builder's session waits on the user,

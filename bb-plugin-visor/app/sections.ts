@@ -32,7 +32,7 @@ export const TASK_RECORD: FrameMap = {
     land: ["land", "landing", "landTrail", "pulls", "opened", "replies", "phases"],
     message: ["outgoing"],
     // What holds the task is the question of the sheet in hand, on any stage.
-    move: ["decisions:waiting", "hold", "setupFailed"],
+    move: ["decisions:waiting", "hold", "setupFailed", "rest"],
   },
   dropped: [
     // The kind picks the task's stages and its report: it restates no fact.

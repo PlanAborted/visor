@@ -170,6 +170,8 @@ export interface SessionsDeps {
   /** Tell the user of keys a JSON setting holds that the plugin no longer reads (the settings domain). */
   ignored(name: string, unknown: readonly string[]): void;
   notice: Kernel["notice"];
+  /** The thread the plugin's own notices come from (the kernel). */
+  senderId: Kernel["senderId"];
   readTask(threadId: string): Promise<Task | null>;
   updateTask(threadId: string, change: (task: Task) => Task): Promise<Task>;
   /** The threads of the open tasks (the tasks domain). */
@@ -210,8 +212,10 @@ const SENTENCE_END = /(?<=\.)\s+/;
 /** A move's message as the notice that sends a session on: its first sentence the title, the rest the next move. */
 function sentOn(message: string): Notice {
   const [first = message, ...rest] = message.split(SENTENCE_END);
-  return { title: first.replace(/\.$/, ""), ...(rest.length > 0 ? { next: rest.join(" ") } : {}) };
+  return { title: first.replace(/\.$/, ""), next: [...rest, OR_REST].join(" ") };
 }
+/** What a session sent on does when nothing is left for it: it says why, so no surface has to guess it. */
+const OR_REST = `When nothing is left that you can do now, say whose word you wait for and why with ${code("visor_rest")}, and end your turn.`;
 
 /** bb's kind of a queued row that re-submits a failed turn. */
 const RETRY = "retry";
@@ -365,7 +369,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
           lines: cleared
             ? [`Call ${code("visor_show")} first: it holds the task and your notes.`, ...(task.carry.length > 0 ? ["Your notes:", ...task.carry.map((note) => `- ${note}`)] : [])]
             : [],
-          next: next.action.message,
+          next: `${next.action.message} ${OR_REST}`,
         });
       }
       return;
@@ -422,6 +426,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       // The landing read this rest while the hold stood, so it reads it again, once a stop after the steer holds the task.
       if (resumed) deps.landRested(thread.id);
       await settleAnswer(thread.id, restedAt);
+      await endRest(thread.id);
       await considerReset(thread.id);
       // The chief is woken only when it can act, and never for a move the plugin just sent.
       if (!(await sendOn(thread.id))) {
@@ -487,7 +492,19 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   }
   bb.events.on("thread.active", ({ thread }) => {
     void resumeOnWord(thread.id).catch((cause) => bb.log.warn(`hold not released for ${thread.id}: ${String(cause)}`));
+    void endRest(thread.id).catch((cause) => bb.log.warn(`the reason of the rest not ended for ${thread.id}: ${String(cause)}`));
   });
+
+  /**
+   * A reason for a rest ends once a message reaches the session from anyone but the plugin: whoever wrote knows what it
+   * waited for, and the session says anew why it rests after it. The plugin's own notices end none, its ask for notes
+   * before a reset included, as they answer nothing. What it was last sent on is forgotten with it.
+   */
+  async function endRest(threadId: string): Promise<void> {
+    const task = await readTask(threadId);
+    if (!task?.rest || !(await reachedSince(bb, threadId, task.rest.at, [await deps.senderId()]))) return;
+    await forgetSent(threadId);
+  }
 
   /**
    * Keep a task's record of a failed workspace setup in step with bb's thread: the failure is recorded, and told to
@@ -597,8 +614,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   async function moved(threadId: string): Promise<void> {
     if (!(await sendOn(threadId))) await deps.wakeChief(threadId);
   }
-  /** Forget the move the session was last sent on, so the same move later is sent again. */
+  /** Forget the move the session was last sent on, so the same move later is sent again, and the reason it rested with. */
   async function forgetSent(threadId: string): Promise<void> {
+    const rest = (await readTask(threadId))?.rest;
+    if (rest) await updateTask(threadId, (latest) => (latest.rest?.at === rest.at ? { ...latest, rest: null } : latest));
     await bb.storage.kv.set(sentOnKey(threadId), "");
   }
 
@@ -737,7 +756,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
    */
   async function sendMissed(threadIds: readonly string[]): Promise<void> {
     for (const threadId of threadIds) {
-      await sendOn(threadId).catch((cause) => bb.log.warn(`not sent on at load for ${threadId}: ${String(cause)}`));
+      await endRest(threadId).then(() => sendOn(threadId)).catch((cause) => bb.log.warn(`not sent on at load for ${threadId}: ${String(cause)}`));
     }
   }
 

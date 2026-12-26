@@ -1,22 +1,23 @@
 // The four stages of a task as its page lists them: each one mark and one short line, and small rows only under the
 // stage in hand while it holds several things (the interview's questions, the steps that run, two pull requests or more).
-// The states are workflowOf's (workflow.ts); the words are the page's own, a few for each state.
+// The states are workflowOf's (workflow.ts). The stage in hand says where the task stands in the words of its row in the
+// task list, under the row's mark; its own few words stand only where an ask of the user's waits, and on every other stage.
 import { count, type OutgoingArtifact, type Pull, type SlackColleague, type Task } from "../model/index.js";
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { didFor } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
 import { awaitsAgreement, currentOf } from "./interview.js";
-import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, MoveFact, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
+import { allMerged, buildSteps, claudeDoes, CLOSED_UNLANDED, hasLanded, isDeferredHold, landedAt, moveOf, Nobody, progressOf, pullName, pullStateOf, pullWaitOf, stageInHand, type ThreadState } from "./move.js";
 import { recipient } from "./going.js";
 import { differsToSettle, textDiffers } from "./merge.js";
 import { countIn, partsLeft } from "./split.js";
 import { partKey, type PartStand } from "./swarm.js";
 import { questionPosition } from "./sheets.js";
 import { plainWords } from "./spoken.js";
-import { twiceSaid, type RowMark } from "./row.js";
+import { rowSaid, RowMark, type RowSaid } from "./row.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
-import { MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
+import { LEFT_KEY, MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
 
 /** How a stage or a small row stands, by the name of its mark (app/ui/Mark.tsx). */
 export type PartMark = "past" | "you" | "stop" | "work" | "wait" | "todo" | "here" | "aside" | "bad";
@@ -47,6 +48,8 @@ const MARKS: Record<RowState, PartMark> = { done: "past", you: "you", working: "
 /** A small row's mark: the one in hand is a plain dot while its stage asks, as the stage's own mark says whose move it is. */
 const SUB_MARKS: Record<RowState, PartMark> = { ...MARKS, you: "here", stopped: "bad" };
 
+/** The stage in hand's mark, by the mark of the task's row in the list. */
+const HAND_MARKS: Record<RowMark, PartMark> = { you: "you", saw: "you", stop: "stop", work: "work", wait: "wait", past: "past", aside: "aside", todo: "todo", none: "todo" };
 /** A swarm's part as a small row, by the mark of its row in the task list. */
 const PART_MARKS: Record<RowMark, PartMark> = { you: "here", saw: "here", stop: "bad", work: "work", wait: "wait", past: "past", aside: "aside", todo: "todo", none: "todo" };
 
@@ -170,8 +173,8 @@ function swarmSubs(stands: readonly PartStand[], steps: readonly PartRow[]): Par
 
 const messageSays = (task: Task, message: OutgoingArtifact) => `A message for ${recipient(task, message.body)}`;
 
-/** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login; `stands` holds a swarm's parts. */
-export function partsOf(task: Task, state: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = [], stands: readonly PartStand[] = []): Part[] {
+/** The stages of the task, in order. `acceptedAt` is when its report was accepted, which the decision record holds; `people` names a GitHub login; `stands` holds a swarm's parts; `list` is the task's row as the task list says it, read from the task alone where a caller has no list. */
+export function partsOf(task: Task, state: ThreadState, now: number = Date.now(), acceptedAt: number | null = null, people: readonly SlackColleague[] = [], stands: readonly PartStand[] = [], list: RowSaid | null = null): Part[] {
   const thread = { ...state, now };
   const every = workflowOf(task, thread, now);
   const rows = every.filter((row) => row.key !== MESSAGE_KEY);
@@ -179,6 +182,12 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
   const at = stageInHand(task, thread.archived ?? false);
   const stopped = task.land?.state === "stopped" && !thread.archived;
   const handAt = Math.min(at, rows.length - 1);
+  const said = list ?? rowSaid({ task, move: moveOf(task, { ...thread, sent: thread.sent ?? null }), people, turn: thread.turn });
+  // An ask of the user's is said by the stage that holds it, in words that name it there.
+  const asking = said.mark === RowMark.you && !move.fact && asksOf(task, thread.working, thread.open).some((ask) => ask.text === move.text);
+  const isInHand = (row: StepRow) => row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
+  // A mechanic task has no stage: what it stands on is its first row in hand, an act or its report. Each thing it left undone is a row of its own, which its name says.
+  const placedAt = thread.archived || asking ? -1 : task.kind === "mechanic" ? rows.findIndex((row) => isInHand(row) && !row.key.startsWith(LEFT_KEY)) : handAt;
   const parts = rows.map((row, index): Part => {
     const own =
       row.key === "intent" ? intentSays(task, row.state, now)
@@ -186,13 +195,16 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
       : row.key === "built" ? builtSays(task, row.state, now, acceptedAt)
       : row.key === "answer" ? answerSays(task, row.state, thread.archived ?? false)
       : row.key === "land" ? landSays(task, row.state, now, { since: move.since, people })
+      : row.key.startsWith(LEFT_KEY) ? "Left undone"
       : null;
-    const inHand = row.state !== "done" && row.state !== "todo" && row.state !== "skipped";
+    const inHand = isInHand(row);
     // A stage in hand that has no word of its own says the move: who it waits on, what the plugin runs.
     const holdsFact = move.fact !== undefined && inHand && (task.kind === "mechanic" || index === handAt);
     // A thread closed in bb before its finished work landed: the last stage says so, and holds what the user does about it.
     const unlanded = move.nobody === Nobody.closedThread && index === rows.length - 1;
-    const say = unlanded ? CLOSED_UNLANDED : (holdsFact ? (move.fact === MoveFact.twice ? twiceSaid(task, move) : move.text) : own) ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
+    const settles = row.key === "land" && inHand && !thread.archived && differing(task) !== undefined;
+    const asRow = inHand && index === placedAt && !settles ? said : null;
+    const say = unlanded ? CLOSED_UNLANDED : asRow?.say ?? own ?? (inHand && heldBy(task) ? "Waits on your answer" : inHand ? (move.text || claudeDoes(task, at)) : null);
     const planned = row.key === "build" && task.plan?.status === "waiting";
     const listed = row.key === "land" && task.opened.length > 1 ? [] : (row.rows ?? []).filter((each) => LISTED.test(each.key));
     const pulls = listed.filter((each) => each.key.startsWith("pull-"));
@@ -205,12 +217,11 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
     // A stage a closed task never passed says so, with no tick, and asks nothing more.
     const unread = row.key === "answer" && thread.archived === true && task.answer?.status !== "approved";
     const closedShort = unread || (row.state === "done" && ((row.key === "built" && task.built !== null && task.built.status !== "approved") || (row.key === "land" && landedHow(task) === null)));
-    const settles = row.key === "land" && inHand && !thread.archived && differing(task) !== undefined;
     return {
       key: row.key,
       name: row.title,
       ...(holdsFact ? { holdsFact } : {}),
-      mark: unlanded || (stopped && row.key === "land") ? "stop" : closedShort ? "aside" : sends || settles ? "you" : MARKS[row.state],
+      mark: unlanded ? "stop" : closedShort ? "aside" : sends || settles ? "you" : asRow ? HAND_MARKS[asRow.mark] : stopped && row.key === "land" ? "stop" : MARKS[row.state],
       say: sends ? messageSays(task, sends) : say,
       // A mechanic task has no stages: its acts and its report all show on the one sheet of its work.
       opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)),

@@ -2,13 +2,13 @@
 // can act on a task, as an ask opens (wakeOnAsk) or its session rests (wakeFor), when the user turns Automatic On
 // (wakeAll), at its turn's end for what still waits (turnEnded), or for a fault the setup reports in itself.
 // What it was handed of each task is kept (state.ts, woken): the task's row, On you and the notifier read it there.
-import { CHIEF_CHANGED, HandOver, isHeldByWait, TAKEN_BACK, type PermissionMode } from "../../model/index.js";
+import { CHIEF_CHANGED, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { messageOf, queuedBehind, serial } from "../../kernel/index.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { ChiefDeps } from "./index.js";
-import { isWorking, itemOf, landingStopped, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
+import { isWorking, itemOf, landingStopped, MoveFact, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
 import { chiefMay } from "../../read/chief.js";
 import { asksOf, automaticTakes, isAutomaticAsk, livePulls, pastGoes } from "../../read/asks.js";
 import { automaticOf, type ChiefStore, type Woken } from "./state.js";
@@ -37,6 +37,8 @@ const LEFT_STEER =
 export const LEFT_BY_CHIEF = "The chief was woken for it and left it waiting.";
 /** The start of the item of a step that waits with no waitsOn link: no item of the needs-you group shares it. */
 const UNLINKED_WAIT = "unlinked";
+/** The start of the item of a rest whose reason names the chief, or someone no link ends. */
+const REST = "rest";
 /** How long after a chief's turn end what could not be settled then is looked at again: a failed read of bb, or a notice sent as that turn ended. bb starts a sent notice's turn, or holds it queued, well within it. */
 export const LOOK_AGAIN_MS = 10_000;
 /** Every wake reads and writes what the chief was handed in this one lane, each after the one before it. */
@@ -215,7 +217,7 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
           ? "a move you take in the user's place under their Automatic switch"
           : "a question you may answer from an earlier decision of the user"
         : each.may === "press" && sent
-          ? "it stopped again on the move the plugin already sent it on with"
+          ? "it rests again on the move the plugin already sent it on with, and gave no reason"
           : each.may === "bring" && each.item.kind === "built"
             ? "a Built report that is the user's: bring it with visor_chief_bring and your guess"
             : null;
@@ -237,7 +239,14 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   async function unlinkedWakeOf(threadId: string, chiefId: string): Promise<Wake | null | undefined> {
     const each = await store.standingOrGone(threadId);
     if (!each?.task || each.held || each.thread.parentThreadId !== chiefId || each.thread.archivedAt || each.thread.status !== "idle") return undefined;
-    const { steps, waits } = each.task;
+    const { steps, waits, rest } = each.task;
+    // What a rest names that only the chief can give, or that no link ends. One on the user is in their On you.
+    if (each.move.fact === MoveFact.rests && rest && rest.on !== RestOn.user) {
+      const key = `${REST}:${rest.at}`;
+      const last = await woken(threadId);
+      if (last?.item === key && last.state === HandOver.told) return null;
+      return { key, automatic: false, why: rest.on === RestOn.chief ? "its session rests until you answer it" : "its session waits on someone or something no link ends, so nothing wakes it" };
+    }
     const unlinked = unlinkedWaitOf(each.task, each.move);
     if (!unlinked && steps.some((step) => step.state === "waiting" && isHeldByWait(step, waits))) {
       if ((await woken(threadId))?.item.startsWith(`${UNLINKED_WAIT}:`)) await setWoken(threadId, null);

@@ -1008,7 +1008,7 @@ test("a session that stopped again on a move the plugin sent wakes the chief; a 
   assert.equal(sent.length, 0);
   background.set(CHILD, 0);
   assert.equal(await chief.wakeFor(CHILD), true);
-  assert.match(sent[0]?.text ?? "", /stopped again on the move the plugin already sent it on with/);
+  assert.match(sent[0]?.text ?? "", /rests again on the move the plugin already sent it on with, and gave no reason/);
   assert.doesNotMatch(sent[0]?.text ?? "", /Start step 1/);
   const working = await setUp({ working: true });
   working.tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
@@ -1094,7 +1094,7 @@ test("under Automatic a steer the chief brought in its turn wakes it no more at 
   tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
   kv.set(sentOnKey(CHILD), "Start step 1");
   assert.equal(await chief.wakeFor(CHILD), true);
-  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after a steer." })).ok, true);
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after a steer.", needs: "A look at the export" })).ok, true);
   const wakes = sent.length;
   await chief.turnEnded("thread.idle");
   assert.equal(sent.length, wakes);
@@ -1125,8 +1125,44 @@ test("under Automatic a session the chief steered that stops again on the same m
   assert.ok(sent.length > wakes);
   await chief.turnEnded("thread.idle");
   assert.deepEqual(await chief.brought(), []);
-  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after two steers." })).ok, true);
-  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Start step 1"]);
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The session stops again after two steers.", needs: "A look at the export" })).ok, true);
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:A look at the export"]);
+});
+
+test("the chief's reason is the row: a task it brings shows what it needs, and its tool names one state for who has it and what it waits on", async () => {
+  const { call, tasks, chief, kv } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "doing" }] }));
+  kv.set(sentOnKey(CHILD), "Go on with step 1");
+  const bring = (more: object) => call("visor_chief_bring", { task: CHILD, why: "Round two is on its page, and only you can react to it.", ...more });
+  const listed = async () => {
+    const { onWhom, says, asks, move, rest, brought } = JSON.parse((await call("visor_chief_tasks", {})).text).tasks[0];
+    return { onWhom, says, asks, move, rest: rest?.needs ?? null, brought };
+  };
+  // With no reason in the record, a bring says what it needs of the user, in the row's few words.
+  assert.match((await bring({})).text, /Say in needs what it needs of them/);
+  assert.match((await bring({ needs: "Your reaction to everything in round two" })).text, /at most 32 characters/);
+  assert.match((await bring({ needs: "Your reaction to round two" })).text, /Its row says: Your reaction to round two\./);
+  assert.deepEqual(await listed(), { onWhom: "the user", says: "Your reaction to round two", asks: "do", move: "Your reaction to round two", rest: "Your reaction to round two", brought: true });
+  // A record that says what it asks takes no reason beside it.
+  assert.match((await bring({ needs: "Your reaction to round three" })).text, /leave needs out/);
+});
+
+test("a session that rests for the chief's word wakes the chief once, on no send-on before it, and never the user", async () => {
+  const { call, sent, tasks, chief } = await setUp({ working: false });
+  const rest = (on: string) => ({ on, needs: "A steer on the scope", why: "The export could hold the prices too.", by: "session", at: 5, move: "Go on with step 1" });
+  const task = (on: string) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "doing" }], rest: rest(on) });
+  tasks.set(CHILD, task("user"));
+  assert.equal(await chief.wakeFor(CHILD), false, "what the user has is theirs");
+  tasks.set(CHILD, task("chief"));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.match(sent.at(-1)!.text, /rests until you answer it/);
+  assert.equal(await chief.wakeFor(CHILD), false);
+  const [listed] = JSON.parse((await call("visor_chief_tasks", {})).text).tasks;
+  assert.deepEqual([listed.onWhom, listed.says, listed.may, listed.rest.on], ["waiting", "The chief: a steer on the scope", "steer", "chief"]);
+  tasks.set(CHILD, task("other"));
+  await chief.wakeFor(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), false);
 });
 
 test("SHOP-2733 replayed: replies posted before the stored read caught up wake no chief; comments still open on GitHub do", async () => {
@@ -1152,7 +1188,7 @@ test("SHOP-2733 replayed: replies posted before the stored read caught up wake n
     tasks.set(CHILD, task);
     github.set(URL, { comments: threadsOf(count) });
     assert.equal(await chief.wakeFor(CHILD), true, `${count} open`);
-    assert.match(sent[0]?.text ?? "", /stopped again on the move the plugin already sent it on with/);
+    assert.match(sent[0]?.text ?? "", /rests again on the move the plugin already sent it on with, and gave no reason/);
   }
 });
 

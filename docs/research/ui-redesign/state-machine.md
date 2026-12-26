@@ -89,8 +89,8 @@ A task under the chief hides it, as the plugin sends it on.
 Rules that go with it:
 
 - **"Go on" is the plugin's.** When Claude rests on a step with nothing to ask, the plugin sends it on, for every task and not only the chief's.
-- **Twice on the same step is a stop.** When Claude rests again where it was sent on, the row turns red: "Stopped twice on step 3", with Claude's last
-  words, and two choices (go on, or tell it something). Today it reads "Go on with step 3", in yellow, as the first time.
+- **A rest says its reason.** When Claude rests where it was sent on, it says whose word ends the rest, what it needs and why, and the row shows it in
+  yellow. With no reason the row says so: "Rests on step 3, no reason given", with Claude's last words and two choices (go on, or tell it something). Red is for failures alone.
 - **A pause is not a request.** It leaves Needs you and stands in For later.
 - **One state, one sentence, every surface.** The sidebar, the page, the Overview, the chief's chat and the notification read the same function.
 - **A card of bb's own is one more ask.** The plugin kit reads the card and answers it (`threads.interactions.get` and `resolve`), so a question or an access that a session asks for in the chat

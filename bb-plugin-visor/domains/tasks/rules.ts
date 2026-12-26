@@ -3,12 +3,12 @@
 // stay with the tool: the tool reads the user's words before this rule and
 // passes the answer in as heard, and reads the chief and the waited-on thread
 // only once this rule passed. visor_wait reads its target first and passes it in.
-import { isDay, isHeldByWait, ticketAt, timeOf, type Step, type StepState, type Task, type TicketWait, type ThreadWait, type Wait } from "../../model/index.js";
+import { NEEDS_MAX, RestOn, type Rest, isDay, isHeldByWait, ticketAt, timeOf, type Step, type StepState, type Task, type TicketWait, type ThreadWait, type Wait } from "../../model/index.js";
 import { readWaitEnd, untilText, type WaitTarget } from "../../read/waits.js";
 import { doneLines, isAgreed } from "../../read/interview.js";
 import { planCovers } from "../../read/tier.js";
 import { planShapeRefusal } from "../../read/plan.js";
-import { hasLanded, WHO_MAX, whoOfNote } from "../../read/move.js";
+import { hasLanded, WHO_MAX, whoOfNote, type Move } from "../../read/move.js";
 import { logProse } from "../../read/plain.js";
 import { comingSaid, yearSaid } from "../../read/time.js";
 
@@ -185,5 +185,13 @@ export function timeWaitRefusal({ at, holds, steps, waits, now }: { at: number; 
   if (holds !== null && !steps[holds - 1]) return noStep(holds);
   const held = holds !== null ? (steps[holds - 1]?.title ?? null) : null;
   if (waits.some((each) => timeOf(each) === at && each.holds === held)) return `This task already waits until ${comingSaid(at)}.`;
+  return null;
+}
+
+/** Why visor_rest refuses this reason, or null when the rule lets it through. `at` is the task's move at rest with no reason given. */
+export function restRefusal(at: Move, { on, needs, supervised }: { on: Rest["on"]; needs: string; supervised: boolean }): string | null {
+  if (!at.action) return `The task's record already says what it waits for: "${at.text}". End your turn.`;
+  if (needs.length > NEEDS_MAX) return `needs takes at most ${NEEDS_MAX} characters, as a phone's row shows it whole: this one has ${needs.length}. Put the rest in why.`;
+  if (on === RestOn.chief && !supervised) return "No chief has this task: say what you need of the user, or go on.";
   return null;
 }

@@ -90,7 +90,7 @@ test("the lead's page lists its parts under Build, and its own steps after them 
   const lead = leadWith({});
   const build = (task: Task) => partsOf(task, idle, 10, null, [], partStands(leadWith({}), () => WORKS, READ)).find((part) => part.key === "build")!;
   const part = build(lead);
-  assert.equal(part.say, "1 of 4 done");
+  assert.equal(part.say, "1 of 4 parts are done");
   assert.deepEqual(part.subs.map((row) => [row.key, row.mark, row.text]), [
     ["part-page", "work", "page, step 2 of 3"],
     ["part-receipt", "work", "receipt, step 2 of 3"],
@@ -100,7 +100,7 @@ test("the lead's page lists its parts under Build, and its own steps after them 
   ]);
   assert.deepEqual(part.subs.at(-1)?.folded?.map((row) => [row.mark, row.text]), [["todo", "Bring the parts together"]]);
   const all = build(leadWith({ landed: SPLIT.map((each) => each.name) }));
-  assert.equal(all.say, "Step 1 of 1");
+  assert.equal(all.say, "Goes on by itself");
   assert.ok(all.subs.every((row) => !row.key.startsWith("part-")), "its own steps are the work then");
 });
 
