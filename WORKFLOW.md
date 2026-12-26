@@ -23,7 +23,7 @@ The plugin's structure, and where new code goes, are in
 
 | Who | Does | Never does |
 |---|---|---|
-| **You** | Ask, agree the intent, approve a heavy plan, answer a question, agree an answer, run a command, accept, open, post, send a message, merge (`read/asks.ts#AskKind`). An act your typed words name and fix runs on them, with no press (`domains/acts/index.ts#runAsked`) | |
+| **You** | Ask, react to a round of a brainstorm, agree the intent, approve a heavy plan, answer a question, agree an answer, run a command, accept, open, post, send a message, merge (`read/asks.ts#AskKind`). An act your typed words name and fix runs on them, with no press (`domains/acts/index.ts#runAsked`) | |
 | **The chief** | Starts, holds and steers tasks, and brings you your decisions (`domains/chief/tools/index.ts#registerTools`). Runs an act your typed words name and fix, with no task (`domains/chief/tools/act.ts#visor_chief_act`), and opens a task's pull request, or writes its new draft on it, on your words that ask for it (`domains/chief/tools/relay.ts#asksForDrafts`) | A task's work; a push, merge, post, sent message or Go, or an open your words did not ask for (`domains/chief/tools/relay.ts#visor_chief_relay`; `read/chief.ts#chiefMayNot`) |
 | **A session** | Finds the intent, plans, builds with proof, reports, drafts pull requests and replies (the `visor_` tools, `domains/*/index.ts`) | Open or merge a pull request (`./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge`). Post, comment or move a ticket from its shell: an acli, gh or trelly write waits for the user's Go or runs as an asked act through `visor_act` (`domains/acts/index.ts#visor_act`), but a comment, an attachment, a move, `bb visor describe-card` or `bb visor card-steps` on its task's own card where `createTicket` is set (`./claude/guards/hooks/gate-real-systems.sh#What posts in the name of the user`), a start on main of a deploy workflow your policy file names, and a rerun of the checks of an open pull request the task opened, and a connector write is refused (`./claude/guards/hooks/gate-rules.sh#A connector write posts in the name of the user`). A push by hand is refused by the run-task skill's word alone (`skills/run-task/SKILL.md`) |
 | **The plugin** | Keeps the records, sets the tier, runs the check, lands, pushes a resting session's commits to its own pull request, closes, sends a session on (`server.ts`, ADR 0001; `domains/pulls/live.ts#pushFixes`) | Decide what no setting of yours covers |
@@ -163,6 +163,13 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      Claude's is refused while a question is open or the intent waits for your yes
      (`domains/tasks/rules.ts#stepRefusal`). A steer outside the agreed intent is a change of intent
      (`./claude/ENGINEERING.md#A steer outside the intent is a change of intent`).
+   - An ask to see what is possible is a brainstorm: the session shows you drawn possibilities in place of questions
+     (`domains/intent/index.ts#visor_brainstorm`). The chief starts one from such words (`domains/chief/tools/start.ts#visor_chief_start`), or a
+     session turns to one in the middle of an interview, whose open questions it drops (`domains/intent/brainstorm.ts#showRound`). Each round is one page: every scene with its picture, the smaller ideas,
+     and one field for your own words, with nothing recommended (`app/asks/react.tsx#RoundSheet`). You press, type, or write in the thread, and the session draws the next round from it.
+     From round two on, a draft of what you want stands under the scenes, and the plugin refuses a line under Wanted or Ruled out with no reaction or words of yours behind it
+     (`domains/intent/brainstorm.ts#lineRefusal`). Your yes makes the draft the agreed intent (`domains/intent/brainstorm.ts#agreeDraft`). A round that waits is yours to look at: the session is never sent on, and the chief never reacts or agrees, Automatic or not
+     (`read/asks.ts#ASK_LIST`).
 2. **Plan**, the Build stage's draft. The plugin sets the tier from the stakes and the repos (`read/tier.ts#tierOf`),
    and a tier only rises (`#raised`). The quick tier is a named change in one repo of your own
    projects, never a work folder's: it builds at once in the session's context, with no context reset

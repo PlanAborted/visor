@@ -17,7 +17,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
 
 - **A question for the user is a `visor_ask`.** Ask what is theirs: product meaning, scope, design,
   anything outward, anything a revert does not undo. Decide the rest yourself and say so in one line.
-  What the user means by the ask is found in a conversation instead: `stages/intent.md`.
+  What the user means by the ask is found in a conversation instead: `stages/intent.md`, or `stages/brainstorm.md`.
 - **After a tool hands something to the user, end your turn** with one line. Their decision arrives
   as their next message, or as the visor plugin's notice that carries it (The user answered, or The chief answered in their place). Change nothing while it waits.
 - **When you rest with work left, say why.** A tool that hands something over, a waiting step and a `visor_wait` say it already. For any other rest call `visor_rest` last: with no reason the plugin sends you on, and the user then reads that you rest with none.
@@ -50,7 +50,7 @@ Report through the `visor_*` tools, never through prose in the chat. Find them w
 3. Read each ticket from `visor_show`'s `tickets`, never again by hand: the plugin read it whole, every comment and every attachment, `file` the laptop's copy of an upload (open it with Read). A ticket with a `problem` was not read: say so.
    Then read its linked tickets, designs and the code it touches. If something cannot be read, say so; do not plan around a guess.
 4. Ground the task by `stages/ground.md`, write the brief, then find the intent, by `stages/intent.md`: `visor_intent` takes a clear ask
-   as stated, and any other ask is grilled until the user agrees. The task is sized only after.
+   as stated, and any other ask is grilled until the user agrees. An ask to see what is possible is a brainstorm (`stages/brainstorm.md`). The task is sized only after.
 5. Declare the stakes honestly; the plugin sets the tier from them and what it sees, and a tier only rises:
    - `reversible`: false for a migration, a script on a real environment, a partner event, a
      contract shipped apps call, or anything a revert leaves behind.
@@ -69,7 +69,7 @@ Read a stage's file, in the run-task folder your instructions name (else this sk
 
 | Stage | File |
 |---|---|
-| Find the intent, before the task is sized | `stages/intent.md` |
+| Find the intent, before the task is sized; by a brainstorm, when the ask is to see what is possible | `stages/intent.md`; `stages/brainstorm.md` |
 | Plan, for a medium or heavy task | `stages/plan.md` |
 | Set up, then build one step at a time | `stages/build.md` |
 | Review, drift, and hand it over | `stages/handover.md` |
