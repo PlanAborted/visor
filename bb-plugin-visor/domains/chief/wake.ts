@@ -128,7 +128,7 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
         if (await woken(threadId)) await setWoken(threadId, null);
         return;
       }
-      const wake = await wakeOf(threadId, { asksOnly: true });
+      const wake = await wakeOf(threadId);
       if (wake) await tell(threadId, wake);
     });
   }
@@ -172,14 +172,14 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     for (const [id, wake] of items) await setWoken(id, kept(wake, HandOver.told));
   }
 
-  /** Why the chief is woken for a task now, once per item, or null. asksOnly: only for an ask it may take. */
-  async function wakeOf(threadId: string, { asksOnly = false } = {}): Promise<Wake | null> {
+  /** Why the chief is woken for a task now, once per item, or null. */
+  async function wakeOf(threadId: string): Promise<Wake | null> {
     const chiefId = store.id();
     if (!chiefId || threadId === chiefId) return null;
-    const unlinked = asksOnly ? undefined : await unlinkedWakeOf(threadId, chiefId);
+    const unlinked = await unlinkedWakeOf(threadId, chiefId);
     if (unlinked !== undefined) return unlinked;
     let each = await waiting(threadId, chiefId);
-    if (!each || (asksOnly && !isOpenAsk(each))) return null;
+    if (!each) return null;
     const sentOn = await bb.storage.kv.get<string>(sentOnKey(threadId));
     // A move on a pull request is read from GitHub at the wake: the task's stored read can predate the post that answered it.
     // An item the chief was woken for or brought is not read again: every turn's end and the plugin's start ask.

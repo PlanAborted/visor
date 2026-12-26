@@ -1765,6 +1765,17 @@ test("an ask that opens while the chief works waits for it, and reaches it once 
   assert.deepEqual(await chief.brought(), []);
 });
 
+test("Automatic turned On while the chief works: what waits on it reads so at once, and reaches it once its turn ends", async () => {
+  const { sent, tasks, chief, threads } = await setUp();
+  tasks.set(CHILD, planWaiting());
+  threads[CHIEF]!.status = "active";
+  await chief.setAutomatic(true);
+  assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "waits" }, 0]);
+  threads[CHIEF]!.status = "idle";
+  await chief.turnEnded("thread.idle");
+  assert.equal(sent.length, 1);
+});
+
 test("a wake that is not sent leaves the ask to the user, and the next write of the task tells the chief", async () => {
   const { sent, tasks, chief, onSend } = await setUp();
   await chief.setAutomatic(true);

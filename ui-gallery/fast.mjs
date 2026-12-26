@@ -50,7 +50,7 @@ import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { taskTalkFixture, threadFixture } from './fixtures.mjs';
-import { LIGHT_SEEDS, CHIEF_ANSWERS, CHIEF_ASKS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
+import { LIGHT_SEEDS, CHIEF_ANSWERS, CHIEF_ASKS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withHands, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const [pluginDir, OUT, ...asked] = process.argv.slice(2);
@@ -1103,6 +1103,7 @@ async function sidebar() {
   // One scene for the three widths: the room of a name is held or refused on all of them together.
   await scene('list--sidebar', ['sidebar'], sidebarList);
   await swarmList();
+  await handedLists();
   // Quiet (every notification channel off) changes only a task page's title bar, which the fast path does not draw.
   await Promise.all(['desktop', 'phone'].flatMap((kind) => ['loading', 'failed', 'empty', 'crunch'].map((how) => scene(`${kind}/state-${how}--sidebar`, ['sidebar'], () => withPage(kind, (ctx) => stub(ctx, how, failures), async (page) => {
     const held = how === 'loading' ? 'tasks_all' : null;
@@ -1171,6 +1172,35 @@ async function swarmList() {
     // A part's name is read whole, whatever its session does now.
     for (const cut of await page.$$eval('[data-task-row=part] [data-row-name]', (els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))) await fail(page, `cut: ${kind}/${name}-list--sidebar: the row of the part ${cut} cuts its name`);
     await shoot(page, kind, 'sidebar', `${name}-list`);
+  })))));
+}
+
+/**
+ * Who has each open item under Automatic, one row for each case: the chief was told of the report, at a rest and while
+ * the session works on, the plan waits for a chief at work, and nobody was told of the question, so it is the user's.
+ * Then a swarm whose lead was told of one part's question.
+ */
+async function handedLists() {
+  const seedsOf = { decides: 'built', works: 'x-built-back', waits: 'heavy-plan', user: 'question' };
+  const [decides, works, waits, user] = Object.values(seedsOf);
+  const itemOf = (name, kind) => `${kind}:${host.seeds[name].task[kind].version}`;
+  const lists = {
+    'who-has-it': {
+      only: Object.values(seedsOf), says: ['The chief decides it for you', 'Waits for the chief'],
+      hands: { children: Object.values(seedsOf), working: [works], handed: { [decides]: { item: itemOf(decides, 'built'), state: 'told' }, [works]: { item: itemOf(works, 'built'), state: 'told' }, [waits]: { item: itemOf(waits, 'plan'), state: 'waits' } } },
+    },
+    'lead-waits': { only: ['swarm-asks', 'swarm-hours', 'swarm-notice'], says: ['Waits for the lead'], hands: { handed: {} } },
+    'lead-decides': { only: ['swarm-asks', 'swarm-hours', 'swarm-notice'], says: ['The lead decides it'], hands: { handed: { 'swarm-notice': { item: 'question:n1', state: 'told' } } } },
+  };
+  const threads = (names = []) => names.map(threadOf);
+  await Promise.all(['desktop', 'phone'].flatMap((kind) => Object.entries(lists).map(([name, { only, says, hands }]) => scene(`${kind}/${name}--sidebar`, ['sidebar'], () => withPage(kind, async (ctx) => {
+    await withOnly(ctx, threads(only), failures);
+    await withHands(ctx, { chief: CHIEF, children: threads(hands.children), working: threads(hands.working), handed: Object.fromEntries(Object.entries(hands.handed).map(([seed, one]) => [threadOf(seed), one])) }, failures);
+  }, async (page) => {
+    await show(page, 'list', 'tasks');
+    await shoot(page, kind, 'sidebar', name);
+    const labels = await page.$$eval('[data-task-row] a, [data-task-row] button', (els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
+    for (const said of says) if (!labels.some((label) => label.includes(said))) await fail(page, `who has it: ${kind}/${name}--sidebar: no row says "${said}"`);
   })))));
 }
 
