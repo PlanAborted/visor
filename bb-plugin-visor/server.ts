@@ -393,6 +393,7 @@ export default async function plugin(bb: BbPluginApi) {
   // A show of the screen and the voice, recorded on the Mac, and its result as the user's message (domains/show/).
   const show = createShow(bb, { host, tell, showing: kernel.showing, openThreads, chiefId: () => chief?.id() ?? null, showTell: async () => (await settings.tools()).showTell });
   const handlers = {
+    task_take_up: async ({ threadId }: { threadId: string }) => ({ ok: await sessions.takeUp(threadId) }),
     ...tasks.handlers,
     ...repos.handlers,
     ...tickets.handlers,
@@ -467,6 +468,7 @@ export default async function plugin(bb: BbPluginApi) {
     onSettingsChange: settings.onChange,
     startedAs,
     startTask: sessions.startTask,
+    takeUp: sessions.takeUp,
     slackUnroutable: slack.unroutable,
     routeSlack: slack.routeToTask,
     brought: (threadId) => notifier.schedule(threadId),

@@ -142,6 +142,8 @@ export interface ChiefDeps {
   startedAs(threadId: string, run: SessionRun | undefined): Promise<void>;
   /** Start a task under the chief, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
+  /** Start a task saved for later on the user's word; false for any other task (the sessions domain). */
+  takeUp(threadId: string): Promise<boolean>;
   /** Why a Slack message cannot go to a task, or null (the slack domain). */
   slackUnroutable(message: string): Promise<string | null>;
   /** Route a Slack message to a task, giving back the line that says so; throws why it cannot (the slack domain). */

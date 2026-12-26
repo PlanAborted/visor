@@ -138,6 +138,8 @@ export const rpcContract = defineRpcContract({
   task_open: { input: z.object({ threadId: z.string() }), output: z.null() },
   /** The user's Defer press: the task reads Deferred, off On you, until their word brings it back. */
   task_defer: { input: z.object({ threadId: z.string() }), output: taskSchema },
+  /** The user's press that brings back a task saved for later: its ask goes to its session, which starts. */
+  task_take_up: { input: z.object({ threadId: z.string() }), output: z.object({ ok: z.boolean() }) },
   /** What the panes say before an act: where the task's tickets go at open and at merge, empty when they stay. */
   config: {
     input: z.object({ threadId: z.string() }),

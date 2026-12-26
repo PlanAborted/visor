@@ -225,6 +225,7 @@ async function setUp({
     runAs: async () => undefined,
     onSettingsChange: () => undefined,
     startedAs: async () => undefined,
+    takeUp: async () => false,
     startTask: (start) => startTask(bb, { ...deps, chiefId: () => CHIEF }, start),
     slackUnroutable: async () => null,
     routeSlack: async (message, threadId) => (routedSlack.push([message, threadId]), `Routed ${message} to ${threadId}.`),

@@ -128,7 +128,11 @@ export function registerTell(kit: ChiefToolKit): void {
         if (!quote && held && !ownHold) return heldRefusal(held.how);
         // A quote ends any hold, so a deferral takes only words the user wrote after it: their earlier words cannot end it.
         if (quote && held && isDeferredHold(held) && !(await saidByUserSince(quote, held.at))) return heldRefusal(held.how);
-        if (quote || ownHold) await hold(id, null);
+        if (held?.saved) {
+          // The task's ask goes to its session first, and the user's words behind it.
+          const failed = await deps.takeUp(id).then(() => null, messageOf);
+          if (failed) return `The saved task does not start: ${failed}`;
+        } else if (quote || ownHold) await hold(id, null);
         queue(id, text, said, at);
         return null;
       }
