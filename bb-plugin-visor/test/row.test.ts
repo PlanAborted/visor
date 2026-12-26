@@ -59,7 +59,7 @@ const SAID: Record<string, Line> = {
   "ask: a command": ["needs-you", "you", "Which rate holds on a refund?"],
   "ask: an interview question": ["needs-you", "you", "Which plants get a reminder?"],
   "ask: the intent written back": ["needs-you", "you", "Is this what you want?"],
-  "the intent written back, the session works": ["working", "work", "Works on your answers"],
+  "the intent written back, the session works": ["working", "work", "Works on the answers"],
   "ask: the plan": ["needs-you", "you", "Plan ready"],
   "ask: the report, lands by pull request": ["needs-you", "you", "Finished, all checked"],
   "ask: the report, lands on main": ["needs-you", "you", "Finished, all checked"],

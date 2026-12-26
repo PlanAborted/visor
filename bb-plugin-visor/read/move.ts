@@ -718,7 +718,7 @@ function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
   if (interviewRuns(interview)) {
     const open = interview.branches.some((branch) => branch.state === "open");
     const preparing = checkingOf(interview).length > 0 ? "Claude checks the next question against your last answer" : "Claude prepares the next question";
-    if (thread.working) return move("working", open ? preparing : "Claude works on your answers");
+    if (thread.working) return move("working", open ? preparing : "Claude works on the answers");
     // A session that stopped there is sent on: a sized task's steps wait on the intent too.
     return move("needs-you", FIND_INTENT, "task", {
       label: "Go on with the intent",
