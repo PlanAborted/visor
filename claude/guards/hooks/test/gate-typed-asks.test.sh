@@ -89,7 +89,10 @@ asks_nothing=(
     'The rename is deferred to January, and your word starts it sooner.'
     'The rename is deferred to January. Your word starts it sooner.'
     'The task is parked. Only your word resumes it.'
+    'The change is built. It lands only when you say "deploy".'
+    'I keep the report back until you tell me which rate you choose.'
     # The answer is a press.
+    'Nothing else runs: I am waiting for your answer in the Task pane.'
     'Nothing else runs: I am waiting for your answer on the card.'
 )
 for reply in "${asks_nothing[@]}"; do
@@ -101,6 +104,18 @@ for reply in 'The export can hold the old rows too. If you want it, say so.' \
     'You can reply "yes" and the import starts.' \
     'It needs you to open the page and tell me whether it loads.' \
     'The plan is ready. Your word starts step 1.' \
+    'The old rows are still there, and I delete them only if you say so.' \
+    'The fix is ready. I deploy it when you say so.' \
+    'If you say so, I start the import.' \
+    'I cannot start until you tell me which rate you choose.' \
+    'I need you to reply "go" before the import.' \
+    'I want you to tell me whether the page loads.' \
+    'Open the page, it takes a minute, and tell me whether it loads.' \
+    'The page is up and please tell me what you see.' \
+    'Otherwise let me know if you want it.' \
+    'All you have to do is reply "yes".' \
+    'Only one thing is left. Your word starts it.' \
+    'Tell me what you see on the card.' \
     'The deploy is on hold. I need your answer on the bucket.' \
     'The page is up.
 
@@ -113,7 +128,7 @@ for thread in thr_task thr_chief; do
     reason=$(jq -n '{last_assistant_message: "Should I start it?"}' | BB_THREAD_ID=$thread "$hook" | jq -r '.reason')
     if [[ "$reason" == *"ask the user nothing"*"make no card"* ]]; then echo "ok    the way out, $thread"; else echo "FAIL  no way out, $thread"; failed=1; fi
 done
-# A second stop in the same turn passes, so a false hit costs one rewrite.
+# A second stop in the same turn passes, so a false hit costs one line.
 expect pass 'Should I start it?' true
 # The chief asks with a card: its ::ask line in the reply. Any other question of its own in prose is sent back.
 BB_THREAD_ID=thr_chief expect block 'Should I start it?'

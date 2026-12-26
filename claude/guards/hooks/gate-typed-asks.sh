@@ -13,7 +13,7 @@
 # An ask has three parts, and the hook reads each: who acts (the user, so 'they can answer "yes"' and 'the docs now
 # say so' pass), on what (the chat, so an answer awaited on a card passes) and now (so what brings held work back,
 # 'it lands only when you say so', passes). Words somebody else says, in quotes or in code, are never the ask itself.
-# One false hit stays: a session's own plan in the imperative ("Next: confirm that it loads") reads as an order.
+# False hits remain, such as a session's own plan in the imperative ("Next: confirm that it loads"), read as an order.
 #
 # A guardrail against an honest habit, not against evasion: it reads prose only (code blocks and > quotes are skipped)
 # for the phrasings sessions wrote, from the user's typed answers in 15 days (2026-11-24 to 2026-12-09). It sends a
@@ -73,16 +73,21 @@ SENTENCE_END = r"[.:;!?][*_)\"”]*\s+|\n"
 # An order opens its clause, or follows "you" ("you can reply"). After any other word, somebody else is its subject.
 # An adverb between them changes nothing, but opens no clause by itself: "the docs now say so".
 ADVERBS = r"[\s*_]*(\b(just|please|also|now|so|next|first|simply|either|here)[\s*_]+)*$"
-OPENING = r"(^|[,(\[–—-]|\b(and|then|or)\b)" + ADVERBS
+OPENING = r"(^|[,(\[–—-]|\b(and|then|or|otherwise|is to|free to|(once|when|if) (done|ready|so|not))\b)" + ADVERBS
 BARE_OPENING = r"(^|\b(and|then|or|just|please))\s*$"
-YOU = r"\byou( (can|could|may|must|should|only|just|also|now|then|need|have|want|to))*\s*$"
+YOU = r"\byou( (can|could|may|must|should|only|just|also|now|then|need|have|want|to|do|is))*\s*$"
 # "GitHub asks you to type it" reports what somebody else asks, and "until you say so" what a thing waits for.
-REPORTED = r"\b(ask|tell|want|need|require|get)(s|ed|ing)? you to\s*$|\btold you to\s*$"
-CONDITION = r"\b(when|once|until|unless|if|after)\s+you\s*$"
+REPORTED = r"(?<!\bi )(?<!\bwe )\b(ask|tell|told)(s|ed|ing)? you to\s*$"
+CONDITION = r"\b(when|once|if|after)\s+you\s*$"
+# What holds until the user speaks asks nothing: "I hold it until you tell me". A session that waits or cannot go on asks.
+UNTIL = r"\b(until|unless)\s+you\s*$"
+SESSION_STUCK = r"\b(i|we)\b.*\b(wait|cannot|can not|can.t)\b"
+# The session acts on the word, so it waits for it now: "I add it only if you say so".
+SESSION_ACTS = r"(^|[,(]|\b(so|and|but|then)\b)\W*(i|we)\b"
 # The subject of the clause an "and" continues: "I read the log and tell the chief".
-OTHER_SUBJECT = r"^\W*(then |next |now )?(i|we|he|she|it|they|this|that|the|a|an|each|every)\b"
-HELD = r"\b(only|deferred|on hold|held|parked|for later|waits (until|for (?!your\b)))\b"
-ON_CARD = r"\s+on (the|its|that|this)( \w+){0,2} (card|pane|sheet)\b"
+OTHER_SUBJECT = r"^\W*(then |next |now )?((i|we|they|these|those)\b|the \w+s\b|(he|she|it|this|that|the|a|an|each|every)\b.*\b(will|can|could|may|might|would|must|should|does|did)\b)"
+HELD = r"\b(deferred|on hold|held|parked|for later|waits (until|for (?!your\b)))\b"
+ON_CARD = r"\s+(on|in) (the|its|that|this)( \w+){0,2} (card|pane|sheet)\b|\s+on its page\b"
 
 def sentence_before(at):
     return re.split(SENTENCE_END, masked[:at])[-1]
@@ -90,15 +95,20 @@ def sentence_before(at):
 def is_held(found):
     line = masked[masked.rfind("\n", 0, found.start()) + 1:found.start()]
     # The hold stands in the same sentence, or in the one before: "It is deferred. Your word starts it sooner."
-    return any(re.search(HELD, sentence, re.I) for sentence in re.split(SENTENCE_END, line)[-2:])
+    return bool(re.search(r"\bonly\W*$", line, re.I)) or any(re.search(HELD, sentence, re.I) for sentence in re.split(SENTENCE_END, line)[-2:])
 
 def user_acts(order):
     before = sentence_before(order.start())
     if re.search(YOU, before, re.I):
-        states_condition = re.search(CONDITION, before, re.I) and re.search(r"\bso$|^tell me", order.group(0), re.I)
-        return not (re.search(REPORTED, before, re.I) or states_condition)
+        condition = re.search(CONDITION, before, re.I)
+        # "It lands only when you say so" states a limit. "If you say so, I start" opens with the condition: an ask.
+        states_limit = condition and before[:condition.start()].strip() and not re.search(SESSION_ACTS, before, re.I)
+        holds = re.search(UNTIL, before, re.I) and not re.search(SESSION_STUCK, before, re.I)
+        return not (re.search(REPORTED, before, re.I) or holds or states_limit)
     if not re.search(OPENING, before, re.I):
         return False
+    if re.search(r"\bplease[\s*_]*$", before, re.I):
+        return True
     joined = re.search(r"\b(and|then|or)\b" + ADVERBS, before, re.I)
     clause = re.split(r",\s+|\b(?:so|but|please)\b", before[:joined.start()].rstrip(" ,"))[-1] if joined else ""
     return not re.search(OTHER_SUBJECT, clause, re.I) or bool(re.search(r"\byou\b", clause, re.I))
@@ -110,7 +120,8 @@ def first(patterns, is_ask):
 def opens_clause(order):
     return bool(re.search(BARE_OPENING, sentence_before(order.start()), re.I)) and user_acts(order)
 
-on_card = lambda found: re.match(ON_CARD, masked[found.end():], re.I)
+# "Tell me what you see on the card" asks for words about the card, not a press on it.
+on_card = lambda found: re.match(ON_CARD, masked[found.end():], re.I) and not re.search(r"\b(see|saw)$", found.group(0), re.I)
 typed = first(ORDERS, lambda found: user_acts(found) and not on_card(found)) \
     or first(BARE_ORDERS, opens_clause) \
     or first(YOUR_WORD, lambda found: not on_card(found) and not is_held(found)) \
@@ -129,7 +140,7 @@ hit=$(sed -n 1p <<<"$found")
 chief_hit=$(sed -n 2p <<<"$found")
 [[ -n "$hit$chief_hit" ]] || exit 0
 # The way out of a false hit, which both messages end with.
-way_out="If the quoted words ask the user nothing (somebody else says them, or they state what brings held work back), make no card and do not repeat or rewrite the reply: end the turn with one short line that says nothing is asked."
+way_out="If the quoted words ask the user nothing (somebody else says them, they state what brings held work back, or they are your own next step), make no card and do not repeat or rewrite the reply: end the turn with one short line that says nothing is asked."
 
 # By either id: a laptop whose bb still serves the plugin as work answers there, until bin/move-plugin-id moved it.
 task=$(bb visor show "$BB_THREAD_ID" 2>/dev/null || bb work show "$BB_THREAD_ID" 2>/dev/null) || task=unread # name-check: stored text
