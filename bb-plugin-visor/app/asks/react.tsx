@@ -5,7 +5,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { count, DraftState, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
-import { agreeable, draftLines, draftSource, drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
+import { againSaid, agreeable, draftLines, draftsApart, draftSource, drawnOf, ideasOf, reactionSaid, STATE_SAID, waitingRound, type DraftApart, type Stands } from "../../read/brainstorm";
 import { draftFollows, intentYes } from "../../read/presses";
 import { roundKey } from "../../read/workflow";
 import { useMinute } from "../data";
@@ -34,24 +34,36 @@ const recorded = (round: Round): string => JSON.stringify(Object.fromEntries(rou
 const ScenePicture = ({ threadId, scene }: { threadId: string; scene: SceneRecord }) =>
   scene.picture === null ? null : <Picture threadId={threadId} root={MACHINE_ROOT} file={scene.picture} caption={scene.name} />;
 
-const DRAFT_PARTS = [
-  { state: DraftState.wanted, label: "Wanted" },
-  { state: DraftState.ruledOut, label: "Ruled out" },
-  { state: DraftState.open, label: "Still open" },
-] as const;
-
 /** What the user wants so far, each line over what of theirs it comes from. */
 const DraftParts = ({ interview, round }: { interview: Interview; round: Round }) =>
-  DRAFT_PARTS.map(({ state, label }) => {
+  Object.values(DraftState).map((state) => {
     const lines = draftLines(round, state);
     return lines.length === 0 ? null : (
-      <SheetPart key={state} label={label}>
+      <SheetPart key={state} label={STATE_SAID[state]}>
         <Claims>
           {lines.map((line) => <SoFarLine key={line.text} text={line.text} from={draftSource(interview, line)} />)}
         </Claims>
       </SheetPart>
     );
   });
+
+/** What an earlier round's draft said that stands nowhere later, each line beside the heading it stood under. */
+function DraftBefore({ apart, number }: { apart: DraftApart; number: number }) {
+  const again = againSaid(apart, number);
+  return (
+    <>
+      {apart.purpose !== null || apart.lines.length > 0 ? (
+        <SheetPart label="The draft said">
+          <Claims>
+            {apart.purpose !== null ? <ClaimRow state="said" claim={apart.purpose} proof="In short" /> : null}
+            {apart.lines.map((line) => <ClaimRow key={line.text} state="said" claim={line.text} proof={STATE_SAID[line.state]} />)}
+          </Claims>
+        </SheetPart>
+      ) : null}
+      {again ? <Words quiet>{again}</Words> : null}
+    </>
+  );
+}
 
 const SEND = "send";
 const AGREE = "agree";
@@ -144,7 +156,7 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
           </SheetPart>
         </>
       }
-      behind={roundParts(threadId, interview, round, (key) => holdsRow([key]))}
+      behind={roundParts(threadId, interview, round, round.draft, (key) => holdsRow([key]))}
       bar={
         <SheetBar lines={lines} shown={agrees ? 1 : 0} error={press.error}>
           {agrees ? (
@@ -164,11 +176,13 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
   );
 }
 
-/** The rounds the user reacted to, each with its scenes and what they said, one part for each; `now` is the round the sheet itself shows. */
-export function roundParts(threadId: string, interview: Interview | null, now: Round | null, open: (key: string) => boolean): FoldPart[] {
-  return (interview?.brainstorm?.rounds ?? []).flatMap((round, index) => {
-    if (round === now) return [];
-    return [{
+/** The rounds the user reacted to, each with its scenes, what they said and what its draft said differently, one part for each. `now` is the round the sheet itself shows, and `stands` what it says of what they want. */
+export function roundParts(threadId: string, interview: Interview | null, now: Round | null, stands: Stands | null, open: (key: string) => boolean): FoldPart[] {
+  const earlier = (interview?.brainstorm?.rounds ?? []).filter((round) => round !== now);
+  const drafts = draftsApart(earlier, stands);
+  return earlier.map((round, index) => {
+    const apart = drafts[index];
+    return {
       title: `Round ${index + 1}: ${round.title}`,
       holds: round.scenes.length === 0 ? null : count(drawnOf(round).length, "scene"),
       open: open(roundKey(index + 1)),
@@ -178,10 +192,10 @@ export function roundParts(threadId: string, interview: Interview | null, now: R
           {round.scenes.length === 0 ? null : <Claims>
             {round.scenes.map((scene) => <ClaimRow key={scene.name} state="said" claim={reactionSaid(scene) ?? scene.name} proof={<>{scene.moment}<ScenePicture threadId={threadId} scene={scene} /></>} />)}
           </Claims>}
-          {interview && (round.agreed || round.scenes.length === 0) ? <DraftParts interview={interview} round={round} /> : null}
+          {apart ? <DraftBefore apart={apart} number={index + 1} /> : null}
         </div>
       ),
-    }];
+    };
   });
 }
 

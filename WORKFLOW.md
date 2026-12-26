@@ -168,7 +168,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      session turns to one in the middle of an interview, whose open questions it drops (`domains/intent/brainstorm.ts#showRound`). Each round is one page: every scene with its picture, the smaller ideas,
      and one field for your own words, with nothing recommended (`app/asks/react.tsx#RoundSheet`). You press, type, or write in the thread, and the session draws the next round from it.
      From round two on, a draft of what you want stands under the scenes, and the plugin refuses a line under Wanted or Ruled out with no reaction or words of yours behind it
-     (`domains/intent/brainstorm.ts#lineRefusal`). Your yes makes the draft the agreed intent (`domains/intent/brainstorm.ts#agreeDraft`). Your own words can end one with nothing agreed, and the session then finds the intent by questions
+     (`domains/intent/brainstorm.ts#lineRefusal`). An earlier round shows what you said of it and only what its draft said differently from what came later (`read/brainstorm.ts#draftsApart`).
+     Your yes makes the draft the agreed intent (`domains/intent/brainstorm.ts#agreeDraft`). Your own words can end one with nothing agreed, and the session then finds the intent by questions
      (`domains/intent/brainstorm.ts#endBrainstorm`). A round that waits is yours to look at: the session is never sent on, and the chief never reacts or agrees, nor agrees that intent written again, Automatic or not
      (`read/asks.ts#ASK_LIST`, `read/interview.ts#yesIsUsers`).
 2. **Plan**, the Build stage's draft. The plugin sets the tier from the stakes and the repos (`read/tier.ts#tierOf`),

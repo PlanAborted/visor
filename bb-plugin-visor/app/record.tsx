@@ -9,7 +9,7 @@ import { BUILD_THIS, CheckingState, count, type AnswerArtifact, type BuiltArtifa
 import { headOf } from "../read/asked";
 import { draftsLeft, isLive } from "../read/asks";
 import { DECIDER } from "../read/decider";
-import { provenLines } from "../read/interview";
+import { isAgreed, provenLines } from "../read/interview";
 import { partsLeft } from "../read/split";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
 import { answerShown, hasLanded, progressOf, pullCardLine, rowHint, stepTimeOf, THREAD_TURN_TEXT, threadTurnOf, waitsUntil } from "../read/move";
@@ -19,7 +19,7 @@ import { plainWords } from "../read/spoken";
 import { pullRowSaid } from "../read/wait";
 import { doneWhenKey, pullKey, stepKey, type ListTab } from "../read/workflow";
 import { AnswerProof, answerParts } from "./asks/agree";
-import { SettledPart, useIntentParts } from "./asks/answer";
+import { SettledPart, standsOf, useIntentParts } from "./asks/answer";
 import { commandsPart, LandingStages, useReport } from "./asks/built";
 import { DraftLetters } from "./asks/open";
 import { usePlanParts } from "./asks/plan";
@@ -111,7 +111,10 @@ function IntentCard({ over = false, ...props }: StageCard) {
   const understanding = task.interview?.understanding;
   // While the interview runs, what it settled is the page; once it is over, one part of it.
   const settles = !over && task.interview !== null;
-  const behind = useIntentParts(threadId, task, { settled: settles });
+  const [notWanted, touches] = [understanding?.notWanted ?? [], understanding?.touches ?? []];
+  // An agreed intent's purpose is the task's own heading.
+  const purpose = isAgreed(task.interview) ? (understanding?.purpose ?? null) : null;
+  const behind = useIntentParts(threadId, task, { settled: settles, stands: standsOf({ purpose, done: provenLines(task), notWanted, touches }) });
   return (
     <Card
       {...props}
@@ -119,8 +122,8 @@ function IntentCard({ over = false, ...props }: StageCard) {
         <>
           {settles ? <SettledPart threadId={threadId} interview={task.interview!} /> : null}
           <Requirements task={task} label="It is done when" />
-          <Said label="Not wanted" lines={understanding?.notWanted ?? []} />
-          <Said label="It also touches" lines={understanding?.touches ?? []} />
+          <Said label="Not wanted" lines={notWanted} />
+          <Said label="It also touches" lines={touches} />
         </>
       }
       behind={behind}

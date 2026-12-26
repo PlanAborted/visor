@@ -60,7 +60,7 @@ the panes use these words and define none of them again. Each term serves one li
 - **Reaction**: what you say of a round: *More of this*, *Mix it in* or *Not this* on a scene, *Draw it* on a smaller
   idea, and your own words on all of it. Silence is no reaction.
 - **Draft**, of a brainstorm: what you want so far, under the scenes from round two on: wanted, ruled out and still
-  open, each line with the reaction it comes from. Your yes makes it the intent.
+  open, each line with the reaction it comes from. An earlier round shows only what its draft said differently. Your yes makes it the intent.
 - **Done-when line**: one way you judge the work done, from the agreed intent. Each step serves
   one. The proof answers each. The panes call it a *requirement*.
 - **Stakes**: whether a revert undoes the work, whether the approach is open, and whether a

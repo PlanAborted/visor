@@ -3,7 +3,7 @@
 // thread's words. No reaction is ever the session's own: it passes on only words the caller found in the thread.
 import { type DraftLine, DraftState, type IntentDraft, MAX_DRAFT_LINES, Reaction, type Interview, type Round, type ShownRound } from "../../model/index.js";
 import { AGREED_BY_USER, isAgreed } from "../../read/interview.js";
-import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
+import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, STATE_SAID, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
 import { AGREED_WITHOUT, refused, type Applied } from "./rules.js";
 
 /** One press on a scene, by the scene's name. */
@@ -36,7 +36,6 @@ const DRAWN_INSTEAD = "Claude shows possibilities instead of asking it.";
 
 /** The reactions that carry a line of each state. A silent scene carries none: it can only stand open. */
 const CARRIES: Record<Exclude<DraftState, "open">, readonly Reaction[]> = { wanted: [Reaction.more, Reaction.mix], ruledOut: [Reaction.not] };
-const STATE_SAID: Record<DraftState, string> = { wanted: "Wanted", ruledOut: "Ruled out", open: "Still open" };
 
 /** Why a line of the draft does not rest on what the user said; null when it does. The caller checked each quote. */
 function lineRefusal(interview: Interview, line: DraftLine): string | null {
