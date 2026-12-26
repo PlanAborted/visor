@@ -21,7 +21,7 @@ import { briefOf } from "../Brief";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
 import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
-import { asClaudeAsked, OwnWords, restsPart, undone, useHoldsRow, useWordsField } from "./parts";
+import { asClaudeAsked, EarlierDecision, OwnWords, restsPart, undone, useHoldsRow, useWordsField } from "./parts";
 import { roundParts } from "./react";
 import type { AskSheet } from "./sheet";
 
@@ -246,6 +246,7 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
       }
       proof={
         <>
+          <EarlierDecision id={branch.precedent} />
           <SettledPart threadId={threadId} interview={interview} />
           <QuestionProof threadId={threadId} task={task} branch={branch} picks={picks} />
         </>

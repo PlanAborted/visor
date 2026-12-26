@@ -21,7 +21,6 @@ one, `visor_show` gives the interview and what comes next.
   plugin refuses one without them. Mark the row your take gives `isTake: true`: the sheet offers each row as a press, the take marked.
   When the answers are looks, save each mock as an image file (png, jpg, gif or webp), record it with `visor_ground` as a `file`
   source by its absolute path, and name it in the question's `rests` and its row's `rests`: the sheet draws it beside its answer, and your reply shows them side by side (SKILL.md, Anything visual).
-  The first call with a question of the user's comes back with the closest earlier decisions of other tasks and records nothing: call again with `precedent` on each, the id of the one the user must know of to answer, or "none".
   A question the grounding answers is no question. The tree always covers how they judge it done, what they do not want, and who and what else it touches.
 - **A fact is yours.** Map it with `whose: "session"`, send a sub-agent with a fresh context to
   find it, and record it in `settled`, with where you read it. Never ask anyone (the user, a colleague, the PO, a partner) a fact you could look up: a question that asks a person carries `tried` and `whyNot`.

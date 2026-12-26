@@ -59,7 +59,7 @@ PLAIN = {
 seeds["interview-briefed"] = ("shop", "Bake credits, briefed", base(
     **{**seeds["interview"][2], "brief": CREDITS_BRIEF,
        "interview": {**seeds["interview"][2]["interview"],
-                     "branches": [{**each, **dict(zip(("plain", "changes"), PLAIN[each["id"]]))} if each["id"] in PLAIN else each
+                     "branches": [{**each, **dict(zip(("plain", "changes"), PLAIN[each["id"]])), "precedent": "plans001" if each["id"] == "zero-left" else None} if each["id"] in PLAIN else each
                                   for each in seeds["interview"][2]["interview"]["branches"]]}},
 ))
 
@@ -427,7 +427,7 @@ seeds["question"] = ("shop", "Rename loyalty tiers", base(
                             {"label": "Keep Platinum as a fourth tier", "effect": "The app shows four tiers until Platinum ends."}],
                 "whyNow": "The emails are next, and each one names the customer's tier.",
                 "reason": "nobody loses a benefit, and the app keeps three names",
-                "reversible": True, "status": "waiting", "precedent": None, "answeredBy": None, "choice": None, "note": None,
+                "reversible": True, "status": "waiting", "precedent": "tiers001", "answeredBy": None, "choice": None, "note": None,
                 "askedAt": NOW - 12 * M, "answeredAt": None, "command": None, "rests": ["platinum-count", "tiers-code"]}],
     grounding=grounding(
         sources=[("tiers-code", "file", "/code/shop/src/tiers.ts", None, "Four tiers today: Bronze, Silver, Gold and Platinum.")],

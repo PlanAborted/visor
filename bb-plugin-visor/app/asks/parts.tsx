@@ -1,16 +1,21 @@
 // What more than one kind of ask draws on its sheet: the field for the user's own words, the facts a question rests on,
 // and the question as Claude wrote it.
 import { useContext, useId, useState, type ReactNode } from "react";
-import { experimental_useSidebarThreads as useSidebarThreads } from "@get-bb/plugin-sdk/app";
+import { experimental_useSidebarThreads as useSidebarThreads, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { count, type Task } from "../../model";
+import { askedSaid } from "../../read/decided";
+import { DECIDER } from "../../read/decider";
 import type { Rest } from "../../read/grounding";
-import { useMinute } from "../data";
+import { pagePath, TASK_PAGE_PATH } from "../../read/page";
+import { plainWords } from "../../read/spoken";
+import { whenSaid } from "../../read/time";
+import { useMinute, useRecords } from "../data";
 import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, NoteField, space, Written, type FoldPart, type Loud } from "../ui";
+import { ClaimRow, Claims, Failed, NoteField, SheetLink, SheetPart, space, Written, type FoldPart, type Loud } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -72,6 +77,44 @@ export function OwnWords({ field, value, onChange, onSend, placeholder, label, d
       />
       {beside}
     </div>
+  );
+}
+
+/**
+ * The earlier decision the user must know of to answer a question, read from the decision record: what was asked, what
+ * was chosen, and who settled it, when and on which task. Nothing when the question names none.
+ */
+export function EarlierDecision({ id }: { id: string | null }) {
+  return id === null ? null : <NamedDecision id={id} />;
+}
+
+function NamedDecision({ id }: { id: string }) {
+  const navigate = useBbNavigate();
+  const now = useMinute();
+  const { records, failed } = useRecords();
+  if (failed) return <SheetPart label="Decided before"><Failed reason={failed} /></SheetPart>;
+  const record = records?.find((each) => each.id === id);
+  if (!record) return null;
+  const { threadId } = record;
+  const task = titleKeysOf(record.task, record.keys).rest;
+  return (
+    <SheetPart label="Decided before">
+      <Claims>
+        <ClaimRow
+          state="known"
+          claim={<>{plainWords(askedSaid(record))} <b>{plainWords(record.choice)}</b></>}
+          proof={
+            <>
+              <p>
+                {DECIDER[record.by]} settled it {whenSaid(record.at, now)}{task ? <>, in {threadId ? <SheetLink onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>{task}</SheetLink> : task}</> : null}.
+              </p>
+              {record.note ? <p>“{record.note}”</p> : null}
+              {record.overruled ? <p>You took it back since.</p> : null}
+            </>
+          }
+        />
+      </Claims>
+    </SheetPart>
   );
 }
 

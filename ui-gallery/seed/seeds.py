@@ -1,6 +1,6 @@
 """The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?, parts?}}, from base.py, extreme.py, swarm.py
 and the real-size records in real.json, anonymized and committed as they are. seed.py sets them on the practice bb;
-run as a script, it prints them, the decision records and the chief's own, as JSON, {seeds, records, chiefRecords},
+run as a script, it prints them, the decision records, the chief's own and those a question names, as JSON, {seeds, records, chiefRecords},
 for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, docs that day as the pictures of the docs show it, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
 thread as active, and the practice bb, which cannot hold a thread busy, shows it at rest.
 
@@ -170,6 +170,19 @@ def chief_records(now):
     ]
 
 
+
+def earlier_records(now):
+    """The decisions that questions of the seeds name as their precedent, by a fixed id: one of the user's with their words, one of the chief's."""
+    day = 24 * 3600_000
+    return [
+        {"id": "tiers001", "at": now - 19 * day, "threadId": "thr_built", "task": "SHOP-31 Name the gift cards", "keys": ["SHOP-31"], "kind": "question",
+         "question": "What happens to a benefit when its tier goes away?", "options": ["The customer keeps it", "It ends with the tier"], "choice": "The customer keeps it",
+         "note": "Nobody loses what they paid for, even when we change the names. If it costs too much, ask me again with the number of customers."},
+        {"id": "plans001", "at": now - 3 * day, "threadId": "thr_built", "task": "Fix double bookings", "keys": [], "kind": "question",
+         "question": "Does an email of the shop sell something?", "options": ["No, never", "Only on a receipt"], "choice": "Only on a receipt", "by": "chief",
+         "reason": "You said the same for the booking email."},
+    ]
+
 if __name__ == "__main__":
     now = int(time.time() * 1000)
-    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now) + runpy.run_path(os.path.join(HERE, "swarm.py"))["lead_records"](now)}, sys.stdout)
+    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now) + earlier_records(now) + runpy.run_path(os.path.join(HERE, "swarm.py"))["lead_records"](now)}, sys.stdout)
