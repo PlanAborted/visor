@@ -8,7 +8,7 @@ import { count, type Branch, type Interview, type Task } from "../../model";
 import { restsOf } from "../../read/grounding";
 import { awaitsAgreement, currentOf, interviewCounts } from "../../read/interview";
 import { lowerFirst } from "../../read/move";
-import { agreeInput, answerWords } from "../../read/presses";
+import { agreeInput, answerWords, intentYes } from "../../read/presses";
 import { DecidedBy, decidedOf, picksOf, questionPosition, sentence, takeReason, uncheckedRests, type AnswerPick, type Decided } from "../../read/sheets";
 import { plainWords } from "../../read/spoken";
 import { ticketUrlOf } from "../../read/tickets";
@@ -327,17 +327,15 @@ export function useIntentParts(threadId: string, task: Task, shown: { quotes?: b
         }
       : null,
     task.grounding ? { title: "What Claude read first", body: groundingOf(threadId, task.grounding, task.tickets, brief === null) } : null,
-    brief ? { title: "The problem, and what we build", holds: brief.version > 1 ? `Version ${brief.version}` : null, open: holdsRow([BRIEF_KEY]), body: <div data-item={BRIEF_KEY} className={cn("flex flex-col", rhythm.inner)}>{briefOf(task, shown.end ? null : (task.grounding?.end ?? null))}</div> } : null,
+    brief ? { title: `The problem, and ${lowerFirst(intentYes(task.kind).work)}`, holds: brief.version > 1 ? `Version ${brief.version}` : null, open: holdsRow([BRIEF_KEY]), body: <div data-item={BRIEF_KEY} className={cn("flex flex-col", rhythm.inner)}>{briefOf(task, shown.end ? null : (task.grounding?.end ?? null))}</div> } : null,
   ];
 }
 
 const SEND = "send";
 const AGREE = "agree";
-const PLANS = "Claude plans it and starts. You read the plan first only if it is heavy or holds a choice of yours.";
+const READS_PLAN = "A heavy plan or a choice waits for you first.";
 const REWRITES = "Claude changes the intent and writes it back for your yes.";
 const SENT = "Claude has your change. It writes the intent back here for your yes.";
-const WITHOUT = "Your change is not written in yet. Press Confirm to build the intent as it stands here, without it.";
-const LINES = [PLANS, REWRITES, SENT, WITHOUT];
 
 function IntentSheet({ threadId, task, interview }: { threadId: string; task: Task; interview: Interview }) {
   useMinute();
@@ -372,12 +370,15 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
     if (changeSent) press.confirm(take, { key: AGREE, keep: true });
     else press.run(take, { key: AGREE, keep: true });
   };
-  const line = typed !== "" ? REWRITES : armed ? WITHOUT : changeSent ? SENT : PLANS;
+  const yes = intentYes(task.kind);
+  const follows = `${yes.follows} ${READS_PLAN}`;
+  const lines = [follows, REWRITES, SENT, yes.without];
+  const line = typed !== "" ? REWRITES : armed ? yes.without : changeSent ? SENT : follows;
   return (
     <Sheet
       quiet={["What you want, in Claude's words", ...(statedAt === null ? [] : [ago(statedAt)]), undone("You can change it later")]}
       question={understanding.purpose.replace(/\.$/, "")}
-      why="Is this what you want? Everything is built and judged from this page."
+      why={yes.why}
       choice={
         field.open ? (
           <OwnWords
@@ -409,8 +410,8 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
       behind={parts}
       bar={
         <SheetBar
-          lines={LINES}
-          shown={LINES.indexOf(line)}
+          lines={lines}
+          shown={lines.indexOf(line)}
           error={press.error}
           quiet={
             <Button kind="quiet" aria-expanded={field.open} aria-controls={field.id} disabled={busy || typed !== ""} onClick={field.toggle}>
@@ -424,7 +425,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
             </Button>
           ) : (
             <Button kind="primary" armed={armed} pending={agreed} disabled={busy} onClick={agree}>
-              Yes, build this
+              {yes.press}
             </Button>
           )}
         </SheetBar>

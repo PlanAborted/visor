@@ -1,9 +1,10 @@
 // The words on a plan's sheet (read/presses.ts): its question, the step a revert does not undo, what holds Approve,
-// and what follows it.
+// and what follows it. The yes to an intent, on each kind of task.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planSchema, stepSchema } from "../model/index.js";
-import { choicesLeft, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../read/presses.js";
+import { planSchema, stepSchema, taskKindSchema } from "../model/index.js";
+import { mechanicRefusal } from "../read/mechanic.js";
+import { choicesLeft, draftFollows, intentYes, planFollows, planLabel, planQuestion, planUndo, systemProof } from "../read/presses.js";
 
 const planOf = (steps: object[], more: object = {}) =>
   planSchema.parse({
@@ -61,4 +62,27 @@ test("several one-way steps are named together", () => {
   const plan = planOf([{ oneWay: true }, { oneWay: true }, { oneWay: true }], { realSystems: [1, 2, 3].map((step) => ({ ...card, step })) });
   assert.equal(planUndo(plan), "Steps 1, 2 and 3 cannot be undone");
   assert.equal(planFollows(plan, []), "Claude starts on step 1. Steps 1, 2 and 3 ask you first.");
+});
+
+/** The kinds whose session may record an intent: the ones that reach a sheet asking for the yes. */
+const KINDS_WITH_INTENT = taskKindSchema.options.filter((kind) => mechanicRefusal({ kind }) === null);
+
+test("the yes to an intent says what it does on each kind of task that asks for it", () => {
+  assert.deepEqual(KINDS_WITH_INTENT, ["change", "answer"]);
+  assert.deepEqual(KINDS_WITH_INTENT.map((kind) => intentYes(kind).why), [
+    "Is this what you want? Everything is built and judged from this page.",
+    "Is this what you want? Your yes sets what the answer is judged on. It builds nothing.",
+  ]);
+  assert.deepEqual(KINDS_WITH_INTENT.map((kind) => intentYes(kind).press), ["Yes, build this", "Yes, answer this"]);
+});
+
+test("on an answer task, nothing beside the yes promises a build", () => {
+  const { why, takesUp, ...words } = intentYes("answer");
+  assert.match(why, /It builds nothing\.$/);
+  for (const text of [...Object.values(words), takesUp(1), takesUp(2)]) assert.doesNotMatch(text, /\b(build|built|plans)\b/i);
+});
+
+test("what follows a yes to a draft counts the points still open, and names what Claude does with them", () => {
+  assert.deepEqual([0, 1, 2].map((open) => draftFollows("change", open)), ["Claude plans it and starts.", "1 point still open. Claude proposes it in the plan.", "2 points still open. Claude proposes them in the plan."]);
+  assert.deepEqual([0, 1, 2].map((open) => draftFollows("answer", open)), ["Claude looks into it and answers.", "1 point still open. Claude looks into it and answers.", "2 points still open. Claude looks into them and answers."]);
 });

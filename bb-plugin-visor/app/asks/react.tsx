@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { count, DraftState, Reaction, type Interview, type Round, type Scene as SceneRecord, type Task } from "../../model";
 import { agreeable, draftLines, draftSource, drawnOf, ideasOf, reactionSaid, waitingRound } from "../../read/brainstorm";
+import { draftFollows, intentYes } from "../../read/presses";
 import { roundKey } from "../../read/workflow";
 import { useMinute } from "../data";
 import { useDraft } from "../draft";
@@ -52,13 +53,6 @@ const DraftParts = ({ interview, round }: { interview: Interview; round: Round }
     );
   });
 
-/** What follows the yes: the plan takes up what is still open, or the research in a task that answers. */
-function followsYes(task: Task, round: Round): string {
-  const open = draftLines(round, DraftState.open).length;
-  if (task.kind === "answer") return open > 0 ? `${count(open, "point")} still open. Claude looks into ${open === 1 ? "it" : "them"} and answers.` : "Claude looks into it and answers.";
-  return open > 0 ? `${count(open, "point")} still open. Claude proposes ${open === 1 ? "it" : "them"} in the plan.` : "Claude plans it and starts.";
-}
-
 const SEND = "send";
 const AGREE = "agree";
 
@@ -99,12 +93,12 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
   // The draft alone, with nothing left to draw: the sheet asks for the yes to it.
   const alone = soFar !== null && round.scenes.length === 0;
   const agrees = !holds && agreeable(round);
-  const lines = [`Claude ${alone ? "writes it again" : `draws round ${number + 1}`} from this.`, followsYes(task, round)];
+  const lines = [`Claude ${alone ? "writes it again" : `draws round ${number + 1}`} from this.`, draftFollows(task.kind, draftLines(round, DraftState.open).length)];
   return (
     <Sheet
       quiet={[...(alone ? ["What you want, so far"] : [`Round ${number}`, count(drawn.length, "scene")]), ago(round.shownAt)]}
       question={alone ? soFar.purpose.replace(/\.$/, "") : round.title}
-      why={alone ? "Is this what you want? Everything is built and judged from this page." : (round.why ?? "Say what strikes you. No answer is the right one.")}
+      why={alone ? intentYes(task.kind).why : (round.why ?? "Say what strikes you. No answer is the right one.")}
       choice={
         <>
           {alone ? null : <Scenes>

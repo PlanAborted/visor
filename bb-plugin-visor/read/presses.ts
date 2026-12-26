@@ -1,7 +1,7 @@
 // The user's most frequent presses, Go on a go card, Accept on a Built report and Agree on the intent, as one source:
 // the panes build their call and their second-press line here. The server's handlers hold the checks: who decides, a
 // stale version, a card already answered.
-import { count, SWARM_PARTS_MAX, type BuiltArtifact, type Decision, type Interview, type Landing, type Plan, type RealSystem, type Step, type Task } from "../model/index.js";
+import { count, SWARM_PARTS_MAX, type BuiltArtifact, type Decision, type Interview, type Landing, type Plan, type RealSystem, type Step, type Task, type TaskKind } from "../model/index.js";
 import { mergeSteps } from "./plan.js";
 
 /** The option of a go card that runs its command (domains/decisions). */
@@ -47,6 +47,48 @@ export function answerWords(pick: { answer: string; words: string | null } | nul
 }
 
 export const agreeInput = (threadId: string, interview: Pick<Interview, "statedAt">) => ({ threadId, statedAt: interview.statedAt ?? 0 });
+
+/** What a yes to the intent does, in the words of every place that asks for it or says it was given. */
+interface IntentYes {
+  /** Under what the user wants, on the sheet that asks for the yes. */
+  why: string;
+  /** The press on the intent written back. */
+  press: string;
+  /** What comes next. */
+  follows: string;
+  /** What Claude does with the points still open. */
+  takesUp: (open: number) => string;
+  /** The second press's line, when a change of the user's is not written in yet. */
+  without: string;
+  /** What the brief says of the work itself. */
+  work: string;
+}
+
+const them = (open: number) => (open === 1 ? "it" : "them");
+const withoutChange = (does: string) => `Your change is not written in yet. Press Confirm to ${does} the intent as it stands here, without it.`;
+
+const YES_BUILDS: IntentYes = {
+  why: "Is this what you want? Everything is built and judged from this page.",
+  press: "Yes, build this",
+  follows: "Claude plans it and starts.",
+  takesUp: (open) => `Claude proposes ${them(open)} in the plan.`,
+  without: withoutChange("build"),
+  work: "What we build",
+};
+const YES_ANSWERS: IntentYes = {
+  why: "Is this what you want? Your yes sets what the answer is judged on. It builds nothing.",
+  press: "Yes, answer this",
+  follows: "Claude looks into it and answers.",
+  takesUp: (open) => `Claude looks into ${them(open)} and answers.`,
+  without: withoutChange("agree"),
+  work: "What Claude finds out",
+};
+
+/** What a yes to the intent does on a task of this kind. A mechanic task has no intent (read/mechanic.ts), so none asks for it. */
+export const intentYes = (kind: TaskKind): IntentYes => (kind === "answer" ? YES_ANSWERS : YES_BUILDS);
+
+/** What follows a yes to a brainstorm's draft, which can leave points open. */
+export const draftFollows = (kind: TaskKind, open: number): string => (open > 0 ? `${count(open, "point")} still open. ${intentYes(kind).takesUp(open)}` : intentYes(kind).follows);
 
 // A plan's sheet (app/asks/plan.tsx).
 

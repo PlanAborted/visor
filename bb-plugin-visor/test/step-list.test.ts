@@ -34,7 +34,7 @@ test("a task's list is its four stages in order, an answer task's three, a mecha
     const { task } = seeded(name);
     const titles = rowsOf(name).map((row) => row.title);
     if (task.kind === "mechanic") assert.equal(titles.at(-1 - (task.finished?.left.length ?? 0)), "Report", name);
-    else assert.deepEqual(titles, task.kind === "answer" ? ["Intent", "Research", "Answer"] : [brainstormRuns(task.interview) ? "Brainstorm" : "Intent", "Build", "Evaluate", "Land"], name);
+    else assert.deepEqual(titles, [brainstormRuns(task.interview) ? "Brainstorm" : "Intent", ...(task.kind === "answer" ? ["Research", "Answer"] : ["Build", "Evaluate", "Land"])], name);
   }
 });
 
