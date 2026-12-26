@@ -74,6 +74,45 @@ read -p "Should I start it?" answer
 The script asks in its own terminal.'; do
     expect pass "$reply"
 done
+# Words that hold an ask's phrasing and ask the user nothing now, in a task's thread and in the chief's.
+asks_nothing=(
+    # Somebody else acts, or somebody else says it.
+    'The two partners read the draft today. They can answer "yes, if the price holds", and the contract follows.'
+    'The empty page now says "Tell me when it is done", as the design has it.'
+    'A page can say "Step 3" while the record holds four steps.'
+    'The rule had two homes. The docs now say so.'
+    'The key is missing on staging, and the report will say so.'
+    'I answered it: the session asked you to type "Reopen", and a press does that now.'
+    'Stefan reads the log and will tell me when the job ends.'
+    # What brings held work back, not a thing to do now.
+    'The change is built. It lands only when you say so.'
+    'The rename is deferred to January, and your word starts it sooner.'
+    'The rename is deferred to January. Your word starts it sooner.'
+    'The task is parked. Only your word resumes it.'
+    # The answer is a press.
+    'Nothing else runs: I am waiting for your answer on the card.'
+)
+for reply in "${asks_nothing[@]}"; do
+    expect pass "$reply"
+    BB_THREAD_ID=thr_chief expect pass "$reply"
+done
+# The same phrasings where the user is the one who types, now.
+for reply in 'The export can hold the old rows too. If you want it, say so.' \
+    'You can reply "yes" and the import starts.' \
+    'It needs you to open the page and tell me whether it loads.' \
+    'The plan is ready. Your word starts step 1.' \
+    'The deploy is on hold. I need your answer on the bucket.' \
+    'The page is up.
+
+Tell me what you see.'; do
+    expect block "$reply"
+    BB_THREAD_ID=thr_chief expect block "$reply"
+done
+# Both messages say how to end a reply that asks nothing, so a false hit leads to no card.
+for thread in thr_task thr_chief; do
+    reason=$(jq -n '{last_assistant_message: "Should I start it?"}' | BB_THREAD_ID=$thread "$hook" | jq -r '.reason')
+    if [[ "$reason" == *"ask the user nothing"*"make no card"* ]]; then echo "ok    the way out, $thread"; else echo "FAIL  no way out, $thread"; failed=1; fi
+done
 # A second stop in the same turn passes, so a false hit costs one rewrite.
 expect pass 'Should I start it?' true
 # The chief asks with a card: its ::ask line in the reply. Any other question of its own in prose is sent back.
