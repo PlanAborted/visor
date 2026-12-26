@@ -719,7 +719,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         .then(() => saved.readFirst(threadId))
         .catch((cause) => bb.log.warn(`waits not read at load for ${threadId}: ${String(cause)}`));
     }
-    await saved.load();
+    await saved.load(threadIds);
   }
   // A session that works for a long stretch never reaches a turn's end: look at it once a minute while it runs.
   const lookedAt = new Map<string, number>();
