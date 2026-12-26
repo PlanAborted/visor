@@ -81,7 +81,7 @@ const YES_ANSWERS: IntentYes = {
   follows: "Claude looks into it and answers.",
   takesUp: (open) => `Claude looks into ${them(open)} and answers.`,
   without: withoutChange("agree"),
-  work: "What Claude finds out",
+  work: "What you get back",
 };
 
 /** What a yes to the intent does on a task of this kind. A mechanic task has no intent (read/mechanic.ts), so none asks for it. */
