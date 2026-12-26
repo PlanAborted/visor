@@ -2,8 +2,9 @@
 // until the intent is settled (agreed, or taken as stated): the user reads it before they answer, and finds it again on
 // one press.
 import type { ReactNode } from "react";
-import type { Brief, Grounding, Task, Ticket } from "../model";
+import type { Brief, Grounding, Task, TaskKind, Ticket } from "../model";
 import { briefOpensOf } from "../read/brief";
+import { intentYes } from "../read/presses";
 import { ticketUrlOf } from "../read/tickets";
 import { ClaimRow, Claims, ExternalLink, SheetPart, TicketKey, Words, type FoldPart } from "./ui";
 
@@ -25,8 +26,8 @@ function Where({ brief, tickets }: { brief: Brief; tickets: readonly Ticket[] })
   );
 }
 
-/** What the brief says: today and after, the problem, what we build, where it sits, its words and links. */
-function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ticket[]; end: End }) {
+/** What the brief says: today and after, the problem, the work, where it sits, its words and links. */
+function BriefBody({ brief, kind, tickets, end }: { brief: Brief; kind: TaskKind; tickets: readonly Ticket[]; end: End }) {
   // The task's own ticket stands with the task's name.
   const links = brief.links.filter((link) => !tickets.some((ticket) => link.url.endsWith(`/${ticket.key}`)));
   return (
@@ -39,7 +40,7 @@ function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ti
         </SheetPart>
       ) : null}
       <SheetPart label="The problem"><Words>{brief.problem}</Words></SheetPart>
-      <SheetPart label="What we build"><Words>{brief.build}</Words></SheetPart>
+      <SheetPart label={intentYes(kind).work}><Words>{brief.build}</Words></SheetPart>
       <Where brief={brief} tickets={tickets} />
       {brief.words.length > 0 ? (
         <SheetPart label="What the words mean">
@@ -56,16 +57,16 @@ function BriefBody({ brief, tickets, end }: { brief: Brief; tickets: readonly Ti
 }
 
 /** The brief behind an ask in On you; null for a task with none (a mechanic task, or one whose session has not written it yet). */
-export function briefPart(task: Pick<Task, "brief" | "grounding" | "interview" | "tickets">): FoldPart | null {
+export function briefPart(task: Pick<Task, "kind" | "brief" | "grounding" | "interview" | "tickets">): FoldPart | null {
   const { brief } = task;
   if (!brief) return null;
   return {
     title: "What this task is about",
     holds: brief.version > 1 ? `Version ${brief.version}` : null,
     open: briefOpensOf(task),
-    body: <BriefBody brief={brief} tickets={task.tickets} end={task.grounding?.end ?? null} />,
+    body: <BriefBody brief={brief} kind={task.kind} tickets={task.tickets} end={task.grounding?.end ?? null} />,
   };
 }
 
 /** The brief's body in a part of the Intent; null for a task with none. */
-export const briefOf = ({ brief, tickets }: Pick<Task, "brief" | "tickets">, end: End): ReactNode => (brief ? <BriefBody brief={brief} tickets={tickets} end={end} /> : null);
+export const briefOf = ({ brief, kind, tickets }: Pick<Task, "kind" | "brief" | "tickets">, end: End): ReactNode => (brief ? <BriefBody brief={brief} kind={kind} tickets={tickets} end={end} /> : null);

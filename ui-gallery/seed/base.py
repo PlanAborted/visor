@@ -175,6 +175,8 @@ seeds["brainstorm-closer"] = ("shop", "Bring people back, closer", {**BAKERY_BAS
 # Nothing is left to draw: the draft stands alone for the yes.
 seeds["brainstorm-draft"] = ("shop", "Bring people back, agreed", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, {
     "title": "Is this what you want?", "scenes": [], "draft": {**BAKERY_DRAFT, "lines": BAKERY_DRAFT["lines"][:3]}, "shownAt": NOW - 10 * M}]}}})
+# The same draft on a task that answers: the yes builds nothing.
+seeds["brainstorm-draft-answer"] = ("shop", "Bring people back, idea", {**seeds["brainstorm-draft"][2], "kind": "answer"})
 
 # ── On you: the intent written back ──────────────────────────────────────
 # A page source's screenshot: one the repo holds, and one that is gone, which the pane names in a line.
@@ -219,6 +221,29 @@ seeds["understanding"] = ("shop", "Booking reminders", base(
             branch("provider", "SMS provider", "Does the shop already send text messages?", "It decides whether a provider is added.",
                    "Yes, through Twilio for the receipts.", whose="session", state="settled",
                    answer="Twilio sends receipts, in src/sms.ts:12.", at=NOW - 45 * M),
+        ],
+    },
+))
+# The intent of a task that answers: the yes sets what the answer is judged on.
+seeds["understanding-answer"] = ("shop", "Why bakes are missed", base(
+    kind="answer",
+    brief=brief("Two booked bakes a day are missed, and nobody knows why.", "The reasons customers miss a booked bake, by how often each happens."),
+    grounding=grounding(
+        sources=[("missed", "file", "/code/shop/missed.md", None, "Two booked bakes a day are missed, most of them on Friday.")],
+        consumers=[("owner", "The shop's owner", "the answer", ["missed"])],
+        facts=[("friday", "Most missed bakes are booked for Friday.", ["missed"])],
+        end=("The shop's owner", "Knows how many bakes are missed, and not why.", "Knows the reasons, by how often each happens.", ["missed"])),
+    interview={
+        "ask": "Why do people miss the bake they booked?",
+        "asStated": False, "changedAt": NOW - 30 * M, "statedAt": NOW - 25 * M, "agreed": None,
+        "understanding": {
+            "purpose": "The owner knows why customers miss a booked bake.",
+            "done": ["Each reason stands with how often it happens.", "Friday is compared with the other days."],
+            "notWanted": ["No change to the booking page."], "touches": [],
+        },
+        "branches": [
+            branch("period", "Which months", "Which months do you want looked at?", "It decides which bookings are counted.",
+                   "The last three months.", state="answered", answer="Yes, the last three.", at=NOW - 40 * M),
         ],
     },
 ))
