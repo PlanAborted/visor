@@ -1141,9 +1141,9 @@ async function sidebar() {
 /** The sidebar's list and its Done group at each width, and the room its rows give a name. */
 async function sidebarList() {
   const rooms = {};
-  await Promise.all(['desktop', 'mid', 'phone'].map((kind) => withPage(kind, null, async (page) => {
-    // An age that grows a digit can wrap the name beside it and move the rows under it, so the list reads no new minute while its rows are measured.
-    await page.addInitScript((step) => { const every = window.setInterval.bind(window); window.setInterval = (run, ms, ...rest) => (ms === step ? 0 : every(run, ms, ...rest)); }, clockStep(false));
+  // An age that grows a digit can wrap the name beside it and move the rows under it, so the list reads no new minute while its rows are measured.
+  const sameMinute = (ctx) => ctx.addInitScript((step) => { const every = window.setInterval.bind(window); window.setInterval = (run, ms, ...rest) => (ms === step ? 0 : every(run, ms, ...rest)); }, clockStep(false));
+  await Promise.all(['desktop', 'mid', 'phone'].map((kind) => withPage(kind, sameMinute, async (page) => {
     await show(page, 'list', 'tasks');
     // Measured once the list is drawn, which the capture waits for.
     await shoot(page, kind, 'sidebar', 'list');
