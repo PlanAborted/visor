@@ -1020,11 +1020,11 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   const { sent, tasks, chief } = await setUp({ working: false });
   const waitingOn = (step: Record<string, unknown>) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "waiting", since: 1, ...step }] });
   // A step linked to the thread that makes its fact true is woken by that thread: the chief sleeps.
-  tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER }));
+  tasks.set(CHILD, waitingOn({ note: "the API task", waitsOn: STRANGER, holdsWork: false }));
   assert.equal(await chief.wakeFor(CHILD), false);
   assert.equal(sent.length, 0);
   // A step that waits on something no link names: nothing wakes it, so the chief is woken once.
-  tasks.set(CHILD, waitingOn({ note: "the API task" }));
+  tasks.set(CHILD, waitingOn({ note: "the API task", holdsWork: false }));
   assert.equal(await chief.wakeFor(CHILD), true);
   assert.equal(await chief.wakeFor(CHILD), false);
   assert.equal(sent.length, 1);
@@ -1033,27 +1033,27 @@ test("a resting child whose step waits with no waitsOn link wakes the chief once
   assert.doesNotMatch(sent[0]?.text ?? "", /API task/);
   // While the command of a Go runs, the wait is on that command, whatever its note says: the chief sleeps.
   const go = { id: "g", question: "Run it?", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], status: "answered", choice: 0, askedAt: 1, answeredAt: 2, terminal: "term_1", goEnd: null, command: "sleep 9" };
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "two exit codes" }), decisions: [go] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "two exit codes", holdsWork: false }), decisions: [go] }));
   assert.equal(await chief.wakeFor(CHILD), false);
   // Held by an open visor_wait, the step wakes no chief; once that wait ended with the step still waiting, it does again.
   const heldBy = { on: STRANGER, onName: "API", until: "lands", holds: "Build it", reason: "build on the API", since: 1 };
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task" }), waits: [heldBy] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API task", holdsWork: false }), waits: [heldBy] }));
   assert.equal(await chief.wakeFor(CHILD), false);
-  tasks.set(CHILD, waitingOn({ note: "the API task" }));
+  tasks.set(CHILD, waitingOn({ note: "the API task", holdsWork: false }));
   assert.equal(await chief.wakeFor(CHILD), true);
   sent.pop();
   // Held by a wait on a time, it wakes no chief either.
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "tonight's run" }), waits: [{ until: "time", at: 9, holds: "Build it", reason: "read the run", since: 1 }] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "tonight's run", holdsWork: false }), waits: [{ until: "time", at: 9, holds: "Build it", reason: "read the run", since: 1 }] }));
   assert.equal(await chief.wakeFor(CHILD), false);
   // A wait that names no step covers none.
-  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing" }), waits: [{ ...heldBy, holds: null }] }));
+  tasks.set(CHILD, taskSchema.parse({ ...waitingOn({ note: "the API landing", holdsWork: false }), waits: [{ ...heldBy, holds: null }] }));
   assert.equal(await chief.wakeFor(CHILD), true);
   sent.pop();
   // Its turn's end brings nothing to the user: the wait is no move of theirs.
   await chief.turnEnded("thread.idle");
   assert.deepEqual(await chief.brought(), []);
   // The same step waiting on something else is a new wait: the chief is woken once more.
-  tasks.set(CHILD, waitingOn({ note: "the vendor's reply" }));
+  tasks.set(CHILD, waitingOn({ note: "the vendor's reply", holdsWork: false }));
   assert.equal(await chief.wakeFor(CHILD), true);
   assert.equal(sent.length, 2);
 });
@@ -1191,8 +1191,8 @@ test("only the chief tells, and only its own child", async () => {
 
 // visor_chief_carry_over: the chief keeps what the user told it for after its reset.
 const KEPT_IN = [
-  { note: "Resume the price list task once the user is back.", until: "the user's next message" },
-  { note: "Remind the user of the Belgian invoice.", until: "2026-12-01" },
+  { note: "Resume the price list task once the user is back.", until: "the user's next message", holdsWork: false },
+  { note: "Remind the user of the Belgian invoice.", until: "2026-12-01", holdsWork: false },
 ];
 const KEPT = KEPT_IN.map(({ note, until }) => `${note} (until ${until})`);
 
@@ -1217,7 +1217,7 @@ test("the chief's fixed instructions stay under their budget, so its notes and i
 });
 
 /** Notes that together pass the room bb's limit leaves in the chief's instructions, each its own text. */
-const tooMany = (room: number) => Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Fact ${index + 1}: ${"x".repeat(100)}`, until: "tomorrow" }));
+const tooMany = (room: number) => Array.from({ length: Math.ceil(room / 100) + 1 }, (_each, index) => ({ note: `Fact ${index + 1}: ${"x".repeat(100)}`, until: "tomorrow", holdsWork: false }));
 
 test("notes past bb's limit are kept: the oldest leave the chief's instructions, named there and in the answer, and visor_chief_tasks gives them whole", async () => {
   const { call, chief, setAlways } = await setUp();
@@ -1350,11 +1350,11 @@ test("the chief's instructions have it research a factual question with reads, a
 test("a call adds notes and loses none, a note leaves only by its number, and only the chief keeps notes", async () => {
   const { call, chief } = await setUp();
   await call("visor_chief_carry_over", { notes: KEPT_IN });
-  const refused = await call("visor_chief_carry_over", { notes: [{ note: "A session's own note", until: "tomorrow" }] }, CHILD);
+  const refused = await call("visor_chief_carry_over", { notes: [{ note: "A session's own note", until: "tomorrow", holdsWork: false }] }, CHILD);
   assert.equal(refused.ok, false);
   assert.match(refused.text, /Only the chief's thread/);
   // The chief keeps one more thing the user said: the earlier notes stay.
-  const added = await call("visor_chief_carry_over", { notes: [{ note: "The Belgian price list goes first.", until: "it lands" }] });
+  const added = await call("visor_chief_carry_over", { notes: [{ note: "The Belgian price list goes first.", until: "it lands", holdsWork: false }] });
   assert.ok(added.ok, added.text);
   assert.deepEqual((await chief.state()).carry, [...KEPT, "The Belgian price list goes first. (until it lands)"]);
   assert.match(added.text, /3\. The Belgian price list goes first\. \(until it lands\)/);
@@ -1364,7 +1364,7 @@ test("a call adds notes and loses none, a note leaves only by its number, and on
   assert.deepEqual((await chief.state()).carry, [KEPT[1], "The Belgian price list goes first. (until it lands)"]);
   assert.equal((await call("visor_chief_carry_over", { drop: [5] })).ok, false);
   // No cap on their count: notes leave when they no longer hold.
-  const many = Array.from({ length: 20 }, (_each, index) => ({ note: `Note ${index + 1} of the user's.`, until: "tomorrow" }));
+  const many = Array.from({ length: 20 }, (_each, index) => ({ note: `Note ${index + 1} of the user's.`, until: "tomorrow", holdsWork: false }));
   assert.ok((await call("visor_chief_carry_over", { notes: many })).ok);
   assert.equal((await chief.state()).carry.length, 22);
 });
@@ -1373,8 +1373,8 @@ test("a chief note with no end is a standing rule, refused and pointed to a setu
   const { call, chief } = await setUp();
   const refused = await call("visor_chief_carry_over", {
     notes: [
-      { note: "Fix stopped landings yourself.", until: null },
-      { note: "Resume the export task.", until: "the user's next message" },
+      { note: "Fix stopped landings yourself.", until: null, holdsWork: false },
+      { note: "Resume the export task.", until: "the user's next message", holdsWork: false },
     ],
   });
   assert.equal(refused.ok, false);
@@ -1382,9 +1382,19 @@ test("a chief note with no end is a standing rule, refused and pointed to a setu
   assert.match(refused.text, /setup task with visor_chief_start/);
   assert.deepEqual((await chief.state()).carry, []);
   // A note that leaves its end out gets the same pointer, not a schema error.
-  const unended = await call("visor_chief_carry_over", { notes: [{ note: "Always rank the tasks." }] });
+  const unended = await call("visor_chief_carry_over", { notes: [{ note: "Always rank the tasks.", holdsWork: false }] });
   assert.equal(unended.ok, false);
   assert.match(unended.text, /no end is a standing rule: Always rank the tasks\./);
+});
+
+test("a chief note that holds work the user gave is refused and pointed to a task saved for later, and none of the call is kept", async () => {
+  const { call, chief } = await setUp();
+  const later = { note: "Later: the price list as a table.", until: "the new prices are in" };
+  const refused = await call("visor_chief_carry_over", { notes: [...KEPT_IN, { ...later, holdsWork: true }] });
+  assert.match(refused.text, /cannot see work kept in a note: Later: the price list as a table\..*visor_chief_start and later/);
+  // A call that does not say, such as one from a chief whose tool list predates it, is refused with what to say.
+  await assert.rejects(call("visor_chief_carry_over", { notes: [later] }), /Say in holdsWork/);
+  assert.deepEqual((await chief.state()).carry, []);
 });
 
 test("visor_chief_carry_over asks for short-lived state, and sends a correction of how the chief works to a setup task", async () => {
@@ -1393,6 +1403,12 @@ test("visor_chief_carry_over asks for short-lived state, and sends a correction 
   assert.match(description, /^Keep short-lived state/);
   assert.match(description, /A correction of how you work, or a wish that always holds, is no note/);
   assert.doesNotMatch(description, /wishes, corrections and plans/);
+});
+
+test("the chief is told to save work put off as it is given, in its instructions and in each tool it could reach for", async () => {
+  const { tools } = await setUp();
+  const texts = [CHIEF_INSTRUCTIONS, ...["visor_chief_start", "visor_chief_carry_over", "visor_chief_hold"].map((name) => tools.get(name)?.description ?? "")];
+  for (const text of texts) assert.match(text, /(?:For later|visor_chief_start with later)/i);
 });
 
 test("the chief names a task whose session asks the user a question, and cannot bring or guess it", async () => {
