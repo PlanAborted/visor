@@ -5,16 +5,15 @@ import { useEffect, useMemo, useState } from "react";
 import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
-import { CHIEF_NAME, count, type DecisionRecord, type Ticket } from "../model";
+import { count, type DecisionRecord, type Ticket } from "../model";
 import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
 import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
-import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { plainWords } from "../read/spoken";
 import { leftSaid } from "../read/time";
 import { TakeBack } from "./ChiefDecided";
 import { useChief } from "./chief";
-import { useAllTasks, useMinute, useRecords, useStands } from "./data";
+import { useAllTasks, useMinute, useOpenDecided, useRecords, useStands } from "./data";
 import { ReadFailed } from "./frame";
 import { KeyedTitle } from "./KeyedTitle";
 import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
@@ -33,10 +32,7 @@ const DRAWN_AT_ONCE = 40;
 const nameOfPart = (part: string | null): string | null => (part === BY_CHIEF ? "What the chief decided" : (KINDS_OF_ASK.find((kind) => kind.id === part)?.name ?? null));
 
 function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord; precedent: DecisionRecord | undefined; tickets: readonly Ticket[]; now: number }) {
-  const navigate = useBbNavigate();
-  const { threadId } = record;
-  // The chief's own card: its thread carries no task, so the name opens its chat.
-  const chiefs = record.task === CHIEF_NAME && record.keys.length === 0;
+  const open = useOpenDecided()(record);
   const chief = record.by === "chief";
   const guess = missed(record);
   return (
@@ -47,8 +43,8 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
           keys={record.keys}
           tickets={tickets}
           rest={(text) => {
-            const said = [text || (threadId ? "The task" : ""), leftSaid(record.at, now)].filter(Boolean).join(", ");
-            return threadId ? <NameLink onClick={() => (chiefs ? navigate.toThread(threadId) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) }))}>{said}</NameLink> : said;
+            const said = [text || (open ? "The task" : ""), leftSaid(record.at, now)].filter(Boolean).join(", ");
+            return open ? <NameLink onClick={open}>{said}</NameLink> : said;
           }}
         />
       }

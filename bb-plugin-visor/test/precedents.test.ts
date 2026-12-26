@@ -76,7 +76,7 @@ test("none is taken only once the closest decisions were handed back for that qu
 test("a decision the record lacks, or one taken back, is refused as precedent", async (t) => {
   const { harness, taskNow } = await host(t, [record({ id: "r1", by: "chief", overruled: true })]);
   assert.match(await refusal(harness, "visor_ask", { ...CARD, precedent: "r9" }, ON), /No decision r9 in the record/);
-  assert.match(await refusal(harness, "visor_ask", { ...CARD, precedent: "r1" }, ON), /r1 was taken back/);
+  assert.match(await refusal(harness, "visor_ask", { ...CARD, precedent: "r1" }, ON), /r1 no longer stands/);
   assert.deepEqual((await taskNow()).decisions, []);
 });
 
@@ -115,4 +115,29 @@ test("the interview's questions of the user's come back the same way, each named
   assert.deepEqual((await taskNow()).interview?.branches.map((each) => each.precedent), ["r1", null]);
   await call(harness, "visor_intent", { branches: [{ ...branch, take: "At noon.", precedent: "none" }] }, ON);
   assert.equal((await taskNow()).interview?.branches[0]?.precedent, null);
+});
+
+test("an answer the user changed since, or a choice whose plan was replaced, is neither handed back nor taken", async (t) => {
+  const { harness, taskNow } = await host(t, [
+    record({ id: "old", item: "branch:when", choice: "Every hour" }),
+    record({ id: "new", at: 2_000, item: "branch:when" }),
+    record({ id: "plan1", at: 3_000, threadId: "thr_plan", kind: "plan", question: "The first plan", options: [], choice: "Approved" }),
+    record({ id: "gone", at: 3_001, threadId: "thr_plan", kind: "plan-choice" }),
+    record({ id: "plan2", at: 4_000, threadId: "thr_plan", kind: "plan", question: "The second plan", options: [], choice: "Approved" }),
+  ]);
+  const back = await refusal(harness, "visor_ask", CARD, ON);
+  assert.match(back, /closest first: new, plan2, plan1\n/);
+  for (const id of ["old", "gone"]) assert.match(await refusal(harness, "visor_ask", { ...CARD, precedent: id }, ON), new RegExp(`${id} no longer stands`));
+  assert.deepEqual((await taskNow()).decisions, []);
+});
+
+test("the 15 closest come back and no more, and the options' words count as the question's do", async (t) => {
+  const { harness } = await host(t, [
+    ...Array.from({ length: 16 }, (_, index) => record({ id: `r${index}`, at: 1_000 + index })),
+    record({ id: "noon", task: "Lunch", question: "Who opens the till at noon?", options: ["Marie", "Sam"], choice: "Marie" }),
+  ]);
+  const back = await refusal(harness, "visor_ask", CARD, ON);
+  const ids = /closest first: (.*)/.exec(back)?.[1]?.split(", ") ?? [];
+  assert.equal(ids.length, 15);
+  assert.equal(ids[0], "noon");
 });

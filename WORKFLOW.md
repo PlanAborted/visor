@@ -387,9 +387,10 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      steps go back to todo (`domains/tasks/reopen.ts#reopened`), and the task builds again until its next Built
      report, a new version that lands on the user's Accept (`read/move.ts#hasLanded`). A closed task, or one whose
      pull requests merged, stays as it ended: the chief starts a new task for the change, on the same ticket.
-   - A question names the earlier decision you must know of to answer it. The first call that asks one comes back to the
-     session with the closest earlier decisions of other tasks, ranked by their rare words (`domains/decisions/closest.ts#closestTo`),
-     and puts nothing on the page. The session names one, or none, and calls again (`domains/decisions/precedents.ts#createPrecedents`).
+   - A question names the earlier decision you must know of to answer it. A call that names none comes back to the session
+     with the closest earlier decisions of other tasks that still stand (`read/stands.ts#stands`), ranked by their rare words
+     (`domains/decisions/closest.ts#closestTo`), and puts nothing on the page. The session names one, or none, and calls
+     again (`domains/decisions/precedents.ts#createPrecedents`). A question that shares no word with any goes on the page at once.
      The sheet shows the named one in its own words, with its day, its task and who settled it
      (`app/asks/parts.tsx#EarlierDecision`). It never answers the question in your place.
    - A task that steps back withdraws every ask of a later stage still waiting on you. A step back is the intent asked

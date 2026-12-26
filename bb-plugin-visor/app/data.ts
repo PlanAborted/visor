@@ -4,12 +4,15 @@ import { partsOf, type Part } from "../read/parts";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type DependencyList } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
+  useBbNavigate,
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { onChiefsCard } from "../read/decided";
+import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { openState, sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
@@ -293,6 +296,16 @@ export interface RecordsRead {
   records: DecisionRecord[] | null;
   failed: string | null;
   retry: () => void;
+}
+
+/** Opens where a decision was taken: its task's page, or the chief's chat for one of its own cards. Null for a decision from before bb. */
+export function useOpenDecided(): (record: DecisionRecord) => (() => void) | null {
+  const navigate = useBbNavigate();
+  return (record) => {
+    const { threadId } = record;
+    if (threadId === null) return null;
+    return () => (onChiefsCard(record) ? navigate.toThread(threadId) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) }));
+  };
 }
 
 export function useRecords(): RecordsRead {

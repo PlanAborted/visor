@@ -172,14 +172,15 @@ def chief_records(now):
 
 
 def earlier_records(now):
-    """The decisions that questions of the seeds name as their precedent, by a fixed id: one of the user's with their words, one of the chief's."""
+    """The decisions that questions of the seeds name as their precedent, by a fixed id: one of the user's with their words beside the option, one of the chief's in words of its own."""
     day = 24 * 3600_000
     return [
         {"id": "tiers001", "at": now - 19 * day, "threadId": "thr_built", "task": "SHOP-31 Name the gift cards", "keys": ["SHOP-31"], "kind": "question",
          "question": "What happens to a benefit when its tier goes away?", "options": ["The customer keeps it", "It ends with the tier"], "choice": "The customer keeps it",
          "note": "Nobody loses what they paid for, even when we change the names. If it costs too much, ask me again with the number of customers."},
         {"id": "plans001", "at": now - 3 * day, "threadId": "thr_built", "task": "Fix double bookings", "keys": [], "kind": "question",
-         "question": "Does an email of the shop sell something?", "options": ["No, never", "Only on a receipt"], "choice": "Only on a receipt", "by": "chief",
+         "question": "Does an email of the shop sell something?", "options": ["No, never", "Only on a receipt"], "choice": "Never in a booking email. A receipt may link to the plans page, once, and only when the plan is used up.",
+         "note": "Never in a booking email. A receipt may link to the plans page, once, and only when the plan is used up.", "by": "chief",
          "reason": "You said the same for the booking email."},
     ]
 
