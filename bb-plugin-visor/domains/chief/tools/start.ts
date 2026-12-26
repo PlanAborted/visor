@@ -1,7 +1,7 @@
 // The chief's visor_chief_start: a task the user asked for, or a fault in the setup under Automatic.
 import { basename } from "node:path";
 import { z } from "zod";
-import { BB_APP, count, GOAL_FIT, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult, type Tier } from "../../../model/index.js";
+import { BB_APP, count, type First, GOAL_FIT, HoldHow, isNormalFolder, SHOW_KEEP_DAYS, KIND_NAME, line, showBrief, shownApp, SLACK_KEY, SLACK_KEY_RULE, taskKindSchema, waitUntilSchema, type ShowResult, type Tier } from "../../../model/index.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";
 import { anyAsync, GOAL_DESCRIPTION, goalNamedSchema, NOT_SAID, PRESS_DESCRIPTION, PRESS_OR_QUOTE, pressLine, pressSchema, quoteSchema, type ChiefToolKit, type Press } from "./kit.js";
@@ -16,12 +16,17 @@ import { taskRef } from "./tasks.js";
 /** The tier a swarm starts at: its split is read before a part starts, so its plan is never a light one's. */
 const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at once" };
 
+/** Why a task saved for later is held, as the chief reads it. */
+const SAVED_WHY = "The user saved it for later.";
+
 /** Whether two absolute folders are the same, whatever their trailing slash. */
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
 
 /** A choice that puts work off or turns it down starts none. */
 const STARTS_NOTHING =
   /^(?:(?:no|nah|not|none|nothing|never|later|wait|hold|skip)\s*(?:$|[.,:;!(])|don['’]?t\b|do (?:not|nothing)\b|no thanks\b|not (?:now|yet|this|today)\b|wait (?:for|until)\b|hold (?:off|on)\b|skip (?:it|this|both)\b|leave it\b)/i;
+/** A choice that puts work off, and does not turn it down: it saves a task for later. */
+const PUTS_OFF = /\b(?:later|not (?:now|yet|this week|today)|wait|hold (?:off|on))\b/i;
 const NAMES_SWARM = /\bswarm/i;
 /** A choice that turns a swarm down: it says no swarm, a few words between allowed, or keeps the work in one session. */
 const NO_SWARM = /\b(?:no|not|without|never)\b(?:\s+[\w-]+){0,2}\s+swarm|\b(?:one|1|a single|the same) (?:session|task|thread)\b/i;
@@ -33,12 +38,24 @@ const wordsOf = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+
 const asksSwarm = ({ question, choice, options }: Press): boolean =>
   !NO_SWARM.test(choice) && (NAMES_SWARM.test(choice) || (NAMES_SWARM.test(question) && !options.some((each) => NAMES_SWARM.test(each))));
 
+const noSwarmAsked = ({ id }: Press) => `The user's press (${id}) asks for no swarm: start it with swarm false, or give their words that ask for one as quote.`;
+
 /** Why a press of the user's does not cover the start, or null when it does. */
-function uncovered(press: Press, ask: string, swarm: boolean): string | null {
+function uncovered(press: Press, ask: string, swarm: boolean, later: boolean): string | null {
+  if (later && PUTS_OFF.test(press.choice)) return swarm && !asksSwarm(press) ? noSwarmAsked(press) : null;
   if (STARTS_NOTHING.test(press.choice)) return `The user chose "${press.choice}": that starts no work.`;
   if (!wordsOf(ask).includes(wordsOf(press.choice))) return `The ask does not hold what the user chose, "${press.choice}": a press covers that choice alone. Put its words in the ask, or give the user's words for other work as quote.`;
-  if (swarm && !asksSwarm(press)) return `The user's press (${press.id}) asks for no swarm: start it with swarm false, or give their words that ask for one as quote.`;
-  return null;
+  return swarm && !asksSwarm(press) ? noSwarmAsked(press) : null;
+}
+
+/** The whole ask of a task saved for later: its session reads it long after, so it holds the user's words and what they put first. */
+function savedAsk(ask: string, quote: string | null, first: string | null): string {
+  const lacks = (text: string) => !wordsOf(ask).includes(wordsOf(text));
+  return [
+    ask,
+    ...(quote && lacks(quote) ? [`The user's own words, when they saved it for later: "${quote}"`] : []),
+    ...(first && lacks(first) ? [`It was saved to wait first for this: ${first}`] : []),
+  ].join("\n\n");
 }
 
 export function registerStart(kit: ChiefToolKit): void {
@@ -74,6 +91,14 @@ export function registerStart(kit: ChiefToolKit): void {
     }
     return null;
   }
+  /** What a saved task waits for first, or why the thread it names cannot be waited on. */
+  async function firstOf(text: string, on: string | null): Promise<First | string> {
+    if (!on) return { text, on: null, onName: null, metAt: null };
+    const thread = await bb.sdk.threads.get({ threadId: on }).catch(() => null);
+    if (!thread || thread.archivedAt || !(await deps.readTask(on))) return `${on} holds no open task: later.on names the open task whose landing the saved one waits for. Leave on out when no open task makes it true.`;
+    return { text, on, onName: thread.title ?? null, metAt: null };
+  }
+
   /** Why an ask that orders a peer review starts no task, or null when it orders none that the Reviews page takes. */
   async function peerReviewRefusal(ask: string, projectId: string): Promise<string | null> {
     for (const pull of pullsToReview(ask)) {
@@ -151,6 +176,12 @@ export function registerStart(kit: ChiefToolKit): void {
       .strict()
       .optional(),
     swarm: z.boolean().default(false),
+    later: z
+      .object({ first: line.nullable().default(null), on: z.string().regex(/^thr_[a-z0-9]+$/, "A bb thread id reads like thr_abc123.").nullable().default(null) })
+      .strict()
+      .refine(({ first, on }) => first !== null || on === null, "later.on needs first: say in one line what the task waits for.")
+      .nullable()
+      .default(null),
   });
   bb.agents.registerTool({
     name: "visor_chief_start",
@@ -165,23 +196,28 @@ export function registerStart(kit: ChiefToolKit): void {
       " newRepo, on an ask for a new repo, in place of project: path, an absolute folder that does not exist or is empty, outside any repo; github: true only when the ask names a GitHub repo. The plugin makes the folder a repo, main with one empty commit (with github, origin https://<login>@github.com/<login>/<folder name>.git, the login from the folder's ghLogins), adds it to bb as a project, and starts the change task on a worktree of it. Without github, the repo gets its own projects entry that lands on main. It creates nothing on GitHub: the task asks the user's Go for that." +
       " swarm, true when the user asks for a swarm, says yes to the one you propose for a large piece of work, or presses an option of a card that names one: the task's session leads it, and starts the sessions that build its parts. Its plan holds the split, who builds what. Start one task for the whole of it, and never a task for each part." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
+      " later, when the user puts the work off in the same words that give it (an idea for later, a piece of work for after another): saves it as a task under their For later at once, in this one call, never a start and then a hold, and never a note of yours. It runs no turn, makes no worktree, and takes or makes no ticket or card. Only their word starts it, on current code then, so its ask holds all you know now. Give {} alone, or first, one line on what it waits for first, when they name that, with on, the thread of the task that makes it true: the plugin tells you once that task lands or closes. With no on, compare it with heard. Either way tell the user once that it happened, and never start it. Not with newRepo, unblocks or slack." +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
     parameters: startSchema,
     execute: (input, { threadId }) => start(input, threadId),
   });
 
-  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm }: z.output<typeof startSchema>, threadId: string) {
+  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm, later }: z.output<typeof startSchema>, threadId: string) {
     const denied = notChief(threadId);
     if (denied) return denied;
     if (quote && press) return refuse(PRESS_OR_QUOTE);
     if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
     const pressed = press ? await pressedByUser(press) : null;
     if (typeof pressed === "string") return refuse(pressed);
-    const beyond = pressed ? uncovered(pressed, asked, swarm) : null;
+    const beyond = pressed ? uncovered(pressed, asked, swarm, later !== null) : null;
     if (beyond) return refuse(beyond);
     // The user's word the start rests on, or null when the chief starts it on its own.
     const word = pressed ? pressLine(pressed) : quote;
+    if (later && !word) return refuse("Only the user saves work for later: give their words that put it off as quote, or their press as press.");
+    if (later && newRepo) return refuse("later saves no new repo: making it is an act of now. Leave newRepo out and put the repo in the ask, or start it without later.");
+    if (later && unblocks.length > 0) return refuse("later saves no fix that open tasks are stuck on: they would wait on it with no end. Start it now, or leave unblocks out.");
+    if (later && slack.length > 0) return refuse("later routes no Slack message: its session does not run to answer. Put the message in the ask, and leave slack out.");
     const unfit = nameRefusal(title);
     if (unfit) return refuse(unfit);
     let shown: ShowResult | null = null;
@@ -192,7 +228,7 @@ export function registerStart(kit: ChiefToolKit): void {
         return refuse(`Cannot read show ${show}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    const ask = [asked, ...(pressed ? [`${pressLine(pressed)} Their press asks for that choice alone.`] : []), ...(shown ? [showBrief(shown)] : [])].join("\n\n");
+    const ask = [later ? savedAsk(asked, quote, later.first) : asked, ...(pressed ? [`${pressLine(pressed)} Their press asks for that choice alone.`] : []), ...(shown ? [showBrief(shown)] : [])].join("\n\n");
     const projects = await bb.sdk.projects.list();
     const holdsTheSetup = (each: (typeof projects)[number]) =>
       anyAsync(each.sources, (source) => ("path" in source ? deps.holdsSetup({ hostId: source.hostId, path: source.path }) : Promise.resolve(false)));
@@ -281,13 +317,18 @@ export function registerStart(kit: ChiefToolKit): void {
         return refuse(`${taskRef(short)} stopped short of the ask this word of the user's made: bring what it left to the user with visor_chief_bring. What to start for the rest is theirs.`);
       }
     }
-    const stale = found ? await setupStale(found) : null;
+    const first = later?.first ? await firstOf(later.first, later.on) : null;
+    if (typeof first === "string") return refuse(first);
+    // A saved task's worktree is made when the user takes it up, from what origin holds then.
+    const stale = found && !later ? await setupStale(found) : null;
     if (stale) return refuse(stale);
     const served = await readGoal(goal);
     if (typeof served === "string") return refuse(served);
     const target = served.projectId ? await deps.goals.find(served.projectId) : null;
     let owner: string | null = null;
-    if (served.fit === GOAL_FIT.limit) {
+    // A saved task owns no limit: nothing works on it until the user takes it up.
+    const takesLimit = served.fit === GOAL_FIT.limit && !later;
+    if (takesLimit) {
       if (!target?.limit) return refuse("That goal names no limit yet: name it with visor_chief_goal first, as a limit fit removes it.");
       owner = target.owner && (await isOpenTask(target.owner)) ? target.owner : null;
       if (owner && !otherCause) {
@@ -313,7 +354,8 @@ export function registerStart(kit: ChiefToolKit): void {
       title,
       ask: swarm ? `${ask}\n\n${leadBrief()}` : ask,
       lead: swarm,
-      asked: { quote: word, ask: asked, summary },
+      asked: { quote: word, ask: asked, summary, first },
+      ...(later ? { saved: { how: HoldHow.deferred, by: "chief" as const, why: SAVED_WHY, at: Date.now(), resumes: "user" as const, quote: word, saved: true } } : {}),
       named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
     });
     // The task exists by now, so a failed record never fails the start: a second start would make a second task.
@@ -337,9 +379,13 @@ export function registerStart(kit: ChiefToolKit): void {
     const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
     for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
     // A limit no open task owns gets the new task as its owner.
-    if (served.fit === GOAL_FIT.limit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
+    if (takesLimit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
     const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
     const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";
+    if (later) {
+      const told = first?.on ? ` The plugin tells you once ${taskRef(first.on)} lands or closes.` : first ? " Compare what it waits for with heard, and tell the user once when it happened." : "";
+      return `Saved ${KIND_NAME[kind]} for later on thread ${childId}: it stands under the user's For later, nothing runs, and only their word starts it.${told} Give the user its line ${taskRef(childId)}.${unrecorded}`;
+    }
     return `Started ${KIND_NAME[kind]}${swarm ? " that leads a swarm" : quick ? " at the quick tier" : ""} on thread ${childId}${word ? "" : " to fix a fault in the setup, under the user's Automatic switch"}.${tied}${routed} You are woken when it needs you.${unrecorded}${unrouted.join("")}`;
   }
 }

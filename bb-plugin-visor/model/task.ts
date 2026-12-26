@@ -91,6 +91,8 @@ export const holdSchema = z.object({
   quote: z.string().nullable().default(null),
   /** On a swarm's part: the hold of its lead reached it, and ends with that one. */
   whole: z.boolean().optional(),
+  /** On a deferral: the task was saved for later as it was given, so its session never ran and bb still holds its ask. */
+  saved: z.boolean().optional(),
 });
 export type Hold = z.infer<typeof holdSchema>;
 
@@ -102,11 +104,18 @@ export const setupFailedSchema = z.object({ reason: z.string(), at: z.number(), 
 export type SetupFailed = z.infer<typeof setupFailedSchema>;
 
 /**
+ * What a task saved for later waits for first, in the user's words or the chief's: on is the bb thread that makes it
+ * true, by its landing or its close, or null when only the chief can tell; metAt is when it happened.
+ */
+export const firstSchema = z.object({ text: z.string(), on: z.string().nullable(), onName: z.string().nullable(), metAt: z.number().nullable().default(null) });
+export type First = z.infer<typeof firstSchema>;
+
+/**
  * What the chief started a task on: the user's own words or, for their press on a card, the plugin's line of what they
  * chose, in quote (null for a fault the chief found under Automatic), its ask,
  * and what the task does, in a sentence or two for the user; null on a task started with no summary.
  */
-export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null) });
+export const askedSchema = z.object({ quote: z.string().nullable(), ask: z.string(), summary: z.string().nullable().default(null), first: firstSchema.nullable().optional() });
 export type Asked = z.infer<typeof askedSchema>;
 
 /**

@@ -10,10 +10,10 @@
 //   to a time ends on the plugin's 20-second clock (settleDue).
 // - The user's stop holds a task, and their next word releases it.
 // - A turn the machine's sleep cut is resumed once after a full wake (sleep-cut.ts).
-// - A new task starts under the chief, running /run-task with its ask (startTask).
+// - A new task starts under the chief, running /run-task with its ask (startTask), or is saved for later (saved.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, threadWaits, UNTIL_TIME, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, HoldHow, NO_WAIT, type Hold, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, threadWaits, UNTIL_TIME, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
 import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
 import { isDue, readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
@@ -26,6 +26,7 @@ export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
 export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
+import { SAVE_AHEAD_MS } from "./saved.js";
 import { createTurns } from "./turns.js";
 import { restartForToolNames } from "./tool-names.js";
 
@@ -51,6 +52,8 @@ export interface TaskStart {
   /** The part of a swarm the task builds; absent for any other task. */
   part?: Part | null;
   named?: SessionRun;
+  /** The deferral of a task saved for later: bb keeps its ask, and nothing runs until the user's word. */
+  saved?: Hold;
 }
 
 /** What a session runs on, in the words of bb's spawn and update fields. */
@@ -112,7 +115,7 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
 /** Start a task under the chief, or a swarm's part under its lead, on its kind's model and effort, and answer its thread. */
-export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, lead = false, part = null, named }: TaskStart): Promise<string> {
+export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId, kind, tier, environment, title, ask, asked, lead = false, part = null, named, saved }: TaskStart): Promise<string> {
   const prompt = `${TASK_COMMAND} ${ask}`;
   const run = (await deps.sessions())[sessionKindOf({ kind, tier, swarm: lead })];
   // A spawn's values set the first turn only, and later turns take the last turn's: the user's next pick in bb carries on.
@@ -128,13 +131,14 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
     // bb shows a thread with no title by its first message: the raw /run-task ask.
     ...(title ? { title } : {}),
     prompt,
+    ...(saved ? { sendAt: Date.now() + SAVE_AHEAD_MS } : {}),
   });
   // The run comes first: a write of the task puts its thread on its tier's values, unless the run says the user named others.
   if (named?.model || named?.reasoningLevel) await bb.storage.kv.set(namedKey(child.id), true);
   else await recordRun(bb, child.id, run);
   // The kind, the tier, the swarm and the part are the task's from its first moment, so they come next: a part that
   // names no lead would land on main. The session's visor_begin keeps them.
-  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? swarmSchema.parse({ branch: swarmBranch(child.id), split: [], threads: {} }) : null, part }));
+  await deps.updateTask(child.id, (held) => ({ ...held, kind, tier, asked: asked ?? null, swarm: lead ? swarmSchema.parse({ branch: swarmBranch(child.id), split: [], threads: {} }) : null, part, hold: saved ?? held.hold }));
   // The ask is the plugin's wording, though bb shows it as the user's first message.
   await deps.keepWords(child.id, prompt);
   return child.id;
