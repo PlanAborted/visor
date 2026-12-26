@@ -355,7 +355,7 @@ export function registerStart(kit: ChiefToolKit): void {
       ask: swarm ? `${ask}\n\n${leadBrief()}` : ask,
       lead: swarm,
       asked: { quote: word, ask: asked, summary, first },
-      ...(later ? { saved: { how: HoldHow.deferred, by: "chief" as const, why: SAVED_WHY, at: Date.now(), resumes: "user" as const, quote: word, saved: true } } : {}),
+      ...(later ? { saved: { how: HoldHow.deferred, by: "chief" as const, why: SAVED_WHY, at: Date.now(), resumes: "user" as const, quote, saved: true } } : {}),
       named: { ...(model ? { model } : {}), ...(reasoningLevel ? { reasoningLevel } : {}) },
     });
     // The task exists by now, so a failed record never fails the start: a second start would make a second task.

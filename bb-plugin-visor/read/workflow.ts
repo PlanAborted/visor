@@ -581,6 +581,11 @@ function setAside({ task, thread, move, now }: On): Said | null {
   if (move.fact) return { state: factState(move), live: move.group === "working", lead: sentence(move.text) };
   const hold = task.hold;
   const deferred = isDeferredHold(hold) ? hold : null;
+  if (deferred?.saved) {
+    const first = task.asked?.first;
+    const waits = first ? sentence(first.metAt === null ? `First: ${first.text}` : `It happened: ${first.text}`) : null;
+    return { state: "held", lead: `Saved ${agoAt(deferred.at, now)} ago. Nothing started.`, about: [deferred.quote && `“${deferred.quote}”`, waits].filter(Boolean).join(" ") || undefined, cta: "Bring it back", acts: "bring-back" };
+  }
   if (deferred) return { state: "held", lead: `Deferred ${agoAt(deferred.at, now)} ago.`, about: deferred.quote ? `“${deferred.quote}”` : "It asks nothing of you until you bring it back.", cta: "Bring it back", acts: "bring-back" };
   if (task.setupFailed && !thread.working) return { state: "you", lead: "bb could not set up the workspace.", about: sentence(task.setupFailed.reason) };
   if (thread.pending) return { state: "you", lead: "A card waits in the thread.", about: "Answer it in the chat." };

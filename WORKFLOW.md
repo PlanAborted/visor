@@ -499,7 +499,7 @@ back (`domains/chief/tools/kit.ts#saidByUserSince`): a notice or another thread'
 
 Work or an idea you give the chief for later becomes a task under For later in one act, `visor_chief_start` with `later`
 (`domains/chief/tools/start.ts#visor_chief_start`). bb keeps its ask unsent, so it runs no turn and has no worktree, ticket or card
-until you take it up. The plugin moves the ask's send date ahead before it comes (`domains/sessions/saved.ts#moveAhead`), as bb
+until you take it up. Its row says *Not started yet*, or what it waits for first (`read/row.ts#savedSaid`), and its page gives your words. The plugin moves the ask's send date ahead before it comes (`domains/sessions/saved.ts#moveAhead`), as bb
 sends a message at its date. Your message in its thread, your *Bring it back*, or your words to the chief start it
 (`domains/sessions/saved.ts#takeUp`): its ask goes first, on a worktree cut then, and any other message to it is refused. When
 your words name what it waits for first and an open task makes that true, the chief tells you once that task lands or closes, and
