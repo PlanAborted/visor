@@ -164,7 +164,7 @@ export const QUESTION_SHEET: SheetMap = {
     why: ["whyNow"],
     unchecked: ["rests:none or gone"],
     choice: ["options", "reason"],
-    proof: ["rests:found", "question:exact"],
+    proof: ["precedent", "rests:found", "question:exact"],
     presses: ["choice", "note"],
   },
   dropped: [
@@ -187,10 +187,9 @@ export const QUESTION_SHEET: SheetMap = {
     "terminal",
     "goEnd",
     "goAsks",
-    // The plugin's: what a step back withdraws, what the chief may answer from, which version of a part's plan or report the
+    // The plugin's: what a step back withdraws, which version of a part's plan or report the
     // answer decides on, and what a switch's answer starts.
     "phase",
-    "precedent",
     "about",
     "toChange",
   ],

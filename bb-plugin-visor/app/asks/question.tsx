@@ -11,7 +11,7 @@ import { uncheckedRests } from "../../read/sheets";
 import { ShowBack } from "../ShowAction";
 import { PartRows, useSwarmParts } from "../swarm";
 import { ClaimRow, Claims, SheetPart } from "../ui";
-import { asClaudeAsked, restsPart, useQuietLine } from "./parts";
+import { asClaudeAsked, EarlierDecision, restsPart, useQuietLine } from "./parts";
 import { PickSheet, undoOf } from "./pick";
 import type { AskSheet } from "./sheet";
 
@@ -40,7 +40,12 @@ function QuestionSheet({ threadId, task, decision }: { threadId: string; task: T
         />
       )}
       unchecked={unchecked ? <Claims><ClaimRow state="unchecked" claim={unchecked} /></Claims> : null}
-      proof={decision.part && others.length > 0 ? <SheetPart label="Meanwhile"><PartRows parts={others} /></SheetPart> : null}
+      proof={
+        <>
+          <EarlierDecision id={decision.precedent} />
+          {decision.part && others.length > 0 ? <SheetPart label="Meanwhile"><PartRows parts={others} /></SheetPart> : null}
+        </>
+      }
       behind={[restsPart(threadId, restsOf(task.grounding, decision.rests)), decision.plain ? asClaudeAsked(decision.question) : null]}
     />
   );
