@@ -247,9 +247,17 @@ function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null
   return null;
 }
 
+/** A task saved for later: it never ran, so its row says so, or what it waits for first. */
+function savedSaid(task: Task): RowSaid {
+  const first = task.asked?.first;
+  if (!first) return said(RowMark.aside, "Not started yet");
+  return first.metAt === null ? said(RowMark.aside, `First: ${whoOfNote(first.text)}`, "not started") : said(RowMark.aside, "Ready to start");
+}
+
 /** What someone or something else has. */
 function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (!task) return said(RowMark.wait, move.text);
+  if (task.hold?.saved) return savedSaid(task);
   if (task.hold?.how === HoldHow.deferred) return said(RowMark.aside, "Put off by you", "by you");
   if (task.hold) return task.hold.by === "user" ? said(RowMark.aside, "Paused by you", "paused") : said(RowMark.wait, `Paused by the ${task.hold.by}: ${task.hold.why}`, `the ${task.hold.by}`);
   if (move.text === TICKET_READS_WAIT) return said(RowMark.work, "Reads the tickets");

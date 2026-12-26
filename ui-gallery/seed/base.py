@@ -458,6 +458,15 @@ seeds["deferred"] = ("shop", "Points on receipts", base(
           "resumes": "user", "quote": "park the loyalty receipts until marketing settles the rules"},
 ))
 
+# ── Saved for later: given to the chief for later, so its session never ran ──
+seeds["saved"] = ("shop", "Stamp card in the app", base(
+    asked={"quote": "for later: a stamp card in the app, once the new till is in", "ask": "Add a stamp card to the customer app. A customer gets a free loaf after ten.",
+           "summary": "A customer collects stamps in the app, and the tenth loaf is free.",
+           "first": {"text": "The new till is in", "on": None, "onName": None, "metAt": None}},
+    hold={"how": "deferred", "by": "chief", "why": "The user saved it for later.", "at": NOW - 3 * H, "resumes": "user",
+          "quote": "for later: a stamp card in the app, once the new till is in", "saved": True},
+))
+
 # ── Deferred: the user put it off with their press in its pane ───────────
 seeds["deferred-press"] = ("shop", "Gift card PDF", base(
     tier=LIGHT, intent="A gift card prints as a one-page PDF.",

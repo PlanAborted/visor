@@ -69,6 +69,7 @@ def day(seeds):
 
     # ── For later: put off, put off until a date, paused ──
     add("day-deferred", "deferred", "Points on receipts")
+    add("day-saved", "saved", "Stamp card in the app")
     add("day-until", "deferred-press", "Gift card as a PDF", {"hold": None}, until=NOW + 5 * D)
     add("day-paused", "paused", "Drop old coupons", {"hold": {"how": "paused", "by": "user", "why": "After the accounting export.", "at": NOW - 7 * H}})
 

@@ -4,7 +4,7 @@ import { useContext, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
-import { CheckingState, count, threadWaits, timeOf, type Branch, type Now, type Step, type Swarm, type Task } from "../model";
+import { CheckingState, count, threadWaits, timeOf, type Branch, type First, type Hold, type Now, type Step, type Swarm, type Task } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
@@ -30,7 +30,7 @@ import { CardSheet } from "./CardSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useHeldBy } from "./chief";
 import { nameOf, useOpenEntry } from "./entries";
-import { useClock, useNow, useParts, usePeople, useSay, useTaskClosed, useThreadState } from "./data";
+import { useClock, useNow, useParts, usePeople, useSay, useTaskClosed, useThreadState, useMinute } from "./data";
 import { untilText } from "./deferrals";
 import { ago } from "./frame";
 import { useSetAside } from "./TaskMenu";
@@ -362,6 +362,30 @@ function UntilSheet({ threadId, task, stage, until, bringBack }: { threadId: str
   );
 }
 
+/** What a saved task's sheet says over its press: what it waits for first, or that nothing runs. */
+function savedLine(first: First | null | undefined): string {
+  if (!first) return "Nothing runs until you bring it back.";
+  return `${first.metAt === null ? "First" : "It happened"}: ${first.text.replace(/\.$/, "")}.`;
+}
+
+/** A task saved for later, which never ran: what it is, the words that saved it, and the press that starts it. */
+function SavedSheet({ threadId, task, stage, saved, bringBack }: { threadId: string; task: Task; stage: StageId; saved: Hold; bringBack: () => Promise<unknown> }) {
+  const press = useAct();
+  useMinute();
+  return (
+    <StageRecord
+      threadId={threadId}
+      task={task}
+      stage={stage}
+      sign="aside"
+      quiet={[`Saved ${ago(saved.at)} ago, not started`]}
+      question={headOf(task) ?? "You saved it for later"}
+      why={saved.quote ? `You said: “${saved.quote}”` : null}
+      bar={<SheetBar error={press.error} lines={[savedLine(task.asked?.first)]}><Button kind="quiet" disabled={press.pending} onClick={() => press.run(bringBack)}>Bring it back</Button></SheetBar>}
+    />
+  );
+}
+
 /** What a stage that did not begin waits for. */
 const TO_COME: Record<Exclude<ListTab, "message" | "intent">, string> = {
   build: "The work starts once you agree what you want",
@@ -469,6 +493,7 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const held = turnSaid({ move, turn: thread.turn });
   if (part.holdsFact && held && move.group !== "needs-you") return <TurnSheet threadId={threadId} task={task} move={move} said={held} stage={stage} />;
   if (inHand && move.group === "needs-you" && put.aside && !put.onWord) return <UntilSheet threadId={threadId} task={task} stage={stage} until={put.until} bringBack={put.bringBack} />;
+  if (inHand && move.group === "waiting" && task.hold?.saved) return <SavedSheet threadId={threadId} task={task} stage={stage} saved={task.hold} bringBack={put.bringBack} />;
   if (inHand && move.text === CARD_IN_THREAD) return <CardSheet threadId={threadId} />;
   if (inHand && move.nobody) return <NobodySheet threadId={threadId} task={task} move={move} stage={stage} />;
   if (inHand && move.fact === MoveFact.twice) return <TwiceSheet threadId={threadId} task={task} move={move} stage={stage} />;

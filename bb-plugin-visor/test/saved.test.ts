@@ -6,6 +6,9 @@ import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
 import { makeMessageDispatchHookContext, makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { until } from "./support/until.js";
+import { moveOf } from "../read/move.js";
+import { rowSaid } from "../read/row.js";
+import { workflowOf } from "../read/workflow.js";
 import { call, refusal, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
@@ -214,4 +217,19 @@ test("the chief reads that a task was saved for later, and what it waits for fir
   const row = tasks.find((each) => each.task === SAVED)!;
   assert.deepEqual({ ...row.deferred, at: "" }, { at: "", quote: IDEA, by: "chief", saved: true, first: { text: "The new prices are in", on: null, metAt: null } });
   assert.deepEqual([row.onWhom, row.may], ["waiting", null]);
+});
+
+test("a saved task's row says that it never started, or what it waits for first, and its page gives the user's words", () => {
+  const at = 1_000_000;
+  const thread = { working: false, pending: false, archived: false };
+  const read = (first: object | null) => {
+    const task = taskSchema.parse({ asked: { quote: IDEA, ask: ASK, first }, hold: { how: "deferred", by: "chief", why: "Later", at, quote: IDEA, saved: true } });
+    const held = workflowOf(task, thread, at + 2 * DAY_MS).find((row) => row.acts === "bring-back");
+    return [rowSaid({ task, move: moveOf(task, thread) }).say, held?.lead, held?.about];
+  };
+  const first = { text: "The new prices are in", on: null, onName: null, metAt: null };
+  const lead = "Saved 2 d ago. Nothing started.";
+  assert.deepEqual(read(null), ["Not started yet", lead, `“${IDEA}”`]);
+  assert.deepEqual(read(first), ["First: The new prices are in", lead, `“${IDEA}” First: The new prices are in.`]);
+  assert.deepEqual(read({ ...first, metAt: at }), ["Ready to start", lead, `“${IDEA}” It happened: The new prices are in.`]);
 });
