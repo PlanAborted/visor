@@ -5,10 +5,12 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   broughtSchema,
+  handedSchema,
   CHIEF_CHANGED,
   type Brought,
   type ChiefState,
   type DecisionRecord,
+  type Handed,
   HoldHow,
   parseItem,
   TAKEN_BACK,
@@ -16,6 +18,7 @@ import {
 } from "../../model/index.js";
 import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
+import { isAutomaticAsk } from "../../read/asks.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
 import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
@@ -72,6 +75,18 @@ export async function retireRules(bb: BbPluginApi): Promise<void> {
   }
   await bb.storage.kv.delete(RULES_KEY);
 }
+/** The item a task last handed to the chief: the plugin wakes it once per item (wake.ts). */
+const wokeKey = (threadId: string) => `woke:${threadId}`;
+const wokenSchema = handedSchema.extend({
+  /** Whether the chief was told of it as its own to take, under Automatic: an item it saw Off wakes it once more On. */
+  automatic: z.boolean(),
+  /** Whether it was told of it once more, after a turn that left it. */
+  again: z.boolean(),
+  /** When it was handed or told, in ms: a turn that ended before that did not leave it. */
+  at: z.number(),
+});
+export type Woken = z.infer<typeof wokenSchema>;
+
 /** The user's attention switch: Off until they press it. */
 export async function automaticOf(bb: BbPluginApi): Promise<boolean> {
   return (await bb.storage.kv.get<boolean>(AUTOMATIC_KEY)) === true;
@@ -121,14 +136,29 @@ export async function createState(deps: ChiefDeps) {
       return kept;
     });
   }
+  /** What the chief was handed of a task, or null: a value of an older shape reads as none, so its item is handed again. */
+  async function woken(threadId: string): Promise<Woken | null> {
+    return wokenSchema.nullable().catch(null).parse((await bb.storage.kv.get<unknown>(wokeKey(threadId))) ?? null);
+  }
+  /** Keep what the chief was handed of a task, or forget it with null; every row of it is read again. */
+  async function setWoken(threadId: string, next: Woken | null): Promise<void> {
+    if (next) await bb.storage.kv.set(wokeKey(threadId), next);
+    else await bb.storage.kv.delete(wokeKey(threadId));
+    bb.realtime.publish(CHIEF_CHANGED, {});
+  }
+  /** What each open task last handed to the chief, by thread. */
+  async function handed(): Promise<Record<string, Handed>> {
+    const all = await Promise.all((await deps.openThreads()).map(async (id) => [id, await woken(id)] as const));
+    return Object.fromEntries(all.flatMap(([id, one]) => (one ? [[id, { item: one.item, state: one.state }]] : [])));
+  }
   async function state(): Promise<ChiefState> {
-    // What the plugin already sent each session on is added by the server, which reads the tasks.
     return {
       threadId: chiefId,
       brought: await brought(),
       asks: await asks.all(),
       carry,
-      sent: {},
+      sent: await deps.sentMoves(),
+      handed: { ...(await handed()), ...(await deps.toldLeads()) },
       automatic: await automaticOf(bb),
       // A broken projects setting is told to the user once by the settings domain; the row then shows no crunch line.
       crunch: await deps.crunchFolders().catch((cause) => {
@@ -148,12 +178,16 @@ export async function createState(deps: ChiefDeps) {
     // or, for a hold the chief took under Automatic, until the chief's own word does.
     const held = task?.hold?.how ?? null;
     const state = { working, pending: false, archived: Boolean(thread.archivedAt), turn: await deps.turnOf(threadId) };
-    const atRest: Move = moveOf(task, state);
+    const automatic = (await automaticOf(bb)) && thread.parentThreadId === chiefId;
+    // An ask the chief may take is open to it while the session works on, one that the user's rows hide then included.
+    const atRest = moveOf(task, { ...state, working: false });
+    const now: Move = automatic && working && task && isAutomaticAsk(task, atRest) ? atRest : moveOf(task, state);
     // Only a send-on waits on a background command: no other move reads it.
-    const move = atRest.action && (await deps.waitsOnBackground(threadId)) ? moveOf(task, { ...state, background: true }) : atRest;
+    const background = now.action !== null && (await deps.waitsOnBackground(threadId));
+    const move = background ? moveOf(task, { ...state, background }) : now;
     const item = itemOf(task, move);
     // A task whose workspace bb could not set up takes no message: the chief neither presses nor decides on it.
-    return { task, thread, move, item, held, may: held || task?.setupFailed ? null : chiefMay(task, move, (await automaticOf(bb)) && thread.parentThreadId === chiefId) };
+    return { task, thread, state: { ...state, background }, move, item, held, may: held || task?.setupFailed ? null : chiefMay(task, move, automatic) };
   }
   /** A task's standing, or null when its thread is gone from this bb; any other failure is thrown, never read as no task. */
   async function standingOrGone(threadId: string) {
@@ -318,6 +352,8 @@ export async function createState(deps: ChiefDeps) {
       await bb.storage.kv.set(TALK_KEY, next);
     },
     asks,
+    woken,
+    setWoken,
     brought,
     bring,
     unbring,

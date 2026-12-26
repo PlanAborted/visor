@@ -303,7 +303,9 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      the parts are closed (`domains/swarm/index.ts#dropBranch`), and keeps it where that work reached no main (`domains/swarm/rules.ts#reposOnMain`)
      or where a part landed after the lead's last report (`domains/swarm/rules.ts#handedOverWhole`).
      What a part asks, reports or stops on goes to its lead in one notice at the lead's rest, once more when the lead leaves it, then to
-     the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part that closed before its work was in is told the
+     the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part's question goes there as it opens, while the part
+     works on, and its plan and report once its turn ends (`domains/swarm/index.ts#asked`). The part's row says *Waits for the lead* until
+     the lead was told of that very item, and *The lead decides it* from then on (`read/partwait.ts#partWait`, `read/queue.ts#leadHas`). A part that closed before its work was in is told the
      same way. The lead reads, decides, steers, and restarts, drops or
      pauses a part with four tools of its own (`domains/swarm/tools.ts#LEAD_TOOLS`), and is refused what is yours, unless you answered it to the question it asked you for that part, about that very version of its plan or
      report: a one-way choice, a wider scope, a settings file, a real-system change not made, or an answer you took back
@@ -668,16 +670,26 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
 
 - The plugin wakes it only when it can act, once per item (`domains/chief/wake.ts#wakeFor`), and for each Built
   report that is yours, Automatic On or Off, to bring it with its guess.
+  An ask it may take reaches it as the ask opens, also while the session works on or its background agents run: a question, the
+  interview's own, an intent written back, a plan or a report (`domains/chief/wake.ts#wakeOnAsk`). A session that stopped, a
+  landing that stopped and a wait with no link reach it at the session's rest.
   While it works, the plugin sends no notice of an item that waits: its turn's end wakes it, in one notice, for what still waits then
   (`domains/chief/wake.ts#turnEnded`), so it is never woken for an item it took in that turn. The plugin's load runs
   the same turn end once, after it sends on the sessions it missed, for a turn that ended while it was down
   (`domains/chief/index.ts#turnEnded`).
-  A rewritten intent or interview question is a new item (`read/asks.ts#agreeKey`, `#answerKey`).
+  The plugin keeps which item it handed to the chief on each task, and whether the chief was told of it (`domains/chief/state.ts#woken`).
+  The task's row, your On you and the notifications read that record. With Automatic On, a row says *The chief decides it
+  for you* only once the chief was told of that very item, and *Waits for the chief* while the chief works on something else
+  (`read/queue.ts#chiefHas`). An item with no such record, as after a notice that bb did not take, is in your On you, and
+  notifies you (`domains/tasks/notify.ts#onYouItem`). A hold of the task takes its item back, and the hold's end hands it over again.
+  A rewritten intent or interview question is a new item (`read/asks.ts#agreeKey`, `#answerKey`). The chief may not decide a
+  version that it did not read, once it read the task (`domains/chief/tools/kit.ts#unreadRefusal`).
   A plan, a Built report, an answer or an intent written back leaves your On you while its session works, as the
   session may be replacing it, and comes back at its rest with no second notification when it did not change
-  (`read/asks.ts#ASK_LIST`, `domains/tasks/notify.ts#createNotifier`).
-  An item it was woken for and left waiting once its turn ends goes to your On you (`domains/chief/wake.ts#bringLeft`),
-  but not while the notice of its wake still waits queued behind its turn (`kernel/index.ts#queuedBehind`).
+  (`read/asks.ts#ASK_LIST`, `domains/tasks/notify.ts#createNotifier`). With Automatic On, a plan, a report or an intent that the
+  chief has, or that it brought to you, stays in view while the session works (`read/queue.ts#openMove`).
+  An item it was told of and left waiting once its turn ends goes to your On you (`domains/chief/wake.ts#bringLeft`), an ask
+  also while the session works, but not while the notice of its wake still waits queued behind its turn (`kernel/index.ts#queuedBehind`).
   bb wakes it when a child fails, is interrupted or waits on a card (`domains/chief/wake.ts#parentNotifications`).
   When a task of its own lands on main, merges (every pull request), is archived by bb, or starts a turn after a failed
   one, the plugin keeps the event and starts no chief turn (`domains/chief/events.ts#TaskEvent`). Its next `visor_chief_tasks`
@@ -687,9 +699,9 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`).
   A child that rests on a step waiting with no `waitsOn` link, which no open wait on a thread or a time holds, wakes it once for that step and note, and once more when a wait that held it ended with the step still waiting, as nothing else
   wakes that session: it can link the wait, while the step stands in your On you (`domains/chief/wake.ts#unlinkedWakeOf`).
-  With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefSteers`).
+  With Automatic On, a session it steers is out of your On you while the steer is its (`read/queue.ts#chiefHas`).
   A turn that ends with no message to that session wakes it once more, and a second such turn brings the steer to
-  your On you (`domains/chief/wake.ts#bringLeft`). Once its message reaches that session, a stop on the same move
+  your On you (`domains/chief/wake.ts#bringLeft`), as does a second wake that bb did not take. Once its message reaches that session, a stop on the same move
   wakes it again (`domains/chief/tools/tell.ts#steered`).
 - What it needs of you itself (which task you mean, whether a phase is over, a yes) is a card with options you press
   (`domains/chief/tools/ask.ts#visor_chief_ask`): in its message where its `::ask{id="…"}` line stands, and in your

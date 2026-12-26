@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { quoted, typedSince, userSaid } from "../../../kernel/said.js";
 import { refuse, type Notice } from "../../../kernel/index.js";
+import { versionsOf } from "../../../read/asks.js";
 import { GOAL_FIT, goalFitSchema, HoldHow, itemKey, line, parseItem, type DecisionRecord, type Hold, type RecordKind, type Task } from "../../../model/index.js";
 import { GO_LABEL, PLAN_APPROVED, SWITCH_LABEL } from "../../../read/presses.js";
 import type { ChiefDeps } from "../index.js";
@@ -116,6 +117,14 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
   const notChief = (threadId: string) =>
     threadId === store.id() ? null : refuse("Only the chief's thread has this tool.");
 
+  /** What the chief last read of each task with visor_chief_tasks, by the version of each item (versionsOf). */
+  const read = new Map<string, ReadonlySet<string>>();
+  /** Keep what the chief reads of a task now. */
+  const keepRead = (threadId: string, task: Task): void => void read.set(threadId, new Set(versionsOf(task)));
+  /** The refusal of a decision on an item the session wrote again since the chief read the task, or null. A task it did not read since the plugin's load is not checked. */
+  const unreadRefusal = (threadId: string, item: string) =>
+    read.get(threadId)?.has(item) === false ? refuse("The session wrote this again after you read the task: read it with visor_chief_tasks and its task, then decide.") : null;
+
   const saidByUser = async (quote: string) => {
     const chiefId = store.id();
     return chiefId ? userSaid(bb, chiefId, quote) : false;
@@ -201,5 +210,5 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     return { line: `The user's rule in ${rule.file}: "${rule.text}"` };
   }
 
-  return { deps, store, notify, forgetWake, notChief, saidByUser, saidByUserSince, pressedByUser, afterSetUp, readGoal, citedRule };
+  return { deps, store, notify, forgetWake, notChief, keepRead, unreadRefusal, saidByUser, saidByUserSince, pressedByUser, afterSetUp, readGoal, citedRule };
 }

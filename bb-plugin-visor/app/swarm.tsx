@@ -50,7 +50,7 @@ export function useSwarmParts(task: Task | null | undefined): PartNow[] {
   if (!task || !swarm) return [];
   const rowAt = (threadId: string) => {
     const thread = threads.find((each) => each.id === threadId);
-    return thread && rowOf(thread, tasks?.[threadId], { slots, turns, settling });
+    return thread && rowOf(thread, tasks?.[threadId], { slots, turns, settling, chief });
   };
   return partStands({ ...task, swarm }, (threadId) => partSaid(rowAt(threadId), chief), (threadId) => recordRead(threadId, { tasks, failedOf })).map((part) => {
     const own = part.thread === null ? undefined : tasks?.[part.thread];

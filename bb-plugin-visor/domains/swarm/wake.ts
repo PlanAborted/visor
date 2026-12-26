@@ -3,12 +3,13 @@
 // chief as a word about the lead, so nothing of a part rests on nobody.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { code, messageOf, queuedBehind, serial, type Notice } from "../../kernel/index.js";
-import type { Swarm, Task } from "../../model/index.js";
+import { CHIEF_CHANGED, HandOver, type Handed, type Swarm, type Task } from "../../model/index.js";
+import { isAutomaticAsk } from "../../read/asks.js";
 import { hasLanded, isWorking, moveOf } from "../../read/move.js";
+import { partWait } from "../../read/partwait.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { SwarmDeps } from "./index.js";
-import { partWait } from "./rules.js";
 
 /** How many times each waiting thing was told, by the part's thread and its key. */
 const toldKey = (leadId: string) => `swarm-told:${leadId}`;
@@ -41,7 +42,7 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
   const turn = serial();
   const keyOf = (each: Pick<Waiting, "thread" | "key">) => `${each.thread}|${each.key}`;
 
-  /** Each part that rests on something its lead takes, one that closed before its work was in among them. */
+  /** Each part with something its lead takes: what it rests on, an ask it raised while it works on, or that it closed before its work was in. */
   async function waitingOn(swarm: Swarm): Promise<Waiting[]> {
     const waiting: Waiting[] = [];
     for (const [part, thread] of Object.entries(swarm.threads)) {
@@ -54,8 +55,10 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
         continue;
       }
       if (!target.task) continue;
-      if (isWorking({ status: target.thread.status ?? "" }) || (await deps.waitsOnBackground(thread))) continue;
-      const wait = partWait(target.task, moveOf(target.task, { working: false, pending: false }), await bb.storage.kv.get<string>(sentOnKey(thread)));
+      const working = isWorking({ status: target.thread.status ?? "" });
+      const move = moveOf(target.task, { working, pending: false });
+      if ((working || (await deps.waitsOnBackground(thread))) && (target.task.hold || !isAutomaticAsk(target.task, move))) continue;
+      const wait = partWait(target.task, move, await bb.storage.kv.get<string>(sentOnKey(thread)));
       if (wait) waiting.push({ part, thread, ...wait });
     }
     return waiting;
@@ -90,6 +93,18 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
     return !thread.archivedAt && !isWorking(thread) && !(await queuedBehind(bb, leadId)) && !(await deps.resetAsked(leadId));
   }
 
+  /** Keep what a lead was told, and have each part's row read again. */
+  async function setTold(leadId: string, told: Record<string, number>): Promise<void> {
+    await bb.storage.kv.set(toldKey(leadId), told);
+    bb.realtime.publish(CHIEF_CHANGED, {});
+  }
+
+  /** What each part of these leads last had told to its lead, by the part's thread. */
+  async function toldOf(leadIds: readonly string[]): Promise<Record<string, Handed>> {
+    const told = await Promise.all(leadIds.map((leadId) => bb.storage.kv.get<Record<string, number>>(toldKey(leadId))));
+    return Object.fromEntries(told.flatMap((each) => Object.keys(each ?? {}).map((key) => [key.slice(0, key.indexOf("|")), { item: key.slice(key.indexOf("|") + 1), state: HandOver.told }] as const)));
+  }
+
   async function wakeNow(leadId: string, atRest: boolean): Promise<boolean> {
     const read = await deps.readTask(leadId);
     const lead = read && (await readPartsIn(read, deps.readTask));
@@ -109,7 +124,7 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
     const next = Object.fromEntries(
       waiting.map((each) => [keyOf(each), fresh.includes(each) ? Told.once : again.includes(each) ? Told.again : passed && left.includes(each) ? Told.chief : timesOf(each)]),
     );
-    if (JSON.stringify(next) !== JSON.stringify(told)) await bb.storage.kv.set(toldKey(leadId), next);
+    if (JSON.stringify(next) !== JSON.stringify(told)) await setTold(leadId, next);
     if (faults.length > 0) await bb.storage.kv.delete(faultsKey(leadId));
     return tells;
   }
@@ -144,10 +159,10 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
   function forget(leadId: string, thread: string): Promise<void> {
     return turn(leadId, async () => {
       const told = (await bb.storage.kv.get<Record<string, number>>(toldKey(leadId))) ?? {};
-      await bb.storage.kv.set(toldKey(leadId), Object.fromEntries(Object.entries(told).filter(([key]) => !key.startsWith(`${thread}|`))));
+      await setTold(leadId, Object.fromEntries(Object.entries(told).filter(([key]) => !key.startsWith(`${thread}|`))));
     });
   }
 
-  return { wake, fault, forget };
+  return { wake, fault, forget, toldOf };
 }
 export type LeadWake = ReturnType<typeof createLeadWake>;

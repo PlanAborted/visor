@@ -10,7 +10,8 @@ import { sentOnKey } from "../sessions/index.js";
 import type { SwarmHolds } from "./holds.js";
 import type { SwarmDeps } from "./index.js";
 import { tookBack } from "../../read/takeback.js";
-import { partIsUsers, partWait } from "./rules.js";
+import { partWait } from "../../read/partwait.js";
+import { partIsUsers } from "./rules.js";
 import type { LeadWake } from "./wake.js";
 
 /** The tools only a swarm's lead gets. */

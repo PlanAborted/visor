@@ -8,6 +8,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { SWARM_PARTS_MAX, type Hold, type SplitPart, type Swarm, type Task, type Tier } from "../../model/index.js";
 import { messageOf, serial, typedWords, type Kernel, type Notice } from "../../kernel/index.js";
+import { asksOf } from "../../read/asks.js";
 import { hasLanded } from "../../read/move.js";
 import { withoutAsked } from "../../read/takeback.js";
 import { keepingNeeds, NeedState, outsideRefusal, partBrief, partChanges, partOf, partsLeft } from "../../read/split.js";
@@ -375,6 +376,14 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     return wake.wake(threadId, true);
   }
 
+  /** A task was written: a part's ask reaches its lead at once. True when the thread is a part, whose asks the chief never hears. */
+  async function asked(threadId: string): Promise<boolean> {
+    const task = await deps.readTask(threadId);
+    if (!task?.part) return false;
+    if (asksOf(task).length > 0) await wake.wake(task.part.lead);
+    return true;
+  }
+
   /** Bring a part's fault to its lead: true when the thread is a part, whose faults the chief never hears. */
   async function takeFault(threadId: string, content: Notice): Promise<boolean> {
     const part = (await deps.readTask(threadId))?.part;
@@ -395,5 +404,5 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   /** The tools a thread gets for the swarm it leads; none for any other thread. */
   const toolsOf = (threadId: string): readonly string[] => (leads.has(threadId) ? LEAD_TOOLS : []);
 
-  return { startReady, changed, startAll, dropLeft, load, rested, takeFault, outsideOf, toolsOf };
+  return { startReady, changed, startAll, dropLeft, load, rested, asked, told: () => wake.toldOf([...leads]), takeFault, outsideOf, toolsOf };
 }

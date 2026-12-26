@@ -32,8 +32,8 @@ export interface RowSaid {
   at: number | null;
 }
 
-/** Who has a move that is not the user's to take: the plugin sends Claude on, the chief decides or steers, or a swarm's lead decides for its part. */
-export const TakenBy = { plugin: "plugin", decides: "decides", steers: "steers", lead: "lead" } as const;
+/** Who has a move that is not the user's to take: the plugin sends Claude on, the chief decides or steers, a swarm's lead decides for its part, or one of the two was not told of it yet. */
+export const TakenBy = { plugin: "plugin", decides: "decides", steers: "steers", waits: "waits", lead: "lead", leadWaits: "lead-waits" } as const;
 export type TakenBy = (typeof TakenBy)[keyof typeof TakenBy];
 
 /** A row as this read takes it: a queued item names its kind and what waits, any other row is read on its move. */
@@ -287,6 +287,8 @@ function over({ task, move, thread }: SaidRow): RowSaid {
 function taken(row: SaidRow, by: TakenBy): RowSaid {
   if (by === TakenBy.decides) return said(RowMark.work, "The chief decides it for you", "the chief decides");
   if (by === TakenBy.lead) return said(RowMark.work, "The lead decides it", "the lead decides");
+  if (by === TakenBy.waits) return said(RowMark.wait, "Waits for the chief");
+  if (by === TakenBy.leadWaits) return said(RowMark.wait, "Waits for the lead");
   if (by === TakenBy.steers) return said(RowMark.work, "The chief helps Claude go on", "the chief helps");
   const refused = row.task?.checking?.state === CheckingState.refused ? "Fixing its failed checks" : null;
   return said(RowMark.work, refused ?? (row.task && pullBroken(row.task)?.goesOn) ?? "Goes on by itself", refused ? "fixing its checks" : "goes on");

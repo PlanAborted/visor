@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { ChiefState, Task } from "../../model/index.js";
 import { asksOf } from "../../read/asks.js";
 import { isWorking, MoveFact, moveOf, onceSent, type ThreadState } from "../../read/move.js";
-import { queueOf, type QueueRow } from "../../read/queue.js";
+import { handedOver, openMove, queueOf, type QueueRow } from "../../read/queue.js";
 import { twiceSaid } from "../../read/row.js";
 import { SETTLE_MS, type TurnFacts } from "../../read/turn.js";
 import { channelsOn, push, PUSH } from "../../kernel/index.js";
@@ -22,10 +22,11 @@ const IDLE = "idle";
 
 /**
  * The first item of a task that is the user's in their On you, by its key, or null. A question the
- * chief can still answer from the user's earlier decisions is theirs only once the chief brings it.
+ * chief can still answer from the user's earlier decisions is theirs once the chief brings it, or at once when the
+ * chief was not handed it.
  */
 export function onYouItem(row: QueueRow, chief: ChiefState | null): string | null {
-  return queueOf([row], chief).find((queued) => queued.may !== "decide" || queued.brought)?.item.key ?? null;
+  return queueOf([row], chief).find((queued) => queued.may !== "decide" || queued.brought || !handedOver(row, chief, queued.item.key))?.item.key ?? null;
 }
 
 export interface NotifierDeps {
@@ -53,9 +54,9 @@ export function createNotifier({ bb, readTask, chief, waitsOnBackground, turnOf,
     const pending = (await bb.sdk.threads.interactions.list({ threadId })).some((each) => each.status === "pending");
     const working = isWorking(thread);
     const threadState = { working, pending, archived: Boolean(thread.archivedAt), turn: await turnOf(threadId) };
-    const atRest = moveOf(task, threadState);
+    const open = openMove(task, threadId, threadState, state);
     // Only a send-on waits on a background command: no other move reads it.
-    const move = atRest.action && (await waitsOnBackground(threadId)) ? moveOf(task, { ...threadState, background: true }) : atRest;
+    const move = open.action && (await waitsOnBackground(threadId)) ? moveOf(task, { ...threadState, background: true }) : open;
     const row = { thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: pending, status: thread.status }, task, move };
     const quiet = Boolean(thread.archivedAt) || thread.visibility !== "visible" || (await isDeferred(threadId));
     const key = quiet ? null : onYouItem(row, state);

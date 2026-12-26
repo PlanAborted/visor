@@ -9,13 +9,13 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type ListedReview, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
-import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
-import { queueOf, shownMoveOf, type Queued } from "../read/queue";
+import { alreadySent, closedUnlanded, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { openMove, queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
 import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createOneCache, type ChiefCache, type OneCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useMove, usePeople, useRanks, useSlotWaits, useTurnWaits } from "./data";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
 import { useLive } from "./live";
 import { outage } from "./outage";
 import { useSettling } from "./settling";
@@ -43,17 +43,18 @@ export function useIsChief(threadId: string): boolean {
 
 /** A task's move as the task's list and the Track show it: one the chief's queue leaves to Claude reads as Claude's (shownMoveOf). */
 export function useShownMove(threadId: string, task: Task | null | undefined): Move {
-  const move = useMove(threadId, task);
+  const state = useThreadState(threadId);
   const chief = useChief();
   const { threads } = useSidebarThreads();
   const thread = threads.find((each) => each.id === threadId);
-  return useMemo(
-    () =>
-      thread && task
-        ? shownMoveOf({ thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: thread.hasPendingInteraction, status: thread.status }, task, move }, chief)
-        : move,
-    [threadId, thread, task, move, chief],
-  );
+  return useMemo(() => {
+    // A stop on what the plugin sent is read as the list reads it: the page's state hides one that the chief has.
+    const stopped = openMove(task, threadId, { ...state, sent: undefined }, chief);
+    const move = alreadySent(chief?.sent[threadId], stopped) ? stopped : openMove(task, threadId, state, chief);
+    return thread && task
+      ? shownMoveOf({ thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: thread.hasPendingInteraction, status: thread.status }, task, move }, chief)
+      : move;
+  }, [threadId, thread, task, state, chief]);
 }
 
 /** The open threads and the archived ones: a closed task is an archived thread. */
@@ -73,17 +74,19 @@ export interface RowWaits {
   turns: ReadonlyMap<string, TurnWait>;
   /** The threads that came to rest a moment ago (settling.ts). */
   settling: ReadonlySet<string>;
+  /** The chief's state, which says what it was handed: an ask it has stays in view while its session works. */
+  chief: ChiefState | null;
 }
 
 export type QueueItem = Queued<TaskRow>;
 export type WaitsEntry = Waits<TaskRow>;
 
-export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slots, turns, settling }: RowWaits): TaskRow {
+export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slots, turns, settling, chief }: RowWaits): TaskRow {
   const state = threadStateOf(thread, thread.isArchived, slotWaitOf(slots, thread.id), turns.get(thread.id) ?? null, settling.has(thread.id));
   return {
     thread,
     task,
-    move: moveOf(task, state),
+    move: openMove(task, thread.id, state, chief),
     turn: state.turn,
   };
 }
@@ -92,7 +95,8 @@ export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slo
 export function useTaskRows({ closed = false } = {}): { rows: TaskRow[] | null; failed: string | null; retry: () => void } {
   const { threads } = useSidebarThreads(LIFECYCLES);
   const { tasks, failed, retry } = useAllTasks();
-  const chiefId = useChief()?.threadId ?? null;
+  const chief = useChief();
+  const chiefId = chief?.threadId ?? null;
   const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
   const now = useMinute();
   const slots = useSlotWaits().waits;
@@ -105,8 +109,8 @@ export function useTaskRows({ closed = false } = {}): { rows: TaskRow[] | null; 
         ? null
         : threads
             .filter((thread) => !thread.isHidden && (!thread.isArchived || (closed && closedInReach(thread, chiefId, now - DONE_REACH_MS) && Boolean(tasks[thread.id] && closedUnlanded(tasks[thread.id]!)))) && !isAside(thread, { deferrals, now }))
-            .map((thread) => rowOf(thread, tasks[thread.id], { slots, turns, settling })),
-    [threads, tasks, deferrals, now, slots, turns, settling, closed, chiefId],
+            .map((thread) => rowOf(thread, tasks[thread.id], { slots, turns, settling, chief })),
+    [threads, tasks, deferrals, now, slots, turns, settling, closed, chief, chiefId],
   );
   const retryAll = useCallback(() => {
     retry();

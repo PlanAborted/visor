@@ -344,7 +344,11 @@ The chief does not watch every step. The plugin wakes it once for each item it c
 session that stopped twice in one place, a wait that nothing ends, or a Built report that is yours, which it brings with
 its guess. Everything else that is yours goes straight to your On you, with no turn of the chief.
 
-*Held by* `domains/chief/wake.ts#wakeFor`.
+A decision it may take reaches it as soon as it opens, also while the session works on. Each task's row says who has it:
+*Waits for the chief* while the chief is busy, *The chief decides it for you* once it was told, and your On you in every
+other case. So nothing that is open waits on nobody.
+
+*Held by* `domains/chief/wake.ts#wakeFor`, `domains/chief/wake.ts#wakeOnAsk`, `read/queue.ts#chiefHas`.
 
 ```mermaid
 sequenceDiagram
@@ -352,7 +356,7 @@ sequenceDiagram
   participant P as Plugin
   participant C as Chief
   participant Y as You
-  T->>P: rests on a plan, a report or a question
+  T->>P: asks: a plan, a report or a question
   alt The chief may decide it
     P->>C: wakes it once for this item
     C->>T: decides, with its reason

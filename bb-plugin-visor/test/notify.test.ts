@@ -15,7 +15,7 @@ const idle = { working: false, pending: false };
 /** How long the notifier waits for a burst of changes to settle (SETTLE_MS in notify.ts). */
 const SETTLE_MS = 2000;
 
-const chief = (over: Partial<ChiefState> = {}): ChiefState => ({ threadId: CHIEF, brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [], ...over });
+const chief = (over: Partial<ChiefState> = {}): ChiefState => ({ threadId: CHIEF, brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [], ...over });
 const asking = (reversible: boolean | null) =>
   taskSchema.parse({
     steps: [{ title: "Build it", owner: "claude" }],
@@ -32,16 +32,22 @@ test("a question that is the user's notifies, by its item", () => {
   assert.equal(onYouItem(row(asking(false)), chief()), "question:q1");
 });
 
-test("a question the chief can still answer notifies only once the chief brings it", () => {
-  assert.equal(onYouItem(row(asking(true)), chief()), null);
-  const brought = chief({ brought: [{ threadId: TASK, item: "question:q1", guess: null, why: "Yours.", at: 1 }] });
+/** What the chief was handed of the task. */
+const handed = (item: string, state: "waits" | "told" = "told") => ({ [TASK]: { item, state } });
+
+test("a question the chief can still answer notifies once the chief brings it, or at once when nobody told the chief", () => {
+  for (const automatic of [false, true]) {
+    for (const state of ["waits", "told"] as const) assert.equal(onYouItem(row(asking(true)), chief({ automatic, handed: handed("question:q1", state) })), null);
+    assert.equal(onYouItem(row(asking(true)), chief({ automatic })), "question:q1", "a wake that failed");
+  }
+  const brought = chief({ handed: handed("question:q1"), brought: [{ threadId: TASK, item: "question:q1", guess: null, why: "Yours.", at: 1 }] });
   assert.equal(onYouItem(row(asking(true)), brought), "question:q1");
 });
 
 test("a Go behind a question the chief can still answer notifies, as the first item that is the user's", () => {
   const both = asking(true);
   const go = taskSchema.parse({ decisions: [{ ...both.decisions[0], id: "g1", question: "Run the backfill?", command: "aws s3 ls" }] }).decisions[0]!;
-  assert.equal(onYouItem(row({ ...both, decisions: [...both.decisions, go] }), chief()), "question:g1");
+  assert.equal(onYouItem(row({ ...both, decisions: [...both.decisions, go] }), chief({ handed: handed("question:q1") })), "question:g1");
   assert.equal(onYouItem(row({ ...both, decisions: [go, asking(false).decisions[0]!] }), chief()), "question:q1");
 });
 
@@ -56,8 +62,8 @@ test("an intent the chief was woken for and left notifies once the plugin brings
     },
   });
   const item = "move:Agree or correct the intent@1795460981438";
-  assert.equal(onYouItem(row(rewritten), chief({ automatic: true })), null);
-  const left = chief({ automatic: true, brought: [{ threadId: TASK, item, guess: null, why: "The chief was woken for it and left it waiting.", at: 1 }] });
+  assert.equal(onYouItem(row(rewritten), chief({ automatic: true, handed: handed(item) })), null);
+  const left = chief({ automatic: true, handed: handed(item), brought: [{ threadId: TASK, item, guess: null, why: "The chief was woken for it and left it waiting.", at: 1 }] });
   assert.equal(onYouItem(row(rewritten), left), item);
 });
 
@@ -247,7 +253,7 @@ test("the mute skips a deleted thread and a level the user set, and mutes the re
 
 test("under Automatic, a plan on the chief's own task notifies nothing, and one on another task notifies the user", () => {
   const plan = { ...taskSchema.parse({}), plan: { kind: "plan", version: 3, status: "waiting", body: { steps: [] } } } as unknown as Task;
-  assert.equal(onYouItem(row(plan), chief({ automatic: true })), null);
+  assert.equal(onYouItem(row(plan), chief({ automatic: true, handed: handed("plan:3") })), null);
   assert.equal(onYouItem(row(plan, idle, null), chief({ automatic: true })), "plan:3");
 });
 

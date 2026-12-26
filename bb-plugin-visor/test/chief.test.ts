@@ -218,6 +218,7 @@ async function setUp({
     slackUnroutable: async () => null,
     routeSlack: async (message, threadId) => (routedSlack.push([message, threadId]), `Routed ${message} to ${threadId}.`),
     // As the sessions domain reads it: each task's sent-on key that holds a move.
+    toldLeads: async () => ({}),
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
     session: { tools: [], instructions: "", leadTools: () => [] },
@@ -1687,19 +1688,181 @@ test("an item the chief left while the plugin was down reaches the user at the p
   );
 });
 
-test("a session the chief steered that rests after the chief's turn on the same item brings it to the user", async () => {
+test("an ask the chief left reaches the user at its turn's end, also while the session works", async () => {
   const { tasks, chief, threads } = await setUp({ working: false });
   await chief.setAutomatic(true);
   tasks.set(CHILD, interviewing(true));
   assert.equal(await chief.wakeFor(CHILD), true);
-  // The chief steers the session and its turn ends while the session works: nothing is brought yet.
+  // The chief steers the session and its turn ends while the session works, with the intent undecided.
   threads[CHILD]!.status = "active";
+  await tick();
   await chief.turnEnded("thread.idle");
-  assert.deepEqual(await chief.brought(), []);
-  // The session rests on the same intent: the chief is not woken twice, and the user gets it.
-  threads[CHILD]!.status = "idle";
-  assert.equal(await chief.wakeFor(CHILD), false);
   assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Agree or correct the intent@5"]);
+});
+
+/** A millisecond later: a turn that ends in the one the chief was told in did not leave the item. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
+const REPORT = { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } };
+const reported = () => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], built: REPORT });
+/** Each ask the chief takes under Automatic, by its item. */
+const CHIEFS_ASKS: Record<string, () => Task> = {
+  "question:q1": () => card(true),
+  "move:Answer: Which format?@1": () => interviewing(false),
+  "move:Agree or correct the intent@5": () => interviewing(true),
+  "plan:2": () => planWaiting(),
+  "built:1": () => reported(),
+};
+
+test("an ask the chief may take reaches it as it opens, while the session works on or its background agents run", async () => {
+  for (const [item, ask] of Object.entries(CHIEFS_ASKS)) {
+    for (const how of ["works", "background"]) {
+      const { sent, tasks, chief, background, call } = await setUp({ working: how === "works" });
+      await chief.setAutomatic(true);
+      if (how === "background") background.set(CHILD, 1);
+      tasks.set(CHILD, ask());
+      await chief.wakeOnAsk(CHILD);
+      assert.deepEqual(sent.map((each) => each.threadId), [CHIEF], `${item}, ${how}`);
+      assert.deepEqual((await chief.state()).handed[CHILD], { item, state: "told" }, `${item}, ${how}`);
+      // A later write of the task, and the session's rest, tell it no second time, and bring nothing it did not read yet.
+      await chief.wakeOnAsk(CHILD);
+      await chief.wakeFor(CHILD);
+      assert.equal(sent.length, 1, `${item}, ${how}`);
+      assert.deepEqual(await chief.brought(), [], `${item}, ${how}`);
+      const read = (JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; may: string; waits: string; onWhom: string }[] }).tasks.find((each) => each.task === CHILD);
+      assert.deepEqual([read?.waits, read?.may, read?.onWhom], [item, "decide", "working"], `${item}, ${how}`);
+    }
+  }
+});
+
+test("a steer, a stopped landing and a user's ask wait for the session's rest, and with Automatic Off a plan wakes no chief", async () => {
+  const { sent, tasks, chief, kv, threads } = await setUp();
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  assert.equal(sent.length, 0);
+  await chief.setAutomatic(true);
+  sent.length = 0;
+  threads[CHILD]!.status = "idle";
+  // The plugin keeps the move before it sends the session on: a write in between is no second stop.
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  kv.set(sentOnKey(CHILD), "Start step 1");
+  await chief.wakeOnAsk(CHILD);
+  tasks.set(CHILD, card(false));
+  await chief.wakeOnAsk(CHILD);
+  assert.equal(sent.length, 0);
+});
+
+test("an ask that opens while the chief works waits for it, and reaches it once its turn ends, the session still at work", async () => {
+  const { sent, tasks, chief, threads } = await setUp();
+  await chief.setAutomatic(true);
+  threads[CHIEF]!.status = "active";
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "waits" }, 0]);
+  threads[CHIEF]!.status = "idle";
+  await tick();
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "told" }, 1]);
+  assert.deepEqual(await chief.brought(), []);
+});
+
+test("a wake that is not sent leaves the ask to the user, and the next write of the task tells the chief", async () => {
+  const { sent, tasks, chief, onSend } = await setUp();
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  onSend(async () => { throw new Error("bb is down"); });
+  await assert.rejects(chief.wakeOnAsk(CHILD), /bb is down/);
+  const state = await chief.state();
+  assert.equal(state.handed[CHILD], undefined);
+  const row = { thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "idle" }, task: { ...planWaiting(), work: false }, move: moveOf(planWaiting(), { working: false, pending: false }) };
+  assert.equal(onYouItem(row, state), "plan:2");
+  onSend(async () => undefined);
+  await chief.wakeOnAsk(CHILD);
+  assert.equal(sent.length, 1);
+  assert.equal(onYouItem(row, await chief.state()), null);
+});
+
+test("a chief turn that ended before the chief was told of an ask brings nothing: its next turn reads the notice", async () => {
+  const { tasks, chief, threads, onSend } = await setUp();
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  // The older turn's end is read while the notice is on its way.
+  let ended: Promise<void> | undefined;
+  onSend(async () => {
+    ended ??= chief.turnEnded("thread.idle");
+    await tick();
+  });
+  await chief.wakeOnAsk(CHILD);
+  await ended;
+  assert.deepEqual(await chief.brought(), []);
+  threads[CHIEF]!.status = "idle";
+  await tick();
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["plan:2"]);
+});
+
+test("a hold takes an ask back from the chief, and the hold's end hands it over anew", async () => {
+  const { sent, tasks, chief } = await setUp();
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  tasks.set(CHILD, { ...planWaiting(), hold: { how: "paused", by: "user", why: "x", at: 1, resumes: "user", quote: null } });
+  await chief.wakeOnAsk(CHILD);
+  assert.equal((await chief.state()).handed[CHILD], undefined);
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "told" }, 2]);
+});
+
+test("a wake kept in an older shape reads as none, so an item that waits on nobody reaches the chief at the plugin's start", async () => {
+  const { sent, tasks, chief, kv } = await setUp();
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  kv.set("woke:thr_child", "plan:2:automatic");
+  await chief.turnEnded("the plugin's start");
+  assert.deepEqual([(await chief.state()).handed[CHILD], sent.length], [{ item: "plan:2", state: "told" }, 1]);
+});
+
+test("a task whose left item cannot be brought stops neither the others nor the wake for what came since", async () => {
+  const { sent, tasks, chief, threads } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set("thr_gone", planWaiting());
+  threads.thr_gone = { status: "idle", parentThreadId: CHIEF, archivedAt: null };
+  await chief.wakeOnAsk("thr_gone");
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  // bb fails its read of the first task alone.
+  Object.defineProperty(threads, "thr_gone", { get: () => { throw new Error("bb is down"); } });
+  tasks.set(STRANGER, planWaiting());
+  threads[STRANGER]!.parentThreadId = CHIEF;
+  await tick();
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual((await chief.brought()).map((each) => each.threadId), [CHILD]);
+  assert.match(sent.at(-1)?.text ?? "", /thr_stranger/);
+});
+
+test("a question, an intent, a plan or a report its session wrote again after the chief read the task is refused until the chief reads it", async () => {
+  const done = async () => taskSchema.parse({});
+  const handlers = { intent_answer: done, intent_agree: done, plan_decide: done, built_decide: done } as unknown as ChiefDeps["handlers"];
+  const asked = interviewing(false);
+  const stated = interviewing(true);
+  const rewritten: [string, Task, Task, object][] = [
+    ["the interview's question", asked, { ...asked, interview: { ...asked.interview!, branches: [{ ...asked.interview!.branches[0]!, question: "Which file format?", at: 9 }] } }, { branch: "format" }],
+    ["the intent", stated, { ...stated, interview: { ...stated.interview!, statedAt: 9 } }, { decision: "approve" }],
+    ["the plan", planWaiting(), { ...planWaiting(), plan: { ...planWaiting().plan!, version: 9 } }, { decision: "approve" }],
+    ["the report", reported(), { ...reported(), built: { ...reported().built!, version: 9 } }, { decision: "approve" }],
+  ];
+  for (const [name, first, second, act] of rewritten) {
+    const { call, tasks, chief } = await setUp({ handlers });
+    await chief.setAutomatic(true);
+    const decide = () => call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, reason: "It serves the intent.", ...act });
+    tasks.set(CHILD, first);
+    await call("visor_chief_tasks", { task: CHILD });
+    tasks.set(CHILD, second);
+    assert.match((await decide()).text, /wrote this again after you read the task/, name);
+    await call("visor_chief_tasks", { task: CHILD });
+    const read = await decide();
+    assert.equal(read.ok, true, `${name}: ${read.text}`);
+  }
 });
 
 test("a chief turn that fails with the woken item waiting brings it to the user too", async () => {
@@ -1843,11 +2006,13 @@ test("what the user took back before its words changed is still theirs", () => {
 });
 
 test("the page calls a session steered as the list does: what the chief brought of the task before does not count", () => {
-  const chiefOn = { threadId: "thr_chief", asks: [], carry: [], crunch: [], automatic: true, sent: { [CHILD]: "Start step 3" } };
+  const chiefOn = { threadId: "thr_chief", asks: [], carry: [], crunch: [], automatic: true, sent: { [CHILD]: "Start step 3" }, handed: { [CHILD]: { item: "move:Go on with step 3", state: "told" as const } } };
   const brought = (item: string) => [broughtSchema.parse({ threadId: CHILD, item, why: "Unsure.", at: 1 })];
   const child = { id: CHILD, parentThreadId: "thr_chief" };
   assert.equal(sentFor(child, { ...chiefOn, brought: brought("question:q1") }), null);
   assert.equal(sentFor(child, { ...chiefOn, brought: brought("move:Go on with step 3") }), "Start step 3");
+  // A stop the chief was not told of is the user's.
+  assert.equal(sentFor(child, { ...chiefOn, handed: {}, brought: [] }), "Start step 3");
 });
 
 test("On reaches only the chief's own children: another task's plan stays the user's", async () => {

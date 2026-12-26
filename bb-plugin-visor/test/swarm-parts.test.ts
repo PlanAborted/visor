@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { CAP_WHY } from "../domains/chief/cap.js";
-import type { SplitPart } from "../model/index.js";
+import type { ChiefState, SplitPart } from "../model/index.js";
 import { moveOf } from "../read/move.js";
 import { queueOf, shownMoveOf } from "../read/queue.js";
 import { splitRefusal } from "../read/split.js";
@@ -92,7 +92,7 @@ test("the session cap counts none of a swarm's parts, and sends on one it paused
 });
 
 test("what the parts wait on reaches the lead alone, in one notice at its rest", async (t) => {
-  const { status, rest, kept, heard, approve, started, settled, taskOf } = await swarmOn(t, [STORE, part("search")]);
+  const { status, rest, kept, heard, approve, started, settled, taskOf, harness } = await swarmOn(t, [STORE, part("search")]);
   await approve();
   await started(2);
   await settled();
@@ -105,7 +105,10 @@ test("what the parts wait on reaches the lead alone, in one notice at its rest",
   await rest("thr_new1");
   await rest("thr_new2");
   assert.equal(heard(LEAD).length, before, "a lead at work is not cut into");
+  const chiefState = async () => (await harness.callRpc("chief_get", null)) as ChiefState;
+  const untold = await chiefState();
   await rest(LEAD);
+  const told = await chiefState();
   const notices = heard(LEAD).slice(before);
   assert.equal(notices.length, 1, "one notice holds both");
   assert.match(notices[0]!, /- store \(`thr_new1`\): a question\.\n- search \(`thr_new2`\): its Built report\./);
@@ -115,9 +118,38 @@ test("what the parts wait on reaches the lead alone, in one notice at its rest",
     const row = { thread: { id, parentThreadId: LEAD, hasPendingInteraction: false, status: "idle" }, task, move: moveOf(task, { working: false, pending: false }) };
     assert.equal(row.move.group, "needs-you");
     assert.deepEqual(queueOf([row], null), [], "no part is in On you");
-    assert.equal(shownMoveOf(row, null).text, "The lead decides it");
+    assert.deepEqual([shownMoveOf(row, untold).text, shownMoveOf(row, untold).group], ["Waits for the lead", "waiting"], "the lead works: it was not told yet");
+    assert.deepEqual([shownMoveOf(row, told).text, shownMoveOf(row, told).group], ["The lead decides it", "working"]);
     assert.equal(queueOf([{ ...row, thread: { ...row.thread, hasPendingInteraction: true } }], null).length, 1, "a card of bb's stays the user's");
   }
+});
+
+test("a part's question reaches its lead as it opens, while the part works on, and its report waits for the part's rest", async (t) => {
+  const { status, rest, kept, tool, heard, approve, started, settled, harness } = await swarmOn(t, [STORE, part("search")]);
+  /** Keep more on a part's record, then have its session write it, as every write of a task tells who takes its ask. */
+  const asked = async (id: string, more: object) => {
+    await kept(id, more);
+    await tool("visor_carry_over", { notes: ["The prices are in the store."] }, id);
+    await settled();
+  };
+  await approve();
+  await started(2);
+  await settled();
+  const before = heard(LEAD).length;
+  status.set("thr_new1", "active");
+  await asked("thr_new1", asks("q1"));
+  assert.equal(heard(LEAD).length, before + 1);
+  assert.match(heard(LEAD).at(-1)!, /store \(`thr_new1`\): a question\./);
+  const { handed } = (await harness.callRpc("chief_get", null)) as ChiefState;
+  assert.deepEqual(handed.thr_new1, { item: "question:q1", state: "told" });
+  // Its rest tells the lead nothing twice.
+  await rest("thr_new1");
+  assert.equal(heard(LEAD).length, before + 1);
+  status.set("thr_new2", "active");
+  await asked("thr_new2", { built: REPORT, steps: DONE });
+  assert.equal(heard(LEAD).length, before + 1, "the part may still replace its report");
+  await rest("thr_new2");
+  assert.equal(heard(LEAD).length, before + 2);
 });
 
 test("what the lead leaves undecided is told once more, then goes to the chief, and not while the lead waits on the user", async (t) => {
@@ -225,7 +257,7 @@ test("the user takes back an answer of the lead: the question waits on them once
   const { brought } = (await harness.callRpc("chief_get", null)) as { brought: { threadId: string; item: string }[] };
   assert.deepEqual(brought.map((each) => [each.threadId, each.item]), [[LEAD, "question:q1"]]);
   assert.match(heard("thr_new1").at(-1)!, /through the lead of your swarm/);
-  assert.match(heard(LEAD).at(-1)!, /I take back your answer to store[^]*"q1" as asked/);
+  assert.ok(heard(LEAD).some((text) => /I take back your answer to store[^]*"q1" as asked/.test(text)));
 
   await rest("thr_new1");
   assert.match(await refused("visor_swarm_decide", answer), /The user took back your answer[^]*asked "q1"/);
