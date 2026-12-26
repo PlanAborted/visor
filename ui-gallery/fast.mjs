@@ -1182,7 +1182,9 @@ async function swarmList() {
  */
 async function handedLists() {
   const seedsOf = { decides: 'built', works: 'x-built-back', waits: 'heavy-plan', user: 'question' };
-  const [decides, works, waits, user] = Object.values(seedsOf);
+  // A run on a file of seeds of its own holds none of them.
+  if (![...Object.values(seedsOf), 'swarm-asks'].every((name) => name in host.seeds)) return;
+  const [decides, works, waits] = Object.values(seedsOf);
   const itemOf = (name, kind) => `${kind}:${host.seeds[name].task[kind].version}`;
   const lists = {
     'who-has-it': {
