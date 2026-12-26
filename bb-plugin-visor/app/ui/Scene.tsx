@@ -45,6 +45,29 @@ export function Idea({ name, moment, press }: { name: string; moment: string; pr
   );
 }
 
+/** What the user wants so far, under the scenes: its own heading, the sentence that holds it, then its parts. */
+export function SoFar({ title, purpose, children }: { title: string; purpose: string; children: ReactNode }) {
+  return (
+    <section className={cn("flex min-w-0 flex-col", rhythm.inner)}>
+      <div>
+        <h3 className={cn("text-balance [overflow-wrap:anywhere]", sheetType.question, sheetInk[1])}>{title}</h3>
+        <p className={cn("text-pretty [overflow-wrap:anywhere]", sheetType.body, sheetInk[2])}>{plainWords(purpose)}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One line of what the user wants so far, over what it comes from. */
+export function SoFarLine({ text, from }: { text: string; from: string | null }) {
+  return (
+    <li className="min-w-0 [overflow-wrap:anywhere]">
+      <p className={cn(sheetType.body, sheetInk[1])}>{plainWords(text)}</p>
+      {from ? <p className={cn(sheetType.aside, sheetInk[2])}>{plainWords(from)}</p> : null}
+    </li>
+  );
+}
+
 /** What the user can say of one scene, side by side. */
 export function Reactions({ label, children }: { label: string; children: ReactNode }) {
   return <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-2">{children}</div>;

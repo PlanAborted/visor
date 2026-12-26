@@ -90,6 +90,8 @@ export const SHEETS = [
   { seed: 'interview', pane: 'intent', pick: /^Claude's own answer/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: null } },
     typed: { open: /^Say it in your own words/, words: 'Only for a manager.', label: /^Answer/, sends: { rpc: 'intent_answer', holds: { words: (words) => words.includes('Only for a manager.') } } } },
   { seed: 'brainstorm', pane: 'intent', pick: /^More of this/, label: /^Send what I think/, sends: { rpc: 'brainstorm_react', holds: { words: null } } },
+  { seed: 'brainstorm-closer', pane: 'intent', label: /^Yes, this is what I want/, sends: { rpc: 'brainstorm_agree', holds: { round: (at) => at > 0 } } },
+  { seed: 'brainstorm-draft', pane: 'intent', label: /^Yes, this is what I want/, sends: { rpc: 'brainstorm_agree', holds: { round: (at) => at > 0 } } },
   { seed: 'interview-pictures', pane: 'intent', pick: /^A: hairline/, label: /^Answer: /, sends: { rpc: 'intent_answer', holds: { words: 'A: hairline rail under the title' } } },
   { seed: 'understanding', pane: 'intent', label: /^Yes, build this/, sends: { rpc: 'intent_agree', holds: { statedAt: (at) => at > 0 } },
     typed: { open: /^Change something/, words: 'Only for a manager.' } },

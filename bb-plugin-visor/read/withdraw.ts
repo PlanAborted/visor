@@ -16,7 +16,7 @@
 import { askPhaseSchema, type AskPhase, type Decision, type OutgoingArtifact, type Task } from "../model/index.js";
 import { draftsLeft } from "./asks.js";
 import { HELD_KINDS } from "./held.js";
-import { brainstormRuns } from "./brainstorm.js";
+import { brainstorms } from "./brainstorm.js";
 import { interviewRuns } from "./interview.js";
 import { noteAnswered, slackTime } from "./slack.js";
 
@@ -62,7 +62,7 @@ export function laterRefusal(task: Task, of: AskPhase): string | null {
   const { phase, back } = phaseInHand(task);
   const holds = phase === "intent" || phase === "plan" || (of === "land" && phase === "build");
   if (!back || !holds || order(of) <= order(phase)) return null;
-  const first = phase === "intent" ? `find the intent with ${brainstormRuns(task.interview) ? "visor_brainstorm" : "visor_intent"}` : phase === "plan" ? "propose the plan again with visor_propose_plan" : "report what was built with visor_report_built";
+  const first = phase === "intent" ? `find the intent with ${brainstorms(task) ? "visor_brainstorm" : "visor_intent"}` : phase === "plan" ? "propose the plan again with visor_propose_plan" : "report what was built with visor_report_built";
   return `${back}: the task stands back in its ${phase} phase, so nothing of a later phase is handed over now. First ${first}, then write this again from the new state.`;
 }
 

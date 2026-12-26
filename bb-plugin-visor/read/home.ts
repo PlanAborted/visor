@@ -66,7 +66,10 @@ function writtenQuestion({ task, kind, item }: Queued<QueueRow>, name: string, p
       const asked = open.find((each) => item.kind === "question" && each.id === item.id) ?? open[0];
       return asked?.plain ?? asked?.question ?? null;
     }
-    case "react": return waitingRound(task.interview)?.round.title ?? null;
+    case "react": {
+      const round = waitingRound(task.interview)?.round;
+      return (round?.scenes.length === 0 ? round.draft?.purpose.replace(/\.$/, "") : round?.title) ?? null;
+    }
     case "answer": {
       if (awaitsAgreement(task.interview)) return task.interview?.understanding?.purpose.replace(/\.$/, "") ?? null;
       const current = task.interview && currentOf(task.interview);

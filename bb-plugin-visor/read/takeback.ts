@@ -3,7 +3,7 @@
 // a landing, a pull request opened or merged, a message sent) is never taken back: what it did stands outside visor.
 import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Task } from "../model/index.js";
 import { agreeKey, answerKey, reactKey } from "./asks.js";
-import { brainstormRuns, roundNow } from "./brainstorm.js";
+import { agreedRound, brainstormRuns, roundNow } from "./brainstorm.js";
 import { AGREED_BY_CHIEF } from "./interview.js";
 import { hasLanded } from "./move.js";
 import { buildStageOf } from "./workflow.js";
@@ -71,9 +71,13 @@ export function reopen(task: Task, record: Taken & { question?: string }): { tas
       if (what === "round") {
         // Only the last round can wait again: once Claude showed the next one, what it was drawn from stands.
         const last = roundNow(interview);
-        if (!brainstormRuns(interview) || !last || String(last.round.shownAt) !== which || last.round.reactedAt === null) return none;
+        if (!interview.brainstorm || !last || String(last.round.shownAt) !== which || last.round.reactedAt === null) return none;
+        // The yes to its draft ended the brainstorm, and stands until a later one replaced the intent it agreed.
+        const yes = agreedRound(interview, last.round) && interview.agreed?.at === interview.brainstorm.endedAt;
+        if (!brainstormRuns(interview) && !yes) return none;
         const rounds = [...interview.brainstorm.rounds.slice(0, -1), { ...last.round, reactedAt: null }];
-        return { task: { ...task, interview: { ...interview, brainstorm: { ...interview.brainstorm, rounds } } }, key: reactKey(last.round.shownAt), waits: "The round waits for me again in the Intent stage.", refusal: null };
+        const before = yes ? { understanding: null, statedAt: null, agreed: null } : {};
+        return { task: { ...task, interview: { ...interview, ...before, brainstorm: { endedAt: null, rounds } } }, key: reactKey(last.round.shownAt), waits: "The round waits for me again in the Intent stage.", refusal: null };
       }
       const branch = interview.branches.find(
         (each) => what === "branch" && each.id === which && each.state === "answered" && each.answeredBy === by && each.answer === record.choice,

@@ -1762,6 +1762,22 @@ test("On, the chief answers the interview's question and agrees the intent throu
   ]);
 });
 
+test("with Automatic On or Off, the chief neither reacts to a round nor agrees what a brainstorm found, and reads where the round stands", async () => {
+  const { call, tasks, chief } = await setUp({ working: false });
+  const draft = { purpose: "Bread is warm.", lines: [{ state: "wanted", text: "Warm bread", scene: "Tray", quote: null }] };
+  const round = { title: "Warm bread", scenes: [{ name: "Tray", moment: "Tuesday.", picture: "/tmp/a.png", possible: "Warm.", couldFail: "Cold." }], shownAt: 3, draft };
+  tasks.set(CHILD, taskSchema.parse({ interview: { ask: "Show me what is possible", brainstorm: { rounds: [round] } } }));
+  for (const on of [false, true]) {
+    await chief.setAutomatic(on);
+    assert.match((await call("visor_chief_tasks", { task: CHILD })).text, /"number":\s*1[\s\S]*"waitsOnUser":\s*true[\s\S]*"draft":\s*"Bread is warm\."/);
+    for (const decision of ["answer", "approve"]) {
+      const said = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision, words: "More of the tray", reason: "They like bread." });
+      assert.equal(said.ok, false);
+      assert.match(said.text, /a brainstorm: what the user likes, and their yes/);
+    }
+  }
+});
+
 test("an intent written back again is a new item: the chief wakes for it again", async () => {
   const { sent, tasks, chief } = await setUp({ working: false });
   await chief.setAutomatic(true);

@@ -97,6 +97,19 @@ test("the chief starts an answer task in a folder with no git in that folder, an
   assert.equal((await show("thr_new1")).kind, "answer");
 });
 
+test("the chief starts a brainstorm on the user's words alone, and the task draws possibilities before its first round", async (t) => {
+  const { harness, spawned, show } = await host(t);
+  const start = (given: Record<string, unknown>) =>
+    harness.callAgentTool("visor_chief_start", { goal: { fit: "none" }, project: "notes", title: "Start a task", summary: "You see what is possible.", ask: ASK, kind: "answer", quote: ASK, brainstorm: true, ...given }, { threadId: CHIEF });
+  assert.match(JSON.stringify(await start({ kind: "mechanic" })), /brainstorm starts a change or an answer task/);
+  assert.match(JSON.stringify(await start({ kind: "change", quick: true })), /start it with quick false/);
+  assert.match(JSON.stringify(await start({ quote: null })), /only on the user's words or their press/);
+  assert.deepEqual(spawned, []);
+  await start({});
+  assert.match(JSON.stringify(spawned[0]), /The ask starts a brainstorm: show round one with visor_brainstorm/);
+  assert.match((await show("thr_new1") as { brainstorm?: string }).brainstorm ?? "", /show round one/);
+});
+
 for (const kind of ["answer", "mechanic"]) {
   test(`the chief starts ${kind === "answer" ? "an" : "a"} ${kind} task in a git project on a worktree of the default branch, never on the checkout's branch`, async (t) => {
     const { harness, spawned } = await host(t, "{}", "repo");

@@ -153,6 +153,29 @@ seeds["brainstorm"] = ("shop", "Bring people back", {**BAKERY_BASE, "interview":
 seeds["brainstorm-drawing"] = ("shop", "Bring people back, next", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [
     round_one("more", "none", "not", "more", words="The warm tray is how I buy bread. But never more than one message a day.", reactedAt=NOW - 5 * M)]}}})
 
+# From round two on, what they want so far stands under the scenes, each line with the reaction it comes from.
+BAKERY_WORDS = "The warm tray is how I buy bread. But never more than one message a day."
+BAKERY_ROUNDS = [round_one("more", "none", "not", "more", words=BAKERY_WORDS, reactedAt=NOW - 20 * M)]
+
+
+def draft_line(state, text, scene=None, quote=None):
+    return {"state": state, "text": text, "scene": scene, "quote": quote}
+
+
+BAKERY_DRAFT = {"purpose": "Regulars come back for bread that is still warm.", "lines": [
+    draft_line("wanted", "A message when your bread leaves the oven", "The warm tray"),
+    draft_line("wanted", "One message a day at most", quote="never more than one message a day"),
+    draft_line("ruledOut", "A choice to make every evening", "The baker asks you"),
+    draft_line("open", "Whether the last loaves cost less", "The empty shelf"),
+    draft_line("open", "Bread bought for someone else", "Bread for a neighbour")]}
+seeds["brainstorm-closer"] = ("shop", "Bring people back, closer", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, {
+    "title": "Closer: warm bread, and one message a day", "why": "Both scenes come from what you said in round 1.", "draft": BAKERY_DRAFT, "shownAt": NOW - 10 * M,
+    "scenes": [scene("One message, one tray", "Tuesday, 16:40. The only message of the day.", "one-message", "Warm bread, and a shop that never nags.", "She misses it, and hears nothing until tomorrow."),
+               scene("The shelf at six", "Tuesday, 18:00. Three loaves are left.", "shelf", "The last bread finds the person who wants it.", "People learn to wait for half price.")]}]}}})
+# Nothing is left to draw: the draft stands alone for the yes.
+seeds["brainstorm-draft"] = ("shop", "Bring people back, agreed", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, {
+    "title": "Is this what you want?", "scenes": [], "draft": {**BAKERY_DRAFT, "lines": BAKERY_DRAFT["lines"][:3]}, "shownAt": NOW - 10 * M}]}}})
+
 # ── On you: the intent written back ──────────────────────────────────────
 # A page source's screenshot: one the repo holds, and one that is gone, which the pane names in a line.
 BOOKING_DESIGN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "booking-design.png")

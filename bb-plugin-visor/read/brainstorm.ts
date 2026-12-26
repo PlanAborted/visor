@@ -1,13 +1,16 @@
 // Reading a brainstorm: the round that stands, whether it waits on the user, and what comes next. The brainstorm finds a
 // task's intent backwards: the session shows a few drawn possibilities, and what the user wants is written down from
 // their reactions. Its writes are the intent domain's (domains/intent/brainstorm.ts).
-import { Reaction, type Brainstorm, type Interview, type Round, type Scene } from "../model/index.js";
+import { DraftState, Reaction, type Brainstorm, type DraftLine, type Interview, type Round, type Scene, type Task } from "../model/index.js";
 
 type Holds = Pick<Interview, "brainstorm"> | null | undefined;
 
 /** Whether a brainstorm runs: rounds of scenes stand in for the questions, until the user agrees what they want. */
 export const brainstormRuns = (interview: Interview | null | undefined): interview is Interview & { brainstorm: Brainstorm } =>
   interview?.brainstorm != null && interview.brainstorm.endedAt === null;
+
+/** Whether the task's intent is found by a brainstorm that did not end: one that runs, or one the ask starts with no round shown yet. */
+export const brainstorms = (task: Pick<Task, "asked" | "interview">): boolean => brainstormRuns(task.interview) || (task.interview === null && task.asked?.brainstorm === true);
 
 /** The drawn scenes of a round, and its small ideas: a scene with no picture is an idea in one line. */
 export const drawnOf = (round: Pick<Round, "scenes">): Scene[] => round.scenes.filter((scene) => scene.picture !== null);
@@ -24,6 +27,34 @@ export function roundNow(interview: Holds): { round: Round; number: number } | n
 export function waitingRound(interview: Holds): { round: Round; number: number } | null {
   const now = roundNow(interview);
   return now && now.round.reactedAt === null ? now : null;
+}
+
+/** Whether the user's yes to this round's draft ended the brainstorm: the round then holds no reaction of its own. */
+export const agreedRound = (interview: Holds, round: Round): boolean => interview?.brainstorm?.endedAt != null && interview.brainstorm.endedAt === round.reactedAt;
+
+/** The lines of a round's draft that stand one way; none on a round with no draft. */
+export const draftLines = (round: Pick<Round, "draft">, state: DraftState): DraftLine[] => round.draft?.lines.filter((line) => line.state === state) ?? [];
+
+/** Whether the user can agree the round's draft as what they want: it holds something wanted. */
+export const agreeable = (round: Pick<Round, "draft">): boolean => draftLines(round, DraftState.wanted).length > 0;
+
+/** The scene of that name the user reacted to last, whatever its capitals; else the last one shown; null when no round showed it. */
+export function sceneNamed(interview: Holds, name: string): Scene | null {
+  const shown = (interview?.brainstorm?.rounds ?? []).flatMap((round) => round.scenes).filter((scene) => scene.name.toLowerCase() === name.toLowerCase());
+  return shown.filter((scene) => scene.reaction !== Reaction.none).at(-1) ?? shown.at(-1) ?? null;
+}
+
+/** What a line of the draft comes from, as the sheet says it beside the line; null on an open line that names nothing. */
+export function draftSource(interview: Holds, { quote, scene: name }: Pick<DraftLine, "quote" | "scene">): string | null {
+  if (quote !== null) return `“${quote}”`;
+  const scene = name === null ? null : sceneNamed(interview, name);
+  if (!scene) return null;
+  switch (scene.reaction) {
+    case Reaction.more: return scene.picture === null ? `You asked to see ${scene.name} drawn` : `You said more of ${scene.name}`;
+    case Reaction.mix: return `You asked to mix in ${scene.name}`;
+    case Reaction.not: return `You said not this to ${scene.name}`;
+    case Reaction.none: return `You said nothing of ${scene.name}`;
+  }
 }
 
 /** The number of the round Claude draws next. */

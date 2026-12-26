@@ -16,7 +16,7 @@ import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type Ask
 import { textDiffers } from "./merge.js";
 import { DECIDER } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
-import { brainstormRuns, saidOf, waitingRound } from "./brainstorm.js";
+import { agreedRound, brainstormRuns, brainstorms, saidOf, waitingRound } from "./brainstorm.js";
 import { awaitsAgreement, currentOf, interviewRuns, isAgreed, provenLines } from "./interview.js";
 import { landingStages, landText, PULL_STAGES, pullLandingStages, PullStage, StageState, stageOfPull, type StageRow } from "./landing.js";
 import { allMerged, buildSteps, claudeDoes, hasLanded, homeOf, isDeferredHold, MoveFact, moveOf, Nobody, nothingToLand, progressOf, pullName, pullStateOf, pullWaitOf, retold, STAGES, stageInHand, stepTimeOf, taskPaneShows, waitsUntil, type Move, type TaskTabId, type ThreadState } from "./move.js";
@@ -166,7 +166,7 @@ function intentRows(task: Task): StepRow[] {
   const rows: StepRow[] = brief ? [{ key: BRIEF_KEY, state: "done", title: "What this task is about", trailing: brief.version > 1 ? `v${brief.version}` : undefined, opens }] : [];
   const waits = waitingRound(interview);
   for (const [index, round] of (interview?.brainstorm?.rounds ?? []).entries()) {
-    rows.push({ key: roundKey(index + 1), state: round === waits?.round ? "you" : "done", title: `Round ${index + 1}`, about: round === waits?.round ? undefined : saidOf(round), opens });
+    rows.push({ key: roundKey(index + 1), state: round === waits?.round ? "you" : "done", title: `Round ${index + 1}`, about: round === waits?.round ? undefined : agreedRound(interview, round) ? "Agreed as what you want" : saidOf(round), opens });
   }
   for (const branch of interview?.branches ?? []) {
     if (branch.whose !== "user") continue;
@@ -186,10 +186,13 @@ function intentRow(on: On): StepRow {
   const { interview } = task;
   const sub = intentRows(task);
   // The stage is named for what runs in it: a brainstorm ends at the moment the intent is agreed.
-  const base = { key: "intent", title: brainstormRuns(interview) ? "Brainstorm" : "Intent", opens: "intent" as const, rows: sub.length > 0 ? sub : undefined };
+  const base = { key: "intent", title: brainstorms(task) ? "Brainstorm" : "Intent", opens: "intent" as const, rows: sub.length > 0 ? sub : undefined };
   if (on.at > INTENT) return { ...base, state: "done" };
   const round = brainstormRuns(interview) ? waitingRound(interview) : null;
-  if (round && on.move.group === "needs-you") return { ...base, state: "you", lead: `Round ${round.number}, for you to react to.`, about: round.round.title, cta: "See the scenes" };
+  if (round && on.move.group === "needs-you") {
+    const alone = round.round.scenes.length === 0;
+    return { ...base, state: "you", lead: alone ? "Drafted, for you to agree." : `Round ${round.number}, for you to react to.`, about: alone ? round.round.draft?.purpose : round.round.title, cta: alone ? "See the intent" : "See the scenes" };
+  }
   const current = currentOf(interview);
   if (current && interview) {
     const asked = interview.branches.filter((branch) => branch.whose === "user");

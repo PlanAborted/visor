@@ -87,7 +87,9 @@ const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => stri
   },
   react: (task) => {
     const waits = waitingRound(task.interview);
-    return `${plural(waits ? drawnOf(waits.round).length : 0, "scene")} to look at`;
+    const scenes = waits ? drawnOf(waits.round).length : 0;
+    if (waits?.round.draft) return scenes > 0 ? "Is it getting closer?" : "Is this what you want?";
+    return `${plural(scenes, "scene")} to look at`;
   },
   answer: (task) => {
     const current = task.interview && currentOf(task.interview);

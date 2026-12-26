@@ -1,5 +1,6 @@
 // The chief's visor_chief_tasks: every task as the chief reads it, or one task as a summary or in full.
 import { z } from "zod";
+import { drawnOf, roundNow } from "../../../read/brainstorm.js";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { NOT_READ, RANK_RULE, timeOf, type Ranked } from "../../../model/index.js";
@@ -45,6 +46,12 @@ const standing = (artifact: { version: number; status: string; note: string | nu
  * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
  * SHOP-13's whole record passed 100,000 characters (2026-12-08), more than the chief's tool output holds.
  */
+/** The round of a brainstorm that stands, for the chief to say where it is; null on a task that runs none. */
+function roundOf(interview: Task["interview"]) {
+  const last = roundNow(interview);
+  return last && { number: last.number, title: last.round.title, scenes: drawnOf(last.round).length, waitsOnUser: last.round.reactedAt === null, draft: last.round.draft?.purpose ?? null };
+}
+
 function summaryOf(task: Task) {
   return {
     kind: task.kind,
@@ -61,7 +68,7 @@ function summaryOf(task: Task) {
     })),
     intent: task.intent,
     brief: task.brief,
-    interview: task.interview ? { current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview) } : null,
+    interview: task.interview ? { current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview), round: roundOf(task.interview) } : null,
     steps: task.steps.map((step, index) => ({ number: index + 1, title: step.title, owner: step.owner, state: step.state, note: step.note, proof: step.proof, waitsOn: step.waitsOn, afterLanding: step.afterLanding })),
     openQuestions: task.decisions.filter((decision) => decision.status === "waiting"),
     plan: standing(task.plan),
@@ -97,7 +104,7 @@ function fullOf(task: Task) {
     brief: task.brief,
     // What the brief rests on: the ids each question's rests names.
     grounding: task.grounding,
-    interview: task.interview ? { ...task.interview, current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview) } : null,
+    interview: task.interview ? { ...task.interview, current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview), round: roundOf(task.interview) } : null,
     steps: task.steps.map((step, index) => ({ number: index + 1, ...step })),
     questions: task.decisions,
     plan: task.plan,

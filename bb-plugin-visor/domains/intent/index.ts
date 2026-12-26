@@ -3,9 +3,9 @@
 // may change is in rules.ts; the reads of the interview are in read/interview.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { briefInputSchema, changeRowSchema, criterionSchema, groundingInputSchema, type HostClient, INTENT_ITEM, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MAX_IDEAS, MAX_SCENES, MIN_CHANGE_ROWS, MIN_SCENES, Reaction, type Round, shownRoundSchema, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
+import { briefInputSchema, changeRowSchema, criterionSchema, DraftState, groundingInputSchema, type HostClient, INTENT_ITEM, intentDraftSchema, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MAX_DRAFT_LINES, MAX_IDEAS, MAX_SCENES, MIN_CHANGE_ROWS, MIN_SCENES, Reaction, type Round, shownRoundSchema, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
 import { code, deciderOf, quoted, refuse, typedSince, USER_ANSWERED, type Kernel } from "../../kernel/index.js";
-import { isAgreed, nextOf } from "../../read/interview.js";
+import { isAgreed, nextOf, ROUND_ONE } from "../../read/interview.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { Context } from "../context/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -13,8 +13,8 @@ import type { Settings } from "../settings/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { AGREED_BY_CHIEF, AGREED_BY_USER } from "../../read/interview.js";
-import { drawnOf, reactionSaid, roundNow, saidOf } from "../../read/brainstorm.js";
-import { react, reactInThread, showRound } from "./brainstorm.js";
+import { brainstorms, draftLines, drawnOf, reactionSaid, roundNow, saidOf } from "../../read/brainstorm.js";
+import { agreeDraft, react, reactInThread, showRound } from "./brainstorm.js";
 import { agreeInPane, answerInPane, applyIntent } from "./rules.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { briefRefusal } from "../../read/brief.js";
@@ -22,7 +22,7 @@ import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "..
 import { figmaFrames, figmaRefusal } from "../../read/figma.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
-export { react, reactInThread, showRound } from "./brainstorm.js";
+export { agreeDraft, react, reactInThread, showRound } from "./brainstorm.js";
 export { agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
 
 /** The intent the user agreed, which a plan's or a step list's own line never replaces. */
@@ -193,6 +193,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
       if (mechanic) return refuse(mechanic);
       const noBrief = briefRefusal(task);
       if (noBrief) return refuse(noBrief);
+      if (task && task.interview === null && brainstorms(task)) return refuse(ROUND_ONE);
       const shown = [
         ...input.branches.flatMap((branch) => [branch.title, branch.plain, branch.question, branch.why, ...(branch.changes ?? []).flatMap((row) => [row.answer, row.effect]), branch.take]),
         ...(input.understanding ? [input.understanding.purpose, ...input.understanding.done, ...input.understanding.notWanted, ...input.understanding.touches] : []),
@@ -271,29 +272,48 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
 
   bb.agents.registerTool({
     name: "visor_brainstorm",
-    description: `Find what the user wants by showing them possibilities, when their ask asks to see what is possible or holds no clear picture yet (the run-task skill's stages/brainstorm.md). It stands in for visor_intent's questions. The user reacts to a whole round at once, on the Intent stage's sheet or in this thread, and you draw the next round from what they said.\n- ask: the user's own words, word for word. The first call gives it.\n- reaction: what the user typed in this thread on the last round, as quote, exactly as they wrote it, whole; the plugin checks it. A reaction given on the sheet is recorded already.\n- round: the scenes to show. title: what they are all about, as the sheet's heading. why: one line on what they come from. scenes: ${MIN_SCENES} to ${MAX_SCENES} drawn possibilities, each with a name the user can say back, moment (who, when, what happens, from a real day), picture (the absolute path of the image you drew, which you opened and looked at), possible (what it makes possible) and couldFail (why it could fail). ideas: up to ${MAX_IDEAS} smaller ones, a name and one moment each, which the user can ask you to draw. Mark none as the best: a taste has no recommended answer.\nA round shown before the user reacted to the last one replaces it. After it, end your turn: a round that waits is the user's.`,
+    description: `Find what the user wants by showing them possibilities, when their ask asks to see what is possible or holds no clear picture yet (the run-task skill's stages/brainstorm.md). It stands in for visor_intent's questions. The user reacts to a whole round at once, on the Intent stage's sheet or in this thread, and you draw the next round from what they said.\n- ask: the user's own words, word for word. The first call gives it.\n- reaction: what the user typed in this thread on the last round, as quote, exactly as they wrote it, whole; the plugin checks it. A reaction given on the sheet is recorded already.\n- round: the scenes to show. title: what they are all about, as the sheet's heading. why: one line on what they come from. scenes: ${MIN_SCENES} to ${MAX_SCENES} drawn possibilities, each with a name the user can say back, moment (who, when, what happens, from a real day), picture (the absolute path of the image you drew, which you opened and looked at), possible (what it makes possible) and couldFail (why it could fail). ideas: up to ${MAX_IDEAS} smaller ones, a name and one moment each, which the user can ask you to draw. Mark none as the best: a taste has no recommended answer.\n- draft: from round two on, with every round: what the user wants so far, written from their reactions, which they correct or agree under the scenes. purpose: one sentence on what the scenes they liked share. lines: at most ${MAX_DRAFT_LINES} of each state, wanted, ruledOut or open, each with what it comes from: scene (the name of the scene they reacted to) or quote (their own words, exactly). A wanted or ruledOut line with neither is refused, and silence on a scene is no reaction: what they said nothing of stands under open, or is left out. With nothing left to draw, give the draft alone, with no round.\n- agreed: when the user agreed the draft in this thread, their own words saying it, exactly. A yes pressed on the sheet is recorded already.\nA round shown before the user reacted to the last one replaces it. After it, end your turn: a round that waits is the user's.`,
     presentation: { label: { pending: "Showing possibilities", completed: "Showed possibilities" } },
     parameters: z.object({
       ask: z.string().trim().min(1).nullable().default(null),
       reaction: z.object({ quote: z.string().trim().min(1) }).nullable().default(null),
       round: shownRoundSchema.nullable().default(null),
+      draft: intentDraftSchema.nullable().default(null),
+      agreed: z.object({ quote: z.string().trim().min(1) }).nullable().default(null),
     }),
-    async execute({ ask, reaction, round }, { threadId }) {
+    async execute({ ask, reaction, round, draft, agreed }, { threadId }) {
       const task = await readTask(threadId);
       const refusal = mechanicRefusal(task) ?? briefRefusal(task);
       if (refusal) return refuse(refusal);
       if (!task) return refuse("No task yet. Name it with visor_begin first.");
-      if (!round && !reaction) return refuse("Give a round to show, or the user's reaction to the last one.");
+      if (task.part) return refuse("A part of a swarm builds what its split says, and brainstorms nothing.");
+      if (agreed && (round || draft || reaction)) return refuse("The user agrees the draft as they read it: record agreed alone.");
+      if (!round && !draft && !reaction && !agreed) return refuse("Give a round to show, the draft, or the user's reaction to the last one.");
+      const shown = [
+        ...(round ? [round.title, round.why, ...round.scenes.flatMap((scene) => [scene.name, scene.moment, scene.possible, scene.couldFail]), ...round.ideas.flatMap((idea) => [idea.name, idea.moment])] : []),
+        ...(draft ? [draft.purpose, ...draft.lines.map((line) => line.text)] : []),
+      ];
+      const words = await wordsRefusalFor(threadId, { texts: shown.filter((text) => text !== null) });
+      if (words) return refuse(words);
       if (round) {
-        const shown = [round.title, round.why, ...round.scenes.flatMap((scene) => [scene.name, scene.moment, scene.possible, scene.couldFail]), ...round.ideas.flatMap((idea) => [idea.name, idea.moment])];
-        const words = await wordsRefusalFor(threadId, { texts: shown.filter((text) => text !== null) });
-        if (words) return refuse(words);
         const storage = await bb.sdk.threads.storageLocation({ threadId });
         const { missing } = await host.call("unseenFiles", { paths: round.scenes.map((scene) => scene.picture), folders: false }, { hostId: storage.hostId });
         if (missing.length > 0) return refuse(`Not found, or empty, on the thread's machine: ${missing.join(", ")}. Draw each scene's picture and look at it before you show it.`);
       }
       const last = roundNow(await interviewOf(threadId));
-      if (reaction && !(last && quoted(await typedSince(bb, threadId, last.round.shownAt), reaction.quote, true))) {
+      const typed = reaction || agreed ? await typedSince(bb, threadId, last?.round.shownAt ?? 0) : [];
+      if (agreed) {
+        if (!last || !quoted(typed, agreed.quote, true)) return refuse("That quote is not in what the user typed in this thread since the draft was shown. Quote their own words exactly, or wait for them; a yes pressed on the sheet is recorded already.");
+        const open = await agree(threadId, last.round.shownAt, agreed.quote);
+        return open.refusal !== null ? refuse(open.refusal) : [open.next, ...open.lines].join("\n");
+      }
+      // A line's quote is the user's own words, from the ask on, or from the reactions their sheets sent.
+      if (draft) {
+        const theirs = [...(await typedSince(bb, threadId, 0)), ...((await interviewOf(threadId))?.brainstorm?.rounds ?? []).flatMap((each) => each.words ?? [])];
+        const unsaid = draft.lines.find((line) => line.quote !== null && !quoted(theirs, line.quote, true));
+        if (unsaid) return refuse(`The quote under "${unsaid.text}" is not in what the user wrote: quote their own words exactly, or name the scene they reacted to.`);
+      }
+      if (reaction && !(last && quoted(typed, reaction.quote, true))) {
         return refuse("That quote is not in what the user typed in this thread since the last round was shown. Quote their own words exactly, or wait for them; a reaction given on the sheet is recorded already.");
       }
       type Reply = string | ReturnType<typeof refuse>;
@@ -305,7 +325,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         if (heard && heard.refusal !== null) return { interview: null, out: refuse(heard.refusal) };
         const held = heard ? heard.interview : current;
         reacted = heard ? (roundNow(held)?.round ?? null) : null;
-        const applied = round ? showRound(held, ask, round, now) : null;
+        const applied = round || draft ? showRound(held, ask, round, draft, now) : null;
         if (applied && applied.refusal !== null) return { interview: null, out: refuse(applied.refusal) };
         const interview = applied ? applied.interview : held;
         return interview ? { interview, out: nextOf(interview) } : { interview: null, out: refuse("No round was shown yet.") };
@@ -319,7 +339,39 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
   const rememberReaction = (threadId: string, task: Task, round: Round, source?: string) =>
     remember(threadId, task, [{ item: itemKey("round", round.shownAt), kind: "intent", question: round.title, choice: saidOf(round), ...(source ? { source } : {}) }]);
 
+  /** The user's yes to the draft: the intent stands agreed and the brainstorm ends. What the session hears of it, or why it is refused. */
+  async function agree(threadId: string, shownAt: number, quote?: string): Promise<{ refusal: string } | { refusal: null; next: string; lines: string[] }> {
+    const { refusal, round } = await updateInterview<{ refusal: string | null; round: Round | null }>(threadId, (current) => {
+      const applied = agreeDraft(current, shownAt, Date.now(), quote);
+      if (applied.refusal !== null) return { interview: null, out: { refusal: applied.refusal, round: null } };
+      return { interview: applied.interview, out: { refusal: null, round: roundNow(applied.interview)!.round } };
+    });
+    if (refusal !== null || round === null) return { refusal: refusal ?? "No draft waits for the user." };
+    const task = await requireTask(threadId);
+    await remember(threadId, task, [
+      { item: itemKey("round", round.shownAt), kind: "intent", question: `The intent: ${round.draft?.purpose ?? ""}`, choice: "Agreed", ...(quote ? { source: `Said in the task's thread: "${quote}"` } : {}) },
+    ]);
+    const card = await describeCard(threadId);
+    const open = draftLines(round, DraftState.open).map((line) => line.text);
+    return {
+      refusal: null,
+      next: afterYes(task),
+      lines: [...(open.length > 0 ? [`Still open, for you to settle with what you propose next, never as a question of what they want: ${open.join("; ")}.`] : []), ...(card ? [card] : [])],
+    };
+  }
+
+  /** What follows an agreed intent: what a step back withdrew is written again first, a started work goes on, and a new one is sized. */
+  const afterYes = (task: Task): string => writeAgain(task, null) ?? (task.steps.length > 0 || task.plan ? "Go on with the work, on the intent as it now stands." : "Size the task.");
+
   const handlers = {
+    /** The user's yes to the draft of a brainstorm. No chief path reaches it, as to a reaction. */
+    brainstorm_agree: async ({ threadId, round }: RpcInput<"brainstorm_agree">) => {
+      if (deciderOf(said) !== "user") throw new Error("Only the user agrees what a brainstorm found");
+      const agreed = await agree(threadId, round);
+      if (agreed.refusal !== null) throw new Error(agreed.refusal);
+      await notice(threadId, { title: "The user agreed what they want", lines: agreed.lines, next: agreed.next }, { mode: "steer-if-active" });
+      return requireTask(threadId);
+    },
     // The user's reaction to a round of scenes. No chief path reaches it: what the user likes is theirs to say.
     brainstorm_react: async ({ threadId, round: shownAt, reactions, words }: RpcInput<"brainstorm_react">) => {
       if (deciderOf(said) !== "user") throw new Error("Only the user reacts to a scene");
@@ -393,7 +445,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
       });
       const sized = await readTask(threadId);
       // A plan or a later ask withdrawn while the intent was asked again is written again first.
-      const next = (sized && writeAgain(sized, null)) ?? (sized && (sized.steps.length > 0 || sized.plan) ? "Go on with the work, on the intent as it now stands." : "Size the task.");
+      const next = sized ? afterYes(sized) : "Size the task.";
       if (sized) {
         await remember(threadId, sized, [{ item: INTENT_ITEM, kind: "intent", question: `The intent: ${sized.interview?.understanding?.purpose ?? ""}`, choice: "Agreed" }]);
       }
