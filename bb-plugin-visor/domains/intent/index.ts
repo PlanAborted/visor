@@ -324,7 +324,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
       }
       for (const { text, quote } of draft?.lines ?? []) {
         if (quote !== null && !(await saidToTask(threadId, task, quote, true))) {
-          return refuse(`The quote under "${text}" is not in what the user wrote to this task, here, through the chief, in the ask or on a sheet: quote their own words exactly, or name the scene they reacted to.`);
+          return refuse(`The quote under "${text}" is not in what the user wrote to this task: here, through the chief, in the ask, on a card or on a sheet. Quote their own words exactly, or name the scene they reacted to.`);
         }
       }
       if (reaction && !(last && quoted(typed, reaction.quote, true))) {

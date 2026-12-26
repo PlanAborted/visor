@@ -105,6 +105,8 @@ export default async function plugin(bb: BbPluginApi) {
     runAs: (threadId, kind) => runAs(threadId, kind),
     chief: () => chief,
     chiefState: async () => chief?.state() ?? null,
+    // The decisions domain is made below: a quote's check reads its record only once a session calls a tool.
+    records: () => decisions.records.all(),
     handContext,
     missingContext,
     brokenNow,
