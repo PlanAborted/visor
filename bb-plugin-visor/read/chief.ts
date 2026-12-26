@@ -3,6 +3,7 @@
 import type { Decision, Task } from "../model/index.js";
 import { automaticTakes, builtIsUsers, planIsUsers, workIsUsers, type AskKind } from "./asks.js";
 import { brainstormRuns } from "./brainstorm.js";
+import { yesIsUsers } from "./interview.js";
 import { chiefRunStopped, itemOf, landingStopped, MoveFact, type Move, type WaitingItem } from "./move.js";
 
 /**
@@ -35,7 +36,7 @@ function askKindOf(task: Task, item: WaitingItem, move: Move): AskKind | null {
     case "outgoing":
       return "send";
     case "move":
-      return move.ask === "answer" ? (brainstormRuns(task.interview) ? "react" : "answer") : null;
+      return move.ask === "answer" ? (brainstormRuns(task.interview) || yesIsUsers(task.interview) ? "react" : "answer") : null;
   }
 }
 

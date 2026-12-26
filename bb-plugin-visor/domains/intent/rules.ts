@@ -18,6 +18,9 @@ export type Applied = { interview: Interview; refusal: null } | { interview: nul
 
 export const refused = (refusal: string): Applied => ({ interview: null, refusal });
 
+/** What becomes of a fact not found yet when the user agrees a brainstorm's draft. */
+export const AGREED_WITHOUT = "The user agreed what they want before it was found.";
+
 /** A branch that depends on itself, through any path, never reaches the frontier. */
 function cycleIn(branches: readonly Branch[]): string | null {
   const needs = new Map(branches.map((branch) => [branch.id, branch.dependsOn]));
@@ -115,6 +118,7 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
     const branch = byId(fact.id);
     if (!branch) return refused(`No branch ${fact.id}: map it in branches first.`);
     if (branch.whose === "user") return refused(`Branch ${fact.id} is the user's decision: only they answer it.`);
+    if (branch.answer === AGREED_WITHOUT) return refused(`The user agreed the intent without ${fact.id}: put what you found in the plan. Mapped again here, it would ask for their yes again.`);
     if (branch.state === "dropped") return refused(`Branch ${fact.id} is dropped. Map it again to find it.`);
     put(fact.id, { state: "settled", answer: fact.answer, settledAt: now });
   }

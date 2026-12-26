@@ -44,9 +44,12 @@ export function sceneNamed(interview: Holds, name: string): Scene | null {
   return shown.filter((scene) => scene.reaction !== Reaction.none).at(-1) ?? shown.at(-1) ?? null;
 }
 
-/** Whether the user wrote something on a round that shows the scene: their words can speak of it, though they pressed nothing on it. */
-export const wordsMaySpeakOf = (interview: Holds, name: string): boolean =>
-  (interview?.brainstorm?.rounds ?? []).some((round) => round.words !== null && round.scenes.some((scene) => scene.name.toLowerCase() === name.toLowerCase()));
+/** Whether the user wrote something on the round that first shows the scene, or on a later one: their words can speak of it, though they pressed nothing on it. */
+export function wordsMaySpeakOf(interview: Holds, name: string): boolean {
+  const rounds = interview?.brainstorm?.rounds ?? [];
+  const first = rounds.findIndex((round) => round.scenes.some((scene) => scene.name.toLowerCase() === name.toLowerCase()));
+  return first !== -1 && rounds.slice(first).some((round) => round.words !== null);
+}
 
 /** What a line of the draft comes from, as the sheet says it beside the line; null on an open line that names nothing. */
 export function draftSource(interview: Holds, { quote, scene: name }: Pick<DraftLine, "quote" | "scene">): string | null {

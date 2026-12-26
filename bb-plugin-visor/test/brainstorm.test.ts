@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DraftState, type IntentDraft, itemKey, Reaction, taskSchema, type Interview, type ShownRound, type Task } from "../model/index.js";
-import { agreeDraft, applyIntent, react, reactInThread, showRound, type Applied } from "../domains/intent/index.js";
+import { agreeDraft, applyIntent, endBrainstorm, react, reactInThread, showRound, type Applied } from "../domains/intent/index.js";
 import { brainstormRuns, brainstorms, draftSource, roundNow, saidOf, waitingRound } from "../read/brainstorm.js";
 import { switched } from "../domains/tasks/switch.js";
 import { AGREE_MOVE } from "../read/asks.js";
@@ -233,12 +233,38 @@ test("a fact the session still looks for holds no yes back, and no round drops i
   assert.equal(doneLines(withInterview(done(agreeDraft(looking, 3, 6)))).length, 2);
 });
 
+test("a fact found after the yes goes to the plan, and the yes stands", () => {
+  const looking = done(applyIntent(done(second()), { ...INTENT, branches: [branch("session")] }, 4));
+  const agreed = done(agreeDraft(looking, 3, 6));
+  assert.match(applyIntent(agreed, { ...INTENT, settled: [{ id: "who", answer: "Rosa" }] }, 7).refusal ?? "", /put what you found in the plan/);
+});
+
+test("words on a later round can speak of a scene an earlier one showed", () => {
+  const next = done(showRound(done(react(shownAt1(), 1, [{ name: "The warm tray", reaction: Reaction.more }], null, 2)), null, { ...ROUND, scenes: [scene("The oven bell"), scene("The night shelf")] }, { ...DRAFT, lines: [DRAFT.lines[0]!] }, 3));
+  const later = done(react(next, 3, [], "Bread for a neighbour was nice too", 4));
+  assert.equal(draftSource(later, { scene: "Bread for a neighbour", quote: null }), "You pressed nothing on Bread for a neighbour");
+});
+
+test("a yes that came first is not lost when the user's words end the brainstorm", () => {
+  const agreed = done(agreeDraft(done(second()), 3, 4));
+  assert.match(endBrainstorm(agreed, 5).refusal ?? "", /No brainstorm runs here/);
+});
+
+test("a question asked on the agreed intent goes when the yes is taken back", () => {
+  const agreed = done(agreeDraft(done(second()), 3, 4));
+  const asking = withInterview(done(applyIntent(agreed, { ...INTENT, branches: [branch("user")] }, 5)));
+  const item = askedItem(withInterview(done(second())), "react")!;
+  assert.equal(reopen(asking, { kind: "intent", item, by: "user", choice: "Agreed" }).task?.interview?.branches[0]?.state, "dropped");
+});
+
 test("an agreed intent of a brainstorm changes only with the user's yes again", () => {
   const agreed = done(agreeDraft(done(second()), 3, 4));
   assert.match(applyIntent(agreed, { ...INTENT, ask: "Send it by mail", asStated: true }, 5).refusal ?? "", /waits for their yes again/);
   const restated = done(applyIntent(agreed, { ...INTENT, ask: "Send it by mail", understanding: { ...agreed.understanding!, done: ["A mail when your bread leaves the oven"] } }, 5));
   assert.match(sizingRefusal(withInterview(restated)) ?? "", /did not agree the intent yet/);
   assert.equal(moveOf(withInterview(restated), REST).text, AGREE_MOVE);
+  const mine = { ...withInterview(restated), work: false };
+  assert.equal(chiefMay(mine, moveOf(mine, REST), true), null);
   assert.equal(sizingRefusal(withInterview(done(applyIntent(restated, { ...INTENT, agreed: "Yes, by mail" }, 6)))), null);
 });
 

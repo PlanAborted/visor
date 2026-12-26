@@ -1,6 +1,6 @@
 // The chief's visor_chief_tasks: every task as the chief reads it, or one task as a summary or in full.
 import { z } from "zod";
-import { drawnOf, roundNow } from "../../../read/brainstorm.js";
+import { drawnOf, roundNow, waitingRound } from "../../../read/brainstorm.js";
 import { awaitsAgreement, currentOf } from "../../../read/interview.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { NOT_READ, RANK_RULE, timeOf, type Ranked } from "../../../model/index.js";
@@ -44,7 +44,7 @@ const standing = (artifact: { version: number; status: string; note: string | nu
 /** The round of a brainstorm that stands, for the chief to say where it is; null on a task that runs none. */
 function roundOf(interview: Task["interview"]) {
   const last = roundNow(interview);
-  return last && { number: last.number, title: last.round.title, scenes: drawnOf(last.round).length, waitsOnUser: last.round.reactedAt === null, draft: last.round.draft?.purpose ?? null };
+  return last && { number: last.number, title: last.round.title, scenes: drawnOf(last.round).length, waitsOnUser: waitingRound(interview) !== null, draft: last.round.draft?.purpose ?? null };
 }
 
 /**

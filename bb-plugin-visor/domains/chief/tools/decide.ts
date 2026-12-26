@@ -6,7 +6,7 @@ import { taskRef } from "./tasks.js";
 import { CHIEF_CHANGED, itemKey, line, TAKEN_BACK, type Task } from "../../../model/index.js";
 import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, planIsUsers, workIsUsers } from "../../../read/asks.js";
 import { brainstorms } from "../../../read/brainstorm.js";
-import { awaitsAgreement, currentOf } from "../../../read/interview.js";
+import { awaitsAgreement, currentOf, yesIsUsers } from "../../../read/interview.js";
 import { chiefRunStopped, landingStopped, SETUP_REFUSAL } from "../../../read/move.js";
 import { chiefMayNot } from "../../../read/chief.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
@@ -95,8 +95,8 @@ export function registerDecide(kit: ChiefToolKit): void {
   /** The intent interview: a branch answered, or the intent written back agreed. */
   async function decideIntent({ call, task, onMine, theirs }: Deciding) {
     const { task: id, decision: verdict, branch, words, reason } = call;
-    if (brainstorms(task)) {
-      return refuse(`That task is a brainstorm: what the user likes, and their yes to what it found, are theirs to say, Automatic or not. A round that waits is in their queue already: give them the task's line ${taskRef(id)}, and never your guess.`);
+    if (brainstorms(task) || yesIsUsers(task.interview)) {
+      return refuse(`That task's intent comes from a brainstorm: what the user likes, and their yes to what it found, are theirs to say, Automatic or not. A round that waits is in their queue already: give them the task's line ${taskRef(id)}, and never your guess.`);
     }
     if (!onMine) {
       return refuse(`The session asks the user what they mean, in their own words, while their Automatic switch is Off or the task is not your child. Give them the task's line ${taskRef(id)}.`);

@@ -95,6 +95,11 @@ export function awaitsAgreement(interview: Interview | null | undefined): boolea
   return Boolean(statedOf(interview) && !isAgreed(interview));
 }
 
+/** Whether the intent waits on a yes only the user gives, Automatic or not: they agreed it in a brainstorm, and it was written again since. */
+export function yesIsUsers(interview: Interview | null | undefined): boolean {
+  return awaitsAgreement(interview) && (interview?.brainstorm?.rounds ?? []).some((round) => round.agreed);
+}
+
 // ── The gate, and what the session hears ─────────────────────────────────
 
 /** What a task whose ask starts a brainstorm does first. */
