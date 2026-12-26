@@ -186,6 +186,8 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
 export function roundParts(threadId: string, interview: Interview | null, now: Round | null, stands: Stands | null, open: (key: string) => boolean): FoldPart[] {
   const earlier = (interview?.brainstorm?.rounds ?? []).filter((round) => round !== now);
   const drafts = draftsApart(earlier, stands);
+  // Its draft is the intent until another round comes after it: an intent asked again can take one.
+  const intentRound = now === null && earlier.at(-1)?.agreed ? earlier.at(-1) : null;
   return earlier.map((round, index) => {
     const apart = drafts[index];
     return {
@@ -198,7 +200,7 @@ export function roundParts(threadId: string, interview: Interview | null, now: R
           {round.scenes.length === 0 ? null : <Claims>
             {round.scenes.map((scene) => <ClaimRow key={scene.name} state="said" claim={reactionSaid(scene) ?? scene.name} proof={<>{scene.moment}<ScenePicture threadId={threadId} scene={scene} /></>} />)}
           </Claims>}
-          {apart ? <DraftBefore apart={apart} number={index + 1} agreed={round.agreed} /> : null}
+          {apart ? <DraftBefore apart={apart} number={index + 1} agreed={round === intentRound} /> : null}
         </div>
       ),
     };
