@@ -394,6 +394,30 @@ export function withSent(ctx, threadId, text, failures) {
   });
 }
 
+/**
+ * Who has each open item, under Automatic: `children` are the chief's, `working` have a session at work, and `handed` says
+ * by thread which item was handed over, and whether the chief (or the part's lead) was told of it. An item that no
+ * hand-over names is the user's, or waits for the part's lead.
+ */
+export async function withHands(ctx, { chief, children = [], working = [], handed }, failures) {
+  await ctx.route('**/sidebar', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.threads = json.threads.map((thread) => ({
+      ...thread,
+      ...(children.includes(thread.id) ? { parentThreadId: chief } : {}),
+      ...(working.includes(thread.id) ? { status: 'active', runtimeStatus: 'active' } : {}),
+    }));
+    return route.fulfill({ response: res, json });
+  });
+  return ctx.route(RPC(['chief_get']), async (route) => {
+    const res = await fetchFresh(route, failures); if (!res) return;
+    const json = await res.json();
+    json.result = { ...json.result, automatic: true, handed };
+    return route.fulfill({ response: res, json });
+  });
+}
+
 /** The task of `threadId` with `change` over its record, as every read of it answers. */
 export function withTask(ctx, threadId, change, failures) {
   return ctx.route(RPC(['tasks_all', 'task_get']), async (route) => {
