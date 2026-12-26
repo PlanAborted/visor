@@ -5,7 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { briefInputSchema, changeRowSchema, criterionSchema, DraftState, groundingInputSchema, type HostClient, INTENT_ITEM, intentDraftSchema, itemKey, line, mappedBranchSchema, MAX_BRANCHES, MAX_CHANGE_ROWS, MAX_DRAFT_LINES, MAX_IDEAS, MAX_SCENES, MIN_CHANGE_ROWS, MIN_SCENES, Reaction, type Round, shownRoundSchema, taskSchema, understandingSchema, type GroundingSource, type Interview, PARENT, type RpcInput, type Task, type Ticket } from "../../model/index.js";
 import { code, deciderOf, quoted, refuse, typedSince, USER_ANSWERED, type Kernel } from "../../kernel/index.js";
-import { isAgreed, nextOf, ROUND_ONE } from "../../read/interview.js";
+import { isAgreed, nextOf, ROUND_ONE, yesIsUsers } from "../../read/interview.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { Context } from "../context/index.js";
 import type { Decisions } from "../decisions/index.js";
@@ -22,7 +22,7 @@ import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "..
 import { figmaFrames, figmaRefusal } from "../../read/figma.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
-export { agreeDraft, react, reactInThread, showRound } from "./brainstorm.js";
+export { agreeDraft, endBrainstorm, react, reactInThread, showRound } from "./brainstorm.js";
 export { agreeInPane, answerInPane, applyIntent, type Applied, type IntentInput } from "./rules.js";
 
 /** The intent the user agreed, which a plan's or a step list's own line never replaces. */
@@ -292,7 +292,12 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         if (round || draft || reaction || agreed) return refuse("Record ends alone: the brainstorm is over on the user's word.");
         if (!brainstorms(task)) return refuse("No brainstorm runs here.");
         if (!quoted(await typedSince(bb, threadId, roundNow(task.interview)?.round.shownAt ?? 0), ends.quote, true)) return refuse("That quote is not in what the user typed in this thread since the last round: only their own words end a brainstorm.");
-        if (task.interview) await updateInterview(threadId, (current) => ({ interview: current && endBrainstorm(current, Date.now()), out: null }));
+        // A yes pressed while the words were read ended it first, and stands.
+        const refusal = task.interview && (await updateInterview<string | null>(threadId, (current) => {
+          const ended = endBrainstorm(current, Date.now());
+          return { interview: ended.interview, out: ended.refusal };
+        }));
+        if (refusal) return refuse(refusal);
         await updateTask(threadId, (latest) => ({ ...latest, asked: latest.asked && { ...latest.asked, brainstorm: false } }));
         return "The brainstorm ended on the user's word. Record what they want with visor_intent: their words as the ask, as stated or with the questions it leaves open.";
       }
@@ -456,6 +461,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
     intent_agree: async ({ threadId, statedAt }: RpcInput<"intent_agree">) => {
       const byChief = said.getStore()?.standIn?.reason;
       await updateInterview(threadId, (current) => {
+        if (byChief !== undefined && yesIsUsers(current)) throw new Error("Only the user agrees what a brainstorm found");
         const applied = agreeInPane(current, statedAt, Date.now(), byChief !== undefined ? AGREED_BY_CHIEF : AGREED_BY_USER);
         if (applied.refusal !== null) throw new Error(applied.refusal);
         return { interview: applied.interview, out: null };

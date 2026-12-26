@@ -4,7 +4,7 @@
 import { type DraftLine, DraftState, type IntentDraft, MAX_DRAFT_LINES, Reaction, type Interview, type Round, type ShownRound } from "../../model/index.js";
 import { AGREED_BY_USER, isAgreed } from "../../read/interview.js";
 import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
-import { refused, type Applied } from "./rules.js";
+import { AGREED_WITHOUT, refused, type Applied } from "./rules.js";
 
 /** One press on a scene, by the scene's name. */
 export interface ScenePress {
@@ -33,9 +33,6 @@ function withLast(interview: Interview, round: Round): Interview {
 const DRAFT_TITLE = "Is this what you want?";
 /** What becomes of a question a brainstorm takes the place of. */
 const DRAWN_INSTEAD = "Claude shows possibilities instead of asking it.";
-
-/** What becomes of a fact not found yet when the user agrees the draft. */
-const AGREED_WITHOUT = "The user agreed what they want before it was found.";
 
 /** The reactions that carry a line of each state. A silent scene carries none: it can only stand open. */
 const CARRIES: Record<Exclude<DraftState, "open">, readonly Reaction[]> = { wanted: [Reaction.more, Reaction.mix], ruledOut: [Reaction.not] };
@@ -156,4 +153,7 @@ export function reactInThread(current: Interview | null, quote: string, now: num
 }
 
 /** The brainstorm ended on the user's word, with no draft agreed: what they want is found by questions, or taken as stated. */
-export const endBrainstorm = (current: Interview, now: number): Interview => ({ ...current, changedAt: now, brainstorm: current.brainstorm && { ...current.brainstorm, endedAt: now } });
+export function endBrainstorm(current: Interview | null, now: number): Applied {
+  if (!brainstormRuns(current)) return refused("No brainstorm runs here: the user agreed what they want, or ended it. Read it with visor_show.");
+  return { interview: { ...current, changedAt: now, brainstorm: { ...current.brainstorm, endedAt: now } }, refusal: null };
+}

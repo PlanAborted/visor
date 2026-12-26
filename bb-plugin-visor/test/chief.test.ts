@@ -1773,9 +1773,11 @@ test("with Automatic On or Off, the chief neither reacts to a round nor agrees w
     for (const decision of ["answer", "approve"]) {
       const said = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision, words: "More of the tray", reason: "They like bread." });
       assert.equal(said.ok, false);
-      assert.match(said.text, /a brainstorm: what the user likes, and their yes/);
+      assert.match(said.text, /comes from a brainstorm: what the user likes, and their yes/);
     }
   }
+  tasks.set(CHILD, taskSchema.parse({ interview: { ask: "Show me what is possible", brainstorm: { rounds: [round], endedAt: 4 } } }));
+  assert.match((await call("visor_chief_tasks", { task: CHILD })).text, /"waitsOnUser":\s*false/);
 });
 
 test("an intent written back again is a new item: the chief wakes for it again", async () => {

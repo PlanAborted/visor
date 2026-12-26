@@ -54,7 +54,7 @@ the panes use these words and define none of them again. Each term serves one li
   session's *take*, which the user picks and sends with Answer. It ends on the *understanding* you agree.
   An ask to see what is possible is found by a *brainstorm* instead.
 - **Brainstorm**: a way to find the intent by showing you possibilities instead of asking questions. The first stage
-  bears its name until you agree. It goes in *rounds*, a few scenes shown together, which you react to at once.
+  bears its name until you agree, or say to stop it. It goes in *rounds*, a few scenes shown together, which you react to at once.
 - **Scene**: one drawn possibility: a name, a real moment, what it makes possible and why it could fail. A *smaller
   idea* is one with no picture yet, in one line.
 - **Reaction**: what you say of a round: *More of this*, *Mix it in* or *Not this* on a scene, *Draw it* on a smaller
