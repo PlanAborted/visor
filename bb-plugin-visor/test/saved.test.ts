@@ -27,11 +27,11 @@ const typedRow = (text: string, createdAt: number) => ({ kind: "conversation", r
 const askRow = (text: string, sendAt: number): Row => makeQueueEntry({ id: "queued_ask", threadId: SAVED, sendAt, state: "scheduled", content: [{ type: "text", text, mentions: [] }] } as never);
 
 /** The plugin over a bb, with the saved task as it was kept when the plugin loads, if any. */
-async function host(t: TestContext, kept: { hold: object; sendAt: number } | null = null) {
+async function host(t: TestContext, kept: { hold: object; sendAt: number | null; status?: string } | null = null) {
   const spawned: { prompt?: string; sendAt?: number }[] = [];
   const sent: { threadId: string; input: { text: string }[] }[] = [];
   // bb's queue of the saved thread, its status, what the user wrote to the chief, and what bb refuses.
-  const now = { queue: [] as Row[], status: "pending", closed: [] as string[], said: [typedRow(IDEA, 1)], refuses: false, claimed: false, behind: 0, holdsSetup: false };
+  const now = { queue: [] as Row[], status: kept?.status ?? "pending", closed: [] as string[], said: [typedRow(IDEA, 1)], refuses: false, claimed: false, behind: 0, fetched: Promise.resolve(), holdsSetup: false };
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
@@ -62,7 +62,7 @@ async function host(t: TestContext, kept: { hold: object; sendAt: number } | nul
     settings: { projects: "{}" },
     experimental_callHostRpc: (async ({ method, input }: { method: string; input: unknown }) => {
       if (method === "repoRoot") return aRepo(input);
-      if (method === "originAhead") return { base: "main", ahead: now.behind };
+      if (method === "originAhead") return now.fetched.then(() => ({ base: "main", ahead: now.behind }));
       if (method === "missingFiles") return { missing: now.holdsSetup ? [] : ["bb-plugin-visor/package.json"] };
       return {};
     }) as never,
@@ -72,7 +72,7 @@ async function host(t: TestContext, kept: { hold: object; sendAt: number } | nul
   await bb.storage.kv.set("index", kept ? [OTHER, SAVED] : [OTHER]);
   if (kept) {
     await bb.storage.kv.set(`task:${SAVED}`, taskSchema.parse({ hold: { how: "deferred", by: "chief", why: "Later", at: 1, quote: IDEA, saved: true, ...kept.hold } }));
-    now.queue.push(askRow(`/run-task ${ASK}`, kept.sendAt));
+    if (kept.sendAt !== null) now.queue.push(askRow(`/run-task ${ASK}`, kept.sendAt));
   }
   await plugin(bb);
   const task = async (id = SAVED) => (await harness.callRpc("task_get", { threadId: id } as never)) as Task;
@@ -211,10 +211,10 @@ test("the send date of a saved task moves ahead before it comes, and a far one s
   now.queue[0]!.sendAt = Date.now() + DAY_MS;
   await harness.runSchedule("saved-tasks");
   assert.ok(now.queue[0]!.sendAt! >= far);
-  // An ask with no date is on its way: a date would hold it back.
+  // An ask whose date came has none: without the plugin, bb would send it at once.
   now.queue[0]!.sendAt = null;
   await harness.runSchedule("saved-tasks");
-  assert.equal(now.queue[0]!.sendAt, null);
+  assert.ok(now.queue[0]!.sendAt! >= far);
 });
 
 test("the chief hears once that what a saved task waits for first happened, and the task stays saved", async (t) => {
@@ -283,6 +283,30 @@ test("a saved task of the setup starts only once its main is in step with origin
   now.behind = 0;
   await harness.callRpc("task_take_up", { threadId: SAVED } as never);
   assert.equal((await task()).hold, null);
+});
+
+test("a second word during a start hears how that start ends", async (t) => {
+  const { now, harness, save, sent } = await host(t);
+  now.holdsSetup = true;
+  now.behind = 2;
+  await save();
+  let fetched = () => {};
+  now.fetched = new Promise((resolve) => (fetched = resolve));
+  const pressed = assert.rejects(harness.callRpc("task_take_up", { threadId: SAVED } as never), /lacks 2 commits/);
+  const again = assert.rejects(harness.callRpc("task_take_up", { threadId: SAVED } as never), /lacks 2 commits/);
+  now.said.push(typedRow(GO, Date.now() + 1000));
+  const told = refusal(harness, "visor_chief_tell", { task: SAVED, quote: GO }, { threadId: CHIEF });
+  setTimeout(fetched, 50);
+  await Promise.all([pressed, again]);
+  assert.match(await told, /does not start: .*lacks 2 commits/);
+  assert.deepEqual(sent, []);
+});
+
+test("a saved task whose session ran while the plugin was away is saved no more", async (t) => {
+  for (const hold of [{ takenUp: true }, {}]) {
+    const { task } = await host(t, { hold, sendAt: null, status: "active" });
+    await until(async () => (await task()).hold, (kept) => kept === null, "the deferral ends");
+  }
 });
 
 test("a wait that is over already, or that says nothing, saves no task", async (t) => {
