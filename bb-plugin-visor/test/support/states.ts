@@ -50,6 +50,7 @@ const CASES: [string, object | null, ThreadState][] = [
   ["thread closed, landed", { ...main, land: { state: "landed", tries: 1, detail: null, at: 1, commits: [{ repo: "shop", commit: "abcdef123" }] } }, { ...rest, archived: true }],
   ["deferred, the session still works", { ...doneBuild, hold: { how: "deferred", by: "user", why: "later", at: NOW - 48 * H } }, work],
   ["deferred", { ...doneBuild, hold: { how: "deferred", by: "user", why: "later", at: NOW - 48 * H } }, rest],
+  ["saved for later, never begun", { hold: { how: "deferred", by: "chief", why: "later", at: NOW - 48 * H, quote: "Later", saved: true } }, rest],
   ["a card of bb's own waits in the chat", { ...doneBuild }, { ...rest, pending: true }],
   ["the thread starts, no record yet", null, { ...rest, starting: true }],
   ["a thread with no task, at work", null, work],
