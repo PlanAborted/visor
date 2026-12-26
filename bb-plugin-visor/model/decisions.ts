@@ -86,7 +86,7 @@ export const decisionSchema = z.object({
   status: z.enum(["waiting", "answered", "withdrawn"]),
   /** The ids of the grounding's facts, consumers or sources the question rests on; empty on a go card. */
   rests: z.array(groundingId).max(6).default([]),
-  /** An earlier decision of the user the session found that may answer this one, by its id in the record. */
+  /** The earlier decision, the user's or the chief's, that the user must know of to answer this one, by its id in the record; null when none matters. */
   precedent: z.string().nullable().default(null),
   /** Who answered: the user, or the chief in their place. */
   answeredBy: actorSchema.nullable().default(null),

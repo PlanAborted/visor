@@ -20,7 +20,7 @@ export interface KindOfAsk {
   holds: (record: Asked) => boolean;
 }
 
-const isGo = (record: Asked): boolean => record.kind === "question" && record.options[0] === GO_LABEL;
+export const isGo = (record: Asked): boolean => record.kind === "question" && record.options[0] === GO_LABEL;
 const asks = (record: Asked, reversible: boolean | null): boolean => record.kind === "question" && !isGo(record) && record.reversible === reversible;
 const among = (...kinds: RecordKind[]) => (record: Asked): boolean => kinds.includes(record.kind);
 

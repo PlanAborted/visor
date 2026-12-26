@@ -52,6 +52,10 @@ export function whenSaid(at: number, now: number): string {
   return `on ${(days < WEEK_DAYS ? WEEKDAY : DATE).format(at)}`;
 }
 
+const ISO_DAY_LENGTH = "YYYY-MM-DD".length;
+/** A day as a session or the chief reads it: 2026-12-26, in UTC. */
+export const isoDay = (at: number): string => new Date(at).toISOString().slice(0, ISO_DAY_LENGTH);
+
 /** A moment that is read outside this minute, whole: "24 Dec, 15:21". */
 export const dateSaid = (at: number): string => `${SHORT_DATE.format(at)}, ${CLOCK.format(at)}`;
 

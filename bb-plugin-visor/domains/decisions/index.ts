@@ -11,6 +11,7 @@ import { code, deciderOf, DraftTool, messageOf, push, quoted, refuse, TERMINAL_N
 import type { ActsDeps } from "../acts/index.js";
 import { PART_ACTS_NONE } from "../../read/split.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
+import { createPrecedents, keptPrecedent, PRECEDENT_RULE, shownToSession } from "./precedents.js";
 import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
 import { restsRefusal } from "../../read/grounding.js";
@@ -24,6 +25,7 @@ import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
 const FOLDER_RULE = "An absolute folder, on one line.";
 
+export { keptPrecedent, PRECEDENT_RULE, type Precedents } from "./precedents.js";
 export { type NewRecord, type Records } from "./records.js";
 
 /** What a Go terminal prints once its command ended, before its exit code. The terminal then waits for the user's Enter. */
@@ -139,6 +141,7 @@ function printsWhole(printed: string, id: string): boolean {
 export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   const { said, outward, notice, readTask, updateTask, requireTask } = deps;
   const records = createRecords(bb);
+  const precedents = createPrecedents(records);
   /**
    * Runs work in the plugin's start context, outside any press: a Go's watcher outlives the press that started it, so
    * its end notice must carry none of the press's show or words, which reach every message made inside the press.
@@ -200,7 +203,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   bb.agents.registerTool({
     name: "visor_ask",
-    description: `Ask the user to decide something, as a card on the task's page. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the sheet draws it above the question.\n- question: the whole question in one sentence.\n- short: the question itself in three to six words, with its question mark, as the task's row in the sidebar says it: "What shows at 0 bakes left?".\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- whyNow: why you ask it now and what it decides, in one sentence; the sheet draws it under the question.\n- reason: why the first option is the recommended one, in a few words the sheet puts after "Recommended:".\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- inPerson: true when only the user can see or do it, such as a look at a screen or an act on their phone; the options are then what they saw or did ("It reads right", "Something is off"), and nobody answers it for them.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: the id of an earlier decision of the user that may already answer this, found with visor_decisions; null when there is none. Search before you ask.\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.\n- part: in a swarm's lead alone, the name of the part the question comes from: the user reads whose it is, and that the other parts go on. null when it is of the whole.`,
+    description: `Ask the user to decide something, as a card on the task's page. Use it for every question that is the user's: product meaning, scope, design, anything outward, anything a revert does not undo. Never ask in the chat. One kind is not a card: what the user means by the ask, which visor_intent puts to them one question at a time. What a careful reader would decide the same way, decide yourself and say so in one line.\n\n${WRITING_RULES}\n- plain: the question in plain words a non-engineer follows, with the brief's words; the sheet draws it above the question.\n- question: the whole question in one sentence.\n- short: the question itself in three to six words, with its question mark, as the task's row in the sidebar says it: "What shows at 0 bakes left?".\n- options: two or three, the recommended one first; effect says what choosing it changes for the product's users or the teams building on it.\n- whyNow: why you ask it now and what it decides, in one sentence; the sheet draws it under the question.\n- reason: why the first option is the recommended one, in a few words the sheet puts after "Recommended:".\n- reversible: true when a revert undoes the choice; false when it does not; null when it changes no code.\n- inPerson: true when only the user can see or do it, such as a look at a screen or an act on their phone; the options are then what they saw or did ("It reads right", "Something is off"), and nobody answers it for them.\n- rests: the ids of the grounding's facts, consumers or sources (visor_ground) the user needs to answer it; a question they answer is no question.\n- precedent: ${PRECEDENT_RULE}\n- tried and whyNot: on a question that proposes asking a person (the PO, a colleague, a partner), what you tried to settle the fact yourself and why that cannot, or why it asks no fact.\n- part: in a swarm's lead alone, the name of the part the question comes from: the user reads whose it is, and that the other parts go on. null when it is of the whole.`,
     presentation: { label: { pending: "Asking the user", completed: "Asked the user" } },
     parameters: z.object({
       plain: line,
@@ -226,7 +229,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       if (refused) return refuse(refused);
       const asksFor = part ? await readTask(task!.swarm!.threads[part] ?? "") : null;
       const about = waitingArtifacts(asksFor).map(({ kind, version }) => itemKey(kind, version));
-      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, inPerson, precedent, rests, part, about });
+      const unread = await precedents.refusal(threadId, [{ question, options: options.map((option) => option.label), precedent }]);
+      if (unread) return refuse(unread);
+      await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, inPerson, precedent: keptPrecedent(precedent), rests, part, about });
       const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
       return `The question is on the task's page.${holds} End your turn now with one line saying so. The answer arrives as the plugin's notice, ${USER_ANSWERED}. When the user answers it in the thread instead, or it no longer applies, close it with visor_question.`;
     },
@@ -731,7 +736,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   bb.agents.registerTool({
     name: "visor_decisions",
     description:
-      "Search what the user already decided, across every task: questions answered, plans and their choices, departures kept or refused before drifts were read only, replies dropped. Call it before visor_ask. If an earlier decision of the user answers your question, give its id as precedent in visor_ask instead of asking from nothing. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
+      "Search what the user already decided, across every task: questions answered, plans and their choices, departures kept or refused before drifts were read only, replies dropped. Call it before visor_ask. When one matters for your question, give its id as precedent in visor_ask, or on the question in visor_intent. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
     presentation: { label: { pending: "Searching the decisions", completed: "Searched the decisions" } },
     parameters: z.object({
       query: z.string().trim().min(3),
@@ -742,18 +747,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const found = await records.search(query, kind, limit);
       if (found.length === 0) return "No earlier decision matches. The question is new: bring it to the user.";
       return JSON.stringify(
-        found.map((record) => ({
-          id: record.id,
-          date: new Date(record.at).toISOString().slice(0, 10),
-          task: record.task,
-          kind: record.kind,
-          question: record.question,
-          options: record.options,
-          choice: record.choice,
-          note: record.note,
-          by: record.by,
-          reversible: record.reversible,
-        })),
+        found.map(shownToSession),
         null,
         1,
       );
@@ -897,6 +891,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     },
   ];
 
-  return { records, remember, runningGoes, handlers, commands };
+  return { records, precedents, remember, runningGoes, handlers, commands };
 }
 export type Decisions = ReturnType<typeof createDecisions>;

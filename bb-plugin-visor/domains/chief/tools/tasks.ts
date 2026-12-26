@@ -17,6 +17,7 @@ import { rowSaid } from "../../../read/row.js";
 import type { ChiefToolKit } from "./kit.js";
 import type { ChiefState, Swarm, Task } from "../../../model/index.js";
 import { stepWaits, targetStateOf, TIME_WAIT, ticketUntilText, ticketWaits, unlinkedWaits, untilText, waitOfStep } from "../../../read/waits.js";
+import { isoDay } from "../../../read/time.js";
 
 /** How visor_chief_tasks names a wait on the plugin's background ticket reads, which no thread ends. */
 const READS_END = "the plugin's background ticket reads end";
@@ -27,13 +28,10 @@ const MS_PER_SECOND = 1000;
 /** The flow's times read in minutes: a task's parts run from minutes to days. */
 const MS_PER_MINUTE = 60_000;
 const minutes = (ms: number) => Math.round(ms / MS_PER_MINUTE);
-/** A day's date in ISO form, YYYY-MM-DD: its first ten characters. */
-const ISO_DAY_LENGTH = 10;
 /** The line the chief writes for what waits on the user: bb draws it from On you when the user reads the message. */
 export const ON_YOU_REF = "::on-you";
 /** The line the chief writes for a task, or one of its questions: bb draws its status line from its record when the user reads it. */
 export const taskRef = (threadId: string, decision: string | null = null) => `::task{id="${threadId}"${decision === null ? "" : ` decision="${decision}"`}}`;
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, ISO_DAY_LENGTH);
 /** How many of the chief's latest messages to a task a summary keeps: the steer in force and the two before it. */
 const TOLD_SHOWN = 3;
 
@@ -350,11 +348,11 @@ export function registerTasks(kit: ChiefToolKit): void {
         purpose: goal.purpose,
         measure: goal.measure,
         endSign: goal.endSign,
-        set: dayOf(goal.setAt),
+        set: isoDay(goal.setAt),
         limit: goal.limit,
         owner: goal.owner,
         ownerName: goal.owner ? (names.get(goal.owner) ?? "closed: no open task owns the limit") : null,
-        endAsked: goal.endAskedAt ? dayOf(goal.endAskedAt) : null,
+        endAsked: goal.endAskedAt ? isoDay(goal.endAskedAt) : null,
       }));
       const flow = await deps.flow().catch((cause) => {
         bb.log.warn(`the flow is not read for visor_chief_tasks: ${messageOf(cause)}`);

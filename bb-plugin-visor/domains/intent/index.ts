@@ -8,7 +8,7 @@ import { code, deciderOf, quoted, refuse, typedSince, USER_ANSWERED, type Kernel
 import { isAgreed, nextOf, ROUND_ONE, yesIsUsers } from "../../read/interview.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { Context } from "../context/index.js";
-import type { Decisions } from "../decisions/index.js";
+import { keptPrecedent, PRECEDENT_RULE, type Decisions } from "../decisions/index.js";
 import type { Settings } from "../settings/index.js";
 import type { Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
@@ -41,6 +41,7 @@ export interface IntentDeps {
   updateInterview: Tasks["updateInterview"];
   saidToTask: Tasks["saidToTask"];
   remember: Decisions["remember"];
+  precedents: Decisions["precedents"];
   quotableTickets: Tickets["quotableTickets"];
   storedReads: Tickets["storedReads"];
   describeCard: Tickets["describeCard"];
@@ -50,7 +51,7 @@ export interface IntentDeps {
 }
 
 export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
-  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask, remember, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
+  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask, remember, precedents, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
 
   /**
    * Whether one of a task's tickets sits under one of the epics, its parent or its parent's parent, or why the
@@ -151,7 +152,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
   bb.agents.registerTool({
     name: "visor_intent",
     description:
-      "Record how the task's intent is found, before the task is sized and whenever a question about what the user means opens later. The user answers the questions in the Intent stage, one after the other, while you keep the tree right: each answer reaches you as a notice. One call records any of these, applied in this order.\n- ask: the user's or the ticket's own words, word for word; for a long ticket, the sentences that ask. The first call gives it.\n- criteria: with an ask on a ticket, each acceptance criterion as you restate it (line), the ticket it comes from (key), the ticket's own words it restates (quote, found in the ticket as read), and the fields or things it asks for (terms). A line the ticket does not hold (from grooming, Figma or another ticket) is no criterion: map it as a question of the user's. A term the ticket's payload or scope leaves out, while they name its siblings, is a conflict: map it as a question of the user's with id conflict-<term>.\n- asStated: true when two careful readers of the ask would build the same thing. It holds no branch, and the task is sized at once.\n- branches: the decisions of the design tree, in the order the user should meet them. Each has an id, a title of a few words, its question, why you ask (what the answer decides), plain and changes on a question of the user's (the question in plain words a non-engineer follows, with the brief's words, and changes: one row per answer, { answer, effect: what it changes for the product's users or the teams building on it, rests: the ids among the question's rests of what shows this answer, such as its mock, isTake: true on the one row your take gives }, two to four), your take (worded so a yes accepts it), the branches it dependsOn, on a question of the user's the ids of the grounding's facts, consumers or sources it rests on (rests: what the user needs to answer it, and never what those facts answer already), and whose it is: user for a decision, session for a fact you find; on a question that proposes asking a person (the PO, a colleague, a partner), tried and whyNot: what you tried to settle the fact yourself and why that cannot, or why it asks no fact. A branch given again is rewritten: it opens again, and an answer it held is asked again.\n- keep: open questions whose take still holds after an answer in the user's own words, or a fact, given since you wrote it. Until you keep or rewrite it, the question is off on the sheet, after the questions the user can answer now.\n- drop: open questions that no longer apply, each with why in one line; the user sees why.\n- settled: a fact you found, with where you read it. It settles a branch that is yours (whose: session), never a decision of the user's, which stays theirs for good.\n- answers: an answer the user typed in the thread instead of on the sheet, as you read it, with their words that say it as quote; the plugin checks them against what they wrote since the question was written. Answers given on the sheet are recorded already.\n- understanding: the intent written back: its purpose, how the user judges it done, what they do not want, who else it touches. Write it after the last answer: one written before stands for nothing, as every answer changes the tree.\n- agreed: the user's own words saying the understanding is right, exactly as they typed them in the thread after it was written. A yes pressed on the sheet is recorded already.\nThe answer says what to do next. A choice between named options of what the user means is a branch, its options the changes rows; every other decision of the user's is a visor_ask.",
+      `Record how the task's intent is found, before the task is sized and whenever a question about what the user means opens later. The user answers the questions in the Intent stage, one after the other, while you keep the tree right: each answer reaches you as a notice. One call records any of these, applied in this order.\n- ask: the user's or the ticket's own words, word for word; for a long ticket, the sentences that ask. The first call gives it.\n- criteria: with an ask on a ticket, each acceptance criterion as you restate it (line), the ticket it comes from (key), the ticket's own words it restates (quote, found in the ticket as read), and the fields or things it asks for (terms). A line the ticket does not hold (from grooming, Figma or another ticket) is no criterion: map it as a question of the user's. A term the ticket's payload or scope leaves out, while they name its siblings, is a conflict: map it as a question of the user's with id conflict-<term>.\n- asStated: true when two careful readers of the ask would build the same thing. It holds no branch, and the task is sized at once.\n- branches: the decisions of the design tree, in the order the user should meet them. Each has an id, a title of a few words, its question, why you ask (what the answer decides), plain and changes on a question of the user's (the question in plain words a non-engineer follows, with the brief's words, and changes: one row per answer, { answer, effect: what it changes for the product's users or the teams building on it, rests: the ids among the question's rests of what shows this answer, such as its mock, isTake: true on the one row your take gives }, two to four), your take (worded so a yes accepts it), the branches it dependsOn, on a question of the user's the ids of the grounding's facts, consumers or sources it rests on (rests: what the user needs to answer it, and never what those facts answer already), its precedent on a question of the user's (${PRECEDENT_RULE}), and whose it is: user for a decision, session for a fact you find; on a question that proposes asking a person (the PO, a colleague, a partner), tried and whyNot: what you tried to settle the fact yourself and why that cannot, or why it asks no fact. A branch given again is rewritten: it opens again, and an answer it held is asked again.\n- keep: open questions whose take still holds after an answer in the user's own words, or a fact, given since you wrote it. Until you keep or rewrite it, the question is off on the sheet, after the questions the user can answer now.\n- drop: open questions that no longer apply, each with why in one line; the user sees why.\n- settled: a fact you found, with where you read it. It settles a branch that is yours (whose: session), never a decision of the user's, which stays theirs for good.\n- answers: an answer the user typed in the thread instead of on the sheet, as you read it, with their words that say it as quote; the plugin checks them against what they wrote since the question was written. Answers given on the sheet are recorded already.\n- understanding: the intent written back: its purpose, how the user judges it done, what they do not want, who else it touches. Write it after the last answer: one written before stands for nothing, as every answer changes the tree.\n- agreed: the user's own words saying the understanding is right, exactly as they typed them in the thread after it was written. A yes pressed on the sheet is recorded already.\nThe answer says what to do next. A choice between named options of what the user means is a branch, its options the changes rows; every other decision of the user's is a visor_ask.`,
     presentation: { label: { pending: "Recording the intent", completed: "Recorded the intent" } },
     parameters: z.object({
       ask: z.string().trim().min(1).nullable().default(null),
@@ -210,6 +211,13 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         const unrested = restsRefusal(task?.grounding ?? null, branch.rests, `Question ${branch.id}`) ?? answersRefusal(task?.grounding ?? null, branch);
         if (unrested) return refuse(unrested);
       }
+      const unread = await precedents.refusal(
+        threadId,
+        input.branches
+          .filter((each) => each.whose === "user")
+          .map(({ question, changes, precedent }) => ({ question, options: (changes ?? []).map((row) => row.answer), precedent })),
+      );
+      if (unread) return refuse(unread);
       // Only what the user typed in this task's own thread, after a moment, answers what was written then.
       // What they wrote to another thread, the chief's included, is about something else.
       const before = await interviewOf(threadId);
@@ -232,6 +240,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
       const tickets = task && (writing || (before?.criteria.length ?? 0) > 0) ? await quotableTickets(threadId, task, writing) : [];
       if (typeof tickets === "string") return refuse(tickets);
       type Reply = string | ReturnType<typeof refuse>;
+      const named = { ...input, branches: input.branches.map((branch) => ({ ...branch, precedent: keptPrecedent(branch.precedent) })) };
       let written = null as Interview | null;
       const reply = await updateInterview<Reply>(threadId, (current) => {
         // The quotes were checked against the interview as it stood a moment ago: a question rewritten since is not the one they answered.
@@ -240,7 +249,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         if (input.agreed && (current?.statedAt ?? null) !== (before?.statedAt ?? null)) {
           return { interview: null, out: refuse("The understanding was written again while you recorded the yes: it is not the one the user agreed.") };
         }
-        const applied = applyIntent(current, input, Date.now(), tickets);
+        const applied = applyIntent(current, named, Date.now(), tickets);
         if (applied.refusal !== null) return { interview: null, out: refuse(applied.refusal) };
         written = applied.interview;
         return { interview: applied.interview, out: nextOf(applied.interview) };
