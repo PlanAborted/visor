@@ -521,6 +521,10 @@ test("a report handed over while its session works stays in view under Automatic
   // The task's page asks the same thing the list does.
   const pages = (state: ChiefState) => pageAsks(task, openState(task, "thr_built", works, state)).map((each) => each.key);
   assert.deepEqual([pages({ ...on, handed }), pages({ ...on, brought }), pages(on)], [["built:1"], ["built:1"], []]);
+  // Behind a Go too, the report's own pane says that it waits.
+  const go = { ...question(true).decisions[0]!, id: "g1", command: "sleep 9" };
+  const withGo = { ...task, decisions: [go] };
+  assert.deepEqual([withGo, { ...withGo, built: null }].map((each) => waitingPanes(each, openState(each, "thr_built", works, { ...on, brought })).includes("built")), [true, false]);
   // A plan behind a question the chief has stays hidden: the session may be replacing it.
   const both = { ...task, decisions: question(true).decisions, built: null, plan: { status: "waiting", version: 1, body: { steps: [], decisions: [] } } } as unknown as Task;
   const asked = itemOf(both, moveOf(both, idle))!.key;

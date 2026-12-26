@@ -97,6 +97,7 @@ async function setUp({
       },
     },
     realtime: { publish: () => undefined },
+    onDispose: () => undefined,
     events: { on: () => undefined },
     log: { info: () => undefined, warn: () => undefined },
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
@@ -1959,6 +1960,17 @@ test("a slow read of GitHub for one task holds up no other task's wake", async (
   assert.ok(sent.length > 0);
 });
 
+test("at the chief's turn end, a stop on a pull request is read from GitHub before the chief is woken for it", async () => {
+  const { sent, tasks, chief, kv, github, refreshed } = await setUp({ working: false });
+  const url = "https://github.com/acme/api/pull/1";
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], opened: [{ repo: "api", url, number: 1, title: "t", state: "open", checks: "failing", head: "abc", failedRun: "7" }] });
+  tasks.set(CHILD, task);
+  kv.set(sentOnKey(CHILD), sentKeyOf(moveOf(task, { working: false, pending: false })));
+  github.set(url, { checks: "passing", failedRun: null });
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual([refreshed, sent.length], [[CHILD], 0]);
+});
+
 test("a hold takes an ask back from the chief, and the hold's end hands it over anew", async () => {
   const { sent, tasks, chief } = await setUp();
   await chief.setAutomatic(true);
@@ -2177,6 +2189,8 @@ test("the page calls a session steered as the list does: what the chief brought 
   assert.equal(sentFor(child, { ...chiefOn, brought: brought("move:Go on with step 3") }), "Start step 3");
   // A stop the chief was not told of is the user's.
   assert.equal(sentFor(child, { ...chiefOn, handed: {}, brought: [] }), "Start step 3");
+  // Nor one whose notice bb did not take.
+  assert.equal(sentFor(child, { ...chiefOn, handed: { [CHILD]: { item: "move:Start step 3", state: "unsent" } }, brought: [] }), "Start step 3");
 });
 
 test("On reaches only the chief's own children: another task's plan stays the user's", async () => {
