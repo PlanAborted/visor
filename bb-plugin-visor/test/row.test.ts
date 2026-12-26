@@ -13,7 +13,7 @@ import { clockOf } from "../read/time.js";
 import { FACT_STATES, NOW, TASK_STATES, type TaskState, UNTIL } from "./support/states.js";
 import { comingSaid } from "../read/time.js";
 
-const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [] };
 const rowFor = ({ task, thread }: TaskState): QueueRow & { turn: TaskState["thread"]["turn"] } => ({
   thread: { id: "thr_t", parentThreadId: "thr_chief", hasPendingInteraction: thread.pending, status: thread.working ? "active" : "idle" },
   task: task && { ...task, work: false },

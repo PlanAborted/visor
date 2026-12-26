@@ -115,6 +115,12 @@ export const SEND_MOVE = "Send or drop the message";
 export const answerKey = (branch: Pick<Branch, "question" | "plain" | "at">) => itemKey("move", `${answerMove(branch.plain ?? branch.question)}@${branch.at}`);
 /** The On you item of the intent written back, by its version: an intent stated again is a new item. */
 export const agreeKey = (statedAt: number | null) => itemKey("move", `${AGREE_MOVE}@${statedAt}`);
+/** The items of a task that its session can write again under the same name: each interview question, the intent written back, the plan and the report, by the version read now. */
+export const versionsOf = ({ interview, plan, built }: Pick<Task, "interview" | "plan" | "built">): string[] => [
+  ...(interview ? [...interview.branches.map(answerKey), agreeKey(interview.statedAt)] : []),
+  ...(plan ? [itemKey("plan", plan.version)] : []),
+  ...(built ? [itemKey("built", built.version)] : []),
+];
 
 export const ASK_LIST: readonly AskEntry[] = [
   {
@@ -264,6 +270,11 @@ export const ASK_LIST: readonly AskEntry[] = [
 /** Whether the chief takes an ask of this kind in the user's place while Automatic is On. */
 export function automaticTakes(kind: AskKind): boolean {
   return ASK_LIST.some((entry) => entry.kind === kind && entry.automatic);
+}
+
+/** Whether a move is an ask of the kinds the chief takes: a question, the interview's own, the intent written back, a plan or a report. */
+export function isAutomaticAsk(task: Task, move: { text: string }): boolean {
+  return asksOf(task).some(({ entry, text }) => entry.automatic && text === move.text);
 }
 
 /** The asks a task raises now, in the order the user takes them. */

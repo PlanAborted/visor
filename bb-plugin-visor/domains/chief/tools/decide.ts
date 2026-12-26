@@ -59,7 +59,7 @@ How you judge. Read the task with visor_chief_tasks and its task (with full true
 - A landing stopped because the accepted report gives no landTitle, the squash title its project's land command needs, never lands on a rerun: the session reports again with the title, and the user accepts that report.`;
 
 export function registerDecide(kit: ChiefToolKit): void {
-  const { deps, store, notChief, readGoal, citedRule } = kit;
+  const { deps, store, notChief, unreadRefusal, readGoal, citedRule } = kit;
   const { bb, records } = deps;
   const { brought, standingOrGone } = store;
 
@@ -72,6 +72,8 @@ export function registerDecide(kit: ChiefToolKit): void {
     const settings = item.kind === "plan" && verdict === "approve" && task.plan ? planIsUsers(task.plan.body) : null;
     if (settings) return refuse(`The plan is the user's: ${settings}. Bring it with visor_chief_bring.`);
     if (theirs(item.key)) return refuse(THEIRS);
+    const unread = unreadRefusal(id, item.key);
+    if (unread) return unread;
     if (verdict === "answer") return refuse(`A ${item.kind} takes approve or send-back.`);
     if (verdict === "send-back" && !note) return refuse("To send it back, note says what to change.");
     const cited = verdict === "send-back" && note ? await citedRule(note, call.rule) : { line: null };
@@ -102,7 +104,10 @@ export function registerDecide(kit: ChiefToolKit): void {
         if (!interview || !awaitsAgreement(interview) || interview.statedAt === null) {
           return refuse(`The intent is not written back yet${current ? `: the interview asks ${current.id} first` : ""}.`);
         }
-        if (theirs(agreeKey(interview.statedAt))) return refuse(THEIRS);
+        const key = agreeKey(interview.statedAt);
+        if (theirs(key)) return refuse(THEIRS);
+        const unread = unreadRefusal(id, key);
+        if (unread) return unread;
         const statedAt = interview.statedAt;
         await deps.asChief(reason, () => deps.handlers.intent_agree({ threadId: id, statedAt }));
       } else if (verdict === "answer") {
@@ -111,6 +116,8 @@ export function registerDecide(kit: ChiefToolKit): void {
         if (!answered) return refuse("The interview asks no branch now: name the branch you answer.");
         const named = interview?.branches.find((one) => one.id === answered);
         if (named && theirs(answerKey(named))) return refuse(THEIRS);
+        const unread = named && unreadRefusal(id, answerKey(named));
+        if (unread) return unread;
         await deps.asChief(reason, () => deps.handlers.intent_answer({ threadId: id, id: answered, words }));
       } else {
         return refuse("The interview takes answer (a branch, with words or null to take the session's take) or approve (the intent written back).");

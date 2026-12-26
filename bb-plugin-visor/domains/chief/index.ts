@@ -31,7 +31,7 @@
 // each thread the tools of its part: the chief's in the chief's thread, a task session's everywhere else.
 import type { Acts } from "../acts/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHIEF_CHANGED, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task } from "../../model/index.js";
+import { CHIEF_CHANGED, type Handed, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task } from "../../model/index.js";
 import { messageOf, RETRY_MS, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
@@ -150,6 +150,8 @@ export interface ChiefDeps {
   brought?(threadId: string): void;
   /** What the plugin already sent each session on with: the chief's pane shows it. */
   sentMoves(): Promise<Record<string, string>>;
+  /** What each swarm's part has with its lead, by the part's thread (the swarm domain). */
+  toldLeads(): Promise<Record<string, Handed>>;
   /** Mute bb's own notices of these threads: the plugin notifies the user of them itself. */
   mute(threadIds: readonly string[]): Promise<void>;
   /** What a task's session gets: the names of its tools, and what it is told. */
@@ -216,7 +218,7 @@ export async function createChief(deps: ChiefDeps) {
   const keepRun = () => wake.keepRun().catch((cause) => bb.log.warn(`the chief not set to its model and effort: ${String(cause)}`));
   // The chief's turn ended, done or failed: what it was woken for and left waiting goes to the user, and what came to
   // wait on it while it worked wakes it.
-  const turnEnded = (trigger: string) => wake.turnEnded(trigger).catch((cause) => bb.log.warn(`the chief's turn end not handled: ${String(cause)}`));
+  const turnEnded = (trigger: string, endedAt?: number) => wake.turnEnded(trigger, endedAt).catch((cause) => bb.log.warn(`the chief's turn end not handled: ${String(cause)}`));
   for (const event of ["thread.idle", "thread.failed"] as const) {
     bb.events.on(event, ({ thread }) => {
       if (thread.id === store.id()) void turnEnded(event);
@@ -280,7 +282,7 @@ export async function createChief(deps: ChiefDeps) {
 
   /** What the chief's pane asks for. */
   const handlers = {
-    chief_get: async () => ({ ...(await store.state()), sent: await deps.sentMoves() }),
+    chief_get: store.state,
     chief_overrule: async ({ recordId }: RpcInput<"chief_overrule">) => {
       await store.overrule(recordId);
       return { ok: true };
@@ -430,6 +432,7 @@ export async function createChief(deps: ChiefDeps) {
     adopt: wake.adopt,
     wake: wake.wake,
     wakeFor: wake.wakeFor,
+    wakeOnAsk: wake.wakeOnAsk,
     forgetWake: wake.forgetWake,
     /** The chief's turn ended, or may have while the plugin was down: what it left goes to the user, and what still waits wakes it. */
     turnEnded,

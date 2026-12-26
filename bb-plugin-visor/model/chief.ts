@@ -37,6 +37,12 @@ export type ChiefAsk = z.infer<typeof chiefAskSchema>;
 /** How a session the plugin starts runs: Full Access, or auto mode, whose checker reads the user's go. */
 export const permissionModeSchema = z.enum(["full", "auto"]);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;
+/** Where the hand-over of an item stands: the chief was not told of it yet, or whoever takes it was. */
+export const HandOver = { waits: "waits", told: "told" } as const;
+export type HandOver = (typeof HandOver)[keyof typeof HandOver];
+/** The item of a task that is with the chief, or of a swarm's part that is with its lead, by its key. */
+export const handedSchema = z.object({ item: z.string(), state: z.enum(HandOver) });
+export type Handed = z.infer<typeof handedSchema>;
 export const chiefStateSchema = z.object({
   threadId: z.string().nullable(),
   brought: z.array(broughtSchema),
@@ -46,6 +52,8 @@ export const chiefStateSchema = z.object({
   carry: z.array(z.string()).default([]),
   /** The move the plugin already sent each task's session on, by thread. Once the session stops on it again, the chief steers it or brings it. */
   sent: z.record(z.string(), z.string()).default({}),
+  /** What was last handed to the chief, or to a part's lead, by the task's thread. An item with no hand-over is on neither: it is the user's, or waits for the part's lead. */
+  handed: z.record(z.string(), handedSchema).default({}),
   /**
    * The user's attention switch. Off: the chief brings the user their decisions. On: the chief
    * takes every decision a revert undoes in their place, on its own children, and the Accept that

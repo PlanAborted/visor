@@ -9,7 +9,7 @@ import { useLine } from "../../../read/tokens.js";
 import { chiefAsksOf, isBeside } from "../../../read/beside.js";
 import { withBeside } from "../../../read/order.js";
 import { askRef } from "./ask.js";
-import { queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
+import { openMove, queueOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
 import type { ChiefToolKit } from "./kit.js";
@@ -143,7 +143,7 @@ How you read it.
 - On you holds its items in this order: what is urgent, then what stopped, then what another open task waits on, then the longest wait. An item you may still decide and did not bring comes after all of these. A one-way act never stands before a question of its own task.`;
 
 export function registerTasks(kit: ChiefToolKit): void {
-  const { deps, store, notChief } = kit;
+  const { deps, store, notChief, keepRead } = kit;
   const { bb } = deps;
   const { brought, standingOrGone, mayOf } = store;
 
@@ -173,6 +173,7 @@ export function registerTasks(kit: ChiefToolKit): void {
         const each = await standingOrGone(one);
         if (!each?.task) return refuse(`No task on thread ${one}.`);
         const { task } = each;
+        keepRead(one, task);
         return JSON.stringify(
           { name: each.thread.title, move: each.move.text, waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(task) : summaryOf(task)) },
           null,
@@ -191,7 +192,7 @@ export function registerTasks(kit: ChiefToolKit): void {
       // Each open task as the user's On you reads it, so onYou names what On you shows first now.
       const queueRows: (QueueRow & { name: string })[] = [];
       // The chief's queue as On you reads it: a move the plugin still sends Claude on with is Claude's, not the user's.
-      const chief = { ...(await store.state()), sent: await deps.sentMoves() };
+      const chief = await store.state();
       // Top of the order first: a task the order could not read goes last.
       const ids = [...(await deps.openThreads())].sort((a, b) => (ranked.get(a)?.rank ?? Infinity) - (ranked.get(b)?.rank ?? Infinity));
       for (const id of ids) {
@@ -208,7 +209,7 @@ export function registerTasks(kit: ChiefToolKit): void {
           const queueRow = {
             thread: { id, parentThreadId: each.thread.parentThreadId ?? null, hasPendingInteraction: pending, status: each.thread.status },
             task: each.task ?? undefined,
-            move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : each.move,
+            move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : openMove(each.task, id, each.state, chief),
             name: taskName,
           };
           queueRows.push(queueRow);

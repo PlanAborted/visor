@@ -20,7 +20,7 @@ export function registerTell(kit: ChiefToolKit): void {
   const sending = new Map<string, Promise<void>>();
 
   /**
-   * Under Automatic a steer is the chief's alone (chiefSteers), so a session that stops again on the same move after
+   * Under Automatic a steer is the chief's alone (chiefHas), so a session that stops again on the same move after
    * the chief's message wakes the chief again: the plugin forgets the wake once the message arrived.
    */
   async function steered(threadId: string): Promise<void> {

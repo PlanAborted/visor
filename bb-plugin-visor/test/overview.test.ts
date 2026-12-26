@@ -10,7 +10,7 @@ import { DRAWN } from "./support/host.js";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 24, 15, 42).getTime();
-const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [] };
 const row = (id: string, task: Task, working = false): QueueRow => ({
   thread: { id, parentThreadId: null, hasPendingInteraction: false, status: working ? "active" : "idle" },
   task: { ...task, work: false },

@@ -276,7 +276,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const { people } = usePeople();
   const settling = useSettling(shown, (id) => tasks?.[id]);
   const all = shown.map((thread) => {
-    const row = rowOf(thread, tasks?.[thread.id], { slots: slotWaits, turns: turnWaits, settling });
+    const row = rowOf(thread, tasks?.[thread.id], { slots: slotWaits, turns: turnWaits, settling, chief });
     return { ...row, people, move: longNowOf(row.move, row.task, nows[thread.id], now) };
   });
   const chiefLast = chiefLastOf(all, records ?? [], chiefId);

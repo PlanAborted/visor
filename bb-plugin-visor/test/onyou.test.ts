@@ -7,7 +7,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type ChiefState, type Task } from "../model/index.js";
 import { alreadySent, ASKS, HELD, itemOf, moveOf, retold, timedText, waitingPanes, whoseStage } from "../read/move.js";
 import { draftsEffect, draftsPress } from "../read/asks.js";
-import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, chiefSendsOn, chiefSteers, chiefTakes, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
+import { askOf, byTask, CHIEF_DECIDES, CHIEF_STEERS, CHIEF_WAITS, chiefHas, chiefSendsOn, openMove, placeIn, queueOf, SENT_ON, shownMoveOf, type QueueRow } from "../read/queue.js";
 import { pageAsks } from "../read/page.js";
 import { rowSaid } from "../read/row.js";
 import { chiefMayNot } from "../read/chief.js";
@@ -94,7 +94,9 @@ const row = (id: string, task: Task): QueueRow => ({
   task: { ...task, work: false },
   move: moveOf(task, idle),
 });
-const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const chief: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [] };
+/** Each row's item as handed to the chief. */
+const handing = (rows: readonly QueueRow[], state: "waits" | "told" = "told"): ChiefState["handed"] => Object.fromEntries(rows.map((each) => [each.thread.id, { item: itemOf(each.task, each.move)!.key, state }]));
 
 test("a decision names its press, and asks a decide", () => {
   const move = moveOf(built(), idle);
@@ -306,13 +308,16 @@ test("with Automatic On, what the chief takes leaves On you until it brings it, 
     ["thr_agree", "bring"],
     ["thr_may", "decide"],
   ]);
-  const on = queueOf(rows, { ...chief, automatic: true }).map((each) => each.thread.id);
+  // With nothing handed to the chief, as after a wake that failed, each of them waits on the user.
+  assert.deepEqual(queueOf(rows, { ...chief, automatic: true }).map((each) => each.thread.id).sort(), rows.map((each) => each.thread.id).sort());
+  const handed = handing(rows);
+  const on = queueOf(rows, { ...chief, automatic: true, handed }).map((each) => each.thread.id);
   assert.deepEqual(on, ["thr_oneway", "thr_go", "thr_open", "thr_post", "thr_agree"]);
   // A task that is not the chief's child never wakes it: its decision stays the user's.
   const stranger = { ...row("thr_stranger", built()), thread: { id: "thr_stranger", parentThreadId: null, hasPendingInteraction: false, status: "idle" } };
   assert.deepEqual(queueOf([stranger], { ...chief, automatic: true }).map((each) => each.thread.id), ["thr_stranger"]);
   // What the chief brings is the user's again, in On you.
-  const brought = { ...chief, automatic: true, brought: [{ threadId: "thr_plan", item: "plan:1", guess: null, why: "Unclear", at: 1 }] };
+  const brought = { ...chief, automatic: true, handed, brought: [{ threadId: "thr_plan", item: "plan:1", guess: null, why: "Unclear", at: 1 }] };
   assert.ok(queueOf(rows, brought).some((each) => each.thread.id === "thr_plan"));
 });
 
@@ -452,7 +457,7 @@ test("a move the plugin sends on reads as Claude's in the task's list and the Tr
     const on = { ...chief, automatic };
     const shown = shownMoveOf(start, on);
     assert.deepEqual([chiefSendsOn(start, on), shown.group, shown.text, shown.ask, whoseStage(shown)], [true, "working", SENT_ON, null, "claude"]);
-    const sent = { ...on, sent: { thr_start: start.move.text } };
+    const sent = { ...on, sent: { thr_start: start.move.text }, handed: handing([start]) };
     // Once sent, the move is the user's, but under Automatic, where the chief steers it.
     const stopped = automatic ? { ...start.move, group: "working", text: CHIEF_STEERS, ask: null } : { ...start.move, fact: "twice" };
     assert.deepEqual([chiefSendsOn(start, sent), shownMoveOf(start, sent)], [false, stopped]);
@@ -466,23 +471,52 @@ test("a move the plugin sends on reads as Claude's in the task's list and the Tr
 test("under Automatic a move the session stopped on again is the chief's to steer, out of On you until the chief brings it; with Automatic Off it is the user's", () => {
   const start = row("thr_start", taskSchema.parse({ steps: [{ title: "Build the thing", owner: "claude" }] }));
   const sent = { ...chief, sent: { thr_start: start.move.text } };
-  const on = { ...sent, automatic: true };
+  const on = { ...sent, automatic: true, handed: handing([start]) };
   const shown = shownMoveOf(start, on);
-  assert.deepEqual([chiefSteers(start, on), queueOf([start], on), shown.group, shown.text, whoseStage(shown)], [true, [], "working", CHIEF_STEERS, "claude"]);
-  assert.deepEqual([chiefSteers(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [false, ["thr_start"], { ...start.move, fact: "twice" }]);
+  assert.deepEqual([chiefHas(start, on), queueOf([start], on), shown.group, shown.text, whoseStage(shown)], ["steers", [], "working", CHIEF_STEERS, "claude"]);
+  assert.deepEqual([chiefHas(start, sent), queueOf([start], sent).map((each) => each.thread.id), shownMoveOf(start, sent)], [null, ["thr_start"], { ...start.move, fact: "twice" }]);
   const brought = { ...on, brought: [{ threadId: "thr_start", item: itemOf(start.task!, start.move)!.key, guess: null, why: "The session needs your call.", at: 1 }] };
-  assert.deepEqual([chiefSteers(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [false, ["thr_start"], { ...start.move, fact: "twice" }]);
+  assert.deepEqual([chiefHas(start, brought), queueOf([start], brought).map((each) => each.thread.id), shownMoveOf(start, brought)], [null, ["thr_start"], { ...start.move, fact: "twice" }]);
 });
 
 test("under Automatic a decision the chief takes reads as Claude's, and with Automatic Off it stays the user's", () => {
   const plan = row("thr_built", built());
-  assert.deepEqual([chiefTakes(plan, chief), whoseStage(shownMoveOf(plan, chief))], [false, "you"]);
-  const on = { ...chief, automatic: true };
+  assert.deepEqual([chiefHas(plan, chief), whoseStage(shownMoveOf(plan, chief))], [null, "you"]);
+  const on = { ...chief, automatic: true, handed: handing([plan]) };
   const shown = shownMoveOf(plan, on);
-  assert.deepEqual([chiefTakes(plan, on), shown.group, shown.text, whoseStage(shown)], [true, "working", CHIEF_DECIDES, "claude"]);
+  assert.deepEqual([chiefHas(plan, on), shown.group, shown.text, whoseStage(shown)], ["decides", "working", CHIEF_DECIDES, "claude"]);
   // Once the chief brought it, it is the user's again.
   const brought = { ...on, brought: [{ threadId: "thr_built", item: "built:1", why: "Yours", at: 1, guess: null }] };
   assert.equal(shownMoveOf(plan, brought).group, "needs-you");
+});
+
+test("a row says that the chief has an item only once the chief was handed that very item: on its way it waits, and with no hand-over it is the user's", () => {
+  const plan = row("thr_built", built());
+  const start = row("thr_start", taskSchema.parse({ steps: [{ title: "Build the thing", owner: "claude" }] }));
+  const on = { ...chief, automatic: true, sent: { thr_start: start.move.text } };
+  for (const each of [plan, start]) {
+    // Nobody was told, or the chief was told of another item, as an older report.
+    for (const handed of [{}, { [each.thread.id]: { item: "built:0", state: "told" as const } }]) {
+      assert.deepEqual([shownMoveOf(each, { ...on, handed }).group, queueOf([each], { ...on, handed }).length], ["needs-you", 1]);
+    }
+    const waits = { ...on, handed: handing([each], "waits") };
+    assert.deepEqual([chiefHas(each, waits), shownMoveOf(each, waits).group, shownMoveOf(each, waits).text, queueOf([each], waits)], ["waits", "waiting", CHIEF_WAITS, []]);
+  }
+  // A hold takes the item back: the chief can take nothing of a held task.
+  const held = { ...plan, task: { ...plan.task!, hold: { how: "paused", by: "chief", why: "x", at: 1, resumes: "user", quote: null } } as Task };
+  assert.equal(chiefHas(held, { ...on, handed: handing([plan]) }), null);
+});
+
+test("a report handed over while its session works stays in view under Automatic once the chief has it or brought it, and stays hidden otherwise", () => {
+  const task = row("thr_built", built()).task!;
+  const works = { working: true, pending: false };
+  const on = { ...chief, automatic: true };
+  const handed = { thr_built: { item: "built:1", state: "told" as const } };
+  const brought = [{ threadId: "thr_built", item: "built:1", why: "Yours", at: 1, guess: null }];
+  const shows = (state: ChiefState) => openMove(task, "thr_built", works, state).text === moveOf(task, idle).text;
+  assert.deepEqual([shows({ ...on, handed }), shows({ ...on, brought })], [true, true]);
+  // With no hand-over, on an older report, or with Automatic Off, the session may be replacing it.
+  assert.deepEqual([shows(on), shows({ ...on, handed: { thr_built: { item: "built:0", state: "told" } } }), shows({ ...chief, handed, brought })], [false, false, false]);
 });
 
 test("a move said in other words drops the time its old line placed, wherever the queue or the sidebar says it", () => {
@@ -490,7 +524,7 @@ test("a move said in other words drops the time its old line placed, wherever th
   const timed = { since: 1, timed: { before: "Landing stopped: check,", after: "" } };
   const plan = row("thr_built", built());
   const placed = { ...plan, move: { ...plan.move, ...timed } };
-  assert.equal(timedText(shownMoveOf(placed, { ...chief, automatic: true }), "3 min"), CHIEF_DECIDES);
+  assert.equal(timedText(shownMoveOf(placed, { ...chief, automatic: true, handed: handing([placed]) }), "3 min"), CHIEF_DECIDES);
   // The same words keep the place of the time.
   assert.equal(retold(placed.move, placed.move.text), placed.move);
   assert.equal(timedText(retold(placed.move, "Set aside until Monday"), "3 min"), "Set aside until Monday");
@@ -805,7 +839,7 @@ test("under Automatic, a work folder's question, plan and Built report stay in O
   const on = { ...chief, automatic: true };
   for (const work of [true, null]) {
     const rows = [row("thr_may", question(true)), row("thr_plan", plan), row("thr_built", built()), row("thr_interview", interview)].map((each) => ({ ...each, task: { ...each.task, work } as Task }));
-    assert.deepEqual(rows.map((each) => chiefTakes(each, on)), [false, false, false, false]);
+    assert.deepEqual(rows.map((each) => chiefHas(each, { ...on, handed: handing(rows) })), [null, null, null, null]);
     assert.deepEqual(
       queueOf(rows, on).map((each) => [each.thread.id, each.may]),
       [["thr_may", "bring"], ["thr_plan", "bring"], ["thr_built", "bring"], ["thr_interview", null]],

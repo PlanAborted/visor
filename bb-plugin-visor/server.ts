@@ -91,6 +91,8 @@ export default async function plugin(bb: BbPluginApi) {
   };
   /** Wake who takes a resting task's move: a part's lead, a lead for its own parts, or the chief. True when one was told. */
   const wakeSupervisor = async (threadId: string): Promise<boolean> => (await swarm.rested(threadId)) || (chief ? chief.wakeFor(threadId) : false);
+  /** Tell who takes a task's ask as it opens, its session at work or not: a part's lead, or the chief. */
+  const wakeOnAsk = async (threadId: string): Promise<void> => void ((await swarm.asked(threadId)) || (await chief?.wakeOnAsk(threadId)));
   // Each thread's task, the index, the tools a session moves its task with, and what notifies the user (domains/tasks/).
   const tasks = createTasks(bb, {
     projectOf,
@@ -102,7 +104,7 @@ export default async function plugin(bb: BbPluginApi) {
     runningGoes: (task) => decisions.runningGoes(task),
     runAs: (threadId, kind) => runAs(threadId, kind),
     chief: () => chief,
-    chiefState: async () => (chief ? { ...(await chief.state()), sent: await sentMoves() } : null),
+    chiefState: async () => chief?.state() ?? null,
     handContext,
     missingContext,
     brokenNow,
@@ -127,7 +129,9 @@ export default async function plugin(bb: BbPluginApi) {
     // The ranks and deferrals domains are made below: a task's write reaches them only after the plugin loaded.
     changed: (threadId) => {
       void ranks.republish();
-      if (threadId) void deferrals.outgrow(threadId);
+      if (!threadId) return;
+      void deferrals.outgrow(threadId);
+      void wakeOnAsk(threadId).catch((cause: unknown) => bb.log.warn(`nobody told of what ${threadId} asks: ${String(cause)}`));
     },
   });
   const { readTask, updateTask, requireTask, interviewOf, updateInterview, openThreads, notifier, propose } = tasks;
@@ -467,6 +471,7 @@ export default async function plugin(bb: BbPluginApi) {
     routeSlack: slack.routeToTask,
     brought: (threadId) => notifier.schedule(threadId),
     sentMoves,
+    toldLeads: swarm.told,
     mute: (threadIds) => notifier.mute(threadIds),
     isDeferred: (threadId) => deferrals.isDeferred(threadId),
     ranks,
@@ -547,7 +552,9 @@ export default async function plugin(bb: BbPluginApi) {
   // A wait whose target was named while the plugin was not loaded takes its name now.
   void tasks.nameUnnamedWaits().catch((cause: unknown) => bb.log.warn(`the waits stored with no name not named: ${String(cause)}`));
   // A chief turn that ended while the plugin was down is handled once the sessions it missed are sent on: a session the
-  // plugin sends on is not the chief's to be woken for.
+  // plugin sends on is not the chief's to be woken for. What the chief was told of since this load is its
+  // next turn's: only a wake of an earlier millisecond can have been left.
+  const beforeLoad = Date.now() - 1;
   void openThreads()
     .then(async (threadIds) => {
       // A session or the chief that ran before the tools took new names restarts once, before any is sent on.
@@ -563,5 +570,5 @@ export default async function plugin(bb: BbPluginApi) {
       await swarm.startAll(threadIds);
       void tasks.allThreads().then(swarm.dropLeft).catch((cause: unknown) => bb.log.error(`the branches of landed swarms not read at load: ${String(cause)}`));
     })
-    .then(() => theChief.turnEnded("the plugin's start"));
+    .then(() => theChief.turnEnded("the plugin's start", beforeLoad));
 }

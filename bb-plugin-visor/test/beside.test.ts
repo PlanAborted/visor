@@ -8,7 +8,7 @@ import { moveOf } from "../read/move.js";
 import { withBeside } from "../read/order.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 
-const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, automatic: false, crunch: [] };
+const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [] };
 const review = (state: string, number: number, updated: number) =>
   listedReviewSchema.parse({ url: `https://github.com/acme/shop/pull/${number}`, repo: "acme/shop", number, title: `Refund ${number}`, author: "sam", source: { gh: "gh", cwd: "", login: "" }, state, updatedAt: new Date(updated).toISOString() });
 const talk = (channel: string, waits: boolean, at: number, last: object | null = { author: "Alex (QA)", text: "oui, je te l'envoie", ts: String(at / 1000), mine: false }) =>

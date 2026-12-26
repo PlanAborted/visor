@@ -101,6 +101,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     startedAs: async () => undefined,
     startTask: (start) =>
       startTask(bb, { modeOf: async () => "full", sessions: async () => ({}), keepWords, updateTask, chiefId: () => CHIEF }, start),
+    toldLeads: async () => ({}),
     sentMoves: async () => ({}),
     mute: async () => undefined,
     session: { tools: [], instructions: "", leadTools: () => [] },
