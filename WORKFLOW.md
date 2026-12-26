@@ -305,7 +305,7 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      What a part asks, reports or stops on goes to its lead in one notice at the lead's rest, once more when the lead leaves it, then to
      the chief as a word about the lead (`domains/swarm/wake.ts#createLeadWake`). A part's question goes there as it opens, while the part
      works on, and its plan and report once its turn ends (`domains/swarm/index.ts#asked`). The part's row says *Waits for the lead* until
-     the lead was told of that very item, and *The lead decides it* from then on (`read/partwait.ts#partWait`, `read/queue.ts#leadHas`). A part that closed before its work was in is told the
+     the lead was told of that very item, *The lead decides it* from then on, and *Waits for the lead* again once the lead left it twice (`read/partwait.ts#partWait`, `read/queue.ts#leadHas`). A part that closed before its work was in is told the
      same way. The lead reads, decides, steers, and restarts, drops or
      pauses a part with four tools of its own (`domains/swarm/tools.ts#LEAD_TOOLS`), and is refused what is yours, unless you answered it to the question it asked you for that part, about that very version of its plan or
      report: a one-way choice, a wider scope, a settings file, a real-system change not made, or an answer you took back
@@ -680,16 +680,20 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   The plugin keeps which item it handed to the chief on each task, and whether the chief was told of it (`domains/chief/state.ts#woken`).
   The task's row, your On you and the notifications read that record. With Automatic On, a row says *The chief decides it
   for you* only once the chief was told of that very item, and *Waits for the chief* while the chief works on something else
-  (`read/queue.ts#chiefHas`). An item with no such record, as after a notice that bb did not take, is in your On you, and
+  (`read/queue.ts#chiefHas`). An item with no such record, or whose notice bb did not take, is in your On you, and
   notifies you (`domains/tasks/notify.ts#onYouItem`). A hold of the task takes its item back, and the hold's end hands it over again.
   A rewritten intent or interview question is a new item (`read/asks.ts#agreeKey`, `#answerKey`). The chief may not decide a
-  version that it did not read, once it read the task (`domains/chief/tools/kit.ts#unreadRefusal`).
+  version that it did not read since the plugin's load (`domains/chief/tools/kit.ts#unreadRefusal`).
+  A Go is yours alone and stands in your On you as its own item, so it holds no other ask back from the chief
+  (`read/asks.ts#pastGoes`). A plan behind a question of yours comes after your answer, which may change it.
   A plan, a Built report, an answer or an intent written back leaves your On you while its session works, as the
   session may be replacing it, and comes back at its rest with no second notification when it did not change
   (`read/asks.ts#ASK_LIST`, `domains/tasks/notify.ts#createNotifier`). With Automatic On, a plan, a report or an intent that the
-  chief has, or that it brought to you, stays in view while the session works (`read/queue.ts#openMove`).
+  chief has, that it brought to you, or whose notice bb did not take stays in view while the session works, in the list
+  and on the task's page alike (`read/queue.ts#openState`).
   An item it was told of and left waiting once its turn ends goes to your On you (`domains/chief/wake.ts#bringLeft`), an ask
   also while the session works, but not while the notice of its wake still waits queued behind its turn (`kernel/index.ts#queuedBehind`).
+  What a turn's end could not settle, as when bb failed a read, is looked at again a few seconds later (`domains/chief/wake.ts#LOOK_AGAIN_MS`).
   bb wakes it when a child fails, is interrupted or waits on a card (`domains/chief/wake.ts#parentNotifications`).
   When a task of its own lands on main, merges (every pull request), is archived by bb, or starts a turn after a failed
   one, the plugin keeps the event and starts no chief turn (`domains/chief/events.ts#TaskEvent`). Its next `visor_chief_tasks`

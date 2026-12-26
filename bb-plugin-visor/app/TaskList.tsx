@@ -18,7 +18,7 @@ import { isBeside, type Beside } from "../read/beside";
 import { heldByAsk, withBeside } from "../read/order";
 import { sinceOf } from "../read/overview";
 import { pageThreadOf, TASK_PAGE_PATH, taskPageHref } from "../read/page";
-import { byTask, queueOf, shownMoveOf, takenBy } from "../read/queue";
+import { byTask, queueOf, takenBy, takenRows } from "../read/queue";
 import { heldByYou, RowMark, rowSaid, type RowSaid } from "../read/row";
 import { asideUntil, closedInReach, DONE_REACH_MS, isAside, sidebarGroupsOf } from "../read/sidebar";
 import { isSeen } from "../read/seen";
@@ -294,10 +294,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const held = heldByAsk(queue, here);
   const [openGroup, setOpenGroup] = useOpenGroup();
   // What leaves the user's group: a move the plugin sends on itself, or under Automatic a decision the chief takes.
-  const left = onYou.filter((row) => !queued.has(row.thread.id));
-  // One on its way to a chief at work waits, as nobody works on it.
-  const waitsForChief = left.filter((row) => shownMoveOf(row, chief).group === "waiting");
-  const sentOn = left.filter((row) => !waitsForChief.includes(row));
+  const { sentOn, waitsForChief } = takenRows(onYou, queued, chief);
   const idsOf = (rows: readonly Row[]) => rows.map((row) => row.thread.id);
   const { places, onPointer } = useHeldPlaces({
     asks: allWaits.map((entry) => (isBeside(entry) ? entry.key : entry.thread.id)),
@@ -312,7 +309,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   /** A row that asks: its mark is a ring once the user looked at all that the task asks. */
   const askSaid = (row: Row): RowSaid => {
     const said = rowSaid(row);
-    return said.mark === RowMark.you && row.task && isSeen(row.task, threadStateOf(row.thread, row.thread.isArchived), seen?.[row.thread.id], now) ? { ...said, mark: RowMark.saw } : said;
+    return said.mark === RowMark.you && row.task && isSeen(row.task, { ...threadStateOf(row.thread, row.thread.isArchived), open: row.open }, seen?.[row.thread.id], now) ? { ...said, mark: RowMark.saw } : said;
   };
   const since = new Map(asking.map((row) => [row.thread.id, sinceOf(row)]));
   const rowById = new Map(all.map((row) => [row.thread.id, row]));

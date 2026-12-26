@@ -272,16 +272,29 @@ export function automaticTakes(kind: AskKind): boolean {
   return ASK_LIST.some((entry) => entry.kind === kind && entry.automatic);
 }
 
+/**
+ * The task as the chief has a part in it. A Go is the user's alone and stands in On you as its own item, so an ask the
+ * chief may take behind it is read without it. With no such ask, the task as it is.
+ */
+export function pastGoes(task: Task): Task {
+  const own = { ...task, decisions: task.decisions.filter((decision) => decision.status !== "waiting" || decision.command === null) };
+  return asksOf(own).some(({ entry }) => entry.automatic) ? own : task;
+}
+
 /** Whether a move is an ask of the kinds the chief takes: a question, the interview's own, the intent written back, a plan or a report. */
 export function isAutomaticAsk(task: Task, move: { text: string }): boolean {
   return asksOf(task).some(({ entry, text }) => entry.automatic && text === move.text);
 }
 
-/** The asks a task raises now, in the order the user takes them. */
-export function asksOf(task: Task, working = false): { entry: AskEntry; text: string }[] {
+/**
+ * The asks a task raises now, in the order the user takes them. `open`: one the chief may take stays in view while the
+ * session works, as the chief or the user has it now (queue.ts, openState).
+ */
+export function asksOf(task: Task, working = false, open = false): { entry: AskEntry; text: string }[] {
   return ASK_LIST.flatMap((entry) => {
-    if (working && !entry.whileWorking) return [];
-    const text = entry.waits(task, working);
+    const hides = working && !(open && entry.automatic);
+    if (hides && !entry.whileWorking) return [];
+    const text = entry.waits(task, hides);
     return text === null ? [] : [{ entry, text }];
   });
 }

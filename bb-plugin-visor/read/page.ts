@@ -101,7 +101,7 @@ function askKeys(task: Task, kind: AskKind, text: string): string[] {
 export function pageAsks(task: Task, thread: ThreadState): PageAsk[] {
   if (thread.archived || isDeferredHold(task.hold)) return [];
   const rows = workflowOf(task, thread);
-  const asks = asksOf(task, thread.working).flatMap(({ entry, text }) => {
+  const asks = asksOf(task, thread.working, thread.open).flatMap(({ entry, text }) => {
     // A drafted message has a view of its own, whatever stage is in hand.
     const opens = entry.kind === "send" ? MESSAGE_KEY : tabOfPane(shownPane(task, entry.pane));
     // An ask with no See press, such as a merge while another pull request runs its checks, shows its view from the top.

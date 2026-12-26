@@ -9,6 +9,7 @@ import { peerReviewSchema, taskSchema, type DecisionRecord, type MainHealth, typ
 import { BB_INSTRUCTIONS_LIMIT, CHIEF_INSTRUCTIONS_BUDGET, chiefContext, numbered } from "../domains/chief/instructions.js";
 import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, type ChiefDeps } from "../domains/chief/index.js";
+import { LOOK_AGAIN_MS } from "../domains/chief/wake.js";
 import { reopen } from "../read/takeback.js";
 import { AGREED_BY_CHIEF } from "../read/interview.js";
 import { broughtSchema, recordSchema, TAKEN_BACK } from "../model/index.js";
@@ -18,7 +19,7 @@ import { onYouItem } from "../domains/tasks/notify.js";
 import { ON_YOU_REF } from "../domains/chief/tools/tasks.js";
 import { ASK_LIST, asksOf } from "../read/asks.js";
 import { CARD_IN_THREAD, moveOf, sentKeyOf, SETUP_REFUSAL } from "../read/move.js";
-import { queueOf, sentFor } from "../read/queue.js";
+import { openMove, queueOf, sentFor } from "../read/queue.js";
 import type { Records } from "../domains/decisions/index.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
@@ -145,6 +146,13 @@ async function setUp({
   const deferred = new Set<string>();
   // Each task whose pull requests were read from GitHub, once per read.
   const refreshed: string[] = [];
+  // What GitHub's read waits on: a test holds it.
+  let refreshHeld: Promise<void> = Promise.resolve();
+  const holdRefresh = () => {
+    let release = () => {};
+    refreshHeld = new Promise((resolve) => (release = resolve));
+    return () => release();
+  };
   // What the flow domain reads: each test sets it.
   let flowNow: Flow = { projects: [], unreadHosts: [] };
   // The tokens each thread used: each test sets them.
@@ -153,6 +161,8 @@ async function setUp({
   let crunchNow: string[] = [];
   // Each task whose landing a hold stopped.
   const landingsStopped: string[] = [];
+  // Each task the notifier was asked to look at again.
+  const broughtTo: string[] = [];
   // Each covered task whose cards an archive moved, with the task that covered it.
   const covered: [string, string][] = [];
   // Whether the host fails each landing stop: a test sets it.
@@ -221,6 +231,7 @@ async function setUp({
     toldLeads: async () => ({}),
     sentMoves: async () => Object.fromEntries([...tasks.keys()].flatMap((id) => (kv.get(sentOnKey(id)) ? [[id, kv.get(sentOnKey(id)) as string]] : []))),
     mute: async () => undefined,
+    brought: (threadId) => void broughtTo.push(threadId),
     session: { tools: [], instructions: "", leadTools: () => [] },
     runSession: { tools: [], instructions: "" },
     always: () => alwaysNow,
@@ -239,6 +250,7 @@ async function setUp({
     // GitHub's read of the task's pull requests at the wake: what each test sets in github, by url.
     refreshPulls: async (threadId) => {
       refreshed.push(threadId);
+      await refreshHeld;
       const task = tasks.get(threadId);
       if (task) tasks.set(threadId, { ...task, opened: task.opened.map((pull) => ({ ...pull, ...github.get(pull.url) })) });
     },
@@ -252,7 +264,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { holdRefresh, broughtTo, spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -1477,6 +1489,7 @@ test("Off, the chief may not approve a plan; On, it approves it through the pane
   assert.match(off.text, /Automatic switch is Off/);
   assert.equal(called.length, 0);
   await chief.setAutomatic(true);
+  await call("visor_chief_tasks", { task: CHILD });
   const on = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", choices: [1], reason: "It serves the agreed intent." });
   assert.equal(on.ok, true, on.text);
   assert.deepEqual(called, [{ threadId: CHILD, version: 2, decision: "approve", choices: [1], note: null }]);
@@ -1622,12 +1635,14 @@ test("On, the chief answers the interview's question and agrees the intent throu
   assert.equal(off.ok, false);
   assert.match(off.text, /own words, while their Automatic switch is Off/);
   await chief.setAutomatic(true);
+  await call("visor_chief_tasks", { task: CHILD });
   assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch: "format", reason: "The record keeps CSV." })).ok, true);
   // With no branch named, the answer goes to the one the interview asks now.
   assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, words: "CSV, with a header row.", reason: "The user said so." })).ok, true);
   // The intent is not written back yet: there is nothing to agree.
   assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches the ask." })).ok, false);
   tasks.set(CHILD, interviewing(true));
+  await call("visor_chief_tasks", { task: CHILD });
   assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It matches the ask." })).ok, true);
   assert.deepEqual(called, [
     ["answer", { threadId: CHILD, id: "format", words: null }],
@@ -1700,7 +1715,7 @@ test("an ask the chief left reaches the user at its turn's end, also while the s
   assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Agree or correct the intent@5"]);
 });
 
-/** A millisecond later: a turn that ends in the one the chief was told in did not leave the item. */
+/** A millisecond later: an item told in the very millisecond a turn ended counts as left by it. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
 const REPORT = { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } };
 const reported = () => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], built: REPORT });
@@ -1777,19 +1792,24 @@ test("Automatic turned On while the chief works: what waits on it reads so at on
 });
 
 test("a wake that is not sent leaves the ask to the user, and the next write of the task tells the chief", async () => {
-  const { sent, tasks, chief, onSend } = await setUp();
+  const { sent, tasks, chief, onSend, broughtTo } = await setUp();
   await chief.setAutomatic(true);
   tasks.set(CHILD, planWaiting());
   onSend(async () => { throw new Error("bb is down"); });
   await assert.rejects(chief.wakeOnAsk(CHILD), /bb is down/);
   const state = await chief.state();
-  assert.equal(state.handed[CHILD], undefined);
-  const row = { thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "idle" }, task: { ...planWaiting(), work: false }, move: moveOf(planWaiting(), { working: false, pending: false }) };
-  assert.equal(onYouItem(row, state), "plan:2");
+  assert.deepEqual(state.handed[CHILD], { item: "plan:2", state: "unsent" });
+  // The session still works, which hides a plan of its own: this one is the user's now, and stays in view.
+  const works = { working: true, pending: false };
+  const task = { ...planWaiting(), work: false };
+  const rowIn = (now: typeof state) => ({ thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "active" }, task, move: openMove(task, CHILD, works, now) });
+  assert.equal(onYouItem(rowIn(state), state), "plan:2");
+  assert.deepEqual(broughtTo, [CHILD], "the notifier looks at the task again");
   onSend(async () => undefined);
   await chief.wakeOnAsk(CHILD);
   assert.equal(sent.length, 1);
-  assert.equal(onYouItem(row, await chief.state()), null);
+  const told = await chief.state();
+  assert.equal(onYouItem(rowIn(told), told), null);
 });
 
 test("a chief turn that ended before the chief was told of an ask brings nothing: its next turn reads the notice", async () => {
@@ -1809,6 +1829,112 @@ test("a chief turn that ended before the chief was told of an ask brings nothing
   await tick();
   await chief.turnEnded("thread.idle");
   assert.deepEqual((await chief.brought()).map((each) => each.item), ["plan:2"]);
+});
+
+/** Let every step under way end, with the timers in the test's hands. */
+const settle = async () => {
+  for (let step = 0; step < 50; step += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+
+test("an ask the chief left reaches the user though bb failed the read at its turn's end, with no other event", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
+  const { tasks, chief, threads } = await setUp();
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  await chief.wakeOnAsk(CHILD);
+  const child = threads[CHILD]!;
+  Object.defineProperty(threads, CHILD, { configurable: true, get: () => { throw new Error("bb is down"); } });
+  t.mock.timers.tick(1);
+  await chief.turnEnded("thread.idle");
+  // Still down at the second look: it looks again until bb answers.
+  t.mock.timers.tick(LOOK_AGAIN_MS);
+  await settle();
+  assert.deepEqual(await chief.brought(), []);
+  Object.defineProperty(threads, CHILD, { configurable: true, writable: true, value: child });
+  t.mock.timers.tick(LOOK_AGAIN_MS);
+  await settle();
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["plan:2"]);
+});
+
+test("an ask whose notice bb took only as the chief's turn on it ended reaches the user, and one the chief works on does not", async (t) => {
+  for (const works of [false, true]) {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
+    const { tasks, chief, threads } = await setUp();
+    await chief.setAutomatic(true);
+    tasks.set(CHILD, planWaiting());
+    await chief.wakeOnAsk(CHILD);
+    // The turn ended a millisecond before the send returned.
+    await chief.turnEnded("thread.idle", 999);
+    assert.deepEqual(await chief.brought(), []);
+    threads[CHIEF]!.status = works ? "active" : "idle";
+    t.mock.timers.tick(LOOK_AGAIN_MS);
+    await settle();
+    assert.deepEqual((await chief.brought()).map((each) => each.item), works ? [] : ["plan:2"]);
+    t.mock.timers.reset();
+  }
+});
+
+/** A Go of the task's, which only the user presses. */
+const GO_CARD = { id: "g1", question: "Run it?", options: [{ label: "Go", effect: "Runs." }, { label: "No", effect: "Not." }], status: "waiting", askedAt: 1, command: "sleep 9" };
+
+test("an ask behind a Go reaches the chief, and the Go stays the user's", async () => {
+  for (const [item, ask] of Object.entries(CHIEFS_ASKS)) {
+    const { sent, tasks, chief, call } = await setUp();
+    await chief.setAutomatic(true);
+    const both: Task = { ...ask(), decisions: [...taskSchema.parse({ decisions: [GO_CARD] }).decisions, ...ask().decisions] };
+    tasks.set(CHILD, both);
+    await chief.wakeOnAsk(CHILD);
+    const state = await chief.state();
+    assert.deepEqual([state.handed[CHILD], sent.length], [{ item, state: "told" }, 1], item);
+    const queued = (now: typeof state) => {
+      const task = { ...both, work: false };
+      const row = { thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: false, status: "active" }, task, move: openMove(task, CHILD, { working: true, pending: false }, now) };
+      return queueOf([row], now).map((each) => each.item.key).sort();
+    };
+    assert.deepEqual(queued(state), ["question:g1"], item);
+    // Brought, or not sent, it stands in On you beside the Go, the session still at work.
+    assert.deepEqual(queued({ ...state, handed: { [CHILD]: { item, state: "unsent" } } }), [item, "question:g1"].sort(), item);
+    assert.equal(JSON.parse((await call("visor_chief_tasks", { task: CHILD })).text).may, "decide", item);
+  }
+});
+
+test("with Automatic Off, a report that is the user's wakes the chief behind a Go too, and a Go alone wakes nobody", async () => {
+  const { sent, tasks, chief } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({ decisions: [GO_CARD] }));
+  assert.equal(await chief.wakeFor(CHILD), false);
+  tasks.set(CHILD, taskSchema.parse({ ...reported(), decisions: [GO_CARD] }));
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.match(sent[0]!.text, /a Built report that is the user's/);
+});
+
+test("a second wake for a steer that bb does not take brings the steer to the user", async () => {
+  const { tasks, chief, kv, onSend } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  kv.set(sentOnKey(CHILD), "Start step 1");
+  assert.equal(await chief.wakeFor(CHILD), true);
+  onSend(async () => { throw new Error("bb is down"); });
+  await tick();
+  await chief.turnEnded("thread.idle");
+  assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:Start step 1"]);
+});
+
+test("a slow read of GitHub for one task holds up no other task's wake", async () => {
+  const { sent, tasks, chief, kv, threads, holdRefresh } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], opened: [{ repo: "api", url: "https://github.com/acme/api/pull/1", number: 1, title: "t", state: "open", checks: "failing", head: "abc", failedRun: "7" }] });
+  tasks.set(CHILD, task);
+  kv.set(sentOnKey(CHILD), sentKeyOf(moveOf(task, { working: false, pending: false })));
+  const release = holdRefresh();
+  const slow = chief.wakeFor(CHILD);
+  tasks.set("thr_other", planWaiting());
+  threads.thr_other = { status: "active", parentThreadId: CHIEF, archivedAt: null };
+  await chief.wakeOnAsk("thr_other");
+  const { handed } = await chief.state();
+  release();
+  await slow;
+  assert.deepEqual(handed.thr_other, { item: "plan:2", state: "told" });
+  assert.ok(sent.length > 0);
 });
 
 test("a hold takes an ask back from the chief, and the hold's end hands it over anew", async () => {
@@ -1863,16 +1989,20 @@ test("a question, an intent, a plan or a report its session wrote again after th
     ["the report", reported(), { ...reported(), built: { ...reported().built!, version: 9 } }, { decision: "approve" }],
   ];
   for (const [name, first, second, act] of rewritten) {
-    const { call, tasks, chief } = await setUp({ handlers });
+    const { call, tasks, chief, reload } = await setUp({ handlers });
     await chief.setAutomatic(true);
     const decide = () => call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, reason: "It serves the intent.", ...act });
     tasks.set(CHILD, first);
     await call("visor_chief_tasks", { task: CHILD });
     tasks.set(CHILD, second);
-    assert.match((await decide()).text, /wrote this again after you read the task/, name);
+    assert.match((await decide()).text, /the session wrote it again since/, name);
     await call("visor_chief_tasks", { task: CHILD });
     const read = await decide();
     assert.equal(read.ok, true, `${name}: ${read.text}`);
+    // The plugin loads again: what the chief read before is gone with it, so it reads the task once more.
+    tasks.set(CHILD, second);
+    await reload();
+    assert.match((await decide()).text, /You did not read this version/, name);
   }
 });
 
@@ -1937,6 +2067,7 @@ test("a chief that answers several branches of one task in one turn is woken aft
   // The chief's turn runs: it answers each branch, and the session rests on the next one meanwhile.
   threads[CHIEF]!.status = "active";
   for (const branch of BRANCHES) {
+    await call("visor_chief_tasks", { task: CHILD });
     assert.equal((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, branch, reason: "The record drops it." })).ok, true);
     await chief.wakeFor(CHILD);
   }

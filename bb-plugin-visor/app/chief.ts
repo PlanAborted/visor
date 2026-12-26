@@ -9,8 +9,8 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type ListedReview, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
-import { alreadySent, closedUnlanded, threadStateOf, type Move, type ThreadState } from "../read/move";
-import { openMove, queueOf, shownMoveOf, type Queued } from "../read/queue";
+import { alreadySent, closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { openMove, openState, queueOf, shownMoveOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
 import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
@@ -66,6 +66,8 @@ export interface TaskRow {
   move: Move;
   /** What holds its session's next turn, for the words of its row. */
   turn: ThreadState["turn"];
+  /** Whether an ask that its session's work hides stays in view (openState). */
+  open: ThreadState["open"];
 }
 
 /** What the server says of who waits, beside bb's own state of each thread. */
@@ -82,12 +84,13 @@ export type QueueItem = Queued<TaskRow>;
 export type WaitsEntry = Waits<TaskRow>;
 
 export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slots, turns, settling, chief }: RowWaits): TaskRow {
-  const state = threadStateOf(thread, thread.isArchived, slotWaitOf(slots, thread.id), turns.get(thread.id) ?? null, settling.has(thread.id));
+  const state = openState(task, thread.id, threadStateOf(thread, thread.isArchived, slotWaitOf(slots, thread.id), turns.get(thread.id) ?? null, settling.has(thread.id)), chief);
   return {
     thread,
     task,
-    move: openMove(task, thread.id, state, chief),
+    move: moveOf(task, state),
     turn: state.turn,
+    open: state.open,
   };
 }
 

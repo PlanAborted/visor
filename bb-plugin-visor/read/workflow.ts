@@ -695,7 +695,7 @@ function stageRows(task: Task, thread: ThreadState, now: number): StepRow[] {
   const homeAt = STAGE_TABS.indexOf(home);
   const drawn = draw(question && homeAt !== inHand ? { ...on, move: moveBeside(task, thread, names[homeAt]!) } : on);
   const aside = at < OVER || on.move.fact ? setAside(on) : null;
-  const asks = silent ? [] : asksOf(task, thread.working);
+  const asks = silent ? [] : asksOf(task, thread.working, thread.open);
   const message = thread.archived ? null : messageRow(task);
   return drawn.map((own, index) => {
     const mine = index === inHand;

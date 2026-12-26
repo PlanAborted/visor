@@ -119,6 +119,20 @@ test("an item notifies once while it stays in the On you", async (t) => {
   assert.deepEqual(sent, [{ title: "Paint the shed", body: "Decide: Which colour?", threadId: TASK }]);
 });
 
+test("a report the chief brought, or never heard of, notifies while its session still works", async (t) => {
+  const item = "built:1";
+  const brought = { handed: handed(item), brought: [{ threadId: TASK, item, guess: null, why: "Yours.", at: 1 }] };
+  for (const [name, over] of [["brought", brought], ["unsent", { handed: { [TASK]: { item, state: "unsent" as const } } }], ["told", { handed: handed(item) }]] as const) {
+    const { state, sent, settle } = notifierOn(t);
+    state.task = { ...taskSchema.parse({ built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false } } }), work: false };
+    state.status = "active";
+    state.chief = chief({ automatic: true, ...over });
+    await settle();
+    assert.equal(sent.length, name === "told" ? 0 : 1, name);
+    t.mock.timers.reset();
+  }
+});
+
 test("an item notifies again after it left the On you and came back", async (t) => {
   const { state, sent, settle } = notifierOn(t);
   await settle();

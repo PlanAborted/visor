@@ -99,10 +99,10 @@ export function createLeadWake(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask"
     bb.realtime.publish(CHIEF_CHANGED, {});
   }
 
-  /** What each part of these leads last had told to its lead, by the part's thread. */
+  /** What each part of these leads last had told to its lead, by the part's thread. One the lead left twice waits for it: the chief was told to steer the lead. */
   async function toldOf(leadIds: readonly string[]): Promise<Record<string, Handed>> {
     const told = await Promise.all(leadIds.map((leadId) => bb.storage.kv.get<Record<string, number>>(toldKey(leadId))));
-    return Object.fromEntries(told.flatMap((each) => Object.keys(each ?? {}).map((key) => [key.slice(0, key.indexOf("|")), { item: key.slice(key.indexOf("|") + 1), state: HandOver.told }] as const)));
+    return Object.fromEntries(told.flatMap((each) => Object.entries(each ?? {}).map(([key, times]) => [key.slice(0, key.indexOf("|")), { item: key.slice(key.indexOf("|") + 1), state: times === Told.chief ? HandOver.waits : HandOver.told }] as const)));
   }
 
   async function wakeNow(leadId: string, atRest: boolean): Promise<boolean> {

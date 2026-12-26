@@ -204,7 +204,7 @@ function PhoneFirst({ entry, home, end }: { entry: WaitsEntry; home: Home; end: 
   const name = nameOf(entry);
   const since = beside ? entry.since : sinceOf(entry);
   const said = beside ? entry.said : rowSaid(entry);
-  const saw = !beside && said.mark === RowMark.you && entry.task !== undefined && isSeen(entry.task, threadStateOf(entry.thread, false), seen?.[entry.thread.id], home.now);
+  const saw = !beside && said.mark === RowMark.you && entry.task !== undefined && isSeen(entry.task, { ...threadStateOf(entry.thread, false), open: entry.open }, seen?.[entry.thread.id], home.now);
   const open = () => openEntry(entry);
   return (
     <>

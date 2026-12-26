@@ -18,7 +18,7 @@ import {
 } from "../../model/index.js";
 import { alreadySent, isWorking, itemOf, moveOf, type Move } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
-import { isAutomaticAsk } from "../../read/asks.js";
+import { isAutomaticAsk, pastGoes } from "../../read/asks.js";
 import { chiefMay, type ChiefMay } from "../../read/chief.js";
 import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
@@ -180,14 +180,15 @@ export async function createState(deps: ChiefDeps) {
     const state = { working, pending: false, archived: Boolean(thread.archivedAt), turn: await deps.turnOf(threadId) };
     const automatic = (await automaticOf(bb)) && thread.parentThreadId === chiefId;
     // An ask the chief may take is open to it while the session works on, one that the user's rows hide then included.
-    const atRest = moveOf(task, { ...state, working: false });
-    const now: Move = automatic && working && task && isAutomaticAsk(task, atRest) ? atRest : moveOf(task, state);
+    const own = task && pastGoes(task);
+    const atRest = moveOf(own, { ...state, working: false });
+    const now: Move = automatic && working && own && isAutomaticAsk(own, atRest) ? atRest : moveOf(own, state);
     // Only a send-on waits on a background command: no other move reads it.
     const background = now.action !== null && (await deps.waitsOnBackground(threadId));
-    const move = background ? moveOf(task, { ...state, background }) : now;
-    const item = itemOf(task, move);
+    const move = background ? moveOf(own, { ...state, background }) : now;
+    const item = itemOf(own, move);
     // A task whose workspace bb could not set up takes no message: the chief neither presses nor decides on it.
-    return { task, thread, state: { ...state, background }, move, item, held, may: held || task?.setupFailed ? null : chiefMay(task, move, automatic) };
+    return { task, thread, state: { ...state, background }, move, item, held, may: held || task?.setupFailed ? null : chiefMay(own, move, automatic) };
   }
   /** A task's standing, or null when its thread is gone from this bb; any other failure is thrown, never read as no task. */
   async function standingOrGone(threadId: string) {

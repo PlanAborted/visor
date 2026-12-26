@@ -68,7 +68,11 @@ async function host(t: TestContext, task: Task, project: Record<string, unknown>
   await bb.storage.kv.set("index", [TASK]);
   await bb.storage.kv.set(`task:${TASK}`, task);
   await plugin(bb);
-  const decide = (given: Record<string, unknown>) => harness.callAgentTool("visor_chief_decide", { goal: { fit: "none" }, task: TASK, reason: "It serves the agreed intent.", ...given }, { threadId: CHIEF });
+  /** The chief decides a version it read: it reads the task first, as its instructions say. */
+  const decide = async (given: Record<string, unknown>) => {
+    await harness.callAgentTool("visor_chief_tasks", { task: TASK }, { threadId: CHIEF });
+    return harness.callAgentTool("visor_chief_decide", { goal: { fit: "none" }, task: TASK, reason: "It serves the agreed intent.", ...given }, { threadId: CHIEF });
+  };
   const taskNow = async () => (await harness.callRpc("task_get", { threadId: TASK })) as Task;
   const records = async () => (await harness.callRpc("records_all", null)) as DecisionRecord[];
   const automatic = (on: boolean) => harness.callRpc("chief_automatic", { on });
