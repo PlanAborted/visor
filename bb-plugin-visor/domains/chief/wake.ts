@@ -2,7 +2,7 @@
 // can act on a task, as an ask opens (wakeOnAsk) or its session rests (wakeFor), when the user turns Automatic On
 // (wakeAll), at its turn's end for what still waits (turnEnded), or for a fault the setup reports in itself.
 // What it was handed of each task is kept (state.ts, woken): the task's row, On you and the notifier read it there.
-import { CHIEF_CHANGED, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode } from "../../model/index.js";
+import { CHIEF_CHANGED, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode, type Rest } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { messageOf, queuedBehind, serial } from "../../kernel/index.js";
@@ -39,6 +39,7 @@ export const LEFT_BY_CHIEF = "The chief was woken for it and left it waiting.";
 const UNLINKED_WAIT = "unlinked";
 /** The start of the item of a rest whose reason names the chief, or someone no link ends. */
 const REST = "rest";
+const restKey = (rest: Rest): string => `${REST}:${rest.at}`;
 /** How long after a chief's turn end what could not be settled then is looked at again: a failed read of bb, or a notice sent as that turn ended. bb starts a sent notice's turn, or holds it queued, well within it. */
 export const LOOK_AGAIN_MS = 10_000;
 /** Every wake reads and writes what the chief was handed in this one lane, each after the one before it. */
@@ -104,8 +105,8 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   /**
    * Wake the chief for a child that rests on a move the chief can take: what it decides in the
    * user's place (Off, a question their earlier decision answers; On, every ask asks.ts marks
-   * automatic), a move the plugin already sent the session on with and it stopped on again, or a Built report that is
-   * the user's, which the chief brings with its guess. Any other move that is the user's goes to their On you with no chief turn, and
+   * automatic), a move the plugin already sent the session on with and it rests on again, a rest for the chief's
+   * word or on someone no link names, or a Built report that is the user's, which the chief brings with its guess. Any other move that is the user's goes to their On you with no chief turn, and
    * bb itself wakes the chief when a child fails, is interrupted or blocks on a card. Once per item.
    */
   const wakeFor = async (threadId: string): Promise<boolean> => {
@@ -231,9 +232,10 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
   }
 
   /**
-   * A child that rests on a step waiting on others with no waitsOn link, which no open wait holds: nothing wakes it when what it waits on
+   * A child that rests for the chief's word, or on someone or something no link names, as it said with visor_rest; or a
+   * child that rests on a step waiting on others with no waitsOn link, which no open wait holds: nothing wakes it when what it waits on
    * happens, so the chief is woken once per step and note to link the wait or steer it. Undefined when the task
-   * rests on no such step; null when the chief was woken for it already. A wait that holds the step forgets that
+   * rests on neither; null when the chief was woken for it already. A wait that holds the step forgets that
    * wake: the step it leaves waiting once it ended wakes the chief again.
    */
   async function unlinkedWakeOf(threadId: string, chiefId: string): Promise<Wake | null | undefined> {
@@ -242,7 +244,8 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     const { steps, waits, rest } = each.task;
     // What a rest names that only the chief can give, or that no link ends. One on the user is in their On you.
     if (each.move.fact === MoveFact.rests && rest && rest.on !== RestOn.user) {
-      const key = `${REST}:${rest.at}`;
+      if (await deps.isDeferred(threadId)) return undefined;
+      const key = restKey(rest);
       const last = await woken(threadId);
       if (last?.item === key && last.state === HandOver.told) return null;
       return { key, automatic: false, why: rest.on === RestOn.chief ? "its session rests until you answer it" : "its session waits on someone or something no link ends, so nothing wakes it" };
@@ -395,7 +398,18 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     if (!chiefId || threadId === chiefId) return false;
     const last = await woken(threadId);
     if (last?.state !== HandOver.told || last.at > endedAt || (await chiefBusy(chiefId))) return false;
-    const each = await store.standingOrGone(threadId);
+    let each = await store.standingOrGone(threadId);
+    // A rest for the chief's word that it left is the user's, with the same reason: once more told under Automatic first.
+    const rest = each?.move.fact === MoveFact.rests ? each.task?.rest : null;
+    if (rest?.on === RestOn.chief && last.item === restKey(rest)) {
+      if (await deps.isDeferred(threadId)) return false;
+      if (!last.again && (await automaticOf(bb)) && (await toldAgain(threadId, last))) return false;
+      await deps.updateTask(threadId, (latest) => (latest.rest?.at === rest.at ? { ...latest, rest: { ...latest.rest, on: RestOn.user } } : latest));
+      each = await store.standingOrGone(threadId);
+      if (!each?.item) return false;
+      await bringToUser(threadId, each.item.key, trigger);
+      return true;
+    }
     if (!each?.item || last.item !== each.item.key || each.held || each.move.group !== "needs-you") return false;
     if (each.thread.status !== "idle" && !isOpenAsk(each)) return false;
     if (await deps.isDeferred(threadId)) return false;
@@ -403,10 +417,13 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     // Under Automatic a steer is the chief's: a turn that ended with no steer to it wakes the chief once more, and
     // a second such turn brings it to the user, as does a wake that is not sent. A steer the chief sends forgets the wake (tell.ts#steered).
     if (each.may === "press" && !last.again && (await automaticOf(bb)) && (await toldAgain(threadId, last))) return false;
-    await store.bring({ threadId, item: each.item.key, guess: null, why: LEFT_BY_CHIEF, at: Date.now() });
-    deps.brought?.(threadId);
-    bb.log.info(`Brought ${each.item.key} of ${threadId} to the user on ${trigger}: the chief was woken for it and left it`);
+    await bringToUser(threadId, each.item.key, trigger);
     return true;
+  }
+  async function bringToUser(threadId: string, item: string, trigger: string): Promise<void> {
+    await store.bring({ threadId, item, guess: null, why: LEFT_BY_CHIEF, at: Date.now() });
+    deps.brought?.(threadId);
+    bb.log.info(`Brought ${item} of ${threadId} to the user on ${trigger}: the chief was woken for it and left it`);
   }
 
   /** Tell the chief once more of a steer it left; false when the notice is not sent. */

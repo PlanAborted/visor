@@ -115,3 +115,8 @@ test("a phase entry marked on others reads as building to a reader that knows on
     { phase: "landed", at: 3 },
   ]);
 });
+
+test("a rest on the user's word is time spent waiting on them, and one on the chief's is not", () => {
+  const rests = (on: string) => taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "doing" }], rest: { on, needs: "Your reaction to the list", why: "It is on the page.", by: "session", at: 1, move: "Go on with step 1" } });
+  assert.deepEqual(["user", "chief", "other"].map((on) => phaseOf(rests(on))), ["user", "building", "building"]);
+});

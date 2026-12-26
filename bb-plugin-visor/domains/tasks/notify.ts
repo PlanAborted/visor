@@ -8,7 +8,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { ChiefState, Task } from "../../model/index.js";
 import { asksOf } from "../../read/asks.js";
-import { isWorking, moveOf, type ThreadState } from "../../read/move.js";
+import { isWorking, moveOf, readsBackground, type ThreadState } from "../../read/move.js";
 import { handedOver, openMove, queueOf, saidOf, type QueueRow } from "../../read/queue.js";
 import { SETTLE_MS, type TurnFacts } from "../../read/turn.js";
 import { channelsOn, push, PUSH } from "../../kernel/index.js";
@@ -54,8 +54,7 @@ export function createNotifier({ bb, readTask, chief, waitsOnBackground, turnOf,
     const working = isWorking(thread);
     const threadState = { working, pending, archived: Boolean(thread.archivedAt), turn: await turnOf(threadId) };
     const open = openMove(task, threadId, threadState, state);
-    // Only a send-on waits on a background command: no other move reads it.
-    const move = open.action && (await waitsOnBackground(threadId)) ? moveOf(task, { ...threadState, background: true }) : open;
+    const move = readsBackground(open) && (await waitsOnBackground(threadId)) ? moveOf(task, { ...threadState, background: true }) : open;
     const row = { thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: pending, status: thread.status }, task, move };
     const quiet = Boolean(thread.archivedAt) || thread.visibility !== "visible" || (await isDeferred(threadId));
     const key = quiet ? null : onYouItem(row, state);

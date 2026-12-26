@@ -18,8 +18,10 @@ import { FolderGit, whereTaskRuns, sentOnKey, startTask, waitsOnBackground } fro
 import { onYouItem } from "../domains/tasks/notify.js";
 import { ON_YOU_REF } from "../domains/chief/tools/tasks.js";
 import { ASK_LIST, asksOf } from "../read/asks.js";
-import { CARD_IN_THREAD, moveOf, sentKeyOf, SETUP_REFUSAL } from "../read/move.js";
-import { openMove, queueOf, sentFor } from "../read/queue.js";
+import { moveOf, sentKeyOf, SETUP_REFUSAL } from "../read/move.js";
+import { openMove, queueOf, saidOf, sentFor, shownMoveOf } from "../read/queue.js";
+import type { ChiefState } from "../model/index.js";
+import { FACT_STATES, TASK_STATES } from "./support/states.js";
 import type { Records } from "../domains/decisions/index.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
@@ -1148,21 +1150,61 @@ test("the chief's reason is the row: a task it brings shows what it needs, and i
   assert.match((await bring({ needs: "Your reaction to round three" })).text, /leave needs out/);
 });
 
+test("the chief's tool says every state in the row's words, and who has it from the same row", async () => {
+  const { call, tasks, kv, threads, carded } = await setUp({ working: false });
+  for (const { name, task: record, thread } of [...TASK_STATES, ...FACT_STATES]) {
+    if (!record || thread.archived || thread.turn || thread.settling || thread.slotWait || thread.background) continue;
+    const task = { ...record, work: false };
+    tasks.set(CHILD, task);
+    threads[CHILD]!.status = thread.working ? "active" : "idle";
+    if (thread.pending) carded.add(CHILD); else carded.delete(CHILD);
+    const move = moveOf(task, thread);
+    if (move.action) kv.set(sentOnKey(CHILD), sentKeyOf(move)); else kv.delete(sentOnKey(CHILD));
+    const chief: ChiefState = { threadId: CHIEF, brought: [], asks: [], carry: [], sent: move.action ? { [CHILD]: sentKeyOf(move) } : {}, handed: {}, automatic: false, crunch: [] };
+    const row = { thread: { id: CHILD, parentThreadId: CHIEF, hasPendingInteraction: thread.pending, status: threads[CHILD]!.status }, task, move };
+    const listed = (JSON.parse((await call("visor_chief_tasks", {})).text).tasks as { task: string; says: string; onWhom: string }[]).find((each) => each.task === CHILD)!;
+    const group = shownMoveOf(row, chief).group;
+    assert.deepEqual([listed.says, listed.onWhom], [saidOf(row, chief).say, group === "needs-you" ? "the user" : group], name);
+  }
+});
+
 test("a session that rests for the chief's word wakes the chief once, on no send-on before it, and never the user", async () => {
   const { call, sent, tasks, chief } = await setUp({ working: false });
-  const rest = (on: string) => ({ on, needs: "A steer on the scope", why: "The export could hold the prices too.", by: "session", at: 5, move: "Go on with step 1" });
+  const at: Record<string, number> = { user: 5, chief: 6, other: 7 };
+  const rest = (on: string) => ({ on, needs: "A steer on the scope", why: "The export could hold the prices too.", by: "session", at: at[on], move: "Go on with step 1" });
   const task = (on: string) => taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "doing" }], rest: rest(on) });
   tasks.set(CHILD, task("user"));
   assert.equal(await chief.wakeFor(CHILD), false, "what the user has is theirs");
   tasks.set(CHILD, task("chief"));
   assert.equal(await chief.wakeFor(CHILD), true);
   assert.match(sent.at(-1)!.text, /rests until you answer it/);
-  assert.equal(await chief.wakeFor(CHILD), false);
   const [listed] = JSON.parse((await call("visor_chief_tasks", {})).text).tasks;
   assert.deepEqual([listed.onWhom, listed.says, listed.may, listed.rest.on], ["waiting", "The chief: a steer on the scope", "steer", "chief"]);
   tasks.set(CHILD, task("other"));
-  await chief.wakeFor(CHILD);
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.match(sent.at(-1)!.text, /no link ends/);
   assert.equal(await chief.wakeFor(CHILD), false);
+});
+
+test("a rest for the chief's word that the chief leaves becomes the user's, with its reason, and a deferred one wakes nobody", async () => {
+  for (const automatic of [false, true]) {
+    const { sent, tasks, chief, deferred } = await setUp({ working: false });
+    await chief.setAutomatic(automatic);
+    tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "doing" }], rest: { on: "chief", needs: "A steer on the scope", why: "The export could hold the prices too.", by: "session", at: 6, move: "Go on with step 1" } }));
+    deferred.add(CHILD);
+    assert.equal(await chief.wakeFor(CHILD), false);
+    deferred.delete(CHILD);
+    assert.equal(await chief.wakeFor(CHILD), true);
+    const told = sent.length;
+    await chief.turnEnded("thread.idle");
+    // Under Automatic it is the chief's once more, as a steer it left is.
+    if (automatic) {
+      assert.deepEqual([sent.length, tasks.get(CHILD)!.rest!.on], [told + 1, "chief"]);
+      await chief.turnEnded("thread.idle");
+    }
+    assert.equal(tasks.get(CHILD)!.rest!.on, "user");
+    assert.deepEqual((await chief.brought()).map((each) => each.item), ["move:A steer on the scope"]);
+  }
 });
 
 test("SHOP-2733 replayed: replies posted before the stored read caught up wake no chief; comments still open on GitHub do", async () => {
@@ -1473,17 +1515,17 @@ test("visor_chief_tasks names what On you shows first now: a task that closed is
   tasks.set(STRANGER, asking("Which folder?"));
   const onYou = async () => (JSON.parse((await call("visor_chief_tasks", {})).text) as { onYou: { first: { task: string; move: string } | null; waiting: number; ref: string } }).onYou;
   const before = await onYou();
-  assert.deepEqual([before.first?.task, before.first?.move, before.waiting, before.ref], [CHILD, "Answer: Which format?", 2, ON_YOU_REF]);
+  assert.deepEqual([before.first?.task, before.first?.move, before.waiting, before.ref], [CHILD, "Which format?", 2, ON_YOU_REF]);
   threads[CHILD]!.archivedAt = Date.now();
   const after = await onYou();
-  assert.deepEqual([after.first?.task, after.first?.move, after.waiting], [STRANGER, "Answer: Which folder?", 1]);
+  assert.deepEqual([after.first?.task, after.first?.move, after.waiting], [STRANGER, "Which folder?", 1]);
   threads[STRANGER]!.archivedAt = Date.now();
   assert.deepEqual(await onYou(), { first: null, waiting: 0, ref: ON_YOU_REF });
   // A card the session holds in its thread is On you's item, though the task asks nothing.
   threads[STRANGER]!.archivedAt = null;
   tasks.set(STRANGER, taskSchema.parse({ intent: "Someone else's" }));
   carded.add(STRANGER);
-  assert.equal((await onYou()).first?.move, CARD_IN_THREAD);
+  assert.equal((await onYou()).first?.move, "Asks you in its chat");
 });
 
 test("visor_chief_tasks gives the chief references to write, never a line of state, and its instructions say the one rule", async () => {

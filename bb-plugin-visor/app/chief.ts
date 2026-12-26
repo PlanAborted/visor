@@ -9,13 +9,15 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type ListedReview, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
-import { alreadySent, closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
-import { openMove, openState, queueOf, shownMoveOf, type Queued } from "../read/queue";
+import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { openMove, openState, queueOf, saidOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
+import { heldByYou, type RowSaid } from "../read/row";
+import { longNowOf } from "../read/now";
 import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createOneCache, type ChiefCache, type OneCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
+import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
 import { useLive } from "./live";
 import { outage } from "./outage";
 import { useSettling } from "./settling";
@@ -41,20 +43,23 @@ export function useIsChief(threadId: string): boolean {
   return useChief()?.threadId === threadId;
 }
 
-/** A task's move as the task's list and the Track show it: one the chief's queue leaves to Claude reads as Claude's (shownMoveOf). */
-export function useShownMove(threadId: string, task: Task | null | undefined): Move {
+/** Where a task stands as its row in the task list says it (saidOf), for the task's page and the chief's messages; null until the task is read. */
+export function useRowSaid(threadId: string, task: Task | null | undefined): RowSaid | null {
   const state = useThreadState(threadId);
   const chief = useChief();
-  const { threads } = useSidebarThreads();
+  const { people } = usePeople();
+  const { threads } = useSidebarThreads(LIFECYCLES);
   const thread = threads.find((each) => each.id === threadId);
+  const now = useMinute();
+  const live = useNows(thread?.status === "active" && task ? [threadId] : [], now)[threadId];
+  const ask = useHeldBy(threadId);
   return useMemo(() => {
-    // A stop on what the plugin sent is read as the list reads it: the page's state hides one that the chief has.
-    const stopped = openMove(task, threadId, { ...state, sent: undefined }, chief);
-    const move = alreadySent(chief?.sent[threadId], stopped) ? stopped : openMove(task, threadId, state, chief);
-    return thread && task
-      ? shownMoveOf({ thread: { id: threadId, parentThreadId: thread.parentThreadId, hasPendingInteraction: thread.hasPendingInteraction, status: thread.status }, task, move }, chief)
-      : move;
-  }, [threadId, thread, task, state, chief]);
+    if (!task || !thread) return null;
+    if (ask) return heldByYou(titleKeysOf(ask.thread.displayTitle, ask.task?.keys ?? []).rest);
+    // The list reads a send-on from the chief's queue, so its row is read with none in the state.
+    const move = longNowOf(openMove(task, threadId, { ...state, sent: undefined }, chief), task, live, now);
+    return saidOf({ thread, task, move, people, turn: state.turn }, chief);
+  }, [threadId, thread, task, state, chief, people, live, now, ask]);
 }
 
 /** The open threads and the archived ones: a closed task is an archived thread. */

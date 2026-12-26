@@ -18,7 +18,6 @@ import { SwitchRefused, switched, switchedText, switchRefusal } from "./switch.j
 import { createStore } from "./store.js";
 import { readWaitEnd, stepWaits, TIME_WAIT, unheldLine, unlinkedLine, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
-import { supervisorOf } from "../../read/supervisor.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { PLAIN_RULE } from "../../read/plain.js";
@@ -486,8 +485,11 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     async execute({ on, needs, why }, { threadId }) {
       const task = await readTask(threadId);
       if (!task) return refuse("This thread carries no task.");
+      // The chief is woken for its own children alone, and a part's lead for its part.
+      const chiefId = deps.chief()?.id() ?? null;
+      const { parentThreadId } = await bb.sdk.threads.get({ threadId });
       const at = moveOf({ ...task, rest: null }, { working: false, pending: false });
-      const refusal = restRefusal(at, { on, needs, supervised: supervisorOf(task, deps.chief()?.id() ?? null) !== null });
+      const refusal = restRefusal(at, { on, needs, supervised: task.part !== null || (chiefId !== null && parentThreadId === chiefId) });
       if (refusal) return refuse(refusal);
       const rest = { on, needs, why, by: "session" as const, at: Date.now(), move: sentKeyOf(at) };
       await updateTask(threadId, (latest) => ({ ...latest, rest }));

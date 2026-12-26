@@ -2,12 +2,13 @@
 // On you with its notification, the chief's visor_chief_tasks), says the same of it, and red means a failure alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RestOn, type ChiefState } from "../model/index.js";
+import { RestOn, taskSchema, type ChiefState } from "../model/index.js";
 import { asksOf } from "../read/asks.js";
 import { itemOf, MoveFact, moveOf, sentKeyOf } from "../read/move.js";
 import { partsOf, type PartMark } from "../read/parts.js";
 import { byTask, queueOf, saidOf, sentFor, shownMoveOf } from "../read/queue.js";
-import type { RowMark } from "../read/row.js";
+import { partWait } from "../read/partwait.js";
+import { rowSaid, type RowMark } from "../read/row.js";
 import { FACT_STATES, NOW, TASK_STATES, type TaskState } from "./support/states.js";
 
 const CHIEF: ChiefState = { threadId: "thr_chief", brought: [], asks: [], carry: [], sent: {}, handed: {}, automatic: false, crunch: [] };
@@ -97,4 +98,19 @@ test("every state has words on every surface, and every reason and fact a move i
   assert.deepEqual(Object.values(MoveFact).filter((fact) => fact !== MoveFact.quiet && !facts.has(fact)), []);
   const reasons = new Set(STATES.flatMap(({ task }) => task?.rest?.on ?? []));
   assert.deepEqual(Object.values(RestOn).filter((on) => !reasons.has(on)), []);
+});
+
+test("a swarm's part that rests waits for its lead by name, who hears what it needs and why", () => {
+  const { task } = STATES.find(({ name }) => name === "it rests on the chief's word")!;
+  const part = taskSchema.parse({ ...task!, part: { lead: "thr_lead", branch: "swarm/x", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] } });
+  const move = moveOf(part, { working: false, pending: false });
+  assert.deepEqual([move.text, rowSaid({ task: part, move }).say], ["Waits for the lead", "The lead: a steer on the scope"]);
+  assert.deepEqual(partWait(part, move, null), { key: `rest:${task!.rest!.at}`, what: "it rests for this: A steer on the scope. The export could hold the prices too." });
+});
+
+test("a wait's long note gives way to its short form in the row's sentence", () => {
+  const { task, thread } = STATES.find(({ name }) => name === "the next step waits on someone, no link")!;
+  const note = "SHOP-26 and SHOP-27 reaching production, then the first French booking";
+  const long = { ...task!, steps: task!.steps.map((step) => ({ ...step, note })) };
+  assert.equal(rowSaid({ task: long, move: moveOf(long, thread) }).say, "SHOP-26, SHOP-27: did it come?");
 });

@@ -10,12 +10,12 @@ import {
 import type { rpcContract } from "../server";
 import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
-import { openMove, openState, saidOf, sentFor } from "../read/queue";
+import { openState, sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useLastRead, useLive } from "./live";
 import { outage, type Stands } from "./outage";
-import { useChief } from "./chief";
+import { useChief, useRowSaid } from "./chief";
 import { useSwarmParts } from "./swarm";
 import { useSettling } from "./settling";
 import { reasonOf } from "./ui/reason.js";
@@ -259,11 +259,7 @@ export function useParts(threadId: string, task: Task | null | undefined): Part[
   const now = useMinute();
   const acceptedAt = useAcceptedAt(threadId, task);
   const stands = useSwarmParts(task);
-  const chief = useChief();
-  const { threads } = useSidebarThreads();
-  const listed = threads.find((each) => each.id === threadId);
-  // The list reads a send-on from the chief's queue, so its row is read with none in the state.
-  const said = task && listed ? saidOf({ thread: listed, task, move: openMove(task, threadId, { ...thread, sent: undefined }, chief), people, turn: thread.turn }, chief) : null;
+  const said = useRowSaid(threadId, task);
   return task ? partsOf(task, thread, now, acceptedAt, people, stands, said) : [];
 }
 

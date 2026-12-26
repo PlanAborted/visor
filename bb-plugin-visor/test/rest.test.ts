@@ -4,9 +4,10 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import plugin from "../server.js";
-import { taskSchema, type Task } from "../model/index.js";
+import { taskSchema, type Rest, type Task } from "../model/index.js";
 import { moveOf } from "../read/move.js";
 import { workHost } from "./support/host.js";
+import { until } from "./support/until.js";
 
 const TASK = "thr_task";
 const REACTION = { on: "user", needs: "Your reaction to round two", why: "Round two is on the page, and what you like decides round three." };
@@ -18,7 +19,7 @@ async function settled(done: () => boolean | Promise<boolean>): Promise<void> {
 }
 
 /** A plugin on a throwaway host, with one task on its second step. Each message sent reaches the timeline at once. */
-async function host(t: TestContext, { resetAt = 0, usedTokens = 1 } = {}) {
+async function host(t: TestContext, { resetAt = 0, usedTokens = 1, rest = null as Rest | null, wrote = null as string | null } = {}) {
   const rows: Row[] = [];
   const sent: string[] = [];
   const cleared = { count: 0 };
@@ -30,7 +31,7 @@ async function host(t: TestContext, { resetAt = 0, usedTokens = 1 } = {}) {
       threads: {
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: "idle", parentThreadId: null }),
         update: async () => ({}),
-        list: async () => [],
+        list: async () => [{ id: TASK, archivedAt: null, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } }],
         send: async ({ threadId, input, senderThreadId }: { threadId: string; input: { text: string }[]; senderThreadId?: string }) => {
           if (threadId === TASK) {
             sent.push(input[0]!.text);
@@ -47,17 +48,19 @@ async function host(t: TestContext, { resetAt = 0, usedTokens = 1 } = {}) {
     } as never,
   });
   const steps = [{ title: "Read the page", owner: "claude", state: "done", proof: "Read." }, { title: "Draw the page", owner: "claude", state: "doing" }];
-  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ steps }));
+  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ steps, rest }));
+  if (wrote) reach(wrote);
   await bb.storage.kv.set("index", [TASK]);
   await bb.storage.kv.set("index:open", [TASK]);
   await plugin(bb);
-  await settled(() => sent.length > 0);
-  sent.length = 0;
+  // The load sends on what it finds at rest, but past no reason.
+  if (!rest || wrote) await until(() => sent.length, (count) => count > 0, "the session sent on at load");
+  const atLoad = sent.splice(0);
   await bb.storage.kv.set(`sent-on:${TASK}`, "");
   const task = async () => (await bb.storage.kv.get(`task:${TASK}`)) as Task;
   const event = (name: "thread.idle" | "thread.active") => harness.emitThreadEvent(name, { thread: makeThreadResponse({ id: TASK }) } as never);
   const rests = (reason: object) => harness.callAgentTool("visor_rest", reason, { threadId: TASK });
-  return { bb, sent, cleared, reach, task, event, rests, call: (name: string, input: object) => harness.callAgentTool(name, input, { threadId: TASK }) };
+  return { bb, atLoad, sent, cleared, reach, task, event, rests, call: (name: string, input: object) => harness.callAgentTool(name, input, { threadId: TASK }) };
 }
 
 /** What a tool answered, as one text: a refusal is an object. */
@@ -118,9 +121,19 @@ test("the reason explains one move: it ends as the task's record moves on", asyn
 });
 
 test("visor_rest refuses what the record already says, a needs too long for a row, and a chief who is not there", async (t) => {
-  const { rests, call } = await host(t);
+  const { bb, rests, call } = await host(t);
   assert.match(refused(await rests({ ...REACTION, needs: "Your reaction to the whole of round two" })), /at most 32 characters/);
+  assert.match(refused(await rests({ ...REACTION, on: "chief" })), /No chief has this task/);
+  // A chief wakes for its own children alone: a task another thread started would wait on nobody.
+  await bb.storage.kv.set("chief", { threadId: "thr_chief" });
   assert.match(refused(await rests({ ...REACTION, on: "chief" })), /No chief has this task/);
   await call("visor_step", { number: 2, state: "waiting", note: "The supplier" });
   assert.match(refused(await rests(REACTION)), /already says what it waits for: .*Waits on The supplier/);
+});
+
+test("a message that came while the plugin was not loaded ends the reason at its start", async (t) => {
+  const rest: Rest = { ...REACTION, on: "user", by: "session", at: 1, move: "Go on with step 2" };
+  const { atLoad, task } = await host(t, { rest, wrote: "I like the second one." });
+  assert.equal((await task()).rest, null);
+  assert.match(atLoad[0]!, /Go on with step 2/);
 });

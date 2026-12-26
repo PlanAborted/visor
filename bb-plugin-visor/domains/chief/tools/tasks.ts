@@ -12,6 +12,7 @@ import { askRef } from "./ask.js";
 import { openMove, queueOf, saidOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
+import { rowSaid } from "../../../read/row.js";
 import type { ChiefToolKit } from "./kit.js";
 import type { ChiefState, Swarm, Task } from "../../../model/index.js";
 import { stepWaits, targetStateOf, TIME_WAIT, ticketUntilText, ticketWaits, unlinkedWaits, untilText, waitOfStep } from "../../../read/waits.js";
@@ -138,7 +139,7 @@ function ruleText(place: Ranked): string {
 const READING = `
 
 How you read it.
-- says is the task's row word for word as the user reads it, and onWhom, asks and move are read from the same move. rest says why its session rests, once it or you said so: on chief waits for your word, so steer it or bring it.
+- says is the sentence of the task's row as the user reads it, but that a reviewer stands by their login and a turn gone quiet is not said, and onWhom, asks and move are read from the same move. rest says why its session rests, once it or you said so: on chief waits for your word, so steer it or bring it.
 - notesLeftOut: your oldest notes, whole and under their numbers, that your instructions have no room for: they hold as much as the ones your instructions show.
 - may steer: with Automatic On, a steer is out of the user's On you: it reaches them only when you bring it.
 - One task's summary is enough for where it stands; add full true for its grounding, interview or an artifact's body, or the plugin's whole read of its tickets, comments and attachments included. To explain what a task is about, read its brief: the problem, what it builds, where it sits and its words.
@@ -166,13 +167,20 @@ export function registerTasks(kit: ChiefToolKit): void {
     return Promise.all(split.map(async ({ name }) => ({ part: name, thread: threads[name] ?? null, stands: await line(name) })));
   }
 
+  /** Who waits for a test slot, or no one when the slots cannot be read: the tool's own `slots` says that they were not. */
+  const slotWaits = () => deps.ranks.slotWaits().catch((cause) => {
+    bb.log.warn(`the slot waits are not read for visor_chief_tasks: ${messageOf(cause)}`);
+    return [];
+  });
   /** A task's row as On you reads it, with a card its session holds in its thread, as the sidebar does (domains/tasks/notify). */
   async function rowOf(id: string, each: NonNullable<Awaited<ReturnType<typeof standingOrGone>>>, chief: ChiefState) {
+    const slot = (await slotWaits()).find((wait) => wait.threadId === id);
+    const slotWait = slot ? { holder: slot.holder, since: slot.since } : null;
     const pending = (await bb.sdk.threads.interactions.list({ threadId: id })).some((card) => card.status === "pending");
     return {
       thread: { id, parentThreadId: each.thread.parentThreadId ?? null, hasPendingInteraction: pending, status: each.thread.status },
       task: each.task ?? undefined,
-      move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : openMove(each.task, id, each.state, chief),
+      move: pending ? moveOf(each.task, { working: isWorking(each.thread), pending, archived: false }) : openMove(each.task, id, { ...each.state, slotWait }, chief),
       turn: each.state.turn,
     };
   }
@@ -360,7 +368,7 @@ export function registerTasks(kit: ChiefToolKit): void {
       const waits = withBeside(queued, chiefAsksOf(chief), queueRows, ranked);
       const first = waits[0];
       const onYou = {
-        first: first && isBeside(first) ? { task: null, name: first.name, asks: "decide", move: first.said.say } : first ? { task: first.thread.id, name: first.name, asks: first.move.ask ?? "do", move: first.move.text } : null,
+        first: first && isBeside(first) ? { task: null, name: first.name, asks: "decide", move: first.said.say } : first ? { task: first.thread.id, name: first.name, asks: first.move.ask ?? "do", move: rowSaid(first).say } : null,
         waiting: waits.length,
         // The line the chief writes about what waits on the user: bb draws it live, so it never holds a copy that ages.
         ref: ON_YOU_REF,
