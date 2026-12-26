@@ -3,7 +3,7 @@
 // thread's words. No reaction is ever the session's own: it passes on only words the caller found in the thread.
 import { type DraftLine, DraftState, type IntentDraft, MAX_DRAFT_LINES, Reaction, type Interview, type Round, type ShownRound } from "../../model/index.js";
 import { AGREED_BY_USER, isAgreed } from "../../read/interview.js";
-import { agreeable, brainstormRuns, draftLines, roundNow, sceneNamed, STATE_SAID, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
+import { agreeable, brainstormRuns, draftLines, roundNow, saidTwice, sceneNamed, STATE_SAID, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
 import { AGREED_WITHOUT, refused, type Applied } from "./rules.js";
 
 /** One press on a scene, by the scene's name. */
@@ -55,6 +55,8 @@ function draftRefusal(interview: Interview, draft: IntentDraft): string | null {
   for (const state of Object.values(DraftState)) {
     if (draftLines({ draft }, state).length > MAX_DRAFT_LINES) return `${STATE_SAID[state]} holds more than ${MAX_DRAFT_LINES} lines: join those that say one thing, and keep what matters most.`;
   }
+  const twice = saidTwice(draft);
+  if (twice !== null) return `The draft says "${twice}" twice: give each line once, under one heading, and never the purpose's own words.`;
   return draft.lines.map((line) => lineRefusal(interview, line)).find((refusal) => refusal !== null) ?? null;
 }
 

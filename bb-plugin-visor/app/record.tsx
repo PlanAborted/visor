@@ -9,6 +9,7 @@ import { BUILD_THIS, CheckingState, count, type AnswerArtifact, type BuiltArtifa
 import { headOf } from "../read/asked";
 import { draftsLeft, isLive } from "../read/asks";
 import { DECIDER } from "../read/decider";
+import { standsOf } from "../read/brainstorm";
 import { isAgreed, provenLines } from "../read/interview";
 import { partsLeft } from "../read/split";
 import { landingStages, landNowOf, StageState, stopOf } from "../read/landing";
@@ -19,7 +20,7 @@ import { plainWords } from "../read/spoken";
 import { pullRowSaid } from "../read/wait";
 import { doneWhenKey, pullKey, stepKey, type ListTab } from "../read/workflow";
 import { AnswerProof, answerParts } from "./asks/agree";
-import { SettledPart, standsOf, useIntentParts } from "./asks/answer";
+import { SettledPart, useIntentParts } from "./asks/answer";
 import { commandsPart, LandingStages, useReport } from "./asks/built";
 import { DraftLetters } from "./asks/open";
 import { usePlanParts } from "./asks/plan";

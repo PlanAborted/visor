@@ -4,8 +4,8 @@ import { useId, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { count, DraftState, type Branch, type Interview, type Task } from "../../model";
-import type { Stands } from "../../read/brainstorm";
+import { count, type Branch, type Interview, type Task } from "../../model";
+import { standsOf, type Stands } from "../../read/brainstorm";
 import { restsOf } from "../../read/grounding";
 import { awaitsAgreement, currentOf, interviewCounts } from "../../read/interview";
 import { lowerFirst } from "../../read/move";
@@ -295,16 +295,6 @@ function DonePart({ task, interview }: { task: Task; interview: Interview }) {
     </SheetPart>
   );
 }
-
-/** What a sheet says of what the user wants, by the lists it draws. */
-export const standsOf = ({ purpose, done, notWanted, touches }: { purpose: string | null; done: readonly string[]; notWanted: readonly string[]; touches: readonly string[] }): Stands => ({
-  purpose,
-  lines: [
-    ...done.map((text) => ({ text, state: DraftState.wanted })),
-    ...notWanted.map((text) => ({ text, state: DraftState.ruledOut })),
-    ...touches.map((text) => ({ text, state: null })),
-  ],
-});
 
 /**
  * What the intent was written from, behind the sheet. `shown` says what the sheet holds itself, which no part says
