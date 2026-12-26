@@ -3,6 +3,7 @@
 // session names the one that matters, or says that none does, and only then is the question put.
 import type { DecisionRecord } from "../../model/index.js";
 import { isGo } from "../../read/decided.js";
+import { stands } from "../../read/stands.js";
 import { isoDay } from "../../read/time.js";
 import { closestTo } from "./closest.js";
 import type { Records } from "./records.js";
@@ -17,7 +18,7 @@ export const NO_PRECEDENT = "none";
 export const CLOSEST_SHOWN = 15;
 
 /** How a tool's description explains the field, for a card and for a question of the interview alike. */
-export const PRECEDENT_RULE = `the id of the one earlier decision, the user's or the chief's, that the user must know of to answer: it settles the question, or gives a rule or a fact the answer needs. The question shows it to the user in its own words. Leave it out on the first call: the tool answers with the ${CLOSEST_SHOWN} closest earlier decisions and puts nothing on the page. Then call again with the id, or with "${NO_PRECEDENT}" when none matters. An earlier decision is never leave to skip the question.`;
+export const PRECEDENT_RULE = `the id of the one earlier decision, whoever took it, that the user must know of to answer: it settles the question, or gives a rule or a fact the answer needs. The question shows it to the user in its own words. Leave it out on the first call, unless you hold the id already: the tool answers with the ${CLOSEST_SHOWN} closest earlier decisions, when any shares its words, and puts nothing on the page. Then call again with the id, or with "${NO_PRECEDENT}" when none matters. An earlier decision is never leave to skip the question.`;
 
 export interface Asked {
   question: string;
@@ -58,10 +59,10 @@ export function createPrecedents(records: Pick<Records, "all">) {
       if (precedent === null || precedent === NO_PRECEDENT) continue;
       const named = all.find((record) => record.id === precedent);
       if (!named) return `No decision ${precedent} in the record. Give the id of one visor_decisions finds, or "${NO_PRECEDENT}".`;
-      if (named.overruled) return `Decision ${precedent} was taken back and no longer stands. Name another, or "${NO_PRECEDENT}".`;
+      if (!stands(named, all)) return `Decision ${precedent} no longer stands: it was taken back, answered again, or went with its plan. Name the one in force (visor_decisions), or "${NO_PRECEDENT}".`;
     }
     // A yes to one command decides nothing for a later question.
-    const others = all.filter((record) => record.threadId !== threadId && !record.overruled && !isGo(record));
+    const others = all.filter((record) => record.threadId !== threadId && !isGo(record) && stands(record, all));
     const keyOf = (question: string) => `${threadId}\n${question}`;
     const unread = asked
       .filter(({ question, precedent }) => precedent === null || (precedent === NO_PRECEDENT && !handed.has(keyOf(question))))

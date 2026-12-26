@@ -259,7 +259,7 @@ test("the user takes back an answer of the lead: the question waits on them once
   await started(2);
   await settled();
   const answer = { part: "store", decision: "answer", choice: 0, reason: "The shop sells in Canada." };
-  await kept("thr_new1", asks("q1", { rests: ["price"] }));
+  await kept("thr_new1", asks("q1", { rests: ["price"], precedent: "currency1" }));
   await tool("visor_swarm_decide", answer);
   type Kept = { id: string; by: string; overruled: boolean };
   const records = async () => (await harness.callRpc("records_all", null)) as Kept[];
@@ -268,7 +268,7 @@ test("the user takes back an answer of the lead: the question waits on them once
   assert.equal((await records())[0]?.overruled, true);
   assert.deepEqual((await taskOf("thr_new1")).decisions.map((each) => [each.status, each.answeredBy]), [["waiting", null]]);
   const lead = await taskOf(LEAD);
-  assert.deepEqual(lead.decisions.map((each) => [each.id, each.part, each.status, each.rests, each.whyNow]), [["q1", "store", "waiting", [], 'You took back the lead\'s answer, "CAD".']]);
+  assert.deepEqual(lead.decisions.map((each) => [each.id, each.part, each.status, each.rests, each.precedent, each.whyNow]), [["q1", "store", "waiting", [], "currency1", 'You took back the lead\'s answer, "CAD".']]);
   const { brought } = (await harness.callRpc("chief_get", null)) as { brought: { threadId: string; item: string }[] };
   assert.deepEqual(brought.map((each) => [each.threadId, each.item]), [[LEAD, "question:q1"]]);
   assert.match(heard("thr_new1").at(-1)!, /through the lead of your swarm/);

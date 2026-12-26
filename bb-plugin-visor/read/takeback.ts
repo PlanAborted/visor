@@ -127,7 +127,7 @@ export const overrules = (task: Task | null | undefined, record: DecisionRecord)
 export function askedAgain(lead: Task, part: { task: Task; name: string }, record: Taken, now: number): Task {
   const { id } = parseItem(record.item ?? "");
   const asked = part.task.decisions.find((each) => each.id === id)!;
-  const again = { ...asked, part: part.name, rests: [], precedent: null, phase: null, whyNow: `You took back the lead's answer, "${record.choice}".`, askedAt: now };
+  const again = { ...asked, part: part.name, rests: [], phase: null, whyNow: `You took back the lead's answer, "${record.choice}".`, askedAt: now };
   return { ...lead, decisions: [...lead.decisions.filter((each) => each.id !== id), again] };
 }
 

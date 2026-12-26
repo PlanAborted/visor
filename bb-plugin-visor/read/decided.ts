@@ -1,7 +1,7 @@
 // The Decisions page's facts: the kinds of ask, who decides each, how often the chief guessed what the user answered, and
 // which answers a view of the record lists. Who decides comes from the closed list of asks (asks.ts), as it does for the
 // chief itself, so the page never promises what the chief does not do.
-import type { DecisionRecord, RecordKind } from "../model/index.js";
+import { CHIEF_NAME, type DecisionRecord, type RecordKind } from "../model/index.js";
 import { automaticTakes, type AskKind } from "./asks.js";
 import { GO_LABEL } from "./presses.js";
 
@@ -53,6 +53,9 @@ export function decidesSaid(kind: KindOfAsk, automatic: boolean): string {
   }[whoDecides(kind, automatic)];
   return more ? `${said} ${more}` : said!;
 }
+
+/** Whether it was decided on a card of the chief's own: its thread carries no task. */
+export const onChiefsCard = (record: Pick<DecisionRecord, "task" | "keys">): boolean => record.task === CHIEF_NAME && record.keys.length === 0;
 
 /** What was asked, without the words the record puts before a report's result or an intent. */
 export const askedSaid = (record: Pick<DecisionRecord, "question">): string => record.question.replace(/^(Built v\d+|The intent): /, "");

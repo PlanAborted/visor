@@ -736,7 +736,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   bb.agents.registerTool({
     name: "visor_decisions",
     description:
-      "Search what the user already decided, across every task: questions answered, plans and their choices, departures kept or refused before drifts were read only, replies dropped. Call it before visor_ask. When one matters for your question, give its id as precedent in visor_ask, or on the question in visor_intent. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
+      "Search what the user already decided, across every task: questions answered, plans and their choices, departures kept or refused before drifts were read only, replies dropped. A question put with no precedent comes back with the closest ones by itself; search here when you want others. The closest come first, and the last ones can be about something else. When one matters for your question, give its id as precedent in visor_ask, or on the question in visor_intent. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
     presentation: { label: { pending: "Searching the decisions", completed: "Searched the decisions" } },
     parameters: z.object({
       query: z.string().trim().min(3),
