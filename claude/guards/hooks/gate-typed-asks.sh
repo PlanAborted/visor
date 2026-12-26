@@ -57,7 +57,7 @@ ORDERS = [
 # Words that prose also holds ("say no more", "confirm the test fails"): an ask only where they open their clause.
 BARE_ORDERS = [
     r"\b" + SPEAK + r"(yes|no|go|ok|okay|deploy|send|start it|reopen)\b",
-    r"\b(say when|tell the chief|confirm (that|it|the|this))\b",
+    r"\b(say when|say (if|whether) you|tell the chief|confirm (that|it|the|this))\b",
 ]
 # What the user\x27s word does: an ask, unless it states what brings held work back.
 YOUR_WORD = [r"\byour (word|reply|answer|ok|go-ahead) (resumes|starts|continues|unblocks|lets)\b"]
@@ -65,6 +65,7 @@ YOUR_WORD = [r"\byour (word|reply|answer|ok|go-ahead) (resumes|starts|continues|
 WAITS = [
     r"\b(i need|i wait for|i wait on|i am waiting for|waiting for) your (word|reply|answer|ok|go-ahead)\b",
     r"\bonce you reply\b",
+    r"\bnext: your yes or no\b",
 ]
 # An offer to act, as a question: a card in the same reply asks it with a press.
 OFFERS = r"\b(should i|shall i|do i|do you want|want me to|would you like me to|may i|(do|did|can) you see)\b[^?.!\n]*\?"
@@ -77,15 +78,15 @@ OPENING = r"(^|[,(\[–—-]|\b(and|then|or|otherwise|is to|free to|(once|when|i
 BARE_OPENING = r"(^|\b(and|then|or|just|please))\s*$"
 YOU = r"\byou( (can|could|may|must|should|only|just|also|now|then|need|have|want|to|do|is))*\s*$"
 # "GitHub asks you to type it" reports what somebody else asks, and "until you say so" what a thing waits for.
-REPORTED = r"(?<!\bi )(?<!\bwe )\b(ask|tell|told)(s|ed|ing)? you to\s*$"
+REPORTED = r"(?<!\bi )(?<!\bwe )(?<!\bi am )(?<!\bi.m )(?<!\bwe are )(?<!\bwe.re )\b(ask|tell|told)(s|ed|ing)? you to\s*$"
 CONDITION = r"\b(when|once|if|after)\s+you\s*$"
 # What holds until the user speaks asks nothing: "I hold it until you tell me". A session that waits or cannot go on asks.
 UNTIL = r"\b(until|unless)\s+you\s*$"
-SESSION_STUCK = r"\b(i|we)\b.*\b(wait|cannot|can not|can.t)\b"
+SESSION_STUCK = r"\b(i|we)\b.*\b(wait(ing)?|blocked|stuck|cannot|can not|can.t)\b"
 # The session acts on the word, so it waits for it now: "I add it only if you say so".
 SESSION_ACTS = r"(^|[,(]|\b(so|and|but|then)\b)\W*(i|we)\b"
 # The subject of the clause an "and" continues: "I read the log and tell the chief".
-OTHER_SUBJECT = r"^\W*(then |next |now )?((i|we|they|these|those)\b|the \w+s\b|(he|she|it|this|that|the|a|an|each|every)\b.*\b(will|can|could|may|might|would|must|should|does|did)\b)"
+OTHER_SUBJECT = r"^\W*(then |next |now )?((i|we|they|these|those)\b|the \w+s\b|(he|she|it|this|that|the|a|an|each|every)\b.*\b(will|can|could|may|might|would|must)\b)"
 HELD = r"\b(deferred|on hold|held|parked|for later|waits (until|for (?!your\b)))\b"
 ON_CARD = r"\s+(on|in) (the|its|that|this)( \w+){0,2} (card|pane|sheet)\b|\s+on its page\b"
 
@@ -102,7 +103,7 @@ def user_acts(order):
     if re.search(YOU, before, re.I):
         condition = re.search(CONDITION, before, re.I)
         # "It lands only when you say so" states a limit. "If you say so, I start" opens with the condition: an ask.
-        states_limit = condition and before[:condition.start()].strip() and not re.search(SESSION_ACTS, before, re.I)
+        states_limit = condition and before[:condition.start()].strip() and not re.search(SESSION_ACTS + r"|\bready\b", before, re.I)
         holds = re.search(UNTIL, before, re.I) and not re.search(SESSION_STUCK, before, re.I)
         return not (re.search(REPORTED, before, re.I) or holds or states_limit)
     if not re.search(OPENING, before, re.I):
