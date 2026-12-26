@@ -119,9 +119,9 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
     await endHold(threadId);
   }
 
-  /** Do this for each saved task: one that fails leaves the others theirs. */
-  async function eachSaved(act: (threadId: string, hold: Hold) => Promise<void>): Promise<void> {
-    for (const threadId of await deps.openThreads()) {
+  /** Do this for each saved task among these: one that fails leaves the others theirs. */
+  async function eachSaved(threadIds: readonly string[], act: (threadId: string, hold: Hold) => Promise<void>): Promise<void> {
+    for (const threadId of threadIds) {
       try {
         const hold = (await readTask(threadId))?.hold;
         if (hold?.saved) await act(threadId, hold);
@@ -147,11 +147,11 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
     if ((await bb.sdk.threads.get({ threadId })).status === PENDING) await moveAhead(threadId);
     else await endHold(threadId);
   }
-  bb.background.schedule("saved-tasks", SLOW_READ_CRON, () => eachSaved(keep));
+  bb.background.schedule("saved-tasks", SLOW_READ_CRON, async () => eachSaved(await deps.openThreads(), keep));
 
   /** At the plugin's start: keep each saved task, and go on with each take-up a reload cut. */
-  const load = () =>
-    eachSaved(async (threadId, hold) => {
+  const load = (threadIds: readonly string[]) =>
+    eachSaved(threadIds, async (threadId, hold) => {
       await keep(threadId);
       if (hold.takenUp) await takeUp(threadId);
     });
