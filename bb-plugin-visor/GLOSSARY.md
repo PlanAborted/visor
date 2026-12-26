@@ -157,6 +157,8 @@ the panes use these words and define none of them again. Each term serves one li
   Or until your word, a held task you put off with *For later*, *When I say so* in its page's menu, or with your words to the chief:
   it reads Deferred, with when and your words, sits in the same group, and asks nothing of you or
   the chief until your message, your *Bring it back* press or words you wrote the chief since bring it back.
+- **Saved for later**: a deferred task that never ran, made by the chief from an idea or work you put off as you gave it.
+  It costs nothing until you bring it back, and then starts like a new task, with its whole ask.
 - **Decision**: what is yours alone, from one closed list (`asks.ts`): a question card, the interview's question and
   the intent to agree, a plan that waits, a Built report or an answer to accept, and each one-way act.
 - **On you**: every decision and act of yours, across the tasks, in one queue, which the task list shows under

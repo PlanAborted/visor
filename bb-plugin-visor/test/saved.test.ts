@@ -39,6 +39,7 @@ async function host(t: TestContext) {
           return { id: `thr_new${spawned.length}` };
         },
         send: async (args: (typeof sent)[number]) => (sent.push(args), {}),
+        interactions: { list: async () => [] },
         queuedMessages: {
           list: async ({ threadId }: { threadId: string }) => (threadId === SAVED ? now.queue : []),
           update: async ({ queuedMessageId, sendAt }: { queuedMessageId: string; sendAt: number | null }) => {
@@ -204,4 +205,13 @@ test("the chief hears once that what a saved task waits for first happened, and 
   const after = await task();
   assert.equal(after.hold?.saved, true);
   assert.notEqual(after.asked?.first?.metAt, null);
+});
+
+test("the chief reads that a task was saved for later, and what it waits for first", async (t) => {
+  const { save, harness } = await host(t);
+  await save({ later: { first: "The new prices are in" } });
+  const { tasks } = JSON.parse(await call(harness, "visor_chief_tasks", {}, { threadId: CHIEF })) as { tasks: { task: string; onWhom: string; may: unknown; deferred: object }[] };
+  const row = tasks.find((each) => each.task === SAVED)!;
+  assert.deepEqual({ ...row.deferred, at: "" }, { at: "", quote: IDEA, by: "chief", saved: true, first: { text: "The new prices are in", on: null, metAt: null } });
+  assert.deepEqual([row.onWhom, row.may], ["waiting", null]);
 });

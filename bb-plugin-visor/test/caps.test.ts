@@ -21,6 +21,7 @@ const IDENTIFIERS = new Set([
   "visor_step.waitsOn",
   "visor_wait.on",
   "visor_chief_start.unblocks[]",
+  "visor_chief_start.later.on",
   "visor_chief_start.slack[]",
   "visor_chief_start.show",
   "visor_chief_start.newRepo.path",

@@ -497,6 +497,14 @@ message in its thread, your press, or words you wrote the chief since you deferr
 back (`domains/chief/tools/kit.ts#saidByUserSince`): a notice or another thread's message does not
 (`kernel/said.ts#userReachedSince`).
 
+Work or an idea you give the chief for later becomes a task under For later in one act, `visor_chief_start` with `later`
+(`domains/chief/tools/start.ts#visor_chief_start`). bb keeps its ask unsent, so it runs no turn and has no worktree, ticket or card
+until you take it up. The plugin moves the ask's send date ahead before it comes (`domains/sessions/saved.ts#moveAhead`), as bb
+sends a message at its date. Your message in its thread, your *Bring it back*, or your words to the chief start it
+(`domains/sessions/saved.ts#takeUp`): its ask goes first, on a worktree cut then, and any other message to it is refused. When
+your words name what it waits for first and an open task makes that true, the chief tells you once that task lands or closes, and
+starts nothing (`domains/sessions/saved.ts#readFirst`).
+
 Every open task holds a priority: Urgent, Normal or Later, and Normal until someone sets it. The chief sets it
 (`domains/chief/tools/priority.ts#visor_chief_priority`), and you override it at any time from a thread's right-click menu
 (`app/ranks.ts#urgentAction`) or with `bb visor priority`: your latest choice wins. A task another open task waits on (one a step
@@ -778,7 +786,7 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
 - Under Automatic, at most `sessionCap` of its children work at once, a swarm as one and its parts outside the cap, by the order of their priority: the cap pauses
   the last in that order past it at a safe point, as a hold of the chief's, and resumes it when a place frees (`domains/chief/cap.ts#createCap`).
 - Its standing wishes (act on your latest word, act on small things) are in its instructions
-  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). They say when it uses each tool, and each tool's description holds the rules of its moment. bb caps the instructions and not a description, and Claude Code gives a description whole to a chief that loads the tool with ToolSearch (with its tool search off, it cuts one at 4,096 characters). A test fails once the instructions pass a budget that leaves room for its notes and its last talk (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS_BUDGET`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end. At a reset, the plugin's or the user's, it names each kept note in keep or drop, as the ask lists them. Its instructions never pass bb's limit of 32768 characters: the oldest talk leaves first, then the oldest notes, and only your standing principles are cut, under a mark that says so (`domains/chief/instructions.ts#chiefContext`). The instructions name each note left out by its number, and `visor_chief_tasks` gives it whole (`domains/chief/instructions.ts#notesLeftOut`). The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).
+  (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). They say when it uses each tool, and each tool's description holds the rules of its moment. bb caps the instructions and not a description, and Claude Code gives a description whole to a chief that loads the tool with ToolSearch (with its tool search off, it cuts one at 4,096 characters). A test fails once the instructions pass a budget that leaves room for its notes and its last talk (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS_BUDGET`). Its notes of short-lived state, each with its end, outlive a reset (`domains/chief/tools/carry.ts#visor_chief_carry_over`), and the tool refuses a note with no end, and one that holds work you gave. At a reset, the plugin's or the user's, it names each kept note in keep or drop, as the ask lists them. Its instructions never pass bb's limit of 32768 characters: the oldest talk leaves first, then the oldest notes, and only your standing principles are cut, under a mark that says so (`domains/chief/instructions.ts#chiefContext`). The instructions name each note left out by its number, and `visor_chief_tasks` gives it whole (`domains/chief/instructions.ts#notesLeftOut`). The plugin also keeps the last messages of its talk with the user, its replies to them included, and its next context holds them (`kernel/said.ts#lastTalk`, `domains/sessions/index.ts#LAST_TALK`).
 
 ## What the plugin cannot close
 

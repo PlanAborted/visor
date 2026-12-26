@@ -12,7 +12,7 @@ const HOLDING = `
 
 When you use it.
 - They ask to pause a task, to hold the work for now, or to keep their usage for other work: now false. Never cut a session's turn to pause it.
-- They ask to put a task off, park it or defer it until they say: defer with their words as quote. Its ::task line says it reads Deferred, and it never waits on them.
+- They ask to put a task off, park it or defer it until they say: defer with their words as quote. Its ::task line says it reads Deferred, and it never waits on them. Only a task that exists is deferred: work or an idea they put off as they give it is one visor_chief_start with later, never a start and then a hold.
 - They ask to stop or drop a task: now true. Add archive with their words as quote only when they ask to archive, drop or delete it: archiving removes its worktrees. A task that landed on main or merged, with no step left, is closed by the plugin: do not ask them to close it.
 - You started it on the wrong target (the wrong repo, the wrong ticket, the wrong ask): now true, at once. Give the user its ::task line with what was wrong, then visor_chief_start the right one on their same ask. Archive the wrong one only when they ask.
 - It does harm: now true. You can stop any task whose thread is your child: never tell the user you cannot. A thread that is not your child is the user's to stop from its own thread; say so in one line. Do not stop a session to correct its work: steer it with visor_chief_tell.
