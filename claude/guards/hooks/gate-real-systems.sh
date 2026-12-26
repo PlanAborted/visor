@@ -69,7 +69,8 @@
 #                  on nothing; as bb plugin run visor too
 # What is never a session's, anywhere in the command, heredoc bodies included: a read of the Slack bridge's tokens
 # (bb-work-slack, user-token, app-token) or a network call naming slack.com, which would post or read as the user
-# with no press; and a visor plugin rpc method but its reads, by
+# with no press (a link to slack.com counts as a call, unless every command only handles text, as echo, cat and git
+# commit do, and no network tool is named before it); and a visor plugin rpc method but its reads, by
 # bb plugin rpc call or by its address (/plugins/visor/rpc/<method>). Both are a session's on the practice
 # bb (bin/practice-bb: port 38990, 38992, or a port it claims in 39000-39198), which holds no decision of the user's.
 # What is the user's alone in bb: a close, stop, restart or send by any session on a Go terminal whose end the task of
@@ -170,8 +171,14 @@ RPC_READS = {"task_get", "tasks_all", "config", "answer_document", "storage_root
 # the same. Its reads go to visor first, then work.
 PLUGIN_IDS = ("visor", "work")  # name-check: stored text
 RPC_ADDRESS = re.compile(r"(\S*)/plugins/(?:" + "|".join(PLUGIN_IDS) + r")/rpc/(\w+)")
-# A read of the Slack tokens, by their keychain item or account, or a network call that names Slack, in any case.
-SLACK = re.compile(r"find-generic-password[^|;&\n]*(bb-work-slack|user-token|app-token)|\b(curl|wget|xh|http|https|fetch|requests|urllib|axios|got)\b[^|;&]*slack\.com", re.I)
+# A read of the Slack tokens, by their keychain item or account, or a network call that names Slack, in any case. The
+# scheme of a link (https://) is no call: http and https are the commands of httpie.
+SLACK = re.compile(r"find-generic-password[^|;&\n]*(bb-work-slack|user-token|app-token)|\b(curl|wget|xh|https?(?!://)|fetch|requests|urllib|axios|got)\b[^|;&]*slack\.com", re.I)
+# A link to Slack, which only a command that handles text alone may hold.
+SLACK_LINK = re.compile(r"\bhttps?://[^|;&]*slack\.com", re.I)
+# The commands that only print, store or search the text they are given: none runs it, and none opens a link in it.
+TEXT_COMMANDS = {"echo", "printf", "cat", "tee", "grep", "head", "tail", "wc", "ls", "mkdir", "cd", ":"}
+GIT_TEXT = {"add", "commit"}
 PRACTICE = re.compile(r":(3899[02]|39[01]\d\d)(\D|$)")
 GIT_READS = {"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "describe", "grep", "shortlog",
              "cat-file", "for-each-ref", "merge-base", "fetch", "version", "help"}
@@ -435,6 +442,14 @@ def without_heredocs(text):
         text = text[:m.start()] + m["rest"] + "\n" + text[m.end():]
         m = HEREDOC.search(text, m.start())
     return text + "".join(runs)
+
+def only_text(text):
+    """Every command of text only handles text. One this hook cannot read, or does not know, may call a link."""
+    try:
+        return all(words[0] in TEXT_COMMANDS or words[0] == "git" and words[1:2] and words[1] in GIT_TEXT
+                   for words in commands(text))
+    except ValueError:
+        return False
 
 def positional(args):
     """The words that are not options or option values, up to --."""
@@ -919,7 +934,7 @@ def classify(text):
     # The Slack token of the user and the Web API of Slack, in any command: only the host of the visor plugin reads the
     # token, and only a press of the user in the Messages tab of the task posts in their name.
     # Heredoc bodies count here: a body is the command of the interpreter it feeds.
-    if SLACK.search(RAW):
+    if SLACK.search(RAW) or SLACK_LINK.search(RAW) and not only_text(text):
         return "press:a Slack call or the Slack token in the name of the user, which the Messages tab of the task sends (draft it with visor_propose_message)"
     # The visor plugin rpc by its address, in any command: curl, a python or node one-liner.
     for address, method in RPC_ADDRESS.findall(text):
