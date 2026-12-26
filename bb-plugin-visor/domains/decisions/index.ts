@@ -24,7 +24,7 @@ import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
 const FOLDER_RULE = "An absolute folder, on one line.";
 
-export { scoreOf, type NewRecord, type Records } from "./records.js";
+export { type NewRecord, type Records } from "./records.js";
 
 /** What a Go terminal prints once its command ended, before its exit code. The terminal then waits for the user's Enter. */
 const GO_END = "[Go finished: exit";

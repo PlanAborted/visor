@@ -100,6 +100,17 @@ test("visor_decisions keeps to the kind and the limit it is given", async (t) =>
   assert.deepEqual(await ids({ limit: 1 }), ["r3"]);
 });
 
+test("visor_decisions brings the decision that shares a rare word before one that shares more words every decision holds", async (t) => {
+  const { search } = await host(t, {
+    records: [
+      record({ id: "rare", at: 1_000, question: "What does the refund print?", options: ["The code", "Nothing"], choice: "The code" }),
+      ...["r1", "r2", "r3", "r4"].map((id, index) => record({ id, at: 2_000 + index, question: "Should the export run every night?", choice: "Every night" })),
+    ],
+  });
+  const found = JSON.parse(await search({ query: "Should every export run at night after a refund?" })) as { id: string }[];
+  assert.equal(found[0]?.id, "rare");
+});
+
 test("visor_decisions says the question is new when nothing matches", async (t) => {
   const { search } = await host(t, { records: [record({ id: "r1", question: QUESTION, choice: "Every night" })] });
   assert.match(await search({ query: "Which colour is the Land button?" }), /No earlier decision matches/);

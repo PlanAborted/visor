@@ -7,32 +7,12 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { openDatabase } from "../../kernel/index.js";
 import { RECORDS_CHANGED, recordSchema, type DecisionRecord, type RecordKind } from "../../model/index.js";
+import { closestTo } from "./closest.js";
 
 /** The kv value the record lived in before the plugin database; kept as it was, as a backup. */
 const KV_RECORDS_KEY = "records";
 
 export type NewRecord = Pick<DecisionRecord, "kind" | "question" | "choice"> & Partial<DecisionRecord>;
-
-const STOP = new Set(
-  "a an and are as at be by do does for from how i if in is it its of on or our should that the their then this to we what when which who will with you your".split(" "),
-);
-const tokens = (text: string) =>
-  text
-    .toLowerCase()
-    .split(/[^a-z0-9à-ÿ]+/)
-    .filter((word) => word.length > 1 && !STOP.has(word));
-
-/** How well a record answers a query: the share of the query's words it holds. */
-export function scoreOf(record: DecisionRecord, query: string): number {
-  const asked = new Set(tokens(query));
-  if (asked.size === 0) return 0;
-  const held = new Set(
-    tokens([record.question, record.options.join(" "), record.choice, record.note ?? "", record.task].join(" ")),
-  );
-  let hits = 0;
-  for (const word of asked) if (held.has(word)) hits += 1;
-  return hits / asked.size;
-}
 
 // The record lives in the plugin database (kernel/database.ts), one row per decision, as a kv value is capped at 256KB.
 // The kv value "records" is where it lived before: each load copies what it holds into the table,
@@ -94,13 +74,8 @@ export function createRecords(bb: BbPluginApi) {
   }
 
   async function search(query: string, kind: RecordKind | null, limit: number): Promise<DecisionRecord[]> {
-    return (await all())
-      .filter((record) => !record.overruled && (kind === null || record.kind === kind))
-      .map((record) => ({ record, score: scoreOf(record, query) }))
-      .filter((each) => each.score >= 0.34)
-      .sort((a, b) => b.score - a.score || b.record.at - a.record.at)
-      .slice(0, limit)
-      .map((each) => each.record);
+    const standing = (await all()).filter((record) => !record.overruled && (kind === null || record.kind === kind));
+    return closestTo(query, standing).slice(0, limit);
   }
 
   return { all, add, change, search };
