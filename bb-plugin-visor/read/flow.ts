@@ -33,8 +33,12 @@ export function waitsOnOthers(task: Task): boolean {
   return !task.hold && (group === "waiting" || (nobody !== undefined && nobody !== Nobody.closedPull));
 }
 
-/** The task with its phase appended when the phase, or its mark of a wait on others, changed, at a time. */
+/**
+ * The task with its phase appended when the phase, or its mark of a wait on others, changed, at a time. A task saved for
+ * later has not started: its first phase comes when the user takes it up, so its time to landing counts from there.
+ */
 export function withPhase(task: Task, at: number): Task {
+  if (task.hold?.saved) return task;
   const phase = phaseOf(task);
   const others = phase === "building" && waitsOnOthers(task);
   const last = task.phases.at(-1);

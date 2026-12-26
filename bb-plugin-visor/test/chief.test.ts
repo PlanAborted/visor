@@ -407,6 +407,18 @@ const CARD = {
   reason: "Nothing else waits.",
 };
 
+test("the user's press on Later saves the work the card names, and a press that turns it down saves none", async () => {
+  const card = (choice: string) => press({ question: "Does the gallery task start now?", options: ["Start it", choice], choice });
+  const start = { ...START, ask: "Draw each state in the gallery.", press: "p1" };
+  const { call, tasks } = await setUp({ folder: "/code/orbit", kept: [card("Later")] });
+  assert.match((await call("visor_chief_start", start)).text, /that starts no work/);
+  const saved = await call("visor_chief_start", { ...start, later: {} });
+  assert.equal(saved.ok, true, saved.text);
+  assert.equal(tasks.get("thr_started")?.hold?.saved, true);
+  const no = await setUp({ folder: "/code/orbit", kept: [card("No thanks")] });
+  assert.match((await no.call("visor_chief_start", { ...start, later: {} })).text, /that starts no work/);
+});
+
 test("the chief's own card waits in its state, and the user's press on it reaches the chief and starts the work it names", async () => {
   const { call, chief, sent, tasks } = await setUp({ folder: "/code/orbit" });
   const put = await call("visor_chief_ask", CARD);
