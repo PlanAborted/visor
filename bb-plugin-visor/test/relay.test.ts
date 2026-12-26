@@ -36,6 +36,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
   const bb = {
     storage: { kv: { get: async (key: string) => kv.get(key), set: async (key: string, value: unknown) => void kv.set(key, value) } },
     realtime: { publish: () => undefined },
+    onDispose: () => undefined,
     events: { on: () => undefined },
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
