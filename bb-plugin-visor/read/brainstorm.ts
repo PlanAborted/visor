@@ -1,7 +1,8 @@
 // Reading a brainstorm: the round that stands, whether it waits on the user, and what comes next. The brainstorm finds a
 // task's intent backwards: the session shows a few drawn possibilities, and what the user wants is written down from
 // their reactions. Its writes are the intent domain's (domains/intent/brainstorm.ts).
-import { DraftState, Reaction, type Brainstorm, type DraftLine, type Interview, type Round, type Scene, type Task } from "../model/index.js";
+import { count, DraftState, Reaction, type Brainstorm, type DraftLine, type Interview, type Round, type Scene, type Task } from "../model/index.js";
+import { plainWords } from "./spoken.js";
 
 type Holds = Pick<Interview, "brainstorm"> | null | undefined;
 
@@ -34,6 +35,68 @@ export function waitingRound(interview: Holds): { round: Round; number: number }
 
 /** The lines of a round's draft that stand one way; none on a round with no draft. */
 export const draftLines = (round: Pick<Round, "draft">, state: DraftState): DraftLine[] => round.draft?.lines.filter((line) => line.state === state) ?? [];
+
+/** The heading each state of the draft stands under. */
+export const STATE_SAID: Record<DraftState, string> = { wanted: "Wanted", ruledOut: "Ruled out", open: "Still open" };
+
+/** What the sheet says of what the user wants, outside its earlier rounds. A line under none of the draft's headings has no state. */
+export interface Stands {
+  purpose: string | null;
+  lines: readonly { text: string; state: DraftState | null }[];
+}
+
+/** What an earlier round's draft said that neither a later draft nor the sheet says. */
+export interface DraftApart {
+  /** Its sentence; null when it is said later. */
+  purpose: string | null;
+  lines: DraftLine[];
+  /** How many of its lines are said later. */
+  again: number;
+  /** Of those, how many stood under each heading, where the next one to say it has it under another. */
+  moved: Partial<Record<DraftState, number>>;
+}
+
+/** Two lines say the same whatever their marks, their capitals and their last stop. */
+const sameWords = (text: string): string => plainWords(text).replace(/\s+/g, " ").trim().replace(/[.?!]+$/, "").toLowerCase();
+
+/** What each earlier round's draft said differently, so that no line stands twice; null for a round with no draft. */
+export function draftsApart(earlier: readonly Pick<Round, "draft">[], stands: Stands | null): (DraftApart | null)[] {
+  const later = new Map<string, DraftState | null>();
+  const say = ({ purpose, lines }: Stands) => {
+    if (purpose !== null) later.set(sameWords(purpose), null);
+    for (const { text, state } of lines) later.set(sameWords(text), state);
+  };
+  if (stands) say(stands);
+  const apartOf = ({ draft }: Pick<Round, "draft">): DraftApart | null => {
+    if (!draft) return null;
+    const apart: DraftApart = { purpose: later.has(sameWords(draft.purpose)) ? null : draft.purpose, lines: [], again: 0, moved: {} };
+    const own = new Set([sameWords(draft.purpose)]);
+    for (const line of draft.lines) {
+      const words = sameWords(line.text);
+      if (own.has(words)) continue;
+      own.add(words);
+      if (!later.has(words)) {
+        apart.lines.push(line);
+        continue;
+      }
+      apart.again += 1;
+      if (later.get(words) !== line.state) apart.moved[line.state] = (apart.moved[line.state] ?? 0) + 1;
+    }
+    say(draft);
+    return apart;
+  };
+  // The newest first: each draft is read against all that came after it.
+  return [...earlier].reverse().map(apartOf).reverse();
+}
+
+/** How much of a round's draft is said later, and where that stood when it stands elsewhere now; null when none is. */
+export function againSaid({ purpose, lines, again, moved }: DraftApart, number: number): string | null {
+  if (again === 0) return null;
+  const more = purpose !== null || lines.length > 0 ? "more line" : "line";
+  const stood = Object.values(DraftState).flatMap((state) => (moved[state] ? [{ heading: STATE_SAID[state], held: moved[state] }] : []));
+  const from = stood.map(({ heading, held }) => (again === 1 ? `It stood under ${heading}.` : `${held} of them stood under ${heading}.`));
+  return [`${count(again, more)} of round ${number}'s draft ${again === 1 ? "stands" : "stand"} again later.`, ...from].join(" ");
+}
 
 /** Whether the user can agree the round's draft as what they want: it holds something wanted. */
 export const agreeable = (round: Pick<Round, "draft">): boolean => draftLines(round, DraftState.wanted).length > 0;

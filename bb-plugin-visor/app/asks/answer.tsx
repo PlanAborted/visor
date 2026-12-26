@@ -4,7 +4,8 @@ import { useId, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { count, type Branch, type Interview, type Task } from "../../model";
+import { count, DraftState, type Branch, type Interview, type Task } from "../../model";
+import type { Stands } from "../../read/brainstorm";
 import { restsOf } from "../../read/grounding";
 import { awaitsAgreement, currentOf, interviewCounts } from "../../read/interview";
 import { lowerFirst } from "../../read/move";
@@ -295,18 +296,29 @@ function DonePart({ task, interview }: { task: Task; interview: Interview }) {
   );
 }
 
+/** What a sheet says of what the user wants, by the lists it draws. */
+export const standsOf = ({ purpose, done, notWanted, touches }: { purpose: string | null; done: readonly string[]; notWanted: readonly string[]; touches: readonly string[] }): Stands => ({
+  purpose,
+  lines: [
+    ...done.map((text) => ({ text, state: DraftState.wanted })),
+    ...notWanted.map((text) => ({ text, state: DraftState.ruledOut })),
+    ...touches.map((text) => ({ text, state: null })),
+  ],
+});
+
 /**
  * What the intent was written from, behind the sheet. `shown` says what the sheet holds itself, which no part says
- * again: the requirements beside the ticket's words, what the interview settled, and what the user at the end sees.
+ * again: the requirements beside the ticket's words, what the interview settled, what the user at the end sees, and
+ * what they want, which the rounds of a brainstorm then leave out.
  */
-export function useIntentParts(threadId: string, task: Task, shown: { quotes?: boolean; settled?: boolean; end?: boolean } = {}): readonly (FoldPart | null)[] {
+export function useIntentParts(threadId: string, task: Task, shown: { quotes?: boolean; settled?: boolean; end?: boolean; stands: Stands }): readonly (FoldPart | null)[] {
   const holdsRow = useHoldsRow();
   const { interview, brief } = task;
   const stated = interview?.understanding?.done ?? [];
   const criteria = (interview?.criteria ?? []).filter((each) => !(shown.quotes && stated.includes(each.line)));
   const settled = interview && !shown.settled ? decidedOf(interview) : [];
   return [
-    ...roundParts(threadId, interview, null, (key) => holdsRow([key])),
+    ...roundParts(threadId, interview, null, shown.stands, (key) => holdsRow([key])),
     settled.length > 0
       ? { title: "Already settled", holds: count(settled.length, "answer"), open: holdsRow(settled.map((row) => questionKey(row.id))), body: <DecidedRows threadId={threadId} rows={settled} /> }
       : null,
@@ -337,6 +349,8 @@ const READS_PLAN = "A heavy plan or a choice waits for you first.";
 const REWRITES = "Claude changes the intent and writes it back for your yes.";
 const SENT = "Claude has your change. It writes the intent back here for your yes.";
 
+const NOTHING_STATED = { purpose: null, done: [], notWanted: [], touches: [] };
+
 function IntentSheet({ threadId, task, interview }: { threadId: string; task: Task; interview: Interview }) {
   useMinute();
   const rpc = useRpc<typeof rpcContract>();
@@ -351,7 +365,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const agreed = press.pendingOn(AGREE) || press.doneOn(AGREE);
   const armed = press.armedOn(AGREE);
   const busy = press.pending || agreed;
-  const parts = useIntentParts(threadId, task, { quotes: true, end: true });
+  const parts = useIntentParts(threadId, task, { quotes: true, end: true, stands: standsOf(interview.understanding ?? NOTHING_STATED) });
   const { understanding, statedAt } = interview;
   if (!understanding) return null;
   const end = task.grounding?.end ?? null;

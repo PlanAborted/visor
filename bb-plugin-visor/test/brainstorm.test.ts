@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DraftState, type IntentDraft, itemKey, Reaction, taskSchema, type Interview, type ShownRound, type Task } from "../model/index.js";
 import { agreeDraft, applyIntent, endBrainstorm, react, reactInThread, showRound, type Applied } from "../domains/intent/index.js";
-import { brainstormRuns, brainstorms, draftSource, roundNow, saidOf, waitingRound } from "../read/brainstorm.js";
+import { againSaid, brainstormRuns, brainstorms, draftsApart, draftSource, roundNow, saidOf, waitingRound, type Stands } from "../read/brainstorm.js";
 import { switched } from "../domains/tasks/switch.js";
 import { AGREE_MOVE } from "../read/asks.js";
 import { chiefMay } from "../read/chief.js";
@@ -524,4 +524,71 @@ test("words the user wrote to the chief are no reaction to a round, no yes to a 
   userTellsChief(said);
   chiefTells(`The chief passes on the user's own words: "${said}"`);
   assert.match(await call({ agreed: { quote: said } }), /^refused: That quote is not/);
+});
+
+// What an earlier round shows of its draft, in every order the rounds can come in.
+const wanted = (text: string) => ({ state: DraftState.wanted, text, scene: null, quote: "never more than one message a day" });
+const open = (text: string) => ({ state: DraftState.open, text, scene: null, quote: null });
+const draftOf = (purpose: string, ...lines: IntentDraft["lines"]): IntentDraft => ({ purpose, lines });
+const FIRST = draftOf("Warm bread brings them back.", wanted("A message a day"), open("Half price at six"));
+const SECOND = draftOf("They plan around warm bread.", wanted("A message a day"), wanted("Half price at six"), open("Bread for a neighbour"));
+/** The interview after each draft in turn was reacted to; `scenes` says which rounds came with scenes. */
+const drawn = (...rounds: { draft: IntentDraft; scenes?: boolean }[]): Interview =>
+  rounds.reduce((held, { draft, scenes }, index) => {
+    const at = 10 * (index + 1);
+    return done(react(done(showRound(held, null, scenes ? ROUND : null, draft, at)), at, [], `Correction ${index + 1}`, at + 1));
+  }, reacted());
+/** What each round before the last shows of its draft, beside the last one's. */
+const before = (interview: Interview) => {
+  const rounds = interview.brainstorm!.rounds;
+  return draftsApart(rounds.slice(0, -1), rounds.at(-1)!.draft);
+};
+const texts = (apart: ReturnType<typeof draftsApart>[number] | undefined) => apart && [apart.purpose, ...apart.lines.map((line) => line.text)];
+
+test("a draft corrected by the next round shows its old sentence, and counts the lines that stand again, with scenes or alone", () => {
+  for (const scenes of [true, false]) {
+    for (const under of [true, false]) {
+      const [first, apart] = before(drawn({ draft: FIRST, scenes: under }, { draft: SECOND, scenes }));
+      assert.equal(first, null);
+      assert.deepEqual(apart, { purpose: FIRST.purpose, lines: [], again: 2, moved: { open: 1 } });
+      assert.equal(againSaid(apart!, 2), "2 more lines of round 2's draft stand again later. 1 of them stood under Still open.");
+    }
+  }
+});
+
+test("of several drafts in a row, a line gone since shows once, in the last round whose draft said it", () => {
+  const gone = wanted("A loyalty card");
+  const [, first, second] = before(drawn({ draft: { ...FIRST, lines: [...FIRST.lines, gone] } }, { draft: { ...FIRST, lines: [gone, wanted("A bell")] } }, { draft: SECOND }));
+  assert.deepEqual(texts(first), [null]);
+  assert.deepEqual([first?.again, first?.moved], [3, { open: 1 }]);
+  assert.deepEqual(texts(second), [FIRST.purpose, "A loyalty card", "A bell"]);
+  assert.equal(againSaid(second!, 3), null);
+});
+
+test("a draft written again with no change to a line says only that its lines stand again", () => {
+  const again = draftOf("warm bread brings them  back", wanted("**A message** a day."), open("Half price at six"));
+  const [, apart] = before(drawn({ draft: FIRST }, { draft: again }));
+  assert.deepEqual(apart, { purpose: null, lines: [], again: 2, moved: {} });
+  assert.equal(againSaid(apart!, 2), "2 lines of round 2's draft stand again later.");
+});
+
+test("a line that a draft holds twice, or that is its own sentence, shows once", () => {
+  const [apart] = draftsApart([{ draft: draftOf("Warm bread", wanted("Warm bread."), wanted("A bell"), open("A bell")) }], null);
+  assert.deepEqual(texts(apart), ["Warm bread", "A bell"]);
+});
+
+test("an agreed draft leaves the intent's own lines out, and with nothing said later the last draft shows whole", () => {
+  const waits = done(showRound(drawn({ draft: FIRST }), null, null, SECOND, 30));
+  const agreed = done(agreeDraft(waits, 30, 31));
+  const { purpose, done: lines } = agreed.understanding!;
+  const stands: Stands = { purpose, lines: lines.map((text) => ({ text, state: DraftState.wanted })) };
+  const [, first, last] = draftsApart(agreed.brainstorm!.rounds, stands);
+  assert.deepEqual(texts(last), [null, "Bread for a neighbour"]);
+  assert.equal(againSaid(last!, 3), "2 more lines of round 3's draft stand again later.");
+  assert.deepEqual(texts(first), [FIRST.purpose]);
+  assert.deepEqual(texts(draftsApart(waits.brainstorm!.rounds, null).at(-1)), [SECOND.purpose, ...SECOND.lines.map((line) => line.text)]);
+});
+
+test("one line that stands again is said in the singular", () => {
+  assert.equal(againSaid({ purpose: null, lines: [], again: 1, moved: { wanted: 1 } }, 2), "1 line of round 2's draft stands again later. It stood under Wanted.");
 });
