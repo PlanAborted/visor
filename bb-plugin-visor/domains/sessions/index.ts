@@ -26,7 +26,7 @@ export { BACKGROUND_WAIT_MS } from "./background.js";
 export { createNow } from "./now.js";
 export { FolderGit, folderGitOf, freshWorktree, whereTaskRuns, worktreeFrom, type FolderGitOf, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
-import { SAVE_AHEAD_MS } from "./saved.js";
+import { createSaved, SAVE_AHEAD_MS } from "./saved.js";
 import { createTurns } from "./turns.js";
 import { restartForToolNames } from "./tool-names.js";
 
@@ -240,6 +240,7 @@ const setupFailedOn = (thread: SetupThread): boolean => (thread.runtime as { fai
 export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   const { notice, readTask, updateTask } = deps;
   const cuts = createSleepCuts(bb, deps);
+  const saved = createSaved(bb, deps);
   const turns = createTurns(bb, { openThreads: deps.openThreads, isCut: cuts.isCut });
 
   /** The sessions setting, read. */
@@ -471,6 +472,8 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
    * True when it released the hold.
    */
   async function resumeOnWord(threadId: string, turnEnded = false): Promise<boolean> {
+    // The press that sends a saved task's ask from bb's own queue is the user's word, and leaves no message of theirs.
+    await saved.started(threadId);
     const task = await readTask(threadId);
     if (!task?.hold) return false;
     const since = task.hold.at;
@@ -694,6 +697,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       if (threadId === targetId) continue;
       const task = await readTask(threadId);
       if (task && waitedOn(task).has(targetId)) await settle(threadId);
+      if (task?.asked?.first?.on === targetId) await saved.readFirst(threadId);
     }
   }
 
@@ -709,8 +713,11 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   /** Settle each of these tasks once: a target's change that came while the plugin was not loaded sent no event. */
   async function settleAll(threadIds: readonly string[]): Promise<void> {
     for (const threadId of threadIds) {
-      await settle(threadId).catch((cause) => bb.log.warn(`waits not read at load for ${threadId}: ${String(cause)}`));
+      await settle(threadId)
+        .then(() => saved.readFirst(threadId))
+        .catch((cause) => bb.log.warn(`waits not read at load for ${threadId}: ${String(cause)}`));
     }
+    await saved.keepAhead();
   }
   // A session that works for a long stretch never reaches a turn's end: look at it once a minute while it runs.
   const lookedAt = new Map<string, number>();
@@ -732,5 +739,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     }
   }
 
-  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: (start: TaskStart) => startTask(bb, { ...deps, sessions: read }, start), askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

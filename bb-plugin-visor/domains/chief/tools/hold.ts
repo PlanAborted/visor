@@ -97,6 +97,7 @@ export function registerHold(kit: ChiefToolKit): void {
       const task = await deps.readTask(id);
       // A stop cuts a deferred session's turn and leaves the deferral: only the user's word ends it.
       const deferred = isDeferredHold(task?.hold);
+      if (task?.hold?.saved && !archive) return refuse("The user saved this task for later: its session never ran, so there is nothing to stop.");
       // The hold is written before the stop, so the plugin's idle handler never sends the session on in between.
       const held = { by: "chief" as const, why: reason, at: Date.now(), resumes: await resumesOf(), quote: null };
       if (!deferred) await hold(id, { how: HoldHow.stopped, ...held });

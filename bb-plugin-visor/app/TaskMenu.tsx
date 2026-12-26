@@ -37,7 +37,12 @@ export function useSetAside(threadId: string, task: Task) {
   const { deferrals } = useDeferrals();
   const until = deferrals?.[threadId]?.until ?? 0;
   const onWord = isDeferredHold(task.hold);
-  return { aside: until > now || onWord, until, onWord, bringBack: () => (onWord ? say(GO_ON) : rpc.call("defer_clear", { threadId })) };
+  const bringBack = () => {
+    // A task saved for later never ran: its own ask starts it, with no word to go on.
+    if (task.hold?.saved) return rpc.call("task_take_up", { threadId });
+    return onWord ? say(GO_ON) : rpc.call("defer_clear", { threadId });
+  };
+  return { aside: until > now || onWord, until, onWord, bringBack };
 }
 
 /** When a task set aside comes back. */

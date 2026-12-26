@@ -4,6 +4,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
+import { makeMessageDispatchHookContext, makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { until } from "./support/until.js";
 import { call, refusal, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
@@ -13,19 +15,38 @@ const ASK = "Show the price list as a table";
 const IDEA = "For later: the price list would read better as a table";
 /** The longest delay a timer takes: past it, it fires at once. */
 const TIMER_MAX_MS = 2 ** 31 - 1;
+const GO = "Do the price table now";
+const DAY_MS = 24 * 60 * 60_000;
+
+type Row = ReturnType<typeof makeQueueEntry>;
+const typedRow = (text: string, createdAt: number) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt });
 
 async function host(t: TestContext) {
   const spawned: { prompt?: string; sendAt?: number }[] = [];
-  const sent: unknown[] = [];
+  const sent: { threadId: string; input: { text: string }[] }[] = [];
+  // bb's queue of the saved thread, its status, what the user wrote to the chief, and what bb refuses.
+  const now = { queue: [] as Row[], status: "pending", closed: [] as string[], said: [typedRow(IDEA, 1)], refuses: false };
   const { bb, harness } = workHost(t, {
     sdk: {
       threads: {
-        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId === OTHER ? "New prices" : threadId, projectId: "proj_shop", parentThreadId: CHIEF, status: threadId === SAVED ? "pending" : "idle", archivedAt: null }),
-        timeline: async () => ({ rows: [{ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: IDEA, createdAt: 1 }], timelinePage: { olderCursor: null } }),
-        list: async () => [],
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId === OTHER ? "New prices" : threadId, projectId: "proj_shop", parentThreadId: CHIEF, status: threadId === SAVED ? now.status : "idle", archivedAt: now.closed.includes(threadId) ? 5 : null }),
+        timeline: async ({ threadId }: { threadId: string }) => ({ rows: threadId === CHIEF ? now.said : [], timelinePage: { olderCursor: null } }),
+        list: async ({ threadIds = [] }: { threadIds?: string[] } = {}) => threadIds.map((id) => ({ id, archivedAt: now.closed.includes(id) ? 5 : null, status: "idle", activity: {} })),
         update: async () => ({}),
-        spawn: async (args: { prompt?: string; sendAt?: number }) => (spawned.push(args), { id: `thr_new${spawned.length}` }),
-        send: async (args: unknown) => (sent.push(args), {}),
+        spawn: async (args: { prompt?: string; sendAt?: number }) => {
+          spawned.push(args);
+          if (args.sendAt) now.queue.push(makeQueueEntry({ id: "queued_ask", threadId: SAVED, sendAt: args.sendAt, state: "scheduled", content: [{ type: "text", text: args.prompt!, mentions: [] }] } as never));
+          return { id: `thr_new${spawned.length}` };
+        },
+        send: async (args: (typeof sent)[number]) => (sent.push(args), {}),
+        queuedMessages: {
+          list: async ({ threadId }: { threadId: string }) => (threadId === SAVED ? now.queue : []),
+          update: async ({ queuedMessageId, sendAt }: { queuedMessageId: string; sendAt: number | null }) => {
+            if (now.refuses) throw new Error("bb is busy");
+            now.queue = now.queue.map((row) => (row.id === queuedMessageId ? { ...row, sendAt } : row));
+            return {};
+          },
+        },
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: "/code/shop", isDefault: true }] }] },
@@ -33,11 +54,15 @@ async function host(t: TestContext) {
     settings: { projects: "{}" },
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
-  await bb.storage.kv.set(`task:${OTHER}`, taskSchema.parse({}));
+  await bb.storage.kv.set(`task:${OTHER}`, taskSchema.parse({ hold: { how: "paused", by: "user", why: "Later", at: 1 } }));
   await bb.storage.kv.set("index", [OTHER]);
   await plugin(bb);
   const task = async (id = SAVED) => (await harness.callRpc("task_get", { threadId: id } as never)) as Task;
-  return { bb, harness, spawned, sent, task };
+  /** What the plugin answers bb on a message to the saved thread: the ask itself, or one typed or sent by another. */
+  const onSend = (from: object, ask = false) =>
+    harness.registrations.hooks["message.dispatch"]!(makeMessageDispatchHookContext({ thread: makeThreadResponse({ id: SAVED, parentThreadId: CHIEF, status: now.status } as never), queuedMessages: ask ? now.queue : [], ...from } as never));
+  const save = (change: object = {}) => call(harness, "visor_chief_start", { ...START, ...change }, { threadId: CHIEF });
+  return { bb, harness, spawned, sent, task, now, onSend, save };
 }
 
 const START = { goal: { fit: "none" }, project: "shop", title: "Price table", summary: "The price list reads as a table.", ask: ASK, kind: "change", quote: IDEA, later: {} };
@@ -83,4 +108,100 @@ test("a start with no later sends its ask at once and holds nothing", async (t) 
   assert.equal(spawned[0]!.sendAt, undefined);
   assert.equal(spawned[0]!.prompt, `/run-task ${ASK}`);
   assert.equal((await task()).hold, null);
+});
+
+test("the user's own message on a saved task starts it with its ask first, and goes behind it", async (t) => {
+  const { now, onSend, save, task } = await host(t);
+  await save();
+  assert.equal((await onSend({}, true)).action, "wait", "the ask goes with no word of the user's");
+  const typed = await onSend({});
+  assert.equal(typed.action, "wait");
+  await until(() => now.queue[0]!.sendAt, (sendAt) => sendAt === null, "bb is told to send the ask now");
+  assert.equal((await task()).hold, null);
+  assert.equal((await onSend({}, true)).action, "proceed", "the ask still waits");
+  assert.equal((await onSend({})).action, "wait", "the message overtakes the ask");
+  now.queue = [];
+  now.status = "active";
+  assert.equal((await onSend({})).action, "proceed");
+});
+
+test("a message of another thread or of a plugin never reaches a saved task, and leaves it saved", async (t) => {
+  const { now, onSend, save, task } = await host(t);
+  await save();
+  for (const from of [{ initiator: "agent", senderThreadId: OTHER }, { originPluginId: "visor" }, { initiator: "system" }]) {
+    assert.equal((await onSend(from)).action, "reject", JSON.stringify(from));
+  }
+  assert.equal((await task()).hold?.saved, true);
+  assert.notEqual(now.queue[0]!.sendAt, null);
+});
+
+test("a saved task bb refuses to start stays saved, and starts once the user's message is asked about again", async (t) => {
+  const { now, onSend, save, task, harness } = await host(t);
+  await save();
+  now.refuses = true;
+  await assert.rejects(harness.callRpc("task_take_up", { threadId: SAVED } as never), /bb is busy/);
+  assert.equal((await task()).hold?.saved, true);
+  now.refuses = false;
+  await onSend({});
+  await until(() => now.queue[0]!.sendAt, (sendAt) => sendAt === null, "bb is told to send the ask now");
+  assert.equal((await task()).hold, null);
+});
+
+test("the press that brings a saved task back sends its ask alone", async (t) => {
+  const { now, save, task, harness, sent } = await host(t);
+  await save();
+  await harness.callRpc("task_take_up", { threadId: SAVED } as never);
+  assert.equal(now.queue[0]!.sendAt, null);
+  assert.equal((await task()).hold, null);
+  assert.deepEqual(sent, []);
+});
+
+test("the ask the user sends from bb's own queue ends the deferral", async (t) => {
+  const { now, save, task, harness } = await host(t);
+  await save();
+  now.queue = [];
+  now.status = "active";
+  await harness.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: SAVED }) } as never);
+  await until(async () => (await task()).hold, (hold) => hold === null, "the deferral ends");
+});
+
+test("the chief starts a saved task on words the user wrote since, never on the words that saved it", async (t) => {
+  const { now, save, task, harness, sent } = await host(t);
+  await save();
+  assert.match(await refusal(harness, "visor_chief_tell", { task: SAVED, quote: IDEA }, { threadId: CHIEF }), /deferred this task/);
+  assert.match(await refusal(harness, "visor_chief_hold", { task: SAVED, reason: "Stop it", now: true }, { threadId: CHIEF }), /nothing to stop/);
+  now.said.push(typedRow(GO, Date.now() + 1000));
+  await call(harness, "visor_chief_tell", { task: SAVED, quote: GO }, { threadId: CHIEF });
+  assert.equal(now.queue[0]!.sendAt, null);
+  assert.equal((await task()).hold, null);
+  await until(() => sent.length, (count) => count === 1, "the user's words go behind the ask");
+  assert.ok(sent[0]!.input[0]!.text.includes(GO));
+});
+
+test("the send date of a saved task moves ahead before it comes, and a far one stays", async (t) => {
+  const { now, save, harness } = await host(t);
+  await save();
+  const far = now.queue[0]!.sendAt!;
+  await harness.runSchedule("saved-tasks");
+  assert.equal(now.queue[0]!.sendAt, far);
+  now.queue[0]!.sendAt = Date.now() + DAY_MS;
+  await harness.runSchedule("saved-tasks");
+  assert.ok(now.queue[0]!.sendAt! >= far);
+});
+
+test("the chief hears once that what a saved task waits for first happened, and the task stays saved", async (t) => {
+  const { now, save, task, harness, sent } = await host(t);
+  await save({ later: { first: "The new prices are in", on: OTHER } });
+  now.closed.push(OTHER);
+  const closed = () => harness.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id: OTHER }) } as never);
+  await closed();
+  const told = () => sent.filter((each) => each.input[0]!.text.includes("waits for first happened"));
+  await until(() => told().length, (count) => count === 1, "the chief hears it");
+  assert.equal(told()[0]!.threadId, CHIEF);
+  assert.match(told()[0]!.input[0]!.text, /The new prices are in[^]*New prices[^]*is closed[^]*thr_new1[^]*Never start it/);
+  await closed();
+  assert.equal(told().length, 1);
+  const after = await task();
+  assert.equal(after.hold?.saved, true);
+  assert.notEqual(after.asked?.first?.metAt, null);
 });
