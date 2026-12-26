@@ -73,7 +73,7 @@ const CASES: [string, object | null, ThreadState][] = [
   ["a round of a brainstorm waits, the session works", drawing(round()), work],
   ["brainstorm: the next round is drawn", drawing(REACTED), work],
   ["brainstorm: the session rests before the next round", drawing(REACTED), rest],
-  ["ask: the draft of a brainstorm, alone", drawing(REACTED, round({ scenes: [], shownAt: 4, draft: DRAFTED })), rest],
+  ["ask: the draft of a brainstorm, alone", drawing(REACTED, round({ title: "Is this what you want?", scenes: [], shownAt: 4, draft: DRAFTED })), rest],
   ["ask: the plan", { ...base, plan: plan("waiting") }, rest],
   ["ask: the report, lands by pull request", { ...doneBuild, landing: "pull-request", built: built("waiting") }, rest],
   ["ask: the report, lands on main", { ...doneBuild, landing: "main", built: built("waiting") }, rest],
