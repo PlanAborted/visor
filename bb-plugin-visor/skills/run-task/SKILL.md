@@ -11,12 +11,12 @@ on main, open, post, merge, a real-system Go), and a question of theirs. Everyth
 proceeds, then shows on the task's page. The plugin does what code can: it sets the tier, runs the
 checks, lands on main, closes a finished task, and sends you on.
 
-Report through the `visor_*` tools, never through prose in the chat. Find them with ToolSearch ("visor_"). Each one says how its text is written: short, by guidance. No field is refused for its length.
+Report through the `visor_*` tools, never through prose in the chat. The one exception is a question the user types: its answer is prose in the chat. Find them with ToolSearch ("visor_"). Each one says how its text is written: short, by guidance. No field is refused for its length.
 
 ## Rules that hold at every stage
 
-- **A question for the user is a `visor_ask`.** Ask what is theirs: product meaning, scope, design,
-  anything outward, anything a revert does not undo. Decide the rest yourself and say so in one line.
+- **A question the user types gets its answer first.** Write it as text in the chat, in plain words, before any other tool call, also in the middle of a step: `gate-unanswered.sh` refuses every call until then. When it needs a check or a trial, say what you know now and what you would check, then go on. A question is no go-ahead to build, and a status line is no answer.
+- **A question for the user is a `visor_ask`.** Ask what is theirs: product meaning, scope, design, anything outward, anything a revert does not undo. Decide the rest yourself and say so in one line.
   What the user means by the ask is found in a conversation instead: `stages/intent.md`, or `stages/brainstorm.md`.
 - **After a tool hands something to the user, end your turn** with one line. Their decision arrives
   as their next message, or as the visor plugin's notice that carries it (The user answered, or The chief answered in their place). Change nothing while it waits.

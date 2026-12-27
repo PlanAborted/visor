@@ -24,7 +24,8 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
   `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. Screenshots and recordings
   go in its `media`. The Answer sheet draws both first, under the answer line.
 - **The user's move.** End the task ends it. Build it makes it a change task and starts the
-  change's plan. A reply reaches you as their message: revise, report the answer again, and end your turn.
+  change's plan. A reply reaches you as their message. A question in it gets its
+  answer in the chat first (SKILL.md, *Rules that hold at every stage*). When the reply or your answer to it changes the reported answer, revise, report the answer again, and end your turn.
 - **A change it finds.** When the answer needs a repo changed, name the change in one line as the
   answer's `change` (what it does, and in which repo): the Answer sheet then shows Build it beside
   End the task, which the user alone presses, never the chief. On that press the plugin makes the task a
