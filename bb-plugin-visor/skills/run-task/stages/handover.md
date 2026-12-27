@@ -6,7 +6,7 @@ The plugin refuses a report without the review agents it needs, and names them: 
   heavy or when a change above quick shows on a screen or is in a work project, and `security-reviewer` at heavy. Brief each with: the ticket keys, the repo path, the diff command the agent runs (after you fetch `origin <base>`:
   `git -C <repo> diff $(git -C <repo> merge-base HEAD <base> origin/<base>)`, only what the branch changed
   since it left its base), the steps and their checks, one sentence on what the change guards against and
-  who writes its inputs, the repo's rule files, its records line (`docs/adr/`, when visor_begin listed
+  who writes its inputs, whether the repo is public (`gh repo view --json visibility`) and then the command that shows each commit with its message (`git -C <repo> log -p origin/<base>..HEAD`), the repo's rule files, its records line (`docs/adr/`, when visor_begin listed
   records), what you ran, and the answer you want: one line per finding (blocker or note, file:line, what
   is wrong, its fix), a one-sentence verdict for `reviewedBy`, and the skeptic's drifts and internal choices. Never your reasoning, never the
   diff pasted. Fix each unambiguous blocker; ask each ambiguous one with `visor_ask`. A second pass checks only
