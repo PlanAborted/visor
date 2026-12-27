@@ -36,10 +36,11 @@ test("bb's route names a thread only on the visor plugin's task page", () => {
   assert.equal(pageThreadOf(null), null);
 });
 
-test("a thread view's address names a message only in a message link", () => {
-  assert.equal(namesMessage("#msg=42"), true);
-  assert.equal(namesMessage(""), false);
-  assert.equal(namesMessage("#notes"), false);
+test("a thread view opens at a message from a message link or from bb's search, and from nothing else", () => {
+  assert.equal(namesMessage("#msg=42", null), true);
+  assert.equal(namesMessage("", { usr: { searchMessageSeq: 42, searchThreadId: "thr_abc" }, key: "k", idx: 3 }), true);
+  for (const hash of ["", "#notes", "#msg=", "#msg=abc"]) assert.equal(namesMessage(hash, null), false);
+  assert.equal(namesMessage("", { usr: null, key: "k", idx: 3 }), false);
 });
 
 test("a change made from research keeps the research's answer to read, and an answer task has its own", () => {

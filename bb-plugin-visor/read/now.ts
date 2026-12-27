@@ -92,8 +92,8 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   const item = event.data?.item;
   if (event.type === EventType.turnStarted || event.type === EventType.turnCompleted) {
     fold.turn = event.type === EventType.turnStarted ? TurnState.running : TurnState.resting;
-    // bb folds a finished turn's messages away but its last one, and a link to a folded message finds nothing.
     if (event.type === EventType.turnStarted) fold.turnFrom = event.seq;
+    // bb folds a finished turn's messages away but its last one, and a link to a folded message finds nothing.
     else fold.said = fold.said.map((line, index) => (index < fold.said.length - 1 && (line.messageSeq ?? 0) > fold.turnFrom ? { ...line, messageSeq: null } : line));
     fold.inTurn.clear();
     fold.quietSince = event.createdAt;

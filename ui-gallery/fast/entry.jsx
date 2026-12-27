@@ -236,17 +236,25 @@ try {
   };
   /**
    * Opens a thread's view at bb's own address for it. window.landed is where the user ends, null until it is known: that
-   * address, or the task page's the plugin sent the view on to. After the press, as bb draws a new screen.
+   * address, or the task page's the plugin sent the view on to. `state` is what bb's router keeps with the entry. After the
+   * press, as bb draws a new screen.
    */
-  window.threadView = (threadId, messageSeq) => {
+  window.threadView = (threadId, messageSeq, state = null) => {
     window.landed = null;
     setTimeout(() => {
       const address = `/threads/${threadId}${messageSeq === undefined ? '' : `#msg=${messageSeq}`}`;
-      history.pushState(null, '', address);
+      history.pushState(state, '', address);
       window.landed = address;
       const tab = app.tabs.find((each) => each.id === FOLLOWED);
       shown = [shown, renderSlot({ component: InThreadView }, { threadId, tab }, { rpc, pluginId: 'visor', context: { projectId: projectOf[threadId], threadId }, sidebarThreads, sdk, servers })].flat();
     });
+  };
+  /** Ends a show pressed in a thread's composer while bb shows a task's page at `subPath`, or no page of the plugin when null. */
+  window.showOver = (threadId, subPath) => {
+    window.landed = null;
+    const context = { projectId: null, threadId: null, experimental_pluginPanel: subPath && { pluginId: 'visor', path: FOLLOWED, subPath } };
+    shown = [shown, renderSlot(app.appOverlays.find((each) => each.id === 'show-context'), {}, { rpc, pluginId: 'visor', context, sidebarThreads, sdk, servers: DESKTOP })].flat();
+    app.composerCommands.find((each) => each.id === 'show').run({ composer: { scope: { kind: 'thread', threadId }, text: '', replace: () => {} } });
   };
   /** Sends a signal of the plugin's server to what is drawn, as bb brings it to a page. One at a time: the test runtime draws nothing more once two overlap. */
   window.signal = async (channel, payload) => { for (const each of [shown].flat()) await each?.emitRealtime(channel, payload); };

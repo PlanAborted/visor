@@ -973,6 +973,41 @@ async function chatCard(kind) {
   }));
 }
 
+/** Where bb's thread view of a task ends: on its page, unless bb's search opened it at a message, which its router keeps with the history entry. */
+async function threadViews(kind) {
+  const id = threadOf('working');
+  const at = `${kind}/thread-view--task`;
+  await scene(at, ['task'], () => withPage(kind, null, async (page) => {
+    for (const [state, end] of [[null, id], [{ usr: { searchMessageSeq: 5, searchThreadId: id } }, `/threads/${id}`]]) {
+      await show(page, 'page', 'task', id);
+      await still(page);
+      await page.evaluate(([threadId, given]) => window.threadView(threadId, undefined, given), [id, state]);
+      const ends = await landed(page);
+      if (ends !== end) await fail(page, `${at}: a thread view opened ${state ? 'by a search' : 'at no message'} ends on ${ends}, not on ${end}`);
+    }
+  }));
+}
+
+/** Where a show's end brings the user: to the chat it was pressed in, and nowhere when bb still shows that chat. */
+async function showReturns(kind) {
+  const id = threadOf('working');
+  const at = `${kind}/show-returns--task`;
+  const answers = { show_start: { showId: 'gallery' }, show_wait: { result: { status: 'sent', durationMs: 1, frames: [] } }, show_send: null };
+  const route = (ctx) => Promise.all(Object.entries(answers).map(([name, result]) => ctx.route(new RegExp(`${RPC}${name}`), (each) => each.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result }) }))));
+  await scene(at, ['task'], () => withPage(kind, route, async (page) => {
+    for (const { pressed, over, end } of [{ pressed: id, over: null, end: `${id}/chat` }, { pressed: id, over: id, end: `${id}/chat` }, { pressed: id, over: `${id}/chat`, end: null }, { pressed: CHIEF, over: null, end: `/threads/${CHIEF}` }]) {
+      await show(page, 'page', 'task', id);
+      await still(page);
+      const sent = page.waitForRequest(new RegExp(`${RPC}show_send`), { timeout: DRAW_MS });
+      await page.evaluate(([threadId, subPath]) => window.showOver(threadId, subPath), [pressed, over]);
+      await sent;
+      // The way back opens before the show is sent.
+      const ends = end ? await landed(page) : (await still(page), await page.evaluate(() => window.landed));
+      if (ends !== end) await fail(page, `${at}: a show pressed in ${pressed} that ends over ${over ?? 'another page'} ends on ${ends}, not on ${end}`);
+    }
+  }));
+}
+
 /** The sheets whose answers are picked one by one: a plan's three questions, one question alone, the interview's, and a card's five. */
 const PICKED = ['x-plan-medium', 'question', 'interview', 'card'];
 /** A pick moves nothing: each question's first, middle and last answer is picked, and every heading, box and name stays where it was. */
@@ -1856,7 +1891,7 @@ if (!PRESSES_ONLY) {
   // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
     await timed('rests', () => Promise.all(PAGE_KINDS.map(restsOn)));
-    await timed('cards', () => Promise.all(PAGE_KINDS.flatMap((kind) => [cardScenes(kind), chatCard(kind)])));
+    await timed('cards', () => Promise.all(PAGE_KINDS.flatMap((kind) => [cardScenes(kind), chatCard(kind), threadViews(kind), showReturns(kind)])));
     await timed('picks', () => Promise.all([...PAGE_KINDS, 'light', 'light-phone'].map(pickScenes)));
     await timed('nobody on it', () => Promise.all(PAGE_KINDS.flatMap((kind) => [nobodyOn(kind), broughtAtWork(kind)])));
   }
