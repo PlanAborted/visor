@@ -1,0 +1,87 @@
+{
+ "kind": "change",
+ "steps": [
+  {
+   "title": "Draw the bread class page with its free seats",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Let a customer book a seat and cancel it",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Invite the people on the paper list to the first class",
+   "owner": "claude",
+   "state": "doing",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Offer a place on a waiting list when a class is full",
+   "owner": "claude",
+   "state": "todo",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Read the first bookings back from the live page",
+   "owner": "claude",
+   "state": "todo",
+   "afterLanding": true,
+   "note": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "44dd55ee",
+   "question": "What does a customer see when a class is full?",
+   "options": [
+    {
+     "label": "The date of the next class",
+     "effect": "They book a later evening instead."
+    },
+    {
+     "label": "A closed door sign",
+     "effect": "They leave, and nobody hears of them."
+    },
+    {
+     "label": "A waiting list",
+     "effect": "They get the first seat that comes free."
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "user",
+   "choice": 2,
+   "askedAt": 1796137380000,
+   "answeredAt": 1796139660000,
+   "command": null
+  },
+  {
+   "id": "33cc44dd",
+   "question": "Sends the invitation to the nine people on the paper list.",
+   "options": [
+    {
+     "label": "Go",
+     "effect": "Go"
+    },
+    {
+     "label": "No",
+     "effect": "No"
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "user",
+   "choice": 0,
+   "askedAt": 1796140320000,
+   "answeredAt": 1796140500000,
+   "command": "node bin/invite.mjs --class first"
+  }
+ ],
+ "landing": "main"
+}

@@ -1,0 +1,223 @@
+{
+  "kind": "change",
+  "tier": {
+    "level": "light",
+    "why": "one repo that a revert undoes"
+  },
+  "interview": {
+    "ask": "People ask what one slice costs all day long. Put it on the menu board.",
+    "asStated": false,
+    "branches": [
+      {
+        "id": "rounding",
+        "title": "How a slice price rounds",
+        "plain": null,
+        "question": "To which coin does the price of a slice round?",
+        "why": "A cake rarely divides evenly.",
+        "changes": null,
+        "take": "Up to the next five cents.",
+        "dependsOn": [],
+        "whose": "session",
+        "state": "settled",
+        "answer": "Up to the next five cents.",
+        "at": 1796137200000,
+        "takeAt": 1796137200000,
+        "settledAt": 1796137200000,
+        "answeredBy": null
+      },
+      {
+        "id": "whole-only",
+        "title": "Cakes nobody cuts",
+        "plain": "Some cakes are only sold whole.",
+        "question": "Does a wedding cake show a slice price?",
+        "why": "The shop never cuts one.",
+        "changes": "Yes: people ask for a slice they cannot have. No: the board says less, and is right.",
+        "take": "No: it shows the cake price alone.",
+        "dependsOn": [],
+        "whose": "user",
+        "state": "answered",
+        "answer": "No, and the baker marks which cakes those are.",
+        "at": 1796137320000,
+        "takeAt": 1796137320000,
+        "settledAt": 1796138340000,
+        "answeredBy": "user"
+      }
+    ],
+    "criteria": [],
+    "changedAt": 1796138340000,
+    "understanding": {
+      "purpose": "A customer reads what a slice costs without asking.",
+      "done": [
+        "The board shows a slice price beside each cake that is cut.",
+        "A cake sold whole shows only its own price.",
+        "The staff can mark a cake as whole only."
+      ],
+      "notWanted": [
+        "No price per gram."
+      ],
+      "touches": [
+        "The recipes, which gain a slice size.",
+        "The menu board."
+      ]
+    },
+    "statedAt": 1796138400000,
+    "agreed": {
+      "quote": "Agreed with the user's press",
+      "at": 1796138760000
+    }
+  },
+  "steps": [
+    {
+      "title": "Add a slice size to each cake's recipe",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A test reads eight slices for a round cake and twelve for a tray.",
+      "note": null,
+      "proof": "Both sizes read back, and a cake with no size is refused by name.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Work out the slice price from the cake price",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A test rounds a slice up to the next five cents.",
+      "note": null,
+      "proof": "Six cakes in the test, each slice rounded up.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Draw both prices on the menu board",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A picture of the board shows the cake price and the slice price side by side.",
+      "note": null,
+      "proof": "The picture shows both, and the slice price is the smaller type.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Hide the slice price of a cake sold whole only",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A test marks the wedding cake as whole only and finds no slice price.",
+      "note": null,
+      "proof": "The wedding cake shows one price.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Fit the longest cake name on the board",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A picture at the board's own width shows no cut name.",
+      "note": null,
+      "proof": "The name wraps to a second line, and both prices stay in place.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Photograph the board above the counter",
+      "owner": "claude",
+      "repo": null,
+      "state": "waiting",
+      "check": "The photo shows a slice price that a customer can read from the door.",
+      "note": "The board above the counter reads main, so the photo comes after this task's merge.",
+      "proof": null,
+      "waitsOn": null,
+      "onUser": false,
+      "since": 1796141820000
+    },
+    {
+      "title": "Tell the staff how to mark a cake as whole only",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "todo",
+      "check": "The staff page has one line and one picture on it.",
+      "note": null,
+      "proof": null,
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    }
+  ],
+  "planned": [
+    {
+      "title": "Add a slice size to each cake's recipe",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A test reads eight slices for a round cake and twelve for a tray.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Work out the slice price from the cake price",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A test rounds a slice up to the next five cents.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Draw both prices on the menu board",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A picture of the board shows the cake price and the slice price side by side.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Hide the slice price of a cake sold whole only",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A test marks the wedding cake as whole only and finds no slice price.",
+      "serves": [
+        2
+      ]
+    },
+    {
+      "title": "Fit the longest cake name on the board",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A picture at the board's own width shows no cut name.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Photograph the board above the counter",
+      "owner": "claude",
+      "repo": null,
+      "check": "The photo shows a slice price that a customer can read from the door.",
+      "serves": [
+        1,
+        2
+      ]
+    },
+    {
+      "title": "Tell the staff how to mark a cake as whole only",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "The staff page has one line and one picture on it.",
+      "serves": [
+        3
+      ]
+    }
+  ],
+  "land": null,
+  "opened": []
+}

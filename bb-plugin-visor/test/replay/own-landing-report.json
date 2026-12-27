@@ -1,0 +1,155 @@
+{
+  "kind": "change",
+  "tier": {
+    "level": "light",
+    "why": "one repo that a revert undoes"
+  },
+  "interview": {
+    "ask": "The gas bill doubled in spring. I would like a short oven report on Saturdays, and a warning when somebody forgets to turn the oven off.",
+    "asStated": false,
+    "branches": [
+      {
+        "id": "closing-hour",
+        "title": "When the oven counts as forgotten",
+        "plain": "The shop closes at seven.",
+        "question": "How long after closing does the warning go out?",
+        "why": "The oven cools slowly, so it is warm for a while.",
+        "changes": "Sooner: more false warnings. Later: more gas burnt.",
+        "take": "Forty minutes.",
+        "dependsOn": [],
+        "whose": "user",
+        "state": "answered",
+        "answer": "An hour. The last tray sometimes runs late.",
+        "at": 1796137260000,
+        "takeAt": 1796137260000,
+        "settledAt": 1796137860000,
+        "answeredBy": "user"
+      },
+      {
+        "id": "meter",
+        "title": "Where the gas figure comes from",
+        "plain": null,
+        "question": "Is the gas read from the meter or worked out from the hours?",
+        "why": "The meter has no cable.",
+        "changes": null,
+        "take": "Worked out from the hours the oven was hot.",
+        "dependsOn": [],
+        "whose": "session",
+        "state": "settled",
+        "answer": "Worked out from the hours, and the report calls it an estimate.",
+        "at": 1796137260000,
+        "takeAt": 1796137260000,
+        "settledAt": 1796137260000,
+        "answeredBy": null
+      },
+      {
+        "id": "who-reads",
+        "title": "Who gets the warning",
+        "plain": null,
+        "question": "Who does the warning wake?",
+        "why": "Two people hold a key.",
+        "changes": null,
+        "take": "Sam, who lives closest.",
+        "dependsOn": [
+          "closing-hour"
+        ],
+        "whose": "user",
+        "state": "answered",
+        "answer": "Sam on weekdays, Julia at the weekend.",
+        "at": 1796137860000,
+        "takeAt": 1796137860000,
+        "settledAt": 1796138160000,
+        "answeredBy": "chief"
+      }
+    ],
+    "criteria": [],
+    "changedAt": 1796138160000,
+    "understanding": {
+      "purpose": "The shop sees what the oven burns, and nobody leaves it on overnight.",
+      "done": [
+        "A report comes each Saturday with the oven's hours and an estimate of its gas.",
+        "An oven still hot an hour after closing sends one warning."
+      ],
+      "notWanted": [
+        "Turning the oven off from a phone."
+      ],
+      "touches": [
+        "The oven's thermometer, which is only read."
+      ]
+    },
+    "statedAt": 1796138220000,
+    "agreed": {
+      "quote": "Agreed with the user's press",
+      "at": 1796138280000
+    }
+  },
+  "steps": [
+    {
+      "title": "Write the oven's hours and its gas into one table",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "done",
+      "check": "A test feeds one day of readings and finds one row.",
+      "note": null,
+      "proof": "One day gives one row, and a day with no reading says so.",
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    },
+    {
+      "title": "Send the oven report to Sam's phone",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "waiting",
+      "check": "Sam's phone shows Saturday's hours and gas.",
+      "note": "The phone gets reports from main only, so it waits until this branch has landed.",
+      "proof": null,
+      "waitsOn": null,
+      "onUser": false,
+      "since": 1796140080000
+    },
+    {
+      "title": "Warn when the oven stays hot after closing",
+      "owner": "claude",
+      "repo": "shop",
+      "state": "todo",
+      "check": "A test leaves the oven on at eight in the evening and finds one warning.",
+      "note": null,
+      "proof": null,
+      "waitsOn": null,
+      "onUser": null,
+      "since": null
+    }
+  ],
+  "planned": [
+    {
+      "title": "Write the oven's hours and its gas into one table",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A test feeds one day of readings and finds one row.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Send the oven report to Sam's phone",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "Sam's phone shows Saturday's hours and gas.",
+      "serves": [
+        1
+      ]
+    },
+    {
+      "title": "Warn when the oven stays hot after closing",
+      "owner": "claude",
+      "repo": "shop",
+      "check": "A test leaves the oven on at eight in the evening and finds one warning.",
+      "serves": [
+        2
+      ]
+    }
+  ],
+  "land": null,
+  "opened": []
+}

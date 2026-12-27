@@ -1,0 +1,26 @@
+{
+  "thread": {
+    "id": "thr_setupfail1",
+    "projectId": "proj_shop000001",
+    "environmentId": "env_setupfail1",
+    "providerId": "claude-code",
+    "title": null,
+    "status": "error",
+    "parentThreadId": "thr_shopchief1",
+    "originPluginId": "work",
+    "parentNotifications": "stuck",
+    "archivedAt": null,
+    "runtime": { "displayStatus": "error", "failure": "provisioning" },
+    "activeBackgroundAgentCount": 0
+  },
+  "environment": {
+    "id": "env_setupfail1",
+    "projectId": "proj_shop000001",
+    "hostId": "host_shop000001",
+    "path": null,
+    "status": "error",
+    "statusMessage": "An earlier setup has an unknown outcome. Archive its threads, inspect the workspace, then run bb environment cleanup env_setupfail1 --recover.",
+    "environmentProviderId": "git-worktree"
+  },
+  "error": "Provisioning thread failed"
+}

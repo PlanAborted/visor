@@ -1,0 +1,315 @@
+{
+ "kind": "change",
+ "intent": "A customer can ask for a loaf with no seeds, and the baker knows it before the dough is shaped.",
+ "interview": {
+  "ask": "Three people this week picked the seeds off their bread at the table. Can they just order it plain? The baker shapes the dough at five, so he has to know by then.",
+  "asStated": false,
+  "branches": [
+   {
+    "id": "which-loaves",
+    "title": "Which loaves come plain",
+    "plain": "Some loaves are mostly seeds.",
+    "question": "For which loaves can a customer leave the seeds out?",
+    "why": "A seed loaf with no seeds is another bread.",
+    "changes": [
+     {
+      "answer": "The white and the rye",
+      "effect": "The two loaves people ask about.",
+      "rests": [],
+      "isTake": true
+     },
+     {
+      "answer": "All of them",
+      "effect": "The seed loaf then needs a new recipe.",
+      "rests": [],
+      "isTake": false
+     }
+    ],
+    "take": "The white and the rye, where the seeds are only on top.",
+    "dependsOn": [],
+    "rests": [
+     "recipes"
+    ],
+    "whose": "user",
+    "state": "open",
+    "answer": null,
+    "at": 1796137440000,
+    "takeAt": 1796137440000,
+    "settledAt": 1796137980000,
+    "answeredBy": "user"
+   },
+   {
+    "id": "too-late",
+    "title": "An order after five",
+    "plain": "What happens when somebody asks at six?",
+    "question": "What does the form say once the dough is shaped?",
+    "why": "The baker cannot take seeds off a shaped loaf.",
+    "changes": [
+     {
+      "answer": "The box is closed, with the reason",
+      "effect": "The customer picks another loaf or another day.",
+      "rests": [],
+      "isTake": true
+     },
+     {
+      "answer": "The order moves to the next day",
+      "effect": "Nobody is refused, but the bread comes later.",
+      "rests": [],
+      "isTake": false
+     },
+     {
+      "answer": "The shop calls the customer",
+      "effect": "One call for each late order.",
+      "rests": [],
+      "isTake": false
+     }
+    ],
+    "take": "The box is closed, and one line says why.",
+    "dependsOn": [
+     "which-loaves"
+    ],
+    "rests": [
+     "dough-hour",
+     "form-today"
+    ],
+    "whose": "user",
+    "state": "open",
+    "answer": null,
+    "at": 1796137440000,
+    "takeAt": 1796137440000,
+    "settledAt": 1796138100000,
+    "answeredBy": "user"
+   },
+   {
+    "id": "price",
+    "title": "What a plain loaf costs",
+    "plain": "Does leaving the seeds out make the loaf cheaper?",
+    "question": "Does a plain loaf keep its price?",
+    "why": "Seeds cost the shop a few cents a loaf.",
+    "changes": [
+     {
+      "answer": "The same price",
+      "effect": "The board stays as it is.",
+      "rests": [],
+      "isTake": true
+     },
+     {
+      "answer": "Ten cents less",
+      "effect": "The board needs a second price.",
+      "rests": [],
+      "isTake": false
+     }
+    ],
+    "take": "The same price.",
+    "dependsOn": [],
+    "rests": [],
+    "whose": "user",
+    "state": "open",
+    "answer": null,
+    "at": 1796137980000,
+    "takeAt": 1796137980000,
+    "settledAt": 1796138100000,
+    "answeredBy": "user"
+   }
+  ],
+  "criteria": [],
+  "changedAt": 1796138100000,
+  "understanding": {
+   "purpose": "A customer can ask for a loaf with no seeds, and the baker knows it before the dough is shaped.",
+   "done": [
+    "The loaf form has a no seeds box for the white and the rye.",
+    "The baker's morning sheet lists the plain loaves first.",
+    "After five the box is closed, and the form says why.",
+    "A plain loaf costs the same."
+   ],
+   "notWanted": [
+    "A free text field for other wishes."
+   ],
+   "touches": [
+    "The loaf form",
+    "The baker's morning sheet"
+   ]
+  },
+  "statedAt": null,
+  "agreed": null
+ },
+ "steps": [
+  {
+   "title": "Add a no seeds box to the loaf form",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "doing",
+   "check": "A test orders two loaves, one with the box ticked, and reads both back",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Show the plain loaves first on the baker's morning sheet",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "todo",
+   "check": "The sheet of a sample day starts with its three plain loaves",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Close the box at the hour the dough is shaped",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "todo",
+   "check": "A test at five in the morning finds the box closed, with the reason beside it",
+   "note": null,
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  }
+ ],
+ "plan": {
+  "kind": "plan",
+  "version": 1,
+  "status": "waiting",
+  "note": null,
+  "by": "user",
+  "body": {
+   "intent": "A customer can ask for a loaf with no seeds, and the baker knows it before the dough is shaped.",
+   "context": [
+    {
+     "text": "The form sends a loaf and a count, and nothing else about it.",
+     "source": "shop/form/loaf.ts"
+    },
+    {
+     "text": "The sheet prints at half past four, in the order the loaves were bought.",
+     "source": "shop/sheet/morning.ts"
+    }
+   ],
+   "approach": [
+    {
+     "text": "An order line keeps whether its loaf is plain.",
+     "repo": "shop"
+    },
+    {
+     "text": "The sheet sorts on it, and the form reads the shaping hour before it offers the box.",
+     "repo": "shop"
+    }
+   ],
+   "diagram": null,
+   "flow": null,
+   "rules": null,
+   "states": [],
+   "structure": [],
+   "outline": null,
+   "changesData": false,
+   "er": null,
+   "decisions": [
+    {
+     "plain": null,
+     "question": "How does the morning sheet mark a plain loaf?",
+     "options": [
+      {
+       "label": "A thick line under its row",
+       "effect": "The baker sees it from across the room."
+      },
+      {
+       "label": "The word plain in capitals",
+       "effect": "It reads the same on a copy."
+      },
+      {
+       "label": "A page of its own",
+       "effect": "Two pages to hang up each morning."
+      }
+     ]
+    }
+   ],
+   "steps": [
+    {
+     "title": "Add a no seeds box to the loaf form",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "shop",
+     "check": "A test orders two loaves, one with the box ticked, and reads both back",
+     "serves": [
+      1
+     ],
+     "afterLanding": false,
+     "files": [
+      "shop/form/loaf.ts",
+      "shop/form/loaf.test.ts"
+     ]
+    },
+    {
+     "title": "Show the plain loaves first on the baker's morning sheet",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "shop",
+     "check": "The sheet of a sample day starts with its three plain loaves",
+     "serves": [
+      2,
+      4
+     ],
+     "afterLanding": false,
+     "files": [
+      "shop/sheet/morning.ts"
+     ]
+    },
+    {
+     "title": "Close the box at the hour the dough is shaped",
+     "owner": "claude",
+     "inPerson": null,
+     "repo": "shop",
+     "check": "A test at five in the morning finds the box closed, with the reason beside it",
+     "serves": [
+      3
+     ],
+     "afterLanding": false,
+     "files": [
+      "shop/form/loaf.ts",
+      "shop/form/hours.ts"
+     ]
+    }
+   ],
+   "risk": {
+    "reversible": true,
+    "undo": "A revert takes the box off the form.",
+    "reach": "The loaf form and one printed sheet.",
+    "unverified": [
+     "Whether the baker reads the sheet before he weighs the flour."
+    ]
+   },
+   "notDoing": [
+    "Rolls and cakes keep their toppings."
+   ],
+   "renames": [],
+   "stakes": {
+    "approachOpen": false,
+    "wideReach": false,
+    "named": false
+   },
+   "doubts": []
+  },
+  "tier": "light",
+  "choices": [
+   1
+  ],
+  "revisions": []
+ },
+ "tier": {
+  "level": "light",
+  "why": "one repo that a revert undoes"
+ },
+ "landing": "main",
+ "work": false,
+ "decisions": []
+}

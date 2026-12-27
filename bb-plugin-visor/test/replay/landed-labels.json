@@ -1,0 +1,95 @@
+{
+ "kind": "change",
+ "steps": [
+  {
+   "title": "Give each shelf label the colour of its baking day",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Hang a key of the colours beside the bread shelf",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  },
+  {
+   "title": "Print one label of each colour and photograph them in daylight",
+   "owner": "claude",
+   "state": "done",
+   "afterLanding": false,
+   "note": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "22bb33cc",
+   "question": "Do frozen loaves get a coloured label too?",
+   "options": [
+    {
+     "label": "Yes, the day they were frozen",
+     "effect": "The freezer reads like the shelf."
+    },
+    {
+     "label": "No, they keep a white one",
+     "effect": "White means frozen, and the key says so."
+    }
+   ],
+   "status": "answered",
+   "answeredBy": "chief",
+   "choice": 1,
+   "askedAt": 1796137680000,
+   "answeredAt": 1796137740000,
+   "command": null
+  },
+  {
+   "id": "11aa22bb",
+   "question": "Which colour marks a loaf baked on Sunday?",
+   "options": [
+    {
+     "label": "Violet",
+     "effect": "It is the one colour no other day has."
+    },
+    {
+     "label": "The same green as Monday",
+     "effect": "One roll of paper less to buy."
+    },
+    {
+     "label": "None",
+     "effect": "The shop sells no loaf baked on Sunday."
+    }
+   ],
+   "status": "withdrawn",
+   "answeredBy": null,
+   "choice": null,
+   "askedAt": 1796138040000,
+   "answeredAt": null,
+   "command": null
+  }
+ ],
+ "landing": "main",
+ "land": {
+  "state": "landed",
+  "tries": 2,
+  "detail": null,
+  "commits": [
+   {
+    "repo": "shop",
+    "commit": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "base": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+   }
+  ],
+  "at": 1796142900000
+ },
+ "built": {
+  "kind": "built",
+  "version": 1,
+  "status": "approved",
+  "body": {
+   "outcome": "A colour on each shelf label says which day the loaf was baked.",
+   "visible": false
+  }
+ }
+}

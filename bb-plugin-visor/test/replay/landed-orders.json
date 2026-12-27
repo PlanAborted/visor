@@ -1,0 +1,117 @@
+{
+ "kind": "change",
+ "landing": "main",
+ "tier": {
+  "level": "light",
+  "why": "one repo that a revert undoes"
+ },
+ "steps": [
+  {
+   "title": "Refuse a collection hour when the oven is already full",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "done",
+   "check": "A test fills the oven at ten and is offered eleven.",
+   "note": null,
+   "proof": "The test books four cakes at ten, and the fifth is offered eleven.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Print the collection hour on the cake box label",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "done",
+   "check": "The label of a sample cake holds its hour in large type.",
+   "note": null,
+   "proof": "The printed sample reads 16:00 across the top of the box.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Text the customer once the cake is boxed",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "done",
+   "check": "A test boxes a cake and finds one text in the practice outbox.",
+   "note": null,
+   "proof": "One text for one box, and none when the box is opened again.",
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": null,
+   "since": null,
+   "afterLanding": false
+  },
+  {
+   "title": "Order one cake on the live site and collect it",
+   "owner": "claude",
+   "repo": "shop",
+   "state": "waiting",
+   "check": "The box carries the hour that was ordered, and the text came before it.",
+   "note": "Marie collects the cake at four",
+   "proof": null,
+   "waitsOn": null,
+   "waitsOnName": null,
+   "onUser": true,
+   "since": 1796139000000,
+   "afterLanding": true
+  }
+ ],
+ "land": {
+  "state": "landed",
+  "tries": 1,
+  "detail": null,
+  "commits": [
+   {
+    "repo": "shop",
+    "commit": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "base": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+   }
+  ],
+  "ranBy": null,
+  "at": 1796138520000
+ },
+ "opened": [],
+ "built": {
+  "kind": "built",
+  "version": 1,
+  "status": "approved",
+  "by": "chief",
+  "note": null,
+  "ahead": [
+   "shop"
+  ],
+  "after": [
+   "Order one cake on the live site and collect it"
+  ],
+  "drifts": [],
+  "ran": [],
+  "body": {
+   "outcome": "A customer chooses the hour they collect a cake, and hears when it is boxed.",
+   "changes": [
+    {
+     "text": "The cake form offers only the hours when the oven has room.",
+     "repo": "shop"
+    },
+    {
+     "text": "The box label and a text to the customer both carry the hour.",
+     "repo": "shop"
+    }
+   ],
+   "tryIt": [],
+   "visible": false,
+   "doneWhen": [],
+   "drifts": [],
+   "checks": [],
+   "media": [],
+   "notDone": [],
+   "reviewedBy": []
+  }
+ }
+}
