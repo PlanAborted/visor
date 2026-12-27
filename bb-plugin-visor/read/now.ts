@@ -53,6 +53,8 @@ export interface Fold {
   /** The last event folded, so the next read asks only for the events after it. */
   seq: number;
   turn: TurnState;
+  /** The event the last turn started at. */
+  turnFrom: number;
   /** The last line said and the ones before it, oldest first. */
   said: SaidLine[];
   /** What the turn itself runs and the helper agents it waits on, by bb's item id, in the order it started. */
@@ -64,7 +66,7 @@ export interface Fold {
 }
 
 export function startFold(): Fold {
-  return { seq: 0, turn: TurnState.resting, said: [], inTurn: new Map(), jobs: new Map(), quietSince: 0 };
+  return { seq: 0, turn: TurnState.resting, turnFrom: 0, said: [], inTurn: new Map(), jobs: new Map(), quietSince: 0 };
 }
 
 function runningOf(item: Item, since: number): Running {
@@ -91,7 +93,8 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   if (event.type === EventType.turnStarted || event.type === EventType.turnCompleted) {
     fold.turn = event.type === EventType.turnStarted ? TurnState.running : TurnState.resting;
     // bb folds a finished turn's messages away but its last one, and a link to a folded message finds nothing.
-    if (event.type === EventType.turnCompleted) fold.said = fold.said.map((line, index) => (index < fold.said.length - 1 ? { ...line, messageSeq: null } : line));
+    if (event.type === EventType.turnStarted) fold.turnFrom = event.seq;
+    else fold.said = fold.said.map((line, index) => (index < fold.said.length - 1 && (line.messageSeq ?? 0) > fold.turnFrom ? { ...line, messageSeq: null } : line));
     fold.inTurn.clear();
     fold.quietSince = event.createdAt;
   } else if (event.type === EventType.itemStarted && item) {

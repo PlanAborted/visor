@@ -227,9 +227,9 @@ test("each line said is plain, and one whose message holds more keeps the seq th
   assert.deepEqual(now.said, { text: "The check passes.", at: 8, messageSeq: null });
 });
 
-test("once a turn ends, only its last line keeps the seq that opens its message, as bb folds the others away", () => {
+test("each finished turn's last line keeps the seq that opens its message, and its others lose it, as bb folds them away", () => {
   const said = (seq: number): ThreadEvent => ({ seq, type: "item/completed", createdAt: seq, data: { item: { type: "agentMessage", id: `m${seq}`, text: "Four faults stay:\n- **One** note.\n- **Two** cards." } } });
   const turn = (seq: number, type: string): ThreadEvent => ({ seq, type, createdAt: seq });
-  const now = nowAt([turn(1, "turn/started"), said(2), said(3), turn(4, "turn/completed"), turn(5, "turn/started"), said(6), said(7)], 9);
-  assert.deepEqual([now.said, ...now.earlier].map((line) => [line?.at, line?.messageSeq]), [[7, 7], [6, 6], [3, 3], [2, null]]);
+  const now = nowAt([turn(1, "turn/started"), said(2), said(3), turn(4, "turn/completed"), turn(5, "turn/started"), said(6), said(7), turn(8, "turn/completed")], 9);
+  assert.deepEqual([now.said, ...now.earlier].map((line) => [line?.at, line?.messageSeq]), [[7, 7], [6, null], [3, 3], [2, null]]);
 });
