@@ -45,12 +45,14 @@ function followed(useRecorded) {
       ...recorded,
       toPluginPanel: (path, options) => {
         recorded.toPluginPanel(path, options);
-        if (path === FOLLOWED && options?.subPath) window.route?.(options.subPath);
+        if (path !== FOLLOWED || !options?.subPath) return;
+        window.landed = options.subPath;
+        window.route?.(options.subPath);
       },
-      // The chat is bb's own page: the gallery reads which message a press opens there.
+      // The thread view is bb's own: the gallery runs what the plugin runs in it, which may send the thread on to its page.
       toThread: (threadId, options) => {
         recorded.toThread(threadId, options);
-        window.openedMessage = options?.messageSeq ?? null;
+        window.threadView(threadId, options?.messageSeq);
       },
     }), [recorded]);
   };
@@ -157,6 +159,12 @@ function Probe({ threadIds, tabs }) {
   return null;
 }
 
+/** What the plugin runs in bb's thread view, and draws nothing: whether the thread's own pane shows. */
+function InThreadView({ threadId, tab }) {
+  tab.useVisible({ threadId });
+  return null;
+}
+
 try {
   const { threads, archived, all, projects, projectOf, cards = {} } = await (await fetch('/sidebar')).json();
   const app = await loadPluginApp(() => import('/app.js'));
@@ -191,6 +199,7 @@ try {
   window.show = (kind, id, threadId) => {
     for (const each of [shown].flat()) each?.unmount();
     document.getElementById('frame')?.remove();
+    history.replaceState(null, '', '/');
     const registration = { tab: app.tabs, list: app.threadLists, page: app.navPanels, overlay: app.appOverlays }[kind].find((each) => each.id === id);
     if (!registration) throw new Error(`the plugin registers no ${kind} ${id}`);
     const props = kind === 'tab' ? { threadId } : kind === 'list' ? { activeThreadId: null, onNavigate: () => {} } : kind === 'page' && threadId ? { subPath: threadId } : {};
@@ -223,6 +232,20 @@ try {
       markRoot(drawn.container);
       body.append(drawn.container);
       return drawn;
+    });
+  };
+  /**
+   * Opens a thread's view at bb's own address for it. window.landed is where the user ends, null until it is known: that
+   * address, or the task page's the plugin sent the view on to. After the press, as bb draws a new screen.
+   */
+  window.threadView = (threadId, messageSeq) => {
+    window.landed = null;
+    setTimeout(() => {
+      const address = `/threads/${threadId}${messageSeq === undefined ? '' : `#msg=${messageSeq}`}`;
+      history.pushState(null, '', address);
+      window.landed = address;
+      const tab = app.tabs.find((each) => each.id === FOLLOWED);
+      shown = [shown, renderSlot({ component: InThreadView }, { threadId, tab }, { rpc, pluginId: 'visor', context: { projectId: projectOf[threadId], threadId }, sidebarThreads, sdk, servers })].flat();
     });
   };
   /** Sends a signal of the plugin's server to what is drawn, as bb brings it to a page. One at a time: the test runtime draws nothing more once two overlap. */

@@ -5,7 +5,7 @@ import { taskSchema } from "../model/index.js";
 import { DRAWN } from "./support/host.js";
 import { seedTask } from "./support/seeds.js";
 import type { ThreadState } from "../read/move.js";
-import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, pagePath, partOfPage, changePath, fileOfPage, readsReplaced, viewOf } from "../read/page.js";
+import { openingOf, pageAsks, pageThreadOf, TASK_PAGE_PATH, taskPageHref, threadOfPage, pagePath, partOfPage, changePath, fileOfPage, namesMessage, readsReplaced, viewOf } from "../read/page.js";
 
 const brief = { problem: "x", build: "x", where: { epic: null, screen: null, before: [], after: [] }, words: [], links: [], version: 1, revision: null, at: 1 };
 const planBody = { intent: "x", changesData: false, renames: [], realSystems: [], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "x", reach: "x" } };
@@ -34,6 +34,12 @@ test("bb's route names a thread only on the visor plugin's task page", () => {
   assert.equal(pageThreadOf({ pluginId: "notes", path: TASK_PAGE_PATH, subPath: "thr_abc" }), null);
   assert.equal(pageThreadOf({ pluginId: "visor", path: TASK_PAGE_PATH, subPath: "" }), null);
   assert.equal(pageThreadOf(null), null);
+});
+
+test("a thread view's address names a message only in a message link", () => {
+  assert.equal(namesMessage("#msg=42"), true);
+  assert.equal(namesMessage(""), false);
+  assert.equal(namesMessage("#notes"), false);
 });
 
 test("a change made from research keeps the research's answer to read, and an answer task has its own", () => {

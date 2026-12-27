@@ -10,7 +10,7 @@ import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle, mergeRefusal } from "../read/merge";
 import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, Nobody, progressOf, pullWaitOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, stepTimeOf, timedText, waitsUntil, type Move, type ThreadState } from "../read/move";
-import { PagePart, pagePath, readsReplaced, TASK_PAGE_PATH } from "../read/page";
+import { readsReplaced } from "../read/page";
 import { landedHow, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { plainWords } from "../read/spoken";
@@ -30,7 +30,7 @@ import { CardSheet } from "./CardSheet";
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { useHeldBy } from "./chief";
 import { nameOf, useOpenEntry } from "./entries";
-import { useClock, useNow, useParts, usePeople, useSay, useTaskClosed, useThreadState, useMinute } from "./data";
+import { useClock, useNow, useParts, usePeople, useSay, useTaskClosed, useThreadState, useMinute, useOpenChat } from "./data";
 import { untilText } from "./deferrals";
 import { ago } from "./frame";
 import { useSetAside } from "./TaskMenu";
@@ -324,7 +324,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
 function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; task: Task; move: Move; part: Part; stage: StageId }) {
   const { next } = progressOf(task.steps, hasLanded(task));
   const yours = next?.step.owner === "you" && move.ask === "do" && move.text !== SETUP_FAILED ? next.step : null;
-  const navigate = useBbNavigate();
+  const openChat = useOpenChat();
   const paused = task.hold && move.text === HELD ? pausedSaid(task.hold) : null;
   const stuck = move.text === SETUP_FAILED ? { kind: "Not started", why: task.setupFailed?.reason ?? null, foot: "bb could not set up the folder this task works in." }
     : null;
@@ -342,7 +342,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       quiet={part.say === move.text || held || paused || stuck || yours ? [kind] : [kind, part.say]}
       question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
-      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you press it." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
+      bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you press it." : next?.step.state === "todo" ? "Claude does it, then goes on to the next." : "Claude takes it up where it stopped.")]}>{stuck ? <Button kind="primary" onClick={() => openChat(threadId)}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
   );
 }

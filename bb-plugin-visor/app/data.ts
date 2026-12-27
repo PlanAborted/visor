@@ -12,7 +12,7 @@ import type { rpcContract } from "../server";
 import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { onChiefsCard } from "../read/decided";
-import { pagePath, TASK_PAGE_PATH } from "../read/page";
+import { PagePart, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { openState, sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
@@ -306,6 +306,17 @@ export function useOpenDecided(): (record: DecisionRecord) => (() => void) | nul
     if (threadId === null) return null;
     return () => (onChiefsCard(record) ? navigate.toThread(threadId) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) }));
   };
+}
+
+/** Opens a thread's chat where bb keeps it: on its page for a task, whose thread view sends itself on to the page's sheet (route.ts), and in the thread view for the chief and a thread with no task. */
+export function useOpenChat(): (threadId: string) => void {
+  const navigate = useBbNavigate();
+  const cache = useTaskCache();
+  const chiefId = useChief()?.threadId;
+  return useCallback(
+    (threadId) => (threadId !== chiefId && cache.get(threadId) ? navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) }) : navigate.toThread(threadId)),
+    [navigate, cache, chiefId],
+  );
 }
 
 export function useRecords(): RecordsRead {

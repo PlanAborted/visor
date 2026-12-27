@@ -5,7 +5,6 @@ import {
   experimental_showErrorToast,
   experimental_useServers,
   useBbContext,
-  useBbNavigate,
   useComposer,
   useRpc,
   type ExperimentalComposerCommandRegistration,
@@ -14,12 +13,14 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { rpcContract } from "../server";
+import { PagePart, pageThreadOf, partOfPage } from "../read/page";
+import { useOpenChat } from "./data";
 import { runShow, ShowPhase, useShow } from "./show";
 import { cn } from "@/lib/utils";
 import { Button, fill, Labels, radius, TellPress } from "./ui";
 
 /** What a press needs from bb, kept by ShowContext, which is always mounted: a command runs outside any component. */
-let live: { rpc: PluginRpcClient<typeof rpcContract>; navigate: ReturnType<typeof useBbNavigate>; shown: string | null; onMac: boolean } | null = null;
+let live: { rpc: PluginRpcClient<typeof rpcContract>; openChat: (threadId: string) => void; shown: string | null; onMac: boolean } | null = null;
 
 /** The names a page has only in a browser on the machine that serves it. */
 const THIS_MACHINE = ["127.0.0.1", "localhost"];
@@ -30,15 +31,17 @@ function useOnMac(): boolean {
   return local || THIS_MACHINE.includes(window.location.hostname);
 }
 
-/** Keeps what a press needs from bb as it changes: the rpc, navigation, the thread bb shows, and whether this is the Mac. */
+/** Keeps what a press needs from bb as it changes: the rpc, the way to a chat, the thread bb shows, and whether this is the Mac. */
 export function ShowContext() {
   const rpc = useRpc<typeof rpcContract>();
-  const navigate = useBbNavigate();
-  const shown = useBbContext().threadId ?? null;
+  const openChat = useOpenChat();
+  const { threadId, experimental_pluginPanel: panel } = useBbContext();
+  // A task's chat stands on its page, where bb's route names no thread.
+  const shown = threadId ?? (panel && partOfPage(panel.subPath) === PagePart.chat ? pageThreadOf(panel) : null);
   const onMac = useOnMac();
   useEffect(() => {
-    live = { rpc, navigate, shown, onMac };
-  }, [rpc, navigate, shown, onMac]);
+    live = { rpc, openChat, shown, onMac };
+  }, [rpc, openChat, shown, onMac]);
   return null;
 }
 
@@ -54,7 +57,7 @@ function press(composer: PluginComposerApi): void {
     send: (threadId, showId, note) => rpc.call("show_send", { threadId, showId, note }),
     draft: { text: () => composer.text, clear: () => composer.replace({ text: "", mentions: [] }) },
     shownThread: () => live?.shown ?? null,
-    openThread: (threadId) => live?.navigate.toThread(threadId),
+    openThread: (threadId) => live?.openChat(threadId),
     failed: failedToast,
   });
 }

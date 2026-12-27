@@ -55,6 +55,9 @@ export function pageThreadOf(page: { pluginId: string; path: string; subPath: st
   return page?.pluginId === PLUGIN_ID && page.path === TASK_PAGE_PATH ? threadOfPage(page.subPath) || null : null;
 }
 
+/** Whether the hash of a thread view's address names a message of its chat, as bb's message links do: #msg=<sequence>. */
+export const namesMessage = (hash: string): boolean => new URLSearchParams(hash.replace(/^#/, "")).has("msg");
+
 /** The panel id of the task page, which bb's side panel tabs of the page name as their context. */
 export const TASK_PAGE_ID = "task";
 

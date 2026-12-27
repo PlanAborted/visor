@@ -1,10 +1,10 @@
 // A card of bb's own on the sheet: an access the session asks for, or a question it asks in its chat. The press answers
 // bb's card itself, so the session goes on from there. A card another plugin draws is answered in the chat.
 import { useCallback, useEffect, useState } from "react";
-import { experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
+import { experimental_useSidebarThreads as useSidebarThreads, useSdk } from "@get-bb/plugin-sdk/app";
 import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, questionsAnswer, type BbCard, type CardAnswer, type Picked } from "../read/bbcard";
 import { agoAt } from "../read/time";
-import { useMinute } from "./data";
+import { useMinute, useOpenChat } from "./data";
 import { useLastRead, useLive } from "./live";
 import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, Written } from "./ui";
 
@@ -43,8 +43,8 @@ export function CardSheet({ threadId }: { threadId: string }) {
 }
 
 function ChatSheet({ threadId, question, why, quiet }: { threadId: string; question: string; why: string | null; quiet: string }) {
-  const navigate = useBbNavigate();
-  return <Sheet quiet={[quiet]} question={question} why={why} bar={<SheetBar lines={[FOLLOWS]}><Button kind="primary" onClick={() => navigate.toThread(threadId)}>Open the chat</Button></SheetBar>} />;
+  const openChat = useOpenChat();
+  return <Sheet quiet={[quiet]} question={question} why={why} bar={<SheetBar lines={[FOLLOWS]}><Button kind="primary" onClick={() => openChat(threadId)}>Open the chat</Button></SheetBar>} />;
 }
 
 function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCard; onAnswered: () => void }) {

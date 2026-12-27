@@ -471,8 +471,8 @@ async function taskPage(page, kind, name) {
       const last = host.seeds[name].events.findLast((event) => event.data.item?.type === 'agentMessage');
       if (last) {
         await page.getByRole('button', { name: WHOLE_MESSAGE }).first().click();
-        const opened = await page.evaluate(() => window.openedMessage);
-        if (opened !== last.seq) await fail(page, `${kind}/${name}--page-now: "${WHOLE_MESSAGE}" opens the message ${opened}, not ${last.seq}`);
+        const ends = await landed(page);
+        if (ends !== `/threads/${id}#msg=${last.seq}`) await fail(page, `${kind}/${name}--page-now: "${WHOLE_MESSAGE}" ends on ${ends}, not on the message ${last.seq} in the thread view`);
       }
     }
   }
@@ -822,6 +822,12 @@ const PAGE_ROWS = {
   // Land through a pull request, and a landing on main in each of its states.
   land: ['waiting-review', 'x-land-rest', 'x-land-queued', 'x-land-rebasing', 'x-land-conflict', 'x-landing', 'x-land-check-failed', 'x-land-ff', 'x-land-landed', 'land-stopped', 'x-land-held'],
 };
+/** Where a press that leaves the task's page ends, once the plugin had its turn in the screen it opened: a thread view's address, or a task page's subPath. */
+async function landed(page) {
+  await page.waitForFunction(() => Boolean(window.landed), null, { timeout: DRAW_MS });
+  await still(page);
+  return page.evaluate(() => window.landed);
+}
 /** What the sheet of a stage at work heads Claude's rows with. */
 const NOW_HEAD = 'In this step';
 /** The press beside a line Claude said that opens its message in the chat (app/WholeMessage.tsx). */
@@ -950,6 +956,21 @@ async function cardScenes(kind) {
     const given = await page.evaluate(() => window.cardAnswered?.resolution);
     if (JSON.stringify(given) !== JSON.stringify(answers)) await fail(page, `${at}: one press answers bb's card with ${JSON.stringify(given)}`);
   }))));
+}
+
+/** A card another plugin draws has no answer on the sheet: its one press ends in the task's chat, on the task's page. */
+const CHAT_CARD = { kind: 'plugin', title: 'Pick the colours of the receipt' };
+async function chatCard(kind) {
+  const id = threadOf('working');
+  const at = `${kind}/card-chat--task`;
+  await scene(at, ['task'], () => withPage(kind, (ctx) => withCard(ctx, id, CHAT_CARD), async (page) => {
+    await show(page, 'page', 'task', id);
+    await page.locator('[data-sheet]').getByText(CHAT_CARD.title).first().waitFor({ timeout: DRAW_MS });
+    await shoot(page, kind, 'task', 'card-chat', 'page');
+    await page.locator('[data-sheet-bar] button').filter({ hasText: 'Open the chat' }).click();
+    const ends = await landed(page);
+    if (ends !== `${id}/chat`) await fail(page, `${at}: "Open the chat" ends on ${ends}, not on the chat of the task's page`);
+  }));
 }
 
 /** The sheets whose answers are picked one by one: a plan's three questions, one question alone, the interview's, and a card's five. */
@@ -1835,7 +1856,7 @@ if (!PRESSES_ONLY) {
   // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
     await timed('rests', () => Promise.all(PAGE_KINDS.map(restsOn)));
-    await timed('cards', () => Promise.all(PAGE_KINDS.map(cardScenes)));
+    await timed('cards', () => Promise.all(PAGE_KINDS.flatMap((kind) => [cardScenes(kind), chatCard(kind)])));
     await timed('picks', () => Promise.all([...PAGE_KINDS, 'light', 'light-phone'].map(pickScenes)));
     await timed('nobody on it', () => Promise.all(PAGE_KINDS.flatMap((kind) => [nobodyOn(kind), broughtAtWork(kind)])));
   }
