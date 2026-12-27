@@ -9,7 +9,6 @@ const LABELS: NamedTask = { id: "thr_labels0001", keys: [], title: "Colour the s
 const TICKETED: NamedTask = { id: "thr_ticketed01", keys: ["SHOP-12"], title: "SHOP-12 Sell bread by the half" };
 const TASKS = [CLASS, LABELS, TICKETED];
 
-
 const REPLY_WAITS =
   "Nine people get an invitation to the first evening. The text of it waits for your eye, in @thread:thr_class00001.\n\nI accepted the page with the seats this morning.";
 const REPLY_ANSWERED =

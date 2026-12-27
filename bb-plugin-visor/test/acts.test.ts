@@ -74,10 +74,10 @@ async function actsHost(t: TestContext, { typed = [QUOTE], agent = [] as string[
 }
 
 const act = (over: Partial<{ command: string; quote: string; reads: string[]; readBack: string }> = {}) => ({
-  command: ASSIGN,
+  command: FINISH,
   folder: FOLDER,
   quote: QUOTE,
-  reads: [WHO],
+  reads: [STATUSES],
   readBack: BACK,
   ...over,
 });

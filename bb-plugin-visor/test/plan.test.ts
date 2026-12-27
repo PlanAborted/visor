@@ -121,17 +121,15 @@ test("a user step that is a command or names no in-person reason is refused, and
   for (const step of [
     yours("Merge the pull request", "judgement"),
     yours("Import last year's recipes", "hands"),
-    yours("Load the shelf numbers on prod", "judgement"),
+    yours("Press Go on the migration", "judgement"),
     yours("Restart the label printer's service"),
-    yours("Request a larger photo quota for the cake page", "sign-in"),
-    yours("Deploy the queue counter"),
+    yours("Open the three pull requests", "judgement"),
     yours("Set the API keys on staging", "judgement"),
     yours("Load the shelf numbers on prod", "judgement"),
     yours("Send the reply in your name", "judgement"),
     yours("Request a larger photo quota for the cake page", "sign-in"),
     yours("Deploy the queue counter"),
     yours("Apply the calendar settings", "sign-in"),
-
   ]) assert.match(refused(step) ?? "", /Step 2, ".+", is a command, so it is yours.*visor_go/, step.title);
   for (const step of [yours("Pick the loaf for the window"), yours("Choose the copy")]) {
     assert.match(refused(step) ?? "", /Step 2, ".+", is the user's and gives no inPerson/, step.title);
