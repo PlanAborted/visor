@@ -4,7 +4,6 @@ import { GOAL_FIT, PRIORITIES, PRIORITY, RANK_RULE, type GoalFit, type Prioritie
 /** The bands of goal fit, top first: work that removes a goal's limit, work that serves a goal, work no goal covers, work off the goal. */
 const FIT_BAND: Record<GoalFit, number> = { limit: 0, goal: 1, none: 2, off: 3 };
 
-/** What the order reads of an open task. */
 export interface RankRow {
   threadId: string;
   /** How far along its track it is (stageOf): nearer to done goes first. */

@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { line } from "./line.js";
 
-// ── Structure: a C4 diagram of what the work changes ─────────────────────
-
 /** How the work touches an element: a pane marks each by its text colour and its edge. */
 export const changeSchema = z.enum(["added", "changed", "removed", "untouched"]);
 export type Change = z.infer<typeof changeSchema>;
@@ -25,7 +23,6 @@ export const c4Schema = z
           id: z.string().regex(/^[a-z][a-z0-9-]*$/, "A short lowercase id: shop-api.").max(30),
           name: line,
           kind: z.enum(["person", "system", "container", "database", "component"]),
-          /** What it does, in a few words. */
           does: line,
           /** Its technology, for a container or a component. */
           tech: z.string().trim().nullable().default(null),
@@ -187,7 +184,6 @@ export const outlineSchema = z
   });
 export type Outline = z.infer<typeof outlineSchema>;
 
-/** At most one diagram per C4 level. */
 export const structureSchema = z
   .array(c4Schema)
   .max(3)

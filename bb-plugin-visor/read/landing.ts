@@ -22,14 +22,12 @@ const SHORT: Record<string, string> = {
 };
 /** A stage its land command named, by the name it printed. */
 const named = (stage: string) => (stage.startsWith(LandMark.prefix) ? stage.slice(LandMark.prefix.length) : null);
-/** A stage as the Land sheet lists it: a wait for the repo's turn names the task ahead, when one is. */
 function stageLabel(stage: string, ahead: string | null, onto: string): string {
   if (stage === LandStage.turn && ahead) return `Wait for the repo's turn, behind ${ahead}`;
   if (stage === LandStage.rebase) return `Rebase on ${onto}`;
   if (stage === LandStage.fastForward) return `Fast-forward ${onto}`;
   return LABEL[stage] ?? named(stage) ?? stage;
 }
-/** A stage in the row's few words. */
 const shortOf = (stage: string) => SHORT[stage] ?? named(stage) ?? stage;
 /**
  * The row's line for a landing in a stage, with the time's place in it. A wait for the repo's turn names the task
@@ -76,7 +74,6 @@ export function landingNow(task: Landing): LandEntry | null {
   return last?.stage === LandStage.rest ? last : null;
 }
 
-/** Where one stage of a landing stands. */
 export const StageState = { done: "done", now: "now", stopped: "stopped", skipped: "skipped", toCome: "to come" } as const;
 export type StageState = (typeof StageState)[keyof typeof StageState];
 /**
@@ -123,14 +120,12 @@ export function stopOf(detail: string): Stop {
   return { cause, printed: (log === null ? rest : rest.slice(0, -1)).join("\n"), log };
 }
 
-/** A stop's cause as the user reads it: with no full stop, and with no repo's name when the task has one repo. */
 export function plainCause(cause: string, repos: readonly string[]): string {
   const [repo, ...others] = new Set(repos);
   const prefix = `${repo}: `;
   return (repo && others.length === 0 && cause.startsWith(prefix) ? cause.slice(prefix.length) : cause).replace(/\.$/, "");
 }
 
-/** A way out of a stopped landing: the call its press makes, what it says and what follows it. */
 export interface WayOut {
   call: "land_fix" | "land_again";
   label: string;

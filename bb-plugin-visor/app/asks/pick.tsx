@@ -18,7 +18,6 @@ export function undoOf({ reversible }: Pick<Decision, "reversible">) {
 export interface PickSheetProps {
   asked: Pick<Decision, "options" | "whyNow" | "reason" | "reversible">;
   quiet: (ReactNode | Loud)[];
-  /** The question as the sheet asks it. */
   question: string;
   /** What follows the press, in one sentence. */
   follows: string;

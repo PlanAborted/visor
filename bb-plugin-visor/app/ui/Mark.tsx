@@ -11,7 +11,6 @@ const EDGE = 6;
 /** A line is drawn half inside its circle and half outside. */
 const INSIDE = 0.5;
 const DISC = <circle cx="8" cy="8" r={EDGE} fill="currentColor" />;
-/** A ring of a line this wide, inside the edge. */
 function Ring({ line, dashes }: { line: number; dashes?: string }) {
   return <circle cx="8" cy="8" r={EDGE - line * INSIDE} fill="none" stroke="currentColor" strokeWidth={line} strokeDasharray={dashes} />;
 }

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { installedFolder } from "../../kernel/index.js";
 
-/** The skills a task session selects. */
 export const SESSION_SKILLS = ["run-task", "grilling"] as const;
 
 /**

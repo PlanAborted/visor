@@ -27,7 +27,6 @@ const showFolderPath = z
   .regex(SHOW_FOLDER, "A show's folder ends in /show/<showId>.")
   .refine((path) => !path.split("/").includes(".."), "A show's folder path holds no `..`.");
 
-/** States of a check job. */
 export const CheckJobState = { running: "running", ended: "ended", lost: "lost" } as const;
 /** How long one checkWait host call waits on a check job: far under bb's 300 s cut of a host call. */
 export const CHECK_WAIT_SLICE_MS = 60_000;
@@ -57,7 +56,6 @@ export const CHECK_SWARM_ENV = "BB_CHECK_SWARM";
 /** The full id of the commit the whole check passed on, given to a land command that runs that same check: it skips it while the head is still that commit. */
 export const CHECKED_HEAD_ENV = "BB_CHECKED_HEAD";
 
-/** One repo of a task's landing: its worktree, its main checkout, and how it lands. */
 const landRepoSchema = z.object({
   name: z.string().min(1),
   worktree: z.string().min(1),
@@ -82,15 +80,12 @@ const landRepoSchema = z.object({
   timeoutMs: z.number().int().min(MIN_TIMEOUT_MS),
 });
 
-// ── Calls ────────────────────────────────────────────────────────────────
-
 export const changesSchema = z.object({
   branch: z.string(),
   files: z.array(z.object({ path: z.string(), patch: z.string() })),
   /** The same changes on the repo's host (a GitHub commit or compare page), null when the host holds none of them. */
   link: z.string().nullable().default(null),
 });
-/** One file whole, before and after a change. */
 export const fileSidesSchema = z.object({ was: z.string(), now: z.string() });
 export type RepoChanges = z.infer<typeof changesSchema>;
 
@@ -775,8 +770,6 @@ export const hostContract = defineRpcContract({
   },
 });
 
-/** The client of the host entry (host.ts), for this contract. */
-/** What the host entry tells the server on its own: a standing context file changed. */
 export const hostSignals = {
   /** A standing context file changed, or the watch of its folder failed, with bb's message. */
   contextChanged: { payload: z.object({ failed: z.string().optional() }).strict() },
@@ -784,5 +777,4 @@ export const hostSignals = {
 
 export const hostClient = (bb: BbPluginApi) => bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals });
 export type HostClient = ReturnType<typeof hostClient>;
-/** The handlers the host entry serves for this contract; each file of host/ serves a part of them. */
 export type HostHandlers = ExperimentalHostRpcHandlers<typeof hostContract, typeof hostSignals>;

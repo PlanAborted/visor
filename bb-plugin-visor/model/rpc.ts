@@ -28,7 +28,6 @@ const decideInput = z.object({
   showId: z.string().regex(/^\d+$/).optional(),
 });
 
-// ── Calls between the app and the server ─────────────────────────────────
 export const rpcContract = defineRpcContract({
   task_get: { input: z.object({ threadId: z.string() }), output: taskSchema.nullable() },
   tasks_all: { input: z.null(), output: z.record(z.string(), taskSchema) },
@@ -130,7 +129,6 @@ export const rpcContract = defineRpcContract({
    * as a new message in a conversation bb received (channel), or as a new DM to a colleague. Its replies reach the chief.
    */
   slack_write: { input: z.object({ thread: z.string().nullable(), channel: z.string().nullable().default(null), person: z.string().nullable(), text: z.string() }), output: z.object({ to: z.string() }) },
-  /** The user's people list, as the Messages page shows it. */
   people_list: { input: z.object({}), output: z.array(slackColleagueSchema) },
   /** Add a colleague to the people list, or change their role: the list as it now stands. */
   people_set: { input: slackColleagueSchema, output: z.array(slackColleagueSchema) },
@@ -181,7 +179,6 @@ export const rpcContract = defineRpcContract({
   },
   /** The repos whose diff the task shows: once landed or merged, what it put on main; else the thread's own first, then the linked ones. */
   task_repos: { input: z.object({ threadId: z.string() }), output: z.array(diffRepoSchema) },
-  /** The chief: its thread, what it brought to the user, and the kinds it may decide by precedent. */
   chief_get: { input: z.null(), output: chiefStateSchema },
   /** The user's press on a card of the chief's own: the option picked, or null for their own words, which note then holds. */
   chief_answer: { input: z.object({ id: z.string(), choice: z.number().int().min(0).nullable(), note: z.string().trim().nullable() }), output: z.object({ ok: z.boolean() }) },
@@ -197,7 +194,6 @@ export const rpcContract = defineRpcContract({
   notifications_get: { input: z.null(), output: z.object({ on: z.boolean() }) },
   /** The user's press on the notifications switch, beside Automatic: every channel off, or every channel on. */
   notifications_set: { input: z.object({ on: z.boolean() }), output: z.object({ on: z.boolean() }) },
-  /** The pull requests that ask for the user's review, with their drafted reviews. */
   reviews_list: {
     input: z.object({ refresh: z.boolean() }),
     output: z.object({ reviews: z.array(listedReviewSchema), problems: z.array(z.string()) }),
@@ -219,11 +215,9 @@ export const rpcContract = defineRpcContract({
   },
   /** The decision record, newest first. */
   records_all: { input: z.null(), output: z.array(recordSchema) },
-  /** Every thread the user set aside, by its id. */
   deferrals_all: { input: z.null(), output: z.record(z.string(), deferralSchema) },
   /** Set a thread aside until a date: the right-click menu's Defer. */
   defer_set: { input: z.object({ threadId: z.string(), until: z.number().int() }), output: deferralSchema },
-  /** Bring a thread back now: the right-click menu's Undefer. */
   defer_clear: { input: z.object({ threadId: z.string() }), output: z.null() },
   /** Which asks of each task the user looked at, by its thread. */
   seen_all: { input: z.null(), output: z.record(z.string(), seenSchema) },
@@ -252,7 +246,6 @@ export const rpcContract = defineRpcContract({
   sessions_now: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), nowSchema) },
   /** The tokens each of these threads used; null for one whose use is not known. */
   token_uses: { input: z.object({ threadIds: z.array(z.string()) }), output: z.record(z.string(), z.number().nullable()) },
-  /** What the Overview page reads past the tasks: main's health per repo, the providers' usage, the tasks of the week. */
   overview_get: { input: z.null(), output: overviewSchema },
   /** Start a show on the Mac for a thread: show-tell's pill shows, and it records into the thread's storage. */
   show_start: { input: z.object({ threadId: z.string() }), output: z.object({ showId: z.string() }) },
@@ -270,7 +263,6 @@ export const rpcContract = defineRpcContract({
   priority_set: { input: z.object({ threadId: z.string(), level: prioritySchema }), output: z.null() },
 });
 
-/** What a handler of the contract is given: the method's input, once its schema parsed it. */
 export type RpcInput<Method extends keyof typeof rpcContract> = z.output<(typeof rpcContract)[Method]["input"]>;
 
 export const TASKS_CHANGED = "tasks-changed";

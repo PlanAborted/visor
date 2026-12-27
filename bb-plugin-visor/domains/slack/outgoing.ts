@@ -41,7 +41,6 @@ export interface OutgoingDeps {
   posting(channel: string, text: string): void;
   /** The slack setting: whether the link runs on this laptop. */
   setting(): Promise<SlackSetting>;
-  /** The user's people list, which labels a colleague with their role. */
   people(): Promise<SlackColleague[]>;
   /** A thread that went to no task, by its key, or null: the only thread a message with no task answers. */
   chiefThread(key: string): Promise<ChiefThread | null>;
@@ -54,9 +53,7 @@ export interface OutgoingDeps {
   wroteAtChief(key: string, thread: { kind: string; members: SlackMembers; ts: string }): Promise<void>;
 }
 
-/** What a sent message's replies do: only a reply in its own thread comes back; a plain answer goes to the chief to file. */
 const REPLIES_BACK = "Replies in its thread come back to this task. A colleague's answer posted right below it, outside the thread, comes back too within a day, while no one else, no other task and no post of the user's own sits between; any other answer outside the thread goes to the chief, which files it by subject. In a channel an answer counts only when it mentions the user.";
-/** Why no message is drafted or written on a laptop where the link does not run. */
 const SLACK_OFF = "Slack is off on this laptop (the slack setting): no message goes out from here, as no reply could come back.";
 /** Slack's channel_type of a 1:1 DM. */
 const DM_KIND = "im";
@@ -73,7 +70,6 @@ const parsed = (message: Outgoing): Outgoing => {
   return checked.data;
 };
 
-/** Where the task's list holds a drafted message, for the session: under the stage in hand, as the list draws it. */
 function messagePlace(task: Task): string {
   const stage = messageStage(task);
   return stage ? `the task's list, under its ${stage} stage, where See the message opens it` : "the task's list, where See the message opens it";

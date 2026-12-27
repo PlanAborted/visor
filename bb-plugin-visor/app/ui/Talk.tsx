@@ -36,7 +36,6 @@ export function LastPost() {
   return <li ref={end} aria-hidden="true" className="-mt-3" />;
 }
 
-/** A field with its name over it, in a row of its own kind. */
 export function Named({ label, children }: { label: string; children: ReactNode }) {
   return <label className={cn("flex min-w-0 flex-col", rhythm.detail, sheetType.aside, sheetInk[2])}><span>{label}</span>{children}</label>;
 }

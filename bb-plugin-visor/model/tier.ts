@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { line } from "./line.js";
 
-// ── Tiers: the ceremony a task gets, computed from its stakes ───────────
-
 export const tierLevelSchema = z.enum(["quick", "light", "medium", "heavy"]);
 export type TierLevel = z.infer<typeof tierLevelSchema>;
 

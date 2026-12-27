@@ -16,11 +16,9 @@ import { othersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { useTick } from "./ticked";
 
-/** Who wrote the comment, and where it stands. */
 const headSaid = (reply: Reply, people: readonly SlackColleague[]): string =>
   reply.reviewer ? `${reviewerLabel(people, reply.reviewer).name}, on ${placeSaid(reply.where)}` : placeSaid(reply.where);
 
-/** The replies once they wait no more: what went out, or what Claude drafted, on one row that opens on them. */
 export function repliesPart(artifact: RepliesArtifact, people: readonly SlackColleague[]): FoldPart {
   const { replies, description } = artifact.body;
   const kept = replies.map((_, index) => artifact.kept[index] !== false);

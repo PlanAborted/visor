@@ -9,7 +9,6 @@ import { doneLines } from "../../read/interview.js";
 /** A switch the task refuses as it stands in its turn: the session or the press that asked is told why. */
 export class SwitchRefused extends Error {}
 
-/** Why an answer task does not become a change task, or null when it does. */
 export function switchRefusal(task: Task, quote: string | null, heard: boolean): string | null {
   if (task.kind !== "answer") return `Only an answer task becomes a change task: this is ${task.kind === "change" ? "a change task already" : "a mechanic task"}.`;
   if (task.answer?.status === "approved") return `The user agreed with the answer, which closed this task: a change starts as a new task. Tell the user in your final response that the ${BUILD_THIS} press on the Answer sheet starts it.`;
@@ -26,7 +25,6 @@ export function switched(task: Task): Task {
   return { ...task, kind: "change", answer: null, replaced, intent: null, tier: null, plan: null, steps: [], asked: task.asked && { ...task.asked, brainstorm: false } };
 }
 
-/** What the session does once the task is a change task. */
 export function switchedText(change: string): string {
   return [
     `This is a change task now: ${change}`,

@@ -30,7 +30,6 @@ import { createSaved, SAVE_AHEAD_MS } from "./saved.js";
 import { createTurns } from "./turns.js";
 import { restartForToolNames } from "./tool-names.js";
 
-/** Where bb starts a new thread, in the words of its spawn field. */
 export type SpawnEnvironment = Parameters<BbPluginApi["sdk"]["threads"]["spawn"]>[0]["environment"];
 
 /**
@@ -47,7 +46,6 @@ export interface TaskStart {
   ask: string;
   /** What the chief started it on, kept on the task for the user to read; absent for a task the plugin starts. */
   asked?: Asked;
-  /** Whether its session leads a swarm. */
   lead?: boolean;
   /** The part of a swarm the task builds; absent for any other task. */
   part?: Part | null;
@@ -111,7 +109,6 @@ async function recordRun(bb: BbPluginApi, threadId: string, run: SessionRun | un
   if (run && (run.model || run.reasoningLevel)) await bb.storage.kv.set(runKey(threadId), run);
 }
 
-/** What startTask reads and writes beside bb. */
 export type TaskStarter = Pick<SessionsDeps, "modeOf" | "keepWords" | "updateTask" | "chiefId"> & { sessions(): Promise<Sessions> };
 
 /** Start a task under the chief, or a swarm's part under its lead, on its kind's model and effort, and answer its thread. */
@@ -144,12 +141,10 @@ export async function startTask(bb: BbPluginApi, deps: TaskStarter, { projectId,
   return child.id;
 }
 
-/** Two runs name the same model and effort. */
 export function sameRun(a: SessionRun, b: SessionRun): boolean {
   return a.model === b.model && a.reasoningLevel === b.reasoningLevel;
 }
 
-/** A thread's next turn runs on a run's values: each value the run names is the turn's. */
 export function runsOn(next: { model: string; reasoningLevel: string }, run: SessionRun): boolean {
   return (!run.model || run.model === next.model) && (!run.reasoningLevel || run.reasoningLevel === next.reasoningLevel);
 }
@@ -165,7 +160,6 @@ const LAST_TALK = 6;
 export interface SessionsDeps {
   /** The host: whether the machine is fully awake, for a turn its sleep cut. */
   host: HostClient;
-  /** The plugin's settings: the sessions setting and the reset thresholds (the settings domain). */
   settings(): Promise<{ sessions: string; resetAt: number; chiefResetTokens: number }>;
   /** Tell the user of keys a JSON setting holds that the plugin no longer reads (the settings domain). */
   ignored(name: string, unknown: readonly string[]): void;
@@ -207,9 +201,7 @@ export interface SessionsDeps {
   keepWords: Kernel["keepWords"];
 }
 
-/** Where a move's message ends a sentence. */
 const SENTENCE_END = /(?<=\.)\s+/;
-/** A move's message as the notice that sends a session on: its first sentence the title, the rest the next move. */
 function sentOn(message: string): Notice {
   const [first = message, ...rest] = message.split(SENTENCE_END);
   return { title: first.replace(/\.$/, ""), next: [...rest, OR_REST].join(" ") };
@@ -219,7 +211,6 @@ const OR_REST = `When nothing is left that you can do now, say whose word you wa
 
 /** bb's kind of a queued row that re-submits a failed turn. */
 const RETRY = "retry";
-/** Why bb shows a held task's queued retry still waits. */
 const HELD_RETRY = "This task is held: its retry waits until the hold ends.";
 /**
  * How long until bb asks again by itself about a held task's queued retry. A message comes with the end of each hold,
@@ -235,7 +226,6 @@ const PROVISIONING = "provisioning";
 /** The environment status under which bb's status message says why the setup failed and how to recover it. */
 const ENVIRONMENT_ERROR = "error";
 
-/** A thread as the setup's failure reads it. */
 type SetupThread = { id: string; environmentId: string | null; runtime?: object };
 /** An environment's status message: bb 0.51 sends it, and the SDK's type does not name it yet. */
 type EnvironmentMessage = { status: string; statusMessage?: string | null };
@@ -249,7 +239,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   const saved = createSaved(bb, deps);
   const turns = createTurns(bb, { openThreads: deps.openThreads, isCut: cuts.isCut });
 
-  /** The sessions setting, read. */
   async function read(): Promise<Sessions> {
     return readSessions((await deps.settings()).sessions, (unknown) => deps.ignored("sessions", unknown));
   }
@@ -303,7 +292,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await bb.storage.kv.set(resetKey(threadId), "asked");
     return true;
   }
-  /** When the plugin asked a session for its notes before a reset. */
   const askedAtKey = (threadId: string) => `reset-asked-at:${threadId}`;
   /** What the plugin's ask for notes before a reset holds: the titled ask and the older labelled one both hold it. */
   const RESET_MARK = "context is cleared at the end of this turn";
@@ -444,7 +432,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
 
   /** The threads the plugin stopped itself, until bb says each rests. */
   const ownStops = new Set<string>();
-  /** Restart once each open task's session in a turn, for the tools' new names (tool-names.ts). */
   const restartForNewNames = (threadIds: readonly string[]) =>
     restartForToolNames(bb, threadIds, {
       ownStop: (threadId) => (ownStops.add(threadId), () => void ownStops.delete(threadId)),
@@ -610,7 +597,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
 
   const watchBackground = createBackgroundWatch(bb, { openThreads: deps.openThreads, readTask, chiefId: deps.chiefId, notifyChief: deps.notifyChief, sendOnce });
 
-  /** A move changed while the session rests: the plugin sends the session on, or else wakes the chief. */
   async function moved(threadId: string): Promise<void> {
     if (!(await sendOn(threadId))) await deps.wakeChief(threadId);
   }
@@ -621,7 +607,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await bb.storage.kv.set(sentOnKey(threadId), "");
   }
 
-  /** The move the plugin last sent each task's session on, by thread. */
   async function sentMoves(): Promise<Record<string, string>> {
     const ids = await deps.openThreads();
     const sent = await Promise.all(ids.map(async (id) => [id, (await bb.storage.kv.get<string>(sentOnKey(id))) ?? ""] as const));
@@ -692,7 +677,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     if (lands) await deps.landAfterFix(waiterId);
   }
 
-  /** Tell a session which of its waits ended, and what to do then. */
   async function tellEnded(waiterId: string, ended: readonly EndedWait[]): Promise<void> {
     const ons = [...new Set(ended.flatMap((each) => (each.on ? [each.on] : [])))];
     const then = [
@@ -712,7 +696,6 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await settleWaiters(threadId);
   }
 
-  /** A thread's state changed: settle each open task that waits on it. */
   async function settleWaiters(targetId: string): Promise<void> {
     for (const threadId of await deps.openThreads()) {
       if (threadId === targetId) continue;

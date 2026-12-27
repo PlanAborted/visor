@@ -45,7 +45,6 @@ export const SheetAround = createContext<Around | null>(null);
 export interface Decided {
   /** When it was decided, in place of the quiet line. */
   line: string;
-  /** What the user answered, behind the question. */
   answer: string | null;
   /** The user's own words, in place of why it was asked. */
   words: { label: string; text: string } | null;
@@ -67,7 +66,6 @@ const isLoud = (part: ReactNode | Loud): part is Loud => typeof part === "object
 /** The dot between two parts of the quiet line. Each part has one before it, and the line cuts off its first 18 px: one that starts a line shows none. */
 const DOT = <span aria-hidden="true" className={cn("w-[18px] shrink-0 text-center", sheetInk[3])}>·</span>;
 
-/** The quiet line: its parts with a dot between two, and the loud one last. */
 function QuietLine({ parts }: { parts: readonly (ReactNode | Loud)[] }) {
   return (
     <div className="-ml-[18px] flex min-w-0 grow flex-wrap items-center md:[clip-path:inset(-8px_-8px_-8px_18px)] [&_button]:-my-1 max-md:[&_button]:-my-3">
@@ -191,12 +189,10 @@ export function SheetPart({ label: named, seen = null, side = null, table = fals
   );
 }
 
-/** What stands in a part with no heading of its own, spaced as a part's items. */
 export function SheetItems({ children }: { children: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col", rhythm.item)}>{children}</div>;
 }
 
-/** A paragraph of a sheet, or of what a fold on it holds. */
 export function Words({ quiet = false, children }: { quiet?: boolean; children: ReactNode }) {
   const folded = useContext(FoldDepth) > 0;
   return <p className={cn("min-w-0 text-pretty [overflow-wrap:anywhere]", folded ? sheetType.aside : sheetType.body, quiet ? sheetInk[2] : sheetInk[1])}>{children}</p>;
@@ -243,7 +239,6 @@ export function SheetLink({ children, ...props }: { children: ReactNode; onClick
   return <button type="button" className={cn("inline text-left text-inherit max-md:-my-3 max-md:py-3 disabled:opacity-60", frame.link, control.focus)} {...props}>{children}</button>;
 }
 
-/** The same for a page outside bb, which opens beside it. */
 export function SheetAnchor({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noreferrer" className={cn("inline text-inherit max-md:-my-3 max-md:py-3", frame.link, control.focus)}>{children}</a>;
 }
@@ -253,7 +248,6 @@ export function WayLinks({ children }: { children: ReactNode }) {
   return <span className="flex flex-wrap gap-x-5 gap-y-1 max-md:flex-col max-md:items-start max-md:gap-y-6">{children}</span>;
 }
 
-/** A list of claims, each beside its proof, with space alone between two. */
 export function Claims({ children }: { children: ReactNode }) {
   return <ul className={cn("flex min-w-0 flex-col", rhythm.item)}>{children}</ul>;
 }
@@ -272,7 +266,6 @@ export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof 
   return (
     <li data-item={item} className={cn(HANG, COLUMNS, folded ? sheetType.aside : sheetType.body)}>
       <span data-sign className={SIGN}>{own ?? <Mark name={CLAIM[state]} />}</span>
-      {/* With nothing beside it, a claim takes the whole row. */}
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", !proof && "@xl:col-span-2", sheetInk[1])}>{plainNode(claim)}</div>
       {proof ? <div data-proof className={cn(PROOF, sheetType.aside, loud ? sheetInk[1] : sheetInk[2])}>{plainNode(proof)}</div> : null}
     </li>
@@ -281,7 +274,6 @@ export function ClaimRow({ state = "seen", mark: own = null, item, claim, proof 
 
 /** The most boxes that stand side by side: with a fifth, a name no longer fits its box on one line. */
 const ACROSS = 4;
-/** How a part's box says what the work does to it. */
 const PART_SAID = { added: "new", changed: "changed", removed: "removed", untouched: "not touched" } as const;
 
 /** The parts the work reaches, in the order a request flows, an arrow between two: side by side while they are few and the sheet is wide, else one under the other. */
@@ -308,7 +300,6 @@ export function PartsLine({ parts }: { parts: readonly { id: string; name: strin
   );
 }
 
-/** A row's number, in the place of its mark. */
 export function RowNumber({ children }: { children: ReactNode }) {
   return <span className={cn("w-full text-center tabular-nums", sheetType.aside, sheetInk[2])}>{children}</span>;
 }
@@ -439,7 +430,6 @@ export function WayPress({ chosen, children, onClick }: { chosen: boolean; child
   );
 }
 
-/** The quiet press under the options that opens the user's own words. */
 export function OwnWordsPress({ children, icon = "Edit", ...props }: { children: ReactNode; icon?: "Edit" | "Check"; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" className={cn(HANG, COLUMNS, "min-h-7 cursor-pointer items-center text-left hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])} {...props}>
@@ -459,7 +449,6 @@ const Follows = createContext<ReactNode>(null);
 export function TargetRow({ label, name, detail = null, ticked, locked = false, onTick }: {
   /** The words before the name, such as "Runs on". */
   label: string;
-  /** The target itself. */
   name: string;
   /** What the running setup calls the target, what the act does there, or what follows it. */
   detail?: ReactNode;

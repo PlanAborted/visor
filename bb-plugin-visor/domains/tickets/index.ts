@@ -16,7 +16,6 @@ import type { Tasks } from "../tasks/index.js";
 export interface TicketsDeps {
   host: HostClient;
   projectOf: Settings["projectOf"];
-  /** The ticketStatuses setting, as the user set it. */
   ticketStatuses: () => Promise<string>;
   /** The machine a thread runs on, from its storage: known for an archived thread too, whose environment holds no folder. */
   hostOf: (threadId: string) => Promise<string>;
@@ -28,7 +27,6 @@ export interface TicketsDeps {
   notice: Kernel["notice"];
   /** How a fault, or a notice about a task, reaches the chief (the chief domain), or null before it loads. */
   chief: () => { fault(text: string): Promise<void>; notify(threadId: string, content: Notice): Promise<void>; merged(threadId: string): Promise<void> } | null;
-  /** A thread's title in bb, and setting it. */
   titleOf: (threadId: string) => Promise<string>;
   retitle: (threadId: string, title: string) => Promise<void>;
 }
@@ -48,13 +46,10 @@ const TRACKER_READ_MS = 120_000;
  */
 const READ_WAIT_MS = 15_000;
 
-/** A ticket as one read through the tracker returns it. */
 export type TicketRead = z.output<(typeof hostContract)["ticketRead"]["output"]>;
 
-/** The title of the notice that a thread's background reads of its tickets ended. */
 const READS_ENDED = "The plugin's background reads of tickets ended";
 
-/** The title of the notice that the tracker never did what a task's start asked of it. */
 const START_FAILED = "The tracker failed at a task's start";
 
 /** The landed task that covered a task the chief archives, by its thread, and the chief's reason. */
@@ -90,11 +85,9 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
   const STAGES = ["to do", "in progress", "in review", "merged", "ready for qa", "done"];
   const stageOf = (status: string) => STAGES.indexOf(status.trim().toLowerCase());
   const comesBefore = (from: string, to: string) => stageOf(from) >= 0 && stageOf(from) < stageOf(to);
-  /** The tracker of a thread's project, or null when the project names none. */
   async function trackerOrNone(threadId: string): Promise<Tracker | null> {
     return (await projectOf(threadId))?.tracker ?? null;
   }
-  /** The tracker a ticket is read through. A project that names none reads no ticket, and says so. */
   async function trackerOf(threadId: string): Promise<Tracker> {
     const tracker = await trackerOrNone(threadId);
     if (!tracker) throw new Error(NO_TRACKER);
@@ -105,7 +98,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     const tracker = await trackerOrNone(threadId);
     return tracker?.kind === "jira" ? tracker : null;
   }
-  /** Where a thread's tickets move at open and at merge: nowhere, unless its project's tracker is Jira. */
   async function statusesToMoveTo(threadId: string): Promise<{ opened: string; merged: string }> {
     if (!(await jiraOf(threadId))) return { opened: "", merged: "" };
     const ticketStatuses = await deps.ticketStatuses();
@@ -287,7 +279,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     return requireTask(threadId);
   }
 
-  /** The QA plan of a merged task's pull requests, posted to each of its Jira tickets as a comment. */
   async function postQaPlan(threadId: string, task: Task): Promise<Task> {
     let current = task;
     const drafts = draftsOf(current).filter((draft) => draft.qa.length > 0);
@@ -472,7 +463,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     return outward("ticketCreate", `${threadId}: ${card.title}`, () => host.call("ticketCreate", input, { hostId, timeoutMs: TRACKER_WRITE_MS }));
   }
 
-  /** Create the task's own card and take it, as bb visor card does. */
   async function createOwnCard(threadId: string): Promise<{ key: string; url: string | null }> {
     const card = await createCard(threadId);
     await takeTickets(threadId, await requireTask(threadId));
@@ -517,7 +507,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     return [...said, "A notice tells you if the tracker never does it."].join(" ");
   }
 
-  /** The keys of a task's tickets whose last read failed. */
   const unreadOf = (task: Task) => task.tickets.filter((each) => each.problem !== null).map((each) => each.key);
 
   /**
@@ -550,7 +539,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     if (lines.length > 0) await startFailed(threadId, lines, "Take or read it by hand, or say so in your final response.");
   }
 
-  /** Tell the session and the chief what the tracker never did at the task's start. */
   async function startFailed(threadId: string, lines: string[], next: string): Promise<void> {
     const content: Notice = { title: START_FAILED, lines: [`${code(threadId)}: ${lines.join(" ")}`], next };
     bb.log.warn(`${START_FAILED}: ${threadId}: ${lines.join(" ")}`);
@@ -560,10 +548,8 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     await chief.notify(threadId, content).catch((cause: unknown) => bb.log.error(`the chief was not told: ${short(cause)}`));
   }
 
-  /** The short link of a ticket that is a Trello card, or null. */
   const shortLinkOf = (ticket: Task["tickets"][number]) => TRELLO_SHORT_LINK.exec(ticket.url ?? "")?.[1] ?? null;
 
-  /** The short links of the Trello cards of a task of one of kinds, where its project sets createTicket. */
   async function cardsOf(threadId: string, kinds: readonly Task["kind"][]): Promise<string[]> {
     const project = await projectOf(threadId);
     if (!project?.createTicket || project.tracker?.kind !== "trello") return [];
@@ -585,7 +571,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
   const KINDS_THAT_FINISH_CARDS: readonly Task["kind"][] = ["change", "mechanic"];
   const finishingCards = (threadId: string) => cardsOf(threadId, KINDS_THAT_FINISH_CARDS);
 
-  /** The task and the key of its own card; null with no own card. */
   async function ownCard(threadId: string): Promise<{ task: Task; key: string } | null> {
     const [own] = await ownCards(threadId);
     if (!own) return null;
@@ -594,7 +579,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     return ticket ? { task, key: ticket.key } : null;
   }
 
-  /** The task's own card and the description its record gives it now; null with no own card or no brief. */
   async function cardToDescribe(threadId: string): Promise<{ task: Task; key: string; text: string } | null> {
     const card = await ownCard(threadId);
     if (!card) return null;
@@ -706,7 +690,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
     }
   }
 
-  /** The comment on a covered task's card: the covering task, by its title and thread, and the chief's reason. */
   async function coverComment(cover: Cover): Promise<string> {
     return `Done in ${await deps.titleOf(cover.by)} (${cover.by}), which landed this card's whole scope: ${cover.why}`;
   }
@@ -760,7 +743,6 @@ export function createTickets(bb: BbPluginApi, deps: TicketsDeps) {
       .map((each) => ({ key: each.key, list: each.status }));
   }
 
-  /** A fault in the log and brought to the chief. */
   async function faultOf(text: string): Promise<void> {
     bb.log.warn(text);
     const chief = deps.chief();

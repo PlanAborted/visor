@@ -9,8 +9,6 @@ import { rulesSchema } from "./rules.js";
 import { erSchema, flowSchema, outlineSchema, statesSchema, structureSchema } from "./structure.js";
 import { doubtSchema, stakesSchema, tierLevelSchema } from "./tier.js";
 
-// ── The plan ─────────────────────────────────────────────────────────────
-
 export const riskSchema = z.object({
   /** Whether a revert of the change undoes all of it. */
   reversible: z.boolean(),
@@ -47,7 +45,6 @@ export const planSchema = z.object({
     .array(z.object({ text: line, source: z.string().trim().nullable().default(null) }))
     .max(4)
     .default([]),
-  /** What changes, and in which repo. */
   /** Empty only on a light plan. */
   approach: z
     .array(z.object({ text: line, repo: repoName.nullable().default(null) }))
@@ -87,7 +84,6 @@ export const planSchema = z.object({
   /** Who builds what, on the plan of a swarm's lead alone; empty on any other plan. */
   split: z.array(splitPartSchema).default([]),
   risk: riskSchema.extend({
-    /** What the plan rests on that was not checked. */
     unverified: z.array(line).max(3).default([]),
   }),
   notDoing: z.array(line).max(3).default([]),

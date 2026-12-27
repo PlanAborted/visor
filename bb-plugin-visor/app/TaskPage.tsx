@@ -33,7 +33,6 @@ const FLASH_MS = 700;
 
 /** Where the page keeps each task's stage, so a task with no new ask shows what the user left open when they come back. */
 const viewKey = (threadId: string) => `work:task-page:${threadId}`;
-/** Has the page open on a stage, for a page that sends the user there. */
 export const openOnStage = (threadId: string, stage: ListTabId): void => window.localStorage.setItem(viewKey(threadId), stage);
 /** Where the page keeps the asks of each task the user has had in front of them: a report hidden while the session works comes back as one of them. */
 const seenKey = (threadId: string) => `${viewKey(threadId)}:asks`;
@@ -131,7 +130,6 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     const root = openRef.current;
     if (!root) return;
     root.querySelectorAll("[data-selected]").forEach((each) => each.removeAttribute("data-selected"));
-    // A stage's row shows its sheet from the top.
     if (!selected || showsFromTop(selected)) {
       const body = root.querySelector("[data-sheet-body]");
       if (body && selected && scrolledFor.current !== presses) body.scrollTop = 0;
@@ -238,7 +236,6 @@ function useTaskTitle(threadId: string): string | null {
   return threads.find((each) => each.id === threadId)?.displayTitle ?? null;
 }
 
-/** The window's title names the task's thread, as it does on the thread view. */
 export function useTaskPageTitle({ subPath }: PluginNavPanelProps): ExperimentalPageTitle | null {
   const title = useTaskTitle(threadOfPage(subPath));
   return title ? { title } : null;

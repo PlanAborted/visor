@@ -3,8 +3,6 @@ import { actorSchema } from "./records.js";
 import { groundingId } from "./grounding.js";
 import { line } from "./line.js";
 
-// ── Decisions: a question for the user, never prose in the chat ──────────
-
 /** The phases of a task's work, in order: a step back to one withdraws the waiting asks of every later one (read/withdraw.ts). */
 export const askPhaseSchema = z.enum(["intent", "plan", "build", "evaluate", "land"]);
 export type AskPhase = z.infer<typeof askPhaseSchema>;
@@ -33,7 +31,6 @@ export const StoreKind = {
   unread: "unread",
 } as const;
 
-/** One password store a command needs. */
 export const storeNeedSchema = z.object({
   store: z.enum(StoreKind),
   /** The plugin's name, on `other` alone. */
@@ -88,7 +85,6 @@ export const decisionSchema = z.object({
   rests: z.array(groundingId).max(6).default([]),
   /** The earlier decision, whoever took it, that the user must know of to answer this one, by its id in the record; null when none matters. */
   precedent: z.string().nullable().default(null),
-  /** Who answered: the user, or the chief in their place. */
   answeredBy: actorSchema.nullable().default(null),
   choice: z.number().int().min(0).nullable().default(null),
   note: z.string().nullable().default(null),

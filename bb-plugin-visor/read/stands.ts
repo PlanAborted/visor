@@ -3,7 +3,6 @@
 import type { DecisionRecord } from "../model/index.js";
 import { PLAN_APPROVED } from "./presses.js";
 
-/** Whether the same question of the same task was answered again since. */
 export const answeredAgain = (record: DecisionRecord, records: readonly DecisionRecord[]): boolean =>
   record.item !== null && record.threadId !== null && records.some((each) => each.threadId === record.threadId && each.item === record.item && each.at > record.at);
 

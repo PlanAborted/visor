@@ -38,7 +38,6 @@ function wordsAsMarkdown(text: string): string {
 }
 
 type Block = "text" | "quote" | "list" | "blank";
-/** One line: what it opens in Markdown, and its words. */
 function lineAsMarkdown(line: string): { block: Block; text: string } {
   if (line.trim() === "") return { block: "blank", text: "" };
   const words = (text: string) => outsideKept(text, wordsAsMarkdown);
@@ -63,7 +62,6 @@ function linesAsMarkdown(text: string): string {
   return out;
 }
 
-/** A post as bb's Markdown draws it. */
 export function slackMarkdown(text: string): string {
   // Each odd part is a fence's own words: split keeps them between the texts around it.
   return text
@@ -73,7 +71,6 @@ export function slackMarkdown(text: string): string {
     .join("\n\n");
 }
 
-/** A post as plain words, for a row of one line: its marks go, its words stay. */
 export function slackPlain(text: string): string {
   const bare = (part: string) => PAIRS.reduce((now, { pattern }) => now.replace(pattern, "$1"), part);
   return outsideKept(text.replace(FENCE, "$1"), bare, (kept) => kept.replaceAll("`", "")).replace(/\s*\n\s*/g, " ");

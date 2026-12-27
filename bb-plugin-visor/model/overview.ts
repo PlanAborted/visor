@@ -3,8 +3,6 @@ import { mainHealthSchema } from "./mainhealth.js";
 import { phaseSchema } from "./task.js";
 import { usageSchema } from "./usage.js";
 
-// ── The Overview page ────────────────────────────────────────────────────
-
 /** A part of the Overview that the server reads: what it read, or why it could not, so the tile says so. */
 const partOf = <T extends z.ZodType>(value: T) => z.union([z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), why: z.string() })]);
 
@@ -26,7 +24,6 @@ export type DoneTask = z.infer<typeof doneTaskSchema>;
 /** A project's flow over 14 days (read/flow.ts, ProjectFlow): its median start-to-landing time is the usual one. */
 export const projectFlowSchema = z.object({ projectId: z.string(), tasks: z.number(), parts: z.record(z.string(), z.number()), median: z.number() });
 
-/** What the Overview reads past what the app reads itself: main's health per repo, the usage, and the week. */
 export const overviewSchema = z.object({
   mains: partOf(z.array(mainHealthSchema)),
   usage: partOf(usageSchema),

@@ -34,7 +34,6 @@ const cardPath = (board: string, key: string) => `/boards/${board}/cards/${key.s
 /** The list a card moves to when it is taken: the board's first open list named for work in progress. */
 export const inProgressList = (lists: readonly { id: string; name: string }[]) => lists.find((list) => /progress|doing/i.test(list.name)) ?? null;
 
-/** A Trello card made the user's and in progress, as takeTicket asks. */
 async function takeCard(command: string, board: string, key: string): Promise<{ taken: boolean; note: string }> {
   const me = (await trello(command, "/members/me")) as { id: string };
   const card = (await trello(command, cardPath(board, key))) as { id: string; idList: string; idMembers: string[] };
@@ -69,7 +68,6 @@ async function doneCard(command: string, board: string, key: string, done: strin
   return { moved: true, note: `Moved to ${target.name}.` };
 }
 
-/** A comment posted on a Trello card, read back. */
 async function commentCard(command: string, board: string, key: string, text: string): Promise<{ posted: boolean }> {
   const card = (await trello(command, cardPath(board, key))) as { id: string };
   const action = (await trello(command, `/cards/${card.id}/actions/comments`, "POST", {}, { text })) as { id: string };
@@ -121,7 +119,6 @@ interface TrelloChecklist {
 }
 const COMPLETE = "complete";
 const INCOMPLETE = "incomplete";
-/** A checklist's items in the order Trello shows them. */
 const itemsOf = (list: TrelloChecklist): (CheckItem & { id: string })[] =>
   [...list.checkItems].sort((a, b) => a.pos - b.pos).map((item) => ({ id: item.id, name: item.name, done: item.state === COMPLETE }));
 
@@ -179,7 +176,6 @@ async function acliAccount(site: string | undefined) {
 }
 type JiraAccount = Awaited<ReturnType<typeof acliAccount>>;
 
-/** The header that signs a call to Jira's REST API in as acli's account. */
 const jiraAuth = (account: JiraAccount) => `Basic ${Buffer.from(`${account.email}:${account.token}`).toString("base64")}`;
 
 /** One read of Jira's REST API as acli's account: acli itself lists no transitions. */
@@ -287,7 +283,6 @@ function jiraComments(fields: JiraFields): TicketComment[] {
 /** An attachment the read lists with no copy: a link, or an upload of a ticket whose files the read does not copy. */
 const NO_COPY = { file: null, problem: null };
 
-/** Where the laptop keeps its copies of a ticket's uploaded files. */
 const attachmentsDir = (key: string) => join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "work-attachments", key);
 
 /**

@@ -16,7 +16,6 @@ import { othersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
 
-/** One draft on the sheet: what goes out, beside how large it is, what its check said, and the press that leaves it out. */
 function DraftLetter({ task, draft, size, out, action }: { task: Task; draft: KeptDraft; size: string | null; out: boolean; action: ReactNode }) {
   const checked = draftChecked(task, draft);
   return (

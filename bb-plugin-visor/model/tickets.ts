@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// ── Tickets ──────────────────────────────────────────────────────────────
-
 /** The ticketStatuses setting: where a Jira ticket moves when its pull requests open and when the last one merges. */
 export const ticketStatusesSchema = z.object({ opened: z.string().default(""), merged: z.string().default("") });
 
@@ -35,11 +33,9 @@ export const trackerSchema = z.discriminatedUnion("kind", [
 ]);
 export type Tracker = z.infer<typeof trackerSchema>;
 
-/** The path a Jira work item opens on, between its site and its key. */
 const JIRA_BROWSE = "/browse/";
 const HTTPS = "https://";
 
-/** Where a Jira work item opens in the browser. */
 export function jiraUrl(site: string, key: string): string {
   return `${HTTPS}${site}${JIRA_BROWSE}${key}`;
 }
@@ -102,7 +98,6 @@ export type Ticket = z.infer<typeof ticketSchema>;
 export const cardTextSchema = z.object({ key: z.string(), text: z.string(), problem: z.string().nullable().default(null) });
 export type CardText = z.infer<typeof cardTextSchema>;
 
-/** One item of the Steps checklist on a task's own card: a step's title, and whether the step is done. */
 export const checkItemSchema = z.object({ name: z.string().min(1), done: z.boolean() });
 export type CheckItem = z.infer<typeof checkItemSchema>;
 

@@ -47,7 +47,6 @@ export interface Conflict {
   line: string;
 }
 
-/** The criteria's conflicts with the rest of their own ticket. */
 export function conflictsOf(criteria: readonly Criterion[], tickets: readonly Ticket[]): Conflict[] {
   return criteria.flatMap((criterion) => {
     const ticket = tickets.find((each) => each.key === criterion.key);

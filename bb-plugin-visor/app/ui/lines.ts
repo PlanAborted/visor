@@ -26,7 +26,6 @@ export function lineIn(root: ShadowRoot, line: DiffLine): HTMLElement | null {
 }
 const textOf = (line: Element) => (line.textContent ?? "").replace(/\n$/, "");
 
-/** The line a press landed on, from the elements it crossed: its text or its number. */
 export function pressedLine(path: readonly EventTarget[], root: ShadowRoot): DiffLine | null {
   const hit = path.find((each): each is Element => each instanceof Element && (each.hasAttribute(VIEWER.line) || each.hasAttribute(VIEWER.number)));
   if (!hit) return null;
@@ -36,7 +35,6 @@ export function pressedLine(path: readonly EventTarget[], root: ShadowRoot): Dif
   return drawn ? { side, line, code: textOf(drawn) } : null;
 }
 
-/** The viewer's own style with room under each line that has a note, and the chosen line marked. */
 export const styleOf = (rooms: readonly { line: DiffLine; room: number }[], chosen: DiffLine | null, pressable: boolean): string =>
   [
     pressable ? `[${VIEWER.line}],[${VIEWER.number}]{cursor:pointer}` : "",

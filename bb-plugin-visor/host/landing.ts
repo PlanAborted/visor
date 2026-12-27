@@ -61,7 +61,6 @@ const progressFileOf = (pidFile: string) => join(dirname(pidFile), "bb-land.prog
 /** How often a command's end looks again whether its group still runs: a group's cleanup takes seconds. */
 const GROUP_LOOK_MS = 100;
 
-/** True while any process of a group lives. */
 function groupAlive(pid: number): boolean {
   try {
     process.kill(-pid, 0);
@@ -90,7 +89,6 @@ const BATCH_MAX = 4;
 /** A land command's timeout for a batch of `size`: a failed recheck runs again on halves of it, a binary search. */
 const batchTimeoutMs = (timeoutMs: number, size: number) => timeoutMs * (1 + Math.ceil(Math.log2(size)));
 
-/** Why a branch in the middle of a rebase does not land. */
 const HALF_REBASED = "a rebase in the worktree is half done";
 
 const NOT_ONE_COMMIT = "its commits could not be made one";
@@ -142,7 +140,6 @@ async function landRepos(
   printing: (outFile: string | null) => void | Promise<void> = () => {},
   finish: (result: string, lines?: string[]) => void = () => {},
 ): Promise<LandResult> {
-  // With several repos, each result names its repo.
   const said = (repo: string, text: string) => (repos.length > 1 ? `${repo}: ${text}` : text);
   const tail = (output: string) => lastLines(output, LAND_LINES_KEPT, (line) => !line.startsWith(LandMark.stages) && !line.startsWith(LandMark.stage));
   const stop = (repo: string, why: string, output = "", whose: "session" | "user" = "session", log?: string, slept = false) => ({ state: "stopped" as const, repo, why, output, whose, ...(log ? { log } : {}), ...(slept ? { slept } : {}) });
@@ -174,7 +171,6 @@ async function landRepos(
     // The EXIT trap writes the status even when the command itself runs `exit`; a signal that ends zsh writes none.
     const script = `trap 'print $? > "$BB_LAND_EXIT"' EXIT\n${command}\nexit $?`;
     const child = spawn("/bin/zsh", ["-lc", script], { cwd, env, detached: true, stdio: ["ignore", out.fd, out.fd] });
-    // What the command printed, its last 4000 characters: the stop shows its end.
     const printed = async () => (await readFile(outFile, "utf8").catch(() => "")).slice(-OUTPUT_KEPT);
     const failed = new Promise<string | null>((resolve) => {
       child.on("error", (cause) => resolve(`exit none\n${cause.message}`));
@@ -291,7 +287,6 @@ async function landRepos(
   return { state: "landed" as const, commits: [...ready.map((repo) => ({ repo: repo.name, commit: repo.head, base: null })), ...landed] };
 }
 
-/** A landing job: the plugin's name for it, its repos, its end, whether it waits for its turn, and how long its command may run. */
 type Job = {
   name: string;
   repos: LandInput["repos"];
@@ -320,7 +315,6 @@ type Job = {
   stopMarks: (() => Promise<void>) | null;
 };
 
-/** The stages a job plans from its turn on: each repo the plugin lands is rebased, checked and fast-forwarded, and a land command runs between. */
 function stagesOf(repos: LandInput["repos"]): string[] {
   const own = repos.filter((repo) => !repo.land);
   return [
@@ -332,14 +326,12 @@ function stagesOf(repos: LandInput["repos"]): string[] {
   ];
 }
 
-/** The job enters a stage now, with the command it runs, unless it is in it already. */
 function enter(job: Job, stage: string, command?: string): void {
   if (job.progress.trail.at(-1)?.stage === stage) return;
   job.progress.trail.push({ stage, at: Date.now(), ...(command ? { command } : {}) });
   keep(job);
 }
 
-/** The job's current stage passed for one repo: what it did joins its result, and its command's last lines replace any kept. */
 function finish(job: Job, result: string, lines?: string[]): void {
   // A job's trail starts with its turn: it is never empty.
   const entry = job.progress.trail.at(-1)!;
@@ -409,7 +401,6 @@ function followMarks(job: Job, outFile: string): () => Promise<void> {
 /** One line a land command printed: a list of its stages, or the start of one, else nothing. */
 function mark(job: Job, line: string): void {
   if (line.startsWith(LandMark.stages)) {
-    // A name listed twice is one stage.
     const named = [...new Set(line.slice(LandMark.stages.length).split(LandMark.separator).map((name) => name.trim()).filter(Boolean))].map((name) => `${LandMark.prefix}${name}`);
     const stages = job.progress.stages.filter((stage) => !stage.startsWith(LandMark.prefix));
     const at = stages.indexOf(LandStage.land);
@@ -438,11 +429,9 @@ function rankOf(job: Job): number {
     return Infinity;
   }
 }
-/** The waiting jobs in the order they take their turns: by rank, then as they came. */
 const inLine = (all: Iterable<Job>) =>
   [...all].map((job) => ({ job, rank: rankOf(job) })).sort((a, b) => a.rank - b.rank || a.job.arrival - b.job.arrival).map(({ job }) => job);
 
-/** A job one land command can carry: one repo, landed by a land command. */
 const batchable = (job: Job) => job.repos.length === 1 && job.repos[0]!.land !== null;
 
 /**
@@ -540,7 +529,6 @@ const lineOf = (repo: LandInput["repos"][number]) => (repo.part ? `${repo.checko
  * on one repo never run their checks at once, and each one's timeouts count from its turn.
  */
 const held = new Map<string, Job>();
-/** The jobs that wait for their turn. */
 const waiting = new Set<Job>();
 let arrivals = 0;
 
@@ -700,7 +688,6 @@ export async function landedBase(checkout: string, branch: string, head: string)
   return (await git(checkout, "merge-base", "--is-ancestor", base, head).then(() => true, () => false)) ? base : null;
 }
 
-/** A landed read with each repo's base, read from its main checkout's reflog. */
 async function withBases(read: LandWait, repos: Parameters<HostHandlers["landWait"]>[0]["repos"]): Promise<LandWait> {
   if (read.state !== "landed") return read;
   const commits = await Promise.all(

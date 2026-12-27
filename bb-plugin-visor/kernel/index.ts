@@ -41,9 +41,7 @@ export type StandIn = { by: "chief" | "lead"; reason: string };
  */
 export type Said = AsyncLocalStorage<{ quote: string; standIn?: undefined } | { standIn: StandIn; quote?: undefined }>;
 
-/** Who takes the decision running now: who stands in for the user, or the user. */
 export const deciderOf = (said: Said): "user" | StandIn["by"] => said.getStore()?.standIn?.by ?? "user";
-/** What a session reads before a decision that someone took in the user's place. */
 const DECIDED_BY: Record<StandIn["by"], string> = {
   chief: "The chief decides this in the user's place, under their Automatic switch",
   lead: "The lead of your swarm decides this",
@@ -71,7 +69,6 @@ export const short = (cause: unknown) =>
     .join(" ")
     .slice(0, 240) || "The tracker did not answer.";
 
-/** What a tool answers when it refuses a call: the reason, for the session to act on. */
 export const refuse = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
 
 /** How the text of a tool that fills a pane is written: each such tool's description ends with it. */
@@ -103,7 +100,6 @@ export async function queuedBehind(bb: BbPluginApi, threadId: string): Promise<b
 }
 
 const ACTS_KEY = "acts";
-/** The mode a message keeps its thread on, as bb takes it. */
 type PermissionMode = NonNullable<Parameters<BbPluginApi["sdk"]["threads"]["send"]>[0]["permissionMode"]>;
 
 export function createKernel(bb: BbPluginApi) {

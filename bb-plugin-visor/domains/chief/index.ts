@@ -64,7 +64,6 @@ export { FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF } from "./wake.js";
 /** What marks the setup's own folder: the workflow this plugin runs. A folder that cannot be read is not the setup. */
 const SETUP_MARK = "bb-plugin-visor/package.json";
 
-/** Whether a project's folder holds the setup itself, read on its host. */
 export const setupHeld =
   (host: HostClient) =>
   async ({ hostId, path }: { hostId: string; path: string }): Promise<boolean> =>
@@ -110,15 +109,12 @@ export interface ChiefDeps {
   cardsBehind(threadId: string): Promise<{ key: string; list: string }[]>;
   /** How a session the plugin starts in a project runs: the chief and its tasks alike. */
   modeOf(projectId: string): Promise<PermissionMode>;
-  /** The model and effort each kind of session runs on, from the settings. */
   sessions(): Promise<Sessions>;
   /** Put a thread on a kind's model and effort from its next turn, unless the user picked others in bb. */
   runAs(threadId: string, kind: SessionKind): Promise<void>;
   /** Call back on each change of the plugin's settings (the settings domain). */
   onSettingsChange(listener: () => void): void;
-  /** What the projects setting holds for a folder (the settings domain). */
   projectAt: Settings["projectAt"];
-  /** The folders in crunch mode (the settings domain). */
   crunchFolders: Settings["crunchFolders"];
   /** Why a task started in a bb project now would build on old code, or null (the sessions domain, setupStale). */
   staleSetup(projectId: string): Promise<string | null>;
@@ -138,7 +134,6 @@ export interface ChiefDeps {
   createRepo(repo: { path: string; origin: string | null }): Promise<{ hostId: string }>;
   /** The GitHub login a folder's work goes out as (the ghLogins setting); empty when none is set. */
   loginFor: Settings["loginFor"];
-  /** Record the model and effort the plugin started a thread on. */
   startedAs(threadId: string, run: SessionRun | undefined): Promise<void>;
   /** Start a task under the chief, and answer its thread (the sessions domain). */
   startTask(start: TaskStart): Promise<string>;
@@ -156,7 +151,6 @@ export interface ChiefDeps {
   toldLeads(): Promise<Record<string, Handed>>;
   /** Mute bb's own notices of these threads: the plugin notifies the user of them itself. */
   mute(threadIds: readonly string[]): Promise<void>;
-  /** What a task's session gets: the names of its tools, and what it is told. */
   session: { tools: readonly string[]; instructions: string; /** The tools a thread gets for the swarm it leads (the swarm domain). */ leadTools(threadId: string): readonly string[] };
   /** What the session of a routine's run gets beside them (the routines domain). */
   runSession: { tools: readonly string[]; instructions: string };
@@ -164,7 +158,6 @@ export interface ChiefDeps {
   always(): string;
   /** Keep a text the plugin sends into a thread with the user's marks: the check never takes it for theirs. */
   keepWords: Kernel["keepWords"];
-  /** What the plugin itself tells a thread (the kernel). */
   notice: Kernel["notice"];
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
@@ -178,13 +171,11 @@ export interface ChiefDeps {
   refreshPulls(threadId: string): Promise<void>;
   /** Whether the user set the thread aside until a date (the deferrals domain): the chief is not woken for it until then. */
   isDeferred(threadId: string): Promise<boolean>;
-  /** Each open task's priority and place, the chief's and the user's levels, and the chief's goal fit (the ranks domain). */
   ranks: Pick<Ranks, "ranks" | "setByUser" | "setByChief" | "setFits" | "fits" | "slots" | "slotWaits">;
   /** Whether main passes each repo's main check, as last read, and which open task fixes it (the main health domain). */
   mainHealth(): Promise<MainHealth[]>;
   /** How many of the chief's children may work at once under Automatic; 0 sets no cap (the settings). */
   sessionCap(): Promise<number>;
-  /** Each project's goal for its current phase (the goals domain). */
   goals: Goals;
   /** Where each project's task time went over the last 14 days (the flow domain). */
   flow(): Promise<Flow>;
@@ -282,7 +273,6 @@ export async function createChief(deps: ChiefDeps) {
   /** Why a task the user held from its menu is held, as its session and the panes read it. */
   const USER_HELD = "the user held it from its menu";
 
-  /** What the chief's pane asks for. */
   const handlers = {
     chief_get: store.state,
     chief_overrule: async ({ recordId }: RpcInput<"chief_overrule">) => {
@@ -293,7 +283,6 @@ export async function createChief(deps: ChiefDeps) {
       await store.takeBack(recordId);
       return { ok: true };
     },
-    /** The user's press on a card of the chief's own: kept and recorded, then the chief is told. */
     chief_answer: async (input: RpcInput<"chief_answer">) => {
       await tellAnswer(input.id, await store.asks.answer(input));
       return { ok: true };
@@ -390,7 +379,6 @@ export async function createChief(deps: ChiefDeps) {
     return { exitCode: 0, stdout: JSON.stringify(await store.state(), null, 2) };
   }
 
-  /** Each open task as a reply can name it: its thread, its ticket keys and its title. */
   async function openTasksNamed(): Promise<NamedTask[]> {
     const ids = (await deps.openThreads()).filter((id) => id !== store.id());
     const named = await Promise.all(
@@ -440,7 +428,6 @@ export async function createChief(deps: ChiefDeps) {
     turnEnded,
     quietChildren: wake.quietChildren,
     notify: wake.notify,
-    /** Keep for the chief that its task landed on main. */
     landed: (threadId: string) => events.tell(threadId, TaskEvent.landed),
     /** Keep for the chief that every pull request of its task merged. */
     merged: (threadId: string) => events.tell(threadId, TaskEvent.merged),

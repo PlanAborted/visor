@@ -39,8 +39,6 @@ function stamped(current: Interview | null, next: Interview, now: number): Inter
   return changed ? { ...next, changedAt: now } : next;
 }
 
-// ── What the session writes ─────────────────────────────────────────────
-
 /** What one visor_intent call records, in the order it is applied. */
 export interface IntentInput {
   ask: string | null;
@@ -51,7 +49,6 @@ export interface IntentInput {
   branches: readonly MappedBranch[];
   /** Open questions whose take still holds after the answers given since it was written. */
   keep: readonly string[];
-  /** Open questions taken out, each with why. */
   drop: readonly { id: string; why: string }[];
   /** Facts the session found: each settles a branch of its own. */
   settled: readonly { id: string; answer: string }[];
@@ -174,8 +171,6 @@ export function applyIntent(current: Interview | null, input: IntentInput, now: 
   return { interview, refusal: null };
 }
 
-// ── What the user's presses on the Intent sheet write ───────────────────────
-
 /** The user's answer to a question, from the pane: their own words, or null to take the session's take. */
 export function answerInPane(current: Interview | null, id: string, words: string | null, now: number, by: Actor = "user"): Applied {
   const branch = current?.branches.find((each) => each.id === id);
@@ -218,7 +213,6 @@ function answeredOnTop(interview: Interview, id: string): Set<string> {
   return found;
 }
 
-/** The user's yes to the understanding they were shown: refused when it changed since, or a yes already agreed it. */
 export function agreeInPane(current: Interview | null, statedAt: number, now: number, quote = AGREED_BY_USER): Applied {
   if (!current || !statedOf(current) || current.statedAt !== statedAt) return refused("The intent changed since you read it: read it again.");
   if (isAgreed(current)) return refused("The intent is already agreed.");

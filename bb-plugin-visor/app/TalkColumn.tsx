@@ -13,7 +13,6 @@ const waitingFirst = (list: readonly SlackTalkRow[]): SlackTalkRow[] => [...list
 export function TalkColumn({ head, read, list, people, opened, empty, writes = true, over = null, after = null, onOpen, onWrite }: {
   head: string;
   read: ReturnType<typeof useTalks>;
-  /** The conversations of this list, once read. */
   list: readonly SlackTalkRow[];
   people: readonly SlackColleague[];
   opened: string | null;

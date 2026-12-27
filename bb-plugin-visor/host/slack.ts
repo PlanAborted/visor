@@ -73,7 +73,6 @@ interface Member {
   is_bot?: boolean;
   profile?: { display_name?: string };
 }
-/** A person as the user tells them apart: the name they show, their handle, and their real name. */
 const personOf = (member: Member): SlackPerson => ({
   id: member.id,
   name: member.profile?.display_name || member.real_name || member.name,
@@ -82,7 +81,6 @@ const personOf = (member: Member): SlackPerson => ({
 });
 const isPerson = (member: Member) => !member.deleted && !member.is_bot && member.id !== SLACKBOT;
 
-/** A person's Slack name, as Slack shows it. */
 async function nameOf(user: string): Promise<string> {
   const { user: info } = (await slack(Token.User, "users.info", { user })) as { user: Member };
   return personOf(info).name;
@@ -97,13 +95,11 @@ async function person(user: string): Promise<SlackPerson> {
   return personOf(info);
 }
 
-/** Whether an author's profile is a bot's, an app's or Slackbot's. */
 async function bot(user: string): Promise<{ bot: boolean }> {
   const { user: info } = (await slack(Token.User, "users.info", { user })) as { user: Member };
   return { bot: Boolean(info.is_bot) || info.id === SLACKBOT };
 }
 
-/** Each author's Slack name, read once per thread. */
 async function names(users: readonly string[]): Promise<Map<string, string>> {
   const named = new Map<string, string>();
   for (const user of new Set(users)) named.set(user, await nameOf(user));
@@ -129,7 +125,6 @@ async function thread(channel: string, ts: string): Promise<SlackPost[]> {
   return read.map(postOf(named));
 }
 
-/** A message as the plugin reads it: its author's id and Slack name, and a bot's or an app's marked so. */
 const postOf =
   (named: ReadonlyMap<string, string>) =>
   (each: { user?: string; bot_id?: string; text?: string; ts: string; reply_count?: number }): SlackPost => ({
@@ -180,7 +175,6 @@ async function since(after: string): Promise<SlackMessage[]> {
   return found.reverse();
 }
 
-/** Post a message as the user, in a thread or as a new message, and give back its ts. */
 async function post(channel: string, thread: string | null, text: string): Promise<{ ts: string }> {
   const { ts } = await slack(Token.User, "chat.postMessage", { channel, text, ...(thread && { thread_ts: thread }) });
   return { ts: String(ts) };

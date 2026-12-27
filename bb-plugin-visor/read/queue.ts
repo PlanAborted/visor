@@ -8,7 +8,6 @@ import { inOrder, type Levels } from "./order.js";
 import { partWait } from "./partwait.js";
 import { rowSaid, TakenBy, type RowSaid, type SaidRow } from "./row.js";
 
-/** A task's thread as the queue reads it: the sidebar's thread, or anything with these fields. */
 export interface QueueRow {
   /** status: bb's, which says whether the session works (isWorking). */
   thread: { id: string; parentThreadId: string | null; hasPendingInteraction: boolean; status: string };
@@ -28,7 +27,6 @@ export type Queued<Row extends QueueRow> = Row & {
 };
 
 
-/** What the chief brought of a task's item, or undefined. */
 const broughtFor = (chief: ChiefState, threadId: string, key: string) =>
   chief.brought.find((each) => each.threadId === threadId && each.item === key);
 
@@ -83,7 +81,6 @@ export function openState(task: Task | null | undefined, threadId: string, state
   return item && (chief.handed[threadId]?.item === item.key || broughtFor(chief, threadId, item.key)) ? { ...state, open: true } : state;
 }
 
-/** The move a task's row is read on, in the state openState gives. */
 export const openMove = (task: Task | null | undefined, threadId: string, state: ThreadState, chief: ChiefState | null): Move => moveOf(task, openState(task, threadId, state, chief));
 
 /** What the plugin's send-on and the chief's Automatic take from the user: the move reads as Claude's. */
@@ -104,7 +101,6 @@ const TAKEN_TEXT: Record<TakenBy, string> = { [TakenBy.plugin]: SENT_ON, [TakenB
 /** The takers that were not told yet: their row waits, and nobody works on it. */
 const NOT_TOLD: ReadonlySet<TakenBy> = new Set([TakenBy.waits, TakenBy.leadWaits]);
 
-/** Who has a part's move: its lead once it was told of it, and until then the move waits for the lead. */
 function leadHas(row: QueueRow, chief: ChiefState | null): TakenBy {
   const wait = partWait(row.task!, row.move, chief?.sent[row.thread.id]);
   return wait && handedOver(row, chief, wait.key) === HandOver.told ? TakenBy.lead : TakenBy.leadWaits;
@@ -149,12 +145,10 @@ export function sentFor(thread: { id: string; parentThreadId: string | null }, c
   return steered ? null : (chief?.sent[thread.id] ?? null);
 }
 
-/** What an item in the queue asks of the user, as the queue groups it: a move that names no ask is one to do. */
 export function askOf(row: { move: Move }): Ask {
   return row.move.ask ?? "do";
 }
 
-/** The move of an ask, on the row's move; null with no ask. */
 function askedMove(move: Move, task: Task, ask: ReturnType<typeof asksOf>[number] | undefined): Move | null {
   return ask ? { ...retold(move, ask.text), ask: ask.entry.act, tab: shownPane(task, ask.entry.pane), action: null } : null;
 }

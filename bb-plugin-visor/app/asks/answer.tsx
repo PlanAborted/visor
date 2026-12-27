@@ -94,7 +94,6 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
   );
 }
 
-/** What the interview decided so far; nothing before its first answer. */
 export function SettledPart({ threadId, interview }: { threadId: string; interview: Interview }) {
   const rows = decidedOf(interview);
   if (rows.length === 0) return null;
@@ -215,7 +214,6 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
             reason={takeReason(branch, picks)}
             choice={picked ? index : null}
             locked={taken}
-            // A second press on the picked answer takes the pick back.
             onChoose={(chosen) => setPickedText(chosen === index ? "" : picks[chosen]!.answer)}
           />
           {field.open ? (

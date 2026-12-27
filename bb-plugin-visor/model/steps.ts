@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { line, MAX_DONE_LINES, repoName } from "./line.js";
 
-// ── Steps ────────────────────────────────────────────────────────────────
-
 export const stepStateSchema = z.enum(["todo", "doing", "waiting", "done"]);
 export type StepState = z.infer<typeof stepStateSchema>;
 
@@ -13,7 +11,6 @@ export const ticketWaitSchema = z.object({
 });
 export type TicketWait = z.infer<typeof ticketWaitSchema>;
 
-/** Whether a ticket's status is one the wait names, matched without case or edge spaces. */
 export function ticketAt(status: string, wait: Pick<TicketWait, "statuses">): boolean {
   const at = status.trim().toLowerCase();
   return at !== "" && wait.statuses.some((each) => each.trim().toLowerCase() === at);
@@ -69,10 +66,8 @@ export const stepEndSchema = z.object({
   on: line.describe("now: the command, page, tool or deploy run. thread: a bb thread id. ticket: one of the task's own keys. date: a day, as YYYY-MM-DD."),
 });
 export type StepEnd = z.infer<typeof stepEndSchema>;
-/** Whether a text is a real day, as YYYY-MM-DD. */
 export const isDay = (text: string): boolean => z.iso.date().safeParse(text).success;
 
-/** A step as a session plans it. */
 export const plannedStepSchema = z.object({
   title: line,
   owner: z.enum(["you", "claude"]),

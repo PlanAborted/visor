@@ -15,7 +15,6 @@ const COMMAND_WORD = /^[a-z][a-z-]*$/;
 /** The most command words after the tool's name: acli <product> <noun> <verb>. */
 const MAX_COMMAND_WORDS = 3;
 
-/** A command split into shell words, or why it is not one plain command. */
 export function shellWords(command: string): { words: string[] } | { refused: string } {
   const plain = command.trim().replace(ACCOUNT_PREFIX, "");
   const words: string[] = [];
@@ -77,7 +76,6 @@ function partsOf(words: readonly string[]): { names: string[]; values: string[] 
   return { names: [...commandWords.slice(-1), ...tool.split(/[-_]/).slice(1), ...names].filter(Boolean), values };
 }
 
-/** The values of a command: what is left once the tool's name, its command words and the option names are taken out. */
 export const valuesOf = (words: readonly string[]): string[] => partsOf(words).values;
 
 /**
@@ -102,7 +100,6 @@ export function standsIn(value: string, text: string): boolean {
 /** Where a value may come from: the user's words, the task's own tickets and pull requests, and what each read printed. */
 export type Sources = { quote: string; refs: readonly string[]; reads: readonly string[] };
 
-/** The values of an act's command that come from none of its sources. */
 export function untraced(values: readonly string[], { quote, refs, reads }: Sources): string[] {
   const refSet = new Set(refs.map(squash));
   return values.filter((value) => !standsIn(value, quote) && !refSet.has(squash(value)) && !reads.some((read) => standsIn(value, read)));

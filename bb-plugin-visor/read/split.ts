@@ -78,9 +78,8 @@ export const PART_ACTS_NONE =
 export const partsLeft = (task: Pick<Task, "swarm" | "plan">): SplitPart[] =>
   task.plan?.status === "approved" ? (task.swarm?.split ?? []).filter((part) => !task.swarm!.landed.includes(part.name)) : [];
 
-/** How many parts of a split are on the swarm's branch, in the few words of a row: "2 of 4 done". */
 export const countIn = ({ split, landed }: Swarm): string => `${split.filter((part) => landed.includes(part.name)).length} of ${split.length} done`;
-/** The same as a sentence, which is a lead's move while its parts build. */
+/** countIn as a sentence, which is a lead's move while its parts build. */
 export const partsIn = (swarm: Swarm): string => countIn(swarm).replace(/ done$/, swarm.split.length === 1 ? " part is done" : " parts are done");
 
 /** Why a swarm's lead cannot hand its work over yet, or null: half of a swarm never reaches main or a pull request. */
@@ -103,7 +102,6 @@ export function takeBranch({ branch, split }: Pick<Swarm, "branch" | "split">, r
 /** What the lead of a swarm is told once its split is in force: nothing is its own to build before the parts are in. */
 export const PARTS_START = "The plugin starts the parts now, and wakes you for each question, report or part that is stuck. Start no step of yours before every part is in: end your turn.";
 
-/** Whether a path is one of these owned files, or inside one of these owned folders. */
 const isOwned = (path: string, owns: readonly string[]) => owns.some((own) => path === own || path.startsWith(`${own}/`));
 
 /** Why a part's work is not merged, or null: a file it changed that the split in force does not give it. */
@@ -128,7 +126,6 @@ export function partOf({ branch, split, threads }: Swarm, lead: string, name: st
 /** A part as the split now gives it, each part it needs under its earlier thread until the new one starts: the start then tells it to drop the earlier commits. */
 export const keepingNeeds = (was: Part, now: Part): Part => ({ ...now, needs: now.needs.map((need) => ({ ...need, thread: need.thread ?? was.needs.find((each) => each.part === need.part)?.thread ?? null })) });
 
-/** What a part may run of the project's gallery and suites. */
 const wholeRunsLine = (allowed: boolean) =>
   allowed
     ? "You can run the gallery or the suite that is your own work in full until it passes once: after that, only what your change reaches."
@@ -169,7 +166,6 @@ function needLine(branch: string, need: SplitPart["needs"][number], thread: stri
   return state === NeedState.landed ? `- You need ${commits}. They landed on \`${branch}\`, so your branch holds them.` : `- You need ${commits}. That step is done: take them before you build.`;
 }
 
-/** What a part's session starts on: what it builds and why, what it owns, who builds the rest, and how it takes the commits it needs. */
 export function partBrief({ branch, split, threads }: Swarm, name: string, intent: string | null, stateOf: (need: SplitPart["needs"][number]) => NeedState): string {
   const own = split.find((part) => part.name === name)!;
   const gives = givesOf(split, name);
@@ -200,7 +196,6 @@ export function partBrief({ branch, split, threads }: Swarm, name: string, inten
   ].join("\n");
 }
 
-/** What a swarm's lead is told beside its ask. */
 export function leadBrief(): string {
   return [
     "You lead a swarm: one task that several sessions build at once, each one part of it.",

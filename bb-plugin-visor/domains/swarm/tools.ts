@@ -14,7 +14,6 @@ import { partWait } from "../../read/partwait.js";
 import { partIsUsers } from "./rules.js";
 import type { LeadWake } from "./wake.js";
 
-/** The tools only a swarm's lead gets. */
 export const LEAD_TOOLS = ["visor_swarm_parts", "visor_swarm_decide", "visor_swarm_tell", "visor_swarm_part"] as const;
 
 /** The panes' decisions a lead takes on a part. */
@@ -41,21 +40,18 @@ const decideSchema = z.object({
 });
 type Call = z.infer<typeof decideSchema>;
 
-/** What the lead's tools do to a part beside deciding on it (index.ts, holds.ts). */
 export interface PartActs {
   holds: SwarmHolds;
   take(leadId: string, name: string, how: { drop: boolean; anyway: boolean }): Promise<Awaited<ReturnType<SwarmDeps["closeTask"]>>["left"] | null>;
 }
 
 export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWake, acts: PartActs): void {
-  /** The caller's own task, when it leads a swarm. */
   async function leadOf(threadId: string): Promise<(Task & { swarm: NonNullable<Task["swarm"]> }) | null> {
     const read = await deps.readTask(threadId);
     const task = read && (await readPartsIn(read, deps.readTask));
     return task?.swarm ? { ...task, swarm: task.swarm } : null;
   }
 
-  /** An open part of the caller's swarm by its name, or why it cannot be reached. */
   async function openPart(swarm: NonNullable<Task["swarm"]>, name: string): Promise<{ thread: string; task: Task; working: boolean } | string> {
     const thread = swarm.threads[name];
     if (!thread) return swarm.split.some((each) => each.name === name) ? `The part ${name} has not started yet.` : `No part ${name}: the split names ${swarm.split.map((each) => each.name).join(", ")}.`;
@@ -66,7 +62,6 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     return { thread, task: target.task, working: isWorking({ status: target.thread.status ?? "" }) };
   }
 
-  /** What waits on a part, with its body whole. */
   function bodyOf(task: Task, item: ReturnType<typeof itemOf>) {
     if (item?.kind === "question") return { questions: task.decisions.filter((each) => each.status === "waiting") };
     if (item?.kind === "plan") return { plan: { version: task.plan!.version, ...task.plan!.body } };
@@ -128,7 +123,6 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
   }
   const saidOf = (answer: Decision) => `The user answered "${[answer.choice === null ? null : answer.options[answer.choice]?.label, answer.note].filter(Boolean).join(": ")}" to "${answer.question}".`;
 
-  /** Carry the decision out through the pane's own handler; it throws why it cannot. */
   async function carryOut(call: Call, thread: string, task: Task, item: NonNullable<ReturnType<typeof itemOf>>): Promise<string> {
     const { part, decision, choice, choices, note } = call;
     if (item.kind === "question") {
@@ -216,7 +210,6 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     },
   });
 
-  /** Restart or drop a part of the split, or throw why not. */
   async function takePart(leadId: string, lead: NonNullable<Awaited<ReturnType<typeof leadOf>>>, name: string, drop: boolean, anyway: boolean): Promise<string> {
     const { swarm } = lead;
     if (swarm.landed.includes(name)) throw new Error(`The part ${name} is in ${swarm.branch}: it stays in.`);

@@ -18,19 +18,15 @@ import { taskRef } from "./tasks.js";
 /** The tier a swarm starts at: its split is read before a part starts, so its plan is never a light one's. */
 const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at once" };
 
-/** Why a task saved for later is held, as the chief reads it. */
 const SAVED_WHY = "The user saved it for later.";
 
-/** Whether two absolute folders are the same, whatever their trailing slash. */
 const sameFolder = (one: string, other: string) => one.replace(/\/+$/, "") === other.replace(/\/+$/, "");
 
-/** A choice that puts work off or turns it down starts none. */
 const STARTS_NOTHING =
   /^(?:(?:no|nah|not|none|nothing|never|later|wait|hold|skip)\s*(?:$|[.,:;!(])|don['’]?t\b|do (?:not|nothing)\b|no thanks\b|not (?:now|yet|this|today)\b|wait (?:for|until)\b|hold (?:off|on)\b|skip (?:it|this|both)\b|leave it\b)/i;
 /** A choice that puts work off, and does not turn it down: it saves a task for later. */
 const PUTS_OFF = /\b(?:later|not (?:now|yet|this week|today)|wait|hold (?:off|on))\b/i;
 const NAMES_SWARM = /\bswarm/i;
-/** A choice that turns a swarm down: it says no swarm, a few words between allowed, or keeps the work in one session. */
 const NO_SWARM = /\b(?:no|not|without|never)\b(?:\s+[\w-]+){0,2}\s+swarm|\b(?:one|1|a single|the same) (?:session|task|thread)\b/i;
 
 /** Words alone, each between spaces, so a choice is found in an ask whatever its case, punctuation and line breaks. */
@@ -62,7 +58,6 @@ function savedAsk(ask: string, quote: string | null, first: string | null): stri
 }
 
 export function registerStart(kit: ChiefToolKit): void {
-  /** Whether a thread holds an open task: one archived, deleted or with no task owns nothing. */
   async function isOpenTask(threadId: string): Promise<boolean> {
     const thread = await kit.deps.bb.sdk.threads.get({ threadId }).catch(() => null);
     return Boolean(thread && !thread.archivedAt && (await kit.deps.readTask(threadId)));
@@ -152,7 +147,6 @@ export function registerStart(kit: ChiefToolKit): void {
   const SUMMARY_NEEDED = `Say what the task does in summary, for the user. ${SUMMARY_RULE} If your visor_chief_start shows no summary parameter, pass it anyway; if it is still refused, tell the user your session must restart.`;
   const startSchema = z.object({
     project: z.string().trim().min(1).optional(),
-    /** The thread's title from its start, until the session's visor_begin names the task. */
     title: line.describe(`The task's title from its start, until its session names the task: ${NAME_RULE}`),
     /** What goes after /run-task: the ticket key and the ask. */
     ask: z.string().trim().min(3),
@@ -374,7 +368,6 @@ export function registerStart(kit: ChiefToolKit): void {
     // The new task has no key yet: its visor_begin names this wait again.
     const wait = { on: childId, onName: title, until: kind === "change" ? waitUntilSchema.enum.lands : waitUntilSchema.enum.closes, step: null, holds: null, reason: "go on once the fix of the fault it hit is in", since: Date.now() };
     for (const stuck of unblocks) await deps.updateTask(stuck, (held) => ({ ...held, waits: [...held.waits, wait] }));
-    // A limit no open task owns gets the new task as its owner.
     if (takesLimit && !owner && served.projectId && target) await deps.goals.save(served.projectId, { ...target, owner: childId });
     const tied = unblocks.length > 0 ? ` ${unblocks.join(", ")} ${unblocks.length === 1 ? "waits" : "wait"} on it, and ${unblocks.length === 1 ? "is" : "are"} told when the wait ends.` : "";
     const routed = slack.length > unrouted.length ? ` It holds ${count(slack.length - unrouted.length, "Slack message")} it answers, and their threads' replies reach it.` : "";

@@ -90,7 +90,6 @@ export function provenLines(task: Pick<Task, "interview" | "intent"> | null): st
   return task.intent ? [task.intent] : [];
 }
 
-/** Whether a stated understanding waits on the user's yes. */
 export function awaitsAgreement(interview: Interview | null | undefined): boolean {
   return Boolean(statedOf(interview) && !isAgreed(interview));
 }
@@ -100,9 +99,6 @@ export function yesIsUsers(interview: Interview | null | undefined): boolean {
   return awaitsAgreement(interview) && (interview?.brainstorm?.rounds ?? []).some((round) => round.agreed);
 }
 
-// ── The gate, and what the session hears ─────────────────────────────────
-
-/** What a task whose ask starts a brainstorm does first. */
 export const ROUND_ONE = "The ask starts a brainstorm: show round one with visor_brainstorm (the run-task skill's stages/brainstorm.md). No question of what the user wants is asked.";
 
 /** Why a task cannot be sized yet, or null when its intent is found. A task sized before interviews keeps going. */

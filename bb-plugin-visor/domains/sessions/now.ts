@@ -44,7 +44,6 @@ export function createNow(bb: BbPluginApi) {
     return fold;
   }
 
-  /** Fold the events after the ones folded, page by page. */
   async function readOn(threadId: string, fold: Fold): Promise<Fold> {
     for (;;) {
       const page = await list(threadId, { order: "asc", afterSeq: fold.seq });
@@ -68,7 +67,6 @@ export function createNow(bb: BbPluginApi) {
     return next;
   }
 
-  /** What works on a thread: a thread the host does not keep yet is read first. */
   async function nowOfThread(threadId: string): Promise<Now> {
     return nowOf(folds.get(threadId) ?? (await read(threadId)));
   }

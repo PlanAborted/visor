@@ -13,7 +13,6 @@ export type NotesWay = (typeof NotesWay)[keyof typeof NotesWay];
 /** The accepted report is on its way to main, so a session that changed a file now would change what lands. A blocked landing is its session's to fix. */
 const isLanding = (task: Task): boolean => task.land?.state === "landing" || (awaitsLanding(task) && task.land === null);
 
-/** Where the task's notes go now, or why it takes none. */
 export function notesWay(task: Task, closed: boolean): { way: NotesWay } | { refusal: string } {
   if (closed || allMerged(task)) return { way: NotesWay.chief };
   if (isLanding(task)) return { refusal: "This change is landing now, so it takes no notes. It takes them again once it landed." };
@@ -21,7 +20,6 @@ export function notesWay(task: Task, closed: boolean): { way: NotesWay } | { ref
   return { way: hasLanded(task) ? NotesWay.reopen : NotesWay.steer };
 }
 
-/** What follows the press, for each way. */
 export const NOTES_FOLLOW: Record<NotesWay, string> = {
   [NotesWay.sendBack]: "Then the task asks you again",
   [NotesWay.reopen]: "Then the task opens again",
@@ -29,7 +27,6 @@ export const NOTES_FOLLOW: Record<NotesWay, string> = {
   [NotesWay.chief]: "Then the chief starts a task for them",
 };
 
-/** The line a note is on, as the user and the session read it. */
 export const lineSaid = ({ side, line }: Pick<ChangeNote, "side" | "line">): string => (side === LineSide.old ? `removed line ${line}` : `line ${line}`);
 
 /** The notes in the user's words, each under its file and line, with the line itself, as its number moves once the file changes. */

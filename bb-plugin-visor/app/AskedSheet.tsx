@@ -17,7 +17,6 @@ import { useNow, useRecords, useTaskClosed, useThreadState } from "./data";
 import { StageOpener } from "./panel";
 import { Button, DecidedSheet, DidBar, NextPress, useAct, type Decided, type MarkName } from "./ui";
 
-/** The Overview's page, where the user stands once nothing waits. */
 const OVERVIEW = "overview";
 const MARKS: Record<Pressed, MarkName> = { [Pressed.yes]: "ok", [Pressed.back]: "work", [Pressed.no]: "past" };
 
@@ -63,7 +62,6 @@ export function useAsked(task: Task, kind: AskKind | null, moves: number, decisi
 /** The way on from a decided ask, where the page steps through what waits itself: the chief's page. */
 export const NextPlace = createContext<ReactNode>(null);
 
-/** What waits on the user next, and the press that goes there. */
 function useNext(threadId: string, task: Task): ReactNode {
   const place = useContext(NextPlace);
   const waits = useWaits();
@@ -81,7 +79,6 @@ function useNext(threadId: string, task: Task): ReactNode {
     : <NextPress name={null} onClick={() => navigate.toPluginPanel(OVERVIEW)} />;
 }
 
-/** The foot of a decided ask. */
 function Foot({ threadId, task, item, did, record, onBack }: { threadId: string; task: Task; item: string; did: Did; record: DecisionRecord | null; onBack: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
@@ -91,7 +88,6 @@ function Foot({ threadId, task, item, did, record, onBack }: { threadId: string;
   const { now } = useNow(threadId, !closed);
   const read = record ? readAt(now, record.at) : null;
   const next = useNext(threadId, task);
-  // The words of a paused task: nothing it sets off begins before the user resumes it.
   const follows = task.hold && did.how !== Pressed.no ? "Claude takes it up once you resume the task." : did.follows;
   return (
     <DidBar

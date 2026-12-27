@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-// ── The usage of the accounts the work runs on ───────────────────────────
-
-/** One usage window of an account: how much is used, when it resets, and how long it lasts when bb says. */
 export const usageWindowSchema = z.object({
   label: z.string(),
   /** 100 or more is spent. For a pool account the pool says which window is, as its percent is rounded. */
@@ -41,6 +38,5 @@ export const usageAccountSchema = z.object({
 });
 export type UsageAccount = z.infer<typeof usageAccountSchema>;
 
-/** Every account's usage, and each source that did not answer, with why. */
 export const usageSchema = z.object({ accounts: z.array(usageAccountSchema), failed: z.array(z.object({ source: z.string(), why: z.string() })) });
 export type Usage = z.infer<typeof usageSchema>;

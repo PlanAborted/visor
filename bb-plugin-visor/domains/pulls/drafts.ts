@@ -16,7 +16,6 @@ import { laterRefusal, NO_PULL_TAKES, undoneRefusal } from "../../read/withdraw.
 export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, writeDraft }: Pick<Live, "refreshPulls" | "writeDraft">) {
   const { host, outward, tell, readTask, updateTask, requireTask, propose, remember, reposOf, loginFor, projectAt, ghFor, moveTickets, statusesToMoveTo } = deps;
 
-  /** The task's pulls as they stand, with this one added at the end, or its draft's version and difference recorded on it. */
   const withPull = (current: readonly Pull[], pull: Pull): Pull[] =>
     current.some((each) => each.url === pull.url)
       ? current.map((each) => (each.url === pull.url ? { ...each, differs: pull.differs, draftVersion: pull.draftVersion } : each))
@@ -101,7 +100,6 @@ export function createDrafts(bb: BbPluginApi, deps: PullsDeps, { refreshPulls, w
           problems.push(`${draft.repo}: after the key, the title reads "type(scope): description".`);
         }
       }
-      // A refused draft comes back with every problem, not the first.
       if (problems.length > 0) return refuse(problems.join("\n"));
       const tickets = task.tickets.map((ticket) => ({ key: ticket.key, url: ticket.url }));
       const outline = task.built?.body.outline ?? null;

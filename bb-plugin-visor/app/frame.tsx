@@ -16,7 +16,6 @@ export function Diagram({ source }: { source: string }) {
   );
 }
 
-/** A read as a pane draws it: a spinner while it is under way, ReadFailed with its retry, then what it read. */
 export function Reading<T>({ read, what, children }: { read: Read<T>; what: string; children: (data: T) => ReactNode }) {
   if (read.at === "loading") return <Icon name="Spinner" aria-label="Loading" className={cn("size-3.5 animate-spin", ink[2])} />;
   if (read.at === "failed") return <ReadFailed what={what} why={read.why} onRetry={read.retry} />;
@@ -42,7 +41,6 @@ export function ReadFailed({ what, why, onRetry, className }: { what: string; wh
   );
 }
 
-/** A view before its first read landed: that it reads, that bb reconnects, or why it cannot. */
 export function FirstRead({ what, failed, onRetry, className }: { what: string; failed: string | null; onRetry: () => void; className?: string }) {
   const { stands, retry } = useStands();
   if (failed !== null) return <ReadFailed what={what} why={failed} onRetry={onRetry} className={className} />;

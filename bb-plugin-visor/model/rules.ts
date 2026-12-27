@@ -2,8 +2,6 @@ import { z } from "zod";
 import { line, MAX_DONE_LINES } from "./line.js";
 import { changeSchema } from "./structure.js";
 
-// ── Rules: a business rule with several cases, as a decision table ──────
-
 /** A table past this many conditions has columns too thin to read: the pane draws it as a list instead. */
 export const TABLE_CONDITIONS = 3;
 /** The most conditions one rule weighs: one of more is a rule to split. */

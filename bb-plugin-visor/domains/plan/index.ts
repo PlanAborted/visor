@@ -68,7 +68,6 @@ const BRIEF = [
   "Then end your turn with one line.",
 ];
 
-/** A lead's swarm on the split of a plan that comes into force; null for a task that leads none. */
 const withSplit = (task: Pick<Task, "swarm">, plan: Pick<Plan, "split">) => task.swarm && { ...task.swarm, split: plan.split };
 
 export function createPlan(bb: BbPluginApi, deps: PlanDeps) {

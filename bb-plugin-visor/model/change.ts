@@ -7,7 +7,6 @@ export const LineSide = { old: "old", new: "new" } as const;
 export const changeLineSchema = z.object({
   side: z.enum([LineSide.old, LineSide.new]),
   line: z.number().int().min(1),
-  /** The line's own text. */
   code: z.string(),
 });
 export type ChangeLine = z.infer<typeof changeLineSchema>;
@@ -16,7 +15,6 @@ export const changeNoteSchema = changeLineSchema.extend({
   id: z.string(),
   repo: z.string().min(1),
   path: z.string().min(1),
-  /** What the user wrote. */
   text: z.string().trim().min(1),
 });
 export type ChangeNote = z.infer<typeof changeNoteSchema>;

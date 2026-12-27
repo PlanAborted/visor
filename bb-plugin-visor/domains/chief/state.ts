@@ -34,7 +34,6 @@ import { TaskEvent } from "./events.js";
 
 const CHIEF_KEY = "chief";
 const BROUGHT_KEY = "brought";
-/** Why an answer of a swarm's lead stands: its part's work is in, or a revert does not undo it. */
 const LEAD_STANDS = "The lead's answer stands: its part is taken in, or a revert does not undo it. Tell the lead what to change.";
 const MOVED_ON = "The task moved on since that was decided: nothing waits there to take back.";
 const CARRY_KEY = "chief-carry";
@@ -48,7 +47,6 @@ const HEARD_KEPT = 200;
 const carrySchema = z.array(z.string()).catch([]);
 const TALK_KEY = "chief-talk";
 const talkSchema = z.array(z.object({ who: z.enum([Speaker.User, Speaker.Agent]), text: z.string() })).catch([]);
-/** What a held session is told resumes it, unless its holder says otherwise. */
 const USER_RESUMES = "The user's word resumes you.";
 
 /** Where the chief kept the user's standing rules, which the projects setting's takeTicket replaced. */
@@ -89,7 +87,6 @@ const wokenSchema = handedSchema.extend({
 });
 export type Woken = z.infer<typeof wokenSchema>;
 
-/** The user's attention switch: Off until they press it. */
 export async function automaticOf(bb: BbPluginApi): Promise<boolean> {
   return (await bb.storage.kv.get<boolean>(AUTOMATIC_KEY)) === true;
 }
@@ -107,11 +104,9 @@ export async function createState(deps: ChiefDeps) {
   async function brought(): Promise<Brought[]> {
     return z.array(broughtSchema).catch([]).parse((await bb.storage.kv.get<unknown>(BROUGHT_KEY)) ?? []);
   }
-  /** Take an item out of the user's queue where the chief kept it. */
   async function unbring(threadId: string, item: string): Promise<void> {
     await bb.storage.kv.set(BROUGHT_KEY, (await brought()).filter((one) => !(one.threadId === threadId && one.item === item)));
   }
-  /** Keep an item in the user's queue, in place of what was kept for that task's same item. */
   async function bring(entry: Omit<Brought, "automatic">): Promise<void> {
     const rest = (await brought()).filter((one) => !(one.threadId === entry.threadId && one.item === entry.item));
     await bb.storage.kv.set(BROUGHT_KEY, [...rest, { ...entry, automatic: await automaticOf(bb) }].slice(-200));
@@ -123,14 +118,12 @@ export async function createState(deps: ChiefDeps) {
     heardWrites = next.catch(() => undefined);
     return next;
   }
-  /** Keep a task event for the chief's next read of its tasks. */
   function hear(entry: Heard): Promise<void> {
     return onHeard(async () => {
       const kept = heardSchema.parse((await bb.storage.kv.get<unknown>(HEARD_KEY)) ?? []);
       await bb.storage.kv.set(HEARD_KEY, [...kept, entry].slice(-HEARD_KEPT));
     });
   }
-  /** The task events since the chief's last read, cleared as they are given. */
   function takeHeard(): Promise<Heard[]> {
     return onHeard(async () => {
       const kept = heardSchema.parse((await bb.storage.kv.get<unknown>(HEARD_KEY)) ?? []);
@@ -148,7 +141,6 @@ export async function createState(deps: ChiefDeps) {
     else await bb.storage.kv.delete(wokeKey(threadId));
     bb.realtime.publish(CHIEF_CHANGED, {});
   }
-  /** What each open task last handed to the chief, by thread. */
   async function handed(): Promise<Record<string, Handed>> {
     const all = await Promise.all((await deps.openThreads()).map(async (id) => [id, await woken(id)] as const));
     return Object.fromEntries(all.flatMap(([id, one]) => (one ? [[id, { item: one.item, state: one.state }]] : [])));
@@ -208,7 +200,6 @@ export async function createState(deps: ChiefDeps) {
     if (each.may !== "press") return each.may;
     return alreadySent(await bb.storage.kv.get<string>(sentOnKey(id)), each.move) ? "steer" : null;
   };
-  /** Whose word a new hold of the chief's waits on: under Automatic, the chief's own. */
   const resumesOf = async (): Promise<Hold["resumes"]> => ((await automaticOf(bb)) ? "chief" : "user");
 
   async function handHoldsToUser(): Promise<void> {
@@ -304,10 +295,8 @@ export async function createState(deps: ChiefDeps) {
     bb.realtime.publish(CHIEF_CHANGED, {});
   }
 
-  /** The record of a decision by its id, or null. */
   const recordOf = async (recordId: string): Promise<DecisionRecord | null> => (await records.all()).find((each) => each.id === recordId) ?? null;
 
-  /** Tell a swarm's lead that an answer it gave a part is the user's to give again. */
   async function tellLead({ lead, name }: { lead: string; name: string }, record: DecisionRecord): Promise<void> {
     const { id } = parseItem(record.item ?? "");
     const text = [

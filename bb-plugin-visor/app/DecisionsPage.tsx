@@ -20,7 +20,6 @@ import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, Emp
 
 export const DECISIONS_PATH = "decisions";
 const RECORD = "record";
-/** The page's address that lists one part of the answers, or all of them. */
 export const recordPath = (part: string | null = null): string => (part ? `${RECORD}/${part}` : RECORD);
 
 const EVERY = "Your last answers, and the chief's";

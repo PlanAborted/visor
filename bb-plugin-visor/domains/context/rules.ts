@@ -28,7 +28,6 @@ export type ContextConfig = z.infer<typeof contextSchema>;
 
 export const entryPath = (entry: ContextEntry): string => (typeof entry === "string" ? entry : entry.path);
 
-/** The paths whose text the plugin reads: the files handed whole, never the pointers. */
 export function inlinePaths(config: ContextConfig): string[] {
   const entries = [...config.review, ...config.change, ...Object.values(config.folders).flat()];
   const inline = entries.filter((entry): entry is string => typeof entry === "string");
@@ -44,7 +43,6 @@ export function folderEntries(config: ContextConfig, projectPath: string | null)
   return folder ? (config.folders[folder] ?? []) : [];
 }
 
-/** A repo's records of decision, each a pointer with its title: the session reads the ones its work touches. */
 export function recordEntries(records: readonly { path: string; title: string }[]): ContextEntry[] {
   return records.map((record) => ({ path: record.path, when: `when your work touches what it decides (${record.title})` }));
 }
@@ -66,7 +64,6 @@ export function contextEntries(
   ];
 }
 
-/** The standing context a session is handed: each inline file whole, then each pointer on one line. */
 export function renderHanded(entries: readonly ContextEntry[], texts: ReadonlyMap<string, string>): string {
   const inline = entries.filter((entry): entry is string => typeof entry === "string");
   const pointers = entries.filter((entry): entry is { path: string; when: string } => typeof entry !== "string");

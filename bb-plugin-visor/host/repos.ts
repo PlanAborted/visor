@@ -67,12 +67,10 @@ export async function copyIgnored(checkout: string, worktree: string, pathspecs:
   return copied;
 }
 
-/** Where a repo's env files can be, as git pathspecs. */
 export const ENV_PATHS = [":(glob)**/.env", ":(glob)**/.env.*"];
 /** A repo's env file, such as apps/api/.env.local, and never its example, sample or template. */
 export const envFile = (file: string) => /(^|\/)\.env(\.[\w.-]+)?$/.test(file) && !/example|sample|template/i.test(file);
 
-/** Where the instructions a session loads can be, as git pathspecs. */
 export const INSTRUCTION_PATHS = [":(glob)**/CLAUDE.md", ":(glob)**/CLAUDE.local.md", ":(glob)**/AGENTS.md", ":(glob)**/.claude/**"];
 /** The instructions a session loads from a repo's folders: a repo may keep them out of git. */
 export const instructionFile = (file: string) => /(^|\/)(CLAUDE(\.local)?\.md|AGENTS\.md)$/.test(file) || /(^|\/)\.claude\//.test(file);
@@ -82,7 +80,6 @@ const SHORT_SHA = 7;
 
 /** What makes git write a file's name in a patch as it is, an accented letter included. */
 const NAMES_AS_THEY_ARE = ["-c", "core.quotepath=false"];
-/** A diff's files, one patch each. */
 function filesOf(diff: string): { path: string; patch: string }[] {
   return diff
     .split(/^(?=diff --git )/m)
@@ -131,7 +128,6 @@ async function runSetup(name: string, path: string): Promise<void> {
 /** A new repo's branch and its first commit, which gives a task's worktree a base to cut from. */
 const NEW_REPO_BRANCH = "main";
 const NEW_REPO_COMMIT = "Initial commit";
-/** What git says in a folder outside any repo. */
 const NOT_GIT = /not a git repository/i;
 
 /** The root of the repo that holds a folder, read from its nearest existing folder; null outside any repo. */
@@ -217,7 +213,6 @@ export const repoHandlers: Pick<HostHandlers, "repoChanges" | "landedChanges" | 
     };
     await mkdir(dirname(settingsFile), { recursive: true });
     await writeFile(settingsFile, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
-    // Keep that file out of the thread's own repo.
     const primaryCommon = resolve(primary, (await git(primary, "rev-parse", "--git-common-dir")).trim());
     const exclude = join(primaryCommon, "info", "exclude");
     const excluded = await readFile(exclude, "utf8").catch(() => "");

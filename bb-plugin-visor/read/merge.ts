@@ -11,7 +11,6 @@ export const textDiffers = (pull: Pick<Pull, "differs">): boolean => pull.differ
 export const differsToSettle = (pull: Pull): Differs | null =>
   (pull.state === "open" || pull.state === "draft") && (textDiffers(pull) || pull.review !== "approved") ? pull.differs : null;
 
-/** The reason an open pull request cannot merge, in one sentence; null when it can. */
 export function mergeRefusal(pull: Pull): string | null {
   if (textDiffers(pull)) return "It differs from its draft: update it or leave it as it is first.";
   if (pull.push) return "The plugin pushes the worktree's commits first, once Claude rests.";

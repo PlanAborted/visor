@@ -26,7 +26,6 @@ function Where({ brief, tickets }: { brief: Brief; tickets: readonly Ticket[] })
   );
 }
 
-/** What the brief says: today and after, the problem, the work, where it sits, its words and links. */
 function BriefBody({ brief, kind, tickets, end }: { brief: Brief; kind: TaskKind; tickets: readonly Ticket[]; end: End }) {
   // The task's own ticket stands with the task's name.
   const links = brief.links.filter((link) => !tickets.some((ticket) => link.url.endsWith(`/${ticket.key}`)));
@@ -68,5 +67,4 @@ export function briefPart(task: Pick<Task, "kind" | "brief" | "grounding" | "int
   };
 }
 
-/** The brief's body in a part of the Intent; null for a task with none. */
 export const briefOf = ({ brief, kind, tickets }: Pick<Task, "kind" | "brief" | "tickets">, end: End): ReactNode => (brief ? <BriefBody brief={brief} kind={kind} tickets={tickets} end={end} /> : null);

@@ -25,11 +25,9 @@ export interface Beside {
   subPath: string;
 }
 
-/** A thing that waits, whichever it is. */
 export type Waits<Row extends QueueRow> = Queued<Row> | Beside;
 export const isBeside = <Row extends QueueRow>(entry: Waits<Row>): entry is Beside => "beside" in entry;
 
-/** Each card of the chief's own that waits on the user. */
 export const chiefAsksOf = (chief: Pick<ChiefState, "threadId" | "asks"> | null): Beside[] =>
   (chief?.asks ?? []).filter((ask) => ask.status === "waiting").map((ask): Beside => ({
     key: askKey(ask.id),

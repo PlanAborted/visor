@@ -15,8 +15,6 @@ import { stepSchema } from "./steps.js";
 import { cardStepsSchema, cardTextSchema, landingSchema, ticketSchema } from "./tickets.js";
 import { tierSchema } from "./tier.js";
 
-// ── The task ─────────────────────────────────────────────────────────────
-
 /** A message the chief sent a task's session: the user's own words, or the chief's steering. */
 export const messageSchema = z.object({
   /** user: words the user wrote to the chief, quoted exactly. chief: the chief's own. */
@@ -33,7 +31,6 @@ export const messageSchema = z.object({
 export const taskKindSchema = z.enum(["change", "answer", "mechanic"]);
 export type TaskKind = z.infer<typeof taskKindSchema>;
 
-/** Each kind of task, as a sentence names it. */
 export const KIND_NAME: Record<TaskKind, string> = { change: "a change task", answer: "an answer task", mechanic: "a mechanic task" };
 
 /** How a mechanic task ended: its short report, which its closed row shows, and what of its ask is left undone. */
@@ -59,7 +56,6 @@ export const checkingSchema = z.object({
   endedAt: z.number().nullable().default(null),
   /** What the session heard at the end: the record's answer or the refusal. */
   outcome: z.string().nullable().default(null),
-  /** What each repo's check ran, once it ended. */
   ran: z.array(ranSchema).default([]),
   /** The last line the running check printed, as the host last read it. */
   line: z.string().nullable().default(null),
@@ -128,7 +124,6 @@ export type Asked = z.infer<typeof askedSchema>;
  * Each of these also ends when its thread closes or is deleted, so none waits for ever.
  */
 const THREAD_UNTIL = ["lands", "closes", "rests", "step"] as const;
-/** What a wait on no thread ends on: a time. */
 export const UNTIL_TIME = "time";
 export const waitUntilSchema = z.enum([...THREAD_UNTIL, UNTIL_TIME]);
 export type WaitUntil = z.infer<typeof waitUntilSchema>;
@@ -170,7 +165,6 @@ export const timeOf = (wait: Wait): number | null => (wait.until === UNTIL_TIME 
 
 /** The ticket reads the plugin runs in the background for a session it told to wait on them: its reads-ended notice clears them. */
 export const readsSchema = z.object({
-  /** The ticket keys the session waits on. */
   keys: z.array(z.string()),
   since: z.number(),
 });
@@ -243,7 +237,6 @@ export const taskSchema = z.object({
   settling: z.number().nullable().default(null),
   plan: planArtifactSchema.nullable().default(null),
   built: builtArtifactSchema.nullable().default(null),
-  /** What an answer task found or drafted. */
   answer: answerArtifactSchema.nullable().default(null),
   /** The research of an answer task that became a change task, kept for reading: no one agrees with its answer any more. */
   replaced: replacedSchema.nullable().default(null),

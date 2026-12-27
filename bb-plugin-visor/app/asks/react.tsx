@@ -88,7 +88,6 @@ function RoundSheet({ threadId, task, interview, round, number }: { threadId: st
   const taken = press.pending || press.doneOn(SEND) || press.doneOn(AGREE);
   const holds = typed !== "" || round.scenes.some((scene) => (pressed[scene.name] ?? Reaction.none) !== Reaction.none);
   const [drawn, ideas] = [drawnOf(round), ideasOf(round)];
-  // A second press on the same reaction takes it back.
   const toggle = (scene: SceneRecord, reaction: Reaction) => setKept(JSON.stringify({ ...pressed, [scene.name]: pressed[scene.name] === reaction ? Reaction.none : reaction }));
   const react = (words: string | null, showId?: string) =>
     rpc

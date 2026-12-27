@@ -7,10 +7,8 @@
 /** A proposal to ask a person: a verb of asking within a few words of who would be asked. */
 const ASKS_A_PERSON = /\b(ask|asks|asking|check with|confirm with|verify with|message|messages|email|ping|reach out to|write to)\b[^.?!]{0,40}\b(PO|product owner|partner|partners|colleague|colleagues|client|clients|vendor|team|support|customer|stakeholder|the user)\b/i;
 
-/** Whether any of these lines proposes asking a person. */
 export const proposesAsking = (texts: readonly (string | null)[]): boolean => texts.some((text) => text !== null && ASKS_A_PERSON.test(text));
 
-/** Whether a message's text asks its reader something. */
 export const asksSomething = (text: string): boolean => text.includes("?");
 
 /** What to try before asking a person, named in every refusal. */

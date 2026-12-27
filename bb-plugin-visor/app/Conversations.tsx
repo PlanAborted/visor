@@ -40,14 +40,11 @@ const DM = "im";
 /** Whether everyone in a channel reads what is written there. */
 const isChannel = (talk: NamedTalk): boolean => talk.kind === "channel" || talk.kind === "group";
 
-/** Whether a search's words are in a conversation: its people, its tasks' titles and keys, or its last line. */
 export const talkHolds = (talk: SlackTalkRow, words: string): boolean =>
   words.trim() === "" || nameHolds(words, ...talk.people, ...talk.tasks.flatMap((task) => [task.title, ...task.keys]), talk.last?.text ?? "");
 
-/** A task as a line names it, without its keys. */
 const taskName = (task: SlackTask): string => titleKeysOf(task.title, task.keys).rest || task.title;
 
-/** The conversations as rows. */
 export function TalkRows({ list, opened, onOpen }: { list: readonly SlackTalkRow[]; opened: string | null; onOpen: (channel: string) => void }) {
   const now = useMinute();
   return (
@@ -63,7 +60,6 @@ export function TalkRows({ list, opened, onOpen }: { list: readonly SlackTalkRow
 const MS_PER_SECOND = 1000;
 const msOf = (ts: string): number => Number(ts) * MS_PER_SECOND;
 
-/** Who wrote a post and when; a stranger is said to be one. */
 function whoSaid(post: SlackThreadPost, now: number): string {
   const { name, role } = post.mine ? { name: "You", role: null } : splitLabel(post.author);
   return [name, post.known ? (role === NOT_LISTED ? null : role) : "not on your list", leftSaid(msOf(post.ts), now)].filter(Boolean).join(", ");
@@ -138,7 +134,6 @@ function Thread({ channel, post, onSent }: { channel: string; post: SlackTalkPos
   );
 }
 
-/** One top-level post: its thread folded under it, and the press that puts a stranger on the people list. */
 function TalkPost({ channel, post, tasks, save, onChange }: { channel: string; post: SlackTalkPost; tasks: readonly SlackTask[]; save: Save; onChange: () => void }) {
   const now = useMinute();
   const [adding, setAdding] = useState(false);
@@ -247,7 +242,6 @@ export function TalkSheet({ talk, people, save }: { talk: SlackTalkRow; people: 
   );
 }
 
-/** What a task's tab reads of a conversation, and the way to read it again. */
 const useTaskPosts = (threadId: string, channel: string) => {
   const rpc = useRpc<typeof rpcContract>();
   return useReadAgain(() => rpc.call("slack_task_conversation", { threadId, channel }), [rpc, threadId, channel]);
@@ -278,7 +272,6 @@ export function TaskPostsRead({ threadId, channel, save }: { threadId: string; c
   return <TaskPosts channel={channel} read={read} save={save} onChange={again} />;
 }
 
-/** What a message written through a task sets off. */
 const THROUGH_TASK = "It goes through this task: its session sees it, and the answers come back here.";
 
 /** A conversation as a task's tab shows it: only the posts that went to the task, and the way to the whole of it. A message written here goes through the task. */

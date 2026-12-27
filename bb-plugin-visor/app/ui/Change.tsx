@@ -9,7 +9,6 @@ import { OnSheet } from "./Field";
 import { ScrollBody } from "./Sheet";
 import { control, corner, frame, line, sheetInk, sheetType, tone, type } from "./tokens";
 
-/** How many lines a file, or many, gained and lost. */
 export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
     <>
@@ -38,7 +37,6 @@ export function ChangeFoot({ children }: { children: ReactNode }) {
   return <OnSheet.Provider value={true}><InBar.Provider value={true}><footer className={cn("flex shrink-0 flex-col gap-2 px-4 pt-3 pb-3 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[2], "[&>button]:w-full [&>button]:justify-start [&>button]:py-2")}>{children}</footer></InBar.Provider></OnSheet.Provider>;
 }
 
-/** The head of the list: its name, and how large the change is. */
 export function ChangeTitle({ size, says }: { size: string; /** What the change does, in the report's words. */ says: string | null }) {
   return (
     <div>
@@ -49,7 +47,6 @@ export function ChangeTitle({ size, says }: { size: string; /** What the change 
   );
 }
 
-/** One repo's files under its name and size. */
 export function ChangeRepo({ name, size, aside, away, children }: { name: string; size: string; aside: ReactNode; /** Out of view and kept, so its folds stand as the reader left them. */ away: boolean; children: ReactNode }) {
   return (
     <section data-change-repo={name} className={cn("min-w-0 flex-col", away ? "hidden" : "flex")}>
@@ -71,7 +68,7 @@ export function ChangeAside({ children }: { children: string }) {
 }
 
 /** A file of the list: its name over its folder, and its size. It has no sign but the check of a file read, as its press opens it beside the list. `word`: "new" or "removed". */
-export function ChangeRow({ path, word, counts, chosen, read, notes, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; read: boolean; /** How many notes the user left on it. */ notes: number; onOpen: () => void }) {
+export function ChangeRow({ path, word, counts, chosen, read, notes, onOpen }: { path: string; word: string | null; counts: { added: number; removed: number }; chosen: boolean; read: boolean; notes: number; onOpen: () => void }) {
   const row = useRef<HTMLButtonElement>(null);
   // A step to the next file from the file's own foot moves the list with it.
   useEffect(() => {
@@ -121,7 +118,6 @@ export function ChangeFile({ path, word, counts, wrap, onWrap, onClose, foot, ch
   );
 }
 
-/** The files before and after the open one, and where it stands. */
 export function ChangeSteps({ before, after, at, of, onStep }: { before: string | null; after: string | null; at: number; of: number; onStep: (by: -1 | 1) => void }) {
   // Two files of one name (index.ts) say their folder too.
   const alike = before !== null && after !== null && nameOf(before) === nameOf(after);

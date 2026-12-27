@@ -2,7 +2,6 @@
 import type { TaskTabId } from "../read/move";
 import type { QueueItem } from "./chief";
 
-/** The pane the waiting thing is decided in. */
 export function homePane(entry: QueueItem): TaskTabId {
   const { item } = entry;
   if (item.kind === "plan" || item.kind === "built" || item.kind === "answer" || item.kind === "pulls") return item.kind;

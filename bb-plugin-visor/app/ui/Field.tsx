@@ -4,13 +4,11 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { control, corner, frame, ink, line, radius, sheetInk, sheetType, surface, type } from "./tokens";
 
-/** Whether a field stands on a sheet, where it takes the sheet's own look. */
 export const OnSheet = createContext(false);
 const SHEET_FIELD = cn("min-h-16 w-full border bg-background px-3 py-2.5 placeholder:text-current placeholder:opacity-60 focus:border-current outline-none", corner.row, frame.edge, sheetType.body, sheetInk[1], "pointer-coarse:text-[16px]");
 
 const FIELD = cn(line.all, radius.box, surface.pane, type.field, ink[1], control.focus, "w-full px-2 placeholder:text-subtle-foreground");
 
-/** One line of text: a search, a filter. */
 export function Field({ className, ...props }: ComponentProps<typeof Input>) {
   // The vendored Input sets its own height under a coarse pointer: the phone height here must win over it.
   return <Input className={cn(FIELD, control.height, "max-md:pointer-coarse:h-11 py-0", className)} {...props} />;

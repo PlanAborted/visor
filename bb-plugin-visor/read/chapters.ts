@@ -34,7 +34,6 @@ const isAside = (file: Changed): boolean => isTest(file) || isSmall(file);
 
 /** A file as a report names it: a linked repo's starts with the repo's name, and the thread's own repo's does not. */
 const saidOf = (file: Pick<Changed, "repo" | "path">, linked: readonly string[]): string => (linked.includes(file.repo) ? `${file.repo}/${file.path}` : file.path);
-/** Whether a named file or folder is this file, or holds it. */
 const holds = (named: string, said: string): boolean => said === named || said.startsWith(`${named.replace(/\/+$/, "")}/`);
 
 /** The chapter each file is in, by its place, the closest name first: a file named beside its folder is in the chapter that names the file. */
@@ -43,7 +42,6 @@ function chapterAt(said: string, chapters: readonly Pick<Chapter, "files">[]): n
   return named.sort((one, other) => other.length - one.length)[0]?.at ?? null;
 }
 
-/** A swarm's parts as chapters: each on the files its split gives it. */
 export const partChapters = (split: readonly SplitPart[]): Chapter[] =>
   split.map(({ name, builds, repo, owns }) => ({ title: name, why: builds, files: owns.map((path) => (repo ? `${repo}/${path}` : path)) }));
 

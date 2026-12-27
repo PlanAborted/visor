@@ -12,14 +12,12 @@ export interface WaitTarget {
   task: Pick<Task, "kind" | "part" | "hold" | "opened" | "land" | "built" | "landing" | "pulls" | "reopened" | "steps"> | null;
 }
 
-/** How a landed task landed, as the waiting session reads it. */
 function landedHow(task: NonNullable<WaitTarget["task"]>): string {
   if (task.land?.state === "landed") return `landed its work on ${landsOn(task)}`;
   if (allMerged(task)) return "merged its pull requests";
   return "ended with nothing to land";
 }
 
-/** What the target's close says to a wait: whether its task landed first, for a task that lands. */
 function closedHow(task: WaitTarget["task"]): string {
   if (!task || task.kind !== "change") return "is closed";
   return hasLanded(task) ? `${landedHow(task)}, and is closed` : "is closed, without landing";
@@ -49,7 +47,6 @@ export function readWaitEnd({ until, step }: Pick<ThreadWait, "until" | "step">,
 export const TIME_WAIT =
   "A wait that only a time ends is tied with visor_wait: until time, at that moment (a date with its hour, like 2026-12-26T23:00), and holds with the step's number when it holds a step. The plugin wakes the session at that time.";
 
-/** Whether a wait on a time ended. */
 export const isDue = (wait: Pick<TimeWait, "at">, now: number): boolean => wait.at <= now;
 
 /** What a wait waits for, after "until": "it lands", "its step "Deploy" is done", or "26 Dec, 23:00". */
@@ -58,22 +55,18 @@ export function untilText(wait: Pick<ThreadWait, "until" | "step"> | Pick<TimeWa
   return wait.until === "step" ? `its step "${wait.step}" is done` : `it ${wait.until}`;
 }
 
-/** What a step's waitsOn waits for: a task's landing, or a thread with no task resting. */
 export function waitOfStep(target: WaitTarget): Pick<ThreadWait, "until" | "step"> {
   return { until: target.task ? "lands" : "rests", step: null };
 }
 
-/** The steps of a task that wait on another thread, with their number. */
 export function stepWaits(task: Pick<Task, "steps">): { number: number; step: Step & { waitsOn: string } }[] {
   return task.steps.flatMap((step, index) => (step.state === "waiting" && step.waitsOn ? [{ number: index + 1, step: step as Step & { waitsOn: string } }] : []));
 }
 
-/** The threads a task waits on, through its steps and its waits. */
 export function waitedOn(task: Pick<Task, "steps" | "waits">): Set<string> {
   return new Set([...stepWaits(task).map(({ step }) => step.waitsOn), ...threadWaits(task.waits).map((wait) => wait.on)]);
 }
 
-/** The steps of a task that wait with no link (isUnlinkedWait), with their number. */
 export function unlinkedWaits(task: Pick<Task, "steps" | "waits">): { number: number; step: Step }[] {
   return task.steps.flatMap((step, index) => (isUnlinkedWait(step, task.waits) ? [{ number: index + 1, step }] : []));
 }
@@ -91,7 +84,6 @@ export function unlinkedLine(task: Pick<Task, "steps" | "waits">, number: number
   return `No link ends step ${number}'s wait, so nothing wakes you when it ends, and the step stands in the user's On you. ${TIME_WAIT}`;
 }
 
-/** The steps of a task that wait on one of its tickets, with their number. */
 export function ticketWaits(task: Pick<Task, "steps">): { number: number; step: Step & { waitsOnTicket: TicketWait } }[] {
   return task.steps.flatMap((step, index) => (step.state === "waiting" && step.waitsOnTicket ? [{ number: index + 1, step: step as Step & { waitsOnTicket: TicketWait } }] : []));
 }
@@ -122,7 +114,6 @@ export function waitFacts(task: Parameters<typeof hasLanded>[0] & Pick<Task, "st
   });
 }
 
-/** Where a wait's target stands, as the chief reads it beside the wait. */
 export const TARGET_STATES = ["open", "held", "landed", "closed", "gone"] as const;
 export type TargetState = (typeof TARGET_STATES)[number];
 export function targetStateOf({ thread, task }: WaitTarget): TargetState {

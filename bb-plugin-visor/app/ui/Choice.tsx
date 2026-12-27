@@ -8,7 +8,6 @@ export function Tag({ tone: t, children }: { tone: "ok" | "you" | "warn" | "bad"
   return <span className={cn("px-1.5 py-px", radius.box, line.all, type.label, tone[t])}>{children}</span>;
 }
 
-/** A press that goes somewhere: its own colour and an underline, at rest. */
 // Under a finger a link is 44 px tall, as a press is: its padding grows, not its text.
 /** A link inside a line that must keep its height: a row that is itself a press, a chip, a title. */
 export const INLINE_LINK = cn("cursor-pointer text-primary underline underline-offset-2 hover:text-primary/80", radius.box, control.focus);

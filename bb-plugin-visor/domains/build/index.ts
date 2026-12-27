@@ -43,7 +43,6 @@ const draftsSchema = z
   .default([])
   .describe("Each draft message to a colleague (a Slack DM or a thread reply, in any language) this report holds, word for word as you proposed it with visor_propose_message, or as the user sent it; [] when it holds none.");
 
-/** The answer as the session reports it: the stored answer, and the drafts it holds. */
 export const reportedAnswerSchema = answerSchema.safeExtend({ drafts: draftsSchema });
 
 export const reportedBuiltSchema = builtSchema.omit({ diagram: true }).extend({
@@ -90,7 +89,6 @@ export interface Accepted {
   startsTurn: boolean;
 }
 
-/** The last line a check printed. */
 const lastLine = (output: string): string => output.trimEnd().split("\n").at(-1)!.trim();
 
 /** What visor_report_built answers once it took a report: its check runs in the background, on the commits it names. */
@@ -438,7 +436,6 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     }
   })().catch((cause) => bb.log.warn(`report checks not resumed: ${String(cause)}`));
 
-  /** Record an answer task's answer for the user, or say why not. */
   async function reportAnswer(threadId: string, answer: Answer): Promise<number> {
     const task = await requireTask(threadId);
     if (task.kind !== "answer") throw new Error("This is a change task: it ends on what was built, with visor_report_built.");
@@ -607,7 +604,6 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     },
   };
 
-  /** Start the change task an agreed answer names, once, and record its thread on the answer. */
   async function buildAgreed(threadId: string, task: Task, answer: AnswerArtifact): Promise<Task> {
     const change = answer.body.change;
     if (!change) throw new Error("This answer names no change to build");
@@ -672,7 +668,6 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     },
   ];
 
-  /** Run handler on each Accept of what was built, in the order handlers were added. */
   function onAccepted(handler: (accepted: Accepted) => void) {
     acceptedHandlers.push(handler);
   }

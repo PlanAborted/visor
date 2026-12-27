@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { Mark } from "./Mark";
 import { control, corner, frame, sheetInk, sheetType } from "./tokens";
 
-/** The room a page gives one sheet: on a phone the whole screen, from edge to edge. */
 export function SheetRoom({ children }: { children: ReactNode }) {
   return <div className={cn("h-full min-h-0 md:p-4 md:pt-1", frame.letters, frame.phone, frame.phoneTop)}>{children}</div>;
 }
@@ -35,7 +34,6 @@ export function Pager({ place, name, onName, onStep, why = null, stale = null }:
   );
 }
 
-/** The way back from a page inside a pane, over it. */
 export function BackRow({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={cn("-ml-7 inline-flex min-h-7 cursor-pointer items-center self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>

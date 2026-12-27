@@ -7,7 +7,6 @@ import { landingStopped } from "../../../read/move.js";
 import type { Task } from "../../../model/index.js";
 import { NOT_SAID, partRefusal, quoteSchema, type ChiefToolKit } from "./kit.js";
 
-/** The act the user's words name: opening a pull request, or updating one that is open with its new draft. */
 const OPENS = /\bopen\b/i;
 /** "update … PR", with the words between them: a noun ("any update since PR 586?") asks for news. */
 const UPDATES = /(?<!\b(?:an|any|the)\s+)\bupdate\s+((?:(?!\bupdate\b).)*?)\b(?:prs?|pull requests?)\b/gi;

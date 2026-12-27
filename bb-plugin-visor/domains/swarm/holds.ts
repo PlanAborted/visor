@@ -12,7 +12,6 @@ const heldKey = (leadId: string) => `swarm-held:${leadId}`;
 export type SwarmHolds = ReturnType<typeof createSwarmHolds>;
 
 export function createSwarmHolds(bb: BbPluginApi, deps: Pick<SwarmDeps, "readTask" | "updateTask" | "waitTarget" | "isCapHold" | "stopLanding" | "landRested" | "forgetSent" | "moved">) {
-  /** Each part still open and not in the swarm's branch. */
   async function openParts(lead: Task): Promise<{ thread: string; task: Task; working: boolean }[]> {
     const open = [];
     for (const thread of Object.values(lead.swarm?.threads ?? {})) {

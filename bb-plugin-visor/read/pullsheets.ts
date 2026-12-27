@@ -23,7 +23,6 @@ export interface Target {
   detail: string;
 }
 
-/** Whether what the user ticked, held by its key, is still the target the sheet shows. */
 export const isTicked = (held: string | null, target: Target | null): boolean => target !== null && held === target.key;
 
 /** What a sheet's bar and its question say. With no target there is nothing to tick, and no press that acts on GitHub. */
@@ -41,7 +40,6 @@ export function draftChecked(task: Pick<Task, "built">, draft: KeptDraft): { sho
   return { shown: run?.exit === 0 ? "The project's check passed." : null, gap: gap.length > 0 ? gap.join(" ") : null };
 }
 
-/** Why the drafts wait now: who accepted the work, whether its checks passed, and that nobody sees it yet. */
 export function openWhy(task: Task, acceptedAt: number | null, now: number): string {
   const { built } = task;
   const passed = draftsLeft(task).every((draft) => draftChecked(task, draft).shown !== null) && (built?.body?.checks ?? []).every((check) => check.passed);
@@ -51,7 +49,6 @@ export function openWhy(task: Task, acceptedAt: number | null, now: number): str
   return [accepted, task.opened.length === 0 ? "Nothing is on GitHub yet." : null, over === null ? null : `${over}.`].filter((each) => each !== null).join(" ");
 }
 
-/** Who is asked to review each draft: in one sentence when it is the same people for all, else repo by repo. */
 function reviewSaid(drafts: readonly KeptDraft[], people: readonly SlackColleague[]): string {
   const said = (logins: readonly string[], what: string) => (logins.length === 0 ? `Nobody is asked to review ${what}.` : `${listed(logins.map((login) => nameOf(people, login)))} ${logins.length === 1 ? "reviews" : "review"} ${what}.`);
   const setOf = (draft: KeptDraft) => JSON.stringify([...draft.reviewers].sort());
@@ -99,7 +96,6 @@ function remarksSaid(replies: readonly Reply[]): string | null {
 export const remarksOf = (task: Pick<Task, "replies">, pull: Pick<Pull, "repo">): Reply[] =>
   task.replies?.status === "approved" && task.replies.body.repo === pull.repo ? task.replies.body.replies.filter((_, index) => task.replies?.kept?.[index] !== false) : [];
 
-/** Why the merge is asked now: what the work is for, who approved it, and whether anything else holds it. */
 export function mergeWhy(task: Pick<Task, "intent">, pull: Pull, people: readonly SlackColleague[]): string {
   const approved = pull.approvedBy.length > 0 ? `${listed(pull.approvedBy.map((login) => nameOf(people, login)))} approved it` : null;
   const free = pull.comments.length === 0 && pull.review !== "waiting" && !pull.changesAsked;

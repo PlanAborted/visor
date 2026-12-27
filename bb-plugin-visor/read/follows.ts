@@ -17,14 +17,12 @@ const STORE_ASKS: Record<StoreNeed["store"], (name: string | null) => string> = 
   [StoreKind.unread]: () => "visor could not read which password store it uses, so it can ask for one at the Mac or in the terminal.",
 };
 
-/** One sentence for each password store a command needs: what it asks of the user, and where. */
 export const storeWords = (stores: readonly StoreNeed[]): string[] =>
   stores.map(({ store, name, sure }) => {
     const asks = STORE_ASKS[store](name);
     return sure ? asks.charAt(0).toUpperCase() + asks.slice(1) : `Depending on the environment it loads, ${asks}`;
   });
 
-/** What follows the answer to a question. */
 export function questionFollows(task: Task, decision: Pick<Decision, "id"> & Partial<Pick<Decision, "part">>): string {
   const next = waitingDecisions(task).find((each) => each.id !== decision.id);
   if (next) return next.command === null ? "The next question of this task opens here." : "A command of this task then waits here for your press.";
@@ -37,7 +35,6 @@ export function questionFollows(task: Task, decision: Pick<Decision, "id"> & Par
   return `Claude goes on with step ${step.number}: ${step.step.title}.`;
 }
 
-/** What follows the press that runs a command. */
 export function goFollows(task: Pick<Task, "hold">, decision: Pick<Decision, "go">): string {
   const runs = decision.go ? `It takes ${decision.go.takes} in this task's terminal` : "It runs in this task's terminal";
   return `${runs}, and Claude gets the result${task.hold ? " once you resume the task" : ""}.`;

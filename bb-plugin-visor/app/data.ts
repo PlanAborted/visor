@@ -26,7 +26,6 @@ import { reasonOf } from "./ui/reason.js";
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
 let taskCache: TaskCache | null = null;
 
-/** The window's one copy of the tasks, made on the first read: every pane, probe and list draws from it. */
 function taskCacheOver(rpc: Rpc): TaskCache {
   if (taskCache === null) {
     taskCache = createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null)) });
@@ -41,7 +40,6 @@ function useTaskCache(): TaskCache {
 
 /** On the return of the connection the cache reads every copy again by itself (outage.onReturn). */
 const readByCache = () => {};
-/** A task changed on the server: its thread's copy is read again. */
 function useTaskChanges(cache: TaskCache): void {
   useLive([TASKS_CHANGED], readByCache, (payload) => cache.changed((payload as { threadId: string }).threadId));
 }
@@ -74,7 +72,6 @@ export interface AllTasks {
   retry: () => void;
   /** Read a closed thread's task, unless the window holds what it has or `again` (a retry). */
   readClosed: (threadId: string, again?: boolean) => void;
-  /** Why the last read of a thread's task failed, or null. */
   failedOf: (threadId: string) => string | null;
 }
 
@@ -92,7 +89,6 @@ export function useAllTasks(): AllTasks {
   return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
 }
 
-/** How the tasks shown stand (outage.ts), and the press that reads them again. */
 export function useStands(): { stands: Stands; retry: () => void } {
   const cache = useTaskCache();
   useTaskChanges(cache);
@@ -107,7 +103,6 @@ export function useStands(): { stands: Stands; retry: () => void } {
 let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;
 let turnWaitsCache: WaitsCache<TurnWait> | null = null;
 
-/** The window's one copy of the slot waits, made on the first read. */
 function slotWaitsCacheOver(rpc: Rpc): WaitsCache<TaskSlotWait> {
   slotWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("slot_waits", null)));
   return slotWaitsCache;
@@ -123,7 +118,6 @@ export function useSlotWaits(): WaitsState<TaskSlotWait> & { retry: () => void }
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
 
-/** The window's one copy of the turn waits, made on the first read. */
 function turnWaitsCacheOver(rpc: Rpc): WaitsCache<TurnWait> {
   turnWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("turn_waits", null)));
   return turnWaitsCache;
@@ -150,7 +144,6 @@ export function useTurnWaits(): ReadonlyMap<string, TurnWait> {
 /** bb's status of a thread whose last turn failed. */
 const FAILED = "error";
 
-/** A task's slot wait as the thread's state holds it, or null. */
 export const slotWaitOf = (waits: ReadonlyMap<string, TaskSlotWait>, threadId: string): ThreadState["slotWait"] => {
   const wait = waits.get(threadId);
   return wait ? { holder: wait.holder, since: wait.since } : null;
@@ -344,7 +337,6 @@ export interface NowRead {
   failed: string | null;
 }
 
-/** What works on a thread now, read while `reads` holds and again each time the host says it changed. */
 export function useNow(threadId: string, reads: boolean): NowRead {
   const rpc = useRpc<typeof rpcContract>();
   const [read, setRead] = useState<NowRead>({ now: null, failed: null });
@@ -419,7 +411,6 @@ export interface RanksRead {
 
 let ranksCache: RanksCache | null = null;
 
-/** The window's one copy of the order, made on the first read: the task list and each priority action draw from it. */
 function ranksCacheOver(rpc: Rpc): RanksCache {
   ranksCache ??= createRanksCache(() => outage.read(() => rpc.call("ranks_all", null)));
   return ranksCache;
@@ -435,7 +426,6 @@ export function useRanks(): RanksRead {
   return useMemo(() => ({ ranks, failed, retry }), [ranks, failed, retry]);
 }
 
-/** The time, read again every `stepMs`. */
 export function useClock(stepMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

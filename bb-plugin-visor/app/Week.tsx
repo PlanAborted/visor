@@ -20,12 +20,10 @@ import { ClaimRow, Claims, DayStacks, Drawing, fill, LaneTapes, Legend, LIVE_ROO
 
 interface WeekReads {
   overview: Read<Overview>;
-  /** Reads all of it again. */
   reload: () => void;
   now: number;
 }
 
-/** A part of the week, or why it is not read. */
 function PartRead<T>({ part, what, reload, children }: { part: { ok: true; value: T } | { ok: false; why: string }; what: string; reload: () => void; children: (value: T) => ReactNode }) {
   return part.ok ? <>{children(part.value)}</> : <ReadFailed what={what} why={part.why} onRetry={reload} />;
 }
@@ -37,7 +35,6 @@ function usageTone(read: WindowRead): UsageTone {
   return (read.paceEnd ?? read.usedPercent) > HALF ? "warn" : "ok";
 }
 
-/** One window: its name and its use over its bar, or that it reset since it was read. */
 function UsageWindowRow({ window, now }: { window: UsageWindow; now: number }) {
   const read = windowReadOf(window, now);
   const line = windowLine(read, now);
@@ -54,7 +51,6 @@ function UsageWindowRow({ window, now }: { window: UsageWindow; now: number }) {
   );
 }
 
-/** An account the work can use, or could: its name, what stands beside it, and its windows. */
 function AccountUsage({ account, provider, now }: { account: UsageAccount; provider: string; now: number }) {
   const { name, about } = accountSaid(account, provider, now);
   return (
@@ -110,7 +106,6 @@ export function UsagePart({ overview, reload, now }: WeekReads) {
   );
 }
 
-/** An open task's tone on the timeline: failed, on the user, at work, or waiting on someone else. */
 function liveOf(row: TaskRow): LiveTone {
   if (row.thread.status === "error") return "bad";
   if (row.task?.hold) return "warn";
@@ -125,7 +120,6 @@ const END_ROOM = 5;
 const LABEL_ROOM = 46;
 /** The width a character of a lane's name takes at 11 px, near enough to cut a name to its room. */
 const CHAR_PX = 6.1;
-/** A lane's pitch and its bar's height, at a desk and on a phone. */
 const LANE = { desk: { pitch: 13, bar: 6 }, phone: { pitch: 7, bar: 4 } } as const;
 /** The axis marks a tick every few hours of the last 24. */
 const TICK_HOURS = { desk: 6, phone: 12 } as const;
@@ -288,7 +282,6 @@ function DoneRows({ done, now }: { done: readonly DoneTask[]; now: number }) {
   );
 }
 
-/** The same tasks as a part to open at the end of the sheet; null with none. */
 export function donePart(overview: Read<Overview>, now: number): FoldPart | null {
   if (overview.at !== "ready" || !overview.data.done.ok || overview.data.done.value.length === 0) return null;
   const done = overview.data.done.value;

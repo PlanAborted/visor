@@ -43,9 +43,7 @@ export interface SwarmDeps {
   notice: Kernel["notice"];
   /** Each file a worktree's commits change since they left a branch (the host's changedSince). */
   changedSince(at: { hostId: string; worktree: string; branch: string }): Promise<string[]>;
-  /** Run a pane's decision as the lead's, with its reason. */
   asLead<T>(reason: string, work: () => Promise<T>): Promise<T>;
-  /** What a lead decides on a part, as the panes decide it. */
   handlers: LeadHandlers;
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
@@ -62,7 +60,6 @@ export interface SwarmDeps {
   forgetSent(threadId: string): Promise<void>;
   /** Close a task, refused while its worktree holds work unless anyway (the tasks domain). */
   closeTask: Tasks["closeTask"];
-  /** Tell the chief about a task of its own. */
   notifyChief(threadId: string, content: Notice): Promise<void>;
 }
 
@@ -77,11 +74,9 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
   /** The threads that lead a swarm: bb asks for a session's tools with no wait, so they are kept here (load, changed). */
   const leads = new Set<string>();
 
-  /** Whether a thread is archived in bb, or gone from it. */
   const closedIn = ({ thread }: Awaited<ReturnType<SwarmDeps["waitTarget"]>>) => !thread || thread.archivedAt != null;
   const isClosed = async (threadId: string) => closedIn(await deps.waitTarget(threadId));
 
-  /** Whether a started part still builds: open, and not in the swarm's branch yet. */
   async function builds(threadId: string): Promise<boolean> {
     const { thread, task } = await deps.waitTarget(threadId);
     return Boolean(thread && thread.archivedAt == null && task && !hasLanded(task));
@@ -108,7 +103,6 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     return states;
   }
 
-  /** Start one part under its lead, on a worktree of the swarm's branch, and keep its thread on the lead's record. */
   async function startPart(leadId: string, lead: Task, swarm: Swarm, part: SplitPart, states: ReadonlyMap<Need, NeedState>): Promise<Swarm> {
     const { projectId, hostId, worktree } = await deps.leadPlace(leadId, part.repo);
     await deps.cutBranch({ hostId, worktree, branch: swarm.branch });
@@ -147,7 +141,6 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     });
   }
 
-  /** Start each part of a lead's split that can run now. */
   async function start(leadId: string): Promise<void> {
     const lead = await deps.readTask(leadId);
     // Only a plan in force starts parts: one that waits, or that the user took back, may no longer hold this split.
@@ -401,7 +394,6 @@ export function createSwarm(bb: BbPluginApi, deps: SwarmDeps) {
     return outsideRefusal((await deps.readTask(lead))?.swarm, name, changed);
   }
 
-  /** The tools a thread gets for the swarm it leads; none for any other thread. */
   const toolsOf = (threadId: string): readonly string[] => (leads.has(threadId) ? LEAD_TOOLS : []);
 
   return { startReady, changed, startAll, dropLeft, load, rested, asked, told: () => wake.toldOf([...leads]), takeFault, outsideOf, toolsOf };

@@ -27,7 +27,6 @@ function useAbout(review: PeerReview, kind: string | null, who: string): string[
   return [kind, `${pullSaid(review)}, by ${who}`, at, review.isDraft ? "still a draft" : null, review.requested ? null : "no longer asks for your review"].filter((part) => part !== null);
 }
 
-/** The problem, what the pull request does about it, and who would notice a mistake. */
 function About({ triage }: { triage: PeerTriage }) {
   return (
     <Claims>
@@ -39,7 +38,6 @@ function About({ triage }: { triage: PeerTriage }) {
 }
 const aboutPart = (triage: PeerTriage | null): FoldPart | null => (triage ? { title: "What it is about", body: <About triage={triage} /> } : null);
 
-/** Where a comment stands: its file and line, which open the changed files on GitHub, and the folder under it. */
 function CommentPlace({ url, comment }: { url: string; comment: PeerComment }) {
   return <SheetAnchor href={`${url}/files`}>{comment.path.split("/").pop()}, line {comment.line}</SheetAnchor>;
 }
@@ -60,7 +58,6 @@ function useEdits(url: string, draft: PeerDraft): [Edits, (change: Partial<Edits
   const edits = read?.of === of ? read : fresh;
   return [edits, (change) => hold(JSON.stringify({ ...edits, ...change })), forget];
 }
-/** The ways out of the sheet: the pull request itself, and the chat where Claude read it. */
 function Ways({ review: { url, threadId } }: { review: PeerReview }) {
   const navigate = useBbNavigate();
   return <WayLinks><SheetAnchor href={url}>Open it on GitHub</SheetAnchor>{threadId ? <SheetLink onClick={() => navigate.toThread(threadId)}>Open the chat where Claude read it</SheetLink> : null}</WayLinks>;

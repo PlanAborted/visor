@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { repoName } from "./line.js";
 
-// ── Repos and their pull requests ────────────────────────────────────────
-
 export const repoSchema = z.object({
   name: repoName,
   path: z.string().min(1),
@@ -63,7 +61,6 @@ export const differsInNothing = (differs: Differs): boolean => differs.title ===
 /** Whose word an open review conversation waits on: the user's when someone else spoke last, the reviewer's when the user did. */
 export const WaitsOn = { user: "user", reviewer: "reviewer" } as const;
 
-/** An unresolved review conversation on a pull request: where it is, who opened it, and whose word it waits on. */
 export const pullThreadSchema = z.object({
   /** GitHub's id of the thread, as visor_review_comments and the replies name it. */
   thread: z.string(),

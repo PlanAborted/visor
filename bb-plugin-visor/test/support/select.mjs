@@ -36,6 +36,7 @@ const READS = {
   "test/sources.test.ts": /^skills\//,
   "test/stage-names.test.ts": /\.(tsx?|md|sh)$/,
   "test/magic-numbers.test.ts": /^lint\//,
+  "test/comment-share.test.ts": /^lint\//,
   "host/context.ts": /^docs\/adr\//,
   "domains/chief/skills.ts": /^skills\/[^/]+\/SKILL\.md$/,
   "test/workflow.test.ts": /./,

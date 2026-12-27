@@ -9,7 +9,6 @@ import { useLive } from "./live";
 /** Between two marks of one visit, in ms: far under the gap that ends one (model/visit.ts), so a mark missed ends none. */
 const MARK_MS = 60_000;
 
-/** Marks the visit on each touch of the window. It draws nothing. */
 export function MarkVisit() {
   const rpc = useRpc<typeof rpcContract>();
   useEffect(() => {

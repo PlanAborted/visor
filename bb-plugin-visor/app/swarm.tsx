@@ -28,7 +28,6 @@ export function useClosedParts(leads: readonly (Task | null | undefined)[], task
   return closed.split(" ").filter(Boolean);
 }
 
-/** Whether a closed part's record is read, from the window's copy of the tasks. */
 export const recordRead = (threadId: string, { tasks, failedOf }: Pick<AllTasks, "tasks" | "failedOf">): RecordRead =>
   tasks?.[threadId] ? RecordRead.read : failedOf(threadId) === null ? RecordRead.reading : RecordRead.failed;
 
@@ -59,13 +58,11 @@ export function useSwarmParts(task: Task | null | undefined): PartNow[] {
   });
 }
 
-/** Where a part stands, with its time. */
 function standSaid({ state, said, since }: PartNow, now: number): string {
   if (state === PartState.in) return since === null ? "Done" : `Done at ${clockOf(since)}`;
   return since === null ? said.say : `${said.say}, for ${agoAt(since, now)}`;
 }
 
-/** A row for each part given: its name opens its page, and beside it stands where it is. */
 export function PartRows({ parts }: { parts: readonly PartNow[] }) {
   const navigate = useBbNavigate();
   const now = useMinute();
@@ -88,7 +85,6 @@ export function PartRows({ parts }: { parts: readonly PartNow[] }) {
 export const partsFold = (parts: readonly PartNow[]): FoldPart | null =>
   parts.length === 0 ? null : { title: "The parts", holds: count(parts.length, "part"), body: <PartRows parts={parts} /> };
 
-/** What each part of a split builds, what it alone changes, and what it waits for. */
 export function SplitRows({ split }: { split: readonly SplitPart[] }) {
   return (
     <Claims>
@@ -113,7 +109,6 @@ export function SplitRows({ split }: { split: readonly SplitPart[] }) {
   );
 }
 
-/** How a swarm runs, for the user who approves its split. */
 export function HowItRuns({ split }: { split: readonly SplitPart[] }) {
   const lines = [
     split.length > SWARM_PARTS_MAX ? `Up to ${SWARM_PARTS_MAX} parts at once, each in a session of its own.` : "Each part in a session of its own, at the same time where none waits for another.",
@@ -123,7 +118,6 @@ export function HowItRuns({ split }: { split: readonly SplitPart[] }) {
   return <SheetPart label="How it runs"><Claims>{lines.map((line) => <ClaimRow key={line} state="said" claim={line} />)}</Claims></SheetPart>;
 }
 
-/** What still comes once the parts are in. */
 export function AfterTheParts() {
   const lines = ["The whole test run, once, on the finished branch.", "The fixes of what it finds, and their review.", "One report, for you to accept."];
   return <SheetPart label="What is left after them"><Claims>{lines.map((line) => <ClaimRow key={line} mark={<Mark name="todo" />} claim={line} />)}</Claims></SheetPart>;

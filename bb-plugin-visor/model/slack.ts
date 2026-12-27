@@ -24,11 +24,9 @@ export const SLACK_RETIRED = ["people"] as const;
  */
 export const slackColleagueSchema = z
   .object({
-    /** Their Slack user id. */
     id: z.string().regex(/^[UW][A-Z0-9]+$/, "A Slack user id reads like U0123ABCD."),
     /** The name the plugin labels them with. */
     name: z.string().trim().min(1),
-    /** What they do for the user, such as PO or back-end dev. */
     role: z.string().trim().min(1, "Write their role, such as PO."),
     /** Their GitHub login, which names them on a reply to their review comment; set by hand on the Messages page. */
     github: z
@@ -64,7 +62,6 @@ export const slackMessageSchema = z.object({
 });
 export type SlackMessage = z.infer<typeof slackMessageSchema>;
 
-/** One message of a Slack thread as the host reads it, with its author's Slack name. */
 export const slackPostSchema = z.object({
   user: z.string(),
   name: z.string(),
@@ -84,7 +81,6 @@ export const slackLastSchema = z.object({
   /** Its text, cut to one row; null where the plugin keeps no text of the thread, as for one brought to the chief. */
   text: z.string().nullable(),
   mine: z.boolean(),
-  /** Its Slack ts. */
   ts: z.string(),
 });
 export type SlackLast = z.infer<typeof slackLastSchema>;
@@ -92,7 +88,6 @@ export type SlackLast = z.infer<typeof slackLastSchema>;
 /** A Slack message's key, its channel and its ts, as the plugin names one to the chief: C123:1700000000.000100. */
 export const SLACK_KEY = /^[A-Z0-9]+:\d+\.\d+$/;
 export const SLACK_KEY_RULE = "A Slack message key reads like C123:1700000000.000100.";
-/** How a label names a colleague the people list does not hold. */
 export const NOT_LISTED = "not in the people list";
 
 /** A Slack thread the plugin brought to a task, as it last read it: one note per thread, kept in the task record. */
@@ -122,7 +117,6 @@ export const SLACK_REFUSED = "refused by Slack";
 export const NO_EM_DASH = "No em dash: use a colon, a comma, parentheses or a full stop.";
 const messageText = z.string().trim().min(1).refine((text) => !text.includes("\u2014"), NO_EM_DASH);
 
-/** One message to Slack, in the user's name: where it goes, and what it says. */
 export const outgoingSchema = z.object({
   /** The channel it goes to: one of the task's Slack threads' channels; null for a new DM, which opens only when it is sent. */
   channel: z.string().trim().min(1).nullable(),
@@ -150,9 +144,7 @@ export const draftSchema = z
     whyNot: whyNotSchema,
     /** What it adds to what the user already wrote there, when theirs is the last post. */
     adds: line.nullable().default(null),
-    /** What shows that the message is true, which the user reads beside it. */
     shown: line.nullable().default(null).describe("What shows that the message is true: what you ran or read, and what it showed. The user reads it beside the text, under Is it true?"),
-    /** What the message says that nothing shows. */
     unshown: line.nullable().default(null).describe("What the message says that nobody checked, such as a date nobody set. Null when all of it was seen to be so."),
     /** The user's own words that ask for a message again, after they dropped one for the same post. */
     quote: z.string().trim().min(1).nullable().default(null),
@@ -161,7 +153,6 @@ export const draftSchema = z
   .refine((draft) => draft.person === null || draft.thread === null, "A new DM has no thread: give thread null with person.");
 export type Draft = z.infer<typeof draftSchema>;
 
-/** A colleague in the workspace, as Slack names them: whom the user can start a DM with. */
 export const slackPersonSchema = z.object({
   id: z.string(),
   /** The name they show, which they choose and which need not be unique. */
@@ -271,11 +262,9 @@ export type SlackTalk = z.infer<typeof slackTalkSchema>;
 /** A conversation's authors but the user: their Slack names by their Slack ids. */
 export type SlackMembers = SlackTalk["members"];
 
-/** An open task as a conversation names it: its thread, its title and its ticket keys. */
 export const slackTaskSchema = z.object({ threadId: z.string(), title: z.string(), keys: z.array(z.string()) });
 export type SlackTask = z.infer<typeof slackTaskSchema>;
 
-/** One conversation on the Messages page: a DM, a group DM or a channel, whole, with the open tasks its posts went to. */
 export const slackTalkRowSchema = z.object({
   channel: z.string(),
   kind: z.string(),

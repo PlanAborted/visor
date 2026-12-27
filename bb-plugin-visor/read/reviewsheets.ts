@@ -18,7 +18,6 @@ export const reviewPath = ({ repo, number }: Pick<PeerReview, "repo" | "number">
 
 const mustsOf = (comments: readonly PeerComment[]): number => comments.filter((comment) => comment.weight === "must").length;
 
-/** What Claude does on a review, or why it does nothing more. */
 export const REVIEW_SAID: Record<ReviewState, string> = {
   ask: "Claude has not read it",
   starting: "Claude starts to read it",
@@ -31,7 +30,6 @@ export const REVIEW_SAID: Record<ReviewState, string> = {
   submitted: "You sent the review",
 };
 
-/** A review's row: its mark, and one sentence under its title. */
 export function reviewRow(review: ListedReview, who: string): { mark: RowMark | "todo"; say: string } {
   const { state, draft, submitted } = review;
   if (state === REVIEW_STATE.drafted && draft) {
@@ -44,7 +42,6 @@ export function reviewRow(review: ListedReview, who: string): { mark: RowMark | 
   return { mark, say: REVIEW_SAID[state] };
 }
 
-/** How a review went out: "Approved", "3 comments". */
 export const sentSaid = (submitted: PeerReview["submitted"]): string =>
   submitted === null ? "Sent" : submitted.event === "approve" ? (submitted.comments > 0 ? `Approved, with ${count(submitted.comments, "comment")}` : "Approved") : submitted.comments > 0 ? count(submitted.comments, "comment") : "One comment";
 
@@ -52,7 +49,6 @@ export const sentSaid = (submitted: PeerReview["submitted"]): string =>
 const MOVES = [(review: ListedReview) => isYourMove(review.state), (review: ListedReview) => groupOf(review.state) === "asked"];
 /** In each of these, what a revert does not undo first, then what nobody judged, then the rest. */
 const CARES = [({ triage }: ListedReview) => triage?.door === "one-way", ({ triage }: ListedReview) => triage === null];
-/** The place of a review among the rules of an order: that of the first one it meets, else the last. */
 const placeIn = (rules: readonly ((review: ListedReview) => boolean)[], review: ListedReview): number => {
   const met = rules.findIndex((rule) => rule(review));
   return met < 0 ? rules.length : met;
@@ -61,7 +57,6 @@ const placeIn = (rules: readonly ((review: ListedReview) => boolean)[], review: 
 export const openReviews = (reviews: readonly ListedReview[]): ListedReview[] =>
   reviews.filter((review) => review.state !== REVIEW_STATE.submitted).sort((one, other) => placeIn(MOVES, one) - placeIn(MOVES, other) || placeIn(CARES, one) - placeIn(CARES, other));
 
-/** The reviews sent, the last one first. */
 export const sentReviews = (reviews: readonly ListedReview[]): ListedReview[] =>
   reviews.filter((review) => review.state === REVIEW_STATE.submitted).sort((one, other) => (other.submitted?.at ?? 0) - (one.submitted?.at ?? 0));
 

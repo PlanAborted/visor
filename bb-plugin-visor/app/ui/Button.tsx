@@ -47,7 +47,6 @@ export interface ButtonProps extends ComponentProps<"button"> {
   iconOnly?: boolean;
   /** The first of two presses was taken: the label reads Confirm, in the same box. */
   armed?: boolean;
-  /** The press is under way: the label reads Working…, in the same box. */
   pending?: boolean;
 }
 

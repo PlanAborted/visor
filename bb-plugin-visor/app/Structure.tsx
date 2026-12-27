@@ -18,7 +18,6 @@ import { partsOf } from "../read/plan";
 const LEVEL: Record<C4["level"], string> = { context: "System context", container: "Containers", component: "Components" };
 
 function Legend({ used, oneWay = false, events = false }: { used: ReadonlySet<Change>; oneWay?: boolean; events?: boolean }) {
-  // Each change is named in its own colour, as the drawing shows it.
   const coloured = (Object.keys(COLOUR) as (keyof typeof COLOUR)[])
     .filter((change) => used.has(change))
     .map((change) => (
@@ -39,13 +38,11 @@ function Legend({ used, oneWay = false, events = false }: { used: ReadonlySet<Ch
   );
 }
 
-/** How many of the things a diagram draws the work touches, as its row says it. */
 function touched(changes: readonly Change[], noun: string, oneWay = 0): string {
   const count = changes.filter((change) => change !== "untouched").length;
   return [`${count} ${noun}${count === 1 ? "" : "s"} changed`, oneWay > 0 ? `${oneWay} one way` : null].filter(Boolean).join(", ");
 }
 
-/** One drawing under its name and what it changes. */
 function Drawing({ label, summary, children }: { label: string; summary: string; children: ReactNode }) {
   return (
     <SheetPart label={label} side={summary || null}>

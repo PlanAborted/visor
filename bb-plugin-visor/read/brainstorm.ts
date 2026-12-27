@@ -33,10 +33,8 @@ export function waitingRound(interview: Holds): { round: Round; number: number }
   return now && now.round.reactedAt === null && interview?.brainstorm?.endedAt === null ? now : null;
 }
 
-/** The lines of a round's draft that stand one way; none on a round with no draft. */
 export const draftLines = (round: Pick<Round, "draft">, state: DraftState): DraftLine[] => round.draft?.lines.filter((line) => line.state === state) ?? [];
 
-/** The heading each state of the draft stands under. */
 export const STATE_SAID: Record<DraftState, string> = { wanted: "Wanted", ruledOut: "Ruled out", open: "Still open" };
 
 /** What the sheet says of what the user wants, outside its earlier rounds. A line under none of the draft's headings has no state. */
@@ -45,7 +43,6 @@ export interface Stands {
   lines: readonly { text: string; state: DraftState | null }[];
 }
 
-/** What a sheet says of what the user wants, by the lists it draws. */
 export const standsOf = ({ purpose, done, notWanted, touches }: { purpose: string | null; done: readonly string[]; notWanted: readonly string[]; touches: readonly string[] }): Stands => ({
   purpose,
   lines: [
@@ -124,7 +121,6 @@ export function againSaid({ purpose, lines, again, moved }: DraftApart, number: 
   return [`${count(again, more)} of round ${number}'s draft ${again === 1 ? "stands" : "stand"} ${agreed ? "in the intent" : "again later"}.`, ...from].join(" ");
 }
 
-/** Whether the user can agree the round's draft as what they want: it holds something wanted. */
 export const agreeable = (round: Pick<Round, "draft">): boolean => draftLines(round, DraftState.wanted).length > 0;
 
 /** The scene of that name the user reacted to last, whatever its capitals; else the last one shown; null when no round showed it. */
@@ -153,10 +149,8 @@ export function draftSource(interview: Holds, { quote, scene: name }: Pick<Draft
   }
 }
 
-/** The number of the round Claude draws next. */
 export const nextNumber = (interview: Holds): number => (roundNow(interview)?.number ?? 0) + 1;
 
-/** What Claude does while it draws: the first round comes from the ask, each later one from what the user said. */
 export function drawsSaid(interview: Holds): string {
   const next = nextNumber(interview);
   return next === 1 ? "Claude draws possibilities for you" : `Claude draws round ${next} from what you said`;
@@ -172,7 +166,6 @@ export function reactionSaid(scene: Pick<Scene, "name" | "picture" | "reaction">
   }
 }
 
-/** What the user said of a round, in one text: each press by its scene's name, then their own words. */
 export function saidOf(round: Pick<Round, "scenes" | "words">): string {
   const presses = round.scenes.map(reactionSaid).filter((said) => said !== null);
   return [presses.join(". "), round.words].filter(Boolean).join("\n");

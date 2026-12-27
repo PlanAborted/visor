@@ -22,15 +22,12 @@ const OUTSIDE_RECHECK_MS = 60 * 60_000;
 const SETTLE_READ_MS = 2 * 60_000;
 /** How long the checks are followed before the pulls schedule alone reads the task: a large repo's checks run about a quarter of an hour from the first check to the gate. */
 const SETTLE_BUDGET_MS = 60 * 60_000;
-/** A GitHub Actions run's id in a failed check's link. */
 const RUN_ID = /\/actions\/runs\/(\d+)\//;
-/** The owner/name of a pull request's repo in its link. */
 const REPO_OF_URL = /github\.com\/([^/]+\/[^/]+)\/pull\//;
 
 /** A pull request whose checks have not finished on its head: GitHub registers none yet, or they run. */
 const checksUnsettled = (task: Pick<Task, "opened">): boolean => livePulls(task).some((pull) => pull.checks === "none" || pull.checks === "running");
 
-/** The notice that sends a session to check whether its pull request's outside wait on failed checks cleared. */
 function outsideRecheck(pull: Pull & { outside: NonNullable<Pull["outside"]> }): Notice {
   const runs = [...new Set(pull.outside.run.split("\n").flatMap((link) => link.match(RUN_ID)?.[1] ?? []))];
   const repo = pull.url.match(REPO_OF_URL)?.[1] ?? pull.repo;
@@ -106,7 +103,6 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       const pressed = !isDeepStrictEqual(pull.differs, found.before.differs) || pull.draftVersion !== found.before.draftVersion;
       return pressed ? { ...found.now, differs: pull.differs, draftVersion: pull.draftVersion } : found.now;
     }) }));
-    // The merge that finishes a task closes it.
     if (opened.some((pull, index) => pull.state === "merged" && task.opened[index]?.state !== "merged")) {
       void closeFinished(threadId).catch((cause) => bb.log.warn(`merged task not closed for ${threadId}: ${String(cause)}`));
     }
@@ -341,7 +337,6 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
     for (const threadId of await openThreads()) await follow(threadId);
   });
 
-  /** The repo of a task a command names, or its first. */
   async function repoOf(threadId: string, name: string | undefined) {
     const task = await requireTask(threadId);
     const { hostId, repos } = await reposOf(threadId, task);

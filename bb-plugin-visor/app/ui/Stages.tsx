@@ -10,11 +10,9 @@ import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from
 import { RowCover, TaskRow } from "./TaskRow";
 import type { Part, PartRow } from "../../read/parts";
 
-/** A quiet word that is a press or a link: underlined, and as tall as a finger on a phone. */
 export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-h-6 min-w-0 items-center max-md:min-h-11 disabled:cursor-default disabled:opacity-50");
 /** A link that is part of a row's own words: plain until the pointer is on it, as tall as a finger on a phone without moving its line. */
 export const ROW_LINK = cn(control.focus, "hover:underline max-md:-my-[11px] max-md:inline-block max-md:py-[11px]");
-/** A row's own words as a press that opens them: underlined, in the row's ink. */
 export function RowPress(props: ComponentProps<"button">) {
   return <button type="button" className={cn(frame.link, control.focus, "text-left max-md:-my-3 max-md:py-3", sheetInk[1])} {...props} />;
 }
@@ -22,12 +20,10 @@ export function QuietPress({ className, ...props }: ComponentProps<"button">) {
   return <button type="button" className={cn(QUIET_LINK, className)} {...props} />;
 }
 
-/** The facts over what a task is for: short words on one wrapping line. */
 export function FactLine({ children, ...props }: ComponentProps<"p">) {
   return <p className={cn("mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 empty:hidden md:[&_:is(a,button)]:min-h-0", sheetType.small, sheetInk[2])} {...props}>{children}</p>;
 }
 
-/** What the task is for, under its small heading. */
 export function Purpose({ children }: { children: ReactNode }) {
   return (
     <section>
@@ -37,17 +33,14 @@ export function Purpose({ children }: { children: ReactNode }) {
   );
 }
 
-/** The small presses at the end of the column. */
 export function PartActs({ children }: { children: ReactNode }) {
   return <div className={cn("mt-5 flex flex-wrap gap-4 max-md:mt-2 max-md:gap-6", sheetType.small, sheetInk[2])}>{children}</div>;
 }
 
-/** A quiet line under the stages, with presses among its words. */
 export function PartLine({ children }: { children: ReactNode }) {
   return <p className={cn("mt-5 flex flex-wrap items-center gap-x-1.5", sheetType.small, sheetInk[2])}>{children}</p>;
 }
 
-/** The quiet press of three dots that opens a menu. */
 export function MenuPress({ label, open, ...props }: ComponentProps<"button"> & { label: string; open: boolean }) {
   return (
     <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} className={cn("-my-1.5 ml-auto grid size-7 shrink-0 cursor-pointer place-items-center rounded-md max-md:my-0 max-md:size-11", frame.hover, control.focus, sheetInk[2])} {...props}>
@@ -56,7 +49,6 @@ export function MenuPress({ label, open, ...props }: ComponentProps<"button"> & 
   );
 }
 
-/** A short list of presses that a press opens, under one quiet line: the arrows walk it, and Escape shuts it. */
 export function PartMenu({ label, shut, children }: { label: string; shut: () => void; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   // The menu took the place of the press under the finger or the pointer: the keyboard goes on from its first row.
@@ -154,7 +146,6 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
   );
 }
 
-/** A press of the box: a small mark and its word, or the return arrow alone. */
 export function TellPress({ className, ...props }: ComponentProps<"button">) {
   return <button type="button" className={cn("-ml-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-foreground disabled:cursor-default disabled:opacity-60 max-md:min-h-11 max-md:min-w-11 max-md:pr-3.5", frame.hover, control.focus, sheetType.small, sheetInk[2], className)} {...props} />;
 }
@@ -201,11 +192,9 @@ function TellSend({ tell, className }: { tell: ReturnType<typeof useTell>; class
   );
 }
 
-/** The box that tells Claude something: the text, then its presses and a return arrow. */
 export function TellBox({ placeholder, send, children }: {
   placeholder: string;
   send: (text: string) => Promise<unknown>;
-  /** The presses at the row's start, given the text typed and a way to clear it. */
   children?: (text: string, clear: () => void) => ReactNode;
 }) {
   const tell = useTell(send);
@@ -221,7 +210,7 @@ export function TellBox({ placeholder, send, children }: {
   );
 }
 
-/** The same on one line, the text and the return arrow: at the foot of a phone's calm sheet, or `small` in the task list. */
+/** TellBox on one line, the text and the return arrow: at the foot of a phone's calm sheet, or `small` in the task list. */
 export function TellLine({ placeholder, send, small = false }: { placeholder: string; small?: boolean; send: (text: string) => Promise<unknown> }) {
   const tell = useTell(send);
   return (
@@ -235,7 +224,6 @@ export function TellLine({ placeholder, send, small = false }: { placeholder: st
   );
 }
 
-/** The room of a page that holds a TaskFrame. */
 export function PageRoom({ children }: { children: ReactNode }) {
   return <div className={cn("flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)}>{children}</div>;
 }
@@ -255,17 +243,14 @@ export function TaskFrame({ label = "About the task", side, wide, column, childr
   );
 }
 
-/** The part of the column that scrolls, over the box. */
 export function ColumnBody({ children }: { children: ReactNode }) {
   return <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] max-md:p-4">{children}</div>;
 }
 
-/** The head of a page's list: what it lists, and the press that changes that. */
 export function ColumnHead({ children, side = null }: { children: string; side?: ReactNode }) {
   return <div className={cn("mb-2 flex items-baseline justify-between gap-3", sheetType.aside, sheetInk[2])}><h2 data-quiet-heading="" className="min-w-0 font-semibold">{children}</h2>{side ? <span className="shrink-0">{side}</span> : null}</div>;
 }
 
-/** What stands under a page's list, in quiet words: how old it is, and the press that reads it again. */
 export function ColumnNote({ children }: { children: ReactNode }) {
   return <div className={cn("mt-3 flex flex-col items-start gap-2 [overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>{children}</div>;
 }
@@ -295,7 +280,6 @@ export function PageName({ press, open = false, children }: { press?: () => void
   );
 }
 
-/** A switch that says its state in words, with a dot: filled in Claude's colour when it is on. */
 export function SwitchWord({ on, children, ...props }: ComponentProps<"button"> & { on: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap hover:text-foreground disabled:opacity-60", control.focus)} {...props}>
@@ -305,7 +289,6 @@ export function SwitchWord({ on, children, ...props }: ComponentProps<"button"> 
   );
 }
 
-/** A quiet press of one icon, with a word beside it when its state needs one. */
 export function QuietIcon(props: ComponentProps<"button">) {
   return <button type="button" className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 hover:text-foreground disabled:opacity-60", control.focus)} {...props} />;
 }

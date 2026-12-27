@@ -28,7 +28,6 @@ const KEEP = "keep";
 
 const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read ${ago(pull.readAt)} ago`]);
 
-/** When GitHub was last read, as the press that reads it again. */
 export function ReadAgain({ threadId, at }: { threadId: string; at: number | null }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
@@ -124,7 +123,6 @@ function BeforeAfter({ label, now, after }: { label: string; now: ReactNode; aft
 const titleOf = (title: string): ReactNode => <span className={type.mono}>{title}</span>;
 const textOf = (body: string): ReactNode => (body.trim() === "" ? "No text" : <Markdown content={body} />);
 
-/** How a pull request on GitHub differs from its approved draft, and the user's two answers: write the draft on it, or leave it. */
 export function DiffersSheet({ threadId, task, pull, differs }: { threadId: string; task: Task; pull: Pull; differs: Differs }) {
   useMinute();
   const rpc = useRpc<typeof rpcContract>();
@@ -182,7 +180,6 @@ function Later({ threadId }: { threadId: string }) {
   );
 }
 
-/** The pull request that waits on the user's merge: its text first when it differs, then the merge. */
 export const merge: AskSheet = ({ threadId, task }) => {
   const pull = mergeable(task);
   if (!pull) return null;

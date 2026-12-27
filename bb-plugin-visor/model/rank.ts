@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-// ── The priority ─────────────────────────────────────────────────────────
-
 /** A task's priority, first level first: a task nobody set is normal. */
 export const PRIORITY = { urgent: "urgent", normal: "normal", later: "later" } as const;
 export const prioritySchema = z.enum([PRIORITY.urgent, PRIORITY.normal, PRIORITY.later]);
 export type Priority = z.infer<typeof prioritySchema>;
-/** Each level in words, as the user reads it. */
 export const PRIORITY_LABEL: Record<Priority, string> = { urgent: "Urgent", normal: "Normal", later: "Later" };
-/** The levels in the order they serve, first level first. */
 export const PRIORITIES: readonly Priority[] = prioritySchema.options;
 
 /** One choice of the user's: their latest choice for a task is the one that counts. */

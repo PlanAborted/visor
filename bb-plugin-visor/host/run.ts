@@ -21,7 +21,6 @@ export function gitOn(path: string | undefined): string {
   return tools.stdout.trim();
 }
 
-/** The git every host call runs, found once when the host starts. */
 export const GIT = gitOn(process.env.PATH);
 
 export async function git(path: string, ...args: string[]): Promise<string> {

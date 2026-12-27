@@ -18,7 +18,6 @@ export function decidedPlan(current: PlanArtifact | null): PlanArtifact["before"
 }
 const decidedByUser = ({ status, by }: Pick<Decidable, "status" | "by">): boolean => by === "user" && (status === "approved" || status === "sent-back");
 
-/** One list split in what is new or reads otherwise, and what is as it was. */
 export interface Split<T> {
   changed: T[];
   same: T[];
@@ -73,7 +72,6 @@ export interface PlanChange {
   steps: Split<number>;
   /** The titles of the steps that are gone. */
   gone: string[];
-  /** Whether what it touches, and what it leaves out, are as they were. */
   sameReach: boolean;
   sameLeftOut: boolean;
 }

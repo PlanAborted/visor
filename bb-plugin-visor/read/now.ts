@@ -116,7 +116,6 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   }
 }
 
-/** What works on the thread, from what the fold holds. */
 export function nowOf(fold: Fold): Now {
   const inTurn = [...fold.inTurn.values()];
   const isHelper = (each: Running) => each.what === RunningWhat.helper;
@@ -136,7 +135,6 @@ export function nowOf(fold: Fold): Now {
   };
 }
 
-/** What worked on the thread at a moment: its events up to then, folded. */
 export function nowAt(events: readonly ThreadEvent[], at: number): Now {
   const fold = startFold();
   for (const event of events) {

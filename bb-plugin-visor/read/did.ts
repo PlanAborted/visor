@@ -57,9 +57,7 @@ export interface Did {
   words: { label: string; text: string } | null;
   /** The press in the past: "Sent back". */
   verb: string;
-  /** What follows it. */
   follows: string;
-  /** The kind the record keeps it under. */
   kind: RecordKind;
   /** What was chosen, as the record of an interview's answer holds it. */
   choice: string;

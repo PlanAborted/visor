@@ -18,7 +18,6 @@ const SLASH_COMMAND = new RegExp(`^/(?:[\\w-]+:)?${VOICE_SKILL}(?:\\s|$)`);
 const isToolCall = (row: Row, tool: string) =>
   row.kind === "work" && row.workKind === "tool" && row.status === "completed" && (row.toolName === tool || (row.toolName ?? "").endsWith(`:${tool}`));
 
-/** The voice skill ran: the session called it, or the user typed its slash command. */
 const voiceRan = (row: Row) =>
   (isToolCall(row, "Skill") && voiceSkillName(row.toolArgs?.skill)) ||
   (row.kind === "conversation" && row.role === "user" && SLASH_COMMAND.test((row.text ?? "").trimStart()));

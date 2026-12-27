@@ -61,7 +61,6 @@ export function Written({ children }: { children: string }) {
   return <Markdown content={asWritten(children)} />;
 }
 
-/** Words in Slack's own markup, a post or a draft of one, drawn as Slack draws them (read/slackmark.ts). */
 export function SlackText({ children }: { children: string }) {
   return <Markdown content={slackMarkdown(children)} />;
 }

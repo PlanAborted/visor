@@ -45,7 +45,6 @@ export function ShowContext() {
   return null;
 }
 
-/** The toast a show that failed raises: the utility's own reason. */
 const failedToast = (error: string) => experimental_showErrorToast({ error: new Error(error), fallbackMessage: "The show failed." });
 
 function press(composer: PluginComposerApi): void {
@@ -77,7 +76,6 @@ export function ShowAction() {
   );
 }
 
-/** A show press's mark: an eye at rest, a red dot while it records, a turning spinner while it sends. */
 function ShowMark({ phase }: { phase: ShowPhase | null }) {
   if (phase === ShowPhase.sending) return <Icon name="Spinner" aria-hidden="true" className="size-3.5 animate-spin" />;
   if (phase === ShowPhase.recording) return <span aria-hidden="true" className={cn("size-2.5 shrink-0", radius.dot, fill.bad)} />;

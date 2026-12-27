@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { corrected, type Differs, differsInNothing, type HostHandlers, type PullThread, type Reviewer, TEMPLATE_NAME, TEMPLATE_PLACES, WaitsOn } from "../model/index.js";
 import { git, gh, ghAs, type Gh } from "./run.js";
 
-/** GitHub's state of a pull request that is still open, in gh's JSON. */
 const OPEN = "OPEN";
 
 /** What gh says when the branch already has a pull request into the base; its last line is that pull request's link. */
@@ -48,7 +47,6 @@ async function withBodyFile<T>(body: string, write: (file: string) => Promise<T>
   }
 }
 
-/** The owner, repo name and number of a GitHub pull request link. */
 function pullWhere(url: string): { owner: string; name: string; number: string } {
   const where = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
   if (!where) throw new Error(`Not a GitHub pull request link: ${url}`);
@@ -71,12 +69,10 @@ async function askReviewers(as: Gh, url: string, reviewers: string[]): Promise<s
   }
 }
 
-/** The pull request's text and reviewers as GitHub holds them. */
 async function pullText(as: Gh, url: string): Promise<PullText> {
   return JSON.parse(await as("pr", "view", url, "--json", "number,author,title,body,reviewRequests,latestReviews")) as PullText;
 }
 
-/** What gh said when it failed: its stderr, or the error itself when it printed none. */
 function ghFailure(cause: unknown): string {
   const stderr = (cause as { stderr?: unknown }).stderr;
   return typeof stderr === "string" && stderr.trim() !== "" ? stderr.trim() : String(cause);
@@ -131,7 +127,6 @@ interface OpenThread extends ReviewThread {
   replies: { author: string; body: string }[];
 }
 
-/** An open thread as the pull request keeps it: where it is, who opened it, and whose word it waits on. */
 const pullThreadOf = (thread: OpenThread): PullThread => ({
   thread: thread.id,
   where: `${thread.path ?? "the pull request"}${thread.line ? `:${thread.line}` : ""}`,
@@ -265,7 +260,6 @@ function reviewAsked({ reviewRequests, latestReviews }: { reviewRequests?: reado
   return approvedBy.length > 0 ? "approved" : "none";
 }
 
-/** Whether a reviewer's latest review requests changes and no commit came after it. */
 function changesAsked(reviews: readonly { state?: string; submittedAt?: string }[], commits: readonly { committedDate?: string }[]): boolean {
   const last = commits.at(-1)?.committedDate;
   return reviews.some((review) => review.state === "CHANGES_REQUESTED" && (!last || (review.submittedAt ?? "") > last));

@@ -7,7 +7,6 @@ const DAY_HOURS = 24;
 /** Under two days a span is counted in hours. */
 const HOURS_SHOWN = 48;
 
-/** How often a view reads the time again: each second while it counts a running row's seconds, else each minute. */
 export function clockStep(running: boolean): number {
   return running ? SECOND_MS : MINUTE_MS;
 }
@@ -20,7 +19,6 @@ export function agoAt(at: number, now: number): string {
   return hours < HOURS_SHOWN ? `${hours} h` : `${Math.round(hours / DAY_HOURS)} d`;
 }
 
-/** How long a span lasted: seconds under a minute, as a stage of a landing can take, else as agoAt counts. */
 export function lastedFor(ms: number): string {
   return ms < MINUTE_MS ? `${Math.max(0, Math.round(ms / SECOND_MS))} s` : agoAt(0, ms);
 }

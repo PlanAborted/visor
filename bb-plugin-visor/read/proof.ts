@@ -40,7 +40,6 @@ export function claimOf(answer: Answer, media: readonly Medium[]): Claim {
   };
 }
 
-/** A done step as the page draws it: what it did in a plain line, and the raw detail behind it. */
 export interface StepProof {
   /** null when the record holds no plain line. */
   did: string | null;

@@ -51,7 +51,6 @@ export function withPhase(task: Task, at: number): Task {
 /** How far back the measure reads: the tasks that landed in this window. */
 export const FLOW_WINDOW_MS = 14 * 24 * 60 * 60_000;
 
-/** The parts a task's time from its start to its landing splits into. */
 export const FLOW_PARTS = ["building", "user", "others", "slot", "landing", "stops"] as const;
 export type FlowPart = (typeof FLOW_PARTS)[number];
 
@@ -82,7 +81,6 @@ export const median = (values: readonly number[]) => {
   return sorted.length % HALVES === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / HALVES;
 };
 
-/** Each project's flow over the window that ends now, from its tasks' phases and the machine's slot waits. */
 export function flowOf(tasks: readonly { threadId: string; projectId: string; phases: readonly Phase[] }[], waits: readonly SlotWait[], now: number): ProjectFlow[] {
   const byProject = new Map<string, { parts: Record<FlowPart, number>; totals: number[] }>();
   for (const { threadId, projectId, phases } of tasks) {

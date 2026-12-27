@@ -23,7 +23,6 @@ export interface ReposDeps {
   allThreads: Tasks["allThreads"];
   /** The gh command for a folder (the settings domain). */
   ghFor: (path: string) => Promise<string>;
-  /** The setup the projects setting names for a checkout (the settings domain). */
   projectAt: Settings["projectAt"];
 }
 
@@ -163,7 +162,6 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     return { hostId, repo };
   }
 
-  /** Every file the task changed, in each of its repos. */
   async function changedFiles(threadId: string): Promise<Changed[]> {
     const { hostId, repos } = await diffRepos(threadId);
     const read = repos.filter((repo) => repo.missing === null).map(async (repo) => (await changesOf(hostId, repo)).files.map((file) => ({ repo: repo.name, ...file })));

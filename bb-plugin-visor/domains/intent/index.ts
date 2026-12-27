@@ -360,7 +360,6 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
     },
   });
 
-  /** Keep the user's reaction to a round in the decision record. */
   const rememberReaction = (threadId: string, task: Task, round: Round, source?: string) =>
     remember(threadId, task, [{ item: itemKey("round", round.shownAt), kind: "intent", question: round.title, choice: saidOf(round), ...(source ? { source } : {}) }]);
 

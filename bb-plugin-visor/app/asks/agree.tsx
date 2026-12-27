@@ -19,7 +19,6 @@ import type { AskSheet } from "./sheet";
 /** A done-when line of the agreed intent by its number, or its number alone when the intent no longer holds it. */
 const lineOf = (done: readonly string[], line: number) => done[line - 1] ?? `Line ${line}`;
 
-/** The mockups and pictures of the answer: with several mockups, each caption is the press that shows its own. */
 function LookPart({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
   if (artifact.body.mockups.length + artifact.body.media.length === 0) return null;
   return (
@@ -62,7 +61,6 @@ export function AnswerProof({ threadId, task, artifact, done }: { threadId: stri
   );
 }
 
-/** What stands behind an answer. */
 export function answerParts(threadId: string, task: Task, { body, version }: AnswerArtifact, done: readonly string[] = doneLines(task)): readonly (FoldPart | null)[] {
   const met = body.doneWhen.filter((each) => each.met);
   const { whole } = askedOf(task);

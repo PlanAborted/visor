@@ -43,7 +43,6 @@ function undoOf(task: Task): Loud | null {
   return warned();
 }
 
-/** What nobody checked of a requirement: each part that could not run on the laptop, or no run and no picture of it. */
 function uncheckedWhy({ claim, state }: RequirementRow): string[] {
   if (state === Standing.seen) return [];
   if (claim.cannot.length > 0) return claim.cannot.map((why) => `Not checked: ${why}`);
@@ -54,12 +53,10 @@ function uncheckedWhy({ claim, state }: RequirementRow): string[] {
 /** The longest proof that is not a plain line and still reads beside its requirement: about four lines of that column. */
 const SHORT_PROOF = 160;
 
-/** What shows a requirement: the plain line, its pictures, and what the session ran in a fold. */
 function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures: RequirementRow["pictures"]) => ReactNode }) {
   const { claim, pictures, state } = row;
   // An old record's log sentence folds away, but never why a requirement is not met.
   const told = claim.shown ?? (claim.raw && (state === Standing.unmet || claim.raw.length <= SHORT_PROOF) ? claim.raw : null);
-  // A proof that only repeats the requirement shows nothing.
   const said = told === row.text ? null : told;
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
@@ -79,7 +76,6 @@ function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
   return (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media bare threadId={threadId} media={pictures} root={root} />}</Reading>;
 }
 
-/** Each requirement beside what was seen of it. */
 export function SeenRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
   const draw = usePictures(threadId, artifact.body.media);
   return rows.map((row, index) =>
@@ -136,7 +132,6 @@ function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: 
   );
 }
 
-/** What a report that came back says under its question: what the user asked, and how much changed. */
 function changeSaid({ note, count: many }: ReportChange): ReactNode {
   const changed = many === 0 ? "Nothing in it changed since you read it." : `${upperFirst(count(many, "thing"))} changed since you read it.`;
   return <>{note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{note}</b>. </> : null}{changed}</>;
@@ -177,14 +172,12 @@ function WholeRun({ ran, failed }: Pick<BuiltArtifact, "ran"> & { failed: Swarm[
   );
 }
 
-/** The checks behind the sheet, by name and how they went. */
 function checksSaid({ body, ran }: BuiltArtifact): Pick<FoldPart, "title" | "holds"> {
   if (ran.length + body.checks.length === 0) return { title: "What the reviewers said", holds: count(body.reviewedBy.length, "reviewer") };
   const failed = ran.filter((check) => check.exit !== 0).length + body.checks.filter((check) => !check.passed).length;
   return { title: "Every check that ran", holds: failed > 0 ? `${failed} failed` : "All passed" };
 }
 
-/** What the session ran for each requirement and what it printed, with its own long words where the row holds a plain line. */
 function ranPart(rows: readonly ReportRow[]): FoldPart | null {
   const requirements = rows.filter((row): row is RequirementRow => row.kind === "requirement");
   const kept = requirements.flatMap((row) => {
@@ -334,7 +327,6 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   );
 }
 
-/** How a landing stage stands on the sheet. */
 const STAGE: Record<StageState, "seen" | "unmet" | "said"> = {
   [StageState.done]: "seen",
   [StageState.now]: "said",
@@ -343,7 +335,6 @@ const STAGE: Record<StageState, "seen" | "unmet" | "said"> = {
   [StageState.toCome]: "said",
 };
 
-/** How far each stage of a landing got; once it is over, only what ran says anything. */
 export function LandingStages({ task, over = false }: { task: Task; over?: boolean }) {
   return <Claims>{landingStages(task).filter((row) => !over || row.state !== StageState.skipped).map((row) => <StageRowOf key={row.stage} row={row} />)}</Claims>;
 }
@@ -438,7 +429,6 @@ function StoppedSheet({ threadId, task, land }: { threadId: string; task: Task; 
   );
 }
 
-/** A report that waits on the user, or its landing on main that stopped. */
 export const built: AskSheet = ({ threadId, task }) => {
   if (task.land?.state === "stopped") return <StoppedSheet key={task.land.at} threadId={threadId} task={task} land={task.land} />;
   return task.built ? <ReportSheet threadId={threadId} task={task} artifact={task.built} /> : null;

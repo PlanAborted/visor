@@ -3,7 +3,6 @@
 // app's message never counts: here by its bot_id or subtype, and in the domain by its author's Slack profile.
 import type { SlackMessage } from "../../model/index.js";
 
-/** Why a message counts, one per agreed rule. */
 export const Counted = {
   Dm: "a DM to the user",
   GroupDmMention: "a group DM that mentions the user",
@@ -14,9 +13,7 @@ export const Counted = {
 } as const;
 export type Counted = (typeof Counted)[keyof typeof Counted];
 
-/** What the rules make of a message. */
 export const Verdict = {
-  /** No rule counts it: it is dropped. */
   Dropped: "dropped",
   /** The user wrote it: it never wakes the chief, and it marks its thread as one the user wrote in. */
   Own: "own",
@@ -41,7 +38,6 @@ export interface Reader {
   followed: ReadonlySet<string>;
 }
 
-/** A Slack thread's key: its channel and its root message's ts. */
 export const threadKey = (channel: string, rootTs: string) => `${channel}:${rootTs}`;
 
 /** The thread a message sits in, or null for a message that is no reply. */
@@ -53,7 +49,6 @@ function mentions(text: string, reader: Reader): boolean {
   return reader.groups.some((group) => text.includes(`<!subteam^${group}>`) || text.includes(`<!subteam^${group}|`));
 }
 
-/** Which rule counts a message, or why none does. */
 export function count(message: SlackMessage, reader: Reader): Counted | Verdict {
   if (!READ_SUBTYPES.has(message.subtype) || !message.user || message.bot_id) return Verdict.Dropped;
   if (reader.mute.includes(message.channel)) return Verdict.Dropped;

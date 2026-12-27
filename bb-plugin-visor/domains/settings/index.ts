@@ -25,7 +25,6 @@ const RESET_SHARE = 40;
 /** The tokens at which the chief's context is cleared by default: the same 400k basis as RESET_SHARE. */
 const CHIEF_RESET_TOKENS = 400_000;
 
-/** What the projects setting holds for one folder. */
 /** Where the plugin finds the setup's own tools on each machine, "~" for the home folder there. */
 export const toolsSchema = z
   .object({
@@ -85,7 +84,6 @@ export const projectSchema = z
   });
 export type Project = z.infer<typeof projectSchema>;
 
-/** Why no task begins in a folder of a frozen repo, naming where its work moved. */
 export function frozenRefusal(folder: string, live: string): string {
   return `${folder} is frozen: its work moved to ${live}. No task begins here: start it in the bb project whose folder holds ${live}.`;
 }
@@ -238,12 +236,10 @@ export function createSettings(bb: BbPluginApi, deps: SettingsDeps) {
   async function projectAt(folder: string): Promise<Project | null> {
     return byFolder((await settings.get()).projects, "projects", folder, projectSchema, ignored);
   }
-  /** The folders of the projects setting in crunch mode, sorted. */
   async function crunchFolders(): Promise<string[]> {
     const map = folderMap((await settings.get()).projects, "projects", projectSchema, ignored);
     return Object.keys(map).filter((folder) => map[folder]?.crunch === true).sort();
   }
-  /** How a session the plugin starts in a project runs: what its folder names, else Full Access. */
   async function modeOf(projectId: string): Promise<PermissionMode> {
     return (await projectById(projectId))?.permissionMode ?? "full";
   }

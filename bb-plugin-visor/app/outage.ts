@@ -106,7 +106,6 @@ export function createOutage() {
     publish();
   }
 
-  /** Changes what is open, and starts or ends the outage with it. */
   function change(by: () => void): void {
     beat();
     const known = open.size === 0 && refusal === null;
@@ -233,5 +232,4 @@ export function createOutage() {
   };
 }
 
-/** The window's one outage. */
 export const outage = createOutage();

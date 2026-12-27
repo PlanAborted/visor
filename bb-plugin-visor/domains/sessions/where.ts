@@ -8,11 +8,9 @@ import { count, KIND_NAME, type HostClient, type TaskKind } from "../../model/in
 import { messageOf } from "../../kernel/index.js";
 import type { SpawnEnvironment } from "./index.js";
 
-/** What a project's folder is to git. */
 export const FolderGit = { repo: "repo", plain: "plain", missing: "missing" } as const;
 export type FolderGit = (typeof FolderGit)[keyof typeof FolderGit];
 
-/** A folder on a host. */
 export interface Folder {
   hostId: string;
   path: string;
@@ -20,9 +18,7 @@ export interface Folder {
 
 export type FolderGitOf = (folder: Folder) => Promise<FolderGit>;
 
-/** What git says in a folder outside any repo. */
 const NOT_GIT = /not a git repository/i;
-/** What git says when its -C folder does not exist. */
 const NO_FOLDER = /cannot change to .*No such file or directory/i;
 
 /** What a folder is to git, read on its host. Any failure but git's own answer that it is not a repo, or not there, throws. */
@@ -43,10 +39,8 @@ type Project = Awaited<ReturnType<BbPluginApi["sdk"]["projects"]["list"]>>[numbe
 
 const foldersOf = (project: Project): Folder[] => project.sources.flatMap((source) => ("path" in source ? [{ hostId: source.hostId, path: source.path }] : []));
 
-/** Whether a folder lies inside another. */
 const isInside = (path: string, parent: string) => path.startsWith(`${parent.replace(/\/+$/, "")}/`);
 
-/** Why a change task cannot start in a folder with no git, and the projects inside it to start it in instead. */
 function plainRefusal(project: Project, folder: Folder, projects: readonly Project[]): string {
   const inside = projects.filter((each) => each.id !== project.id && foldersOf(each).some((other) => isInside(other.path, folder.path)));
   const instead = inside.length
@@ -61,7 +55,6 @@ export const freshWorktree = (hostId: string): SpawnEnvironment => ({ type: "hos
 /** A worktree of the repo on this host, cut from one branch of it: a swarm's, which only the laptop holds. */
 export const worktreeFrom = (hostId: string, branch: string): SpawnEnvironment => ({ type: "host", hostId, workspace: { type: "managed-worktree", baseBranch: { kind: "named", name: branch } } });
 
-/** A project to start a task in, every bb project, and the task's kind. */
 export interface TaskAt {
   project: Project;
   projects: readonly Project[];
@@ -88,7 +81,6 @@ export async function whereTaskRuns({ project, projects, kind, gitOf }: TaskAt &
   }
 }
 
-/** What says whether a folder holds the setup, and how far its main is behind origin. */
 export interface SetupReads {
   holdsSetup(source: Folder): Promise<boolean>;
   originAhead(source: Folder): Promise<{ base: string; ahead: number }>;

@@ -158,7 +158,6 @@ function PartRow({ part, lead, active, onNavigate }: { part: PartStand; lead: st
   );
 }
 
-/** A review, a Slack conversation or a card of the chief's own that waits: its row opens where it is answered. */
 function BesideRow({ entry, active, onNavigate }: { entry: Beside; active: boolean; onNavigate: () => void }) {
   const open = useOpenEntry();
   return (
@@ -216,7 +215,6 @@ function useHeldPlaces(places: Places): { places: Places; onPointer: () => void 
   return { places: held ?? places, onPointer };
 }
 
-/** The list in bb's sidebar. */
 export function TaskList(props: PluginThreadListProps) {
   return <Tasks {...props} />;
 }
@@ -313,7 +311,6 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   };
   const since = new Map(asking.map((row) => [row.thread.id, sinceOf(row)]));
   const rowById = new Map(all.map((row) => [row.thread.id, row]));
-  /** A row that waits: one an ask of the user's holds back names that ask. */
   const waitSaid = (row: Row): RowSaid => {
     const ask = rowById.get(held.get(row.thread.id) ?? "");
     return ask ? heldByYou(titleKeysOf(ask.thread.displayTitle, ask.task?.keys ?? []).rest) : rowSaid(row, takenBy(row, chief));
@@ -337,7 +334,6 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       .filter((helper) => helper.thread.parentThreadId === row.thread.id && !queued.has(helper.thread.id) && !drawn.has(helper.thread.id))
       .map((helper) => <ListedRow key={helper.thread.id} {...rowProps(helper)} said={rowSaid(helper)} shape="under" />);
   const line = (row: Row, said: RowSaid = rowSaid(row), shape: RowShape = "line") => [<ListedRow key={row.thread.id} {...rowProps(row)} said={said} shape={shape} />, ...helpersOf(row)];
-  /** A row set aside: until when, where it has a date. */
   const later = (row: Row) => {
     const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;
     return line(row, until ? { mark: RowMark.aside, say: until, fact: until.replace("Until ", "until "), at: null } : rowSaid(row));

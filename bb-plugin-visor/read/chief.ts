@@ -18,7 +18,6 @@ import { chiefRunStopped, itemOf, landingStopped, MoveFact, type Move, type Wait
  */
 export type ChiefMay = "press" | "decide" | "bring";
 
-/** The ask kind of what waits, as asks.ts lists it. */
 function askKindOf(task: Task, item: WaitingItem, move: Move): AskKind | null {
   switch (item.kind) {
     case "question":

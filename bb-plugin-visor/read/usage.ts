@@ -28,7 +28,6 @@ export interface WindowRead {
   reset: boolean;
 }
 
-/** One window as the tile reads it at a moment. */
 export function windowReadOf(window: UsageWindow, now: number): WindowRead {
   const { label, usedPercent, resetsAt, lengthMs } = window;
   const reset = resetsAt !== null && resetsAt <= now;
@@ -42,7 +41,6 @@ export function windowReadOf(window: UsageWindow, now: number): WindowRead {
   return { ...read, passed, paceEnd, runsOutAt };
 }
 
-/** What a window's line under its bar says: when it runs out, or where it ends, and when it resets. */
 export function windowLine(read: WindowRead, now: number): string {
   if (read.reset) return "It reset since the last read.";
   const reset = read.resetsAt === null ? null : `resets in ${agoAt(now, read.resetsAt)}`;
@@ -90,7 +88,6 @@ export function unreadSaid(account: UsageAccount, provider: string): { fails: bo
   }
 }
 
-/** The accounts the work can use, by their provider. */
 function servingOf(accounts: readonly UsageAccount[]): Map<string, UsageAccount[]> {
   const serving = new Map<string, UsageAccount[]>();
   for (const account of accounts) if (account.serves) serving.set(account.provider, [...(serving.get(account.provider) ?? []), account]);

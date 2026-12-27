@@ -46,7 +46,6 @@ export function registerTell(kit: ChiefToolKit): void {
     await deps.updateTask(threadId, (latest) => ({ ...latest, messages: [...latest.messages, ...said] }));
   }
 
-  /** Queue a message behind the task's earlier ones. */
   function queue(threadId: string, text: string, said: Task["messages"], since: number): void {
     const next = (sending.get(threadId) ?? Promise.resolve())
       .then(() => deliver(threadId, text, said, since))
@@ -89,7 +88,6 @@ export function registerTell(kit: ChiefToolKit): void {
       // The user's quoted words or press beside a steer back what it says they said, never a standing rule of theirs.
       const cited = given ? await citedRule(given, rule, quote !== null || press !== null) : { line: null };
       if (typeof cited === "string") return refuse(cited);
-      // The steer the session gets and the record keeps names the goal it serves, and the rule it cites.
       const steer = given && served ? `${given}${cited.line ? ` (${cited.line})` : ""} (Goal: ${served.label}.)` : null;
       if (quote && !(await saidByUser(quote))) return refuse(NOT_SAID);
       const pressed = press ? await pressedByUser(press) : null;

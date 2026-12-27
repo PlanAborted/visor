@@ -17,7 +17,6 @@ export interface AskEntry {
   kind: AskKind;
   /** The line of the closed list it falls under. */
   is: "a question of yours" | "a heavy plan" | "a one-way act" | "an answer of yours";
-  /** The pane it is taken in. */
   pane: "intent" | "task" | "plan" | "built" | "answer" | "pulls";
   /** The most presses it takes: two when it can act in the user's name on the text shown, or a revert does not undo it. */
   presses: 1 | 2;
@@ -41,7 +40,6 @@ export interface AskEntry {
 
 const waitingQuestions = (task: Task, go: boolean) =>
   task.decisions.filter((decision) => decision.status === "waiting" && (decision.command !== null) === go);
-/** Whether a pull request is still open, as a draft or for review: not merged, not closed. */
 export const isLive = (pull: Pick<Pull, "state">): boolean => pull.state === "open" || pull.state === "draft";
 type Drafted = Pick<Task, "pulls" | "opened">;
 /** The drafts but those the user left out. */
@@ -85,7 +83,6 @@ export function opensNew(task: Drafted, ticketMove: string): string | null {
   const opens = draftsToOpen(task).length;
   return opens === 0 ? null : `${ticketMove || `${opens === 1 ? "The branch is" : "Each branch is"} pushed.`} You merge later.`;
 }
-/** What the press on the drafts does on GitHub. */
 export function draftsEffect(task: Drafted, ticketMove: string): string {
   const [opens, write] = [opensNew(task, ticketMove), writesOver(task)];
   if (opens === null) return `${write}, in your name.`;
@@ -93,7 +90,6 @@ export function draftsEffect(task: Drafted, ticketMove: string): string {
 }
 
 export const livePulls = (task: Pick<Task, "opened">): Pull[] => task.opened.filter(isLive);
-/** How many of a pull request's unresolved review conversations wait on the user's word: someone else spoke last. */
 export const commentsOnYou = (pull: Pick<Pull, "comments">): number => pull.comments.filter((thread) => thread.waitsOn === WaitsOn.user).length;
 
 /** A pull request the On you asks the user to merge: one that awaitsMerge, with nothing failing, commented, conflicting, asked to change or left for the plugin to push on any of the task's. */
@@ -103,7 +99,6 @@ export function mergeable(task: Task): Pull | null {
   return live.find(awaitsMerge) ?? null;
 }
 
-/** The interview's moves on the user: its question, and the intent written back for their yes. */
 export const answerMove = (question: string) => `Answer: ${question}`;
 /** The move of one go card: each waits in On you as its own item (queueOf). */
 export const goMove = (question: string) => `Go or no: ${question}`;
@@ -411,7 +406,6 @@ export function takenBefore(current: PlanArtifact | null, next: Plan): (number |
   });
 }
 
-/** The user's choices carried to a revised plan, by the question and the label they chose. */
 export function carriedChoices(current: PlanArtifact | null, next: Plan): number[] {
   return next.decisions.map((decision) => takenIn(current, decision) ?? 0);
 }
@@ -457,7 +451,6 @@ export function acceptConfirm(landsOnMain: boolean, unmet: number): string | nul
 /** What the second press on a stopped landing commits to: either way out ends on main. */
 export const LAND_CONFIRM = "Press Confirm: it then merges into main by itself. Once pushed, a revert does not undo it.";
 
-/** The kinds of pane artifact the user decides, and how a refusal names each. */
 const DECIDED: Record<DecidedKind, { none: string; now: string; one: string; is: "is" | "are" }> = {
   plan: { none: "This task has no plan", now: "The plan is now", one: "Plan", is: "is" },
   built: { none: "Nothing was reported as built", now: "The report is now", one: "Report", is: "is" },

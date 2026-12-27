@@ -32,7 +32,6 @@ export function answerShown(task: Task | null | undefined): { artifact: AnswerAr
   return null;
 }
 
-/** The panes a task has, as its own thread shows them. */
 export function panesOf(task: Task | null | undefined): TaskTabId[] {
   const shows: Record<TaskTabId, boolean> = {
     intent: intentPaneShows(task),
@@ -57,7 +56,6 @@ export interface Move {
   ask: Ask | null;
   /** The one act the user takes from the task's header: its label, what it tells the thread, and what Claude does then, as the task's list says it ("draft the plan"). */
   action: { label: string; message: string; next: string } | null;
-  /** The pane the move is taken in. */
   tab: TaskTabId;
   /** When a wait on someone or something else began, in ms; null when the move is no such wait or its start is unknown. */
   since: number | null;
@@ -95,7 +93,6 @@ export type Nobody = (typeof Nobody)[keyof typeof Nobody];
 /** How long GitHub's checks run before nobody can be thought to be on them, in ms: a day, past every usual run. */
 export const CHECKS_LATE_MS = 24 * 60 * 60 * 1000;
 
-/** A move's line, with the place of its time when it says one. */
 export type MoveLine = Pick<Move, "text" | "timed">;
 
 /** A line whose time ends it: "Landing: check, 3 min". */
@@ -148,7 +145,6 @@ export interface ThreadFacts extends TurnThread {
   activity: { backgroundCommands: number; backgroundAgents: number };
 }
 
-/** Whether a thread's session runs a turn now, or is starting one. */
 export const isWorking = (thread: { status: string } | undefined): boolean => thread?.status === "active" || thread?.status === "starting";
 
 /** The command that starts a task in a new thread: the chief's visor_chief_start and the user both send it as the first message. */
@@ -157,7 +153,6 @@ export const TASK_COMMAND = "/run-task";
 export const OLD_TASK_COMMANDS = ["/work"] as const; // name-check: stored text
 /** A thread's session waits for a turn or runs one: bb's status for a thread created and not yet run is pending. */
 const IN_A_TURN = new Set(["pending", "starting", "active"]);
-/** Whether a thread's session waits for a turn or runs one. */
 export const inATurn = (thread: { status?: string } | undefined): boolean => IN_A_TURN.has(thread?.status ?? "");
 /**
  * Whether a thread is a task on its way: its first message is /run-task, and its session waits for a turn or runs one. Its
@@ -211,11 +206,9 @@ export const STAGES = ["Intent", "Build", "Evaluate", "Land"] as const;
 const BUILD_STAGE = STAGES.indexOf("Build");
 const BUILT_STAGE = STAGES.indexOf("Evaluate");
 const LAND_STAGE = STAGES.indexOf("Land");
-/** Whose a stage in hand is, by the move's group: the user's, Claude's, or someone else's. */
 export function whoseStage(move: Pick<Move, "group">): "you" | "claude" | "other" {
   return move.group === "needs-you" ? "you" : move.group === "working" ? "claude" : "other";
 }
-/** Whether the task opened pull requests and every one of them is merged. */
 export function allMerged(task: Pick<Task, "opened">): boolean {
   return task.opened.length > 0 && task.opened.every((pull) => pull.state === "merged");
 }
@@ -394,7 +387,6 @@ export function taskPaneShows(task: Task | null): boolean {
   return task.kind === "mechanic" || task.buildStarted !== null || task.steps.some((step) => step.state !== "todo") || stageOf(task) >= BUILT_STAGE;
 }
 
-/** Whether a task has an Intent sheet: every task that is not mechanic, from its start. */
 export function intentPaneShows(task: Task | null | undefined): boolean {
   return !!task && task.kind !== "mechanic";
 }
@@ -450,12 +442,10 @@ export function holdPressOf(task: Pick<Task, "hold"> | null | undefined, closed:
 /** The moves of the user's whose words are fixed, which a task's row says in a sentence of its own (row.ts). */
 export const CARD_IN_THREAD = "Answer the card in the thread";
 export const FIND_INTENT = "Send Claude on to find the intent";
-/** The move of a brainstorm whose next round Claude has to draw. */
 export const DRAW_ROUND = "Send Claude on to draw the next round";
 export const SIZE_TASK = "Send Claude on to size the task";
 export const FINISH_ASK = "Send Claude on to finish the ask";
 export const STOPPED_SHORT = "Stopped short: end it, or start what is left";
-/** The move of a landing its session has to unblock. */
 const BLOCKED_FIX = "Claude fixes what stopped the landing";
 export const LANDING_UNSET = "Name how this project lands in the visor plugin's projects setting: until then nothing is drafted or landed";
 
@@ -501,9 +491,7 @@ export const TICKET_READS_WAIT = `${STEP_WAIT} ticket reads`;
 export const LANDS_AFTER = "Lands after";
 /** How a slot wait's line starts: who it names holds the heavy-suite slot the task's run waits for. */
 export const SLOT_WAIT = "Slot held by";
-/** The room SLOT_WAIT leaves its holder: WHO_MAX less the four characters it is longer than STEP_WAIT. */
 const SLOT_WHO_MAX = WHO_MAX - (SLOT_WAIT.length - STEP_WAIT.length);
-/** The room LANDS_AFTER leaves the task ahead: WHO_MAX less the characters it is longer than STEP_WAIT. */
 export const LANDS_AFTER_WHO_MAX = WHO_MAX - (LANDS_AFTER.length - STEP_WAIT.length);
 /** The room "Checks: " leaves its who before the wait's time on a phone's nested row (the gallery's wrapped and cut checks measure it). */
 const CHECKS_WHO_MAX = 17;
@@ -541,7 +529,6 @@ function soonest(waits: readonly Wait[]): number | null {
   const times = waits.map(timeOf).filter((at) => at !== null);
   return times.length > 0 ? Math.min(...times) : null;
 }
-/** The wait a task's line names: the first on another thread, else the one whose time comes first. */
 export const leadWait = (waits: readonly Wait[]): Wait | undefined => threadWaits(waits)[0] ?? waits.find((wait) => timeOf(wait) === soonest(waits));
 /** The time a waiting step waits for, in ms: the soonest of the open waits that hold it. Null when it waits on a thread or a ticket. */
 export function stepTimeOf(step: Pick<Step, "title" | "state" | "waitsOn" | "waitsOnTicket">, waits: readonly Wait[]): number | null {
@@ -554,7 +541,6 @@ export const waitsUntil = (at: number): string => `Waits until ${comingSaid(at)}
 /** The line of a wait and since when: on a time the line names its end, and how long it lasted says nothing. */
 type WaitLine = Pick<Move, "text" | "since">;
 const untilLine = (at: number): WaitLine => ({ text: waitsUntil(at), since: null });
-/** The move's line of a step that waits on others: who it waits on, or until when. */
 function stepWaitLine(step: Step, waits: readonly Wait[]): WaitLine {
   const at = stepTimeOf(step, waits);
   return at === null ? { text: `${STEP_WAIT} ${whoOf(step.waitsOnName ?? step.note)}`, since: step.since } : untilLine(at);
@@ -1015,7 +1001,6 @@ export function checksWaitOutside(pull: Pull): boolean {
   return head === recordedHead && failed.every((link) => recorded.includes(link));
 }
 
-/** A pull request's name on its row: its repo and number. */
 export const pullName = (pull: Pick<Pull, "repo" | "number">): string =>
   pull.number === null ? `${pull.repo} pull request` : `${pull.repo} #${pull.number}`;
 
@@ -1087,7 +1072,6 @@ export function rowHint(pull: Pull): string | null {
 }
 
 
-/** How a task ends when its accepted report changed no repo. */
 export const NO_REPO_CHANGED = "No repo changed";
 
 /**
@@ -1116,7 +1100,6 @@ export function closedUnlanded(task: Task): boolean {
   return task.built?.status === "waiting" || task.built?.status === "approved" || livePulls(task).length > 0;
 }
 
-/** What a closed task ended on: its landing on main, its pull requests all merged, no repo changed, or a close with none of these. */
 function finalMoveOf(task: Task | null | undefined): string {
   if (task?.land?.state === "landed") return `Landed on ${landsOn(task)}`;
   if (task && allMerged(task)) return "Merged";

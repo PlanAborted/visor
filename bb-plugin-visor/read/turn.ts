@@ -11,7 +11,6 @@ export const TurnHold = {
   asleep: "asleep",
   /** A message waits for a place among the sessions that may run at once, or for bb to start its turn. */
   queued: "queued",
-  /** A message did not reach the session. */
   undelivered: "undelivered",
   stopping: "stopping",
   /** bb makes the folder the session works in. */

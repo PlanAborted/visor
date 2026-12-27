@@ -19,7 +19,6 @@ export function useSeen(): Record<string, Seen> | null {
   return seen;
 }
 
-/** Says that the user sees these asks of a task, among all that `waits` there. */
 export function useMarkSeen(threadId: string, inFront: readonly string[], waits: readonly string[]): void {
   const rpc = useRpc<typeof rpcContract>();
   const seen = useSeen();

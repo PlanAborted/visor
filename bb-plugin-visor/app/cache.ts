@@ -251,7 +251,6 @@ export type DeferralsCache = CopyCache<DeferralsState>;
 export const createDeferralsCache = (readDeferrals: () => Promise<Record<string, Deferral>>): DeferralsCache =>
   createCopyCache<DeferralsState>({ deferrals: null, failed: null }, async () => ({ deferrals: await readDeferrals(), failed: null }));
 
-/** One value the window holds one copy of. */
 export interface OneCache<Value> {
   /** The value, null until a read of it landed. */
   get: () => Value | null;

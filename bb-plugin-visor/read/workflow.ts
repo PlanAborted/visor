@@ -50,7 +50,6 @@ export interface StepRow {
   repo?: string;
   /** Its state in a few words, in the state's colour, when the mark alone does not say it. */
   lead?: string;
-  /** What it is about, in one sentence. */
   about?: string;
   /** The about is what a command printed: drawn as code, on one line. */
   code?: boolean;
@@ -60,7 +59,6 @@ export interface StepRow {
   link?: { label: string; url: string };
   /** The link is the row's title, as each of several pull requests is. */
   linkTitle?: boolean;
-  /** The tab a press on the row opens, to read. */
   opens?: ListTab;
   /** A question or a Go waits in the row's tab, whatever else the row says. */
   asks?: boolean;
@@ -85,7 +83,6 @@ const NEXT_SHOWN = 2;
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const sentence = (text: string) => (/[.?!]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
-/** The tab a pane's content now lives in. */
 const TAB_OF: Record<TaskTabId, ListTab> = { intent: "intent", plan: "build", task: "build", built: "built", answer: "answer", pulls: "land" };
 export const tabOfPane = (pane: TaskTabId): ListTab => TAB_OF[pane];
 type Said = Pick<StepRow, "state" | "live" | "lead" | "about" | "cta" | "acts">;
@@ -98,10 +95,8 @@ const DRAFT_PULL = "draft-pull-";
 export const draftPullKey = (repo: string) => `${DRAFT_PULL}${repo}`;
 const isDraftPull = (key: string) => key.startsWith(DRAFT_PULL);
 const repoOfDraftPull = (key: string) => key.slice(DRAFT_PULL.length);
-/** The keys of the Intent stage's rows: the brief, each question of the user's, the intent written back, the ticket's criteria. */
 export const BRIEF_KEY = "intent-brief";
 export const questionKey = (id: string) => `question-${id}`;
-/** A round of a brainstorm, by its number. */
 export const roundKey = (number: number) => `round-${number}`;
 export const UNDERSTANDING_KEY = "intent-understanding";
 export const CRITERIA_KEY = "intent-criteria";
@@ -110,13 +105,11 @@ export const MESSAGE_KEY = "message" satisfies ListTab;
 /** What the stage row of a drafted message says: alone, or after the stage's own ask. */
 const MESSAGE_LEAD = "Message drafted, for you to send.";
 const MESSAGE_TOO = "A message waits too.";
-/** The keys of the Evaluate stage's rows: each done-when line by its number, the departures, each project's check by its place. */
 export const doneWhenKey = (line: number) => `done-when-${line}`;
 export const DRIFTS_KEY = "drifts";
 export const checkKey = (index: number) => `check-${index}`;
 /** The step a planned step keeps, by its title, as the plugin carries it on approval: -1 for a new one. */
 const keptOf = (steps: readonly Step[], title: string) => steps.findIndex((step) => step.title === title);
-/** A planned step's key: the step it keeps, or its own place in the draft. */
 export function planStepKey(steps: readonly Step[], title: string, index: number): string {
   const kept = keptOf(steps, title);
   return kept < 0 ? `planned-${index}` : stepKey(kept);
@@ -131,7 +124,6 @@ interface On {
   now: number;
 }
 
-/** The stages of a task's list, by name: an answer task researches and answers where a change builds, is evaluated and lands. */
 export function stagesOf(task: Pick<Task, "kind"> | null | undefined): readonly string[] {
   return task?.kind === "answer" ? ["Intent", "Research", "Answer"] : STAGES;
 }
@@ -421,7 +413,6 @@ export function landingRows(task: Task, now: number = Date.now()): StepRow[] {
 /** The key of a landing stage's row, which the Land view marks its item by. */
 export const landingKey = (stage: string) => `land-${stage}`;
 
-/** One stage of a landing on main as a row, with its time and, while it runs, the last line its command printed. */
 const landingStep = (row: StageRow, now: number): StepRow => ({
   key: landingKey(row.stage),
   opens: "land",
@@ -436,7 +427,6 @@ const landingStep = (row: StageRow, now: number): StepRow => ({
 /** Whether a new draft of an open pull request waits for the user's press, which writes it on GitHub. */
 const redrafted = (task: Task, pull: Pull): boolean => task.pulls?.status === "waiting" && pullsToUpdate(task).includes(pull);
 
-/** A pull request as a thing with a state, under the landing stage it is in: its link and what it waits on, then merged. */
 function pullRow(on: On, pull: Pull): StepRow {
   const { task, thread, move } = on;
   const base = { key: pullKey(pull), title: pullName(pull), link: { label: pullName(pull), url: pull.url }, opens: "land" as const };
@@ -609,7 +599,6 @@ function setAside({ task, thread, move, now }: On): Said | null {
   return null;
 }
 
-/** What the row of the stage that draws the session's questions and Gos says of them: the first one, and how many follow. */
 function askedSaid(task: Task): Said | null {
   const [first, ...rest] = waitingDecisions(task);
   if (!first) return null;
@@ -744,7 +733,6 @@ function besideAside(stage: StepRow, question: Said): StepRow {
   return { ...stage, state: stage.acts ? stage.state : "you", lead: `${stage.lead} ${too}`, cta: stage.cta ?? question.cta };
 }
 
-/** The stage row of a drafted message says so, after its own ask when it has one. */
 function alsoSends(stage: StepRow): StepRow {
   if (stage.lead === MESSAGE_LEAD) return stage;
   return { ...stage, state: "you", lead: stage.lead ? `${stage.lead} ${MESSAGE_TOO}` : MESSAGE_LEAD };
@@ -778,7 +766,6 @@ export function staysOnTab(selected: string | null, waiting: readonly TaskTabId[
   return selected !== null && tabs.length > 0 && tabs.every((tab) => tab === selected);
 }
 
-/** Every closable tab of a task's list, by its id. */
 export const LIST_TAB_IDS: readonly ListTab[] = ["intent", "build", "built", "land", "answer", "message"];
 
 /** The keys of the stages of a landing through pull requests, which hold none or several pull requests and no one item. */

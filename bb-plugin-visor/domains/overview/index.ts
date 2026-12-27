@@ -18,7 +18,6 @@ export interface OverviewDeps {
   openThreads(): Promise<string[]>;
 }
 
-/** How far back the timeline reads: a week. */
 const DAY_HOURS = 24;
 const WEEK_DAYS = 7;
 

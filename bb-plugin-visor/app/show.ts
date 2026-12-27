@@ -8,7 +8,6 @@ export const ShowPhase = { recording: "recording", sending: "sending" } as const
 export type ShowPhase = (typeof ShowPhase)[keyof typeof ShowPhase];
 export type ShowState = { threadId: string; phase: ShowPhase } | null;
 
-/** What a show calls: the plugin's rpc, the composer it was pressed in, and bb's navigation. */
 export interface ShowDeps {
   start(threadId: string): Promise<{ showId: string }>;
   wait(threadId: string, showId: string): Promise<{ result: ShowResult | null }>;

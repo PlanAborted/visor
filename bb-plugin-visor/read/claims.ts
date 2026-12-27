@@ -41,7 +41,6 @@ export type NameKind = (typeof NameKind)[keyof typeof NameKind];
 export interface Claims {
   /** Each task named in prose, by the words that named it and how. */
   named: { id: string; by: string; how: NameKind }[];
-  /** Each state stated in prose, by its kind and the words that stated it. */
   stated: { kind: StateKind; words: string }[];
 }
 
@@ -56,21 +55,15 @@ const INLINE_CODE = /`[^`\n]*`/g;
 /** Words in straight or curly double quotes on one line, such as a notice's title the reply quotes. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 
-/** The reply without what is not prose: code blocks, quotes, directive lines, inline code, quoted words, link targets and URLs. */
 export function proseOf(text: string): string {
   return text.replace(FENCE, "").replace(QUOTE_LINE, "").replace(DIRECTIVE_LINE, "").replace(INLINE_CODE, "X").replace(QUOTED, "X").replace(LINK_TARGET, "]").replace(URL, "X");
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Whether prose holds a name as a whole word or phrase. */
 const holds = (prose: string, name: string) => new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`).test(prose);
 
 const ALL_KINDS = Object.keys(STATE_PHRASES) as StateKind[];
 
-/**
- * What the reply says of a task by hand: each open task it names in prose, and each state of the given kinds (every
- * kind by default) it states there.
- */
 export function claimsIn(text: string, tasks: readonly NamedTask[], kinds: readonly StateKind[] = ALL_KINDS): Claims {
   const prose = proseOf(text);
   const named = tasks.flatMap((task) => {

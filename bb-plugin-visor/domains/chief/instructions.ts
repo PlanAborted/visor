@@ -261,7 +261,6 @@ asks them something with no card.`;
 /** Notes as the chief reads them: numbered from 1, the number it drops a note by. */
 export const numbered = (notes: readonly string[]) => notes.map((note, index) => `${index + 1}. ${note}`);
 
-/** How the chief reads a message of its last talk: who wrote it, then its text. */
 const SPEAKER_LABEL: Record<Speaker, string> = { [Speaker.User]: "The user", [Speaker.Agent]: "You" };
 
 /** The most characters bb takes of a session's instructions: it drops the rest with no word. */
@@ -276,10 +275,8 @@ export const BB_INSTRUCTIONS_LIMIT = 32_768;
  */
 export const CHIEF_INSTRUCTIONS_BUDGET = 18_000;
 
-/** The heading of the user's standing principles in the chief's instructions. */
 const ALWAYS_HEADING = "# The user's standing principles";
 
-/** How the chief's text names its notes 1 to last, the oldest ones. */
 export const oldestNotes = (last: number): string => (last === 1 ? "note 1" : `notes 1 to ${last}`);
 
 /** What a chief's context leaves out to fit bb's limit: the oldest messages of its last talk, and its oldest notes. */
@@ -320,7 +317,6 @@ function talkSection(talk: readonly TalkLine[], leftOut: number): string[] {
   ];
 }
 
-/** The chief's instructions with its notes, its last talk and the user's standing principles, as one text. */
 function composed(carry: readonly string[], talk: readonly TalkLine[], always: string, leftOut: LeftOut): string {
   return [CHIEF_INSTRUCTIONS, ...notesSection(carry, leftOut.notes), ...talkSection(talk, leftOut.talk), ...(always ? [ALWAYS_HEADING, always] : [])].join("\n\n");
 }

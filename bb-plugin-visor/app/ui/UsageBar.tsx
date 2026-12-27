@@ -23,7 +23,6 @@ export function UsageBar({ used, passed, paceEnd, tone, label }: { used: number;
   );
 }
 
-/** The marks of the bar, for its legend: used, the time passed, where the pace ends. */
 export function UsageMarks({ mark }: { mark: "used" | "passed" | "pace" }) {
   if (mark === "used") return <span aria-hidden="true" className={cn("inline-block size-2.5", radius.box, fill.ok)} />;
   if (mark === "passed") return <span aria-hidden="true" className={cn("inline-block h-3 w-0.5", fill.ink)} />;

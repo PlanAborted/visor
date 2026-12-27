@@ -17,7 +17,6 @@ export const NO_PRECEDENT = "none";
  */
 export const CLOSEST_SHOWN = 15;
 
-/** How a tool's description explains the field, for a card and for a question of the interview alike. */
 export const PRECEDENT_RULE = `the id of the one earlier decision, whoever took it, that the user must know of to answer: it settles the question, or gives a rule or a fact the answer needs. The question shows it to the user in its own words. Leave it out on the first call, unless you hold the id already: the tool answers with the ${CLOSEST_SHOWN} closest earlier decisions, when any shares its words, and puts nothing on the page. Then call again with the id, or with "${NO_PRECEDENT}" when none matters. An earlier decision is never leave to skip the question.`;
 
 export interface Asked {
@@ -27,10 +26,8 @@ export interface Asked {
   precedent: string | null;
 }
 
-/** The precedent as the task keeps it: the decision's id, or null when none matters. */
 export const keptPrecedent = (precedent: string | null) => (precedent === NO_PRECEDENT ? null : precedent);
 
-/** A decision as a session reads it. */
 export const shownToSession = (record: DecisionRecord) => ({
   id: record.id,
   date: isoDay(record.at),

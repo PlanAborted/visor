@@ -11,7 +11,6 @@ export function uncheckedRests(grounding: Grounding | null, rests: readonly stri
   return gone > 0 ? `Not checked: ${count(gone, "fact")} behind this question left the task's record.` : null;
 }
 
-/** One answer the user can pick. */
 export interface AnswerPick {
   label: string;
   effect: string;
@@ -43,11 +42,9 @@ export function takeReason(branch: Pick<Branch, "take">, picks: readonly AnswerP
   return named ? rest.join(": ") : branch.take;
 }
 
-/** Who decided a branch of the interview. */
 export const DecidedBy = { user: "user", chief: "chief", code: "code", dropped: "dropped" } as const;
 export type DecidedBy = (typeof DecidedBy)[keyof typeof DecidedBy];
 
-/** One thing the interview decided. */
 export interface Decided {
   id: string;
   title: string;
@@ -62,7 +59,6 @@ function decidedBy(branch: Branch): DecidedBy | null {
   return branch.state === "dropped" && branch.whose === "user" ? DecidedBy.dropped : null;
 }
 
-/** What the interview decided so far, in the order mapped. */
 export function decidedOf(interview: Pick<Interview, "branches">): Decided[] {
   return interview.branches.flatMap((branch) => {
     const by = decidedBy(branch);
@@ -70,7 +66,6 @@ export function decidedOf(interview: Pick<Interview, "branches">): Decided[] {
   });
 }
 
-/** Where the question the user answers now stands among theirs: "Question 2 of 3". */
 export function questionPosition(interview: Interview): string {
   const { answered, ready, waiting } = interviewCounts(interview);
   return `Question ${answered + 1} of ${answered + ready + waiting}`;

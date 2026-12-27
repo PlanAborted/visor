@@ -12,7 +12,6 @@ import type { Decision, Task } from "../model/index.js";
 export const HeldBy = { question: "question", answer: "answer" } as const;
 export type HeldBy = (typeof HeldBy)[keyof typeof HeldBy];
 
-/** The kinds of pane artifact a question holds. */
 export const HELD_KINDS = ["built", "answer", "pulls"] as const;
 export type HeldKind = (typeof HELD_KINDS)[number];
 
@@ -30,17 +29,14 @@ export function waitingDecisions(task: Pick<Task, "decisions">): Decision[] {
 /** The report, the answer and the drafts that wait for a decision, held or not. */
 export const waitingOf = (task: Task): HeldKind[] => HELD_KINDS.filter((kind) => task[kind]?.status === "waiting");
 
-/** What holds a task's report, answer or drafts, or null when nothing does or none of them waits. */
 export function heldBy(task: Task): HeldBy | null {
   if (waitingOf(task).length === 0) return null;
   if (task.decisions.some(holds)) return HeldBy.question;
   return task.settling === null ? null : HeldBy.answer;
 }
 
-/** Whether a question or its answer holds an artifact of this kind. */
 export const isHeld = (task: Task, kind: string): boolean => (HELD_KINDS as readonly string[]).includes(kind) && heldBy(task) !== null;
 
-/** Why a press or a relay that decides what a question holds is refused, or null when nothing holds it. */
 export function questionHoldRefusal(task: Task): string | null {
   const by = heldBy(task);
   if (by === null) return null;

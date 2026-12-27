@@ -121,7 +121,6 @@ function answerSays(task: Task, state: RowState, closed: boolean): string | null
   return state === "todo" ? "You read it" : state === "you" ? "The answer is ready" : state === "done" ? "You read it" : null;
 }
 
-/** How the task's work landed, in a word or two; null when it did not. */
 export function landedHow(task: Task): "Merged" | "On main" | "Nothing to land" | null {
   if (task.land?.state === "landed") return "On main";
   if (allMerged(task)) return "Merged";

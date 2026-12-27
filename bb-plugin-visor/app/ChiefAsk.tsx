@@ -10,14 +10,12 @@ import { PickSheet, undoOf } from "./asks/pick";
 import { useQuietLine } from "./asks/parts";
 import { DecidedSheet, Sheet, SheetInMessage } from "./ui";
 
-/** A card that waits, on its sheet. */
 export function ChiefAskSheet({ ask }: { ask: ChiefAsk }) {
   const rpc = useRpc<typeof rpcContract>();
   const quiet = useQuietLine("Question from the chief", ask.askedAt, undoOf(ask));
   return <PickSheet asked={ask} quiet={quiet} question={ask.question} follows="The chief acts on your answer." send={(choice, note) => rpc.call("chief_answer", { id: ask.id, choice, note })} />;
 }
 
-/** A card that no longer waits: what the user answered, or why the chief closed it. */
 function SettledSheet({ ask }: { ask: ChiefAsk }) {
   const now = useMinute();
   if (ask.status === "withdrawn") return <Sheet calm quiet={["The chief closed this question"]} question={ask.question} why={ask.why} bar={null} />;
@@ -30,7 +28,6 @@ function SettledSheet({ ask }: { ask: ChiefAsk }) {
   );
 }
 
-/** A card as the chief's message draws it: to answer while it waits, then with what was answered. */
 export function AskInMessage({ ask }: { ask: ChiefAsk }) {
   return <SheetInMessage>{ask.status === "waiting" ? <ChiefAskSheet key={ask.id} ask={ask} /> : <SettledSheet ask={ask} />}</SheetInMessage>;
 }

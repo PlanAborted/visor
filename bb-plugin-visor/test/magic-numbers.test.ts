@@ -117,5 +117,5 @@ test("the gate fails closed when the rule reports nothing against a baseline tha
 
 test("npm run lint runs the gate after oxlint", () => {
   const { scripts } = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"));
-  assert.match(scripts.lint, /&& node lint\/magic-numbers\.mjs$/);
+  assert.match(scripts.lint, /&& node lint\/magic-numbers\.mjs( &&|$)/);
 });

@@ -10,7 +10,6 @@ import { ticketUrlOf } from "../read/tickets";
 import { useRead, useTask, useThreadHost } from "./data";
 import { ExternalLink, INLINE_LINK, ink, LINK, TicketKey, type } from "./ui";
 
-/** Where a cited path resolves: the thread's machine, the thread's own repo, and the repos linked to its task. */
 export interface PathRoots {
   hostId: string | null;
   own: PathRoot | null;
@@ -45,7 +44,6 @@ export function CitedPath({ cited, roots, font, ink: shade, dense = false, child
   );
 }
 
-/** A web address, or a ticket key: how a source that is no path reads. */
 const WEB = /^https?:\/\/\S+$/;
 const TICKET = /^[A-Z][A-Z0-9]+-\d+$/;
 

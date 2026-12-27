@@ -59,7 +59,6 @@ function useReviews() {
 }
 type ReviewsRead = ReturnType<typeof useReviews>;
 
-/** One review in the list. */
 function ReviewRow({ review, who, chosen, onOpen }: { review: ListedReview; who: string; chosen: boolean; onOpen: () => void }) {
   const now = useMinute();
   const { mark, say } = reviewRow(review, who);
@@ -67,11 +66,9 @@ function ReviewRow({ review, who, chosen, onOpen }: { review: ListedReview; who:
   return <ColumnRow mark={mark} name={review.title} say={say} fact={at === null ? "" : agoAt(at, now)} loud={isYourMove(review.state)} chosen={chosen} label={`${review.title}, ${pullSaid(review)}`} onOpen={onOpen} />;
 }
 
-/** When GitHub was read last, or asked with no whole answer; null before the first read. */
 const readSaid = ({ problems, readAt }: ReviewsRead): string | null =>
   readAt === null ? null : problems.length > 0 ? `GitHub gave no whole answer at ${clockOf(readAt)}` : `GitHub was read at ${clockOf(readAt)}`;
 
-/** What GitHub did not answer, in full, and when it was read last. */
 function GitHubLine({ read }: { read: ReviewsRead }) {
   const { problems, reading, refresh } = read;
   const said = readSaid(read);

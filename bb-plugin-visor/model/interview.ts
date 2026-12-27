@@ -4,15 +4,11 @@ import { groundingId } from "./grounding.js";
 import { line, MAX_DONE_LINES } from "./line.js";
 import { triedSchema, whyNotSchema } from "./tried.js";
 
-// ── The interview: what the user means, found before the task is sized ───
-
-/** A branch id: a short slug the session gives, such as who-reads-it. */
 const branchId = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "A branch id is a short slug: lower-case letters, digits and hyphens.");
 
 /** At most this many grounding ids a question, or one of its answers, rests on: the pane draws each under it. */
 export const MAX_RESTS = 6;
 
-/** One row of what a question's answer changes: the answer, and its effect. */
 export const changeRowSchema = z.object({
   answer: line,
   effect: line,
@@ -95,20 +91,15 @@ export const criterionSchema = z.object({
 });
 export type Criterion = z.infer<typeof criterionSchema>;
 
-/** The intent as the session states it back. */
 export const understandingSchema = z.object({
   /** What is true for the user when the work is done. Every pane opens on it. */
   purpose: line,
   /** How the user judges it done. */
   done: z.array(line).min(1).max(MAX_DONE_LINES),
-  /** What the user does not want. */
   notWanted: z.array(line).max(4).default([]),
-  /** Who and what else it touches. */
   touches: z.array(line).max(4).default([]),
 });
 export type Understanding = z.infer<typeof understandingSchema>;
-
-// ── The brainstorm: what the user wants, found from their reactions to drawn possibilities ──
 
 /** What the user said of a scene with a press. On a small idea, `more` asks Claude to draw it. */
 export const Reaction = { none: "none", more: "more", mix: "mix", not: "not" } as const;
@@ -118,7 +109,6 @@ export const reactionSchema = z.enum(Reaction);
 /** The fewest and the most scenes of a round: with one there is nothing to compare, and past six a phone's page is too long to say it all once. */
 export const MIN_SCENES = 2;
 export const MAX_SCENES = 6;
-/** The most small ideas under a round's scenes: one line each. */
 export const MAX_IDEAS = 8;
 
 /** How a line of the draft stands: what the user wants, what they ruled out, and what nothing they said settles yet. */
@@ -152,11 +142,8 @@ export const shownSceneSchema = z.object({
   name: line,
   /** A real moment: who, when, what happens. */
   moment: line,
-  /** The absolute path of its picture on the thread's machine. */
   picture: z.string().trim().regex(/^\/.+\.(png|jpe?g|gif|webp)$/i, "A scene's picture is the absolute path of an image file: png, jpg, gif or webp."),
-  /** What it makes possible. */
   possible: line,
-  /** Why it could fail. */
   couldFail: line,
 });
 /** A possibility in one line, with no picture yet. */

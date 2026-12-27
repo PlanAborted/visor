@@ -3,8 +3,6 @@ import { frame } from "./artifact.js";
 import { line, repoName } from "./line.js";
 import { riskSchema } from "./plan.js";
 
-// ── Pull request drafts and review replies ───────────────────────────────
-
 /** One section of the repo's pull request template, filled: by its heading, with the pane field it carries and the text the session writes. */
 export const pullSectionSchema = z.object({
   /** The template's heading, as it reads; empty for the text before the first heading. */
@@ -21,7 +19,6 @@ export type PullSection = z.infer<typeof pullSectionSchema>;
 /** The longest pull request title: a team's CI check of its titles refuses a longer one. */
 export const TITLE_MAX = 72;
 
-/** A GitHub login, as GitHub allows one. */
 export const githubLogin = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/, "A GitHub login.");
 /** The most reviewers a session names on one draft: a team asks a handful, and more is a session listing everyone. */
 export const SESSION_REVIEWERS_MAX = 6;
@@ -44,7 +41,6 @@ export const pullDraftSchema = z.object({
   risk: riskSchema,
   /** What a tester does and what they must see, in order. */
   qa: z.array(line).max(8).default([]),
-  /** GitHub logins asked for review when the pull request opens. */
   reviewers: z.array(githubLogin).max(SESSION_REVIEWERS_MAX).default([]),
   base: z.string().trim().min(1).default("main"),
   /** One per section of the repo's pull request template, in its order; none when the repo has no template. */
@@ -72,7 +68,6 @@ export const pullsArtifactSchema = z.object({
 });
 export type PullsArtifact = z.infer<typeof pullsArtifactSchema>;
 
-/** One reviewer's comment, answered: the reply to post, and what changed for it. */
 export const replySchema = z.object({
   /** The review thread, by the id visor_review_comments gave. */
   thread: z.string().trim().min(1),
@@ -80,7 +75,6 @@ export const replySchema = z.object({
   where: z.string().trim(),
   /** What the reviewer asked, in short. */
   comment: line,
-  /** The reply to post, as the user would write it. */
   reply: line,
   /** What the new commits changed for it; null when nothing changed. */
   change: line.nullable().default(null),

@@ -60,7 +60,6 @@ function stepSaid(task: Task): string | null {
   return next ? `Step ${next.number} of ${total}` : null;
 }
 
-/** What stopped a landing, by the stage it stopped in. */
 const STOPPED_IN: Record<string, string> = {
   [LandStage.rebase]: "it conflicts with main",
   [LandStage.check]: "the check fails",
@@ -72,7 +71,6 @@ function notMerged(task: Task): string {
   return `Not merged: ${(stage && STOPPED_IN[stage]) ?? "the landing stopped"}`;
 }
 
-/** What each ask says, in the words of what waits. */
 const ASKED: Record<AskKind, (task: Task, item: WaitingItem | undefined) => string> = {
   question: (task, item) => {
     const open = waitingDecisions(task).filter((each) => each.command === null);
@@ -168,7 +166,6 @@ export function turnSaid({ move, turn }: Pick<SaidRow, "move" | "turn">): RowSai
 
 /** The longest who a sentence names whole: a name and what it owes fit it, where a note stored as prose gives way to its short form. */
 const WHO_SAID_MAX = 40;
-/** Who a wait is on, as a sentence names them. */
 const whoSaid = (note: string | null): string => (whoOfNote(note).length > WHO_SAID_MAX ? whoOf(note) : whoOfNote(note) || "someone else");
 
 /** What nobody is on, so it is the user's: what stands still, in a few words. */
@@ -183,7 +180,6 @@ function nobodySaid(task: Task, { nobody }: Pick<Move, "nobody">): RowSaid {
   }
 }
 
-/** The user's move. */
 function yours({ task, move, kind, item }: SaidRow): RowSaid {
   if (move.fact === MoveFact.prompts) return said(RowMark.you, `The terminal asks: ${runningGo(task)?.goAsks?.text ?? "an answer"}`, "asks in the terminal");
   if (move.text === CARD_IN_THREAD || !task) return said(RowMark.you, "Asks you in its chat");
@@ -216,7 +212,6 @@ const WORKING: Record<string, string> = {
 /** The few words of a working line that is too long for the right end of a row. */
 const WORKING_FACT: Record<string, string> = { [CHECK_RUNS]: "checks run", [READS_CODE]: "reads the code" };
 
-/** What goes on without the user. */
 function atWork({ task, move, thread }: SaidRow): RowSaid {
   if (move.fact === MoveFact.runs) return said(RowMark.work, `${commandName(runningGo(task)!)} runs`, "a command runs");
   if (move.fact === MoveFact.quiet) return said(RowMark.work, `${(task && stepSaid(task)) ?? "At work"}, quiet since ${clockOf(move.since!)}`, "quiet");
@@ -244,7 +239,6 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
 /** A task that waits on an ask of the user's in another task, by that task's name: who has it is the user, and where. */
 export const heldByYou = (name: string): RowSaid => said(RowMark.wait, `You, in ${name}`, "you");
 
-/** What a pull request waits on, by who has it. */
 function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null {
   const live = livePulls(task);
   const waits = live.map((pull) => ({ pull, wait: pullWaitOf(pull) }));
@@ -262,14 +256,12 @@ function pullSaid(task: Task, people: readonly SlackColleague[]): RowSaid | null
   return null;
 }
 
-/** A task saved for later: it never ran, so its row says so, or what it waits for first. */
 function savedSaid(task: Task): RowSaid {
   const first = task.asked?.first;
   if (!first) return said(RowMark.aside, "Not started yet");
   return first.metAt === null ? said(RowMark.aside, `First: ${whoOfNote(first.text)}`, "not started") : said(RowMark.aside, "Ready to start");
 }
 
-/** What someone or something else has. */
 function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   if (!task) return said(RowMark.wait, move.text);
   if (task.hold?.saved) return savedSaid(task);
@@ -293,7 +285,6 @@ function waiting({ task, move, people = [] }: SaidRow): RowSaid {
   return said(RowMark.wait, `For ${whoSaid(who)}${after}`, whoOf(who));
 }
 
-/** How it ended. */
 function over({ task, move, thread }: SaidRow): RowSaid {
   if (!task) return said(RowMark.none, "Done");
   const at = doneAt(task, { id: "", parentThreadId: null, ...thread });
@@ -306,7 +297,6 @@ function over({ task, move, thread }: SaidRow): RowSaid {
   return said(RowMark.past, "Done", undefined, at);
 }
 
-/** What a move the chief's queue took from the user says: what Claude does with it, or who decides it. */
 function taken(row: SaidRow, by: TakenBy): RowSaid {
   if (by === TakenBy.decides) return said(RowMark.work, "The chief decides it for you", "the chief decides");
   if (by === TakenBy.lead) return said(RowMark.work, "The lead decides it", "lead has it");

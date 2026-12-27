@@ -7,12 +7,10 @@ import { FoldDepth } from "./Fold";
 import { Mark } from "./Mark";
 import { sheetInk, sheetType } from "./tokens";
 
-/** A list of letters. */
 export function Letters({ children }: { children: ReactNode }) {
   return <ul data-letters className="flex flex-col divide-y divide-border">{children}</ul>;
 }
 
-/** One letter. */
 export function Letter({ head = null, title = null, answers = null, side = null, shows = null, gap = null, action = null, out = false, large = false, children }: {
   /** Who it answers, and where, or the repo it opens in. */
   head?: ReactNode;
@@ -30,7 +28,6 @@ export function Letter({ head = null, title = null, answers = null, side = null,
   out?: boolean;
   /** The one text of its sheet, read as its reader will. */
   large?: boolean;
-  /** The text itself. */
   children: ReactNode;
 }) {
   const folded = useContext(FoldDepth) > 0;

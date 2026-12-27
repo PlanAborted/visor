@@ -14,13 +14,11 @@ export interface MentionDeps {
   colleagues(): Promise<SlackColleague[]>;
   /** The workspace's people, read once a day at most. */
   workspace(): Promise<SlackPerson[]>;
-  /** One person of the workspace, by Slack id, read from Slack. */
   person(id: string): Promise<SlackPerson>;
   /** The open tasks that hold a Slack conversation this person wrote in or was sent. */
   tasksWith(id: string): Promise<{ threadId: string; title: string }[]>;
 }
 
-/** A tagged colleague, as the session reads it: who they are, where the user talks with them, and how to draft to them. */
 export function tagContext(person: { id: string; name: string; handle: string | null; realName: string | null }, listed: SlackColleague | null, tasks: readonly { threadId: string; title: string }[]): string {
   const slackName = [person.handle ? `@${person.handle}` : null, person.realName && person.realName !== person.name ? person.realName : null].filter(Boolean).join(", ");
   return [

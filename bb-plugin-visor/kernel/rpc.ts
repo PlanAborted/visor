@@ -3,7 +3,6 @@ import type { BbPluginApi, ExperimentalPluginRpcHandlersWithContext, PluginRpcCo
 
 type WithContext<Contract extends PluginRpcContract> = ExperimentalPluginRpcHandlersWithContext<Contract>;
 
-/** One handler per method, taking the call's input alone. */
 export type RpcHandlers<Contract extends PluginRpcContract> = {
   [Method in keyof Contract]: (input: Parameters<WithContext<Contract>[Method]>[0]) => ReturnType<WithContext<Contract>[Method]>;
 };

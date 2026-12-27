@@ -25,7 +25,6 @@ export interface PartStand {
 /** The key of a part's row on its lead's page. */
 export const partKey = (name: string): string => `part-${name}`;
 
-/** The order of the rows: what needs the user, what works, what comes, what is in. */
 const ORDER: readonly PartState[] = [PartState.asks, PartState.closed, PartState.open, PartState.todo, PartState.in];
 
 const said = (mark: RowMark, say: string, fact: string): RowSaid => ({ mark, say, fact, at: null });
@@ -36,10 +35,8 @@ export const isPart = (task: Pick<Task, "part">): boolean => task.part !== null;
 /** The open rows that count as a task each: a swarm once, as its lead. A row whose task is not read yet stays. */
 export const withoutParts = <Row extends { task?: Task | null | undefined }>(rows: readonly Row[]): Row[] => rows.filter(({ task }) => !task || !isPart(task));
 
-/** Whether a task is a swarm whose split is in force and whose work is not on main yet. */
 export const isSwarming = (task: Task | null | undefined): task is Task & { swarm: NonNullable<Task["swarm"]> } => Boolean(task?.swarm && task.swarm.split.length > 0 && !hasLanded(task));
 
-/** The question a lead asks the user for one of its parts, while it waits. */
 export const askedFor = (lead: Task, part: string) => waitingDecisions(lead).find((each) => each.part === part) ?? null;
 
 /**

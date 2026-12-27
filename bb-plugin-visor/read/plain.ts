@@ -22,7 +22,6 @@ const LOG_MARKS: readonly { what: string; pattern: RegExp }[] = [
 /** Where a sentence ends and another starts: a stop, then a capital. */
 const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z])/;
 
-/** How many sentences a text holds. */
 export const sentencesIn = (text: string): number => text.split(SENTENCE_BREAK).length;
 
 /** What makes this text no plain line, as the refusal says it, or null when it is one. */

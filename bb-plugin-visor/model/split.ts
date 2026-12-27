@@ -56,7 +56,6 @@ export const partSchema = z.object({
   lead: z.string().min(1),
   /** The swarm's branch, which the part's worktree is cut from and lands on. */
   branch: z.string().min(1),
-  /** The part's name in the split. */
   name: z.string().min(1),
   /** What it builds, as the split in force says it; null on a part started before the record kept it. */
   builds: z.string().nullable().default(null),

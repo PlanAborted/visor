@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// ── The decision record: every answer the user gave, across tasks ─────────
-
 /** The artifacts a pane shows for the user's decision, in the order the user meets them. */
 export const DECIDED_KINDS = ["plan", "built", "answer", "pulls", "replies", "outgoing"] as const;
 export type DecidedKind = (typeof DECIDED_KINDS)[number];
@@ -54,7 +52,6 @@ export const recordSchema = z.object({
   task: z.string().default(""),
   keys: z.array(z.string()).default([]),
   kind: recordKindSchema,
-  /** What was put to the user, in one sentence. */
   question: z.string(),
   /** The labels offered; empty when the choice was approve or send back. */
   options: z.array(z.string()).default([]),

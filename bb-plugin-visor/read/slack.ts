@@ -15,13 +15,11 @@ export const DIRECT_KINDS: ReadonlySet<string> = new Set(["im", "mpim"]);
 const MS_PER_SECOND = 1000;
 /** How the plugin labels the user as an author. */
 export const YOU = "the user (you)";
-/** How a new DM's place reads, before the person's name. */
 export const NEW_DM = "a new DM with ";
 
 const channelOf = (note: Pick<SlackNote, "thread">) => note.thread.slice(0, note.thread.indexOf(":"));
 const rootOf = (note: Pick<SlackNote, "thread">) => note.thread.slice(note.thread.indexOf(":") + 1);
 
-/** A Slack ts as a time a person reads, in UTC. */
 export const slackTime = (ts: string) => `${new Date(Number(ts) * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length).replace("T", " ")} UTC`;
 
 /** Why a message cannot go where it says, or null: only into a conversation the task holds, and only into one of its threads. */
@@ -32,7 +30,6 @@ export function placeRefusal(task: Pick<Task, "slack">, message: Pick<Outgoing, 
   return null;
 }
 
-/** The later of two notes by their last post; a note with none comes first. */
 const laterNote = (a: SlackNote, b: SlackNote) => (Number(b.last?.ts ?? 0) > Number(a.last?.ts ?? 0) ? b : a);
 
 /**
@@ -90,7 +87,6 @@ export function answersNote(note: SlackNote, post: OwnPost): boolean {
   return there && Number(post.ts) > Number(note.last?.ts ?? 0);
 }
 
-/** The notes, each one a post of the user's answers with that post last. */
 export const markAnswered = (notes: readonly SlackNote[], post: OwnPost, last: SlackLast): SlackNote[] => notes.map((note) => (answersNote(note, post) ? { ...note, last } : note));
 
 /** A Slack ts as a time the user reads, in the laptop's time zone. */
@@ -124,10 +120,8 @@ export function placeLabel(task: Pick<Task, "slack">, place: Place): string {
 
 /** The most characters of a post the Messages page lists as a conversation's last line: two lines of a phone's row. */
 const LAST_CHARS = 140;
-/** A post's text cut to the Messages page's last line. */
 export const lastLine = (text: string) => (text.length > LAST_CHARS ? `${text.slice(0, LAST_CHARS)}…` : text);
 
-/** The three characters Slack escapes in a message's text, and what each stands for. */
 const SLACK_ESCAPES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">" };
 
 /**
@@ -150,7 +144,6 @@ export function readable(text: string, names: ReadonlyMap<string, string>): stri
 /** A name as a search compares it: lower case, with its accents dropped, so "samu" finds Samuel and "renee" Renée. */
 export const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Whether a search's words are in any of a person's names, accents and case aside. */
 export const nameHolds = (words: string, ...names: string[]) => names.some((name) => folded(name).includes(folded(words.trim())));
 
 /** A label the plugin writes, "Name (role)", as its name and its role; the role is null with none. */
@@ -160,7 +153,6 @@ export function splitLabel(label: string): { name: string; role: string | null }
 }
 
 const KIND_SAID: Record<string, string> = { im: "Direct message", mpim: "Group message", channel: "Channel", group: "Private channel" };
-/** Who a conversation is with and its kind: what it is named from. */
 export type NamedTalk = Pick<SlackTalkRow, "people" | "kind">;
 export const kindOf = (talk: NamedTalk): string => KIND_SAID[talk.kind] ?? "Conversation";
 
@@ -175,7 +167,6 @@ export function titleOf(talk: NamedTalk): { name: string; role: string | null } 
   return { name: people.length > MAX_NAMED ? `${named} and ${people.length - MAX_NAMED} more` : named, role: null };
 }
 
-/** The last words of a conversation, the user's as You. */
 export function lastSaid({ last }: Pick<SlackTalkRow, "last">): string {
   if (!last) return "Open it to read it";
   const who = last.mine ? "You" : splitLabel(last.author).name;

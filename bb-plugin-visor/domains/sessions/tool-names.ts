@@ -17,7 +17,6 @@ const IN_A_TURN = "active";
 /** bb's statuses of a thread whose stop it confirmed. */
 const STOPPED = ["idle", "error"];
 
-/** What a session that was in a turn reads after its restart. */
 export const RESTARTED: Notice = {
   title: "Your session restarted for the plugin's new tool names",
   lines: [

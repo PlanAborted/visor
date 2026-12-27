@@ -228,7 +228,6 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   async function interviewOf(threadId: string): Promise<Interview | null> {
     return readInterview(threadId, await bb.storage.kv.get<unknown>(taskKey(threadId)));
   }
-  /** Change the index of the open tasks, in the index's turn. */
   function changeOpen(change: (open: string[]) => Promise<string[]> | string[]): Promise<void> {
     return turn(INDEX_KEY, async () => {
       const open = (await bb.storage.kv.get<string[]>(OPEN_KEY)) ?? [];

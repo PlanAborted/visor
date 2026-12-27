@@ -43,7 +43,6 @@ export const minutesSince = (since: number): number => Math.floor((Date.now() - 
  */
 export const SLOT_READ_MS = 20_000;
 
-/** A folder a task works in, on the machine that holds it. */
 interface Place {
   hostId: string;
   folder: string;
@@ -58,7 +57,6 @@ export interface SlotLine extends Omit<SlotRun, "folder" | "thread"> {
   folder: string;
   /** Its task's title; for a run no task holds, the title of the thread that started it, or what kind of run it is. */
   name: string;
-  /** The machine the run is on. */
   hostId: string;
 }
 
@@ -69,7 +67,6 @@ export interface SlotLine extends Omit<SlotRun, "folder" | "thread"> {
 const YIELDING_SLOTS: readonly SlotRun["slot"][] = ["heavy", "commit"];
 /** The tiers whose runs are short enough to stop a longer one for: a quick or a light task's. */
 const LIGHT_TIERS: readonly string[] = ["quick", "light"];
-/** The name of a run that no task holds and no thread bb knows started: what the slot runs. */
 const OUTSIDE_NAME: Record<SlotRun["slot"], string> = {
   heavy: "a test run outside any task",
   commit: "a commit check outside any task",
@@ -146,7 +143,6 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     await write({ ...order, fits: { ...order.fits, ...fits } }, await deps.openThreads());
   }
 
-  /** The chief's read of how each open task fits the goals. */
   async function fits(): Promise<Record<string, FitTag>> {
     return (await read()).fits;
   }
@@ -275,9 +271,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   let waits: TaskSlotWait[] = [];
   /** The slots whose queue the chief heard of: a queue reaches it once, until no counted run waits for the slot. */
   const told = new Set<string>();
-  /** A slot's name for the chief: a swarm's own by its lead. */
   const slotName = ({ slot, swarm }: Pick<SlotLine, "slot" | "swarm">) => (swarm ? `${slot} slot of the swarm ${code(swarm)}` : `${slot} slot`);
-  /** A run's name for the chief: its task, or the readable name of a run no task holds. */
   const nameOf = (line: SlotLine) => (line.task ? code(line.task) : line.name);
   /**
    * Tell the chief once of each slot whose queue holds other tasks up (read/slots.ts, slotQueues). The notice holds
@@ -357,7 +351,6 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     return found;
   }
   let reading: Promise<TaskSlotWait[]> | null = null;
-  /** One read at a time: a call while one runs shares it. */
   function slotWaits(): Promise<TaskSlotWait[]> {
     reading ??= readWaits().finally(() => {
       reading = null;

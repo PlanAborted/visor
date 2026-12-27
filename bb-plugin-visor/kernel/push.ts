@@ -15,13 +15,11 @@ export async function push(bb: BbPluginApi, input: { title: string; body: string
 /** bb's three channel switches, which every notice of bb goes through. */
 const CHANNELS = ["mobileEnabled", "webEnabled", "desktopEnabled"] as const;
 
-/** Whether any channel takes a notification: off only when all three switches are off. */
 export async function channelsOn(bb: BbPluginApi): Promise<boolean> {
   const { values } = await bb.sdk.plugins.getSettings({ pluginId: PUSH });
   return CHANNELS.some((key) => values[key] !== false);
 }
 
-/** Turn the three channels on or off together. */
 export async function setChannels(bb: BbPluginApi, on: boolean): Promise<void> {
   await bb.sdk.plugins.updateSettings({ pluginId: PUSH, values: Object.fromEntries(CHANNELS.map((key) => [key, on])) });
 }

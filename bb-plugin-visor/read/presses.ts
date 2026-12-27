@@ -19,10 +19,8 @@ export const answerConfirm = (label: string) => `Press Confirm to answer: ${labe
 /** The answer a press sends: the option picked with the note, or no option and the user's own words. */
 export const answerInput = (threadId: string, decision: Pick<Decision, "id">, choice: number | null, note: string | null) => ({ threadId, id: decision.id, choice, note });
 
-/** The done-when lines the report says are not met. */
 export const unmetOf = (artifact: BuiltArtifact) => artifact.body.doneWhen.filter((answer) => !answer.met).length;
 
-/** The Accept press's label: it names the requirements not met that it accepts, or else the merge it starts. */
 export function acceptLabel(landing: Landing | null, unmet: number): string {
   if (unmet > 0) return `Accept with ${unmet} not met`;
   return landing === "main" ? "Accept and merge into main" : "Accept";
@@ -54,7 +52,6 @@ interface IntentYes {
   why: string;
   /** The press on the intent written back. */
   press: string;
-  /** What comes next. */
   follows: string;
   /** What Claude does with the points still open. */
   takesUp: (open: number) => string;
@@ -105,7 +102,6 @@ export const planQuestion = ({ purpose }: Pick<Plan, "purpose">, parts = 0) => (
 /** The numbers of the steps a revert does not undo. */
 export const oneWaySteps = ({ steps }: Pick<Plan, "steps">): number[] => steps.flatMap((step, index) => (step.oneWay ? [index + 1] : []));
 
-/** Whether a step is the user's own to do. */
 export const isYours = ({ steps }: Pick<Plan, "steps">, number: number): boolean => steps[number - 1]?.owner === "you";
 
 /** Whether a step is done already, on a plan proposed again: held is the task's steps, which a plan keeps by their titles. */
@@ -115,7 +111,6 @@ export const isStepDone = ({ steps }: Pick<Plan, "steps">, held: readonly Step[]
 export const asksAgain = (plan: Pick<Plan, "steps" | "realSystems">, held: readonly Step[], number: number): boolean =>
   !isYours(plan, number) && !isStepDone(plan, held, number) && plan.realSystems.some((real) => real.step === number);
 
-/** What stands beside a change to a real system: the step that asks for it, or why none makes it. */
 export function systemProof(plan: Pick<Plan, "steps" | "realSystems">, { step, why }: RealSystem, held: readonly Step[]): string {
   if (step === null) return `Not made: ${why}`;
   if (isStepDone(plan, held, step)) return `Step ${step} is done.`;

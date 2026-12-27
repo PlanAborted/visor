@@ -14,7 +14,6 @@ export const visitSchema = z.object({
 });
 export type Visit = z.infer<typeof visitSchema>;
 
-/** The visit after a touch at `now`. */
 export function touched(visit: Visit | null, now: number): Visit {
   if (visit === null) return { last: now, left: null };
   return now - visit.last > VISIT_GAP_MS ? { last: now, left: visit.last } : { ...visit, last: Math.max(now, visit.last) };

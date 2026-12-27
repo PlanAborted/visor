@@ -10,7 +10,6 @@ const PREFIX = "goal:";
 const goalKey = (projectId: string) => `${PREFIX}${projectId}`;
 
 export function createGoals(bb: BbPluginApi) {
-  /** Each project's goal, by its project id. */
   async function all(): Promise<Record<string, Goal>> {
     const goals: Record<string, Goal> = {};
     for (const key of await bb.storage.kv.list(PREFIX)) goals[key.slice(PREFIX.length)] = goalSchema.parse(await bb.storage.kv.get<unknown>(key));
@@ -28,7 +27,6 @@ export function createGoals(bb: BbPluginApi) {
     return parsed;
   }
 
-  /** Each goal as lines, under its project's name. */
   async function print(): Promise<string> {
     const goals = Object.entries(await all());
     if (goals.length === 0) return "No project has a goal.";

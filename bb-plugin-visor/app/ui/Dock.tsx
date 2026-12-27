@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { AsOfLine } from "./AsOf";
 import { control, corner, frame, line, sheetInk, sheetType } from "./tokens";
 
-/** A group at the foot of the list. */
 export interface DockGroup {
   key: string;
   label: string;
@@ -73,7 +72,6 @@ export function FlatList({ groups, open, onOpen, onPointer, end = null, children
   );
 }
 
-/** A page among the groups of a flat list, by its name, with what it holds in a word. */
 export function PageRow({ label, holds, onClick }: { label: string; holds: string; onClick: () => void }) {
   return <button type="button" onClick={onClick} className={NAME}><span>{label}</span><Icon name="ChevronRight" aria-hidden="true" className="size-3.5" /><span className="ml-auto font-medium tabular-nums">{holds}</span></button>;
 }

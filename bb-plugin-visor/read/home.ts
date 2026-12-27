@@ -38,7 +38,6 @@ export function dayOf(since: number, done: readonly DoneTask[], records: readonl
   };
 }
 
-/** The day in one sentence; null when nothing went on. */
 export function daySaid({ since, done, decided }: Day, now: number): string | null {
   const stands = decided.filter((record) => !record.overruled).length;
   const parts = [done.length > 0 ? `${done.length} done` : null, stands > 0 ? `the chief decided ${stands} for you` : null].filter((part) => part !== null);

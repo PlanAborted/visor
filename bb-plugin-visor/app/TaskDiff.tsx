@@ -26,7 +26,6 @@ function FileName({ path }: { path: string }) {
   );
 }
 
-/** One changed file: its name and counts, one row that opens on its own diff, with a link over it that opens the file in bb. */
 function FileRow({ path, patch, roots }: { path: string; patch: string; roots: PathRoots }) {
   const { added, removed } = countsOf(patch);
   return (
@@ -48,7 +47,6 @@ function FileRow({ path, patch, roots }: { path: string; patch: string; roots: P
   );
 }
 
-/** A repo's changed files, the first FILES_IN_VIEW in view and the rest behind one press, and their page on GitHub when it has one. */
 function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: string; roots: PathRoots }) {
   const [all, setAll] = useState(false);
   const shown = all ? changes.files : changes.files.slice(0, FILES_IN_VIEW);
@@ -130,7 +128,6 @@ function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; c
   );
 }
 
-/** A landed or merged repo whose changes cannot be read: it says why. */
 function MissingDiff({ repo }: { repo: DiffRepo }) {
   return (
     <RepoPart name={repo.name} holds={<span className={tone.bad}>not read</span>}>

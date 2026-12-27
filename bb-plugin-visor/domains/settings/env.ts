@@ -17,12 +17,10 @@ export function providerEnv(project: { connectors?: boolean; crunch?: boolean } 
 
 type ProviderEnv = { name: string; value: string; reason: string }[];
 
-/** The env that loads no claude.ai connector, with why. */
 export function connectorsOff(reason: string): ProviderEnv {
   return [{ name: CONNECTORS_ENV, value: "false", reason }];
 }
 
-/** The env that tells a project's scripts it is in crunch mode, with why. */
 function crunchOn(reason: string) {
   return { name: CRUNCH_ENV, value: "1", reason };
 }

@@ -8,7 +8,6 @@ import { open } from "node:fs/promises";
  */
 const TAIL_BYTES = 4096;
 const LINE_MAX = 200;
-/** A terminal's colour and cursor codes, which a line shown in a pane leaves out. */
 // oxlint-disable-next-line no-control-regex -- the escape character is what starts each code
 export const TERMINAL_CODES = /\x1b\[[0-9;?]*[A-Za-z]/g;
 

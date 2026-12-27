@@ -3,7 +3,6 @@
 // What lives outside the record (a file on the machine, a ticket in the tracker) the intent domain checks.
 import type { Grounding, GroundingInput, GroundingSource, MappedBranch, Ticket } from "../model/index.js";
 
-/** A path whose extension names a picture a browser draws. */
 const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 
 /** The picture a source shows, as an absolute path: a page's screenshot, or a file that is itself a picture; else null. */
@@ -43,7 +42,6 @@ export function restsOf(grounding: Grounding | null, rests: readonly string[]): 
   });
 }
 
-/** The ids a question names that the grounding does not hold. */
 export function unknownIn(grounding: Grounding | null, rests: readonly string[]): string[] {
   const known = new Set([...(grounding?.sources ?? []), ...(grounding?.consumers ?? []), ...(grounding?.facts ?? [])].map((each) => each.id));
   return [...new Set(rests)].filter((id) => !known.has(id));

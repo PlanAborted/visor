@@ -18,7 +18,6 @@ export function Box({ title, padded = false, children }: { title: ReactNode; pad
   );
 }
 
-/** One short line with a mark before it and an optional value after it. */
 export function Line({ mark, children, trailing, ink: level = 1 }: { mark?: ReactNode; children: ReactNode; trailing?: ReactNode; ink?: Ink }) {
   return (
     <li className={cn("flex items-start", space.gap[3])}>
@@ -49,7 +48,6 @@ export function Chip({ children, title }: { children: ReactNode; title?: string 
   );
 }
 
-/** Text in one of the roles of the type scale, in one of the inks or tones. */
 export function Text({
   as: Tag = "span",
   role = "body",

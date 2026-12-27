@@ -12,7 +12,6 @@ import { waitedOn } from "./waits.js";
 /** Each open task's level and who set it, by its thread; null while it is not read, when no item is urgent. */
 export type Levels = ReadonlyMap<string, Pick<Ranked, "level" | "rule">> | null;
 
-/** Why an item stands first. */
 export type FirstWhy =
   | { why: "urgent"; by: "user" | "chief" }
   | { why: "stopped" }
@@ -96,7 +95,6 @@ export function whyFirst(queue: readonly Queued<QueueRow>[], rows: readonly Queu
   return since !== null && rest.every((item) => (sinceOf(item) ?? Infinity) >= since) ? { why: "longest" } : null;
 }
 
-/** The reason in words, with the name of the task it blocks. */
 export function whyFirstText(first: FirstWhy, nameOf: (threadId: string) => string): string {
   if (first.why === "urgent") return first.by === "user" ? "First because you marked it urgent" : "First because the chief marked it urgent";
   if (first.why === "stopped") return "First because it stopped";

@@ -10,7 +10,6 @@ export function runningGo(task: Pick<Task, "decisions"> | null | undefined): (De
   return running.sort((a, b) => Number(b.goAsks !== null) - Number(a.goAsks !== null) || b.answeredAt - a.answeredAt)[0] ?? null;
 }
 
-/** The terminal of the running Go. */
 export const runningGoTerminal = (task: Pick<Task, "decisions"> | null | undefined): string | null => runningGo(task)?.terminal ?? null;
 
 /** What a terminal's codes for colour, the cursor and the title look like: no word of the command's. ESC starts each, BEL ends a title. */
@@ -23,7 +22,6 @@ export function openLine(printed: string): string {
   return line.split("\r").filter((part) => part.trim() !== "").at(-1)?.trim() ?? "";
 }
 
-/** How a command asks for input: a secret, a yes or no, a question, a key press. */
 const ASKS_FOR_INPUT = [
   /\b(password|passphrase|passcode|pin|otp|verification code|one-time code|username)\b[^\n]*:$/i,
   /[[(]\s*y(es)?\s*\/\s*n(o)?\b[^\])]*[\])]\s*[:?]?$/i,

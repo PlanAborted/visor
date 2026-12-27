@@ -25,7 +25,6 @@ const seenKey = (threadId: string) => `background-seen:${threadId}`;
 /** What the watch did about a background task past its bound: nothing yet, the session sent to it, the chief told. */
 const Stage = { seen: 0, sessionSent: 1, chiefTold: 2 } as const;
 type Seen = Record<string, { seen: number; stage: (typeof Stage)[keyof typeof Stage]; sentAt?: number }>;
-/** bb's status of a background task that still runs. */
 const RUNNING = "running";
 const MINUTE_MS = 60_000;
 
@@ -42,7 +41,6 @@ export interface BackgroundWatchDeps {
 
 type BackgroundTask = { itemId: string; taskType: string; description: string };
 
-/** How to stop a background task from a shell: bb's own command. */
 const stopCommand = (threadId: string, itemId: string) => code(`bb thread background-tasks stop ${itemId} ${threadId}`);
 
 function sessionNotice(threadId: string, task: BackgroundTask, minutes: number): Notice {
@@ -64,7 +62,6 @@ function chiefNotice(threadId: string, task: BackgroundTask, minutes: number): N
 
 /** The watch over every open task's background work, run once per read of the clock it is tied to. */
 export function createBackgroundWatch(bb: BbPluginApi, deps: BackgroundWatchDeps): () => Promise<void> {
-  /** Read one task's background work, and act on what ran past the bound while its session rests. */
   async function watch(threadId: string): Promise<void> {
     const thread = await bb.sdk.threads.get({ threadId });
     const task = await deps.readTask(threadId);

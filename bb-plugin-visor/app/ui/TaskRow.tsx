@@ -73,7 +73,6 @@ export function TaskRow({ mark, name, say, fact, shape, chosen, strong = false, 
   );
 }
 
-/** The press of a row that opens a page of the plugin, over the whole of it. */
 export function RowCover({ label, chosen, onClick }: { label: string; chosen: boolean; onClick: () => void }) {
   return <button type="button" aria-label={label} aria-current={chosen || undefined} onClick={onClick} className={cn("absolute inset-0 cursor-pointer", corner.row, control.focus)} />;
 }
@@ -90,7 +89,6 @@ export function GroupHead({ label, count }: { label: string; count: ReactNode })
   );
 }
 
-/** The chief's own row: its name, when it last acted, and what that was. */
 export function ChiefLine({ when, say, asks, chosen, link, children }: { when: string; say: string; asks: boolean; chosen: boolean; link: ReactNode; children?: ReactNode }) {
   return (
     <div className={cn("relative mb-1 grid grid-cols-[16px_minmax(0,1fr)_auto] gap-x-2.5 p-2", sheetType.body, corner.row, frame.letters, chosen ? frame.chosen : frame.hover)}>

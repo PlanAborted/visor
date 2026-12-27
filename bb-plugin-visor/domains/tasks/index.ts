@@ -29,7 +29,6 @@ export { onYouItem } from "./notify.js";
 export { stepRefusal, type StepMove } from "./rules.js";
 export { builtOnPress, switchQuestion, switchRefusal, SwitchRefused } from "./switch.js";
 
-/** How a task ends once its last step is done: what was built, or the answer. */
 export const REPORT: Record<TaskKind, string> = {
   change: "Report what was built with visor_report_built",
   answer: "Report the answer with visor_report_answer",
@@ -61,7 +60,6 @@ export const SESSION_INSTRUCTIONS = [
   `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with the command ${OLD_TASK_COMMANDS.join(" or ")} followed by a space, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
 ].join("\n\n");
 
-/** What visor_step answers once a step changed: where the task stands, and what the session does next. */
 function stepReply(kind: TaskKind, number: number, state: StepState, written: Task): string {
   const landed = hasLanded(written);
   const next = progressOf(written.steps, landed).next;
@@ -78,7 +76,6 @@ function stepReply(kind: TaskKind, number: number, state: StepState, written: Ta
     : `Step ${number} is done. Go on with step ${next.number}: ${next.step.title}.`;
 }
 
-/** Why a change task in a project's git checkout edits nothing: a change runs on a worktree of its own. */
 const IN_CHECKOUT =
   "This change task runs in the project's checkout, not on a worktree of its own: its edits and commits would go on whatever branch the checkout holds, and bb would show that branch's pull request. Stop, and tell the user to start the task again on a worktree.";
 
@@ -138,7 +135,6 @@ export interface TasksDeps {
 /** The children read in one call of bb's threads.list, the page the plugin reads bb's lists by (kernel/said.ts). */
 const CHILDREN_PAGE = 200;
 
-/** Why a task the user deferred with their press is held. */
 const DEFERRED_BY_PRESS = "You deferred it.";
 
 export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
@@ -609,7 +605,6 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     },
   });
 
-  /** Every open task, by its thread. */
   async function allTasks(): Promise<Record<string, Task>> {
     const index = await store.openThreads();
     const tasks: Record<string, Task> = {};
@@ -619,7 +614,6 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     }
     return tasks;
   }
-  /** The thread of each open task other than this one, by each ticket key it carries. */
   async function keysOfOpenTasks(own: string): Promise<Record<string, string>> {
     const byKey: Record<string, string> = {};
     for (const [threadId, task] of Object.entries(await allTasks())) {
@@ -864,7 +858,6 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     return [...(ticketsSay ? [ticketsSay] : []), switchedText(change), ...(context ? [context] : [])].join("\n\n");
   }
 
-  /** Write the next version of one of a task's drafts, filled by the caller, and give back its number. */
   async function propose<Kind extends "plan" | "built" | "answer" | "pulls" | "replies" | "outgoing">(
     threadId: string,
     kind: Kind,

@@ -29,7 +29,6 @@ export function bothSides(patch: string): { was: string; now: string } | null {
   return was && now ? { was, now } : null;
 }
 
-/** Lines added and removed in one file's patch. */
 export function countsOf(patch: string): { added: number; removed: number } {
   const lines = changedLines(patch);
   const added = lines.filter((line) => line.startsWith("+")).length;
@@ -39,7 +38,6 @@ export function countsOf(patch: string): { added: number; removed: number } {
 /** The lines a patch adds and removes, each with its sign, without what stands over them. */
 const changedLines = (patch: string): string[] => patch.slice(headOf(patch).length).split("\n").filter((line) => /^[+-]/.test(line));
 
-/** How many lines a patch adds and removes. */
 export const sizeOf = (patch: string): number => changedLines(patch).length;
 
 // FNV-1a over 32 bits, by its published constants.

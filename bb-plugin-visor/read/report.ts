@@ -6,7 +6,6 @@ import { claimOf, type Claim } from "./proof.js";
 type Answer = BuiltArtifact["body"]["doneWhen"][number];
 type Medium = BuiltArtifact["body"]["media"][number];
 
-/** How a line of the report stands, in the order the sheet draws them. */
 export const Standing = { unmet: "unmet", unchecked: "unchecked", seen: "seen" } as const;
 export type Standing = (typeof Standing)[keyof typeof Standing];
 const ORDER = [Standing.unmet, Standing.unchecked, Standing.seen];
@@ -32,7 +31,6 @@ export interface NoteRow {
 }
 export type ReportRow = RequirementRow | NoteRow;
 
-/** A requirement is seen only on a run or a picture, with no part of it that could not run on the laptop. */
 function standingOf(claim: Claim): Standing {
   if (!claim.met) return Standing.unmet;
   return claim.strongest && claim.cannot.length === 0 ? Standing.seen : Standing.unchecked;
@@ -78,7 +76,6 @@ export function uncitedPictures(body: BuiltArtifact["body"]): Medium[] {
 
 const isRequirement = (row: ReportRow): row is RequirementRow => row.kind === "requirement";
 
-/** The question of the report's sheet, on the work by its name: what is not met stands in it. */
 export function reportQuestion(rows: readonly ReportRow[], name: string): string {
   const requirements = rows.filter(isRequirement);
   const unmet = requirements.filter((row) => row.state === Standing.unmet).length;
@@ -118,7 +115,6 @@ export function reportFound(rows: readonly ReportRow[]): string {
   return requirements.length === 1 ? "The requirement is met" : `All ${requirements.length} requirements are met`;
 }
 
-/** What comes after Accept, by how the project lands. */
 export function acceptFollows(landing: Landing | null, swarms = false): string {
   if (landing === "main") return swarms ? "The whole branch lands on main" : "It then merges into main by itself";
   if (landing === "pull-request") return "Claude then drafts the pull request";

@@ -17,7 +17,6 @@ export type SlotQueueLine = Pick<SlotRun, "slot" | "swarm" | "state" | "since"> 
 /** One slot as heavy-suite keeps it: each swarm has a heavy, a commit and a gallery slot of its own, and every other task shares three. */
 export const slotKey = ({ slot, swarm }: Pick<SlotRun, "slot" | "swarm">): string => `${slot}@${swarm}`;
 
-/** The runs on each slot, in the queue's order. */
 export const bySlot = <Line extends SlotQueueLine>(lines: readonly Line[]): Line[][] =>
   [...new Set(lines.map(slotKey))].map((key) => lines.filter((line) => slotKey(line) === key));
 

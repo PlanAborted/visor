@@ -23,7 +23,6 @@ export function Answer({ from, question, offered, by, answer, note, after }: { f
   );
 }
 
-/** One line to search a list by, at the list's foot or over it. */
 export function SearchBox({ top = false, label, value, onType }: { /** It stands over its list, as wide as a row's words and mark. */ top?: boolean; label: string; value: string; onType: (value: string) => void }) {
   return (
     <div className={top ? "mb-3" : "mx-2 mt-2 shrink-0 max-md:mx-4 max-md:mb-[max(12px,env(safe-area-inset-bottom))]"}>
@@ -40,7 +39,6 @@ export function NameLink({ children, onClick }: { children: string; onClick: () 
   return <button type="button" onClick={onClick} className={cn("inline cursor-pointer text-left hover:underline max-md:-my-3 max-md:py-3", control.focus)}>{children}</button>;
 }
 
-/** One kind of ask in a sheet's row: its name, and who decides it under it. */
 export function KindName({ name, said }: { name: ReactNode; said: string }) {
   return <div className={cn("flex min-w-0 flex-col items-start", rhythm.detail)}><span className={sheetType.part}>{name}</span><span data-row-state className={cn(sheetType.aside, sheetInk[2])}>{said}</span></div>;
 }

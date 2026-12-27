@@ -18,14 +18,12 @@ export { contextEntries, contextSchema, entryPath, inlinePaths, recordEntries, r
 
 export interface ContextDeps {
   host: HostClient;
-  /** The contextFiles setting, as the user set it. */
   contextFiles: () => Promise<string>;
   /** Tell the user of keys a JSON setting holds that the plugin no longer reads (the settings domain). */
   ignored(name: string, unknown: readonly string[]): void;
   readTask: (threadId: string) => Promise<Task | null>;
   /** Whether a thread drafts a review of a colleague's pull request (the reviews domain). */
   isReviewing: (threadId: string) => Promise<boolean>;
-  /** Where a thread's environment is: its host and its folder. */
   placeOf: (threadId: string) => Promise<{ hostId: string; path: string }>;
   /** Call back on each change of the plugin's settings (the settings domain). */
   onSettingsChange(listener: () => void): void;
@@ -33,7 +31,6 @@ export interface ContextDeps {
   inCrunch: (threadId: string) => Promise<boolean>;
 }
 
-/** What a session in a crunch project is told with its standing context. */
 export const CRUNCH_NOTE =
   "This project is in crunch mode, on the user's word: its commit gate and its landing run no check, and main's own check catches what slips. Run no full suite by hand: run only the test of the rule you changed, and say in your report which one you ran. Run no review agent: a Built report whose every repo is in crunch needs none.";
 
@@ -247,7 +244,6 @@ export function createContext(bb: BbPluginApi, deps: ContextDeps) {
 
   const commands: Command[] = [
     {
-      // What a thread's session must hold, and whether it was handed over since its last reset.
       name: "context",
       usage: [["bb visor context <thread-id>", "Print the standing context a thread's session must hold"]],
       reads: true,

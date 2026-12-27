@@ -16,7 +16,6 @@ export interface NameRoom {
 
 export const NAME_ROOMS: readonly NameRoom[] = rooms;
 
-/** One room as the field states it and the refusal names it. */
 const roomText = ({ width, px, room }: NameRoom) => `at most ${room} px of ${px} px text on a ${width} px window`;
 
 /**
@@ -62,7 +61,6 @@ function emWidth(runs: { font: fontkit.Font; text: string }[]): number {
   return runs.reduce((sum, { font, text }) => sum + font.layout(text).advanceWidth / font.unitsPerEm, 0);
 }
 
-/** A name's runs of characters, each laid out in the first subset that draws it, and the characters none draws. */
 function runsWithMissing(fonts: readonly fontkit.Font[], name: string) {
   const runs: { font: fontkit.Font; text: string }[] = [];
   const missing = new Set<string>();
@@ -87,7 +85,6 @@ function refusalIn(fonts: readonly fontkit.Font[], name: string): string | null 
   return `"${name}" does not fit on one line of the sidebar: it is ${Math.ceil(widest.by)} px too wide at ${widest.width} px, where a name gets ${roomText(widest)}. Its first ${fit} of ${[...name].length} characters fit ("${[...name].slice(0, fit).join("")}"). Name the task in a few words that say what it does, without the ticket's whole title.`;
 }
 
-/** Each room a name of this width in em does not fit, with by how many px. */
 function overflows(em: number) {
   return NAME_ROOMS.map((each) => ({ ...each, by: em * each.px + FONT_DRIFT - each.room })).filter((each) => each.by > 0);
 }

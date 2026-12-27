@@ -18,7 +18,6 @@ const OUT_SOON_HOURS = 2;
 const HOUR_MS = 3_600_000;
 export const OUT_SOON_MS = OUT_SOON_HOURS * HOUR_MS;
 
-/** The last line of a check's output, as the reason main fails. */
 const lastLine = (output: string) => output.trim().split("\n").at(-1)?.trim() || null;
 /** When a window resets: the hour today, the day and the hour past it. */
 const resetSaid = (at: number, now: number): string => {
@@ -26,10 +25,8 @@ const resetSaid = (at: number, now: number): string => {
   return new Date(at).toDateString() === new Date(now).toDateString() ? clockOf(at) : `${said.replace(/^on /, "")} ${clockOf(at)}`;
 };
 
-/** Two accounts are said as "both". */
 const PAIR = 2;
 
-/** What stops, as a sentence starts on it: the window of the one account, or how many accounts. */
 function stopped({ accounts, window, model }: Stop, provider: string): string {
   if (accounts === 1) return window === null ? provider : `${window} of ${provider}`;
   return `${accounts === PAIR ? "Both" : `All ${accounts}`} accounts of ${provider}${model === null ? "" : `, for ${model},`}`;

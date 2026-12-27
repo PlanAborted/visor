@@ -39,7 +39,6 @@ const CHIEF_KINDS = ["question", "plan", "built", "intent"] as const;
 
 export type StageId = Exclude<ListTab, "message">;
 
-/** A sheet of a stage: how it stands and its words, over the stage's record. */
 export interface StageCard extends Pick<SheetSlots, "sign" | "quiet" | "question" | "why" | "end" | "bar"> {
   threadId: string;
   task: Task;
@@ -52,7 +51,6 @@ export interface StageCard extends Pick<SheetSlots, "sign" | "quiet" | "question
   first?: ReactNode;
 }
 
-/** The sheet, with what its stage's record adds to it. */
 function Card({ threadId, task, stage, over: _over, asks = false, first = null, proof, behind, ...slots }: StageCard & { proof: ReactNode; behind: readonly (FoldPart | null)[] }) {
   return <Sheet calm={!asks} {...slots} proof={<>{first}<Notes task={task} stage={stage} />{proof}{stage === "built" ? null : <DecidedForYou threadId={threadId} task={task} kinds={CHIEF_KINDS} />}</>} behind={behind} />;
 }
@@ -82,7 +80,6 @@ function Notes({ task, stage }: { task: Task; stage: StageId }) {
   });
 }
 
-/** What the user asked for, each line beside what was seen once the work was reported. */
 function Requirements({ task, over = false, label = over || task.built ? "What you asked for" : "It is done when" }: { task: Task; over?: boolean; label?: string }) {
   const lines = provenLines(task);
   const answers = task.built?.body.doneWhen ?? [];
@@ -176,7 +173,6 @@ function StepRows({ task, over, works }: { task: Task; over: boolean; works: boo
   );
 }
 
-/** The questions Claude withdrew, each with why it no longer applies. */
 function withdrawnPart({ decisions }: Task): FoldPart | null {
   const gone = decisions.filter((each) => each.status === "withdrawn");
   if (gone.length === 0) return null;
@@ -284,7 +280,6 @@ function PullRows({ task }: { task: Task }) {
   );
 }
 
-/** What the landing on main does now, or why it stopped, with the last lines its command printed. */
 function LandingNow({ task }: { task: Task }) {
   const now = landNowOf(task);
   if (!now || now.kind === "landed" || now.kind === "wait") return null;
@@ -298,7 +293,6 @@ function LandingNow({ task }: { task: Task }) {
   );
 }
 
-/** What is left once it landed: the real-system changes not made, the steps not done yet, and the work for later. */
 function leftOf({ built, steps }: Task): string[] {
   if (!built) return [];
   const pending = built.after.filter((title) => !steps.some((step) => step.title === title && step.state === "done"));

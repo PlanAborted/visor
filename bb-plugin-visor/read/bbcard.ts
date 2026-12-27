@@ -44,7 +44,6 @@ export function cardSaid({ payload }: BbCard): CardSaid {
   return { kind: "chat", question: "title" in payload ? payload.title : "Claude waits for your answer in the chat" };
 }
 
-/** The cards that still wait, oldest first. */
 export const cardsWaiting = (cards: readonly BbCard[]): BbCard[] => cards.filter((card) => card.status === "pending").sort((a, b) => a.createdAt - b.createdAt);
 
 /** The answer to an access card: the whole of what it asks, or none of it. */
@@ -57,7 +56,6 @@ export function accessAnswer({ payload }: BbCard, decision: Decision): CardAnswe
 
 /** What the user picked and typed for each question of a card, by its id. */
 export type Picked = Readonly<Record<string, { selected: readonly string[]; text: string }>>;
-/** Whether every question the card needs has an answer. */
 export const answered = (questions: readonly Question[], picked: Picked): boolean =>
   questions.every((each) => !each.required || (picked[each.id]?.selected.length ?? 0) > 0 || (picked[each.id]?.text.trim() ?? "") !== "");
 export const questionsAnswer = (questions: readonly Question[], picked: Picked): CardAnswer => ({

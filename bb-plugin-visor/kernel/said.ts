@@ -36,7 +36,6 @@ export type Row = {
   operationKind?: string;
 };
 
-/** Text as a reader compares it: case, runs of white space and curly quote marks do not count. */
 const squash = (text: string) =>
   text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 const digest = (text: string) => createHash("sha256").update(squash(text)).digest("hex");
@@ -91,7 +90,6 @@ export async function rowsOf(bb: BbPluginApi, threadId: string): Promise<Row[]> 
 
 const fromUser = (row: Row) => row.kind === "conversation" && row.role === "user";
 
-/** One message the user typed, and when. */
 export type TypedWords = { at: number; text: string };
 
 /** The texts the plugin sent into a thread with the user's marks (wordsKeeper), and the user's own words in some of them. */
@@ -123,7 +121,6 @@ function userTextOf(row: Row, kept: Kept): string | null {
   return kept.plugin.has(sum) ? (kept.own.get(sum) ?? null) : row.text;
 }
 
-/** What the user typed in rows of one thread, after `since`. */
 function typedIn(rows: readonly Row[], since: number, kept: Kept): TypedWords[] {
   return rows.flatMap((row) => {
     const text = userTextOf(row, kept);
@@ -131,10 +128,8 @@ function typedIn(rows: readonly Row[], since: number, kept: Kept): TypedWords[] 
   });
 }
 
-/** Who wrote a message of a talk with the user. */
 export const Speaker = { User: "user", Agent: "agent" } as const;
 export type Speaker = (typeof Speaker)[keyof typeof Speaker];
-/** One message of a talk with the user. */
 export type TalkLine = { who: Speaker; text: string };
 
 const fromAgent = (row: Row): row is Row & { text: string } => row.kind === "conversation" && row.role === "assistant" && typeof row.text === "string";
@@ -168,18 +163,15 @@ export async function lastTalk(bb: BbPluginApi, threadId: string, count: number)
   return talk.slice(-count);
 }
 
-/** What the user typed in one thread, after `since`. */
 async function typed(bb: BbPluginApi, threadId: string, rows: readonly Row[], since: number): Promise<TypedWords[]> {
   return typedIn(rows, since, await keptOf(bb, threadId));
 }
 
-/** The threads whose message reached a thread in these rows. */
 const sendersIn = (rows: readonly Row[], threadId: string) =>
   rows.flatMap((row) => (fromUser(row) && row.senderThreadId && row.senderThreadId !== threadId ? [row.senderThreadId] : []));
 
 const textsOf = (words: readonly TypedWords[]) => words.map((each) => each.text);
 
-/** What the user wrote in a thread, then in each thread whose message reached it. */
 export async function userWords(bb: BbPluginApi, threadId: string): Promise<string[]> {
   const rows = await rowsOf(bb, threadId);
   const words = textsOf(await typed(bb, threadId, rows, 0));
@@ -217,7 +209,6 @@ export async function typedSince(bb: BbPluginApi, threadId: string, since: numbe
   return textsOf(typedIn(pages.flat(), since, kept));
 }
 
-/** What the user typed in one thread after a moment, each message with its time. */
 export async function typedWords(bb: BbPluginApi, threadId: string, since: number): Promise<TypedWords[]> {
   return typed(bb, threadId, await rowsOf(bb, threadId), since);
 }

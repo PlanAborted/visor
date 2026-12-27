@@ -3,7 +3,6 @@
 const THOUSAND = 1000;
 const MILLION = 1_000_000;
 
-/** How many tokens, in the words of a sentence: "18 million tokens". */
 export function tokensSaid(tokens: number): string {
   if (tokens < THOUSAND) return `${tokens} tokens`;
   const thousands = Math.round(tokens / THOUSAND);

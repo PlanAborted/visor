@@ -8,16 +8,13 @@ import { line } from "./line.js";
 // checks what it can of that record (every source is real, every linked
 // ticket is accounted for) and refuses the brief without it.
 
-/** A short id a consumer, a fact or a question names a source or a fact by. */
 export const groundingId = z.string().trim().regex(/^[a-z][a-z0-9-]{0,39}$/, "An id is a short slug: lower-case letters, digits and hyphens.");
 
 /** What the session opened: a ticket by its key, a file by its absolute path, a page by its address with a screenshot of it. */
 export const sourceKindSchema = z.enum(["ticket", "file", "page"]);
 export type SourceKind = z.infer<typeof sourceKindSchema>;
 
-/** What a file source's ref is, as its field states it and its refusal names it. */
 const FILE_REF = "a file's or a folder's absolute path on the thread's machine";
-/** What a page source's image is, as its field states it and its refusal names it. */
 const SCREENSHOT = "the absolute path of a screenshot of the page as the session saw it";
 
 export const groundingSourceSchema = z

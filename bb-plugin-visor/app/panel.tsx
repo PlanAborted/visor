@@ -37,7 +37,6 @@ export function openListTab(panel: ReturnType<typeof useAppPanel>, id: ListTab, 
   return panel.openTab({ tab: listTabReference(id), title: id === "build" && kind === "answer" ? "Research" : LIST_TABS[id].title });
 }
 
-/** Opens a fixed tab of the thread: the task's list, or the chief's pane. */
 const openFixed = (panel: ReturnType<typeof useAppPanel>, id: FixedTab): boolean => panel.openTab({ tab: tabReference(id) });
 
 /** Turns the list tab's icon yellow while something of the task waits on the user, for the thread on view; grey again once nothing waits. */
@@ -164,7 +163,6 @@ function waitedIn(key: string): ListTab[] {
 /** How long a thread's arrival watches bb's panel after the view mounts; after it, the user's own choice of tab stands. */
 const PANEL_SETTLE_MS = 600;
 
-/** The words in every box that tells the task's session something. */
 export const TELL = "Tell Claude about this task...";
 
 /**

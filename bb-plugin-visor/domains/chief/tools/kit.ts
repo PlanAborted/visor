@@ -45,7 +45,6 @@ export const pressLine = ({ id, question, choice, note }: Press): string =>
   `On the card "${question}" the user chose "${choice}"${note && note !== choice ? `, with the note "${note}"` : ""} (decision ${id}).`;
 export type Press = Pick<DecisionRecord, "id" | "question" | "choice" | "options" | "note">;
 
-/** Why the chief takes nothing on a swarm's part, the user's words for it included, or null for any other task: its lead does. */
 export const partRefusal = (task: Pick<Task, "part"> | null | undefined): string | null =>
   task?.part ? `That task is the part ${task.part.name} of a swarm: its lead (${task.part.lead}) decides on it. Pass the user's words or your steer to the lead with visor_chief_tell.` : null;
 
@@ -94,10 +93,8 @@ export type Rule = z.infer<typeof ruleSchema>;
 export const RULE_DESCRIPTION =
   "rule cites a rule of the user's that your words claim (the user's rule, the user said or wants): {decision} with the id of a decision they took themselves (visor_decisions), or {file, text} with the absolute path of the user's rule file (CLAUDE.md, AGENTS.md, ENGINEERING.md, STANDARDS.md, chief.md, a policy, rules/, docs/adr/) and the rule's whole sentence, as written there. Words that claim one with no rule are refused, and the user's quoted words beside a steer back what they said, never a standing rule of theirs.";
 
-/** Text read as written, whatever its line breaks and runs of spaces. */
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** A goal named, read against the projects and their goals. */
 export type GoalRead = { projectId: string | null; fit: GoalNamed["fit"]; label: string };
 
 export type ChiefToolKit = ReturnType<typeof toolKit>;
@@ -110,7 +107,6 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
 
   /** What the chief last read of each task with visor_chief_tasks, by the version of each item (versionsOf). */
   const read = new Map<string, ReadonlySet<string>>();
-  /** Keep what the chief reads of a task now. */
   const keepRead = (threadId: string, task: Task): void => void read.set(threadId, new Set(versionsOf(task)));
   /** The refusal of a decision on an item the session wrote again since the chief read the task, or that it did not read, or null. The reads are kept in memory: after the plugin's load, the chief reads the task again first. */
   const unreadRefusal = (threadId: string, item: string) =>

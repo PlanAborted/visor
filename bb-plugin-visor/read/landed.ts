@@ -38,34 +38,28 @@ export function landedDays(done: readonly DoneTask[], now: number): LandedDay[] 
   });
 }
 
-/** Where a landing's time went, as shares of it. */
 export function chipOf(task: DoneTask): ChipShare {
   const shares = sharesOf([stretchesOf(task.phases, task.end)]);
   return { claude: shares.claude, you: shares.you, other: shares.other + shares.stop };
 }
 
-/** Where the week's landings' time went, all together. */
 export function weekShare(done: readonly DoneTask[]): ChipShare {
   const shares = sharesOf(done.filter((task) => task.ended === "landed").map((task) => stretchesOf(task.phases, task.end)));
   return { claude: shares.claude, you: shares.you, other: shares.other + shares.stop };
 }
 
-/** The usual day: the week's landings over its seven days. */
 export const usualDayOf = (days: readonly LandedDay[]): number => days.reduce((sum, day) => sum + day.landings.length, 0) / WEEK_DAYS;
 
-/** Today against the usual day, in words: "2.8× the usual day", "usual 5 a day", or few when fewer than one lands a day. */
 export function todayWords(today: number, usual: number): string {
   if (usual < 1) return "few land in a usual day";
   return today > usual * BUSY_DAY ? `${(today / usual).toFixed(1)}× the usual day` : `usual ${Math.round(usual)} a day`;
 }
 
-/** The median time from a task's first phase to its landing over the week; null with no landing. */
 export function medianToLanding(done: readonly DoneTask[]): number | null {
   const times = done.filter((task) => task.ended === "landed" && task.phases.length > 0).map((task) => task.end - task.phases[0]!.at);
   return times.length === 0 ? null : median(times);
 }
 
-/** The last landings, newest first, with how long each took. */
 export function lastLandings(done: readonly DoneTask[], count: number): (DoneTask & { took: string })[] {
   return done
     .filter((task) => task.ended === "landed")

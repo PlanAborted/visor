@@ -28,7 +28,6 @@ export interface InHand {
   back: string | null;
 }
 
-/** The phase in hand, from the task alone. */
 export function phaseInHand(task: Task): InHand {
   const interview = task.interview;
   if (interviewRuns(interview)) return { phase: "intent", back: "The intent was asked again" };
@@ -50,7 +49,6 @@ export function phaseInHand(task: Task): InHand {
 
 /** The end of every why a step back writes, which tells its withdrawals from the session's own. */
 const AGAIN = "the session writes it again from the new state.";
-/** Why a later ask was withdrawn, as the user reads it beside the ask. */
 export const withdrawnWhy = (back: string) => `${back} after this was written: ${AGAIN}`;
 
 /**
@@ -66,7 +64,6 @@ export function laterRefusal(task: Task, of: AskPhase): string | null {
   return `${back}: the task stands back in its ${phase} phase, so nothing of a later phase is handed over now. First ${first}, then write this again from the new state.`;
 }
 
-/** The tool that asks a withdrawn card again: a Go card's, a switch card's, or a question's. */
 const askAgainWith = (decision: Decision) => (decision.command !== null ? "visor_go" : decision.toChange !== null ? "visor_switch" : "visor_ask");
 
 /**
@@ -122,7 +119,6 @@ export function withdrawFirstDm(task: Task, members: readonly string[], ts: stri
   return takeBack(task, outgoing, ts);
 }
 
-/** Why drafts are withdrawn, or not taken, once each of their repos' pull requests ended. */
 export const NO_PULL_TAKES = "Every pull request these drafts are for is merged or closed, so nothing takes them.";
 
 /**

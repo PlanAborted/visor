@@ -31,7 +31,6 @@ export { type NewRecord, type Records } from "./records.js";
 /** What a Go terminal prints once its command ended, before its exit code. The terminal then waits for the user's Enter. */
 const GO_END = "[Go finished: exit";
 const GO_ENDED = /\[Go finished: exit (\d+)\]/;
-/** The statuses of a bb terminal that has not exited. */
 const LIVE_TERMINAL = new Set(["running", "starting"]);
 /**
  * How often the plugin reads a running Go's terminal, for its end and for a prompt: each shows on the task within a
@@ -69,14 +68,12 @@ export interface DecisionsDeps {
   workAccounts: (threadId: string) => Promise<WorkAccount[]>;
 }
 
-/** The host of a thread's environment, where its commands run. */
 async function hostOfThread(bb: BbPluginApi, threadId: string): Promise<string> {
   const { environmentId } = await bb.sdk.threads.get({ threadId });
   if (!environmentId) throw new Error("The thread has no environment, so no host to ask the real-system hook on.");
   return (await bb.sdk.environments.get({ environmentId })).hostId;
 }
 
-/** How the notice of an answer someone gave in the user's place starts. */
 const ANSWERED_BY: Record<StandIn["by"], string> = { chief: "The chief answered", lead: "The swarm's lead answered" };
 
 /** Whether the real-system hook the tools setting names holds a command for the user's Go, asked on the host of the thread's environment. */
@@ -108,7 +105,6 @@ export const gateUnreadyOn =
     return kind === "state" ? what : null;
   };
 
-/** The work accounts of the policy file on the host of the thread's environment. */
 export const accountsOf =
   (bb: BbPluginApi, host: HostClient) =>
   async (threadId: string): Promise<WorkAccount[]> =>
@@ -273,7 +269,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     }));
   }
 
-  /** A card's command, which starts in the folder it was asked for. */
   const inFolder = (folder: string, command: string) => `cd '${folder.replaceAll("'", "'\\''")}' || exit 1\n${command}`;
   /** The folder a card's command starts in, as inFolder wrote it; null for a command that names none. */
   const folderOf = (command: string) => /^cd '((?:[^']|'\\'')*)' \|\| exit 1\n/.exec(command)?.[1]?.replaceAll("'\\''", "'") ?? null;
@@ -455,7 +450,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
 
   /** The presses on go cards in flight, by thread and card, so one Go never runs its command twice. */
   const pressing = new Set<string>();
-  /** Change one decision of a task, on the task as it is now. */
   async function answerDecision(threadId: string, id: string, change: Partial<Decision>, from?: Decision["status"]): Promise<Task> {
     return updateTask(threadId, (task) => {
       if (from !== undefined && task.decisions.find((each) => each.id === id)?.status !== from) throw new Error("That question is already answered");
@@ -568,7 +562,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     },
   });
 
-  /** Make the task a change task, or say why the task as it stands in its turn refuses it. */
   async function switchOrRefusal(threadId: string, change: string): Promise<{ text: string; refused: null } | { text: null; refused: string }> {
     try {
       return { text: await deps.switchToChange(threadId, change), refused: null };
@@ -578,7 +571,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     }
   }
 
-  /** A switch card the user's typed words answered: it waits no more. */
   async function closeSwitchCards(threadId: string, quote: string): Promise<void> {
     await updateTask(threadId, (task) => ({
       ...task,

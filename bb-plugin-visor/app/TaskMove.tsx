@@ -10,7 +10,6 @@ import { useSay } from "./data";
 import { ago } from "./frame";
 import { Button, Failed, space, useAct } from "./ui";
 
-/** Who paused a task and when, and the chief's reason. */
 export const pausedSaid = (hold: NonNullable<Task["hold"]>): { by: string; why: string | null } =>
   ({ by: `${DECIDER[hold.by]} ${hold.how} it ${ago(hold.at)} ago.`, why: hold.by === "user" ? null : hold.why });
 

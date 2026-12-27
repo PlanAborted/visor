@@ -10,26 +10,20 @@ import type { BbPluginApi, MessageDispatchHookContext, MessageDispatchHookDecisi
 
 /** bb's visibility of a message part only its session reads: bb leaves it out of the user's sight. */
 const AGENT_ONLY = "agent-only";
-/** A text part of a message, in the user's sight. */
 type VisibleText = { type: "text"; text: string; mentions: [] };
-/** A text part of a message only its session reads. */
 export type AgentText = VisibleText & { visibility: typeof AGENT_ONLY };
 
 /** How every notice ends, so neither a session nor the user takes it for the user's words. */
 export const NOTICE_SIGN = "From the visor plugin, not from the user.";
-/** The title of the thread every notice is sent from, which each card names. */
 export const SENDER_TITLE = "Visor plugin";
 /** The Visor plugin thread's first message: bb makes a thread with one, and the dispatch hook holds it unsent. */
 export const SENDER_PROMPT = "The visor plugin sends its notices from this thread. Nothing runs here.";
-/** What bb shows the user who writes in the Visor plugin thread. */
 export const SENDER_REFUSAL = "The Visor plugin thread only sends the visor plugin's notices: nothing runs here.";
 /** bb's kind of its implicit personal project: the only one a thread with no worktree, a personal workspace, can be in. */
 const PERSONAL_KIND = "personal";
 /** bb's error code for a thread it does not hold: only then is the Visor plugin thread made again. */
 export const THREAD_NOT_FOUND = "thread_not_found";
-/** The code of bb's refusal to read a terminal it no longer holds. */
 export const TERMINAL_NOT_FOUND = "terminal_not_found";
-/** Where the Visor plugin thread's id is kept. */
 export const SENDER_KEY = "notice-sender";
 
 /**

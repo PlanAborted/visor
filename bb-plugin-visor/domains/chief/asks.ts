@@ -15,7 +15,6 @@ const LOGGED = 300;
 /** How long a card's id is, as a task's question's: short enough to stand in a line of the chief's message. */
 const ID_LENGTH = 8;
 
-/** What the chief gives of a card. */
 export type Asked = Pick<ChiefAsk, "question" | "short" | "options" | "whyNow" | "reason" | "reversible">;
 
 export interface AsksDeps {
@@ -38,7 +37,6 @@ export function createAsks({ bb, records, chiefId }: AsksDeps) {
   }
   /** Every card that can be read. One that cannot never takes the rest of On you with it. */
   const all = async (): Promise<ChiefAsk[]> => (await read()).asks;
-  /** Change the cards kept, one change at a time. */
   function change(next: (asks: ChiefAsk[]) => Promise<ChiefAsk[]> | ChiefAsk[]): Promise<void> {
     return turn(ASKS_KEY, async () => {
       const { asks, unread } = await read();
@@ -114,7 +112,6 @@ export function createAsks({ bb, records, chiefId }: AsksDeps) {
   /** The chief takes back a card the user answered in the chat, or that no longer applies. */
   const close = (id: string, why: string) => settle(id, async (ask) => ({ ...ask, status: "withdrawn" as const, why }));
 
-  /** The chief was told of a card's answer. */
   const told = (id: string) => change((asks) => asks.map((each) => (each.id === id ? { ...each, told: true } : each)));
 
   return { all, ask, answer, close, told };

@@ -79,7 +79,6 @@ const poolSchema = z.object({
 type Pool = z.infer<typeof poolSchema>;
 type PoolAccount = Pool["accounts"][number];
 
-/** The provider id of each provider the pool names. */
 const PROVIDER_OF = { claude: "claude-code", codex: "codex" } as const;
 const OAUTH = "oauth";
 const REFUSED = "rejected";
@@ -115,7 +114,6 @@ const extraOf = (account: PoolAccount | undefined): boolean => account?.extraUsa
 const carries = (pool: Pool, provider: string): boolean =>
   pool.accounts.some((account) => PROVIDER_OF[account.provider] === provider && account.enabled && pool.routing[account.provider]);
 
-/** What went wrong, as words. */
 const said = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /** Why a call to a source failed, in words for the page: the log holds the cause. */

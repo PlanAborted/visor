@@ -2,14 +2,12 @@
 import type { Change, Rules } from "../model/index.js";
 import { lowerFirst } from "./move.js";
 
-/** A value that decides nothing for its case. */
 const DECIDES_NOTHING = /^(any|either|n\/a|-)$/i;
 /** A value that says nothing without its condition's name. */
 const NEEDS_NAME = /^(yes|no|true|false|\d+)$/i;
 /** A capital that only opens a phrase, as in "By card": a word alone, such as "Stripe", can be a name and keeps its own. */
 const OPENS_A_PHRASE = /^[A-Z][a-z]* [a-z]/;
 
-/** The cases that end the same way. */
 export interface CaseGroup {
   outcome: string;
   /** The outcome before the work, where all its cases share one. */

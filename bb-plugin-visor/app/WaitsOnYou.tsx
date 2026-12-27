@@ -43,7 +43,6 @@ function linesPart(task: Task): FoldPart | null {
   };
 }
 
-/** What stands around an item's sheet, with the task's diff first among its parts. */
 function WithDiff({ threadId, around, children }: { threadId: string; around: Around; children: ReactNode }) {
   const diff = useDiffPart(threadId);
   return <SheetAround.Provider value={{ ...around, behind: [diff, ...(around.behind ?? [])] }}>{children}</SheetAround.Provider>;
@@ -103,7 +102,6 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
   );
 }
 
-/** The first line of a page that steps through all that waits: the place, the task, and the ways to step. */
 function PagerOf({ entry, live, place, onStep }: { entry: WaitsEntry; live: boolean; place: string; onStep: ((by: 1 | -1) => void) | null }) {
   const open = useOpenEntry();
   const { stands } = useStands();
@@ -165,7 +163,6 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after, empt
   };
   // Once the item in view left the queue, the one that took its place is the next.
   const step = (by: 1 | -1) => go(items[(index + (live || by < 0 ? by : 0) + items.length) % items.length]);
-  // With no way to step, what comes next is the first that waits.
   const next = items[steps ? index : 0];
   const leave = (to: WaitsEntry | undefined) => {
     go(to);

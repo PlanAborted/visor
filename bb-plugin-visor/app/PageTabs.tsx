@@ -13,7 +13,6 @@ import { useTask } from "./data";
 import { MessagesTab, useMessagesTabVisible } from "./MessagesTab";
 import { outage } from "./outage";
 
-/** A thread's tab drawn on the task page: it reads the thread from the page's address. */
 function onPage(Tab: ComponentType<ExperimentalThreadTabProps>) {
   return function PageTab({ subPath }: PluginNavPanelProps) {
     const threadId = threadOfPage(subPath);
@@ -23,7 +22,6 @@ function onPage(Tab: ComponentType<ExperimentalThreadTabProps>) {
   };
 }
 
-/** The page's own tabs of bb's side panel, each with its name, icon and whether the task has it. */
 export const PAGE_TABS = [
   { id: "page-info", title: "Info", icon: "Info", layout: "flush", component: onPage(ThreadInfo), useVisible: () => true },
   { id: "page-diff", title: "Diff", icon: "GitCompare", layout: "padded", component: onPage(ChangeTab), useVisible: ({ subPath }: PluginNavPanelProps) => useTask(threadOfPage(subPath))?.kind === "change" },

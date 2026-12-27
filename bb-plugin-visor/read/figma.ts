@@ -28,7 +28,6 @@ export function figmaFrame(address: string): FigmaFrame | null {
   return file && node ? { file, node: `${node[1]}:${node[2]}`, url: address } : null;
 }
 
-/** The distinct frames a list of web addresses opens. */
 export function figmaFrames(addresses: readonly string[]): FigmaFrame[] {
   const frames = new Map<string, FigmaFrame>();
   for (const frame of addresses.map(figmaFrame)) if (frame && !frames.has(frameId(frame))) frames.set(frameId(frame), frame);

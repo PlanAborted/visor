@@ -35,7 +35,6 @@ export const taskRef = (threadId: string, decision: string | null = null) => `::
 /** How many of the chief's latest messages to a task a summary keeps: the steer in force and the two before it. */
 const TOLD_SHOWN = 3;
 
-/** Where an artifact stands: its version, its status and the user's note, without its body. */
 const standing = (artifact: { version: number; status: string; note: string | null } | null) =>
   artifact ? { version: artifact.version, status: artifact.status, note: artifact.note } : null;
 
@@ -92,7 +91,6 @@ function summaryOf(task: Task) {
   };
 }
 
-/** The whole record of one task, as the user sees it in its panes. */
 function fullOf(task: Task) {
   return {
     kind: task.kind,
@@ -126,7 +124,6 @@ function firstOf({ asked }: Task) {
   return first ? { text: first.text, on: first.on, metAt: first.metAt === null ? null : new Date(first.metAt).toISOString() } : null;
 }
 
-/** The rule that set a task's level, as the chief reads it. */
 function ruleText(place: Ranked): string {
   switch (place.rule) {
     case RANK_RULE.blocks:
@@ -160,7 +157,6 @@ export function registerTasks(kit: ChiefToolKit): void {
   const { bb } = deps;
   const { brought, standingOrGone, mayOf } = store;
 
-  /** A line for each part of a swarm's split: where it stands, which its lead acts on. */
   async function partsOf({ split, threads, landed }: Swarm) {
     const line = async (name: string) => {
       const thread = threads[name];
@@ -197,7 +193,6 @@ export function registerTasks(kit: ChiefToolKit): void {
       says: saidOf(row, chief).say,
       asks: shown.ask,
       move: shown.text,
-      // Why its session rests, as it or you said it.
       rest: shown.fact === MoveFact.rests && row.task?.rest ? { on: row.task.rest.on, needs: row.task.rest.needs, why: row.task.rest.why, by: row.task.rest.by } : null,
     };
   }
@@ -237,12 +232,10 @@ export function registerTasks(kit: ChiefToolKit): void {
       const queueRows: (QueueRow & { name: string })[] = [];
       // The chief's queue as On you reads it: a move the plugin still sends Claude on with is Claude's, not the user's.
       const chief = await store.state();
-      // Top of the order first: a task the order could not read goes last.
       const ids = [...(await deps.openThreads())].sort((a, b) => (ranked.get(a)?.rank ?? Infinity) - (ranked.get(b)?.rank ?? Infinity));
       for (const id of ids) {
         try {
           const each = await standingOrGone(id);
-          // A thread that is gone is no task.
           if (!each || each.thread.archivedAt || id === store.id()) continue;
           // A swarm is one task to the chief: its lead's row names each part.
           if (each.task?.part) continue;
@@ -335,7 +328,6 @@ export function registerTasks(kit: ChiefToolKit): void {
         state: run.state,
         task: run.task,
         name: run.name,
-        // A run no task holds also shows its folder.
         folder: run.task ? null : run.folder,
         rank: run.task ? (ranked.get(run.task)?.rank ?? null) : null,
         runs: run.command,

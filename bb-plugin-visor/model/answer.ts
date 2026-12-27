@@ -3,9 +3,6 @@ import { frame } from "./artifact.js";
 import { MAX_MEDIA, mediaSchema } from "./built.js";
 import { line } from "./line.js";
 
-// ── An answer task's answer ─────────────────────────────────────────────
-
-/** A Markdown file in the thread's storage folder, by its path inside it. */
 const storageMarkdown = z
   .string()
   .trim()
@@ -27,7 +24,6 @@ export const BUILD_IT = "Build it";
 /** The press on an agreed answer, whose task is closed: it starts a new change task that builds the change. */
 export const BUILD_THIS = "Build this";
 
-/** What an answer task found or drafted, for the user to agree with or reply to. */
 export const answerSchema = z
   .object({
     /** The answer in one sentence: what was found, or what the draft is. */
@@ -48,7 +44,6 @@ export const answerSchema = z
       .default([]),
     /** The draft or the full report, drawn whole in the pane. */
     document: storageMarkdown.nullable().default(null),
-    /** What could not be read or settled. */
     unknowns: z.array(line).max(3).default([]),
     /** What was read to find it. */
     read: z.array(line).min(1).max(8),

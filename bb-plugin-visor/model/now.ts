@@ -2,7 +2,6 @@
 // draws it in the view of a row at work: Claude's last line, what its turn runs, its background work, its lines before.
 import { z } from "zod";
 
-/** What one running thing is, in plain words. */
 export const RunningWhat = { command: "command", helper: "helper", tool: "tool", thinking: "thinking", writing: "writing", other: "other" } as const;
 export type RunningWhat = (typeof RunningWhat)[keyof typeof RunningWhat];
 

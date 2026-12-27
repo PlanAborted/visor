@@ -6,7 +6,6 @@
 import type { BuiltArtifact, PlanArtifact } from "../model/index.js";
 import { DECIDER } from "../read/decider.js";
 
-/** Where a pane's fields go: a part of its frame, another pane, or nowhere. */
 export interface FrameMap {
   /** The parts of the frame, each with the fields it draws. */
   slots: Record<string, readonly string[]>;
@@ -15,8 +14,6 @@ export interface FrameMap {
   /** Fields no pane draws: machinery, or a fact another field already says. */
   dropped: readonly string[];
 }
-
-// ── A task: which stage of its page holds each field ─────────────────
 
 /** Each stage's own artifact is placed field by field in its sheet's map below. */
 export const TASK_RECORD: FrameMap = {
@@ -74,17 +71,11 @@ export const TASK_RECORD: FrameMap = {
   ],
 };
 
-// ── What a stage says of its artifact ────────────────────────────────
-
-/** The revision that made this version, if a revision made it: the status line says it. */
 const latestRevision = ({ version, revisions }: PlanArtifact) => revisions.find((revision) => revision.version === version) ?? null;
-/** The revisions before this version: reference. */
 export const earlierRevisions = ({ version, revisions }: PlanArtifact) => revisions.filter((revision) => revision.version !== version);
 
-/** What a step back withdrew says beside it: why, and that the session writes it again. */
 export const withdrawnLine = ({ status, note }: { status: string; note: string | null }): string | null => (status === "withdrawn" ? `Withdrawn: ${note ?? "a step back took it back."}` : null);
 
-/** The plan's state as the status line says it: a send-back and its note, a note added to an approval, and why this version changed. */
 export function planStateLines(plan: PlanArtifact): string[] {
   const who = plan.by === "plugin" ? DECIDER.user : DECIDER[plan.by];
   const noted = plan.note ? `: ${plan.note}` : ".";
@@ -97,9 +88,7 @@ export function planStateLines(plan: PlanArtifact): string[] {
   ].filter((line) => line !== null);
 }
 
-/** The claims a plan rests on that do not hold: the Risk section draws them. */
 export const failingDoubts = ({ body }: PlanArtifact) => body.doubts.filter((doubt) => !doubt.holds);
-/** The claims a plan rests on that hold: reference. */
 export const heldDoubts = ({ body }: PlanArtifact) => body.doubts.filter((doubt) => doubt.holds);
 
 /** The checks the session ran that are not already a done-when line's test: the line draws that one. A failed check always stays, as the line's test shows no outcome. */
@@ -107,8 +96,6 @@ export function ownChecks(body: BuiltArtifact["body"]): BuiltArtifact["body"]["c
   const tested = new Set(body.doneWhen.flatMap((answer) => answer.evidence.flatMap((evidence) => (evidence.kind === "test" ? [evidence.command.trim()] : []))));
   return body.checks.filter((check) => !check.passed || !tested.has(check.command.trim()));
 }
-
-// ── A drafted review of a colleague's pull request ───────────────────────
 
 export const REVIEW_SHEET: SheetMap = {
   slots: {
@@ -120,8 +107,6 @@ export const REVIEW_SHEET: SheetMap = {
   },
   dropped: [],
 };
-
-// ── A decision the chief took in the user's place (ChiefDecided.tsx) ─────
 
 /** One row: under its kind, the task with the question and the choice, what it rests on beside them, and one Take it back. */
 export const CHIEF_RECORD: FrameMap = {
@@ -145,12 +130,9 @@ export const CHIEF_RECORD: FrameMap = {
   ],
 };
 
-// ── The sheet: where each kind of ask draws its fields (app/asks) ────
-
 /** The sheet's slots (ui/Sheet.tsx), in the order it draws them; `after` holds what only the stage's sheet says once it was decided (record.tsx). */
 export type SheetSlot = "quiet" | "question" | "why" | "unchecked" | "choice" | "proof" | "decided" | "follows" | "presses" | "after";
 
-/** Where one kind of ask draws the fields of its record on the sheet. */
 export interface SheetMap extends Omit<FrameMap, "slots"> {
   slots: { [Slot in SheetSlot]?: readonly string[] };
 }
@@ -270,7 +252,6 @@ export const ANSWER_SHEET: SheetMap = {
   ],
 };
 
-/** A plan that waits. */
 export const PLAN_SHEET: SheetMap = {
   slots: {
     // The steps that a revert does not undo are named beside the version, before anything else is read.
@@ -385,7 +366,6 @@ export const POST_SHEET: SheetMap = {
   dropped: ["kind", "version"],
 };
 
-/** A drafted message. */
 export const SEND_SHEET: SheetMap = {
   slots: {
     // Whom it reaches, read from the conversation it goes into.

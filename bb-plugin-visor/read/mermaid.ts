@@ -37,7 +37,6 @@ const node = (id: string) => `n_${word(id)}`;
  */
 const KEEPS = { muted: 0.65, params: 0.6, removed: 0.45, untouched: 0.55 } as const;
 const PERCENT = 100;
-/** A label style that fades the text's colour toward transparent, keeping `keeps` of it. */
 const fade = (keeps: number) => `color:color-mix(in srgb, currentColor ${Math.round(keeps * PERCENT)}%, transparent)`;
 /** A box style that fades its edge and fill; Mermaid's classDef refuses the parentheses of a colour function. */
 const fadeBox = (keeps: number) => `stroke-opacity:${keeps},fill-opacity:${keeps}`;
@@ -86,7 +85,6 @@ const members = (lines: string[]) => (lines.length > 0 ? styled(MEMBERS_STYLE, l
 /** A wrapping width wider than any signature, so a member's line stays whole. Prose labels wrap at bb's own width. */
 const WHOLE_LINES = '%%{init: {"flowchart": {"wrappingWidth": 900}}}%%';
 
-/** Label text in a span of its own style; plain when the style is empty. */
 const styled = (style: string, html: string) => (style ? `<span style='${style} '>${html}</span>` : html);
 const FUNCTION = /^([\w$.[\]]+)\s*\((.*)\)\s*(?::\s*(.+))?$/;
 const FIELD = /^([\w$.[\]]+)\s*:\s*(.+)$/;
@@ -191,7 +189,6 @@ export function erMermaid(er: Er): string {
   return [WHOLE_LINES, "flowchart TD", ...tables, ...relations, ...CLASSES.map((line) => `  ${line}`), ...classes].join("\n");
 }
 
-/** The band behind a message the work adds, changes or removes: the cyan of a touched box, faint, so its text reads in either theme. */
 /** How much of the cyan the band behind a touched message lets through: faint, so its text reads in either theme. */
 const BAND_ALPHA = 0.18;
 /** Where each of red, green and blue sits in a #rrggbb colour, and how it reads. */
@@ -245,5 +242,4 @@ export function drawnOf(body: Drawn): string {
   return [body.rules ? count(body.rules.cases.length, "case") : null, drawings > 0 ? count(drawings, "drawing") : null].filter((each) => each !== null).join(", ");
 }
 
-/** Whether there is any diagram to draw. */
 export const drawsAny = (body: Drawn): boolean => body.structure.length > 0 || body.outline !== null || Boolean(body.er && body.changesData !== false) || body.diagram !== null || body.flow !== null || body.rules !== null || body.states.length > 0;

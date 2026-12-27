@@ -21,7 +21,6 @@ import { control, line, Mark, radius, space, Text, type, type MarkName } from ".
 
 /** A task reference: a bb thread id. Directive attributes are untrusted text. */
 const THREAD_ID = /^thr_[a-z0-9]+$/;
-/** A question's id in a task's record. */
 const DECISION_ID = /^[a-z0-9]+$/;
 
 /**
@@ -32,7 +31,6 @@ function Frame({ children }: { children: ReactNode }) {
   return <div className={cn("flex flex-col", space.gap[1], space.row, space.mb[2], radius.box, line.all)}>{children}</div>;
 }
 
-/** A line bb cannot draw from a record, which says why in place of a state. */
 function NotDrawn({ why }: { why: string }) {
   return (
     <Frame>
@@ -41,7 +39,6 @@ function NotDrawn({ why }: { why: string }) {
   );
 }
 
-/** The task's name as the lists print it, a link to its thread: its title, else its keys. */
 function TaskName({ threadId, task }: { threadId: string; task: Task }) {
   const { threads } = useSidebarThreads(LIFECYCLES);
   const title = threads.find((each) => each.id === threadId)?.displayTitle ?? task.keys.join(" ");
@@ -52,7 +49,6 @@ function TaskName({ threadId, task }: { threadId: string; task: Task }) {
   );
 }
 
-/** One task's line, read live: its name, its row's sentence as the task list says it, then its step, landing, hold, date set aside and question. */
 function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId: string | null }) {
   const task = useTask(threadId);
   const said = useRowSaid(threadId, task);

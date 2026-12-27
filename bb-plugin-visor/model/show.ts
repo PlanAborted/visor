@@ -81,7 +81,6 @@ const UNWORDED = { [FrameWhy.first]: "start", [FrameWhy.last]: "end", [FrameWhy.
 
 type ShowFrame = NonNullable<ShowResult["frames"]>[number];
 
-/** A frame as both the user and the session name it: its time, and the word it was taken at or its moment. */
 function frameName(frame: ShowFrame): string {
   return `${showTime(frame.atMs)} ${frame.word ? `"${frame.word}"` : UNWORDED[frame.why]}`;
 }
@@ -107,7 +106,6 @@ export function showWords(result: ShowResult): string[] {
   return (result.sentences ?? []).map((each) => each.text);
 }
 
-/** Where a frame's pointer was, and what lay under it, for the session. */
 function pointedAt(frame: ShowFrame): string {
   if (!frame.pointer) return "the pointer was off the recorded screen";
   const under = frame.app ? ` over ${[frame.app, frame.window].filter(Boolean).join(" · ")}` : "";

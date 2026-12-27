@@ -22,7 +22,6 @@ export function Hung({ children }: { children: ReactNode }) {
 
 /** A row that opens something: its sign hangs before the words' edge (HANG), and its ground reaches 8 px past both sides. */
 export const FOLD_ROW = cn(COLUMNS, "-mr-2 -ml-9 min-h-11 w-[calc(100%+44px)] cursor-pointer px-2 py-3 text-left max-md:py-[11px]", sheetType.body, corner.row, control.focus, frame.hover);
-/** The icon of such a row, in the sign's column. */
 const FOLD_SIGN = cn("h-[1lh] w-4 max-md:w-[18px]", sheetInk[2]);
 
 /** The words of such a row, after its icon, on the row's own line height, which centres its sign: its title, in the style of a part's title, and what it holds, on the same line where the place is narrow. */

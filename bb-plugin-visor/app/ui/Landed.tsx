@@ -16,7 +16,6 @@ const PITCH = CHIP + CHIP_GAP;
 /** The columns' least height, so a quiet week still draws its usual line above the labels. */
 const LEAST = 44;
 
-/** A chip or a bar split by where its time went, in the moves' colours. */
 function Split({ parts, className }: { parts: ChipParts; className: string }) {
   return (
     <span className={cn("flex overflow-hidden", className)}>

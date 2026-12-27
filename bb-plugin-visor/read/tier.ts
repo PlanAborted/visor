@@ -22,7 +22,6 @@ export function sessionKindOf(task: Pick<Task, "kind" | "tier"> & { swarm: Swarm
 export interface TierFacts {
   /** Repos the task changes, the thread's own included. */
   repos: number;
-  /** Whether a revert undoes all of it. */
   reversible: boolean;
   stakes: Stakes;
   /** Whether the task's project is a work folder; null when the projects setting could not be read. */
@@ -56,7 +55,6 @@ export function planCovers(task: Pick<Task, "tier" | "plan">): boolean {
   return plan?.status === "approved" && (plan.tier === null || RANK[plan.tier] >= RANK[task.tier.level]);
 }
 
-/** How many repos a task changes: those its steps name, or its own and the linked ones, whichever is more. */
 export function repoCount(stepRepos: readonly (string | null)[], linked: number): number {
   const named = new Set(stepRepos.filter((repo): repo is string => repo !== null)).size;
   return Math.max(named, 1 + linked);

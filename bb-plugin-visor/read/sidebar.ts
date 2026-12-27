@@ -16,7 +16,6 @@ type ListedThread = {
 
 /** The id of bb's automations plugin, which bb stamps on each thread an automation's run starts. */
 export const AUTOMATIONS_PLUGIN = "automations";
-/** Whether bb's automations started this thread as one of their runs. */
 export const isAutomationRun = (thread: { originPluginId?: string | null }) => thread.originPluginId === AUTOMATIONS_PLUGIN;
 /** A thread drawn at the list's top level: not the chief, and started by the user or by the chief. */
 const topLevelOf = (thread: ListedThread, chiefId: string | null) =>
@@ -67,7 +66,6 @@ export function asideUntil(thread: { id: string; parentThreadId: string | null }
 /** Whether the user set the task aside until their word: put off, or paused with nothing on it that asks them. */
 const isPutAside = ({ task, move }: { task: Task | undefined; move: Move }): boolean => (isDeferredHold(task?.hold) && move.group !== "working") || pausedByUser(task, move);
 
-/** Whether a thread is set aside at `now`. */
 export const isAside = (thread: { id: string; parentThreadId: string | null }, aside: Aside): boolean => asideUntil(thread, aside) > aside.now;
 
 /**

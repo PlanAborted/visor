@@ -16,7 +16,6 @@ import { channelsOn, push, PUSH } from "../../kernel/index.js";
 const notifiedKey = (threadId: string) => `notified:${threadId}`;
 const levelsSchema = z.object({ threads: z.record(z.string(), z.object({ own: z.string() })) });
 
-/** bb's status of a thread whose session rests. */
 const IDLE = "idle";
 
 /**

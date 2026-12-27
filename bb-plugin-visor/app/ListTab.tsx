@@ -51,7 +51,6 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   );
 }
 
-/** Whom the task talks with on Slack, each a press that opens the conversation. */
 function OnSlack({ task }: { task: Task }) {
   const navigate = useBbNavigate();
   const talks = talksOf(task);
@@ -109,7 +108,6 @@ function useMessageVisible({ threadId }: ExperimentalThreadTabProps): boolean {
   return !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
 }
 
-/** Each closable tab's view, and whether the thread has anything for it to show. */
 export const LIST_TAB_VIEWS: Record<ListTabId, { component: FunctionComponent<ExperimentalThreadTabProps>; useVisible: (props: ExperimentalThreadTabProps) => boolean }> = {
   intent: { component: stageTab("intent"), useVisible: (props) => usePanes(props, PANES_OF.intent) },
   build: { component: stageTab("build"), useVisible: (props) => usePanes(props, PANES_OF.build) },

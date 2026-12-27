@@ -15,7 +15,6 @@ export interface ChangeDeps {
   showing: Kernel["showing"];
   /** The chief's thread, which starts a task for the notes of a closed one; null while there is no chief. */
   chiefId: () => string | null;
-  /** Send the waiting report back with the user's words (the build domain). */
   sendBack(input: RpcInput<"built_decide">): Promise<Task>;
 }
 

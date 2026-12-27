@@ -24,11 +24,9 @@ const filesOf = (out: string) => ({
 });
 /** A show's folder name: the epoch ms it started at. */
 const SHOW_ID = /^\d+$/;
-/** A thread's folder name in the thread storage. */
 const THREAD_ID = /^thr_[a-z0-9]+$/;
 const startedSchema = z.array(z.string());
 
-/** A file's text, or null when it is not there. */
 const readIfThere = (path: string) =>
   readFile(path, "utf8").catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return null;
@@ -65,7 +63,6 @@ async function readStarted(out: string): Promise<string[]> {
   return text === null ? [] : startedSchema.parse(JSON.parse(text));
 }
 
-/** show-tell still runs on a show that has no result yet. */
 async function recording(out: string): Promise<boolean> {
   if ((await readIfThere(filesOf(out).result)) !== null) return false;
   const pid = await readIfThere(filesOf(out).pid);

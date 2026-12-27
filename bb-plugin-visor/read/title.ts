@@ -7,7 +7,6 @@ import type { Built, LandTitleRule } from "../model/index.js";
 type TitledRepo = { name: string; squashes: boolean; landTitle: object | null };
 const takesTitle = (repo: TitledRepo | undefined) => Boolean(repo && (repo.squashes || repo.landTitle));
 
-/** The title of a repo's one commit: landTitle for the task's own, which is the first, else the repo's entry in landTitles. */
 export function squashTitleOf(repo: string, repos: readonly TitledRepo[], built: Pick<Built, "landTitle" | "landTitles">): string | null {
   return repo === repos[0]?.name ? built.landTitle : built.landTitles.find((each) => each.repo === repo)?.title ?? null;
 }
@@ -16,7 +15,6 @@ export function squashTitleOf(repo: string, repos: readonly TitledRepo[], built:
 export const untitledOf = (repos: readonly TitledRepo[], built: Pick<Built, "landTitle" | "landTitles">): string[] =>
   repos.filter((repo) => repo.squashes && squashTitleOf(repo.name, repos, built) === null).map((repo) => repo.name);
 
-/** Why the plugin cannot land a repo's work without a title, and which field gives it. */
 export function untitledWords(untitled: readonly string[], repos: readonly TitledRepo[]): string {
   const fields = untitled.map((name) => (name === repos[0]?.name ? `landTitle for ${name}` : `an entry in landTitles for ${name}`));
   return `Main gets one commit from this task in each repo: give ${fields.join(" and ")}, its title in the style of that repo's own git log.`;

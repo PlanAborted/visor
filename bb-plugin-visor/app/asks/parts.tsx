@@ -30,7 +30,6 @@ export function useQuietLine(kind: string, since: number | null, ...rest: (React
 export const warned = (loud = "Cannot be undone"): Loud => ({ loud, sign: "lock" });
 /** What takes the act back, in quiet words. */
 export const undone = (loud: string): Loud => ({ loud });
-/** What the press sends is read by others at once. */
 export const othersSee = (many = false): Loud => ({ loud: `Others see ${many ? "them" : "it"} at once`, sign: "seen" });
 
 /** The field of own words that a press elsewhere on the sheet opens. `pressed`: the press opened it, so it takes the focus. */
@@ -42,7 +41,6 @@ export interface WordsField {
   shut: () => void;
 }
 
-/** Whether the field shows: shut, open on a draft kept from before, or open by the press. */
 export function useWordsField(hasDraft: boolean): WordsField {
   const id = useId();
   const [shown, setShown] = useState<"shut" | "kept" | "pressed">(hasDraft ? "kept" : "shut");
@@ -123,7 +121,6 @@ function DecidedRow({ record, open, now }: { record: DecisionRecord; open: (() =
   );
 }
 
-/** The facts a question rests on, each beside where it was read, behind the sheet; null when it names none. */
 export function restsPart(threadId: string, rests: readonly Rest[]): FoldPart | null {
   if (rests.length === 0) return null;
   return {
@@ -139,12 +136,10 @@ export function restsPart(threadId: string, rests: readonly Rest[]): FoldPart | 
   };
 }
 
-/** A text word for word, one press away. */
 export function wordForWord(title: string, text: string): FoldPart {
   return { title, body: <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p> };
 }
 
-/** A question as Claude wrote it, its code and its bold words drawn, one press away from its plain form. */
 export const asClaudeAsked = (question: string): FoldPart => ({ title: "The question in Claude's exact words", body: <Written>{question}</Written> });
 
 /** The task's title without its keys; null while bb has not given it. */

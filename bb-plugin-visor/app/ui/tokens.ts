@@ -60,7 +60,6 @@ export const change = {
   removed: "text-diff-removed line-through",
 } as const;
 
-/** The grounds and the hairline: the pane's ground, a box's ground, a raised control, a pressed or chosen row. */
 export const surface = {
   pane: "bg-background",
   box: "bg-surface-recessed",
@@ -69,7 +68,6 @@ export const surface = {
   raised: "bg-surface-raised",
   hover: "hover:bg-state-hover",
   chosen: "bg-state-active",
-  /** What dims the app behind a dialog. */
   scrim: "bg-background/70",
 } as const;
 export const line = {

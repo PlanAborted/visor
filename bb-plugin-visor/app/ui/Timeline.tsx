@@ -8,7 +8,6 @@ import { control, corner, frame, rhythm, sheetInk, sheetType, space } from "./to
 export type TapeTone = "claude" | "you" | "other" | "stop";
 export type LiveTone = "you" | "claude" | "other" | "bad" | "warn";
 
-/** Each move's fill on a tape, and a live end's. */
 const TAPE_FILL: Record<TapeTone, string> = { claude: "fill-pr-merged", you: "fill-attention", other: "fill-subtle-foreground", stop: "fill-destructive" };
 const LIVE_FILL: Record<LiveTone, string> = { you: "fill-attention", claude: "fill-pr-merged", other: "fill-subtle-foreground", bad: "fill-destructive", warn: "fill-warning" };
 /** A circle's centre and a bar's middle are half its size. */
@@ -52,7 +51,6 @@ const rect = (span: TapeSpan, y: number, height: number, key: string | number) =
   <rect key={key} x={span.x0} y={y} width={Math.max(SLIVER, span.x1 - span.x0)} height={height} rx={Math.min(CORNER, height / HALF)} className={TAPE_FILL[span.who]} />
 );
 
-/** The nights behind a drawing, as faint bands. */
 function Nights({ nights, height }: { nights: readonly { x0: number; x1: number }[]; height: number }) {
   return (
     <>
@@ -67,7 +65,6 @@ function Nights({ nights, height }: { nights: readonly { x0: number; x1: number 
 export const LIVE_ROOM = 7;
 const LIVE_R = 4;
 const LIVE_HALO = 7;
-/** The live dot's halo: a quarter of its tone. */
 const HALO_OPACITY = 0.25;
 const DONE_R = 3;
 
@@ -101,7 +98,6 @@ export interface LaneTape {
   ended: "landed" | "closed";
   /** Its name, drawn after it where its lane has room; null where none. */
   label: string | null;
-  /** Its facts, shown on a pointer over it. */
   facts: string;
 }
 
@@ -135,7 +131,6 @@ export function LaneTapes({ width, lanes, pitch, bar, tapes, nights }: { width: 
   );
 }
 
-/** The time axis: a tick and a word for each mark, and now at its end. */
 export function TimeAxis({ width, ticks }: { width: number; ticks: readonly { x: number; label: string }[] }) {
   return (
     <svg aria-hidden="true" width={width} height={AXIS.height} className="block overflow-visible">
@@ -155,7 +150,6 @@ export function TimeAxis({ width, ticks }: { width: number; ticks: readonly { x:
   );
 }
 
-/** The timeline's grid: a name beside its tape, or over it where the sheet is narrow. */
 export function TapeRow({ name, tape }: { name: ReactNode; tape: ReactNode }) {
   return (
     <div className="grid min-w-0 grid-cols-1 items-center gap-x-5 gap-y-1 @xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)] [&>*]:min-w-0">
@@ -165,7 +159,6 @@ export function TapeRow({ name, tape }: { name: ReactNode; tape: ReactNode }) {
   );
 }
 
-/** A name in the timeline that opens the task it names. */
 export function TapeName({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   return (
     <button type="button" onClick={onOpen} className={cn("-ml-2 flex w-[calc(100%+8px)] min-w-0 cursor-pointer items-center gap-2 px-2 text-left", corner.row, control.minHeight, control.focus, frame.hover, sheetType.aside, sheetInk[1])}>
@@ -174,7 +167,6 @@ export function TapeName({ onOpen, children }: { onOpen: () => void; children: R
   );
 }
 
-/** What the marks of a drawing mean, in a row that wraps. */
 export function Legend({ items }: { items: readonly { mark: ReactNode; label: string }[] }) {
   return (
     <figcaption className={cn("flex flex-wrap items-center", space.gapX[5], space.gapY[1], sheetType.aside, sheetInk[2])}>
@@ -188,7 +180,6 @@ export function Legend({ items }: { items: readonly { mark: ReactNode; label: st
   );
 }
 
-/** A drawing and what its marks mean. */
 export function Drawing({ children }: { children: ReactNode }) {
   return <figure className={cn("flex min-w-0 flex-col", rhythm.item)}>{children}</figure>;
 }

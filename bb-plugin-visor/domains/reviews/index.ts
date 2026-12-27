@@ -30,7 +30,6 @@ export interface ReviewsDeps {
   missingContext(threadId: string): Promise<string | null>;
   /** Write an outward act down when it starts and when it ends. */
   outward: Kernel["outward"];
-  /** How a session the plugin starts in a project runs. */
   modeOf(projectId: string): Promise<PermissionMode>;
   /** Every decision of the record (the decisions domain): the user's replies to their own reviewers are there. */
   records(): Promise<DecisionRecord[]>;
@@ -79,7 +78,6 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     const rows = await rowsOf(threadIds);
     return new Map(threadIds.map((id) => [id, sessionStateOf(rows.get(id))]));
   }
-  /** The reviews with where each stands, read from its session now. */
   async function listed(reviews: PeerReview[]): Promise<ListedReview[]> {
     const sessions = await sessionsOf(reviews.flatMap((review) => (review.status === "drafting" && review.threadId ? [review.threadId] : [])));
     return reviews.map((review) => ({ ...review, state: reviewStateOf(review, sessions.get(review.threadId ?? "") ?? sessionStateOf(undefined)) }));
@@ -287,7 +285,6 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     if (!project) throw new Error(`No bb project for ${repo}. Add its checkout as a bb project first.`);
     return project;
   }
-  /** Where a project's checkout sits on the machine the host calls run on. */
   async function checkoutOf(project: Awaited<ReturnType<typeof projectOf>>): Promise<string> {
     const machine = await hostId();
     const checkout = project.sources.find((each) => "path" in each && each.hostId === machine);
@@ -450,7 +447,6 @@ export function createReviews(bb: BbPluginApi, deps: ReviewsDeps) {
     return done;
   }
 
-  /** Whether a thread is the session that drafts a review. */
   async function isReviewing(threadId: string): Promise<boolean> {
     return (await all()).some((review) => review.threadId === threadId);
   }

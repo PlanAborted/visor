@@ -62,7 +62,6 @@ const PEOPLE_MS = 86_400_000;
 const HOST_MS = 120_000;
 /** The fault the chief is told when the link cannot open, before its cause. */
 const CANNOT_OPEN = "The Slack link cannot open";
-/** The notice that the link opened after that fault. */
 export const OPEN_AGAIN = "The Slack link is open again";
 const OPEN_AGAIN_LINE = "The fault that the Slack link cannot open is over: Slack messages reach bb again.";
 /**
@@ -78,7 +77,6 @@ export interface SlackDeps {
   setting(): Promise<SlackSetting>;
   /** The people list the slack setting held before the plugin's storage kept it, as written, or null (the settings domain). */
   legacyPeople(): Promise<unknown[] | null>;
-  /** Call back on each change of the plugin's settings. */
   onSettingsChange(listener: () => void): void;
   /** The machine bb's projects live on, whose keychain holds the tokens (the context domain). */
   hostId(): Promise<string>;
@@ -102,13 +100,11 @@ export interface SlackDeps {
 
 /** An open link, and the machine whose host made it: every later Slack call runs there. */
 type Linked = SlackLink & { hostId: string };
-/** A counted message whose delivery failed, and how often it was tried. */
 interface Retry {
   message: SlackMessage;
   tries: number;
 }
 
-/** A post as the Messages page lists it last: its author, its text cut to a row, and whether the user wrote it. */
 function lastOf(post: SlackPost, user: string, people: readonly SlackColleague[]): SlackLast {
   const names = new Map([...people.map((person) => [person.id, person.name] as const), [user, "you"] as const]);
   return { author: authorOf(post, user, people), text: lastLine(readable(post.text, names)), mine: post.user === user, ts: post.ts };
@@ -121,7 +117,6 @@ interface Context {
 }
 const NO_CONTEXT: Context = { posts: [], cut: false };
 
-/** How a post of the conversation before a thread is marked, among the thread's own posts. */
 const CONTEXT_MARK = "(context) ";
 
 /**
@@ -156,7 +151,6 @@ const TALK_POSTS = 50;
 const CONTEXT_POSTS = 3;
 const MS_PER_SECOND = 1000;
 
-/** The newer of two last posts, by their ts. */
 const newer = (kept: SlackLast | null, next: SlackLast | null) => (kept && (!next || Number(kept.ts) > Number(next.ts)) ? kept : next);
 
 /** The route a rule's destination writes on a root it did not reach by its root. */
@@ -283,7 +277,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     told = text;
   }
 
-  /** The tasks that take a Slack thread now: open, not held and not set aside. */
   async function liveTasks(): Promise<LiveTask[]> {
     const live: LiveTask[] = [];
     for (const threadId of await deps.openThreads()) {
@@ -308,13 +301,11 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     });
   }
 
-  /** Read a thread and the note a task keeps of it. */
   async function readThread(channel: string, kind: string, root: string, link: Pick<Linked, "hostId" | "user">, head: string[]) {
     const posts = await deps.host.call("slackThread", { channel, ts: root }, { hostId: link.hostId, timeoutMs: HOST_MS });
     return { posts, ...(await noteOf(channel, kind, root, posts, link.user, head)) };
   }
 
-  /** The notice's data and the note a task keeps of a thread, with the conversation's posts before it as context. */
   async function noteOf(channel: string, kind: string, root: string, posts: readonly SlackPost[], user: string, head: string[], context: Context = NO_CONTEXT) {
     const listed = await colleagues();
     const data = threadData(posts, user, listed, context);
@@ -401,7 +392,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     }));
   }
 
-  /** Read a counted message's whole thread and bring it where it goes. */
   async function deliver(message: SlackMessage, why: Counted | typeof Verdict.Own, link: Linked): Promise<void> {
     const root = message.thread_ts ?? message.ts;
     const key = threadKey(message.channel, root);
@@ -463,10 +453,8 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     }
   }
 
-  /** Whether a message's author is a bot or an app user, as their Slack profile says. */
   const authorIsBot = async (user: string, link: Linked) => (await deps.host.call("slackBot", { user }, { hostId: link.hostId, timeoutMs: HOST_MS })).bot;
 
-  /** What the rules make of a message the link saw, and its delivery when it counts. */
   async function judge(message: SlackMessage, id: string, link: Linked): Promise<void> {
     const setting = await deps.setting();
     const wrote = await wroteIn();
@@ -517,7 +505,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     for (const message of missed) enqueue(message, link);
   }
 
-  /** Wait until the settings change or the signal aborts. */
   const settled = (signal: AbortSignal) =>
     new Promise<void>((resolve) => {
       settingsChanged = resolve;
@@ -545,7 +532,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     }
   }
 
-  /** Count a thread as one the user wrote in. */
   async function wrote(key: string): Promise<void> {
     const written = await wroteIn();
     if (!written.has(key)) await bb.storage.kv.set(WROTE_IN, [...written, key]);
@@ -596,7 +582,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     const talk = (await talks())[channel];
     return talk ? { kind: talk.kind, people: labelsOf(talk, await colleagues()) } : null;
   }
-  /** The last post of the DM with a colleague that bb received, or null. */
   async function lastWith(person: string): Promise<SlackLast | null> {
     return Object.values(await talks()).find((talk) => talk.kind === DM_KIND && person in talk.members)?.last ?? null;
   }
@@ -768,7 +753,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     }
   }
 
-  /** Settle when the signal aborts. */
   const aborted = (signal: AbortSignal) =>
     new Promise<void>((resolve) => {
       if (signal.aborted) resolve();
@@ -835,9 +819,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
     return next;
   }
 
-  /**
-   * The open tasks, as a conversation names them, by their thread, read a few at a time.
-   */
   async function openTasks(): Promise<Map<string, SlackTask>> {
     const read = await mapAtOnce(await deps.openThreads(), async (threadId): Promise<SlackTask | null> => {
       const task = await deps.readTask(threadId);
@@ -872,7 +853,6 @@ export function createSlack(bb: BbPluginApi, given: SlackDeps) {
       .sort((a, b) => b.at - a.at);
   }
 
-  /** The link the page reads Slack through, or why it cannot. */
   const reading = (): Linked => {
     if (!current) throw new Error("The Slack link has not opened on this laptop: no conversation can be read.");
     return current;

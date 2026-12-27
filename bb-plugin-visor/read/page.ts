@@ -47,7 +47,6 @@ export function fileOfPage(subPath: string): ChangeFile | null {
 /** The subPath of a task's change, or of one file of it. bb encodes each segment. */
 export const changePath = (threadId: string, file: ChangeFile | null = null): string => [threadId, PagePart.change, ...(file ? [file.repo, file.path] : [])].join("/");
 
-/** The subPath of a task's page, or of a part of it. */
 export const pagePath = (threadId: string, part: PagePart | null = null): string => (part ? `${threadId}/${part}` : threadId);
 
 /** The thread whose page bb shows, from bb's route: null on any other screen. */
@@ -73,7 +72,6 @@ export const TASK_PAGE_ID = "task";
 /** Whether a task made from research keeps the research's answer, which its page opens though no stage of its own holds it. */
 export const readsReplaced = (task: Pick<Task, "kind" | "replaced"> | null | undefined): boolean => Boolean(task && task.kind !== "answer" && task.replaced);
 
-/** The stage the page shows: the one kept for the task while the task still has it, else the stage in hand. */
 export function viewOf<Stage extends string>(kept: string | null, stages: readonly Stage[], inHand: NoInfer<Stage>): Stage {
   return stages.find((stage) => stage === kept) ?? inHand;
 }

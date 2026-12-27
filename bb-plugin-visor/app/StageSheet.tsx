@@ -43,7 +43,6 @@ import { MoveAction, pausedSaid } from "./TaskMove";
 import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
 import { WholeMessage } from "./WholeMessage";
 
-/** What waits on the user, in a word or two, by the kind of its ask. */
 const WAITS: Record<AskKind, string> = {
   question: "A question",
   go: "A command to run",
@@ -58,7 +57,6 @@ const WAITS: Record<AskKind, string> = {
   merge: "A pull request to merge",
 };
 
-/** The stage an ask shows in: a drafted message has a sheet of its own. */
 const stageOfAsk = (task: Task, entry: { kind: AskKind; pane: Parameters<typeof shownPane>[1] }): ListTab => (entry.kind === "send" ? MESSAGE_KEY : tabOfPane(shownPane(task, entry.pane)));
 
 /** The ask of the user's in a stage, by its kind: the first in the order they take them; null when it holds none. */
@@ -93,7 +91,6 @@ function TellFoot({ threadId }: { threadId: string }) {
   return archived ? null : <SheetTell><TellLine placeholder={TELL} send={say} /></SheetTell>;
 }
 
-/** One step on a sheet of its own: what it did, or what will prove it done, and what ran. */
 function StepSheet({ threadId, task, index, step }: { threadId: string; task: Task; index: number; step: Step }) {
   const roots = usePathRoots(threadId);
   const proof = stepProofOf(step, task.kind === "answer");
@@ -121,7 +118,6 @@ function StepSheet({ threadId, task, index, step }: { threadId: string; task: Ta
   );
 }
 
-/** A question of the interview that comes after the one the user answers now. */
 function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Task; branch: Branch }) {
   return (
     <Sheet
@@ -135,7 +131,6 @@ function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Tas
   );
 }
 
-/** What Claude does now, as rows: what runs, then the lines it said before. */
 function NowRows({ threadId, live }: { threadId: string; live: Now }) {
   const runs = [...(live.doing ? [live.doing] : []), ...live.jobs];
   const EARLIER = 3;
@@ -150,7 +145,6 @@ function NowRows({ threadId, live }: { threadId: string; live: Now }) {
   );
 }
 
-/** A stage Claude or the plugin works on. */
 function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; task: Task; part: Part; move: Move; stage: StageId }) {
   const checking = task.checking?.state === CheckingState.running ? task.checking : null;
   const { now: live, failed } = useNow(threadId, checking === null);
@@ -177,7 +171,6 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
   );
 }
 
-/** A swarm whose parts build: how many are in, over the rows of its parts (record.tsx). */
 function SwarmSheet({ threadId, task, swarm }: { threadId: string; task: Task; swarm: Swarm }) {
   const now = useClock(clockStep(false));
   const parts = count(swarm.split.length, "part");
@@ -242,7 +235,6 @@ function TurnSheet({ threadId, task, move, said, stage }: { threadId: string; ta
   );
 }
 
-/** The answer the research gave, on a change task made from it. */
 function ReplacedSheet({ threadId, task }: { threadId: string; task: Task }) {
   return <StageRecord threadId={threadId} task={task} stage="answer" over sign="past" quiet={["The research before this change"]} question={OVER.answer} why={task.replaced?.answer.body.answer} bar={<AskFoot threadId={threadId} task={task} />} />;
 }
@@ -365,7 +357,6 @@ function UntilSheet({ threadId, task, stage, until, bringBack }: { threadId: str
   );
 }
 
-/** What a saved task's sheet says over its press: what it waits for first, or that nothing runs. */
 function savedLine(first: First | null | undefined): string {
   if (!first) return "Nothing runs until you bring it back.";
   return `${first.metAt === null ? "First" : "It happened"}: ${first.text.replace(/\.$/, "")}.`;
@@ -389,14 +380,12 @@ function SavedSheet({ threadId, task, stage, saved, bringBack }: { threadId: str
   );
 }
 
-/** What a stage that did not begin waits for. */
 const TO_COME: Record<Exclude<ListTab, "message" | "intent">, string> = {
   build: "The work starts once you agree what you want",
   built: "The result comes here once the work is done",
   answer: "The answer comes here once Claude found it",
   land: "It lands here once you accept the work",
 };
-/** A stage that is over, as its sheet's heading. */
 const OVER: Record<Exclude<ListTab, "message">, string> = {
   intent: "What you asked for",
   build: "What was done",
@@ -405,12 +394,10 @@ const OVER: Record<Exclude<ListTab, "message">, string> = {
   land: "It is done",
 };
 
-/** A stage still to come: what it waits for, and nothing else. */
 function ComingSheet({ threadId, task, stage }: { threadId: string; task: Task; stage: keyof typeof TO_COME }) {
   return <Sheet calm sign="todo" quiet={["Not begun"]} question={TO_COME[stage]} bar={<AskFoot threadId={threadId} task={task} />} />;
 }
 
-/** A stage that is over. */
 function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Task; part: Part; stage: StageId }) {
   const title = useTitle(threadId, task);
   // On a phone the column, which says what the task is for, is a press away: the sheet says it.

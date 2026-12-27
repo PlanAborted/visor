@@ -464,7 +464,6 @@ export function planProblems(plan: Pick<Plan, "changesData" | "er" | "steps" | "
   ];
 }
 
-/** The problems of a Built report's shape: its done-when answers, their proof, its diagrams against its plan's, and its pictures. */
 export function builtProblems(
   built: Pick<Built, "outcome" | "approach" | "doneWhen" | "media" | "visible" | "flow" | "structure" | "outline" | "er" | "diagram" | "rules" | "states">,
   proven: readonly string[],
@@ -496,7 +495,6 @@ export function problems(found: readonly (string | null)[]): string | null {
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
-/** What a tool answers for the problems of its checks: one problem as it is, several as a list the caller fixes in one go. */
 export function refusalOf(found: readonly (string | null)[]): string | null {
   const all = problems(found)?.split("\n") ?? [];
   if (all.length <= 1) return all[0] ?? null;

@@ -15,7 +15,6 @@ import * as ui from "./ui";
 /** Past this many, the sub-checks that passed are counted and not named. */
 const PASSED_IN_VIEW = 6;
 
-/** A command the session ran and what it printed. */
 export function Printed({ command, output }: { command: string; output: string }) {
   return <ui.SheetCode>{`$ ${command}\n${output}`}</ui.SheetCode>;
 }
@@ -49,7 +48,6 @@ function CheckRun({ check, repo, item }: { check: Ran; repo: string | null; item
   );
 }
 
-/** Each project's run of its check. */
 export function CheckRuns({ ran, listed = false, children }: { ran: readonly Ran[]; /** The rows are the items of the task list's rows for them. */ listed?: boolean; children?: ReactNode }) {
   return (
     <ui.Claims>
@@ -96,7 +94,6 @@ const REVIEWS: Readonly<Record<string, string>> = {
   "security-reviewer": "The security review",
 };
 
-/** What each reviewer said of the work. */
 export function Reviewed({ body }: { body: BuiltArtifact["body"] }) {
   return <ui.Claims>{body.reviewedBy.map((review, index) => <ui.ClaimRow key={index} state="known" claim={`${REVIEWS[review.agent] ?? review.agent}${review.finished ? ", on the finished code" : ""}`} proof={review.verdict} />)}</ui.Claims>;
 }
@@ -105,7 +102,6 @@ export function TryIt({ actions }: { actions: readonly string[] }) {
   return <ui.Claims>{actions.map((action, index) => <ui.ClaimRow key={index} mark={<ui.RowNumber>{index + 1}</ui.RowNumber>} claim={action} />)}</ui.Claims>;
 }
 
-/** Departures or internal choices, each with why. */
 export function Choices({ items }: { items: readonly { text: string; why: string }[] }) {
   return <ui.Claims>{items.map((item, index) => <ui.ClaimRow key={index} state="said" claim={item.text} proof={item.why} />)}</ui.Claims>;
 }

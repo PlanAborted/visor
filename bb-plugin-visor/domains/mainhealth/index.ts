@@ -13,7 +13,6 @@ const MS_PER_MINUTE = 60_000;
 /** How long a main check may run when the project names no timeout: it is meant to take seconds, so minutes are a fault. */
 const MAIN_CHECK_MINUTES = 10;
 const MAIN_CHECK_MS = MAIN_CHECK_MINUTES * MS_PER_MINUTE;
-/** What a main check says of a commit that conflicts with main's head. */
 const CONFLICTS = "Its last commit conflicts with main's head.";
 
 export interface MainHealthDeps {
@@ -27,7 +26,6 @@ export interface MainHealthDeps {
   changed(): void;
 }
 
-/** The open tasks of one repo, by its main checkout, with the worktree each works in. */
 interface RepoTasks {
   hostId: string;
   name: string;
@@ -42,7 +40,6 @@ export function createMainHealth(bb: BbPluginApi, deps: MainHealthDeps) {
     return stored === undefined ? null : mainHealthSchema.parse(stored);
   };
 
-  /** Every repo's health as last read. */
   async function all(): Promise<MainHealth[]> {
     const found: MainHealth[] = [];
     for (const key of await bb.storage.kv.list(PREFIX)) found.push(mainHealthSchema.parse(await bb.storage.kv.get<unknown>(key)));

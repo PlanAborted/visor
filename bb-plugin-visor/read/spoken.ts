@@ -9,7 +9,6 @@ const KEPT = new RegExp(`${OPEN}(\\d+)${CLOSE}`, "g");
 const LITERAL = /\\(?<escaped>[!-/:-@[-`{-~])|(?<!`)(?<ticks>`+)(?!`)(?<code>.*?)(?<!`)\k<ticks>(?!`)/g;
 /** A web address, which may hold what looks like a mark. */
 const ADDRESS = new RegExp(`<?((?:https?://|mailto:|www\\.)[^\\s<>*${OPEN}]+)>?`, "g");
-/** A tag that stands alone: a line's break, and an image. */
 const LONE_TAG = /<(?:br|hr|img)(?:\s[^<>]*)?\/?>/gi;
 /** A tag with its end, and no more than words between them. One alone (a <span>) is a word of an honest text. */
 const TAGGED = /<([a-z][a-z\d]*)(?:\s[^<>]*)?>([^<>]*)<\/\1>/gi;
@@ -68,7 +67,6 @@ export function plainWords(text: string): string {
     .trim();
 }
 
-/** A block of a message that holds words. */
 interface Block {
   heading: boolean;
   text: string;

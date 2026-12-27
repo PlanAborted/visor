@@ -45,7 +45,6 @@ export function useSetAside(threadId: string, task: Task) {
   return { aside: until > now || onWord, until, onWord, bringBack };
 }
 
-/** When a task set aside comes back. */
 function LaterMenu({ threadId, shut }: { threadId: string; shut: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const [, pickDay] = usePicking();
@@ -102,7 +101,6 @@ export function TaskMenu({ threadId, task, label, shut }: { threadId: string; ta
   );
 }
 
-/** The name a menu goes by, on its press and over its rows. */
 export const TASK_MENU = "What you can do with this task";
 
 /** The press in a phone's title bar. */

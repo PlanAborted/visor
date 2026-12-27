@@ -10,14 +10,11 @@ export const reconnectingSaid = (asOf: number, now: number): string => `Reconnec
 /** The same before anything was read: there is nothing to give a time of. */
 export const RECONNECTING = "Reconnecting…";
 
-/** What needs the user, once it is not known. */
 export const NOT_KNOWN = "What needs you now is not known";
 export const notKnownSince = (asOf: number, now: number): string => `Not known since ${leftSaid(asOf, now)}`;
-/** When what is shown was last known to stand so. */
 export const lastRead = (asOf: number, now: number): string => `Last read ${whenSaid(asOf, now)}`;
 /** Since when a page that stays as it was is not read, and why: bb's own reason where it refused, null where it gives no answer. */
 export const notReadSince = (asOf: number, why: string | null, now: number): string => `Not read since ${leftSaid(asOf, now)}: ${why ?? `${NO_ANSWER}.`}`;
-/** Why a view has nothing to show yet. */
 export const NO_ANSWER_YET = `${NO_ANSWER}. It tries again by itself.`;
 
 /** Why the Overview cannot say what needs the user, and how many things did when it was last read. bb is asked again by itself only where it gave no answer. */

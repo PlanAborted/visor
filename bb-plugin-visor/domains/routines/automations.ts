@@ -4,7 +4,6 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { AUTOMATIONS_PLUGIN } from "../../read/sidebar.js";
 
-/** The states bb gives a run. */
 export const RunStatus = { running: "running", succeeded: "succeeded", failed: "failed", skipped: "skipped" } as const;
 
 const runSchema = z.object({
@@ -43,7 +42,6 @@ const runsSchema = z.object({ runs: z.array(runSchema) });
 /** How many of a routine's runs one read takes: the most bb gives in one answer. */
 const RUNS_READ = 200;
 
-/** Every routine of every project. */
 export async function listRoutines(bb: BbPluginApi): Promise<(Routine | BrokenRoutine)[]> {
   const { automations } = await bb.sdk.plugins.callRpc({ pluginId: AUTOMATIONS_PLUGIN, method: "automations_overview", input: null, outputSchema: overviewSchema });
   return automations.map((each) => each.automation);

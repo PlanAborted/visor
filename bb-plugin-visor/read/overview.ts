@@ -2,7 +2,6 @@
 import type { Task } from "../model/index.js";
 import type { Queued, QueueRow } from "./queue.js";
 
-/** When the task's phase on the user began; null when it stands in no such phase. */
 export function userPhaseSince(task: Pick<Task, "phases">): number | null {
   const last = task.phases.at(-1);
   return last?.phase === "user" ? last.at : null;

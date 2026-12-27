@@ -12,7 +12,6 @@ export function HomeFrame({ children }: { children: ReactNode }) {
   return <div className={cn("mx-auto flex h-full min-h-0 w-full max-w-[1008px] flex-col md:px-6 md:pt-1 md:pb-6", frame.letters, frame.phone, frame.phoneTop)}>{children}</div>;
 }
 
-/** The page's sheet, which takes the room that is left. */
 export function HomeSheet({ children }: { children: ReactNode }) {
   return <div className="min-h-0 flex-1">{children}</div>;
 }
@@ -37,7 +36,6 @@ export function DayLine({ loud, said, onOpen, side = null }: { loud: readonly st
   );
 }
 
-/** What a phone's Overview scrolls: the question, then the list. */
 export function HomeScroll({ children }: { children: ReactNode }) {
   return (
     <>
@@ -93,7 +91,6 @@ export function DayOver({ children }: { children: ReactNode }) {
   return <div className="-mt-4 -mr-4 mb-4 -ml-11">{children}</div>;
 }
 
-/** What is as it was when it was last read. */
 export function Stale({ children }: { children: ReactNode }) {
   return <div className="pt-4 opacity-60">{children}</div>;
 }

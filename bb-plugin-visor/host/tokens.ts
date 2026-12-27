@@ -33,7 +33,6 @@ function replyOf(line: string, path: string) {
   }
 }
 
-/** A folder's entries, none for a folder that is not there. */
 async function entriesOf(folder: string, recursive = false) {
   return readdir(folder, { recursive, withFileTypes: true }).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return [];

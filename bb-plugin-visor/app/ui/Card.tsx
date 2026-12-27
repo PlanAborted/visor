@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import { Tag } from "./Choice";
 import { fill, ink, line, radius, space, surface, type } from "./tokens";
 
-/** The chip on a card's first line while it waits on the user: a yellow dot and its words, as a Tag. */
 function WaitsChip() {
   return (
     <Tag tone="you">

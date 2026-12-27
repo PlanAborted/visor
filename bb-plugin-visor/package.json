@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "lint": "node_modules/.bin/oxlint --quiet && node lint/magic-numbers.mjs",
+    "lint": "node_modules/.bin/oxlint --quiet && node lint/magic-numbers.mjs && node lint/comment-share.mjs",
     "test": "bun check && node test/support/select.mjs all",
     "test:fast": "node test/support/select.mjs fast",
     "test:changed": "node test/support/select.mjs changed"

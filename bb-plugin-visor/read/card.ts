@@ -15,10 +15,8 @@ function clause(line: string): string {
   return OPENERS.has(bare.split(/\s/)[0] ?? "") ? bare[0]!.toLowerCase() + bare.slice(1) : bare;
 }
 
-/** The done lines as one sentence. */
 const doneSentence = (lines: readonly string[]) => `**Done when** ${listed(lines.map(clause))}.`;
 
-/** A paragraph ends on a stop. */
 const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
 /**

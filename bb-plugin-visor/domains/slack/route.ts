@@ -22,7 +22,6 @@ export type Route = (typeof Route)[keyof typeof Route];
 
 export type Destination = { route: typeof Route.Followed | typeof Route.Key | typeof Route.Burst | typeof Route.Below; threadId: string; why: string } | { route: typeof Route.Chief; why: string } | { route: typeof Route.None; why: string };
 
-/** A live task: its thread and the ticket keys it holds. */
 export interface LiveTask {
   threadId: string;
   keys: readonly string[];
@@ -112,7 +111,6 @@ function recentOf(root: SlackPost, above: Above, isLive: (threadId: string) => b
   return tasks.length > 0 ? [`Tasks that hold a thread of this conversation from the day before it: ${tasks.join(", ")}. File it with the one whose subject it continues.`] : [];
 }
 
-/** Why a thread whose root already went to a task goes there again, by how it went. */
 const FOLLOWED_WHY: Readonly<Record<SlackHow, string>> = {
   [SlackHow.Sent]: "It is a reply in the Slack thread this task started.",
   [SlackHow.Filed]: "It is in a Slack thread the chief filed with this task.",
@@ -150,18 +148,15 @@ export function routeOf(posts: readonly SlackPost[], rooted: SlackRoute | null, 
   return { route: Route.Chief, why: reasons.join(" ") || "It names no ticket key, and no task started its thread." };
 }
 
-/** An author as the task reads them: the user, someone from the people list with their role, or a stranger named so. */
 export function authorOf(post: SlackPost, me: string, people: readonly SlackColleague[]): string {
   return post.user === me ? YOU : colleagueLabel(post.user, post.name, people);
 }
 
-/** A colleague as the plugin labels them: from the people list with their role, or by their Slack name as not in it. */
 export function colleagueLabel(id: string, slackName: string, people: readonly SlackColleague[]): string {
   const person = people.find((each) => each.id === id);
   return person ? `${person.name} (${person.role})` : `${slackName} (${NOT_LISTED})`;
 }
 
-/** A conversation's people as the plugin labels them now, each once, the user left out. */
 export function labelsOf(talk: Pick<SlackTalk, "members" | "people">, people: readonly SlackColleague[]): string[] {
   const members = Object.entries(talk.members).map(([id, name]) => colleagueLabel(id, name, people));
   return [...new Set([...members, ...talk.people.filter((each) => each !== YOU)])];

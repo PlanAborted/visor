@@ -2,8 +2,6 @@ import { z } from "zod";
 import { decisionSchema } from "./decisions.js";
 import { line } from "./line.js";
 
-// ── The chief ────────────────────────────────────────────────────────────
-
 /** Why an item the user took back waits on them, and is no longer the chief's to take. */
 export const TAKEN_BACK = "You took it back";
 /** The same words as the record kept them before 24 December 2026: read as today's, so what was taken back stays the user's. */

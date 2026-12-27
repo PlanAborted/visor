@@ -2,7 +2,6 @@
 
 const MONDAY = 1;
 
-/** Local midnight that starts the day `days` after the one `from` falls in. */
 function midnightAfter(from: Date, days: number): number {
   return new Date(from.getFullYear(), from.getMonth(), from.getDate() + days).getTime();
 }
@@ -15,7 +14,6 @@ export const CHOICES = {
 export type ChoiceId = keyof typeof CHOICES;
 
 const HOUR_MS = 60 * 60 * 1000;
-/** The hour of the day that starts the evening. */
 const EVENING = 18;
 
 /** When the page's For later brings a task back. Once the evening began, it is no choice. */

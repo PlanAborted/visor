@@ -19,7 +19,6 @@ import { Reading, ReadFailed } from "./frame";
 import { sizeSaid, TaskDiff, useChange, type ChangedRepo } from "./TaskDiff";
 import { BackRow, Button, ButtonBar, ChangeAside, ChangeFile, ChangeFoot, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, EmptyState, ExternalLink, Failed, Fold, Hung, LinedDiff, NoteCard, NoteField, PressOver, SearchBox, sheetInk, sheetType, space, useAct, Words, type DiffLine } from "./ui";
 
-/** A file of the change with the repo it is in. */
 interface OpenFile extends FileRef {
   /** The repo's folder on the thread's machine, which names it in a read. */
   root: string;
@@ -159,7 +158,6 @@ export function ChangePage({ threadId, file }: { threadId: string; file: FileRef
   );
 }
 
-/** A note being written on a line, in the place of the file's foot. */
 function NoteFoot({ threadId, file, line, onEnd }: { threadId: string; file: OpenFile; line: DiffLine; onEnd: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const act = useAct();

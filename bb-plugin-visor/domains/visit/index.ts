@@ -10,7 +10,6 @@ export function createVisit(bb: BbPluginApi) {
   const handlers = {
     /** When the user left before this visit; null in their first one. */
     visit_left: async (): Promise<number | null> => (await read())?.left ?? null,
-    /** The user touches a window in view. */
     visit_touch: async () => {
       const before = await read();
       const visit = touched(before, Date.now());

@@ -34,7 +34,6 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
     return stored === undefined ? null : deferralSchema.parse(stored);
   };
 
-  /** Every thread set aside, by its id. */
   async function all(): Promise<Record<string, Deferral>> {
     const deferrals: Record<string, Deferral> = {};
     for (const key of await bb.storage.kv.list(PREFIX)) {
@@ -45,7 +44,6 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
 
   /** Whether a thread is set aside now. A deferral its task outgrew ends here, as its caller looks at the thread anyway. */
   async function isDeferred(threadId: string): Promise<boolean> {
-    // A swarm's part is set aside with its lead.
     const lead = (await deps.readTask(threadId))?.part?.lead;
     if (lead && (await isDeferred(lead))) return true;
     const deferral = await read(threadId);
@@ -67,7 +65,6 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
     return own;
   }
 
-  /** End a thread's deferral: its own level restored, its deferral gone. */
   async function end(threadId: string, deferral: Deferral): Promise<void> {
     // A thread deleted while aside has no level to restore: its deferral still ends.
     if (deferral.ownLevel !== null && deferral.ownLevel !== MUTED) {
@@ -79,7 +76,6 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
     rearm();
   }
 
-  /** Bring a thread back: its deferral ended, and its On you and the chief's wake looked at once. */
   async function bringBack(threadId: string, deferral: Deferral): Promise<void> {
     await end(threadId, deferral);
     deps.notify(threadId);
@@ -88,7 +84,6 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
 
   const notBack = (threadId: string) => (cause: unknown) => bb.log.warn(`${threadId} is not back from its deferral yet: ${String(cause)}`);
 
-  /** Bring back each thread whose date passed. */
   async function returnDue(): Promise<void> {
     for (const [threadId, deferral] of Object.entries(await all())) {
       if (deferral.until <= Date.now()) await bringBack(threadId, deferral).catch(notBack(threadId));

@@ -15,7 +15,6 @@ type CheckMeta = { command: string; path?: string; started: number; timeoutMs: n
 
 /** How often a wait reads a job's exit again: a check takes seconds at least, so a quarter second costs nothing. */
 const CHECK_LOOK_MS = 250;
-/** Milliseconds in a second, to say a timeout in seconds. */
 const MS_PER_S = 1000;
 /** How often a watchdog looks whether its check still runs, in hundredths of a second (zselect's unit): a second costs nothing beside a check's minutes. */
 const WATCHDOG_LOOK_CS = 100;
@@ -62,7 +61,6 @@ async function outputOf(dir: string, commit: string): Promise<string> {
   return (await readFile(filesOf(dir, commit).log, "utf8").catch(() => "")).slice(-CHECK_OUTPUT_KEPT);
 }
 
-/** A job's end from its exit file: a number, or stopped at its timeout. */
 async function ended(dir: string, commit: string, exit: string, meta: CheckMeta | null): Promise<CheckJob> {
   const output = await outputOf(dir, commit);
   if (exit === STOPPED) return { state: CheckJobState.ended, exit: null, output: `${output}\nStopped after ${(meta?.timeoutMs ?? 0) / MS_PER_S} s.`.slice(-CHECK_OUTPUT_KEPT) };
@@ -76,7 +74,6 @@ async function stopAtTimeout(dir: string, commit: string, pid: number): Promise<
   endGroup(pid);
 }
 
-/** A job read once from its files. */
 async function readJob(dir: string, commit: string): Promise<CheckJob> {
   const meta = await readMeta(dir, commit);
   const exit = await readExit(dir, commit);
@@ -99,7 +96,6 @@ async function removeJob(dir: string, commit: string): Promise<void> {
   await Promise.all([...Object.values(filesOf(dir, commit)), `${exit}${SHELL_EXIT_PART}`, `${exit}${HOST_EXIT_PART}`].map((file) => rm(file, { force: true })));
 }
 
-/** Stop every job of a worktree but the one on `keep`, and remove its files. */
 async function clearOthers(dir: string, keep: string): Promise<void> {
   const commits = new Set((await readdir(dir)).map((file) => file.split(".")[0]!).filter((commit) => commit !== keep));
   for (const commit of commits) {
@@ -219,7 +215,6 @@ export const buildHandlers: Pick<HostHandlers, "missingFiles" | "unseenFiles" | 
     const missing: string[] = [];
     for (const file of files) {
       const target = resolve(root, file);
-      // A proof file is inside the storage folder and holds something.
       const inside = target.startsWith(`${resolve(root)}/`);
       const found = inside && (await stat(target).then((info) => info.isFile() && info.size > 0, () => false));
       if (!found) missing.push(file);

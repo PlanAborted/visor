@@ -165,7 +165,6 @@ export default async function plugin(bb: BbPluginApi) {
   const acts = createActs(bb, { outward, readTask, ...onHost });
   // The interview that finds a task's intent, and the user's answers and yes on the Intent sheet (domains/intent/).
   const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask: tasks.saidToTask, remember, precedents, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
-  // A task's plan and the tier it gives the task (domains/plan/).
   const plan = createPlan(bb, {
     said,
     tell,
@@ -267,7 +266,6 @@ export default async function plugin(bb: BbPluginApi) {
     keepWords: kernel.keepWords,
   });
   const { runAs, startedAs, sentMoves } = sessions;
-  // The parts of each swarm, started under its lead (domains/swarm/).
   const swarm = createSwarm(bb, {
     readTask,
     updateTask,

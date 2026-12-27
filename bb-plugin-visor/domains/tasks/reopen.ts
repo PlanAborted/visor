@@ -14,7 +14,6 @@ export interface ReopenGround {
   heard: boolean;
 }
 
-/** Why a task does not open again for a change, or null when it does. */
 export function reopenRefusal(task: Task, ground: ReopenGround, closed: boolean): string | null {
   if (!ground.quote && !ground.reason) return "Give quote, the user's words asking for the change, or reason, why your own work needs a fix within the agreed intent.";
   if (task.kind !== "change") return "Only a change task opens again: this one builds nothing to land.";
@@ -38,6 +37,5 @@ export function reopened(task: Task, ground: Pick<ReopenGround, "quote" | "reaso
   };
 }
 
-/** What the session does once the task is open again. */
 export const REOPENED =
   "The task is open again. Propose the plan again with visor_propose_plan and revision: add the change's steps before the after-landing ones. Build them, marking each done with its proof (a step built before this call too), then report what was built with visor_report_built: a new version in the same Evaluate stage, which lands anew on the user's Accept. The after-landing steps run again after that landing; drop one that must not run twice in the revision.";

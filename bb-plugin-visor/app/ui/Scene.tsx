@@ -7,12 +7,10 @@ import { plainWords } from "../../read/spoken";
 import { control, corner, frame, rhythm, sheetInk, sheetType } from "./tokens";
 import { Touch, touch } from "./touch";
 
-/** The scenes of a round, one under the other: each is a part of the sheet, as far from the next as two parts are. */
 export function Scenes({ children }: { children: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col", rhythm.part)}>{children}</div>;
 }
 
-/** One line of a scene, after the words that say what it is. */
 function SceneLine({ label, children }: { label: string; children: string }) {
   return <p className={sheetInk[1]}><span className={sheetInk[2]}>{label}</span> {plainWords(children)}</p>;
 }
@@ -58,7 +56,6 @@ export function SoFar({ title, purpose, children }: { title: string; purpose: st
   );
 }
 
-/** One line of what the user wants so far, over what it comes from. */
 export function SoFarLine({ text, from }: { text: string; from: string | null }) {
   return (
     <li className="min-w-0 [overflow-wrap:anywhere]">
@@ -68,7 +65,6 @@ export function SoFarLine({ text, from }: { text: string; from: string | null })
   );
 }
 
-/** What the user can say of one scene, side by side. */
 export function Reactions({ label, children }: { label: string; children: ReactNode }) {
   return <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-2">{children}</div>;
 }

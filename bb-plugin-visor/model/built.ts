@@ -6,8 +6,6 @@ import { actorSchema, approverSchema } from "./records.js";
 import { rulesSchema } from "./rules.js";
 import { erSchema, flowSchema, outlineSchema, statesSchema, structureSchema } from "./structure.js";
 
-// ── What was built ───────────────────────────────────────────────────────
-
 /** The agents, in ~/.claude/agents, that review a diff in the builder's session. */
 export const reviewAgentSchema = z.enum(["verification-skeptic", "correctness-critic", "security-reviewer"]);
 /** The most reviews a report lists: each agent once, and the last pass on the finished code. */
@@ -21,14 +19,12 @@ const MAX_INTERNALS = 6;
 /** The most approach lines a report gives: the page reads how the work did it at a glance, beside the diff. */
 export const MAX_APPROACH = 3;
 
-/** A screenshot or a recording in the thread's storage folder, by its path inside it. */
 const mediaFile = z
   .string()
   .trim()
   .regex(/^[\w][\w./ -]*\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i, "A picture or a recording, by its path inside the thread's storage folder.")
   .refine((file) => !file.split("/").includes(".."), "A path inside the storage folder, with no '..'.");
 
-/** One screenshot or recording a session took, under the words that say what it shows. */
 export const mediaSchema = z
   .object({
     file: mediaFile,
@@ -42,10 +38,8 @@ export const mediaSchema = z
   })
   .refine((item) => !(item.new && item.before), "A new view has no before picture: give before, or mark it new, not both.");
 
-/** The most pictures a report or an answer holds. */
 export const MAX_MEDIA = 8;
 
-/** Every file a list of media names: each picture, and the before picture of a pair. */
 export const mediaFiles = (media: readonly z.infer<typeof mediaSchema>[]): string[] => media.flatMap((each) => (each.before ? [each.file, each.before] : [each.file]));
 
 /**
@@ -60,9 +54,7 @@ export const evidenceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run"), command: z.string().trim().min(1), output: z.string().trim().min(1) }),
   /** It was seen working: a picture or recording named in media. */
   z.object({ kind: z.literal("seen"), file: mediaFile }),
-  /** A test or spec run: the command and what it printed. */
   z.object({ kind: z.literal("test"), command: z.string().trim().min(1), output: z.string().trim().min(1) }),
-  /** It cannot run on the laptop, and why. */
   z.object({ kind: z.literal("cannot"), why: line }),
 ]);
 export type Evidence = z.infer<typeof evidenceSchema>;
@@ -89,7 +81,6 @@ export const chapterSchema = z.object({
 });
 export type Chapter = z.infer<typeof chapterSchema>;
 
-/** What was built, handed to the user to try. */
 export const builtSchema = z.object({
   /** What is true now that was not before. */
   outcome: line,
@@ -108,9 +99,7 @@ export const builtSchema = z.object({
   rules: rulesSchema.nullable().default(null),
   /** The plan's state diagrams as built, each checked against this report's ER diagram. */
   states: statesSchema,
-  /** C4 diagrams of the work as built, drawn under the Accept decision. */
   structure: structureSchema,
-  /** The outline of the code units as built, drawn under the C4 diagrams. */
   outline: outlineSchema.nullable().default(null),
   /** The ER diagram of the stored data as built, when the plan changed data. */
   er: erSchema.nullable().default(null),
@@ -155,7 +144,6 @@ export const builtSchema = z.object({
     )
     .max(6)
     .default([]),
-  /** Screenshots and recordings the session took, as files in the thread's storage folder. */
   media: z.array(mediaSchema).max(MAX_MEDIA).default([]),
   /**
    * The real-system changes the plan left with no step (read/plan.ts realLeftOf), which the plugin writes: the session
@@ -183,9 +171,7 @@ export const CHECK_OUTPUT_KEPT = 4000;
 
 /** The check commands that run nothing: the project names none on purpose, or crunch mode skips it. */
 export const NoCheck = { none: "none", crunch: "crunch" } as const;
-/** Whether a check command runs nothing. */
 export const runsNoCheck = (command: string) => command === NoCheck.none || command === NoCheck.crunch;
-/** What a pane and a session read for a check that runs nothing. */
 export const noCheckSaid = (command: string) => (command === NoCheck.crunch ? "Crunch mode: no check ran" : "The project names no check");
 
 /** A commit as people read it: the 7 characters of git's own short form. */
@@ -286,7 +272,6 @@ export const HELD_DETAIL = "held";
 /** How many times the plugin tries a landing before it stops and waits on the user. */
 export const LAND_TRIES = 3;
 
-/** Where a task's landing on main stands. */
 export const landSchema = z.object({
   /** landing: the plugin runs it. blocked: the session fixes what stopped it, or a press on a stop asked for another run, and it runs when the session rests with no command of its own running. stopped: it failed three times, and waits on the user. landed: main holds it. */
   state: z.enum(["landing", "blocked", "stopped", "landed"]),

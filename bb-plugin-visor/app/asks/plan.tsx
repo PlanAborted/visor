@@ -65,7 +65,6 @@ function StepRows({ plan, task, places = null, gone = [] }: { plan: Plan; task: 
   );
 }
 
-/** The same under their own heading. */
 function Steps({ label, ...rows }: { label?: string } & Parameters<typeof StepRows>[0]) {
   return <SheetPart label={label ?? count(rows.plan.steps.length, "step")}><StepRows {...rows} /></SheetPart>;
 }
@@ -113,7 +112,6 @@ function ChangedPlan({ plan, task, roots, change }: { plan: Plan; task: Task; ro
 /** Whether the row of a step that a revert does not undo says what the plan changes on a real system there (Steps). */
 const saidByStep = (plan: Plan, step: number | null): boolean => step !== null && plan.steps[step - 1]?.oneWay === true;
 
-/** What the plan reaches: a drawing of where, the systems it changes, and whether a revert undoes it. */
 function Touches({ plan, task }: { plan: Plan; task: Task }) {
   const parts = plan.structure.at(-1)?.elements ?? [];
   const systems = plan.realSystems.filter((real) => !saidByStep(plan, real.step));
@@ -261,7 +259,6 @@ export function usePlanParts(threadId: string, task: Task): readonly (FoldPart |
   ];
 }
 
-/** What heads what nobody checked and what does not hold; null when the plan names neither. */
 function uncheckedLabel(artifact: PlanArtifact): string | null {
   const gaps = artifact.body.risk.unverified.length;
   const failing = failingDoubts(artifact).length;
@@ -269,7 +266,6 @@ function uncheckedLabel(artifact: PlanArtifact): string | null {
   return failing === 0 ? "Not checked" : gaps === 0 ? "Does not hold" : "Not checked, or does not hold";
 }
 
-/** What nobody checked, and what was checked and does not hold: read before any choice. */
 function Unchecked({ artifact }: { artifact: PlanArtifact }) {
   return (
     <Claims>

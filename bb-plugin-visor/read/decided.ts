@@ -44,7 +44,6 @@ export function whoDecides({ ask, oneWay = false }: KindOfAsk, automatic: boolea
   return automatic ? "chief" : "you";
 }
 
-/** The same in words, under the kind's name. */
 export function decidesSaid(kind: KindOfAsk, automatic: boolean): string {
   const [said, more] = {
     chief: ["The chief decides.", kind.but],
@@ -60,7 +59,6 @@ export const onChiefsCard = (record: Pick<DecisionRecord, "task" | "keys">): boo
 /** What was asked, without the words the record puts before a report's result or an intent. */
 export const askedSaid = (record: Pick<DecisionRecord, "question">): string => record.question.replace(/^(Built v\d+|The intent): /, "");
 
-/** Whether two choices are the same one, as words. */
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase();
 
 /** The chief's guess, where it was not what the user answered; null where it was, or where it made none. */

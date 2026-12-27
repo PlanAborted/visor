@@ -26,11 +26,9 @@ export interface LandingDeps {
   closeTask: Tasks["closeTask"];
   /** Move a task's own cards to done once it ended (the tickets domain). */
   finishCards: (threadId: string) => Promise<void>;
-  /** Each repo of a task with its main checkout and its check (the build domain). */
   repoChecks: Build["repoChecks"];
   /** The repos of a task whose branch holds commits its base lacks (the repos domain). */
   aheadOf: Repos["aheadOf"];
-  /** Subscribe to each Accept of what was built (the build domain). */
   onAccepted: Build["onAccepted"];
   /** The bb terminals of a task's Go presses whose command still runs (the decisions domain). */
   runningGoes: (task: Task) => Promise<string[]>;
@@ -65,11 +63,9 @@ const LAND_MARGIN_MS = 10 * 60_000;
 const LAND_WAKE_POLL_MS = 60_000;
 /** The background service that takes up, after a restart, the landings the plugin before it left. */
 export const RESUME_SERVICE = "landing-resume";
-/** Why a press on a stopped landing is refused once it no longer stops. */
 const NO_STOP = "No landing waits on you";
 /** The host's name for one try of a task's landing: the task, and when the try started. */
 const jobOf = (threadId: string, at: number) => `${threadId}@${at}`;
-/** The task a job of the host is a try of. */
 const threadOfJob = (job: string) => job.slice(0, job.lastIndexOf("@"));
 
 /** What a stop says of the title of the one commit main gets: it comes from the accepted report, so no commit changes it. */
@@ -131,7 +127,6 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     starting.add(threadId);
     try {
       const task = await requireTask(threadId);
-      // Only a report the user accepted lands, and only on a project that lands on main.
       if (task.built?.status !== "approved" || task.landing !== "main") return;
       if (task.land?.state === "landing" || task.land?.state === "landed") return;
       if (task.checking?.state === CheckingState.running) {
@@ -198,7 +193,6 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
   }
   type LandingRepos = Awaited<ReturnType<typeof landingRepos>>;
 
-  /** One try of a task's landing: start the host's job, then wait for its end. */
   async function runLanding(threadId: string, task: Task, tries: number): Promise<void> {
     const at = Date.now();
     let stands = true;

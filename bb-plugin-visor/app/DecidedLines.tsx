@@ -17,7 +17,6 @@ function isLine(record: DecisionRecord, threadId: string, parts: ReadonlyMap<str
   return record.by === "chief" && record.threadId === threadId && kinds.includes(record.kind) && (item === null || record.kind !== "built" || record.item === item);
 }
 
-/** What was decided for the user on a task, under its heading; nothing where nothing was. */
 export function DecidedForYou({ threadId, task, kinds, item = null }: { threadId: string; task: Task; kinds: readonly RecordKind[]; item?: string | null }) {
   const { records, failed } = useRecords();
   const parts = partsBy(task);

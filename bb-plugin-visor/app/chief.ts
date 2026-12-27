@@ -24,7 +24,6 @@ import { useSettling } from "./settling";
 
 let chiefCache: ChiefCache | null = null;
 
-/** The window's one copy of the chief's state, made on the first read. */
 function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
   chiefCache ??= createOneCache(() => outage.read(() => rpc.call("chief_get", null)));
   return chiefCache;

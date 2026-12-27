@@ -10,7 +10,6 @@ import { CitedPath, usePathRoots, type PathRoots } from "./CitedPath";
 import { useTask } from "./data";
 import { ClaimRow, Claims, ExternalLink, ink, Picture, SheetPart, space, TicketKey, type, Words } from "./ui";
 
-/** Where a source is: a page opens in the browser, a file in bb, and a ticket shows its key. */
 function SourceRef({ source, tickets, roots }: { source: GroundingSource; tickets: readonly Ticket[]; roots: PathRoots }) {
   if (source.kind === "page") return <ExternalLink url={source.ref} dense>{source.ref}</ExternalLink>;
   if (source.kind === "ticket") return <TicketKey ticketKey={source.ref} url={ticketUrlOf(tickets, source.ref)} dense />;

@@ -94,7 +94,6 @@ export function lateOf(start: number, now: number, usual: number | null): { from
 const NIGHT_FROM = 23;
 const NIGHT_HOURS = 8;
 
-/** Each night between two moments, cut to them. */
 export function nightsOf(from: number, to: number): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = [];
   const day = new Date(from);
@@ -109,7 +108,6 @@ export function nightsOf(from: number, to: number): { from: number; to: number }
   return out;
 }
 
-/** The share of all the tapes' time each move took. */
 export function sharesOf(tapes: readonly (readonly Stretch[])[]): Record<TapeWho, number> {
   const sum: Record<TapeWho, number> = { claude: 0, you: 0, other: 0, stop: 0 };
   for (const tape of tapes) for (const stretch of tape) sum[stretch.who] += stretch.to - stretch.from;

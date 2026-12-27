@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// ── Main's health ────────────────────────────────────────────────────────
-
 /** An open task's last commit, run through its repo's main check while main fails. */
 export const mainFixSchema = z.object({ threadId: z.string(), commit: z.string(), passed: z.boolean() });
 export type MainFix = z.infer<typeof mainFixSchema>;

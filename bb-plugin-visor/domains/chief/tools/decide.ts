@@ -64,7 +64,6 @@ export function registerDecide(kit: ChiefToolKit): void {
   const { bb, records } = deps;
   const { brought, standingOrGone } = store;
 
-  /** A plan or a Built report: approved or sent back, only under Automatic on the chief's child. */
   async function decideArtifact({ call, task, onMine, theirs }: Deciding, item: { kind: "plan" | "built"; key: string; version: number }) {
     const { task: id, decision: verdict, choices, note, reason } = call;
     if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a plan or a report is theirs. Bring it with visor_chief_bring.");
@@ -92,7 +91,6 @@ export function registerDecide(kit: ChiefToolKit): void {
     return `Done in the user's place, and recorded as your decision under their Automatic switch. Give the user the line ${taskRef(id)}, with your reason in one sentence.`;
   }
 
-  /** The intent interview: a branch answered, or the intent written back agreed. */
   async function decideIntent({ call, task, onMine, theirs }: Deciding) {
     const { task: id, decision: verdict, branch, words, reason } = call;
     if (brainstorms(task) || yesIsUsers(task.interview)) {
@@ -115,7 +113,6 @@ export function registerDecide(kit: ChiefToolKit): void {
         const statedAt = interview.statedAt;
         await deps.asChief(reason, () => deps.handlers.intent_agree({ threadId: id, statedAt }));
       } else if (verdict === "answer") {
-        // With no branch named, the answer is to the one the interview asks now.
         const answered = branch ?? current?.id;
         if (!answered) return refuse("The interview asks no branch now: name the branch you answer.");
         const named = interview?.branches.find((one) => one.id === answered);
@@ -255,7 +252,6 @@ export function registerDecide(kit: ChiefToolKit): void {
       }
       const served = await readGoal(call.goal);
       if (typeof served === "string") return refuse(served);
-      // The record keeps the goal the decision serves beside the chief's reason.
       const deciding: Deciding = { call: { ...call, reason: `${call.reason} Goal: ${served.label}.` }, each, task: each.task, onMine, theirs, earlier };
       const item = each.item;
       if (item?.kind === "plan" || item?.kind === "built") return decideArtifact(deciding, { kind: item.kind, key: item.key, version: item.version });

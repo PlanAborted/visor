@@ -6,7 +6,6 @@ import { AGREED_BY_USER, isAgreed } from "../../read/interview.js";
 import { agreeable, brainstormRuns, draftLines, roundNow, saidTwice, sceneNamed, STATE_SAID, waitingRound, wordsMaySpeakOf } from "../../read/brainstorm.js";
 import { AGREED_WITHOUT, refused, type Applied } from "./rules.js";
 
-/** One press on a scene, by the scene's name. */
 export interface ScenePress {
   name: string;
   reaction: Reaction;
@@ -23,7 +22,6 @@ function sharedName(round: ShownRound): string | null {
   return null;
 }
 
-/** The interview with its last round changed. */
 function withLast(interview: Interview, round: Round): Interview {
   const rounds = interview.brainstorm?.rounds ?? [];
   return { ...interview, brainstorm: { endedAt: null, ...interview.brainstorm, rounds: [...rounds.slice(0, -1), round] } };

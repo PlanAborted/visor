@@ -1,12 +1,8 @@
 import { z } from "zod";
 import { line } from "./line.js";
 
-// ── The brief: what a task is about, read in one press ──────────────────
-
-/** A web address the user opens from the brief: the ticket, the epic, a Figma frame. */
 const httpUrl = z.string().trim().regex(/^https?:\/\/\S+$/, "A web address: http or https, no spaces.").max(500);
 
-/** A link the brief shows, with the few words that name it. */
 export const briefLinkSchema = z.object({ label: line, url: httpUrl });
 
 /** A ticket the task's ticket sits after or before, by its key and what it does. */
@@ -34,7 +30,6 @@ export const briefInputSchema = z.object({
 });
 export type BriefInput = z.infer<typeof briefInputSchema>;
 
-/** The brief as the task keeps it: its version, and why the last version was written again. */
 export const briefSchema = briefInputSchema.extend({
   version: z.number().int().min(1),
   /** Why the brief was written again; null on its first version. */

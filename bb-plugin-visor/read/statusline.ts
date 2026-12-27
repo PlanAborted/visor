@@ -7,7 +7,6 @@ import { landNowOf, PULL_STAGES, pullStageOf, PullStage } from "./landing.js";
 import { hasLanded, lowerFirst, progressOf, whoOfNote } from "./move.js";
 import { plainWords } from "./spoken.js";
 
-/** One question of the task as the line names it: asked, answered (by whom, with which option) or withdrawn. */
 export interface DecisionStatus {
   id: string;
   question: string;
@@ -36,14 +35,12 @@ export interface TaskStatus {
   decision: DecisionStatus | UnknownDecision | null;
 }
 
-/** The pull request landing's stage in the task list's words, until the merge was handled. */
 function pullLanding(task: Task): string | null {
   const stage = pullStageOf(task);
   if (stage === null || stage === PullStage.handled) return null;
   return PULL_STAGES.find((each) => each.stage === stage)?.label ?? stage;
 }
 
-/** A landing on main as its Land view leads with it, until it landed. */
 function mainLanding(task: Task): string | null {
   const now = landNowOf(task);
   return now === null || now.kind === "landed" ? null : now.title;
@@ -76,9 +73,7 @@ export function statusLine(task: Task, decisionId: string | null = null, asideUn
   };
 }
 
-/** A hold's kind in the line's words. */
 const HOLD_WORDS: Record<Hold["how"], string> = { stopped: "Stopped", paused: "Paused", deferred: "Deferred" };
-/** Who took an act, as the user reads it. */
 const whoWords = (by: Hold["by"]) => lowerFirst(DECIDER[by]);
 
 /**

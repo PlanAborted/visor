@@ -10,7 +10,6 @@ import { COLOUR_LEGEND, outlineMermaid } from "../../read/mermaid.js";
 export type Ticket = { key: string; url: string | null };
 
 type Part = { kind: "kept" | "placeholder" | "blank"; text: string };
-/** One section of a template: its heading line, and its lines as kept, placeholder or blank. */
 type Section = { heading: string; line: string | null; parts: Part[] };
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -37,7 +36,6 @@ export function parseTemplate(text: string): Section[] {
       current.parts.push({ kind: CHECKLIST.test(raw) || RULE.test(raw) ? "kept" : "placeholder", text: raw.trimEnd() });
     }
   }
-  // Lines before the first heading count only when they hold something.
   return sections[0]!.parts.some((part) => part.kind !== "blank") ? sections : sections.slice(1);
 }
 
@@ -50,7 +48,6 @@ const checklistOf = (section: Section) =>
 const needsFill = (section: Section) => section.line !== null || section.parts.some((part) => part.kind === "placeholder");
 const label = (heading: string) => (heading === "" ? "the text before the first heading" : `"${heading}"`);
 
-/** The sections a draft gives for a template, as the session must name them: each by its heading, in order. */
 export function sectionsToFill(template: Template): { heading: string; checklist: string[] }[] {
   return parseTemplate(template.text)
     .filter(needsFill)
@@ -96,7 +93,6 @@ export function fillRefusals(draft: PullDraft, template: Template | null): strin
 const bullets = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
 const ticketLine = (tickets: Ticket[]) => tickets.map((ticket) => (ticket.url ? `[${ticket.key}](${ticket.url})` : ticket.key)).join(", ");
 
-/** What a section carries: the ticket links with the why, the pane field, then the session's text. */
 function fillOf(section: PullSection, draft: PullDraft, tickets: Ticket[]): string {
   const parts: string[] = [];
   if (section.carries === "why") parts.push(ticketLine(tickets), draft.why);

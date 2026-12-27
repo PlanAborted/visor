@@ -4,7 +4,6 @@
 // it found in code or in a ticket's title, where the glossary has a term for it. It checks the words the
 // brief lists as its vocabulary, and every word in what the user reads that looks like code.
 
-/** A CONTEXT.md as the check reads it: its canonical terms, and each alias it avoids with the term it names. */
 export interface Glossary {
   path: string;
   terms: string[];
@@ -37,19 +36,16 @@ export function parseGlossary(path: string, text: string): Glossary {
 }
 
 const fold = (word: string) => word.trim().toLowerCase().replace(/\s+/g, " ");
-/** A word's forms the glossary accepts for a term: itself, and its plural. */
 const formsOf = (term: string) => {
   const base = fold(term);
   return [base, `${base}s`, `${base}es`, base.endsWith("y") ? `${base.slice(0, -1)}ies` : base];
 };
 
-/** The term a word is, or a direct form of; null when the glossary holds none. */
 export function termOf(glossary: Glossary, word: string): string | null {
   const folded = fold(word);
   return glossary.terms.find((term) => formsOf(term).includes(folded)) ?? null;
 }
 
-/** The term an alias the glossary avoids stands for; null when the word is no avoided alias. */
 const avoidedFor = (glossary: Glossary, word: string) =>
   glossary.avoid.find((each) => formsOf(each.alias).includes(fold(word)))?.term ?? null;
 

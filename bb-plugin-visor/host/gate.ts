@@ -51,7 +51,6 @@ export async function gateClass(input: Asked): Promise<{ kind: Kind; what: strin
   return { kind, what: split < 0 ? "" : line.slice(split + 1) };
 }
 
-/** The password stores a command needs, as the hook reads them from its folder. */
 export async function gateStores(input: Asked): Promise<StoreNeed[]> {
   return z.array(storeNeedSchema).parse(JSON.parse(await askHook(input, ["--stores"])));
 }

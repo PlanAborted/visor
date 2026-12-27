@@ -45,7 +45,6 @@ export interface PostWords {
   /** Everything the press does, as sentences. */
   follows: string;
   press: string;
-  /** Why nothing can be posted, or null. */
   refusal: string | null;
 }
 

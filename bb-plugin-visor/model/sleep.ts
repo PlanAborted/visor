@@ -12,7 +12,6 @@ export const HOST_TIMEOUT = "Timed out waiting for command result";
  * worker: "host plugin call <id> exceeded its deadline" or "... reached its deadline before dispatch".
  */
 const HOST_DEADLINE = /host plugin call \S+ (exceeded its deadline|reached its deadline before dispatch)/;
-/** Whether bb timed a host call out, in the server's words or the host daemon's. */
 const timedOut = (cause: unknown) => messageOf(cause).includes(HOST_TIMEOUT) || HOST_DEADLINE.test(messageOf(cause));
 /** How long the read of the last wake may take: sysctl answers in milliseconds, and the host is awake when it is asked. */
 const WAKE_READ_MS = 10_000;

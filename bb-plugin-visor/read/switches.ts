@@ -8,7 +8,6 @@ export interface SwitchItem {
   on: boolean | null;
 }
 
-/** Automatic, on the chief's thread only, once the chief is read. */
 export function automaticItemOf(threadId: string, chief: { threadId: string | null; automatic: boolean } | null): SwitchItem | null {
   if (chief === null || threadId !== chief.threadId) return null;
   return chief.automatic
@@ -16,7 +15,6 @@ export function automaticItemOf(threadId: string, chief: { threadId: string | nu
     : { label: "Automatic: off", detail: "Every decision waits for you", on: false };
 }
 
-/** The bell, on the chief's thread only, once its state is read or its read failed. */
 export function bellItemOf(threadId: string, chiefId: string | null, bell: { on: boolean | null; readFailed: string | null }): SwitchItem | null {
   if (chiefId === null || threadId !== chiefId) return null;
   if (bell.on === null) return bell.readFailed ? { label: "Notifications: not read", detail: bell.readFailed, on: null } : null;

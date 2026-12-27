@@ -12,7 +12,6 @@ import { hasLanded, WHO_MAX, whoOfNote, type Move } from "../../read/move.js";
 import { logProse } from "../../read/plain.js";
 import { comingSaid, yearSaid } from "../../read/time.js";
 
-/** A bb thread id, as a note names one. */
 const THREAD_ID = /\bthr_[a-z0-9]+\b/;
 /** A ticket key, as a note names one (SHOP-126): it names a task when an open task carries it. */
 const TICKET_KEY = /\b[A-Z][A-Z0-9]*-\d+\b/g;
@@ -24,7 +23,6 @@ const OTHER_TARGET = /(\b[\w.-]+\/[\w.-]+#\d+|(^|\s)#\d+\b|https?:\/\/\S+|\bupst
 /** A wait note that names the user as who the step waits on, "the user", "the user's yes", "the user to look" or "your word"; "the user table" names none. */
 const NAMES_USER = /\bthe user(?=[.,;:]?\s*$|['’]s\b|\s+to\b)|\byour\b/i;
 
-/** One visor_step call, with the task's own thread and whether the user wrote the quote. */
 export interface StepMove {
   threadId: string;
   number: number;
@@ -48,7 +46,6 @@ export interface StepMove {
 /** A step of the user's goes to done only on their words. */
 export const isTheirs = (step: Step, state: StepState): boolean => step.owner === "you" && state === "done";
 
-/** Why visor_step refuses this move of the step, or null when the rule lets it through. */
 export function stepRefusal(task: Task, step: Step, move: StepMove): string | null {
   const { threadId, number, state, note, proof, waitsOn, quote, onUser, heard } = move;
   const waitsOnTicket = move.waitsOnTicket ?? null;
@@ -123,7 +120,6 @@ function ticketWaitRefusal(task: Task, state: StepState, waitsOn: string | null,
   return null;
 }
 
-/** The other task a note names, by its thread id or by a ticket key an open task carries, or null. */
 function namedTask(note: string, openKeys: Readonly<Record<string, string>>, own: string): { label: string; threadId: string } | null {
   const thread = note.match(THREAD_ID)?.[0];
   if (thread && thread !== own) return { label: `thread ${thread}`, threadId: thread };
@@ -131,7 +127,6 @@ function namedTask(note: string, openKeys: Readonly<Record<string, string>>, own
   return key ? { label: `task ${key}`, threadId: openKeys[key]! } : null;
 }
 
-/** One visor_wait call that ties a wait to another thread, with the task's own thread and the target as bb lists it now. */
 export interface WaitMove {
   threadId: string;
   on: string;
@@ -147,7 +142,6 @@ export interface WaitMove {
 
 const noStep = (holds: number): string => `This task has no step ${holds}: holds names one of your own steps by its number, and is left out for an act that is no step.`;
 
-/** Why visor_wait refuses this wait on a thread, or null when the rule lets it through. */
 export function waitRefusal(move: WaitMove): string | null {
   const { threadId, on, until, step, holds, steps, target, waits } = move;
   if (on === threadId) return "A task waits only on another thread.";
@@ -176,10 +170,8 @@ export function momentOf(text: string): number | null {
   return day && isDay(day) ? new Date(text).getTime() : null;
 }
 
-/** What visor_wait answers a text that is no moment. */
 export const noMoment = (given: string): string => `"${given}" is no moment the plugin can read: give at as a date with its hour, like 2026-12-26T23:00, in this Mac's local time, or with Z or an offset like +01:00.`;
 
-/** Why visor_wait refuses this wait on a time, or null when the rule lets it through. */
 export function timeWaitRefusal({ at, holds, steps, waits, now }: { at: number; holds: number | null; steps: readonly Step[]; waits: readonly Wait[]; now: number }): string | null {
   if (at <= now) return `${yearSaid(at)} already passed: it is ${yearSaid(now)}. Give the time you mean, or go on if it came.`;
   if (holds !== null && !steps[holds - 1]) return noStep(holds);

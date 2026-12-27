@@ -64,7 +64,6 @@ function useOverview(): { overview: Read<Overview>; reload: () => void } {
   return { overview: read.at === "failed" ? { ...read, retry: load } : read, reload: load };
 }
 
-/** All that the Overview and the pages behind it draw from. */
 interface Home {
   /** The open threads, a swarm once as its lead. */
   rows: TaskRow[];
@@ -112,10 +111,8 @@ function useGo(): (part: (typeof HomePart)[keyof typeof HomePart] | null) => voi
 }
 
 type Lost = Extract<Stands, { at: "lost" }>;
-/** The fault that leaves the page with nothing known, null while there is none. */
 const lostOf = (stands: Stands): Lost | null => (stands.at === "lost" ? stands : null);
 
-/** The line of the day over the page, with the usage at its end at a desk. */
 function DayOf({ home, lost }: { home: Home; lost: Lost | null }) {
   const go = useGo();
   // Once nothing is known, what held work up before is not either.
@@ -141,7 +138,6 @@ function calmSaid({ rows, unread, now }: Home, stands: Stands): { question: stri
   };
 }
 
-/** What will need the user next, when Claude builds something. */
 function Next({ rows }: { rows: readonly TaskRow[] }) {
   const navigate = useBbNavigate();
   const next = nextForYou(rows);
@@ -194,7 +190,6 @@ function DeskHome({ home }: { home: Home }) {
 
 const BESIDE_OPENS: Record<BesideKind, string> = { review: "Open the review", message: "Open it and answer", ask: "Open the chat" };
 
-/** The first of several asks on a phone: its question over the list, and the press that opens it. */
 function PhoneFirst({ entry, home, end }: { entry: WaitsEntry; home: Home; end: ReactNode }) {
   const openEntry = useOpenEntry();
   const { people } = usePeople();
@@ -271,10 +266,8 @@ function Behind({ children }: { children: ReactNode }) {
   );
 }
 
-/** When each source was last read, or when all of it was. */
 const readLine = (home: Home, stands: Stands): string[] => (stands.at === "lost" ? [lastRead(stands.asOf, home.now)] : calmSaid(home, stands).read);
 
-/** What holds work up, what the chief decided for the user and what is done, since they left. */
 function SinceLeft({ home }: { home: Home }) {
   const navigate = useBbNavigate();
   const go = useGo();

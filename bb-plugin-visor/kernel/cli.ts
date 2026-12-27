@@ -7,10 +7,8 @@
 // Help is no act: it prints the usage, generated from the commands, and runs nothing, so it passes from any shell.
 import type { BbPluginApi, PluginCliContext, PluginCliResult } from "@get-bb/plugin-sdk";
 
-/** One bb visor command, answered by the domain whose rule it serves. */
 export interface Command {
   name: string;
-  /** Its lines in the usage: what to type, and what it does. */
   usage: readonly (readonly [syntax: string, does: string])[];
   /** What bb's help lists for it without running the plugin; a command without it shows only in the usage. */
   help?: { summary: string; usage: string };
@@ -34,7 +32,6 @@ export function parseJson(text: string | undefined): unknown {
   }
 }
 
-/** The message of a failure, whatever was thrown. */
 export const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 const USAGE_COLUMN = 47;
@@ -43,7 +40,6 @@ const USAGE_GAP = "  ";
 const HELP_COMMAND = "help";
 const HELP_FLAGS = new Set(["-h", "--help"]);
 
-/** Register the plugin's bb subcommand, answering each command with the domain's own. */
 export function registerCli(bb: BbPluginApi, { name, summary, commands }: { name: string; summary: string; commands: readonly Command[] }): void {
   const usageOf = (shown: readonly Command[]) =>
     ["Usage:", ...shown.flatMap((command) => command.usage.map(([syntax, does]) => `  ${syntax.padEnd(USAGE_COLUMN - USAGE_GAP.length)}${USAGE_GAP}${does}`))].join("\n");
