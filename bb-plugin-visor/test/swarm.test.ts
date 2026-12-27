@@ -195,9 +195,9 @@ test("a part reports only once each part it needs landed", async (t) => {
   commit(worktree, "PRICES.md", "a price\n");
   const store = { land: null as unknown };
   await bb.storage.kv.set("task:thr_store", taskSchema.parse(store));
-  await assert.rejects(report(), /store \(thr_store\), not landed on swarm\/thr_lead yet/);
+  await assert.rejects(report({ landTitle: null }), /store \(thr_store\), not landed on swarm\/thr_lead yet/);
   await bb.storage.kv.set("task:thr_store", taskSchema.parse({ land: { state: "landed", tries: 1, detail: null, commits: [], ranBy: null, stages: [], ahead: null, line: null, lines: [], at: 1 } }));
-  assert.ok((await report()) > 0);
+  assert.ok((await report({ landTitle: null })) > 0);
 });
 
 test("a stored part that cannot be read never reads as a task that lands on main", () => {

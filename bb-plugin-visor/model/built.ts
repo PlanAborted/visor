@@ -166,8 +166,10 @@ export const builtSchema = z.object({
   unverified: z.array(line).max(MAX_LEFT).default([]),
   /** Work for later that the agreed intent does not ask for: a known limit, a follow-up. Read, never decided. */
   followUps: z.array(line).max(MAX_LEFT).default([]),
-  /** The squash title the landing gives a project whose landTitle rule asks for one (read/title.ts). */
+  /** The title of the one commit main gets from the task's own repo (read/title.ts); null when nothing of it lands on main. */
   landTitle: z.string().trim().min(1).nullable().default(null),
+  /** The same title for each linked repo the plugin makes one commit of, by the repo's name. */
+  landTitles: z.array(z.object({ repo: repoName, title: z.string().trim().min(1) })).default([]),
   /**
    * The review agents the builder ran on its diff, and what each concluded. finished marks the last pass: a new
    * agent that read the code after every fix was committed.

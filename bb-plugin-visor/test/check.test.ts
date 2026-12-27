@@ -112,7 +112,7 @@ test("a task in a worktree of another repo than its bb project runs that repo's 
         send: async () => ({}),
         timeline: async () => ({ rows: [] }),
       },
-      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: worktree }) },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: worktree, defaultBranch: "main" }) },
       projects: { list: async () => [{ id: "proj_old", name: "old", sources: [{ type: "local_path", hostId: "host_1", path: old }] }] },
     } as never,
   } as never);
@@ -180,7 +180,7 @@ test("a report runs the project's quick check at every tier", async (t) => {
           send: async () => ({}),
           timeline: async () => ({ rows: [] }),
         },
-        environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: repo }) },
+        environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: repo, defaultBranch: "main" }) },
         projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: repo }] }] },
       } as never,
     } as never);

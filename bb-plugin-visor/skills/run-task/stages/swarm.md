@@ -34,6 +34,6 @@ ask, and hand over the whole. The user sees one task: yours.
   test that idea before a third.
 - Once all pass, one review reads the whole diff with the fixes (`stages/handover.md`). Only a finding that changes behaviour or security comes back to you.
 - Your Built report runs the project's whole check, once for the swarm. In visor, a swarm that changed the UI first needs `bin/ui-gallery --fast` with no surface named, once every part is in. When it fails, fix, commit and report again: visor's own check goes on from the
-  suite that failed. The landing runs it again only when main moved since.
+  suite that failed. The landing runs it again, on the one commit it makes of the parts.
 - Write one Built report on the whole, with each difference from the split that matters. On a project with pull requests, its Accept
   leads to one draft for each repo.

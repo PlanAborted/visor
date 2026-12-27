@@ -331,8 +331,8 @@ export const BUILT_SHEET: SheetMap = {
     after: ["status", "by"],
   },
   // visible only asks the session for a picture, and ahead decides which repos get a draft. The changes restate the diff
-  // in the session's words. landTitle is the squash title the landing gives the land command.
-  dropped: ["kind", "ahead", "body.visible", "body.changes", "body.landTitle"],
+  // in the session's words. landTitle and landTitles are the titles of the one commit each main gets.
+  dropped: ["kind", "ahead", "body.visible", "body.changes", "body.landTitle", "body.landTitles"],
 };
 
 /** An answer task's answer. Its question is the task's own ask. */

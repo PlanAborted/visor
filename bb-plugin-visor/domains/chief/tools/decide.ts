@@ -57,7 +57,7 @@ How you judge. Read the task with visor_chief_tasks and its task (with full true
 - A report that lists a real-system change no step made (notDone) is the user's, and so is a plan whose steps change a settings profile or the policy file: may says bring.
 - A task in a work folder wakes you for what it asks only for its Built report, to bring: all of it is the user's.
 - A landing that stopped stays yours until a run you start stops again: a stop on your own run is the user's. Its detail ends with the land command's last lines. When a second run can clear its reason (a host that went, a check cut off), run it again at once with approve. When its reason is a fault (a failing check, a conflict, a fault in the setup), have it fixed first: steer the session when the fix is its task's, and its rest wakes you again; otherwise visor_chief_start a fix task on that cause, in the project of the cause, with unblocks naming every stopped task on that cause (one stopped on your own run too): each then waits off the user's On you, and the plugin lands it again once the fix lands, so neither decide nor bring it.
-- A landing stopped because the accepted report gives no landTitle, the squash title its project's land command needs, never lands on a rerun: the session reports again with the title, and the user accepts that report.`;
+- A landing stopped because the accepted report gives no landTitle, or no landTitles entry for a linked repo, the title of the one commit main gets, never lands on a rerun: the session reports again with the title, and the user accepts that report.`;
 
 export function registerDecide(kit: ChiefToolKit): void {
   const { deps, store, notChief, unreadRefusal, readGoal, citedRule } = kit;

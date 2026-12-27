@@ -12,7 +12,7 @@ import { moveOf } from "../read/move.js";
 import plugin from "../server.js";
 import { commit, git, tempDir } from "./support/repo.js";
 import { call, DRAWN, refusal } from "./support/host.js";
-import { TASK, listThreads, taskOnMain, until } from "./support/task-on-main.js";
+import { LAND_TITLE, TASK, listThreads, taskOnMain, until } from "./support/task-on-main.js";
 import { RESUME_SERVICE } from "../domains/landing/index.js";
 
 /** Event-loop turns a reload's leftover work gets before bb allows host calls: well past the few reads before a landing's first host call. */
@@ -32,11 +32,11 @@ test("a report accepted after the task landed once lands too", async (t) => {
   assert.equal(git(checkout, "rev-parse", "main"), git(worktree, "rev-parse", "HEAD"));
 });
 
-test("a light task's report runs the quick check, and its landing the whole check on the same commit", async (t) => {
+test("a light task's report runs the quick check, and its landing the whole check on the commit main gets", async (t) => {
   const marks = tempDir(t, "marks-");
   const quick = join(marks, "quick");
   const whole = join(marks, "whole");
-  const { worktree, taskNow, report, accept } = await taskOnMain(t, undefined, undefined, {
+  const { checkout, worktree, taskNow, report, accept } = await taskOnMain(t, undefined, undefined, {
     check: `git rev-parse HEAD > ${whole}`,
     quickCheck: `git rev-parse HEAD > ${quick}`,
   });
@@ -47,7 +47,7 @@ test("a light task's report runs the quick check, and its landing the whole chec
   assert.equal(readFileSync(quick, "utf8").trim(), head);
   assert.throws(() => readFileSync(whole), "the report ran the whole check");
   assert.equal(await accept(version), "landed");
-  assert.equal(readFileSync(whole, "utf8").trim(), head);
+  assert.equal(readFileSync(whole, "utf8").trim(), git(checkout, "rev-parse", "main"));
 });
 
 test("a crunch project's report and landing run no check, and its land command reads BB_CRUNCH=1", async (t) => {
@@ -686,7 +686,7 @@ test("an accepted part of a swarm lands on the swarm's branch, with neither the 
   commit(worktree, "PRICES.md", "a price\n");
   assert.deepEqual(((await harness.callRpc("task_repos", { threadId: TASK })) as { base: string }[]).map((repo) => repo.base), ["swarm/prices"]);
 
-  assert.equal(await accept(await report()), "landed", (await taskNow()).land?.detail ?? "");
+  assert.equal(await accept(await report({ landTitle: null })), "landed", (await taskNow()).land?.detail ?? "");
   assert.equal(git(checkout, "rev-parse", "swarm/prices"), git(worktree, "rev-parse", "HEAD"));
   assert.equal(git(checkout, "rev-parse", "main"), main);
   assert.deepEqual(readdirSync(marks), ["quick"], "only the report's quick check ran");
@@ -703,7 +703,7 @@ test("a part whose landing conflicts is told to rebase on its swarm's branch, no
   commit(worktree, "README.md", "one\nTWO\nthree\n");
   commit(checkout, "README.md", "one\ndeux\nthree\n");
   git(checkout, "branch", "swarm/prices");
-  assert.equal(await accept(await report()), "blocked");
+  assert.equal(await accept(await report({ landTitle: null })), "blocked");
   const told = sent.find((text) => text.startsWith("**The plugin could not land this task on swarm/prices**")) ?? "";
   assert.match(told, /rebase on swarm\/prices yourself/, sent.join("\n---\n"));
   assert.doesNotMatch(told, /main/);
@@ -712,7 +712,11 @@ test("a part whose landing conflicts is told to rebase on its swarm's branch, no
 /** A swarm whose one part is in. */
 const WHOLE_SWARM = { branch: "swarm/prices", split: [{ name: "store", builds: "The store.", repo: null, owns: ["src/store"], needs: [] }], threads: {}, landed: ["store"] };
 
-for (const moved of [false, true]) test(`a swarm's whole check runs with its lead's report, and at the landing ${moved ? "again, as main moved since" : "no second time"}`, async (t) => {
+for (const { why, parts, moved, again } of [
+  { why: "again on the one commit it makes of the parts", parts: 2, moved: false, again: true },
+  { why: "again on one commit that main's move rebased", parts: 1, moved: true, again: true },
+  { why: "no second time on a branch that already is main's one commit", parts: 1, moved: false, again: false },
+]) test(`a swarm's whole check runs with its lead's report, and at the landing ${why}`, async (t) => {
   const marks = tempDir(t, "marks-");
   const whole = `echo whole >> ${join(marks, "ran")}`;
   const project = {
@@ -726,6 +730,8 @@ for (const moved of [false, true]) test(`a swarm's whole check runs with its lea
     const stored = (await on.bb.storage.kv.get(`task:${TASK}`)) as Record<string, unknown>;
     await on.bb.storage.kv.set(`task:${TASK}`, { ...stored, swarm: WHOLE_SWARM });
     commit(on.worktree, "PRICES.md", "a price\n");
+    git(on.worktree, "commit", "-q", "--amend", "-m", LAND_TITLE);
+    if (parts > 1) commit(on.worktree, "STORE.md", "a store\n");
     return on.report();
   };
   const still = await taskOnMain(t, undefined, undefined, project);
@@ -733,7 +739,7 @@ for (const moved of [false, true]) test(`a swarm's whole check runs with its lea
   assert.deepEqual(ran(), ["whole"], "the report runs the whole check, never the quick one");
   if (moved) commit(still.checkout, "MOVED.md", "another task landed\n");
   assert.equal(await still.accept(version), "landed", (await still.taskNow()).land?.detail ?? "");
-  assert.deepEqual(ran(), moved ? ["whole", "whole"] : ["whole"]);
+  assert.deepEqual(ran(), again ? ["whole", "whole"] : ["whole"]);
   assert.equal(git(still.checkout, "rev-parse", "main"), git(still.worktree, "rev-parse", "HEAD"));
 });
 

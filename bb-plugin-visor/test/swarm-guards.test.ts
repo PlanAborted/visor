@@ -277,7 +277,7 @@ test("a repo that names no check is no failed test run beside one whose check fa
   commit(api, "PRICES.md", "a price\n");
   const stored = (await bb.storage.kv.get(`task:${TASK}`)) as object;
   await bb.storage.kv.set(`task:${TASK}`, { ...stored, repos: [{ name: "api", path: api, base: "main" }] });
-  await assert.rejects(report(), /boom/);
+  await assert.rejects(report({ landTitles: [{ repo: "api", title: "api - show the price list" }] }), /boom/);
   assert.deepEqual((await taskNow()).swarm?.failedRuns.map((run) => [run.repo, run.line]), [["api", "boom"]]);
 });
 

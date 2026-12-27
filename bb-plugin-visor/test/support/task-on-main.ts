@@ -13,6 +13,8 @@ import { until } from "./until.js";
 export { until };
 
 export const TASK = "thr_task";
+/** The title of the one commit main gets, as each report gives it unless its test names another. */
+export const LAND_TITLE = "shop - show the price list";
 /** The project's main checkout, shop, with one commit on main. */
 const shop = fixture("landing-", (dir) => {
   git(dir, "init", "-q", "-b", "main", "shop");
@@ -92,7 +94,7 @@ export async function taskOnMain(
         },
         timeline: async () => ({ rows: typed, timelinePage: { olderCursor: null } }),
       },
-      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: worktree }) },
+      environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: worktree, defaultBranch: "main" }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
   } as never);
@@ -128,6 +130,7 @@ export async function taskOnMain(
     checks: [{ command: "true", passed: true, saw: "It passed." }],
     reviewedBy: [{ agent: "verification-skeptic", verdict: "Holds." }],
     ...DRAWN,
+    landTitle: LAND_TITLE,
     ...extra,
   });
   /** The session's Built report, which the plugin checks on the worktree's last commit, until it is recorded. */

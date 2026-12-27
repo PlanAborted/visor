@@ -226,6 +226,7 @@ export default async function plugin(bb: BbPluginApi) {
     closeTask: tasks.closeTask,
     finishCards: tickets.finishCards,
     repoChecks,
+    aheadOf,
     onAccepted,
     // The sessions domain is made below: a landing sends a session on only once the plugin runs.
     moved: (threadId) => sessions.moved(threadId),

@@ -435,7 +435,8 @@ sequenceDiagram
   Y->>P: accept the Built report
   P->>P: wait for the session to rest, then for the repo's turn
   P->>P: rebase the task's branch on main
-  P->>P: run the project's check again
+  P->>P: make its small commits one, under the report's title
+  P->>P: run the project's whole check on that commit
   P->>M: fast-forward main
   Note over P,M: or the project's own land command, or pull requests you open, as its settings say
   P->>P: run the after-landing steps, then close the task

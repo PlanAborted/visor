@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { asShown, lastLines, lastLinesOf, TERMINAL_CODES } from "./lastline.js";
 import { git, processAlive, run, signalGroup, stopGroup } from "./run.js";
 import { rankOfFolder, stoppedMs } from "./slots.js";
+import { rebasing, settleSquash, squashBranch } from "./squash.js";
 import { lastWake } from "./wake.js";
 
 /**
@@ -89,17 +90,45 @@ const BATCH_MAX = 4;
 /** A land command's timeout for a batch of `size`: a failed recheck runs again on halves of it, a binary search. */
 const batchTimeoutMs = (timeoutMs: number, size: number) => timeoutMs * (1 + Math.ceil(Math.log2(size)));
 
+/** Why a branch in the middle of a rebase does not land. */
+const HALF_REBASED = "a rebase in the worktree is half done";
+
+const NOT_ONE_COMMIT = "its commits could not be made one";
+
+/** Make a repo's branch one commit under its squash title, and say why when it cannot be; a repo with none keeps its commits. */
+async function squashFor(repo: LandInput["repos"][number]): Promise<string | null> {
+  if (!repo.squash) return null;
+  return squashBranch(repo.worktree, (await baseOf(repo)).base, repo.squash).then(
+    () => null,
+    (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)),
+  );
+}
+
+/**
+ * Settle each repo's squash commit (settleSquash). One that fails is logged and keeps its refs, so the next try
+ * settles it: the branch holds the same work either way.
+ */
+async function settleSquashes(repos: Pick<LandInput["repos"][number], "worktree" | "checkout" | "base">[]): Promise<void> {
+  for (const repo of repos) {
+    await baseOf(repo)
+      .then(({ base }) => settleSquash(repo.worktree, base))
+      .catch((cause) => console.error(`the squash commit in ${repo.worktree} not settled: ${String(cause)}`));
+  }
+}
+
 /** What a land command did: null when it passed, else its exit and output; and its output either way. */
 /** slept: its timeout ended it after a sleep of the machine, which the timeout counts: no fault of the command. */
 type Ran = { failed: string | null; output: string; log?: string; slept?: boolean };
 
 /**
  * The landing, per repo: refuse a folder with work not committed, rebase a branch that
- * fell behind its main, run the check on any commit it has not passed, and only when
+ * fell behind its main, make its commits one under the repo's squash title, run the check on any commit it has not
+ * passed, and only when
  * every repo is ready, fast-forward each main checkout. Never a merge commit, and the plugin never pushes:
  * a project's land command may push its main.
  * A repo whose project names its own land command lands by that command instead, once
- * every other repo is ready, and counts as landed only when its base then holds its head.
+ * every other repo is ready, on a branch made one commit in the same way, and counts as landed only when its base
+ * then holds its head.
  * `riders`, the worktrees of jobs queued behind this one on the same checkout, go to the land command
  * in BB_LAND_WORKTREES, one a line, to land with it as a batch; `ran` receives what the command did, `enter`
  * each stage as it starts with the command it runs, `printing` the file the running command prints to, null once it
@@ -190,6 +219,7 @@ async function landRepos(
   for (const repo of repos) {
     if (repo.land) continue;
     enter(LandStage.rebase);
+    if (await rebasing(repo.worktree)) return stop(repo.name, HALF_REBASED);
     const dirty = (await git(repo.worktree, "status", "--porcelain", "--untracked-files=all")).trim();
     if (dirty) return stop(repo.name, "the worktree holds files not committed", dirty);
     // A part's landing leaves the main checkout as it is, whatever that holds.
@@ -209,7 +239,12 @@ async function landRepos(
     const onto = shortCommit((await git(repo.worktree, "rev-parse", base)).trim());
     const commits = Number((await git(repo.worktree, "rev-list", "--count", `${base}..HEAD`)).trim());
     finish(said(repo.name, behind ? `Rebased ${commits} ${commits === 1 ? "commit" : "commits"} onto ${base} at ${onto}, with no conflict` : `Already on ${base} at ${onto}: nothing to rebase`));
+    const unsquashed = await squashFor(repo);
+    if (unsquashed) return stop(repo.name, NOT_ONE_COMMIT, unsquashed);
     const head = (await git(repo.worktree, "rev-parse", "HEAD")).trim();
+    // What a session wrote since the first look would pass the check with this commit, and stay out of it.
+    const since = repo.squash ? (await git(repo.worktree, "status", "--porcelain", "--untracked-files=all")).trim() : "";
+    if (since) return stop(repo.name, "the worktree holds files not committed", since);
     if (repo.check && head !== repo.checked) {
       enter(LandStage.check, repo.check);
       const { failed, output, log, slept } = await shell(repo.check, repo.worktree, repo.timeoutMs);
@@ -221,6 +256,9 @@ async function landRepos(
   const landed: LandedCommit[] = [];
   for (const repo of repos) {
     if (!repo.land) continue;
+    if (await rebasing(repo.worktree)) return stop(repo.name, HALF_REBASED);
+    const unsquashed = await squashFor(repo);
+    if (unsquashed) return stop(repo.name, NOT_ONE_COMMIT, unsquashed);
     enter(LandStage.land, repo.land);
     // A pass stands for the land command's own check only when that is the same command, given whole in quotes.
     const checked = repo.check && [`'${repo.check}'`, `"${repo.check}"`].some((given) => repo.land!.includes(given)) ? repo.checked : null;
@@ -423,18 +461,39 @@ function ridersOf(leader: Job): Job[] {
 }
 
 /**
+ * The riders a batch takes, each branch made one commit: the first that cannot be ends the batch, so its own turn
+ * says why and no job lands before it.
+ */
+async function squashedRiders(found: Job[]): Promise<Job[]> {
+  // Held from the start: a stop that comes while git runs leaves them to the batch.
+  for (const rider of found) rider.riding = true;
+  const riders: Job[] = [];
+  for (const rider of found) {
+    const repo = rider.repos[0]!;
+    await settleSquashes([repo]);
+    const unsquashed = await rebasing(repo.worktree).then((half) => (half ? HALF_REBASED : squashFor(repo)), String);
+    if (unsquashed) {
+      console.error(`${rider.name} rides no batch: ${unsquashed}`);
+      break;
+    }
+    riders.push(rider);
+  }
+  for (const rider of found.slice(riders.length)) rider.riding = false;
+  return riders;
+}
+
+/**
  * A job's turn: a job landed by a land command takes the jobs queued behind it on its checkout as riders.
  * After the command, each rider whose base holds its head ends landed; the first not landed, in the batch's
  * order, ends stopped with the command's output; a later rider keeps its own turn, as it was never taken.
  */
 async function landJob(job: Job): Promise<LandResult> {
-  const riders = batchable(job) ? ridersOf(job) : [];
+  // A try that a reload cut may have left its squash commit.
+  await settleSquashes(job.repos);
+  const riders = batchable(job) ? await squashedRiders(ridersOf(job)) : [];
   const [own] = job.repos;
   job.budgetMs = own?.land ? batchTimeoutMs(own.timeoutMs, 1 + riders.length) : null;
-  for (const rider of riders) {
-    rider.riding = true;
-    rider.leader = job;
-  }
+  for (const rider of riders) rider.leader = job;
   let ran: Ran = { failed: null, output: "" };
   const result = await landRepos(
     job.repos,
@@ -452,7 +511,9 @@ async function landJob(job: Job): Promise<LandResult> {
       }
     },
     (done, lines) => finish(job, done, lines),
-  ).finally(() => {
+  ).finally(async () => {
+    // A rider its base took keeps its squash commit, which is what the reads below look for.
+    await settleSquashes(riders.flatMap((rider) => rider.repos));
     for (const rider of riders) rider.riding = false;
   });
   let stopped = result.state === "stopped";
@@ -604,6 +665,7 @@ async function readLost(repos: Parameters<HostHandlers["landWait"]>[0]["repos"])
   for (const repo of repos) if (await commandAlive(repo.worktree)) return { state: "running", ...(await keptProgress(repo.worktree)) };
   // The command a reload left ended: no later wait reads its progress again.
   await Promise.all(repos.map(async (repo) => rm(progressFileOf(await pidFileOf(repo.worktree)), { force: true })));
+  await settleSquashes(repos);
   const commits: LandedCommit[] = [];
   for (const repo of repos) {
     const head = (await git(repo.worktree, "rev-parse", "HEAD")).trim();
@@ -712,6 +774,8 @@ export const landingHandlers: Pick<HostHandlers, "land" | "landWait" | "landStop
           whose: "user",
         }))
         .then(async (result) => {
+          // Before anyone reads the end: a session told of a stop finds its own commits again.
+          await settleSquashes(repos);
           // The job's end is its wait's to read: no later worker reads its progress again.
           await job.kept;
           await Promise.all(repos.map(async (repo) => rm(progressFileOf(await pidFileOf(repo.worktree)), { force: true }))).catch(() => undefined);

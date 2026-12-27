@@ -2,14 +2,15 @@
 // rebases, rechecks and fast-forwards (landTask), and closes a task that landed, merged or changed no repo
 // (closeFinished). The session never merges.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { awakeWithNetwork, HELD_DETAIL, LAND_TRIES, LandStage, landsOn, runsNoCheck, sleptSince, type HostClient, type LandProgress, type Left, type Land, type LandResult, type Hold, type LandWait, type RpcInput, type Task } from "../../model/index.js";
+import { awakeWithNetwork, CheckingState, HELD_DETAIL, LAND_TRIES, LandStage, landsOn, runsNoCheck, sleptSince, type HostClient, type LandProgress, type Left, type Land, type LandResult, type Hold, type LandWait, type RpcInput, type Task } from "../../model/index.js";
 import { deciderOf, lastLines, short, untilAborted, type Kernel, type Notice } from "../../kernel/index.js";
 import { afterLandingLeft, allMerged, awaitsLanding, hasLanded, isWorking, landingStopped, moveOf, nothingToLand } from "../../read/move.js";
+import { squashTitleOf, untitledOf, untitledWords } from "../../read/title.js";
 import { stopDetail, stopOf, type Stop } from "../../read/landing.js";
 import type { Accepted, Build } from "../build/index.js";
 import { BACKGROUND_WAIT_MS } from "../sessions/index.js";
 import type { Tasks } from "../tasks/index.js";
-import { PART_LINKS_NONE } from "../repos/index.js";
+import { PART_LINKS_NONE, type Repos } from "../repos/index.js";
 
 export interface LandingDeps {
   host: HostClient;
@@ -27,6 +28,8 @@ export interface LandingDeps {
   finishCards: (threadId: string) => Promise<void>;
   /** Each repo of a task with its main checkout and its check (the build domain). */
   repoChecks: Build["repoChecks"];
+  /** The repos of a task whose branch holds commits its base lacks (the repos domain). */
+  aheadOf: Repos["aheadOf"];
   /** Subscribe to each Accept of what was built (the build domain). */
   onAccepted: Build["onAccepted"];
   /** The bb terminals of a task's Go presses whose command still runs (the decisions domain). */
@@ -69,16 +72,27 @@ const jobOf = (threadId: string, at: number) => `${threadId}@${at}`;
 /** The task a job of the host is a try of. */
 const threadOfJob = (job: string) => job.slice(0, job.lastIndexOf("@"));
 
+/** What a stop says of the title of the one commit main gets: it comes from the accepted report, so no commit changes it. */
+function titleLines(task: Task): string[] {
+  const body = task.built?.body;
+  const titles = [body?.landTitle, ...(body?.landTitles ?? []).map((each) => each.title)].filter((title) => title != null);
+  if (titles.length === 0) return [];
+  return [`Main gets your commits as one, titled ${titles.map((title) => `"${title}"`).join(" and ")}. If the fault is in that title, change no file: report again with another one.`];
+}
+
 /** What a session reads of a landing stop that is its to fix. */
-const fixNotice = ({ cause, printed, log }: Stop, onto: string): Notice => ({
-  title: `The plugin could not land this task on ${onto}`,
-  lines: [`${cause}.`, ...(log ? [`Full output: ${log} (read it for an error the last lines do not show).`] : [])],
-  ...(printed ? { data: { intro: "What the command printed last:", lines: [printed] } } : {}),
-  next: `Fix it in your worktree and commit. For a conflict, rebase on ${onto} yourself, resolve it, and finish the rebase. Do not run the check and do not touch ${onto}: the plugin rechecks and lands again once you end your turn with no command of yours still running.`,
-});
+const fixNotice = ({ cause, printed, log }: Stop, task: Task): Notice => {
+  const onto = landsOn(task);
+  return {
+    title: `The plugin could not land this task on ${onto}`,
+    lines: [`${cause}.`, ...(log ? [`Full output: ${log} (read it for an error the last lines do not show).`] : []), ...titleLines(task)],
+    ...(printed ? { data: { intro: "What the command printed last:", lines: [printed] } } : {}),
+    next: `Fix it in your worktree and commit. For a conflict, rebase on ${onto} yourself, resolve it, and finish the rebase. Do not run the check and do not touch ${onto}: the plugin rechecks and lands again once you end your turn with no command of yours still running.`,
+  };
+};
 
 export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
-  const { host, said, outward, notice, readTask, updateTask, requireTask, openThreads, closeTask, finishCards, repoChecks, onAccepted, runningGoes, moved, waitsOnBackground, notifyChief, chiefLanded } = deps;
+  const { host, said, outward, notice, readTask, updateTask, requireTask, openThreads, closeTask, finishCards, repoChecks, aheadOf, onAccepted, runningGoes, moved, waitsOnBackground, notifyChief, chiefLanded } = deps;
 
   /** Since when each task's landing waits on its resting session's background command, by thread. */
   const backgroundSince = new Map<string, number>();
@@ -120,6 +134,10 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       // Only a report the user accepted lands, and only on a project that lands on main.
       if (task.built?.status !== "approved" || task.landing !== "main") return;
       if (task.land?.state === "landing" || task.land?.state === "landed") return;
+      if (task.checking?.state === CheckingState.running) {
+        bb.log.info(`landing of ${threadId} waits for the check of a later report, which takes the place of the accepted one`);
+        return;
+      }
       if (task.hold) {
         bb.log.info(`landing of ${threadId} waits for its hold (${task.hold.how} by ${task.hold.by}) to end`);
         return;
@@ -164,14 +182,19 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       land: part ? null : repo.land,
       crunch: repo.crunch,
       timeoutMs: repo.timeoutMs,
-      title: repo.landTitle ? task.built?.body.landTitle ?? null : null,
+      title: repo.landTitle && task.built ? squashTitleOf(repo.name, repos, task.built.body) : null,
+      squash: repo.squashes && task.built ? squashTitleOf(repo.name, repos, task.built.body) : null,
     }));
-    const untitled = repos.find((repo) => repo.landTitle && !task.built?.body.landTitle);
+    const untitled = repos.find((repo) => repo.landTitle && !(task.built && squashTitleOf(repo.name, repos, task.built.body)));
     const noTitle = untitled ? `The project of ${untitled.name} lands each branch as one titled commit, and the accepted report gives no landTitle: its session must report again with one, and the user accept that report.` : null;
+    const bare = task.built ? untitledOf(repos, task.built.body) : [];
+    const ahead = bare.length > 0 ? await aheadOf(threadId, task) : [];
+    const unnamed = bare.filter((name) => ahead.includes(name));
+    const noSquashTitle = unnamed.length > 0 ? `${untitledWords(unnamed, repos)} The accepted report gives none: its session must report again with it, and the user accept that report.` : null;
     // The landing's commands may run their timeouts one after another; past that and a margin, it is stuck.
     const budgetMs = repos.reduce((sum, repo) => sum + repo.timeoutMs, LAND_MARGIN_MS);
     const linked = part && task.repos.length > 0 ? PART_LINKS_NONE : null;
-    return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle ?? (await deps.outsideOf(threadId, task)), budgetMs };
+    return { hostId, landRepos, refusal: refusal ?? linked ?? noTitle ?? noSquashTitle ?? (await deps.outsideOf(threadId, task)), budgetMs };
   }
   type LandingRepos = Awaited<ReturnType<typeof landingRepos>>;
 
@@ -236,14 +259,14 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     if (ended !== "lost") {
       lostRuns.delete(threadId);
       await recordProgress(threadId, at, ended.progress);
-      return endLanding(threadId, tries, ended);
+      return endLanding(threadId, task, tries, ended);
     }
     const lost = (lostRuns.get(threadId) ?? 0) + 1;
     lostRuns.set(threadId, lost);
     bb.log.warn(`landing of ${threadId} lost by the host on try ${tries} (${lost} in a row), started at ${at}`);
     if (lost < LAND_TRIES) return runLanding(threadId, task, tries);
     lostRuns.delete(threadId);
-    return endLanding(threadId, tries, { state: "stopped", repo: "", why: "the host lost the landing, and main does not hold it", output: "", whose: "user" });
+    return endLanding(threadId, task, tries, { state: "stopped", repo: "", why: "the host lost the landing, and main does not hold it", output: "", whose: "user" });
   }
 
   /**
@@ -335,8 +358,8 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     }
   }
 
-  /** Record how a landing try ended: landed closes the task, a stop the session can fix goes to it, any other stop waits on the user. */
-  async function endLanding(threadId: string, tries: number, result: LandResult): Promise<void> {
+  /** Record how a landing try ended, tried being the task as the try read it, with the report it landed: landed closes the task, a stop the session can fix goes to it, any other stop waits on the user. */
+  async function endLanding(threadId: string, tried: Task, tries: number, result: LandResult): Promise<void> {
     if (result.state === "landed") {
       await updateTask(threadId, (current) => ({ ...current, land: { state: "landed", tries, detail: null, commits: result.commits, ranBy: current.land?.ranBy ?? null, whose: null, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() } }));
       await chiefLanded(threadId);
@@ -358,12 +381,11 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
       ...current,
       land: { state: blocked ? "blocked" : "stopped", tries, detail, commits: [], ranBy: current.land?.ranBy ?? null, whose: result.whose, stages: current.land?.stages ?? [], ahead: null, line: null, lines: [], at: Date.now() },
     }));
-    const onto = landsOn(await requireTask(threadId));
     if (!blocked) {
       // A stop is a move on the user: under Automatic the chief can run it again first.
       await moved(threadId).catch((cause) => bb.log.warn(`stopped landing not passed on for ${threadId}: ${String(cause)}`));
     } else {
-      await notice(threadId, fixNotice(stop, onto));
+      await notice(threadId, fixNotice(stop, tried));
     }
   }
   /** A landing that ended on a held task: the hold stopped it, the try does not count, and it waits for the resume. */
@@ -526,7 +548,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
     land_fix: async ({ threadId }: RpcInput<"land_fix">) => {
       const task = await requireTask(threadId);
       if (!landingStopped(task)) throw new Error(NO_STOP);
-      await notice(threadId, fixNotice(stopOf(task.land?.detail ?? ""), landsOn(task)));
+      await notice(threadId, fixNotice(stopOf(task.land?.detail ?? ""), task));
       const ranBy = deciderOf(said);
       await updateTask(threadId, (latest) => (landingStopped(latest) ? blockedAfresh(latest, ranBy) : latest));
       return requireTask(threadId);

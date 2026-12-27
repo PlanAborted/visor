@@ -76,6 +76,8 @@ const landRepoSchema = z.object({
   crunch: z.boolean(),
   /** The squash title its land command reads from git config branch.<branch>.landTitle, or null when its project asks for none. */
   title: z.string().min(1).nullable().default(null),
+  /** The title the plugin makes the branch one commit under before it lands, or null when it lands the branch's own commits. */
+  squash: z.string().min(1).nullable().default(null),
   /** How long its check or its land command may run. */
   timeoutMs: z.number().int().min(MIN_TIMEOUT_MS),
 });

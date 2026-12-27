@@ -57,8 +57,9 @@ project's new sessions get `BB_CRUNCH=1`, and the project's own scripts read it 
 commit gate and recheck. The `mainCheck` still runs on each new main
 commit. A session started before the switch keeps the env it started with.
 
-A project's `landTitle`, such as `{"types":["feat","fix"],"maxLength":72}`, is for a land command
-that lands each branch as one titled commit. It needs a `land` command
+Every project that lands on main gets one commit per task, made by the plugin under the title the Built
+report gives, with no setting. A project's `landTitle`, such as `{"types":["feat","fix"],"maxLength":72}`,
+is for a land command that makes that commit by itself: the plugin then leaves the branch as it is. It needs a `land` command
 and a Trello tracker with a `prefix`. Each Built report then gives `landTitle`, the squash title
 `[<prefix>-<number>] <type>(<scope>): <description>`: the task's card key, or `<prefix>-0` with no
 card, one of the types, a lowercase scope, a description that starts in lowercase, at most

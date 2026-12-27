@@ -250,8 +250,15 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      (`domains/tickets/index.ts#afterMerge`). A ticket moves only from a status the plugin knows comes
      before the target, so one moved on by hand stays (`domains/tickets/index.ts#moveTickets`). After that one
      move, the plugin reads the task's pull requests and tickets no more (`read/move.ts#mergeOver`).
-   - *main*: your Accept lands it, or the chief's under Automatic. A project's land command may push its own main, never by force. A project whose `landTitle` rule names the squash title's types and
-     length takes that title from the Built report's `landTitle`: the plugin refuses a broken one
+   - *main*: your Accept lands it, or the chief's under Automatic. A project's land command may push its own main, never by force.
+     Main gets one commit per task in each repo, whatever small commits the branch holds. The Built report gives its title, `landTitle` for the task's
+     own repo and `landTitles` for each linked one, and the plugin refuses a report that lacks one for a repo with commits
+     (`read/title.ts#untitledOf`). The host makes the branch that one commit (`host/squash.ts#squashBranch`) after the rebase and
+     before the whole check, or before the project's land command, for each task of a batch. A landing that stops gives
+     the branch its small commits back (`host/squash.ts#settleSquash`), so the session fixes its own work. They stand under a ref of the worktree before the branch moves, which no push sends, and stay under one
+     when the session changed the branch meanwhile (`host/squash.ts#keptRef`). A swarm's parts land on the swarm's branch with
+     their own commits, and its lead's landing makes one of them. A task opened again adds a second commit.
+     A project whose `landTitle` rule names the title's types and length has a land command that squashes by itself: the plugin refuses a broken title
      when the session reports (`read/title.ts#landTitleBreaks`), and the host sets it as git config
      `branch.<branch>.landTitle` in the worktree before the land command runs (`host/landing.ts#landingHandlers`). A conflict or a failing check goes to the session, three tries
      at most (`domains/landing/index.ts#landTask`). A landing, the Accept's or a later try, starts only once the session
@@ -328,7 +335,7 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      Accept and its drafts are refused before that (`read/split.ts#leadRefusal`), and so is a report from a worktree that never held a
      part's commit (`host/landing.ts#neverHeld`). Its report runs the
      whole check (`domains/build/index.ts#startChecks`), which in visor asks for one gallery run of every surface when the UI changed
-     (`model/host-contract.ts#CHECK_SWARM_ENV`), and the landing runs it again only when main moved since, where any stamped gallery run counts: a land command that gives
+     (`model/host-contract.ts#CHECK_SWARM_ENV`), and the landing runs it again on the one commit it makes of the parts, where any stamped gallery run counts. A branch that already is that one commit is not checked twice: a land command that gives
      the same check whole, in quotes, is given the commit it passed on, as `BB_CHECKED_HEAD` (`model/host-contract.ts#CHECKED_HEAD_ENV`). The reasons are in
      `docs/adr/0003-swarm-mode.md`.
      In the list, each part keeps a row under its lead from the split's approval to the swarm's landing, and what waits on you stands on

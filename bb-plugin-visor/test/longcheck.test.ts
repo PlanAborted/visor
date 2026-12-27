@@ -24,6 +24,7 @@ const REPORT = {
   doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }],
   checks: [{ command: "true", passed: true, saw: "It passed." }],
   reviewedBy: [{ agent: "verification-skeptic", verdict: "Holds." }],
+  landTitle: "shop - show the price list",
 };
 
 const PASSED = "**The check passed, and the plugin recorded your Built report**";

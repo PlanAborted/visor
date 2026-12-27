@@ -238,7 +238,7 @@ the panes use these words and define none of them again. Each term serves one li
   thread come back to the task. You edit its text on its sheet, or tell Claude what to change in the box on the task's page; *Do not send it* ends it with nothing sent and
   no new version, and a *withdrawn* draft is one the plugin took back, as you had answered yourself.
 - **Landing**: how a project's work leaves the laptop. *main*: your Accept lets the plugin rebase,
-  check and fast-forward main. *pull-request*: you open the drafts, then merge.
+  make the task's commits one, check that commit and fast-forward main. *pull-request*: you open the drafts, then merge.
 
 ## One name for one thing
 
