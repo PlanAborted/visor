@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
 import plugin from "../server.js";
+import type { Row } from "../kernel/said.js";
 import { TASK_COMMAND } from "../read/move.js";
 import { commit, fixture, git } from "./support/repo.js";
 import { workHost } from "./support/host.js";
@@ -18,7 +19,7 @@ const shop = fixture("cli-", (dir) => {
 });
 
 /** A plugin on one repo, whose project's check passes, with what it pushed to the user's channels. */
-async function host(t: TestContext, place: { isWorktree: boolean } = { isWorktree: false }) {
+async function host(t: TestContext, place: { isWorktree: boolean } = { isWorktree: false }, rows: Row[] = []) {
   const repo = join(shop(t), "shop");
   const pushed: unknown[] = [];
   const handlers = entry.handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
@@ -40,7 +41,7 @@ async function host(t: TestContext, place: { isWorktree: boolean } = { isWorktre
         update: async () => ({}),
         list: async () => [],
         send: async () => ({}),
-        timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+        timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
         interactions: { list: async () => [{ status: "pending" }] },
       },
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: repo, managed: place.isWorktree, isGitRepo: true, isWorktree: place.isWorktree, defaultBranch: "main" }) },
@@ -91,6 +92,17 @@ test("edits says yes with no task, and no with why for an answer task", async (t
   assert.equal(out(await harness.runCli(["edits", TASK])), "yes");
   await harness.runCli(["set", TASK, JSON.stringify({ kind: "answer" })]);
   assert.match(out(await harness.runCli(["edits", TASK])), /^no\nThis is an answer task/);
+});
+
+test("wrote says yes to a question the user typed in a task's chat, and no to its ask, to words nobody typed and with no task", async (t) => {
+  const typed = (text: string): Row => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text });
+  const { harness } = await host(t, undefined, [typed("Which rate holds?"), typed("Why is the list empty?")]);
+  assert.equal(out(await harness.runCli(["wrote", TASK, "Why is the list empty?"])), "no");
+  await harness.runCli(["set", TASK, JSON.stringify(STEPS)]);
+  assert.equal(out(await harness.runCli(["wrote", TASK, "Why is the list empty?"])), "yes");
+  assert.equal(out(await harness.runCli(["wrote", TASK, "Which rate holds?"])), "no");
+  assert.equal(out(await harness.runCli(["wrote", TASK, "Who asked this?"])), "no");
+  assert.equal((await harness.runCli(["wrote", TASK])).exitCode, 1);
 });
 
 test("part names the swarm's branch of a part, says when it runs a suite in full, and says no for any other thread", async (t) => {

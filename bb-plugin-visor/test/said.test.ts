@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHIEF_FIRST_PROMPT, lastTalk, NOTICE_LABEL, ROUTINE_MARK, quoted, typedEverywhere, typedSince, userSaid, wordsKeeper } from "../kernel/said.js";
+import { CHIEF_FIRST_PROMPT, lastTalk, NOTICE_LABEL, ROUTINE_MARK, quoted, typedAfterAsk, typedEverywhere, typedSince, userSaid, wordsKeeper } from "../kernel/said.js";
 import { noticeText } from "../kernel/notice.js";
 
 const CHIEF = "thr_chief";
@@ -43,6 +43,18 @@ test("a recent quote is found on the newest page, with no older page and no othe
   const bb = pagedBb({ [CHIEF]: [[typed("Count the trays in the yard")], ...older] }, read);
   assert.equal(await userSaid(bb, CHIEF, "count the trays in the yard"), true);
   assert.deepEqual(read, [`${CHIEF}#0`]);
+});
+
+test("a question typed after the thread's ask is found on any page, and the ask itself never is", async () => {
+  const pages = [[typed("Why is the list empty?")], [typed("Which rate holds?"), typed("why?")], [typed("How does the export work?")]];
+  const bb = pagedBb({ [SESSION]: pages });
+  for (const quote of ["why is the list empty?", "Which rate holds?", "why?"]) assert.equal(await typedAfterAsk(bb, SESSION, quote), true, quote);
+  assert.equal(await typedAfterAsk(bb, SESSION, "How does the export work?"), false);
+});
+
+test("a question another thread or the plugin sent is not one the user typed after the ask", async () => {
+  const bb = pagedBb({ [SESSION]: [[typed("Fix the export"), fromAgent(CHIEF, "Is the list done?"), typed(`${NOTICE_LABEL} Is the rate right?`)]] });
+  for (const quote of ["Is the list done?", "Is the rate right?"]) assert.equal(await typedAfterAsk(bb, SESSION, quote), false, quote);
 });
 
 test("a session's message on an older page leads to what the user wrote on the session's older page", async () => {

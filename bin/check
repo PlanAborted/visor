@@ -360,6 +360,7 @@ hook_tests() {
         case "$hook" in
             gate-chief-status) more="bb-plugin-visor/read/claims.ts bb-plugin-visor/test/support/ts-resolve.mjs" ;;
             gate-real-systems) more="claude/guards/hooks/varlock_stores.py" ;;
+            gate-unanswered) more="claude/guards/hooks/unanswered.py" ;;
             worktree-install) more="bin/npm-ready" ;;
             *) more="" ;;
         esac

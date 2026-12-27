@@ -298,6 +298,25 @@ export async function userSaid(bb: BbPluginApi, threadId: string, quote: string)
   return false;
 }
 
+/**
+ * Whether the user typed the quote in a message to this thread itself, after the message that opened it: that one is
+ * the thread's ask, which its whole work answers. A short quote counts as the whole of a message.
+ */
+export async function typedAfterAsk(bb: BbPluginApi, threadId: string, quote: string): Promise<boolean> {
+  const kept = await keptOf(bb, threadId);
+  let inOldestMessage = false;
+  for await (const rows of pagesOf(bb, threadId)) {
+    const messages = rows.filter(fromUser);
+    if (messages.length === 0) continue;
+    // The match stood in the oldest message of a newer page, and this page holds one before it.
+    if (inOldestMessage) return true;
+    const holds = (row: Row) => quoted(textsOf(typedIn([row], 0, kept)), quote, true);
+    if (messages.slice(1).some(holds)) return true;
+    inOldestMessage = holds(messages[0]!);
+  }
+  return false;
+}
+
 /** Whether a stop interrupted the thread's last turn: a stop row comes after the last message that reached it. */
 export async function stoppedLast(bb: BbPluginApi, threadId: string): Promise<boolean> {
   const rows = await rowsOf(bb, threadId);

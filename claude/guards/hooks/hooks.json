@@ -23,6 +23,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/gate-unanswered.sh\"",
+            "timeout": 45
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {

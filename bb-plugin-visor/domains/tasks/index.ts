@@ -4,7 +4,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { HoldHow, KIND_NAME, line, NO_WAIT, ticketWaitSchema, waitUntilSchema, rpcContract, NEEDS_MAX, restSchema, stepStateSchema, taskKindSchema, taskSchema, threadWaits, timeOf, UNTIL_TIME, type ChiefState, type Left, type Step, type StepState, type Task, type TaskKind, type Wait, type DecisionRecord, itemKey } from "../../model/index.js";
-import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, typedSince, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
+import { askWords, channelsOn, messageOf, parseJson, quoted, refuse, setChannels, typedAfterAsk, typedSince, userSaid, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { brainstorms } from "../../read/brainstorm.js";
 import { editRefusal, frontierOf, nextOf, ROUND_ONE } from "../../read/interview.js";
 import { picksOf } from "../../read/sheets.js";
@@ -784,6 +784,20 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
                 ? (editRefusal(task) ?? ((await deps.inCheckout(threadId!)) ? IN_CHECKOUT : null))
                 : null;
         return { exitCode: 0, stdout: why ? `no\n${why}` : "yes" };
+      },
+    },
+    {
+      // The question hook (gate-unanswered.sh) reads it before it holds a tool call: a text the plugin sent on a press
+      // looks typed in a session's transcript, and only a task's session owes its chat an answer.
+      name: "wrote",
+      usage: [["bb visor wrote <thread-id> <words>", "Print whether the user typed the words in the task's chat, after its ask: yes or no"]],
+      help: { summary: "Print whether the user typed the words in a task's chat, after its ask: yes or no", usage: "bb visor wrote <thread-id> <words>" },
+      reads: true,
+      thread: true,
+      async run([threadId, words]) {
+        if (!words) return null;
+        const wrote = (await readTask(threadId!)) !== null && (await typedAfterAsk(bb, threadId!, words));
+        return { exitCode: 0, stdout: wrote ? "yes" : "no" };
       },
     },
     {
