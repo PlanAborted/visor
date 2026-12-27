@@ -40,6 +40,7 @@ The smaller scripts in `bin/`, most of which the ones above call:
 | `settings-check` | Reads the settings profiles against the settings the plugin declares |
 | `plugins-check` | Fails when your Claude settings turn on a plugin that is not installed |
 | `name-check` | Fails when a file calls visor or its plugin by an old name |
+| `private-text` | Fails when a commit not yet on `main` repeats 12 words in a row of what bb keeps on your Mac |
 | `move-plugin-id` | Moves the records of a laptop set up under the plugin's old id, once |
 | `papercut` | Adds a line to the log of tool trouble, `~/.claude/papercuts.md` |
 | `show-tell-test` | Runs show-tell's own tests at a commit, when its pin moves |

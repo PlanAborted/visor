@@ -42,7 +42,7 @@
 # printed with the run it comes from, and does not run. A suite with no such pass takes the one another worktree of the
 # repo kept on the very same files, never a failure, and never when it failed here last. --all drops the record first,
 # and leaves the shared passes alone, as a run on a damaged record does. The plugin's tests keep a pass per
-# file (select.mjs), and the two-press controls one per control (ui-gallery/scenes.mjs). The checks of what git tracks, of this laptop's profile and of the gallery's stamp read outside
+# file (select.mjs), and the two-press controls one per control (ui-gallery/scenes.mjs). The checks of what git tracks, of the text bb keeps, of this laptop's profile and of the gallery's stamp read outside
 # such paths, so they run every time.
 
 set -uo pipefail
@@ -413,8 +413,15 @@ suites() {
     tests_of papercut
     # The plugin's name, over every tracked file, at every run: one git grep, under a second.
     always "the plugin's name" bin/name-check
+    # What bb keeps changes with each message, so no pass holds: about a second.
+    if [ -d "$HOME/.bb" ]; then
+        always "no text of bb in a commit" bin/private-text "$base_branch"
+    elif [ "$WAVE" = due ]; then
+        say "  - no text of bb in a commit: no bb on this Mac, so nothing is compared"
+    fi
     tests_of move-plugin-id bin/npm-ready
     tests_of name-check
+    tests_of private-text
     tests_of settings-check
     tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery "$PARTS"
     reached "gallery node tests" "ui-gallery bin/npm-ready $RECORD" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'

@@ -69,13 +69,13 @@ setup() {
 
     mkdir -p "$repo/bin" "$repo/.githooks" "$repo/claude/guards/hooks/test" "$repo/bb-app" "$repo/ui-gallery" "$repo/bb-plugin-visor"
     cp "$src" "$(dirname "$src")/passes.mjs" "$(dirname "$src")/worktree-files" "$repo/bin/"
-    for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/plugins-check.test.sh bin/side-by-side.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
+    for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/plugins-check.test.sh bin/side-by-side.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/private-text bin/private-text.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
         printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/$stub"
     done
     for stub in bin/setup-bb bin/move-plugin-id bin/plugins-check bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/ui-gallery-nightly bin/side-by-side; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
     # The gallery's stub fails its presses when PRESSES_FAIL is set, and holds a run of some surfaces alone when PARTIAL is.
     printf '#!/usr/bin/env bash\n[ "$1" != --presses ] || [ -z "${PRESSES_FAIL:-}" ] || { echo "moved: message task"; exit 1; }\n[ "$*" != "--stamped --whole" ] || [ -z "${PARTIAL:-}" ] || { echo "some surfaces alone"; exit 1; }\n' > "$repo/bin/ui-gallery"
-    chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
+    chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/private-text" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
     # The plugin's own check passes: bun and npm are stubs.
     mkdir -p "$tmp/tools" && printf '#!/usr/bin/env bash\n' > "$tmp/tools/bun" &&
         printf '#!/usr/bin/env bash\n[ -z "${SLOW_LINT:-}" ] || { sleep 1; echo lint >> "%s"; }\n' "$tmp/ran" > "$tmp/tools/npm" && chmod +x "$tmp/tools/bun" "$tmp/tools/npm"
@@ -109,7 +109,7 @@ picks() {
     expect "--quick on a change of the plugin outside its UI presses the two-press controls" \
         "the plugin's name,visor plugin types,visor plugin lint,this laptop's settings profile,the two-press controls,visor plugin tests" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
     expect "check alone on an app change runs every suite" \
-        "hook tests gate,setup-bb tests,install tests,plugins-check tests,side-by-side tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
+        "hook tests gate,setup-bb tests,install tests,plugins-check tests,side-by-side tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,private-text tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
         "$(ran bb-app/README.md | paste -sd, -)"
     expect "a moved show-tell pin runs show-tell's tests at it" "1" "$(ran show-tell.pin | grep -c "^show-tell tests at its pin$")"
     expect "check alone in a session runs the suites the change reaches" "the plugin's name,bb-app tests" "$(ran_in_session bb-app/README.md | paste -sd, -)"
@@ -119,6 +119,16 @@ picks() {
     log_run check
     commit "the stub of check's own tests"
     expect "--quick on side-by-side runs its tests and the three that use it" "check tests,side-by-side tests,heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/side-by-side --quick | paste -sd, -)"
+}
+
+private_text() {
+    expect "with no bb, check says nothing is compared" "1" "$(cd "$repo" && env -u CLAUDECODE HOME="$tmp/home" bin/check --quick | grep -c 'no bb on this Mac, so nothing is compared$')"
+    mkdir -p "$tmp/home/.bb"
+    printf '#!/usr/bin/env bash\necho "compared with $1"\nexit 1\n' > "$repo/bin/private-text"
+    out=$(cd "$repo" && env -u CLAUDECODE BB_CHECK_BASE=main HOME="$tmp/home" bin/check --quick)
+    expect "a commit that holds text of bb fails check, counted from its base" "1,1" "$?,$(grep -c '^compared with main$' <<< "$out")"
+    git -C "$repo" checkout -q -- bin/private-text
+    rm -r "$tmp/home/.bb"
 }
 
 changes() {
@@ -337,4 +347,4 @@ worktrees() {
 }
 
 . "$(dirname "$0")/side-by-side"
-side_by_side setup picks changes ends stops passes worktrees
+side_by_side setup picks private_text changes ends stops passes worktrees

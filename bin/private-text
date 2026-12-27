@@ -1,0 +1,249 @@
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+// private-text - fail when a commit not yet on main repeats text that bb keeps on this Mac: a message, a reply, a
+// thread's title, a task's ask, brief or intent, a question or a decision. The repo is public and a landing publishes
+// each commit, so it reads every commit of the branch with its message, never the final diff alone.
+//
+// A match is RUN words in a row, with case, accents and punctuation left out. It prints the commit, the file and the
+// line, and never the text. It passes text that the base holds already, and the replies and agent messages of
+// the worktree's own thread and its swarm, which say what the session just wrote.
+//
+// It guards against an honest copy (a real message as a test's example), not against a reworded one or a figure: the
+// review reads for those (claude/agents/verification-skeptic.md). It reads commits alone, never a file not committed.
+//
+//   private-text [<base> [<head>]]   check the commits of head (HEAD) that base (BB_CHECK_BASE, or main) lacks, read
+//                                    from its branch on GitHub when it has one; exit 1 on a match, and when git or bb's texts cannot be read
+import { execFileSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/** The words in a row that make a match: 8 flagged over three times as many commits of main (2026-12-27). */
+const RUN = 12;
+/** The most git may print: the diff of a long branch is some megabytes. */
+const GIT_OUTPUT_MAX = 1 << 30;
+const COMMIT_MARK = "\u0001";
+const MESSAGE_END = "\u0002";
+const MESSAGE = "commit message";
+/** What a task's record and its interview hold of the user's: the rest is the session's own work. */
+const TASK_FIELDS = ["title", "asked", "intent", "brief", "decisions"];
+const INTERVIEW_FIELDS = ["ask", "branches", "understanding"];
+
+class Unreadable extends Error {}
+
+function git(...args) {
+  try {
+    return execFileSync("git", ["-c", "core.quotePath=false", ...args], { encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    throw new Unreadable(`git ${args[0]} failed: ${String(error.stderr || error.message).trim()}`);
+  }
+}
+
+/** Whether the ref stands under this full name: an expression such as `main~2` is none. */
+function refExists(ref) {
+  try {
+    execFileSync("git", ["show-ref", "--verify", "--quiet", ref], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The words of a text. A line break written as `\n` in a JSON file or a string parts two words, as a real one does. */
+const wordsOf = (text) =>
+  text.replace(/\\[nrt]/g, " ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Each stretch of RUN words with the place it starts at. */
+function* stretches(words) {
+  for (let at = 0; at + RUN <= words.length; at++) yield [words.slice(at, at + RUN).join(" "), at];
+}
+
+// ---- What the commits add -------------------------------------------------------------------------------------------
+
+/** The passages a commit's diff adds: each hunk's added lines as one list of words, each with its file and line. */
+function addedPassages(diff) {
+  const passages = [];
+  let file = "";
+  let line = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
+  let passage = null;
+  for (const text of diff.split("\n")) {
+    // The counts of the hunk's header say where it ends: an added line may itself start with "++ " or "@@".
+    if (oldLeft > 0 || newLeft > 0) {
+      if (text.startsWith("+")) {
+        for (const word of wordsOf(text.slice(1))) passage.push({ word, file, line });
+        line++;
+        newLeft--;
+      } else if (text.startsWith("-")) oldLeft--;
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    if (hunk) {
+      oldLeft = Number(hunk[1] ?? 1);
+      line = Number(hunk[2]);
+      newLeft = Number(hunk[3] ?? 1);
+      passages.push((passage = []));
+    } else if (text.startsWith("+++ ")) file = text.slice("+++ b/".length).trimEnd();
+  }
+  return passages;
+}
+
+/** The passages of each commit, its message among them. A merge gives what it changed beyond git's own merge. */
+function passagesOf(range) {
+  const log = git(
+    "log", "-p", "-U0", "--diff-merges=remerge", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
+    "--src-prefix=a/", "--dst-prefix=b/", `--format=${COMMIT_MARK}%h%n%B${MESSAGE_END}`, ...range, "--",
+  );
+  // A mark counts only at the start of a line followed by a hash, as a file may hold the character itself.
+  return log.split(new RegExp(`^${COMMIT_MARK}(?=[0-9a-f]{4,40}$)`, "m")).slice(1).flatMap((commit) => {
+    const end = commit.indexOf(MESSAGE_END);
+    const [hash, ...message] = commit.slice(0, end).split("\n");
+    const said = message.flatMap((text, index) => wordsOf(text).map((word) => ({ word, file: MESSAGE, line: index + 1 })));
+    return [said, ...addedPassages(commit.slice(end + 1))].map((places) => ({ hash, places, words: places.map((place) => place.word) }));
+  });
+}
+
+// ---- What bb keeps --------------------------------------------------------------------------------------------------
+
+function open(path) {
+  if (!existsSync(path)) throw new Unreadable(`${path} is missing`);
+  return new DatabaseSync(path, { readOnly: true });
+}
+
+/** Every text inside a stored value, however deep. */
+function textsIn(value) {
+  if (typeof value === "string") return [value];
+  return value !== null && typeof value === "object" ? Object.values(value).flatMap(textsIn) : [];
+}
+
+/** The threads that work in this worktree (`top`), with the rest of their swarm: its lead and its parts. */
+function ownThreads(bb, tasks, top) {
+  const here = bb.prepare("select t.id from threads t join environments e on e.id = t.environment_id where e.path = ?").all(top);
+  const own = new Set(here.map((row) => row.id));
+  const leadOf = new Map(tasks.map(({ thread, value }) => [thread, value.part?.lead]).filter(([, lead]) => lead));
+  const leads = new Set([...own].map((thread) => leadOf.get(thread) ?? thread));
+  for (const lead of leads) own.add(lead);
+  for (const [thread, lead] of leadOf) if (leads.has(lead)) own.add(thread);
+  return own;
+}
+
+function pluginRows(bb, kind) {
+  const rows = bb.prepare("select key, value from plugin_kv where plugin_id = 'visor' and key like ?").all(`${kind}:%`);
+  return rows.map((row) => ({ thread: row.key.slice(kind.length + 1), value: JSON.parse(row.value) }));
+}
+
+/** Every text of the user's work in bb: what it is, its thread, its words. */
+function bbTexts(home, top) {
+  const bb = open(join(home, "bb.db"));
+  const visor = open(join(home, "plugins/visor/data.db"));
+  const tasks = pluginRows(bb, "task");
+  const own = ownThreads(bb, tasks, top);
+  const texts = [];
+  const add = (kind, thread, text) => texts.push({ kind, thread, text });
+
+  for (const row of bb.prepare("select thread_id, data from events where type = 'client/turn/requested'").all()) {
+    const { initiator, senderThreadId, input } = JSON.parse(row.data);
+    // bb's own notices, in bb's words.
+    if (initiator === "system") continue;
+    if (initiator === "agent" && (own.has(row.thread_id) || own.has(senderThreadId))) continue;
+    add("a message", row.thread_id, input.filter((part) => part.type === "text").map((part) => part.text).join("\n"));
+  }
+  const segments = "select thread_id, source_kind, text from thread_search_segments where source_kind in ('assistant_message', 'title', 'title_fallback')";
+  for (const row of bb.prepare(segments).all()) {
+    if (row.source_kind !== "assistant_message") add("the title", row.thread_id, row.text);
+    else if (!own.has(row.thread_id)) add("a reply", row.thread_id, row.text);
+  }
+  const addFields = (kind, rows, fields) => {
+    for (const { thread, value } of rows) for (const field of fields) for (const text of textsIn(value[field])) add(kind, thread, text);
+  };
+  addFields("the task", tasks, TASK_FIELDS);
+  addFields("the interview", pluginRows(bb, "interview"), INTERVIEW_FIELDS);
+  for (const row of visor.prepare("select thread_id, record from decision_records").all())
+    for (const text of textsIn(JSON.parse(row.record))) add("a decision", row.thread_id, text);
+  if (texts.length === 0) throw new Unreadable(`${home} holds no text`);
+  return texts;
+}
+
+// ---- The match ------------------------------------------------------------------------------------------------------
+
+/** Each place where a passage and a text of bb hold the same RUN words. */
+function matches(passages, texts) {
+  const starts = new Map();
+  for (const passage of passages)
+    for (const [stretch, at] of stretches(passage.words)) {
+      if (!starts.has(stretch)) starts.set(stretch, []);
+      starts.get(stretch).push({ passage, at });
+    }
+  const found = [];
+  for (const { kind, thread, text } of texts) {
+    const words = wordsOf(text);
+    for (const [stretch, from] of stretches(words))
+      for (const { passage, at } of starts.get(stretch) ?? []) found.push({ passage, at, stretch, source: `${kind} of ${thread ?? "no thread"}`, words, from });
+  }
+  return found;
+}
+
+/** The stretches among these that the base holds already, in a file or a commit message. */
+function sharedStretches(found, base) {
+  const wanted = new Set(found.map((match) => match.stretch));
+  const shared = new Set();
+  for (const text of [git("grep", "-hI", "--no-color", "-e", "", base), git("log", "--format=%B", base)])
+    for (const [stretch] of stretches(wordsOf(text))) if (wanted.has(stretch)) shared.add(stretch);
+  return shared;
+}
+
+/** One finding per place: matches that overlap in a passage are one, told by the longest. */
+function findings(found) {
+  const longest = found.map((match) => {
+    const { passage, at, words, from } = match;
+    let length = RUN;
+    while (at + length < passage.words.length && passage.words[at + length] === words[from + length]) length++;
+    return { ...match, length };
+  });
+  const kept = [];
+  for (const match of longest.sort((a, b) => b.length - a.length))
+    if (!kept.some((other) => other.passage === match.passage && match.at < other.at + other.length && other.at < match.at + match.length)) kept.push(match);
+  return kept;
+}
+
+function check(base, head) {
+  const home = join(homedir(), ".bb");
+  if (!existsSync(home)) {
+    console.log("private-text: no bb on this Mac, so nothing is compared");
+    return true;
+  }
+  // git grep reads the folder it runs in, and the whole tree only from the top.
+  const top = realpathSync(git("rev-parse", "--show-toplevel").trim());
+  process.chdir(top);
+  const published = `refs/remotes/origin/${base}`;
+  // A landing pushes local main's own commits too, so only what GitHub holds is public. A swarm's branch is not there.
+  const from = refExists(published) ? published : base;
+  const passages = passagesOf([head, `^${from}`]);
+  // Read before the commits are looked at, so that a bb it cannot read fails a branch with no commit too.
+  const texts = bbTexts(home, top);
+  let found = matches(passages, texts);
+  if (found.length > 0) {
+    const shared = sharedStretches(found, from);
+    found = found.filter((match) => !shared.has(match.stretch));
+  }
+  const kept = findings(found);
+  if (kept.length === 0) return true;
+  console.error("These commits repeat text that bb keeps on this Mac, and a landing publishes each commit:");
+  for (const { passage, at, length, source } of kept) {
+    const { file, line } = passage.places[at];
+    console.error(`${passage.hash} ${file}:${line} repeats ${length} words in a row of ${source}`);
+  }
+  console.error("Write invented words there, and rewrite the commit that holds them: a later commit does not take them back.");
+  return false;
+}
+
+try {
+  const [base = process.env.BB_CHECK_BASE || "main", head = "HEAD"] = process.argv.slice(2);
+  if (!check(base, head)) process.exitCode = 1;
+} catch (error) {
+  // A database's own error names the table or the column it lacks. One of JSON.parse quotes the text it could not read.
+  const why = error instanceof SyntaxError ? "a record is no JSON" : error.message;
+  console.error(`private-text: ${error instanceof Unreadable ? why : `bb's texts cannot be read: ${why}`}`);
+  process.exitCode = 1;
+}
