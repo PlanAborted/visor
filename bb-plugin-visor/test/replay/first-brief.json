@@ -1,0 +1,125 @@
+{
+  "source": "An invented first brief and first questions, written from the ticket's text alone. Each field is within visor_brief's word limits.",
+  "brief": {
+    "problem": "A Shopper brings back an empty jam jar, and nobody at the counter knows what they paid for it.",
+    "build": "The till scans the jar, pays its deposit back once, and counts the jars left to wash.",
+    "where": {
+      "epic": "BAKE-60 Less packaging",
+      "screen": {
+        "name": "Jar return",
+        "figma": "https://www.figma.com/design/Zz98Yy76Xx54Ww32Vv10Uu/Till-design?node-id=7-81"
+      },
+      "before": [],
+      "after": [
+        {
+          "key": "BAKE-75",
+          "what": "The evening list of jars to wash"
+        },
+        {
+          "key": "BAKE-78",
+          "what": "A poster that explains the jars"
+        }
+      ]
+    },
+    "words": [
+      {
+        "word": "Deposit",
+        "meaning": "The money a Shopper leaves for a jar."
+      },
+      {
+        "word": "Empties",
+        "meaning": "Jars that came back and are not washed."
+      },
+      {
+        "word": "JarPaidBack",
+        "meaning": "A till field, true once the money went back."
+      },
+      {
+        "word": "Jar code",
+        "meaning": "The number printed under each jar."
+      },
+      {
+        "word": "Wash crate",
+        "meaning": "The box that takes twelve jars to the sink."
+      }
+    ],
+    "links": [
+      {
+        "label": "BAKE-71",
+        "url": "https://example.atlassian.net/browse/BAKE-71"
+      },
+      {
+        "label": "Figma: jar return",
+        "url": "https://www.figma.com/design/Zz98Yy76Xx54Ww32Vv10Uu/Till-design?node-id=7-80"
+      }
+    ]
+  },
+  "branches": [
+    {
+      "id": "worn-code",
+      "title": "A jar with a worn code",
+      "question": "What does the till pay for a jar whose code no longer scans?",
+      "plain": "Hot water wears the code off some jars.",
+      "changes": [
+        {
+          "answer": "The smallest deposit",
+          "effect": "The Shopper gets a little money, and the queue moves on."
+        },
+        {
+          "answer": "Nothing",
+          "effect": "The Shopper takes the jar home again."
+        },
+        {
+          "answer": "What the Shopper says they paid",
+          "effect": "The counter trusts them, and some jars cost the shop money."
+        }
+      ],
+      "why": "No criterion speaks of a code that does not scan.",
+      "take": "The smallest deposit, kept as `minDeposit` beside the jar prices.",
+      "whose": "user"
+    },
+    {
+      "id": "cash-or-bill",
+      "title": "How the money goes back",
+      "question": "Does the money come off today's bill, or out of the drawer?",
+      "plain": "Most people who bring a jar also buy bread.",
+      "changes": [
+        {
+          "answer": "Off the bill",
+          "effect": "A visit with no purchase gets a voucher."
+        },
+        {
+          "answer": "Out of the drawer",
+          "effect": "The evening count has one more line."
+        }
+      ],
+      "why": "The two need different buttons.",
+      "take": "Off the bill, as a line of POST /till/bills with a negative price.",
+      "whose": "user"
+    },
+    {
+      "id": "second-scan",
+      "title": "The same jar twice",
+      "question": "Does a second scan of a paid jar show when it was paid?",
+      "plain": "A jar can sit on the counter and be scanned again.",
+      "changes": [
+        {
+          "answer": "Yes",
+          "effect": "The staff see the hour, and can explain it."
+        },
+        {
+          "answer": "No",
+          "effect": "The till only beeps."
+        }
+      ],
+      "why": "It decides whether the till keeps the hour.",
+      "take": "Yes, read from JarPaidBack.",
+      "dependsOn": [
+        "worn-code"
+      ],
+      "whose": "user"
+    }
+  ],
+  "glossary": "# Counter\n\nWhat the staff say at the counter. It has no word yet for a jar that waits for the sink.\n\n## Language\n\n**Shopper**:\nA person who buys at the counter.\n_Avoid_: guest, buyer\n\n**Deposit**:\nMoney left for a jar and given back with it.\n_Avoid_: fee\n\n**Jar code**:\nThe number under a jar, one for each jar.\n_Avoid_: barcode, serial\n\n**Voucher**:\nA paper worth money on a later visit, printed when a [[#Deposit]] cannot come off a bill.\n_Avoid_: coupon\n",
+  "ask": "BAKE-71, what the counter asked for, word for word:"
+}

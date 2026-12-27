@@ -131,6 +131,7 @@ test("a user step that is a command or names no in-person reason is refused, and
     yours("Request a larger photo quota for the cake page", "sign-in"),
     yours("Deploy the queue counter"),
     yours("Apply the calendar settings", "sign-in"),
+
   ]) assert.match(refused(step) ?? "", /Step 2, ".+", is a command, so it is yours.*visor_go/, step.title);
   for (const step of [yours("Pick the loaf for the window"), yours("Choose the copy")]) {
     assert.match(refused(step) ?? "", /Step 2, ".+", is the user's and gives no inPerson/, step.title);
